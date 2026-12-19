@@ -1312,7 +1312,7 @@ namespace OpenCAD2D
                         Math.Abs(Signed(points, null))
                     );
                 case DxfSpline spline when spline.Closed:
-                    GeoSpline2 curve = spline.ToGeoSpline2(tolerance);
+                    GeoSpline2 curve = ReadSpline(spline, tolerance, out GeoSpline3 curve3);
                     var through = new GeoPoint2[CurvePoints];
 
                     for (int i = 0; i < CurvePoints; i++)
@@ -1323,7 +1323,7 @@ namespace OpenCAD2D
                     return new CadBoundaryLoop(
                         Array.Empty<GeoPoint2>(),
                         Array.Empty<double>(),
-                        spline.ToGeoSpline3(),
+                        curve3,
                         through,
                         new[] { handle },
                         Math.Abs(Signed(through, null))
@@ -1535,6 +1535,17 @@ namespace OpenCAD2D
                         Math.Abs(openSpline.StartPoint.Z) > tolerance.EqualPoint
                             ? openSpline.Translate(new GeoVector3(0.0, 0.0, -openSpline.StartPoint.Z))
                             : openSpline;
+
+                    if (flatSpline.ControlPoints.Any(p => Math.Abs(p.Z) > tolerance.EqualPoint))
+                    {
+                        if (!IsProjected(openSpline.ControlPoints, tolerance.EqualPoint))
+                        {
+                            return null;
+                        }
+
+                        PlanOf(openSpline, out flatSpline);
+                    }
+
                     return new OpenPiece(
                         handle,
                         new[]
@@ -2683,11 +2694,6 @@ namespace OpenCAD2D
                 return;
             }
 
-            if (cull != null && cull.Refused)
-            {
-                return;
-            }
-
             IReadOnlyList<DxfEntity> exploded;
 
             try
@@ -2718,11 +2724,6 @@ namespace OpenCAD2D
                 if (child is DxfBlockReference nested)
                 {
                     ExpandBlock(nested, hidden, depth + 1, within, into, cull);
-
-                    if (cull != null && cull.Refused)
-                    {
-                        return;
-                    }
                 }
                 else
                 {
@@ -2803,9 +2804,8 @@ namespace OpenCAD2D
         /// kind (<see cref="EntityLocalBox"/>) placed by the INSERT, so that an arc is its whole circle's box. What is not
         /// known to lie in a box (an ellipse off the plane, anything the placing lifts out of the plane, a text under a
         /// placing that stretches unlike along its axes) is kept, and so is a nested INSERT the placing does not hold as an
-        /// INSERT, which the library explodes, its parts answering for their own layers. An entity out of reach that the finder
-        /// would refuse once placed (a line that climbs, or one too small to be read as a shape: <see cref="Sound"/>) is kept as
-        /// well, to be refused as it always was, the INSERT with it. Where the INSERT is placed alike along its axes
+        /// INSERT, which the library explodes, its parts answering for their own layers. A line that climbs once placed
+        /// (<see cref="Refuses"/>) is left out, as the finder leaves it out, and the rest of the block is made. Where the INSERT is placed alike along its axes
         /// (<see cref="SimilarPlacing"/>), the entities of the classes that make no edge of a boundary (<see cref="MakesNoEdge"/>)
         /// are left out too, and a text whose coarse box (<see cref="CoarseTextBox"/>) placed cannot reach the boxes.
         /// </summary>
@@ -2836,12 +2836,6 @@ namespace OpenCAD2D
                 _cache = cache;
             }
 
-            /// <summary>Whether an entity met was one the finder refuses for certain once placed, so that the INSERT is taken out of the search whole, as it always has been, and nothing more of it is made.</summary>
-            internal bool Refused { get; private set; }
-
-            /// <summary>Starts again for the next INSERT of the search.</summary>
-            internal void Reset() => Refused = false;
-
             /// <summary>Whether an entity of a block, as the block holds it, is made once <paramref name="placing"/> has placed the block.</summary>
             internal bool Keeps(DxfEntity entity, GeoTransform3 placing)
             {
@@ -2864,11 +2858,8 @@ namespace OpenCAD2D
 
                 if (Refuses(entity, placing))
                 {
-                    // The finder would throw at it, and the INSERT would be left out with all it holds: it is made no further.
-                    Refused = true;
-                    throw new InvalidOperationException(
-                        "A line of the INSERT climbs more than a line of the plane may once placed."
-                    );
+                    // The finder would throw at it, and leave it out alone: it is not made.
+                    return false;
                 }
 
                 try
@@ -2887,8 +2878,9 @@ namespace OpenCAD2D
             /// Whether the finder refuses an entity once placed for certain, because it is not in the plane of the drawing: a line
             /// that climbs (<see cref="CadBoundaryFinder.Climbs(double, double, double, double)"/>) and has an end off the floor.
             /// A height alone is no reason: an entity at any height is projected onto the plane, as AutoCAD takes it, and the
-            /// INSERT that holds it is kept. Whatever else may be refused (a shape too small to be read, a polyline of one
-            /// corner) is not told for certain here.
+            /// INSERT that holds it is kept. Such a line is left out alone, as AutoCAD 2021 leaves it out. Whatever else the
+            /// finder refuses (a shape too small to be read, a polyline of one corner, a circle off the plane) is not told
+            /// here: it is made, and left out by the finder when it reads it, alone as well.
             /// </summary>
             private bool Refuses(DxfEntity entity, GeoTransform3 placing) =>
                 entity is DxfLine line
@@ -2965,7 +2957,7 @@ namespace OpenCAD2D
 
                 if (line != null)
                 {
-                    // The line, by far the most of what a block holds, is read once for its box and for its soundness.
+                    // The line, by far the most of what a block holds, is read once for its box.
                     start = line.StartPoint;
                     end = line.EndPoint;
                     box = LineBox(start, end);
@@ -3000,149 +2992,13 @@ namespace OpenCAD2D
 
                 DisplayBox placed = PlacedBox(box, a, b, c, d, placing[0, 3], placing[1, 3]);
 
-                if (Reaches(placed, _search.Value, _tol) || (_within.HasValue && Reaches(placed, _within.Value, _tol)))
-                {
-                    return true;
-                }
-
-                // Out of reach, but an entity the finder would refuse once placed (a line that climbs, or one too small to be read as a
-                // shape) takes the whole INSERT out of the search, as it always has: it is made, to be refused.
-                double least = Math.Abs(a * d - b * c) / Math.Sqrt(a * a + b * b + c * c + d * d);
-                return line != null ? !SoundLine(start, end, placing, least) : !Sound(entity, placing, least);
+                return Reaches(placed, _search.Value, _tol)
+                    || (_within.HasValue && Reaches(placed, _within.Value, _tol));
             }
-
-            /// <summary>
-            /// Whether the finder takes the edges of an entity once placed without refusing it: of the kinds it takes edges of,
-            /// one that lies in the plane of the drawing once placed (a line that does not climb, a circle or an arc or a polyline
-            /// of that plane), whatever its height, and is not so small that the reader reads no shape of it. A size is taken at the
-            /// least the placing leaves it (<paramref name="least"/>, the smaller of the two scales of the placing), against ten
-            /// times the tolerance, where the reader refuses what is not above the tolerance. A nested INSERT is not
-            /// taken as sound: it is kept and opened, for what its block holds. Another kind is sound as it is: it is not one the
-            /// finder refuses.
-            /// </summary>
-            private bool Sound(DxfEntity entity, GeoTransform3 placing, double least)
-            {
-                if (Math.Abs(placing[2, 0]) > 0.0 || Math.Abs(placing[2, 1]) > 0.0 || !(least > 0.0))
-                {
-                    return false;
-                }
-
-                double size = 10.0 * _tol;
-
-                switch (entity)
-                {
-                    case DxfLine line:
-                        return SoundLine(line.StartPoint, line.EndPoint, placing, least);
-                    case DxfCircle circle:
-                        return FlatNormal(circle.Normal) && least * circle.Radius > size;
-                    case DxfArc arc:
-                        return FlatNormal(arc.Normal) && least * arc.Radius > size;
-                    case DxfEllipse ellipse:
-                        return least
-                                * Math.Min(1.0, ellipse.RadiusRatio)
-                                * Hypot(ellipse.MajorAxis.X, ellipse.MajorAxis.Y)
-                            > size;
-                    case DxfPolyline polyline:
-                        return FlatNormal(polyline.Normal)
-                            && SoundChain(PolylinePoints(polyline), polyline.Closed, least, size);
-                    case DxfPolyline2d old:
-                        return FlatNormal(old.Normal) && SoundChain(Polyline2dPoints(old), old.Closed, least, size);
-                    case DxfSpline spline:
-                        return SoundChain(SplinePoints(spline), false, least, size);
-                    case DxfBlockReference:
-                        // A nested INSERT is opened, out of reach too: a shape inside it the finder would refuse takes the whole
-                        // INSERT out of the search, as it always has, and its block is only known sound once it is opened.
-                        return false;
-                    default:
-                        return true;
-                }
-            }
-
-            /// <summary>Whether a line once placed does not climb and is longer than ten times the tolerance at the least the placing leaves it, as <see cref="Sound"/> asks of every kind.</summary>
-            private bool SoundLine(GeoPoint3 start, GeoPoint3 end, GeoTransform3 placing, double least) =>
-                Math.Abs(placing[2, 0]) <= 0.0
-                && Math.Abs(placing[2, 1]) <= 0.0
-                && least > 0.0
-                && !LineRefused(start, end, placing)
-                && least * Hypot(end.X - start.X, end.Y - start.Y) > 10.0 * _tol;
 
             /// <summary>Whether a normal is that of the plane of the drawing, up or down, exactly: the reader reads a circle, an arc or a polyline as of the plane only where it is.</summary>
             internal static bool FlatNormal(GeoVector3 normal) =>
                 Math.Abs(normal.X) <= 0.0 && Math.Abs(normal.Y) <= 0.0;
-
-            /// <summary>
-            /// Whether the points of a chain, of a polyline, an old polyline or a spline, are as many as the finder reads a shape
-            /// of (two, three where it is closed), and fill more than <paramref name="size"/> at the least the placing leaves
-            /// them: an extent, and for a closed chain the area its corners enclose (a chain that encloses none is kept: its
-            /// bulges may).
-            /// </summary>
-            private static bool SoundChain(IEnumerable<GeoPoint3> points, bool closed, double least, double size)
-            {
-                int count = 0;
-                double minX = double.PositiveInfinity;
-                double maxX = double.NegativeInfinity;
-                double minY = double.PositiveInfinity;
-                double maxY = double.NegativeInfinity;
-                double twiceArea = 0.0;
-                GeoPoint3 first = default;
-                GeoPoint3 previous = default;
-
-                foreach (GeoPoint3 p in points)
-                {
-                    if (count == 0)
-                    {
-                        first = p;
-                    }
-                    else
-                    {
-                        twiceArea += previous.X * p.Y - p.X * previous.Y;
-                    }
-
-                    previous = p;
-                    count++;
-                    minX = Math.Min(minX, p.X);
-                    maxX = Math.Max(maxX, p.X);
-                    minY = Math.Min(minY, p.Y);
-                    maxY = Math.Max(maxY, p.Y);
-                }
-
-                if (count < (closed ? 3 : 2))
-                {
-                    return false;
-                }
-
-                if (!closed)
-                {
-                    double dx = maxX - minX;
-                    double dy = maxY - minY;
-                    return least * Hypot(dx, dy) > size;
-                }
-
-                twiceArea += previous.X * first.Y - first.X * previous.Y;
-                return least * least * Math.Abs(twiceArea) * 0.5 > size * size;
-            }
-
-            private static IEnumerable<GeoPoint3> PolylinePoints(DxfPolyline polyline)
-            {
-                int count = polyline.NumberOfVertices;
-
-                for (int i = 0; i < count; i++)
-                {
-                    yield return polyline.GetPoint3dAt(i);
-                }
-            }
-
-            private static IEnumerable<GeoPoint3> Polyline2dPoints(DxfPolyline2d old)
-            {
-                foreach (DxfVertex2d vertex in old)
-                {
-                    yield return old.VertexPosition(vertex);
-                }
-            }
-
-            private static IEnumerable<GeoPoint3> SplinePoints(DxfSpline spline) => spline.ControlPoints;
-
-            private static double Hypot(double dx, double dy) => Math.Sqrt(dx * dx + dy * dy);
         }
 
         private static DisplayBox OutlineBox(IReadOnlyList<GeoPoint2> outline)
@@ -3715,43 +3571,34 @@ namespace OpenCAD2D
                 int curvesBefore = curves.Count;
                 int textsBefore = textEntities?.Count ?? 0;
 
-                cull.Reset();
+                var children = new List<DxfEntity>();
+                ExpandBlock(insert, hidden, 0, null, children, cull);
 
-                try
+                foreach (DxfEntity child in children)
                 {
-                    var children = new List<DxfEntity>();
-                    ExpandBlock(insert, hidden, 0, null, children, cull);
-
-                    if (cull.Refused)
+                    if (child is DxfDBText || child is DxfMText)
                     {
-                        throw new InvalidOperationException(
-                            "A line of the INSERT climbs more than a line of the plane may once placed."
-                        );
+                        if (textEntities != null)
+                        {
+                            textEntities.Add((child, insert.Handle));
+                        }
+
+                        continue;
                     }
 
-                    foreach (DxfEntity child in children)
-                    {
-                        if (child is DxfDBText || child is DxfMText)
-                        {
-                            if (textEntities != null)
-                            {
-                                textEntities.Add((child, insert.Handle));
-                            }
-                        }
-                        else
-                        {
-                            AddEdges(child, insert.Handle, tolerance, raws, curves);
-                        }
-                    }
-                }
-                catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
-                {
-                    raws.RemoveRange(before, raws.Count - before);
-                    curves.RemoveRange(curvesBefore, curves.Count - curvesBefore);
+                    int childRaws = raws.Count;
+                    int childCurves = curves.Count;
 
-                    if (textEntities != null && textEntities.Count > textsBefore)
+                    try
                     {
-                        textEntities.RemoveRange(textsBefore, textEntities.Count - textsBefore);
+                        AddEdges(child, insert.Handle, tolerance, raws, curves);
+                    }
+                    catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
+                    {
+                        // An entity the finder refuses (a line that climbs, a shape off the plane) is left out alone, as AutoCAD 2021
+                        // leaves it out: the rest of the block still closes what it closes.
+                        raws.RemoveRange(childRaws, raws.Count - childRaws);
+                        curves.RemoveRange(childCurves, curves.Count - childCurves);
                     }
                 }
 
@@ -4015,14 +3862,154 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The plan of a spline whose control points stand at different heights: its curve in space with the heights taken off,
+        /// as AutoCAD 2021 projects it onto the plane of the drawing (measured with a cubic through (20, -20, 0), (40, 40, 30),
+        /// (80, 70, -30) and (70, 130, 0), and with fit points and a closed one: the plan of the curve in space cuts and closes
+        /// as the spline of the same control points on the floor does). Its degree, knots, weights and control points in the
+        /// plan are kept. A spline of fit points is the cubic AutoCAD fits through them in space, as
+        /// <see cref="DxfSpline.ToGeoSpline3"/> gives it.
+        /// </summary>
+        /// <param name="spline">The spline in space.</param>
+        /// <param name="flat">The same projection as a spline in space, on the floor.</param>
+        /// <returns>The spline in the plane.</returns>
+        /// <exception cref="ArgumentException">Thrown when the plan is a single point: a spline straight up.</exception>
+        private static GeoSpline2 PlanOf(GeoSpline3 spline, out GeoSpline3 flat)
+        {
+            IReadOnlyList<GeoPoint3> points = spline.ControlPoints;
+            var onFloor = new GeoPoint3[points.Count];
+            var inPlan = new GeoPoint2[points.Count];
+
+            for (int i = 0; i < onFloor.Length; i++)
+            {
+                onFloor[i] = new GeoPoint3(points[i].X, points[i].Y, 0.0);
+                inPlan[i] = new GeoPoint2(points[i].X, points[i].Y);
+            }
+
+            IReadOnlyList<double> weights = spline.IsRational ? spline.Weights : null;
+            flat = new GeoSpline3(spline.Degree, onFloor, spline.Knots, weights);
+            return new GeoSpline2(spline.Degree, inPlan, spline.Knots, weights);
+        }
+
+        /// <summary>
+        /// The spline in the plane and in space on the floor, as <see cref="DxfSpline.ToGeoSpline2(Tolerance)"/> and
+        /// <see cref="DxfSpline.ToGeoSpline3"/> read it where its control points are on the floor, which the reader refuses
+        /// otherwise: then its <see cref="PlanOf(GeoSpline3, out GeoSpline3)"/> where <see cref="IsProjected"/> says AutoCAD
+        /// takes it, and the refusal where it does not.
+        /// </summary>
+        private static GeoSpline2 ReadSpline(DxfSpline spline, Tolerance tolerance, out GeoSpline3 inSpace)
+        {
+            try
+            {
+                GeoSpline2 inPlane = spline.ToGeoSpline2(tolerance);
+                inSpace = spline.ToGeoSpline3();
+                return inPlane;
+            }
+            catch (InvalidOperationException)
+            {
+                GeoSpline3 curve = spline.ToGeoSpline3();
+
+                if (!IsProjected(curve.ControlPoints, tolerance.EqualPoint))
+                {
+                    throw;
+                }
+
+                return PlanOf(curve, out inSpace);
+            }
+        }
+
+        /// <summary>
+        /// Whether AutoCAD 2021 projects a spline whose control points are given, as it takes it for a boundary object,
+        /// measured in accoreconsole (-HATCH, a pick point, 2026-12-19): one whose control points are not on one plane, and one
+        /// along one straight line (a degree-1 spline from (50, -10, 0) to (50, 110, 200) cuts the square at x = 50 where
+        /// the same line, which climbs, is left out). One on a plane that is not the floor's (a cubic, a conic of three
+        /// control points or a degree-1 spline of three, in the plane of normal (1, 0, 1), or in the vertical plane x = 50) is
+        /// left out whole, as a circle in a tilted plane is. Not one whose control points all stand at one height (the floor's
+        /// plane): the reader takes that as it is, or refuses it within its tolerance, which stays a refusal.
+        /// </summary>
+        private static bool IsProjected(IReadOnlyList<GeoPoint3> points, double floor)
+        {
+            GeoPoint3 first = points[0];
+            bool level = true;
+            int far = 0;
+            double reach = 0.0;
+
+            for (int i = 1; i < points.Count; i++)
+            {
+                double dx = points[i].X - first.X;
+                double dy = points[i].Y - first.Y;
+                double dz = points[i].Z - first.Z;
+                level &= Math.Abs(dz) <= floor;
+                double d = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+
+                if (d > reach)
+                {
+                    reach = d;
+                    far = i;
+                }
+            }
+
+            if (level)
+            {
+                return false;
+            }
+
+            // The point furthest off the line from the first to the furthest one gives the plane, if there is one.
+            double ax = points[far].X - first.X;
+            double ay = points[far].Y - first.Y;
+            double az = points[far].Z - first.Z;
+            double nx = 0.0;
+            double ny = 0.0;
+            double nz = 0.0;
+            double off = 0.0;
+
+            for (int i = 1; i < points.Count; i++)
+            {
+                double bx = points[i].X - first.X;
+                double by = points[i].Y - first.Y;
+                double bz = points[i].Z - first.Z;
+                double cx = ay * bz - az * by;
+                double cy = az * bx - ax * bz;
+                double cz = ax * by - ay * bx;
+                double length = Math.Sqrt(cx * cx + cy * cy + cz * cz);
+
+                if (length > off)
+                {
+                    off = length;
+                    nx = cx / length;
+                    ny = cy / length;
+                    nz = cz / length;
+                }
+            }
+
+            if (off <= floor * reach)
+            {
+                return true;
+            }
+
+            for (int i = 1; i < points.Count; i++)
+            {
+                double along =
+                    (points[i].X - first.X) * nx + (points[i].Y - first.Y) * ny + (points[i].Z - first.Z) * nz;
+
+                if (Math.Abs(along) > floor)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// The entity as the plane of the drawing sees it. AutoCAD 2021 takes the objects that close an area at any height and
         /// projects them onto the plane (a square of lines at 5, a closed polyline at 5, four horizontal lines each at a height
         /// of its own all close their area, and the hatch comes out at the height of the plane), where the library's reader
         /// refuses a shape whose height is not within the point tolerance of nought. An entity off the floor is read from a copy
         /// of it lowered onto the floor, and one on the floor is given back as it is. A line that climbs more than
         /// <see cref="MaxClimb"/> of its run, a circle, an arc, an ellipse or a polyline whose plane is not the plane of the
-        /// drawing, and a spline whose control points stand at different heights, are given back as they are for the reader to
-        /// refuse, as AutoCAD leaves them out.
+        /// drawing are given back as they are for the reader to refuse, as AutoCAD leaves them out; so is a spline on a plane that
+        /// is not the floor's. A spline whose control points are on no plane, or on one line, is given back as it is as well,
+        /// but AutoCAD projects it, and so does the finder when it reads it (<see cref="IsProjected"/>).
         /// </summary>
         private static DxfEntity OnTheFloor(DxfEntity entity, Tolerance tolerance)
         {
@@ -4134,8 +4121,7 @@ namespace OpenCAD2D
                     curves.Add(CurveSource.ForEllipse(handle, flat3, flat2, pStart, pEnd, ellipse.Closed));
                     break;
                 case DxfSpline spline:
-                    GeoSpline2 s = spline.ToGeoSpline2(tolerance);
-                    GeoSpline3 s3 = spline.ToGeoSpline3();
+                    GeoSpline2 s = ReadSpline(spline, tolerance, out GeoSpline3 s3);
                     if (Math.Abs(s3.StartPoint.Z) > tolerance.EqualPoint)
                     {
                         s3 = s3.Translate(new GeoVector3(0.0, 0.0, -s3.StartPoint.Z));
