@@ -658,6 +658,7 @@ namespace OpenCAD2D
                 return;
             }
 
+            int trackedFrom = tracked.Count;
             var paths = new List<TrackPath>();
             bool polar = Polar && PolarAngle > 0.0 && !double.IsInfinity(PolarAngle);
             double increment = polar ? PolarAngle : Math.PI / 2.0;
@@ -745,8 +746,24 @@ namespace OpenCAD2D
                 }
             }
 
+            // Ortho holds the cursor on its axis through the base point, the one the cursor lies nearer (null where it has no way).
+            TrackPath orthoAxis = null;
+
+            if (Ortho && basePoint.HasValue && Tracking)
+            {
+                GeoPoint2 from = _ucs.ToUcs(basePoint.Value);
+                GeoVector2 way = OrthoHeld(from, _ucs.ToUcs(cursor)) - from;
+
+                if (way.Length > Tolerance.EqualVector)
+                {
+                    GeoVector2 direction = _ucs.ToWorld(way * (1.0 / way.Length));
+                    orthoAxis = new TrackPath(basePoint.Value, direction, CadSnapKind.Ortho, null, null);
+                }
+            }
+
             // Only lines passing within the aperture of the cursor can give a point near it.
             var close = new List<TrackPath>();
+            var reaches = new List<double>();
 
             foreach (TrackPath path in paths)
             {
@@ -767,6 +784,7 @@ namespace OpenCAD2D
                 }
 
                 close.Add(path);
+                reaches.Add(reach);
 
                 if (
                     path.Kind != CadSnapKind.Polar
@@ -776,6 +794,53 @@ namespace OpenCAD2D
                     GeoPoint2 at = path.Kind == CadSnapKind.Tracking ? PolarSnapped(path, along, foot) : foot;
                     tracked.Add(new Candidate(path.Kind, at, path.Handle, reach, new[] { new[] { path.From, at } }));
                 }
+            }
+
+            if (orthoAxis != null)
+            {
+                // Where ortho holds the cursor, a line from a point acquired gives a point only where it crosses the axis,
+                // within the aperture of the cursor (CMD-20, AutoCAD 2021: a base 30,40, the point acquired at 100,100 and
+                // the cursor at 100,80 on the upright line x = 100 give 100,40, where the lines cross; 1.5 units off the line
+                // too, 3.1 not). A line along the axis gives nothing, nor does the crossing of two lines: the point stays
+                // on the axis, as the base 30,40 with the cursor at 101,149 gives 30,150 against the upright and level lines
+                // crossing at 100,150.
+                tracked.RemoveRange(trackedFrom, tracked.Count - trackedFrom);
+
+                for (int i = 0; i < close.Count; i++)
+                {
+                    TrackPath b = close[i];
+                    double denominator = orthoAxis.Direction.X * b.Direction.Y - orthoAxis.Direction.Y * b.Direction.X;
+
+                    if (
+                        Math.Abs(denominator) <= Tolerance.EqualVector
+                        || (orthoAxis.From - b.From).Length <= Tolerance.EqualPoint
+                    )
+                    {
+                        continue;
+                    }
+
+                    GeoVector2 q = b.From - orthoAxis.From;
+                    double t = (q.X * b.Direction.Y - q.Y * b.Direction.X) / denominator;
+                    double u = (q.X * orthoAxis.Direction.Y - q.Y * orthoAxis.Direction.X) / denominator;
+
+                    if (t < -Tolerance.EqualPoint || u < -Tolerance.EqualPoint)
+                    {
+                        continue;
+                    }
+
+                    GeoPoint2 point = orthoAxis.From + orthoAxis.Direction * t;
+                    near.Add(
+                        new Candidate(
+                            CadSnapKind.Tracking,
+                            point,
+                            b.Handle,
+                            reaches[i],
+                            new[] { new[] { b.From, point }, new[] { orthoAxis.From, point } }
+                        )
+                    );
+                }
+
+                return;
             }
 
             for (int i = 0; i < close.Count; i++)

@@ -243,6 +243,16 @@ acquired through the cursor's: where it ran only between them before, it now run
 is back between the point and the cursor, and with the bit 2 the polar tracking path from the base point is not drawn. These
 are all variables, so a SETVAR takes effect at once, as the ones of the tab do.
 
+With ORTHO on, object snap tracking goes on as AutoCAD 2021's does (measured in acad.exe, a LINE from 30,40 with a point acquired
+at 100,100, the aperture 10 pixels): the cursor stays on the level or upright axis from the base point, and a tracking line from
+a point acquired that crosses the axis within the aperture of the cursor puts the point where they cross. The cursor at 100,80, on
+the upright line x = 100, gives 100,40, and the cursor at 101.5,42 gives 100,40 too, where 3.1 units off the line gives only the
+ortho point; the level line y = 100 crosses the upright axis x = 30 at 30,100. A tracking line along the axis gives nothing (a
+cursor 1 unit from x = 100 on the axis x = 98 stays at 98), and the crossing of two tracking lines is not taken: with one point
+acquired at 100,100 and one at 250,150, the cursor at 101,149 gives 30,150, on the axis and the level line, and not 100,150 as
+with ORTHO off. With POLAR on and ORTHO off, the polar rays from the base point cross the tracking lines as before: the cursor
+at 101.5,42 gives 100,40.
+
 ### The Selection tab
 
 | Group | Controls |
