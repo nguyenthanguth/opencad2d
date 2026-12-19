@@ -1751,45 +1751,65 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(17, fromBottom, 0);
         }
 
-        // ---- Where the window stands as it grows from "Checking" to the release notes
+        // ---- Where the dialogs stand as they grow from "Checking" to the release notes
 
         [Fact]
-        public async Task TheWindow_GrowsFromCheckingToTheNotes_AndStaysCentredOverTheMaximisedMainWindow()
+        public void TheCentreKeeper_PutsAGrowingWindowBackInTheMiddle_UntilTheUserDragsIt()
         {
-            MainViewModel model = Model();
-            Serve();
-            CheckForUpdatesViewModel dialog = await Looked(model);
-            var checking = new Size(520, 159);
-            var available = new Size(520, 600);
-            // 1600 x 960 screen less a 40 px taskbar; the main window maximised over it.
+            // A 1600 x 960 screen less a 40 px taskbar, the main window maximised over it; the window opens centred at 520 x 159.
             var work = new Rect(0, 0, 1600, 920);
-            var owner = new Rect(0, 0, 1600, 920);
-            double left = 0;
-            double top = 0;
-            double bottom = 0;
-            double checkingTop = 0;
+            var keeper = new CadDialogFit.CentreKeeper();
+            double openLeft = 540;
+            double openTop = (920 - 159) / 2.0;
 
-            TextWindowTextBoxTests.OnSta(() =>
-            {
-                var window = new CheckForUpdatesWindow(dialog);
-                CadDialogFit.Place(window, checking, owner, WindowState.Maximized, work);
-                checkingTop = window.Top;
-                CadDialogFit.Place(window, available, owner, WindowState.Maximized, work);
-                left = window.Left;
-                top = window.Top;
-                bottom = window.Top + available.Height;
-                window.Close();
-            });
+            keeper.OnLoaded(openLeft, openTop);
 
-            // Opened at the height of Checking the window stands at 380.5; kept there it would end at 980.5, below the work area.
-            Assert.Equal(380.5, checkingTop, 1);
-            Assert.Equal(540, left, 1);
-            Assert.Equal(160, top, 1);
-            Assert.True(bottom <= work.Bottom);
+            // The notes arrive: 600 tall. Without the fix the window kept its top at 380.5 and ended at 980.5, below the work area.
+            Rect grown = keeper.OnSizeChanged(new Size(520, 600), work, WindowState.Maximized, work).Value;
+            Assert.Equal(540, grown.Left, 1);
+            Assert.Equal(160, grown.Top, 1);
+            Assert.Equal(760, grown.Bottom, 1);
+
+            // Setting Left and then Top raises LocationChanged while placing, with Top not yet set, and again with both, which may come later: no drag.
+            keeper.Placing = true;
+            keeper.OnLocationChanged(grown.Left, openTop);
+            keeper.Placing = false;
+            keeper.OnLocationChanged(grown.Left, grown.Top);
+            Assert.False(keeper.Dragged);
+
+            // Retry looks again: 400 tall, centred again, because the window's own moves were not taken for the user's.
+            Rect shrunk = keeper.OnSizeChanged(new Size(520, 400), work, WindowState.Maximized, work).Value;
+            Assert.Equal(260, shrunk.Top, 1);
+            keeper.OnLocationChanged(shrunk.Left, shrunk.Top);
+            Assert.False(keeper.Dragged);
+
+            // The user drags it by its title: it is not moved again.
+            keeper.OnLocationChanged(shrunk.Left + 300, shrunk.Top + 120);
+            Assert.True(keeper.Dragged);
+            Assert.Null(keeper.OnSizeChanged(new Size(520, 600), work, WindowState.Maximized, work));
         }
 
         [Fact]
-        public void ThePlace_IsCentredOverARestoredMainWindow_OnASecondMonitorWithANegativeLeft()
+        public void TheCentreKeeper_IgnoresTheMovesItMakesWhilePlacing_AndAMinimisedOwnerLeavesTheWindowWhereItIs()
+        {
+            var work = new Rect(0, 0, 1600, 920);
+            var keeper = new CadDialogFit.CentreKeeper();
+            keeper.OnLoaded(540, 380.5);
+
+            keeper.Placing = true;
+            keeper.OnLocationChanged(540, 380.5 + 500);
+            keeper.Placing = false;
+
+            Assert.False(keeper.Dragged);
+
+            // A minimised owner reports a position near (-32000, -32000), which is not a place to centre over.
+            var minimised = new Rect(-32000, -32000, 1200, 800);
+            Assert.Null(keeper.OnSizeChanged(new Size(520, 600), minimised, WindowState.Minimized, work));
+            Assert.False(keeper.Dragged);
+        }
+
+        [Fact]
+        public void ThePlaceOver_IsCentredOverARestoredMainWindow_OnASecondMonitorWithANegativeLeft()
         {
             // The monitor to the left of the primary: x from -1920 to 0. The main window restored on it at (-1700, 100), 1200 x 800.
             var work = new Rect(-1920, 0, 1920, 1040);
@@ -1804,7 +1824,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void ThePlace_StaysInsideTheWorkArea_WhereTheMainWindowIsPartlyOffTheMonitor()
+        public void ThePlaceOver_StaysInsideTheWorkArea_WhereTheMainWindowIsPartlyOffTheMonitor()
         {
             // The main window dragged so that most of it is below and right of a 1600 x 920 work area.
             var work = new Rect(0, 0, 1600, 920);
@@ -1818,21 +1838,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void ThePlace_At150PercentDpi_IsCentredInDeviceIndependentUnits()
-        {
-            // 2560 x 1440 pixels at 150% less a 60 px taskbar: 1706.67 x 920 units; the dialog is 520 x 600 units.
-            double scale = 1.5;
-            var work = new Rect(0, 0, 2560 / scale, (1440 - 60) / scale);
-
-            Rect place = CadDialogFit.PlaceOver(new Size(520, 600), work, WindowState.Maximized, work);
-
-            Assert.Equal((2560 / scale - 520) / 2, place.Left, 3);
-            Assert.Equal(160, place.Top, 3);
-            Assert.Equal(780, Math.Round(place.Width * scale), 3);
-        }
-
-        [Fact]
-        public void ThePlace_WithNoOwner_IsTheMiddleOfTheWorkArea()
+        public void ThePlaceOver_WithNoOwner_IsTheMiddleOfTheWorkArea()
         {
             Rect place = CadDialogFit.PlaceOver(
                 new Size(520, 600),

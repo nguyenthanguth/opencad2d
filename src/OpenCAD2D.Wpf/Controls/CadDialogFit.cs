@@ -183,19 +183,6 @@ namespace OpenCAD2D.Wpf
                 owner.HasValue ? CadWindowPlacer.Around(owner.Value, ownerState, workArea) : (Rect?)null
             );
 
-        /// <summary>Puts a window where <see cref="PlaceOver"/> says, which sets its <c>Left</c> and <c>Top</c> and nothing else.</summary>
-        /// <param name="window">The window.</param>
-        /// <param name="size">The size of the window, in device-independent units.</param>
-        /// <param name="owner">The owner's rectangle, in the same units; null for no owner.</param>
-        /// <param name="ownerState">The owner's window state.</param>
-        /// <param name="workArea">The work area of the owner's monitor, in the same units.</param>
-        internal static void Place(Window window, Size size, Rect? owner, WindowState ownerState, Rect workArea)
-        {
-            Rect place = PlaceOver(size, owner, ownerState, workArea);
-            window.Left = place.Left;
-            window.Top = place.Top;
-        }
-
         /// <summary>
         /// Keeps a window that grows or shrinks after it is shown (a dialog that opens at the height of its first state and takes the
         /// height of the next) in the middle of its owner: <c>CenterOwner</c> centres it once, at the size it has then, so that a
@@ -205,41 +192,112 @@ namespace OpenCAD2D.Wpf
         /// <param name="window">The window, not yet shown.</param>
         internal static void KeepCentred(Window window)
         {
-            // Where this code put the window last: a position that is another one was the user's.
-            double placedLeft = double.NaN;
-            double placedTop = double.NaN;
-            bool dragged = false;
-            window.Loaded += (s, e) =>
-            {
-                placedLeft = window.Left;
-                placedTop = window.Top;
-                window.LocationChanged += (s2, e2) =>
-                {
-                    dragged |= Math.Abs(window.Left - placedLeft) > 1.5 || Math.Abs(window.Top - placedTop) > 1.5;
-                };
-            };
+            var keeper = new CentreKeeper();
+            window.Loaded += (s, e) => keeper.OnLoaded(window.Left, window.Top);
+            window.LocationChanged += (s, e) => keeper.OnLocationChanged(window.Left, window.Top);
             window.SizeChanged += (s, e) =>
             {
-                if (!window.IsLoaded || dragged)
+                if (!window.IsLoaded)
                 {
                     return;
                 }
 
                 Window owner = window.Owner;
-                Rect? ownerBounds =
-                    owner != null && owner.ActualWidth > 0.0 && owner.ActualHeight > 0.0
-                        ? new Rect(owner.Left, owner.Top, owner.ActualWidth, owner.ActualHeight)
-                        : (Rect?)null;
-                Place(
-                    window,
+                Rect? place = keeper.OnSizeChanged(
                     e.NewSize,
-                    ownerBounds,
+                    OwnerBounds(owner),
                     owner?.WindowState ?? WindowState.Normal,
                     CadWindowPlacer.MonitorWorkArea(owner ?? window)
                 );
-                placedLeft = window.Left;
-                placedTop = window.Top;
+
+                if (place.HasValue)
+                {
+                    // Setting Left raises LocationChanged with Top not yet set: the keeper ignores it while it is placing.
+                    keeper.Placing = true;
+
+                    try
+                    {
+                        window.Left = place.Value.Left;
+                        window.Top = place.Value.Top;
+                    }
+                    finally
+                    {
+                        keeper.Placing = false;
+                    }
+                }
             };
+        }
+
+        /// <summary>
+        /// The state <see cref="KeepCentred"/> keeps for a window, apart from the window: where this code put it last, and whether a
+        /// position that is not that one has been seen, which is the user's drag.
+        /// </summary>
+        internal sealed class CentreKeeper
+        {
+            private double _left = double.NaN;
+            private double _top = double.NaN;
+            private bool _dragged;
+
+            /// <summary>Gets or sets whether the window's position is being written by this code, so that its change is not a drag.</summary>
+            internal bool Placing { get; set; }
+
+            /// <summary>Gets whether the user has dragged the window.</summary>
+            internal bool Dragged => _dragged;
+
+            /// <summary>The window is loaded, at the position <c>CenterOwner</c> gave it.</summary>
+            /// <param name="left">The window's left.</param>
+            /// <param name="top">The window's top.</param>
+            internal void OnLoaded(double left, double top)
+            {
+                _left = left;
+                _top = top;
+            }
+
+            /// <summary>The window's position changed: one that is not where it was put, and not being put, is a drag.</summary>
+            /// <param name="left">The window's left now.</param>
+            /// <param name="top">The window's top now.</param>
+            internal void OnLocationChanged(double left, double top)
+            {
+                if (!Placing && (Math.Abs(left - _left) > 1.5 || Math.Abs(top - _top) > 1.5))
+                {
+                    _dragged = true;
+                }
+            }
+
+            /// <summary>The window changed size: where it goes to stay centred.</summary>
+            /// <param name="size">The new size of the window.</param>
+            /// <param name="owner">The owner's rectangle; null for no owner.</param>
+            /// <param name="ownerState">The owner's window state.</param>
+            /// <param name="workArea">The work area of the owner's monitor.</param>
+            /// <returns>The rectangle to put the window in; null where it is to stay (dragged, or the owner is minimised, whose position is not a place).</returns>
+            internal Rect? OnSizeChanged(Size size, Rect? owner, WindowState ownerState, Rect workArea)
+            {
+                if (_dragged || ownerState == WindowState.Minimized)
+                {
+                    return null;
+                }
+
+                Rect place = PlaceOver(size, owner, ownerState, workArea);
+                _left = place.Left;
+                _top = place.Top;
+                return place;
+            }
+        }
+
+        // The owner's rectangle in device-independent units, its size read from the design where it has not been laid out; null where
+        // there is no owner or no size.
+        private static Rect? OwnerBounds(Window owner)
+        {
+            if (owner == null)
+            {
+                return null;
+            }
+
+            double ow = owner.ActualWidth > 0.0 ? owner.ActualWidth : owner.Width;
+            double oh = owner.ActualHeight > 0.0 ? owner.ActualHeight : owner.Height;
+            return !double.IsNaN(ow) && !double.IsNaN(oh) && ow > 0.0 && oh > 0.0
+                ? new Rect(owner.Left, owner.Top, ow, oh)
+                : (Rect?)null;
         }
 
         /// <summary>
@@ -276,20 +334,11 @@ namespace OpenCAD2D.Wpf
             }
 
             Rect? ownerBounds = null;
+            Rect? owner = OwnerBounds(window.Owner);
 
-            if (window.Owner != null)
+            if (owner.HasValue)
             {
-                double ow = window.Owner.ActualWidth > 0.0 ? window.Owner.ActualWidth : window.Owner.Width;
-                double oh = window.Owner.ActualHeight > 0.0 ? window.Owner.ActualHeight : window.Owner.Height;
-
-                if (!double.IsNaN(ow) && !double.IsNaN(oh) && ow > 0.0 && oh > 0.0)
-                {
-                    ownerBounds = CadWindowPlacer.Around(
-                        new Rect(window.Owner.Left, window.Owner.Top, ow, oh),
-                        window.Owner.WindowState,
-                        workArea
-                    );
-                }
+                ownerBounds = CadWindowPlacer.Around(owner.Value, window.Owner.WindowState, workArea);
             }
 
             Rect fitted = Fit(new Size(designWidth, designHeight), workArea, ownerBounds);
