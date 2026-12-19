@@ -576,10 +576,7 @@ namespace OpenCAD2D
 
                 if (Ortho)
                 {
-                    point =
-                        turned || Isoplane.HasValue ? OnOrthoAxis(from, point)
-                        : Math.Abs(dx) >= Math.Abs(dy) ? new GeoPoint2(point.X, from.Y)
-                        : new GeoPoint2(from.X, point.Y);
+                    point = OrthoHeld(from, point);
                     kind = CadSnapKind.Ortho;
                 }
                 else if (Polar && PolarAngle > 0.0 && !double.IsInfinity(PolarAngle))
@@ -694,6 +691,12 @@ namespace OpenCAD2D
 
             return new GeoPoint2(GridOrigin.X + bestX * cos - bestY * sin, GridOrigin.Y + bestX * sin + bestY * cos);
         }
+
+        /// <summary>The point ortho holds a point of the UCS at, from a base point of it: on the nearer of the snap's two axes, as <see cref="OnOrthoAxis"/> where the snap is turned or isometric.</summary>
+        private GeoPoint2 OrthoHeld(GeoPoint2 from, GeoPoint2 point) =>
+            IsTurned() || Isoplane.HasValue ? OnOrthoAxis(from, point)
+            : Math.Abs(point.X - from.X) >= Math.Abs(point.Y - from.Y) ? new GeoPoint2(point.X, from.Y)
+            : new GeoPoint2(from.X, point.Y);
 
         /// <summary>
         /// The cursor held by ortho on the axis through the base point nearest its way, the point taken square onto it: the
