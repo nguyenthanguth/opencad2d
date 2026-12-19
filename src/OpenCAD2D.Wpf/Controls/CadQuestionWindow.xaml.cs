@@ -139,6 +139,35 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// Asks whether to load a plugin outside the trusted folders, naming its full path; what the manager's
+        /// <c>ConfirmUntrusted</c> calls.
+        /// </summary>
+        /// <param name="owner">The window it is shown over; null for none.</param>
+        /// <param name="path">The file's full path.</param>
+        /// <returns>Whether to load it.</returns>
+        public static bool ConfirmUntrustedPlugin(Window owner, string path)
+        {
+            var question = new CadQuestionWindow(
+                "Load a plugin from a folder that is not trusted?",
+                "Loading a plugin runs its code with your rights. Load it only if you know where it comes from.",
+                path,
+                "Load",
+                "Don't load"
+            );
+
+            if (owner != null && owner.IsVisible)
+            {
+                question.Owner = owner;
+            }
+            else
+            {
+                question.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            }
+
+            return question.ShowDialog() == true;
+        }
+
+        /// <summary>
         /// Asks whether to add a folder the app can write in to the trusted folders, as AutoCAD 2021's Options does: "Trusted
         /// File Search Path - Security Concern", "The location specified is not read-only.  What do you want to do?" and
         /// "Specifying a writable folder can leave your computer vulnerable to malicious code.", the folder named under them,

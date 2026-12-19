@@ -472,6 +472,27 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void TheAppWindowMade_TakesTheQuestionOfSecureLoad1BeforeTheHostLoadsThePluginsOfTheStart()
+        {
+            OnSta(() =>
+            {
+                var model = new MainViewModel();
+                Assert.Null(model.LoadSecurity.Ask);
+
+                var window = new CadAppWindow(model, "OpenCAD2D");
+
+                try
+                {
+                    Assert.NotNull(model.LoadSecurity.Ask);
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
+        }
+
+        [Fact]
         public void TheAppWindowsMaximiseButton_ShowsRestoreDownWhileMaximised_AlsoWhenMadeMaximisedBeforeItIsShown()
         {
             OnSta(() =>

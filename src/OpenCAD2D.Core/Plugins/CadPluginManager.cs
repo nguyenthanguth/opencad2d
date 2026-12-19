@@ -156,8 +156,8 @@ namespace OpenCAD2D.Plugins
         /// until set, leaves a plugin to <see cref="TrustedFolders"/> and <see cref="ConfirmUntrusted"/>; set, it decides every
         /// plugin outside the plugin folder and <see cref="TrustedFolders"/>, as AutoCAD 2021 decides NETLOAD: SECURELOAD 0
         /// loads it, 1 loads it from a folder of TRUSTEDPATHS and asks (<see cref="CadLoadSecurity.Ask"/>) about any other, 2
-        /// loads from those folders only. The files asked about are the one .dll, the .csproj of a plugin given as source, or
-        /// each .dll directly in a plugin's folder.
+        /// loads from those folders only. The files asked about are the one .dll, the .csproj and the .cs files of a plugin given as
+        /// source, or each .dll directly in a plugin's folder.
         /// </summary>
         /// <remarks>
         /// Load Once holds for the file in this run of the app, so PLUGINRELOAD of a build made again does not ask. Always Load
@@ -1365,8 +1365,10 @@ namespace OpenCAD2D.Plugins
                 : path + " is outside the trusted folders, and loading it was not confirmed.";
 
         /// <summary>
-        /// The files of code a plugin's load runs, which <see cref="LoadSecurity"/> is asked about: the one .dll, the .csproj of a
-        /// plugin given as source, or each .dll directly in the folder of a plugin, in ordinal order.
+        /// The files of code a plugin's load runs, which <see cref="LoadSecurity"/> is asked about: the one .dll; for a plugin
+        /// given as source the .csproj and every .cs file the build takes (those in its folder and below, but bin and obj),
+        /// so that Always Load, which keeps the bytes, is lost by an edit to the code; or each .dll directly in the folder of a
+        /// plugin. In ordinal order.
         /// </summary>
         private static List<string> CodeFilesOf(string full, bool isFolder, List<string> projects)
         {
@@ -1375,7 +1377,42 @@ namespace OpenCAD2D.Plugins
                 return new List<string> { full };
             }
 
-            return projects.Count == 1 ? new List<string> { projects[0] } : Sorted(DllsOf(full));
+            if (projects.Count != 1)
+            {
+                return Sorted(DllsOf(full));
+            }
+
+            var sources = new List<string>();
+
+            foreach (string folder in CadSupportWalk.Folders(full))
+            {
+                string relative = folder.Substring(full.Length).Replace('\\', '/').TrimStart('/');
+
+                if (
+                    string.Equals(relative, "bin", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(relative, "obj", StringComparison.OrdinalIgnoreCase)
+                    || relative.StartsWith("bin/", StringComparison.OrdinalIgnoreCase)
+                    || relative.StartsWith("obj/", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    continue;
+                }
+
+                try
+                {
+                    sources.AddRange(SourcesOf(folder));
+                }
+                catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+                {
+                    GeometryHelperLog.Debug(
+                        "CadPluginManager: the folder " + folder + " cannot be read; its sources are passed over."
+                    );
+                }
+            }
+
+            var code = new List<string> { projects[0] };
+            code.AddRange(Sorted(sources));
+            return code;
         }
 
         /// <summary>Whether <see cref="LoadSecurity"/> lets each file of a plugin load, asking about each in turn until one is refused.</summary>

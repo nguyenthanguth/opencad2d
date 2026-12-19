@@ -345,14 +345,8 @@ namespace OpenCAD2D.Wpf
                 steps.Plugins();
                 var loader = new CadPluginAssemblyLoader();
                 plugins = new CadPluginManager(loader, AppPluginsFolder(), Path.Combine(PluginFolder, "plugins.json"));
+                // The question of SECURELOAD 1 is the window's: its workspace took it when the window was made, before the plugins of the start load.
                 plugins.LoadSecurity = model.LoadSecurity;
-
-                // The warning of SECURELOAD 1 for a plugin of the startup list outside the trusted folders, asked before a drawing window
-                // has taken over the question.
-                model.LoadSecurity.Ask = path =>
-                    ui.CheckAccess()
-                        ? LoadSecurityWindow.Ask(window, path)
-                        : ui.Invoke(() => LoadSecurityWindow.Ask(window, path));
 #if NET8_0_OR_GREATER
                 loader.ConfirmDownload = (tool, packages) => ConfirmPackages(window, loader, tool, packages);
 #endif
