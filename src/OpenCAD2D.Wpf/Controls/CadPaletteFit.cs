@@ -47,6 +47,16 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// Gives the state a palette is placed by: a minimised owner that goes back to maximised is a maximised one, whose
+        /// rectangle is the work area, not the restored rectangle it also keeps.
+        /// </summary>
+        /// <param name="state">The owner's window state.</param>
+        /// <param name="restoresMaximised">Whether a minimised owner goes back to maximised.</param>
+        /// <returns>The state to place by.</returns>
+        internal static WindowState PlacedBy(WindowState state, bool restoresMaximised) =>
+            state == WindowState.Minimized && restoresMaximised ? WindowState.Maximized : state;
+
+        /// <summary>
         /// Puts a palette, not yet shown, beside its owner as <see cref="Place"/> does, on the monitor the owner is on: its position set
         /// by hand, and its width and height cut where they are larger than that monitor's work area.
         /// </summary>
@@ -68,7 +78,7 @@ namespace OpenCAD2D.Wpf
             Rect place = Place(
                 new Size(palette.Width, palette.Height),
                 bounds,
-                owner.WindowState,
+                PlacedBy(owner.WindowState, CadWindowPlacer.RestoresMaximised(owner)),
                 workArea,
                 atRight,
                 inset,

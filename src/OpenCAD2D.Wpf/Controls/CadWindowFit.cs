@@ -172,11 +172,12 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Gives the place the main window opens at the first start, when no placement is kept: maximised on the main monitor, as AutoCAD
-        /// 2021 opens at its first run, and with a restored rectangle (the one the window goes back to) of its design size, raised to
-        /// the window's least size, cut to the work area and centred in it. A window of 1 600 by 960 on a work area of 1 280 by 693
-        /// (1 920 by 1 080 at a scale of 150 %) is therefore restored at 1 280 by 693, whole on the screen, and not at 1 600 by 960 with
-        /// its caption above the top of it.
+        /// Gives the place the main window opens at the first start, when no placement is kept: maximised on the main monitor, and
+        /// with a restored rectangle (the one the window goes back to) of its design size, raised to the window's least size, cut to
+        /// the work area and centred in it. A window of 1 600 by 960 on a work area of 1 280 by 693 (1 920 by 1 080 at a scale of
+        /// 150 %) is therefore restored at 1 280 by 693, whole on the screen, and not at 1 600 by 960 with its caption above the top
+        /// of it. The rectangle is cut to the work area even below the least size; the window itself never goes below its least
+        /// size (960 by 600), so on a work area lower than that (582 on 1 366 by 768 at 125 %) the restored window is 18 too high.
         /// </summary>
         /// <param name="areas">The work area of every monitor now.</param>
         /// <param name="designWidth">The width the window is designed at, in pixels.</param>

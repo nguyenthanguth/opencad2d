@@ -11,8 +11,8 @@ namespace OpenCAD2D.Wpf
     /// Fits fixed-size dialogs to the owner monitor's work area (UI-05): clamps width and height on small screens,
     /// keeps the dialog inside the work area after centring, sizes scrolling bodies so star-sized lists stretch when
     /// room permits and shrink to their minimum before the body scrolls, and toggles the footer divider line while
-    /// the body can scroll. A dialog that changes size once it is shown is moved back inside the work area
-    /// (<see cref="KeepInside"/>), and a scrolling part of a dialog that sizes to its content is capped to what the work area
+    /// the body can scroll. A dialog that sizes to its content (<c>SizeToContent</c> set), and so changes size once it is shown, is
+    /// moved back inside the work area of its own monitor (<see cref="KeepInside(Rect, Rect)"/>), and a scrolling part of a dialog that sizes to its content is capped to what the work area
     /// leaves (<see cref="ReserveHeightProperty"/>). Reuses <see cref="CadWindowPlacer.MonitorWorkArea(Window)"/> and
     /// <see cref="CadWindowPlacer.Around(Rect, WindowState, Rect)"/>.
     /// </summary>
@@ -56,7 +56,7 @@ namespace OpenCAD2D.Wpf
         /// which is what the rest of the dialog takes, so that a list of any length scrolls inside the work area and the dialog's
         /// buttons stay on the screen.
         /// </summary>
-        public static readonly DependencyProperty ReserveHeightProperty = DependencyProperty.RegisterAttached(
+        internal static readonly DependencyProperty ReserveHeightProperty = DependencyProperty.RegisterAttached(
             "ReserveHeight",
             typeof(double),
             typeof(CadDialogFit),
@@ -144,7 +144,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the height the rest of the dialog takes, which the capped scrolling part leaves out of the window's height.</summary>
         /// <param name="element">The scrolling element.</param>
         /// <returns>The reserved height in DIP.</returns>
-        public static double GetReserveHeight(DependencyObject element)
+        internal static double GetReserveHeight(DependencyObject element)
         {
             if (element == null)
             {
@@ -157,7 +157,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Sets the height the rest of the dialog takes, which the capped scrolling part leaves out of the window's height.</summary>
         /// <param name="element">The scrolling element.</param>
         /// <param name="value">The reserved height in DIP.</param>
-        public static void SetReserveHeight(DependencyObject element, double value)
+        internal static void SetReserveHeight(DependencyObject element, double value)
         {
             if (element == null)
             {
@@ -221,8 +221,10 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            // A dialog not yet placed opens over its owner, so its owner's monitor is the one; one placed by hand is where it is.
             Func<Window, Rect> reader = monitorWorkArea ?? CadWindowPlacer.MonitorWorkArea;
-            Rect workArea = reader(window.Owner ?? window);
+            bool placed = !double.IsNaN(window.Left) && !double.IsNaN(window.Top);
+            Rect workArea = reader(placed ? window : window.Owner ?? window);
 
             if (workArea.IsEmpty || workArea.Width <= 0.0 || workArea.Height <= 0.0)
             {
@@ -329,27 +331,58 @@ namespace OpenCAD2D.Wpf
                 ? double.PositiveInfinity
                 : Math.Max(80.0, windowMaxHeight - Math.Max(0.0, reserve));
 
+        /// <summary>
+        /// Gets whether a window grows or shrinks with its content once it is shown (<c>SizeToContent</c> set), which are the
+        /// windows <see cref="IsOnProperty"/> keeps inside the work area as their size changes. A window the user resizes (a palette,
+        /// an editor) is left where the user puts it.
+        /// </summary>
+        /// <param name="window">The dialog window.</param>
+        /// <returns>True where the window sizes to its content.</returns>
+        internal static bool GrowsByContent(Window window) => window.SizeToContent != SizeToContent.Manual;
+
         private static void OnSourceInitialized(object sender, EventArgs e)
         {
             if (sender is Window window)
             {
                 Apply(window);
                 window.SizeChanged -= OnSizeChanged;
-                window.SizeChanged += OnSizeChanged;
+
+                if (GrowsByContent(window))
+                {
+                    window.SizeChanged += OnSizeChanged;
+                }
             }
         }
 
-        // A dialog that changes size once it is shown (rows that appear, a list that grows) is kept inside the work area: CenterOwner
-        // put it in the middle at the size it had.
+        // A dialog that sizes to its content (rows that appear, a list that grows) is kept inside the work area once it is shown:
+        // CenterOwner put it in the middle at the size it had. NOTE: fix3/upd2 adds CentreKeeper, a second SizeChanged keeper in this
+        // class (it re-centres over the owner until the user drags); the two are to be unified once both are merged.
         private static void OnSizeChanged(object sender, SizeChangedEventArgs e)
         {
-            if (!(sender is Window window) || !window.IsLoaded || double.IsNaN(window.Left) || double.IsNaN(window.Top))
+            if (sender is Window window && window.IsLoaded)
+            {
+                KeepInside(window, e.NewSize, CadWindowPlacer.MonitorWorkArea);
+            }
+        }
+
+        /// <summary>
+        /// Moves <paramref name="window"/>, which has changed size, back inside the work area of the monitor it is on now (not its
+        /// owner's: a dialog dragged to another monitor stays on that one).
+        /// </summary>
+        /// <param name="window">The window, loaded.</param>
+        /// <param name="size">The window's size now.</param>
+        /// <param name="monitorWorkArea">Reads the work area of the monitor a window is on.</param>
+        internal static void KeepInside(Window window, Size size, Func<Window, Rect> monitorWorkArea)
+        {
+            if (double.IsNaN(window.Left) || double.IsNaN(window.Top))
             {
                 return;
             }
 
-            Rect workArea = CadWindowPlacer.MonitorWorkArea(window.Owner ?? window);
-            Rect? moved = KeepInside(new Rect(window.Left, window.Top, e.NewSize.Width, e.NewSize.Height), workArea);
+            Rect? moved = KeepInside(
+                new Rect(window.Left, window.Top, size.Width, size.Height),
+                monitorWorkArea(window)
+            );
 
             if (moved.HasValue)
             {

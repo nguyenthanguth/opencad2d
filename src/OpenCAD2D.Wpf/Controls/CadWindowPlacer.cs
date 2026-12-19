@@ -179,7 +179,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Whether a minimised window goes back to maximised when it is restored.</summary>
-        private static bool RestoresMaximised(Window window)
+        internal static bool RestoresMaximised(Window window)
         {
             IntPtr handle = new WindowInteropHelper(window).Handle;
             var placement = new WindowPlacement { Length = Marshal.SizeOf(typeof(WindowPlacement)) };

@@ -219,7 +219,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void APaletteOfAMinimisedOwner_UsesTheRectangleTheOwnerGoesBackTo()
+        public void APaletteOfAMinimisedOwnerThatGoesBackToNormal_UsesTheRectangleTheOwnerGoesBackTo()
         {
             var workArea = new Rect(0, 0, 1920, 1040);
 
@@ -238,7 +238,24 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void APaletteBesideAnOwnerFarOffTheScreen_IsPlacedInsideTheWorkAreaOfTheMonitorQueried()
+        public void AMinimisedOwnerThatGoesBackToMaximised_IsPlacedByAsAMaximisedOne()
+        {
+            var workArea = new Rect(0, 0, 1920, 1040);
+            var restored = new Rect(200, 100, 1000, 800);
+
+            WindowState state = CadPaletteFit.PlacedBy(WindowState.Minimized, true);
+            Rect place = CadPaletteFit.Place(new Size(340, 640), restored, state, workArea, true, 24, 96);
+
+            Assert.Equal(WindowState.Maximized, state);
+            Assert.Equal(1556, place.Left, 6);
+            Assert.Equal(WindowState.Minimized, CadPaletteFit.PlacedBy(WindowState.Minimized, false));
+            Assert.Equal(WindowState.Normal, CadPaletteFit.PlacedBy(WindowState.Normal, true));
+            Assert.Equal(WindowState.Maximized, CadPaletteFit.PlacedBy(WindowState.Maximized, false));
+        }
+
+        // An owner not shown has no monitor and no rectangle (its RestoreBounds is empty): the primary work area stands in for both.
+        [Fact]
+        public void APaletteBesideAnOwnerNotShown_FallsBackToThePrimaryWorkArea_AndStaysInsideIt()
         {
             TextWindowTextBoxTests.OnSta(() =>
             {
@@ -427,6 +444,82 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
+        [Theory]
+        [InlineData("TableStyleModify")]
+        [InlineData("MLeaderStyleEdit")]
+        [InlineData("GlobalSettings")]
+        [InlineData("CommandAliases")]
+        [InlineData("DataExtraction")]
+        [InlineData("ExcelDataLink")]
+        [InlineData("LayerFilterProperties")]
+        [InlineData("Publish")]
+        [InlineData("HatchSettings")]
+        [InlineData("BlockDefinition")]
+        [InlineData("GroupManager")]
+        [InlineData("NewView")]
+        [InlineData("QuickSelect")]
+        [InlineData("SheetSetPublishOptions")]
+        [InlineData("EditLayerState")]
+        [InlineData("ViewManager")]
+        [InlineData("AttachReference")]
+        public void EachWrappedDialog_DoesNotScrollAtItsDesignSize_AndScrollsAt480WithItsFooterInside(string name)
+        {
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                Window window = WrappedDialog(name);
+
+                try
+                {
+                    var root = (FrameworkElement)window.Content;
+                    ScrollViewer scroll = Descendants(root).OfType<ScrollViewer>().First(s => s.Name == "BodyScroll");
+                    Border footer = Descendants(root)
+                        .OfType<Border>()
+                        .First(b => b.Parent is DockPanel && DockPanel.GetDock(b) == Dock.Bottom);
+
+                    Layout(root, window.Width, window.Height);
+                    Assert.True(
+                        scroll.ScrollableHeight <= 0.5,
+                        name + " scrolls at its design size: " + scroll.ScrollableHeight
+                    );
+
+                    Layout(root, window.Width, 480);
+                    Assert.True(scroll.ScrollableHeight > 0.5, name + " does not scroll at 480");
+                    Point bottom = footer.TranslatePoint(new Point(0, footer.ActualHeight), root);
+                    Assert.True(bottom.Y <= 480.5, name + " footer ends at " + bottom.Y);
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
+        }
+
+        // Two of the dialogs are made over a real view model. The others are made over one never constructed, so that every binding
+        // reads nothing: only their layout is looked at, which does not depend on what the bindings show.
+        private static Window WrappedDialog(string name)
+        {
+            var model = new MainViewModel();
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "plan.dxf");
+            model.OpenDocument(document);
+
+            if (name == "MLeaderStyleEdit")
+            {
+                return new MLeaderStyleEditWindow(model.CreateMLeaderStyleManager().CreateModify());
+            }
+
+            if (name == "AttachReference")
+            {
+                return new AttachReferenceWindow(
+                    new AttachReferenceViewModel(new CadAttachRequest(document, CadAttachKind.Xref))
+                );
+            }
+
+            Type type = typeof(MainViewModel).Assembly.GetType("OpenCAD2D.Wpf." + name + "Window", true);
+            Type modelType = type.GetConstructors()[0].GetParameters()[0].ParameterType;
+            object bare = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(modelType);
+            return (Window)Activator.CreateInstance(type, bare);
+        }
+
         // ---- UI-04: dialogs whose lists have no end
 
         [Fact]
@@ -591,6 +684,27 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Contains(scroll.Descendants(), e => (string)e.Attribute(Xaml + "Name") == "SettingRows");
         }
 
+        [Fact]
+        public void ThePluginSettingsWindow_ReadsItsInternalReserveHeightFromItsXaml()
+        {
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                // Over a view model never constructed: only the XAML is looked at.
+                object bare = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(
+                    typeof(PluginSettingsViewModel)
+                );
+                var window = new PluginSettingsWindow((PluginSettingsViewModel)bare);
+
+                // Not closed: closing would dispose the view model that was never made.
+                ScrollViewer scroll = Descendants((FrameworkElement)window.Content)
+                    .OfType<ScrollViewer>()
+                    .First(x => x.Name == "BodyScroll");
+
+                Assert.Equal(100.0, CadDialogFit.GetReserveHeight(scroll));
+                Assert.NotNull(BindingOperations.GetBinding(scroll, FrameworkElement.MaxHeightProperty));
+            });
+        }
+
         // ---- UI-05: a dialog that grows once it is shown
 
         [Fact]
@@ -617,6 +731,51 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.NotNull(grown);
             Assert.Equal(2800, grown.Value.Left, 6);
             Assert.Equal(188, grown.Value.Top, 6);
+        }
+
+        [Fact]
+        public void TheKeepInsideHook_ReadsTheWorkAreaOfTheWindowsOwnMonitor_AndMovesIt()
+        {
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                var second = new Rect(1920, 0, 1280, 688);
+                var window = new Window { Left = 3000, Top = 300 };
+                Window queried = null;
+
+                CadDialogFit.KeepInside(window, new Size(400, 500), w =>
+                {
+                    queried = w;
+                    return second;
+                });
+
+                Assert.Same(window, queried);
+                Assert.Equal(2800, window.Left, 6);
+                Assert.Equal(188, window.Top, 6);
+            });
+        }
+
+        [Fact]
+        public void OnlyAWindowThatSizesToItsContent_IsKeptInsideAsItChangesSize()
+        {
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                Assert.False(CadDialogFit.GrowsByContent(new Window()));
+                Assert.True(CadDialogFit.GrowsByContent(new Window { SizeToContent = SizeToContent.Height }));
+                Assert.True(CadDialogFit.GrowsByContent(new Window { SizeToContent = SizeToContent.WidthAndHeight }));
+            });
+
+            foreach (string path in WindowFiles())
+            {
+                XElement root = XDocument.Load(path).Root;
+                string name = Path.GetFileName(path);
+                bool sizesToContent = root.Attribute("SizeToContent") != null;
+                bool resizable =
+                    (string)root.Attribute("ResizeMode") == "CanResize"
+                    || (string)root.Attribute("ResizeMode") == "CanResizeWithGrip";
+
+                // A palette or an editor the user resizes is never one that sizes to its content.
+                Assert.False(sizesToContent && resizable, name + " sizes to its content and can be resized");
+            }
         }
 
         [Theory]
