@@ -46,8 +46,7 @@ namespace OpenCAD2D.Wpf
 
             if (owner != null)
             {
-                window.Left = owner.Left + owner.ActualWidth - window.Width - 24.0;
-                window.Top = owner.Top + 120.0;
+                CadPaletteFit.PlaceBeside(window, owner, true, 24.0, 120.0);
             }
 
             _open = window;

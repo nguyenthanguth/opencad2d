@@ -80,11 +80,11 @@ namespace OpenCAD2D.Wpf
 
             if (session.Prompt != null && session.Prompt.Kind == CadPromptKind.Selection)
             {
-                Take(session.Gathering);
+                Take(session.Document, session.Gathering);
             }
             else if (_handles.Count == 0)
             {
-                Take(session.Document.Selection.Handles);
+                Take(session.Document, session.Document.Selection.Handles);
             }
         }
 
@@ -93,7 +93,8 @@ namespace OpenCAD2D.Wpf
         {
             CadPrompt prompt = session?.Prompt;
 
-            if (prompt?.BasePoint == null || session.Current == null)
+            // DRAGMODE 0 drags nothing.
+            if (prompt?.BasePoint == null || session.Current == null || !session.DragsObjects)
             {
                 return null;
             }
@@ -142,7 +143,8 @@ namespace OpenCAD2D.Wpf
                         && message.StartsWith("Specify rotation angle", StringComparison.Ordinal)
                     )
                     {
-                        double angle = Math.Atan2(way.Y, way.X);
+                        // The angle the click answers with, counted from ANGBASE in the UCS, as the command turns by it.
+                        double angle = session.PickedAngle(prompt, way);
                         double cos = Math.Cos(angle);
                         double sin = Math.Sin(angle);
                         return About(b, cos, sin, -sin, cos);
@@ -875,10 +877,15 @@ namespace OpenCAD2D.Wpf
         private static Affine2 About(GeoPoint2 p, double a, double b, double c, double d) =>
             new Affine2(a, b, c, d, p.X - (a * p.X + c * p.Y), p.Y - (b * p.X + d * p.Y));
 
-        private void Take(IEnumerable<string> handles)
+        // Only the objects the command will change: those on a locked layer are left out, as the command leaves them out.
+        private void Take(CadDocument document, IEnumerable<string> handles)
         {
             _handles.Clear();
-            _handles.AddRange(handles);
+            _handles.AddRange(
+                CadCommandContext.CouldLeaveOut(document)
+                    ? CadCommandContext.OnOpenLayers(document, handles, out _)
+                    : handles
+            );
             _handles.Sort(StringComparer.OrdinalIgnoreCase);
             _built = false;
         }

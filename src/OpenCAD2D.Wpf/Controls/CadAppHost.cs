@@ -322,7 +322,16 @@ namespace OpenCAD2D.Wpf
 
                 // The window opens where it was closed, fitted to the monitors there are now, and notes where it stands as it closes;
                 // asked after the window's own question about drawings with changes, so that a close the user cancels notes nothing.
-                CadWindowPlacer.Restore(window, model.Settings.MainWindow);
+                // At the first start, with none kept, it opens maximised, with a rectangle inside the work area.
+                if (model.Settings.MainWindow == null)
+                {
+                    CadWindowPlacer.FirstRun(window);
+                }
+                else
+                {
+                    CadWindowPlacer.Restore(window, model.Settings.MainWindow);
+                }
+
                 window.Closing += (s, e) => CadWindowPlacer.OnClosing(model, e, () => CadWindowPlacer.Capture(window));
 
                 AttachSettingsPersistence(model);

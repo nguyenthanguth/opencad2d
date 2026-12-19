@@ -495,7 +495,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal(Width, window.Width);
                     Assert.Equal(Height, window.Height);
                     Assert.Equal(Width, window.MinWidth);
-                    Assert.Equal(Height, window.MinHeight);
+                    Assert.Equal(480, window.MinHeight);
                     Assert.Equal(ResizeMode.CanResizeWithGrip, window.ResizeMode);
                 }
                 finally

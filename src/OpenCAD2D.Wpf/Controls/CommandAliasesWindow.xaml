@@ -11,6 +11,7 @@
     ShowInTaskbar="False"
     WindowStartupLocation="CenterOwner"
     Background="#262B33"
+    local:CadDialogFit.IsOn="True"
 >
     <Window.Resources>
         <ResourceDictionary>
@@ -61,6 +62,8 @@
                 DockPanel.Dock="Bottom"
                 Background="{StaticResource GhHeader}"
                 Padding="16,10"
+                BorderThickness="0,1,0,0"
+                local:CadDialogFit.DividerFor="{Binding ScrollableHeight, ElementName=BodyScroll}"
                 CornerRadius="0,0,6,6"
             >
                 <DockPanel>
@@ -93,158 +96,165 @@
             </Border>
 
             <!-- A search, then the commands with their aliases and keys. -->
-            <DockPanel Margin="16,12">
-                <TextBlock
-                    DockPanel.Dock="Top"
-                    Foreground="{StaticResource GhTextMuted}"
-                    TextWrapping="Wrap"
-                    Margin="0,0,0,8"
-                    Text="Commands, aliases and keys default to AutoCAD's. Click a Keys cell and press the keys (Backspace or Delete clears it, Esc gives the old ones back); type aliases parted by commas. Import acad.pgp… takes the aliases of an acad.pgp you pick. A key or an alias used twice is shown in red."
-                />
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                    <Button
-                        DockPanel.Dock="Right"
-                        Style="{StaticResource Secondary}"
-                        Content="Reset to AutoCAD defaults"
-                        Command="{Binding ResetShortcutsCommand}"
+            <ScrollViewer
+                x:Name="BodyScroll"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled"
+                Focusable="False"
+            >
+                <DockPanel local:CadDialogFit.MinBodyHeight="522" Margin="16,12">
+                    <TextBlock
+                        DockPanel.Dock="Top"
+                        Foreground="{StaticResource GhTextMuted}"
+                        TextWrapping="Wrap"
+                        Margin="0,0,0,8"
+                        Text="Commands, aliases and keys default to AutoCAD's. Click a Keys cell and press the keys (Backspace or Delete clears it, Esc gives the old ones back); type aliases parted by commas. Import acad.pgp… takes the aliases of an acad.pgp you pick. A key or an alias used twice is shown in red."
                     />
-                    <Button
-                        DockPanel.Dock="Right"
-                        Style="{StaticResource Secondary}"
-                        Content="Import acad.pgp…"
-                        Command="{Binding ImportPgpCommand}"
-                        ToolTip="Take the command aliases of an acad.pgp file; its aliases win"
-                    />
-                    <Border Background="{StaticResource GhInput}" CornerRadius="4" Padding="8,5">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button
+                            DockPanel.Dock="Right"
+                            Style="{StaticResource Secondary}"
+                            Content="Reset to AutoCAD defaults"
+                            Command="{Binding ResetShortcutsCommand}"
+                        />
+                        <Button
+                            DockPanel.Dock="Right"
+                            Style="{StaticResource Secondary}"
+                            Content="Import acad.pgp…"
+                            Command="{Binding ImportPgpCommand}"
+                            ToolTip="Take the command aliases of an acad.pgp file; its aliases win"
+                        />
+                        <Border Background="{StaticResource GhInput}" CornerRadius="4" Padding="8,5">
+                            <DockPanel>
+                                <local:IconView
+                                    Size="14"
+                                    StrokeThickness="2"
+                                    Stroke="{StaticResource GhTextMuted}"
+                                    Data="{StaticResource GhIconSearch}"
+                                    Margin="0,0,6,0"
+                                    VerticalAlignment="Center"
+                                />
+                                <TextBox
+                                    Style="{StaticResource GhTextBox}"
+                                    Tag="Search command, alias or key"
+                                    Text="{Binding ShortcutSearch, UpdateSourceTrigger=PropertyChanged}"
+                                />
+                            </DockPanel>
+                        </Border>
+                    </DockPanel>
+                    <Border BorderBrush="{StaticResource GhBorder}" BorderThickness="1" CornerRadius="4">
                         <DockPanel>
-                            <local:IconView
-                                Size="14"
-                                StrokeThickness="2"
-                                Stroke="{StaticResource GhTextMuted}"
-                                Data="{StaticResource GhIconSearch}"
-                                Margin="0,0,6,0"
-                                VerticalAlignment="Center"
-                            />
-                            <TextBox
-                                Style="{StaticResource GhTextBox}"
-                                Tag="Search command, alias or key"
-                                Text="{Binding ShortcutSearch, UpdateSourceTrigger=PropertyChanged}"
-                            />
+                            <Grid DockPanel.Dock="Top" Background="{StaticResource GhHeader}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="176" />
+                                    <ColumnDefinition Width="190" />
+                                    <ColumnDefinition Width="130" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource Head}" Text="Command" />
+                                <TextBlock Grid.Column="1" Style="{StaticResource Head}" Text="Alias" />
+                                <TextBlock Grid.Column="2" Style="{StaticResource Head}" Text="Keys" />
+                                <TextBlock Grid.Column="3" Style="{StaticResource Head}" Text="Description" />
+                            </Grid>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                                <ItemsControl
+                                    ItemsSource="{Binding Shortcuts}"
+                                    Focusable="False"
+                                    TextElement.FontFamily="{StaticResource GhMonoFont}"
+                                >
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type local:ShortcutRowViewModel}">
+                                            <Border BorderBrush="{StaticResource GhHeader}" BorderThickness="0,1,0,0">
+                                                <Grid Margin="0,3">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="176" />
+                                                        <ColumnDefinition Width="190" />
+                                                        <ColumnDefinition Width="130" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock
+                                                        Text="{Binding Command}"
+                                                        Margin="8,0"
+                                                        VerticalAlignment="Center"
+                                                    />
+                                                    <TextBox
+                                                        Grid.Column="1"
+                                                        Style="{StaticResource GhTextBox}"
+                                                        Text="{Binding Aliases, UpdateSourceTrigger=LostFocus}"
+                                                        TextWrapping="Wrap"
+                                                        FontFamily="{StaticResource GhMonoFont}"
+                                                        Margin="8,0"
+                                                    />
+                                                    <Border
+                                                        x:Name="KeyBox"
+                                                        Grid.Column="2"
+                                                        VerticalAlignment="Center"
+                                                        Background="{StaticResource GhInput}"
+                                                        CornerRadius="2"
+                                                        Padding="4,1"
+                                                        Margin="8,0"
+                                                        BorderThickness="1"
+                                                        BorderBrush="Transparent"
+                                                    >
+                                                        <!-- The keys are pressed, not typed: Backspace or Delete clears, Esc gives the old ones back. -->
+                                                        <TextBox
+                                                            x:Name="KeysCell"
+                                                            Style="{StaticResource GhTextBox}"
+                                                            Text="{Binding Keys, Mode=OneWay}"
+                                                            IsReadOnly="True"
+                                                            IsReadOnlyCaretVisible="False"
+                                                            InputMethod.IsInputMethodEnabled="False"
+                                                            FontFamily="{StaticResource GhMonoFont}"
+                                                            GotKeyboardFocus="OnKeysFocus"
+                                                            LostKeyboardFocus="OnKeysLeft"
+                                                            PreviewKeyDown="OnKeysPressed"
+                                                            ToolTip="Press the keys; Backspace or Delete clears them, Esc gives the old ones back"
+                                                            AutomationProperties.Name="Keys"
+                                                        />
+                                                    </Border>
+                                                    <StackPanel
+                                                        Grid.Column="3"
+                                                        Margin="8,0"
+                                                        TextElement.FontFamily="{StaticResource GhFont}"
+                                                    >
+                                                        <TextBlock
+                                                            Text="{Binding Description}"
+                                                            Foreground="{StaticResource GhTextMuted}"
+                                                            TextTrimming="CharacterEllipsis"
+                                                        />
+                                                        <TextBlock
+                                                            Text="{Binding Conflict}"
+                                                            Foreground="{StaticResource GhProblem}"
+                                                            Visibility="{Binding HasConflict, Converter={StaticResource Shown}}"
+                                                        />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding HasConflict}" Value="True">
+                                                    <Setter
+                                                        TargetName="KeyBox"
+                                                        Property="BorderBrush"
+                                                        Value="{StaticResource GhProblem}"
+                                                    />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsCapturingKeys}" Value="True">
+                                                    <Setter
+                                                        TargetName="KeyBox"
+                                                        Property="BorderBrush"
+                                                        Value="{StaticResource GhAccent}"
+                                                    />
+                                                    <Setter TargetName="KeysCell" Property="Tag" Value="Press keys…" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
                         </DockPanel>
                     </Border>
                 </DockPanel>
-                <Border BorderBrush="{StaticResource GhBorder}" BorderThickness="1" CornerRadius="4">
-                    <DockPanel>
-                        <Grid DockPanel.Dock="Top" Background="{StaticResource GhHeader}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="176" />
-                                <ColumnDefinition Width="190" />
-                                <ColumnDefinition Width="130" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource Head}" Text="Command" />
-                            <TextBlock Grid.Column="1" Style="{StaticResource Head}" Text="Alias" />
-                            <TextBlock Grid.Column="2" Style="{StaticResource Head}" Text="Keys" />
-                            <TextBlock Grid.Column="3" Style="{StaticResource Head}" Text="Description" />
-                        </Grid>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-                            <ItemsControl
-                                ItemsSource="{Binding Shortcuts}"
-                                Focusable="False"
-                                TextElement.FontFamily="{StaticResource GhMonoFont}"
-                            >
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type local:ShortcutRowViewModel}">
-                                        <Border BorderBrush="{StaticResource GhHeader}" BorderThickness="0,1,0,0">
-                                            <Grid Margin="0,3">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="176" />
-                                                    <ColumnDefinition Width="190" />
-                                                    <ColumnDefinition Width="130" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock
-                                                    Text="{Binding Command}"
-                                                    Margin="8,0"
-                                                    VerticalAlignment="Center"
-                                                />
-                                                <TextBox
-                                                    Grid.Column="1"
-                                                    Style="{StaticResource GhTextBox}"
-                                                    Text="{Binding Aliases, UpdateSourceTrigger=LostFocus}"
-                                                    TextWrapping="Wrap"
-                                                    FontFamily="{StaticResource GhMonoFont}"
-                                                    Margin="8,0"
-                                                />
-                                                <Border
-                                                    x:Name="KeyBox"
-                                                    Grid.Column="2"
-                                                    VerticalAlignment="Center"
-                                                    Background="{StaticResource GhInput}"
-                                                    CornerRadius="2"
-                                                    Padding="4,1"
-                                                    Margin="8,0"
-                                                    BorderThickness="1"
-                                                    BorderBrush="Transparent"
-                                                >
-                                                    <!-- The keys are pressed, not typed: Backspace or Delete clears, Esc gives the old ones back. -->
-                                                    <TextBox
-                                                        x:Name="KeysCell"
-                                                        Style="{StaticResource GhTextBox}"
-                                                        Text="{Binding Keys, Mode=OneWay}"
-                                                        IsReadOnly="True"
-                                                        IsReadOnlyCaretVisible="False"
-                                                        InputMethod.IsInputMethodEnabled="False"
-                                                        FontFamily="{StaticResource GhMonoFont}"
-                                                        GotKeyboardFocus="OnKeysFocus"
-                                                        LostKeyboardFocus="OnKeysLeft"
-                                                        PreviewKeyDown="OnKeysPressed"
-                                                        ToolTip="Press the keys; Backspace or Delete clears them, Esc gives the old ones back"
-                                                        AutomationProperties.Name="Keys"
-                                                    />
-                                                </Border>
-                                                <StackPanel
-                                                    Grid.Column="3"
-                                                    Margin="8,0"
-                                                    TextElement.FontFamily="{StaticResource GhFont}"
-                                                >
-                                                    <TextBlock
-                                                        Text="{Binding Description}"
-                                                        Foreground="{StaticResource GhTextMuted}"
-                                                        TextTrimming="CharacterEllipsis"
-                                                    />
-                                                    <TextBlock
-                                                        Text="{Binding Conflict}"
-                                                        Foreground="{StaticResource GhProblem}"
-                                                        Visibility="{Binding HasConflict, Converter={StaticResource Shown}}"
-                                                    />
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                        <DataTemplate.Triggers>
-                                            <DataTrigger Binding="{Binding HasConflict}" Value="True">
-                                                <Setter
-                                                    TargetName="KeyBox"
-                                                    Property="BorderBrush"
-                                                    Value="{StaticResource GhProblem}"
-                                                />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding IsCapturingKeys}" Value="True">
-                                                <Setter
-                                                    TargetName="KeyBox"
-                                                    Property="BorderBrush"
-                                                    Value="{StaticResource GhAccent}"
-                                                />
-                                                <Setter TargetName="KeysCell" Property="Tag" Value="Press keys…" />
-                                            </DataTrigger>
-                                        </DataTemplate.Triggers>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                    </DockPanel>
-                </Border>
-            </DockPanel>
+            </ScrollViewer>
         </DockPanel>
     </Border>
 </Window>

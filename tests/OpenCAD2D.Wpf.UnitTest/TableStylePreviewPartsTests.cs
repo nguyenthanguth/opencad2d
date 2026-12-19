@@ -652,7 +652,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(940, window.Width);
                 Assert.Equal(660, window.Height);
                 Assert.Equal(940, window.MinWidth);
-                Assert.Equal(660, window.MinHeight);
+                Assert.Equal(480, window.MinHeight);
                 Assert.Equal(ResizeMode.CanResizeWithGrip, window.ResizeMode);
 
                 FrameworkElement body = window.Body;

@@ -142,8 +142,7 @@ namespace OpenCAD2D.Wpf
             if (owner != null && owner.IsVisible)
             {
                 window.Owner = owner;
-                window.Left = Math.Max(0.0, owner.Left + owner.ActualWidth - window.Width - 24.0);
-                window.Top = owner.Top + 96.0;
+                CadPaletteFit.PlaceBeside(window, owner, true, 24.0, 96.0);
             }
             else
             {

@@ -214,6 +214,36 @@ namespace OpenCAD2D
                 "0 and negative off (negative keeps the list-box choice), 1 cycles through overlapping objects with Shift+Space, 2 also shows the selection list box.",
             ["SELECTIONPREVIEW"] =
                 "When objects highlight under the cursor or a selection box, as a sum: 1 when no command is active, 2 when a command asks for objects, 3 both, 0 off.",
+            ["DRAGMODE"] =
+                "Whether the objects a command drags are drawn under the cursor: 2 drags them. 0 and 1 drag nothing: 1 is AutoCAD's only when DRAG is typed, and there is no DRAG. 2 by default; kept by the app.",
+            ["DRAGP1"] =
+                "Regen-drag input sampling rate, 0 to 32767, 5000 by default as AutoCAD 2021. OpenCAD2D keeps the value for a routine and draws its drag as it does.",
+            ["DRAGP2"] =
+                "Fast-drag input sampling rate, 0 to 32767, 10 by default as AutoCAD 2021. OpenCAD2D keeps the value for a routine and draws its drag as it does.",
+            ["SELECTIONEFFECT"] =
+                "The effect of selected objects, 0 or 1, 1 by default as AutoCAD 2021's window. OpenCAD2D keeps the value for a routine and draws its own selection.",
+            ["SELECTIONAREA"] =
+                "1 fills the window and crossing selection areas, 0 leaves them unfilled. 1 by default, as AutoCAD 2021; the canvas fills them as it did.",
+            ["SELECTIONAREAOPACITY"] =
+                "The opacity of the selection area, 0 to 100 percent, 25 by default as AutoCAD 2021. OpenCAD2D keeps the value for a routine.",
+            ["COMMANDPREVIEW"] =
+                "1 previews the result of TRIM, EXTEND, BREAK, OFFSET, FILLET, CHAMFER and BLEND while they wait for the pick, 0 shows no preview. 1 by default, as AutoCAD 2021.",
+            ["PREVIEWCREATIONTRANSPARENCY"] =
+                "The transparency of the preview of an object about to be made, 0 to 90 percent, 60 by default as AutoCAD 2021. OpenCAD2D keeps the value for a routine.",
+            ["DYNPIFORMAT"] =
+                "How pointer input shows a second point: 0 polar (distance and angle), 1 Cartesian (X and Y). 0 by default, as AutoCAD 2021; kept for a routine.",
+            ["DYNPICOORDS"] =
+                "Whether pointer input reads a coordinate as relative (0) or absolute (1). 0 by default, as AutoCAD 2021; kept for a routine.",
+            ["DYNPIVIS"] =
+                "When pointer input shows: 0 only once a value is typed, 1 while a command asks for a point, 2 always. 1 by default, as AutoCAD 2021; kept for a routine.",
+            ["DYNDIVIS"] =
+                "How many dimensional input fields show while a grip is stretched: 0 the first only, 1 the first two, 2 all that DYNDIGRIP names. 1 by default, as AutoCAD 2021; kept for a routine.",
+            ["DYNDIGRIP"] =
+                "Which dimensional input fields show while a grip is stretched, bits 0 to 31: 1 result length, 2 length change, 4 absolute angle, 8 angle change, 16 arc radius. 31 by default, as AutoCAD 2021; kept for a routine.",
+            ["DYNTOOLTIPS"] =
+                "1 shows the tooltips of dynamic input, 0 hides them. 1 by default, as AutoCAD 2021; kept for a routine.",
+            ["DYNINFOTIPS"] =
+                "1 shows the extra tips of dynamic input, as the keyword list at the pointer, 0 hides them. 1 by default, as AutoCAD 2021; kept for a routine.",
             ["PREVIEWFILTER"] =
                 "What selection preview and the highlight under the cursor leave out, bits 0 to 63: 1 locked layers, 2 external references, 4 tables, 8 multiline text, 16 hatches, 32 groups. 3 by default.",
             ["MATCHMODE"] =

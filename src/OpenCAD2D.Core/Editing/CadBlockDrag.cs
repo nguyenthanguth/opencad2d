@@ -10,7 +10,7 @@ namespace OpenCAD2D
     /// A block INSERT drags with the cursor while it asks where and how to place it, as AutoCAD drags it: the block's display
     /// items in its own coordinates, and the transformation that places them with the cursor at a point. At the insertion
     /// point the cursor carries the block's base point; at the scale it sets the opposite corner of a unit square (its sides along the UCS axes), or the
-    /// factor as its distance from the insertion point; at the rotation, the angle from the insertion point. A block drawn
+    /// factor as its distance from the insertion point; at the rotation, the angle from the insertion point as the click answers it (from ANGBASE, in the UCS). A block drawn
     /// about (100, 70), dragged at scale 1 to (500, 500), has its circle about (100, 100) drawn about (500, 530).
     /// </summary>
     public sealed class CadBlockDrag
@@ -23,7 +23,7 @@ namespace OpenCAD2D
         private readonly GeoVector3 _shift;
         private readonly GeoPoint2 _origin;
         private readonly double _factor;
-        private readonly CadUcs _ucs;
+        private readonly CadCommandSession _session;
 
         internal CadBlockDrag(
             string block,
@@ -35,7 +35,7 @@ namespace OpenCAD2D
             GeoVector3 shift,
             GeoPoint3 origin,
             double factor,
-            CadUcs ucs
+            CadCommandSession session
         )
         {
             Block = block;
@@ -47,7 +47,7 @@ namespace OpenCAD2D
             _shift = shift;
             _origin = new GeoPoint2(origin.X, origin.Y);
             _factor = factor;
-            _ucs = ucs;
+            _session = session;
         }
 
         /// <summary>Gets the name of the block dragged.</summary>
@@ -77,7 +77,7 @@ namespace OpenCAD2D
                     break;
                 case CadBlockDragMode.Corner:
                     // The corner's sides are measured along the UCS axes, as INSERT reads them.
-                    GeoVector2 sides = _ucs.ToUcs(way);
+                    GeoVector2 sides = _session.Ucs.ToUcs(way);
                     sx = sides.X;
                     sy = sides.Y;
                     break;
@@ -86,7 +86,8 @@ namespace OpenCAD2D
                     sy = way.Length;
                     break;
                 case CadBlockDragMode.Rotation:
-                    turn = Math.Atan2(way.Y, way.X);
+                    // The angle the click answers with (from ANGBASE, in the UCS), turned to the world as INSERT places it.
+                    turn = _session.Ucs.AngleToWorld(_session.PickedAngle(_session.Prompt, way));
                     break;
             }
 

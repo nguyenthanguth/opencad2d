@@ -1832,18 +1832,20 @@ namespace OpenCAD2D
 
             // The block dragged with the cursor as each of the point, scale and rotation is asked, as AutoCAD drags it.
             CadBlockDrag DragOf(CadBlockDragMode mode) =>
-                new CadBlockDrag(
-                    name,
-                    items,
-                    mode,
-                    new GeoPoint2(placing.Point.X, placing.Point.Y),
-                    placing.Scale,
-                    c.Session.Ucs.AngleToWorld(placing.Rotation),
-                    shift,
-                    origin,
-                    unitFactor,
-                    c.Session.Ucs
-                );
+                !c.Session.DragsObjects
+                    ? null
+                    : new CadBlockDrag(
+                        name,
+                        items,
+                        mode,
+                        new GeoPoint2(placing.Point.X, placing.Point.Y),
+                        placing.Scale,
+                        c.Session.Ucs.AngleToWorld(placing.Rotation),
+                        shift,
+                        origin,
+                        unitFactor,
+                        c.Session
+                    );
 
             // The conversion stands in a field of ten, as AutoCAD 2021 writes it ("Units: Millimeters   Conversion:    1.0000");
             // WMFIN calls the units of its block of inches "Unitless". A block placed again by REpeat says it once, and

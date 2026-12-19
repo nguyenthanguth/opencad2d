@@ -650,24 +650,61 @@ namespace OpenCAD2D
         /// </summary>
         internal IReadOnlyList<string> Unlocked(IReadOnlyList<string> handles, out int locked, bool quiet = false)
         {
-            var kept = new List<string>();
-            locked = 0;
             bool said = _lockedSaid;
             _lockedSaid = false;
+            List<string> kept = OnOpenLayers(Document, handles, out locked);
+
+            if (locked > 0 && !said && !quiet)
+            {
+                Write(LockedLine(locked));
+            }
+
+            kept.Sort(StringComparer.OrdinalIgnoreCase);
+            return kept;
+        }
+
+        /// <summary>Whether <see cref="OnOpenLayers"/> could leave an object out of a drawing: a layer is locked or a reference is edited in place.</summary>
+        internal static bool CouldLeaveOut(CadDocument document)
+        {
+            if (document.RefEditLockTest() != null)
+            {
+                return true;
+            }
+
+            foreach (DxfLayerTableRecord layer in document.Database.LayerTable)
+            {
+                if (layer.IsLocked)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// The handles of entities that exist, are not held outside the working set of a reference edited in place and are not on a
+        /// locked layer, in the order given, saying nothing: the objects a command that took <paramref name="handles"/> changes, which
+        /// a ghost of it shows as well. <paramref name="locked"/> is how many were left out for a locked layer.
+        /// </summary>
+        internal static List<string> OnOpenLayers(CadDocument document, IEnumerable<string> handles, out int locked)
+        {
+            var kept = new List<string>();
+            locked = 0;
 
             // The objects outside the working set of a reference edited in place cannot be selected, as AutoCAD's REFEDIT locks them.
-            Func<string, bool> held = Document.RefEditLockTest();
+            Func<string, bool> held = document.RefEditLockTest();
 
             foreach (string handle in handles)
             {
-                DxfEntity entity = Document.FindEntity(handle);
+                DxfEntity entity = document.FindEntity(handle);
 
                 if (entity == null || (held != null && held(handle)))
                 {
                     continue;
                 }
 
-                if (CadLayerEditor.IsLocked(Database, entity.Layer))
+                if (CadLayerEditor.IsLocked(document.Database, entity.Layer))
                 {
                     locked++;
                     continue;
@@ -676,12 +713,6 @@ namespace OpenCAD2D
                 kept.Add(handle);
             }
 
-            if (locked > 0 && !said && !quiet)
-            {
-                Write(LockedLine(locked));
-            }
-
-            kept.Sort(StringComparer.OrdinalIgnoreCase);
             return kept;
         }
     }

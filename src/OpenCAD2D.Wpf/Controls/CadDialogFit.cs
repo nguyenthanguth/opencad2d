@@ -11,7 +11,9 @@ namespace OpenCAD2D.Wpf
     /// Fits fixed-size dialogs to the owner monitor's work area (UI-05): clamps width and height on small screens,
     /// keeps the dialog inside the work area after centring, sizes scrolling bodies so star-sized lists stretch when
     /// room permits and shrink to their minimum before the body scrolls, and toggles the footer divider line while
-    /// the body can scroll. Reuses <see cref="CadWindowPlacer.MonitorWorkArea(Window)"/> and
+    /// the body can scroll. A dialog that sizes to its content (<c>SizeToContent</c> set), and so changes size once it is shown, is
+    /// moved back inside the work area of its own monitor (<see cref="KeepInside(Rect, Rect)"/>), and a scrolling part of a dialog that sizes to its content is capped to what the work area
+    /// leaves (<see cref="ReserveHeightProperty"/>). Reuses <see cref="CadWindowPlacer.MonitorWorkArea(Window)"/> and
     /// <see cref="CadWindowPlacer.Around(Rect, WindowState, Rect)"/>.
     /// </summary>
     public static class CadDialogFit
@@ -46,6 +48,19 @@ namespace OpenCAD2D.Wpf
             typeof(double),
             typeof(CadDialogFit),
             new PropertyMetadata(double.NaN, OnDividerForChanged)
+        );
+
+        /// <summary>
+        /// Identifies the <c>ReserveHeight</c> attached property on a scrolling part of a dialog that sizes to its content: binds its
+        /// <c>MaxHeight</c> to the window's greatest height (the work area, set by <see cref="IsOnProperty"/>) less this height,
+        /// which is what the rest of the dialog takes, so that a list of any length scrolls inside the work area and the dialog's
+        /// buttons stay on the screen.
+        /// </summary>
+        internal static readonly DependencyProperty ReserveHeightProperty = DependencyProperty.RegisterAttached(
+            "ReserveHeight",
+            typeof(double),
+            typeof(CadDialogFit),
+            new PropertyMetadata(0.0, OnReserveHeightChanged)
         );
 
         /// <summary>Gets whether automatic work-area fitting is enabled on <paramref name="window"/>.</summary>
@@ -124,6 +139,32 @@ namespace OpenCAD2D.Wpf
             }
 
             element.SetValue(DividerForProperty, value);
+        }
+
+        /// <summary>Gets the height the rest of the dialog takes, which the capped scrolling part leaves out of the window's height.</summary>
+        /// <param name="element">The scrolling element.</param>
+        /// <returns>The reserved height in DIP.</returns>
+        internal static double GetReserveHeight(DependencyObject element)
+        {
+            if (element == null)
+            {
+                throw new ArgumentNullException(nameof(element));
+            }
+
+            return (double)element.GetValue(ReserveHeightProperty);
+        }
+
+        /// <summary>Sets the height the rest of the dialog takes, which the capped scrolling part leaves out of the window's height.</summary>
+        /// <param name="element">The scrolling element.</param>
+        /// <param name="value">The reserved height in DIP.</param>
+        internal static void SetReserveHeight(DependencyObject element, double value)
+        {
+            if (element == null)
+            {
+                throw new ArgumentNullException(nameof(element));
+            }
+
+            element.SetValue(ReserveHeightProperty, value);
         }
 
         /// <summary>
@@ -313,8 +354,13 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            // A dialog centred over its owner (or not yet placed) takes its owner's monitor; one placed by hand is where it is.
             Func<Window, Rect> reader = monitorWorkArea ?? CadWindowPlacer.MonitorWorkArea;
-            Rect workArea = reader(window.Owner ?? window);
+            bool placed =
+                window.WindowStartupLocation == WindowStartupLocation.Manual
+                && !double.IsNaN(window.Left)
+                && !double.IsNaN(window.Top);
+            Rect workArea = reader(placed ? window : window.Owner ?? window);
 
             if (workArea.IsEmpty || workArea.Width <= 0.0 || workArea.Height <= 0.0)
             {
@@ -383,12 +429,116 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>
+        /// Gives where a window that has changed size is to stand to lie inside <paramref name="workArea"/>: moved the least that does
+        /// it (a dialog that grows at the bottom, as the rows of Tool Properties do when the tool is a hatch, goes up by what it
+        /// stands out), and left alone where it lies inside already.
+        /// </summary>
+        /// <param name="window">The window's rectangle now, in device-independent units.</param>
+        /// <param name="workArea">The work area of the window's monitor, in the same units.</param>
+        /// <returns>The rectangle to move the window to; null where it is to stay.</returns>
+        internal static Rect? KeepInside(Rect window, Rect workArea)
+        {
+            Rect fitted = Fit(window.Size, workArea, window);
+            return Math.Abs(fitted.Left - window.Left) > 0.5 || Math.Abs(fitted.Top - window.Top) > 0.5
+                ? fitted
+                : (Rect?)null;
+        }
+
+        /// <summary>
+        /// Gives the greatest height a scrolling part of a dialog may have so that the dialog stays inside the work area:
+        /// the window's greatest height (the work area, which <see cref="IsOnProperty"/> sets) less what the rest of the dialog takes,
+        /// but not less than 80. A window with no greatest height gives no cap.
+        /// </summary>
+        /// <param name="windowMaxHeight">The window's <see cref="FrameworkElement.MaxHeight"/>.</param>
+        /// <param name="reserve">The height the rest of the dialog takes (title bar, buttons, margins), in DIP.</param>
+        /// <returns>The cap, or <see cref="double.PositiveInfinity"/> for none.</returns>
+        internal static double CapFor(double windowMaxHeight, double reserve) =>
+            double.IsNaN(windowMaxHeight) || double.IsInfinity(windowMaxHeight)
+                ? double.PositiveInfinity
+                : Math.Max(80.0, windowMaxHeight - Math.Max(0.0, reserve));
+
+        /// <summary>
+        /// Gets whether a window grows or shrinks with its content once it is shown (<c>SizeToContent</c> set), which are the
+        /// windows <see cref="IsOnProperty"/> keeps inside the work area as their size changes. A window the user resizes (a palette,
+        /// an editor) is left where the user puts it.
+        /// </summary>
+        /// <param name="window">The dialog window.</param>
+        /// <returns>True where the window sizes to its content.</returns>
+        internal static bool GrowsByContent(Window window) => window.SizeToContent != SizeToContent.Manual;
+
         private static void OnSourceInitialized(object sender, EventArgs e)
         {
             if (sender is Window window)
             {
                 Apply(window);
+                window.SizeChanged -= OnSizeChanged;
+
+                if (GrowsByContent(window))
+                {
+                    window.SizeChanged += OnSizeChanged;
+                }
             }
+        }
+
+        // A dialog that sizes to its content (rows that appear, a list that grows) is kept inside the work area once it is shown:
+        // CenterOwner put it in the middle at the size it had. NOTE: fix3/upd2 adds CentreKeeper, a second SizeChanged keeper in this
+        // class (it re-centres over the owner until the user drags); the two are to be unified once both are merged.
+        private static void OnSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (sender is Window window && window.IsLoaded)
+            {
+                KeepInside(window, e.NewSize, CadWindowPlacer.MonitorWorkArea);
+            }
+        }
+
+        /// <summary>
+        /// Moves <paramref name="window"/>, which has changed size, back inside the work area of the monitor it is on now (not its
+        /// owner's: a dialog dragged to another monitor stays on that one).
+        /// </summary>
+        /// <param name="window">The window, loaded.</param>
+        /// <param name="size">The window's size now.</param>
+        /// <param name="monitorWorkArea">Reads the work area of the monitor a window is on.</param>
+        internal static void KeepInside(Window window, Size size, Func<Window, Rect> monitorWorkArea)
+        {
+            if (double.IsNaN(window.Left) || double.IsNaN(window.Top))
+            {
+                return;
+            }
+
+            Rect? moved = KeepInside(
+                new Rect(window.Left, window.Top, size.Width, size.Height),
+                monitorWorkArea(window)
+            );
+
+            if (moved.HasValue)
+            {
+                window.Left = moved.Value.Left;
+                window.Top = moved.Value.Top;
+            }
+        }
+
+        private static void OnReserveHeightChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (!(d is FrameworkElement element))
+            {
+                return;
+            }
+
+            double reserve = e.NewValue is double r ? r : 0.0;
+
+            if (reserve <= 0.0)
+            {
+                BindingOperations.ClearBinding(element, FrameworkElement.MaxHeightProperty);
+                return;
+            }
+
+            var binding = new Binding(nameof(FrameworkElement.MaxHeight))
+            {
+                RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Window), 1),
+                Converter = new CapConverter(reserve),
+            };
+            element.SetBinding(FrameworkElement.MaxHeightProperty, binding);
         }
 
         private static void OnMinBodyHeightChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -427,6 +577,22 @@ namespace OpenCAD2D.Wpf
             border.BorderBrush = canScroll
                 ? (border.TryFindResource("GhBorder") as Brush) ?? Brushes.Transparent
                 : Brushes.Transparent;
+        }
+
+        private sealed class CapConverter : IValueConverter
+        {
+            private readonly double _reserve;
+
+            internal CapConverter(double reserve)
+            {
+                _reserve = reserve;
+            }
+
+            public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+                CapFor(value is double max ? max : double.PositiveInfinity, _reserve);
+
+            public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+                throw new NotSupportedException();
         }
 
         private sealed class ViewportOrMinConverter : IValueConverter
