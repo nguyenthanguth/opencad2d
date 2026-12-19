@@ -1071,7 +1071,7 @@ colour index in group `62`, overriding any given `62` or `CECOLOR`. A list strai
 `-1`, and the `5` and `330` groups, are ignored, duplicate non-repeating groups take the last value (so appending
 `(8 . "L2")`, `(62 . 256)` or `(66 . 0)` overrides earlier groups), and a two-dimensional point is completed. The
 presenter makes LINE, POINT, CIRCLE, ARC, ELLIPSE, TEXT, MTEXT, ATTDEF, LWPOLYLINE, SOLID, TRACE, 3DFACE, RAY, XLINE,
-SPLINE (by control points with knots or by two or more fit points `11`), HATCH (pattern hatches with `70=0` require
+SPLINE (by control points with knots or by two or more fit points `11`, which win over control points given with them: the clamped cubic through the points, closed where the last point is the first again and open where not, never periodic, the flags of `70` taken for nothing as AutoCAD 2021 takes them), HATCH (pattern hatches with `70=0` require
 `52, 41, 77, 78` in that order after `76` and `78` complete pattern lines `53, 43, 44, 45, 46, 79` plus `79` dash
 lengths `49`, and neither pattern nor solid hatches allow `47` before `98`), LEADER (two or more vertices here;
 one-vertex leaders are left out below), DIMENSION (generating its anonymous `*D` picture block and measurement `42`, none for a 2-line angular of parallel lines,

@@ -2611,18 +2611,13 @@ namespace OpenCAD2D.Lisp
 
             if (type == "SPLINE")
             {
-                bool hasControl = groups.Exists(p => p.Key == 10);
-
-                if (hasControl)
+                // Two fit points or more make the spline whatever control points and knots come with them (AutoCAD 2021, psp2).
+                if (groups.FindAll(p => p.Key == 11).Count < 2)
                 {
-                    if (!groups.Exists(p => p.Key == 40))
+                    if (!groups.Exists(p => p.Key == 10) || !groups.Exists(p => p.Key == 40))
                     {
                         return null;
                     }
-                }
-                else if (groups.FindAll(p => p.Key == 11).Count < 2)
-                {
-                    return null;
                 }
             }
 
@@ -3240,21 +3235,11 @@ namespace OpenCAD2D.Lisp
             }
 
             int degree = LastOf(groups, 71) is int d ? d : 3;
-            int flags = LastOf(groups, 70) is int f ? f : 0;
             double fitTolerance = RealOf(groups, 44, 1E-10);
-            bool closed = (flags & 1) != 0;
-            bool periodic = (flags & 2) != 0 || (flags & 2048) != 0;
 
-            if (
-                closed
-                && !periodic
-                && fitPoints.Count > 2
-                && !fitPoints[0].IsEqualTo(fitPoints[fitPoints.Count - 1], Tolerance.Default)
-            )
-            {
-                fitPoints.Add(fitPoints[0]);
-            }
-
+            // AutoCAD 2021 (accoreconsole, psp2) takes the flags of group 70 for nothing: the spline is a clamped cubic through the
+            // points, closed where the last point is the first again (flags 1065, or 1067 with both tangents) and open where not,
+            // however bits 1, 2 and 2048 are set, and never periodic.
             GeoVector3 startTangent = new GeoVector3(0.0, 0.0, 0.0);
             GeoVector3 endTangent = new GeoVector3(0.0, 0.0, 0.0);
             bool hasTangents = false;
@@ -3276,7 +3261,6 @@ namespace OpenCAD2D.Lisp
                 StartTangent = startTangent,
                 EndTangent = endTangent,
                 TangentsExist = hasTangents,
-                Periodic = periodic,
             };
 
             // Validate the fit up front before opening an edit step.
