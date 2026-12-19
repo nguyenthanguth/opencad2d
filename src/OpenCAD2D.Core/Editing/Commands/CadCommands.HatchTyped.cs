@@ -698,7 +698,7 @@ namespace OpenCAD2D
 
                             if (loop.Vertices.Count > 0 && !asRegion)
                             {
-                                DxfCurve kept = OfPlineType(c, Current(c, LoopPolyline(loop)));
+                                DxfCurve kept = OfPlineType(c, Current(c, LoopPolyline(loop, DrawingElevation(c))));
                                 s.Append(c.Space, kept);
                                 retained[loop] = new DxfEntity[] { kept };
                                 continue;
@@ -729,7 +729,7 @@ namespace OpenCAD2D
 
                             if (loop.Vertices.Count > 0)
                             {
-                                DxfCurve kept = OfPlineType(c, Current(c, LoopPolyline(loop)));
+                                DxfCurve kept = OfPlineType(c, Current(c, LoopPolyline(loop, DrawingElevation(c))));
                                 s.Append(c.Space, kept);
                                 retained[loop] = new DxfEntity[] { kept };
                                 continue;
@@ -742,6 +742,7 @@ namespace OpenCAD2D
 
                             if (curveEntities != null && curveEntities.Count > 0)
                             {
+                                RaiseToPlane(c, curveEntities);
                                 var appended = new List<DxfEntity>(curveEntities.Count);
 
                                 foreach (DxfEntity entity in curveEntities)

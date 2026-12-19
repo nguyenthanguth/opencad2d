@@ -654,6 +654,10 @@ namespace OpenCAD2D
             AppendLoops(hatch, loops, run);
             AppendSeeds(hatch, loops);
 
+            // Made in the plane of the UCS, as AutoCAD makes it, whatever the height of the objects that close the area: the loops
+            // were found on the floor and keep their coordinates in the plane, which moves up.
+            hatch.Elevation = DrawingElevation(c);
+
             if (settings.Associative)
             {
                 var objects = new List<IReadOnlyList<DxfEntity>>();
@@ -690,10 +694,10 @@ namespace OpenCAD2D
         private static double GapPixel(CadCommandContext c) =>
             c.Session.WorkView is CadView view && view.PixelsPerUnit > 0.0 ? 1.0 / view.PixelsPerUnit : 0.0;
 
-        /// <summary>The closed polyline of a loop, its corners and the bulges of its edges, as BOUNDARY makes it.</summary>
-        private static DxfPolyline LoopPolyline(CadBoundaryLoop loop)
+        /// <summary>The closed polyline of a loop, its corners and the bulges of its edges, as BOUNDARY makes it, at <paramref name="elevation"/>.</summary>
+        private static DxfPolyline LoopPolyline(CadBoundaryLoop loop, double elevation = 0.0)
         {
-            var polyline = new DxfPolyline();
+            var polyline = new DxfPolyline { Elevation = elevation };
 
             for (int i = 0; i < loop.Vertices.Count; i++)
             {
