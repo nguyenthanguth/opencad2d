@@ -269,7 +269,7 @@ namespace OpenCAD2D.UnitTest
                 Assert.False(session.IsRunning);
             }
 
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]
@@ -297,7 +297,7 @@ namespace OpenCAD2D.UnitTest
                 },
                 session.History.Skip(session.History.Count - 4)
             );
-            Assert.Same(attached, document.NextUndo);
+            UndoSteps.AssertOnlyEmptyStepsSince(document, attached);
         }
 
         [Fact]

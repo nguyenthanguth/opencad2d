@@ -44,6 +44,8 @@ namespace OpenCAD2D.UnitTest
             Run(session, "IMAGEFRAME", "0");
             Assert.Equal(DxfFrameSetting.ImageFrameOff, variables.ImageFrame);
 
+            // The IMAGEFRAME that Enter ended is a step of no edits (AutoCAD 2021 makes one of every command), between the two values.
+            Assert.True(document.Undo());
             Assert.True(document.Undo());
             Assert.True(document.Undo());
             Assert.Equal(start, document.Database.ToText());

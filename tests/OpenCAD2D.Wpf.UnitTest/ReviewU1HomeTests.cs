@@ -10,6 +10,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using GeometryHelper.Dxf;
+using OpenCAD2D.UnitTest;
 using Xunit;
 using static OpenCAD2D.Wpf.UnitTest.RibbonTabHarness;
 
@@ -255,7 +256,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         // ---- L5: an MLEADER ended by Esc leaves no undo step
 
         [Fact]
-        public void AnMLeaderEndedByEscBeforeItsFirstPoint_LeavesNoUndoStepAndNoStyle()
+        public void AnMLeaderEndedByEscBeforeItsFirstPoint_LeavesAStepOfNoEditsAndNoStyle()
         {
             MainViewModel model = Opened();
             CadUndoStep before = model.Document.NextUndo;
@@ -264,7 +265,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.StartsWith("Specify leader arrowhead location", model.Prompt);
             model.Escape();
 
-            Assert.Same(before, model.Document.NextUndo);
+            // The MLEADER that Esc ended is a step of no edits (AutoCAD 2021 makes one of every command).
+            UndoSteps.AssertOnlyEmptyStepsSince(model.Document, before);
             Assert.Empty(model.MLeaderStyleNames);
         }
 
@@ -277,9 +279,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.StartCommandCommand.Execute("MLEADER");
             model.Execute("0,500");
             model.Execute("300,800");
-            model.Execute("note");
-            model.Execute(string.Empty);
 
+            // The text typed ends the command; an Enter after it would repeat MLEADER, whose step of no edits U then takes back first.
+            model.Execute("note");
+            Assert.False(model.IsCommandRunning);
             Assert.Equal(new[] { "Standard" }, model.MLeaderStyleNames);
             Assert.Single(model.Document.ModelSpace.Block.OfType<DxfMLeader>());
             Assert.True(model.Undo());
@@ -463,7 +466,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void ZoomExtentsPressedAtTextsEnterTextThenEsc_LeavesNoUndoStep()
+        public void ZoomExtentsPressedAtTextsEnterTextThenEsc_LeavesAStepOfNoEdits()
         {
             MainViewModel model = Opened();
             model.Execute("TEXT");
@@ -478,8 +481,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.ZoomExtentsCommand.Execute(null);
             AssertAtTheExtents(model);
             model.Escape();
-
-            Assert.Same(before, model.Document.NextUndo);
+            UndoSteps.AssertOnlyEmptyStepsSince(model.Document, before);
             AssertAtTheExtents(model);
         }
 

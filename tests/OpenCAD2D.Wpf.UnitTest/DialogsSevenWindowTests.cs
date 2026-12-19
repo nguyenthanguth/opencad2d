@@ -5,6 +5,7 @@ using System.Threading;
 using System.Windows;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.UnitTest;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -177,7 +178,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Run(model, handles);
 
                 Assert.Equal(new[] { "1:1", "1:50" }, Scales(model, handles[0]));
-                Assert.Null(model.Document.NextUndo);
+                UndoSteps.AssertNoEdit(model.Document);
 
                 model.ShowObjectScale = null;
                 Run(model, handles);

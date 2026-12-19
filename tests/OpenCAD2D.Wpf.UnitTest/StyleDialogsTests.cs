@@ -245,7 +245,10 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal(new[] { "STYLE", "DIMSTYLE", "STYLE", "DIMSTYLE" }, asked);
 
-            // The height box set TEXTSIZE, the last step of the drawing; the style came before it.
+            // The ST and DDIM only asked for their dialogs: two steps of no edits (AutoCAD 2021 makes one of every command), taken back
+            // first. The height box set TEXTSIZE, the last step of the drawing that edits; the style came before it.
+            Assert.True(document.Undo());
+            Assert.True(document.Undo());
             Assert.Equal(3.5, document.Database.Textsize, 6);
             Assert.True(document.Undo());
             Assert.Equal(2.5, document.Database.Textsize, 6);

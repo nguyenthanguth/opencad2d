@@ -405,7 +405,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.False(session.IsRunning);
             Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
             Assert.Equal(before, document.Database.ToText());
         }
 
@@ -420,7 +420,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.False(session.IsRunning);
             Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
             Assert.Equal(before, document.Database.ToText());
         }
 
@@ -434,7 +434,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.False(varSession.IsRunning);
             Assert.DoesNotContain(varSession.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
-            Assert.False(varDoc.CanUndo);
+            UndoSteps.AssertNoEdit(varDoc);
             Assert.Equal(varBefore, varDoc.Database.ToText());
 
             CadDocument textDoc = HeaderlessStandardDrawing();
@@ -444,7 +444,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.False(textSession.IsRunning);
             Assert.DoesNotContain(textSession.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
-            Assert.False(textDoc.CanUndo);
+            UndoSteps.AssertNoEdit(textDoc);
             Assert.Equal(textBefore, textDoc.Database.ToText());
         }
 

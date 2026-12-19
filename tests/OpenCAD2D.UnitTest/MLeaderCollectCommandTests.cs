@@ -475,7 +475,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, Enter);
             Assert.False(session.IsRunning);
-            Assert.False(rig.Document.NextUndo != null && rig.Document.NextUndo.Name == "MLEADERCOLLECT");
+            UndoSteps.AssertNoEdit(rig.Document);
         }
 
         [Fact]

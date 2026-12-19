@@ -79,7 +79,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TheTablePicked_AndAFileTyped_AreWrittenAsCsv_WithNoUndoStepAndNoMessage()
+        public void TheTablePicked_AndAFileTyped_AreWrittenAsCsv_WithAStepOfNoEditsAndNoMessage()
         {
             DxfDatabase database = Drawing();
             DxfTable table = Table(database, 3, 2);
@@ -103,7 +103,7 @@ namespace OpenCAD2D.UnitTest
 
                 Assert.False(session.IsRunning);
                 Assert.Equal(",\r\nName,Qty\r\n\"Nut, M8\",12\r\n", File.ReadAllText(file + ".csv", Encoding.Default));
-                Assert.Null(document.NextUndo);
+                UndoSteps.AssertNoEdit(document);
                 Assert.DoesNotContain(session.History, line => line.Contains("open file"));
             }
             finally

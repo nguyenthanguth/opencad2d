@@ -366,7 +366,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void RedoWhereTheLineHasDrawnNothingYetAfterAnUndo_StillEndsTheLine_AndRedoes()
+        public void RedoWhereTheLineHasDrawnNothingYetAfterAnUndo_StillEndsTheLine_AndFindsNothingToRedo()
         {
             MainViewModel model = Opened();
             AddLine(model);
@@ -375,11 +375,13 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute("LINE");
             Assert.True(model.IsCommandRunning);
             Assert.True(model.RedoCommand.CanExecute(null));
-
             Assert.True(model.Redo());
-
             Assert.False(model.IsCommandRunning);
-            Assert.Equal(objects, model.Document.EntityCount);
+
+            // The LINE that Redo ended is a step of no edits (AutoCAD 2021 makes one of every command, and in its console Esc and
+            // MREDO 1 on one line say "Nothing to redo" after it): the step undone is forgotten.
+            Assert.Equal(objects - 1, model.Document.EntityCount);
+            Assert.Contains("Nothing to redo", model.History);
         }
 
         [Fact]

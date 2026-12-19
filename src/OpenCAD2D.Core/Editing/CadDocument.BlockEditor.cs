@@ -37,6 +37,20 @@ namespace OpenCAD2D
         /// <summary>The number of steps done, which undo takes back one by one.</summary>
         internal int UndoPosition => _position;
 
+        /// <summary>Gets whether a step from <paramref name="position"/> to the one done last holds an edit: the steps of commands that changed nothing do not.</summary>
+        internal bool HasEditsSince(int position)
+        {
+            for (int i = Math.Max(position, 0); i < _position; i++)
+            {
+                if (!_steps[i].IsEmpty)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>The spaces of the tabs and, while it is open, the Block Editor's, which edits find by name as the others.</summary>
         private List<CadSpace> AllSpaces
         {
@@ -708,7 +722,7 @@ namespace OpenCAD2D
 
             // The drawing after the last step merged is kept whole where that step is of settings alone, which share the state
             // before them and put their settings on it again.
-            bool keepWhole = SharesState(_steps[_position - 1].Records) && HasSettings(records);
+            bool keepWhole = SharesState(_steps[_position - 1]) && HasSettings(records);
             var deleted = new List<string>();
 
             for (int i = from; i < _position; i++)
@@ -801,6 +815,19 @@ namespace OpenCAD2D
 
             if (target == _position)
             {
+                return;
+            }
+
+            // Steps of commands that changed nothing are dropped as they are: the drawing is as the target kept it, and is not read.
+            if (!HasEditsSince(target))
+            {
+                _savedPosition = _savedPosition > target ? target : _savedPosition;
+                _steps.RemoveRange(target, _steps.Count - target);
+                _states.RemoveRange(target + 1, _states.Count - target - 1);
+                _position = target;
+                ClampUndoLimit(false);
+                _modifiedSinceSave = _modifiedBeforeBlockEditor;
+                ForgetUndoMarks();
                 return;
             }
 
@@ -966,7 +993,7 @@ namespace OpenCAD2D
         /// Gets whether the block has changes not saved: an edit since it was opened or last saved, or a new block never saved.
         /// Undoing back to where it was opened leaves none.
         /// </summary>
-        public bool HasUnsavedChanges => IsNew || _document.UndoPosition > Floor || _document.IsInGroup;
+        public bool HasUnsavedChanges => IsNew || _document.HasEditsSince(Floor) || _document.IsInGroup;
 
         /// <summary>The undo position before BEDIT, which the session's steps are merged from.</summary>
         internal int Start { get; }

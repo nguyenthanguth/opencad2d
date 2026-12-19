@@ -9,6 +9,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.UnitTest;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -203,7 +204,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void Select_AsksForObjects_AndThoseGivenBecomeTheSelection_WithNoUndoStep()
+        public void Select_AsksForObjects_AndThoseGivenBecomeTheSelection_WithAStepOfNoEdits()
         {
             using (var folder = new TestFolder())
             {
@@ -223,7 +224,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     model.Document.Selection.Handles.OrderBy(h => h, StringComparer.OrdinalIgnoreCase)
                 );
                 Assert.Equal(new[] { "All (4)", "Line (2)", "MText (2)" }, model.SelectionKinds);
-                Assert.False(model.Document.CanUndo);
+                UndoSteps.AssertNoEdit(model.Document);
             }
         }
 

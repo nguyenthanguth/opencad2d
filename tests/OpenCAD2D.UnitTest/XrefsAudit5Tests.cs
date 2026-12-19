@@ -573,7 +573,9 @@ namespace OpenCAD2D.UnitTest
 
             CadEditResult edit = CadImageEditor.SetShown(doc, new[] { img.Handle }, false);
             Assert.False(edit.Succeeded);
-            Assert.Same(before, doc.NextUndo);
+
+            // The commands that were refused are steps of no edits (AutoCAD 2021 makes one of every command).
+            UndoSteps.AssertOnlyEmptyStepsSince(doc, before);
         }
 
         // #84: Clipped() uses tolerance and checks IsClipInverted
@@ -745,7 +747,7 @@ namespace OpenCAD2D.UnitTest
 
         // #108: Reloading R2018 xref into R2000 host (VISRETAIN=0) does not create empty Undo step, and missing $ACADVER is treated as modern
         [Fact]
-        public void Row108_ReloadR2018XrefIntoR2000HostWithVisretain0DoesNotCreateEmptyUndoStep()
+        public void Row108_ReloadR2018XrefIntoR2000HostWithVisretain0LeavesAStepOfNoEdits()
         {
             string folder = Folder();
             string refPath = SaveDrawing(
@@ -785,9 +787,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new DxfTransparency(255), r2000Layer.Transparency);
             CadUndoStep afterFirst = doc.NextUndo;
 
-            // Second reload when file unchanged must NOT add an empty undo step
+            // Second reload when file unchanged must add no step that edits: its step is empty
             Run(session, "-XREF", "R", "ref");
-            Assert.Same(afterFirst, doc.NextUndo);
+            UndoSteps.AssertOnlyEmptyStepsSince(doc, afterFirst);
 
             // A host DXF written without $ACADVER (Version == null) brings R2000 properties (LineWeight, IsPlottable, Description) and creates no empty undo step on re-reload
             var tempHost = new DxfDatabase("AC1032") { Visretain = false };
@@ -811,7 +813,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new DxfTransparency(255), brought.Transparency);
             CadUndoStep noVerUndo = noVerDoc.NextUndo;
             Run(noVerSession, "-XREF", "R", "ref");
-            Assert.Same(noVerUndo, noVerDoc.NextUndo);
+            UndoSteps.AssertOnlyEmptyStepsSince(noVerDoc, noVerUndo);
         }
     }
 }

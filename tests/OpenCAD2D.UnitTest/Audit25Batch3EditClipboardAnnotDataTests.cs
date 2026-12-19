@@ -291,7 +291,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row80_ChangeSpace_WhenNothingMoves_LeavesNoEmptyUndoStep()
+        public void Row80_ChangeSpace_WhenNothingMoves_LeavesAStepOfNoEdits()
         {
             // A paper-space entity whose GetTransformedCopy throws NotSupportedException (3DSOLID -> DxfUnknownEntity).
             string dxf = new DxfDatabase("AC1027").ToText();
@@ -308,6 +308,11 @@ namespace OpenCAD2D.UnitTest
             string undoBefore = doc.NextUndo?.Name;
             Run(session, "CHSPACE", new[] { unknown.Handle }, Enter);
             Assert.NotNull(doc.FindEntity(unknown.Handle));
+
+            // A step of no edits (AutoCAD 2021 makes one of every command), on the step before.
+            Assert.Equal("CHSPACE", doc.NextUndo.Name);
+            Assert.True(doc.NextUndo.IsEmpty);
+            Assert.True(doc.Undo());
             Assert.Equal(undoBefore, doc.NextUndo?.Name);
         }
 

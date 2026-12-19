@@ -69,7 +69,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession cleanSession = Session(clean);
             DxfHatch cleanHatch = Assert.Single(All<DxfHatch>(clean.ModelSpace));
             Run(cleanSession, "-HATCHEDIT", new[] { cleanHatch.Handle }, "H");
-            Assert.False(clean.CanUndo);
+            UndoSteps.AssertNoEdit(clean);
             Assert.False(clean.IsModified);
 
             // Part 4: MULTIPLE must accept _CIRCLE prefix and AutoLISP c: commands.

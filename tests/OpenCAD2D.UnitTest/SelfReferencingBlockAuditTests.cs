@@ -65,7 +65,7 @@ namespace OpenCAD2D.UnitTest
                 told.SkipWhile(l => l != "Auditing Blocks").ToArray()
             );
             Assert.Single(InsertsIn(document, "A"));
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]
@@ -226,7 +226,7 @@ namespace OpenCAD2D.UnitTest
             Assert.DoesNotContain("Blocks are self referencing", told);
             Assert.Contains(" 3       Blocks audited", told);
             Assert.Contains("Total errors found 0 fixed 0", told);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

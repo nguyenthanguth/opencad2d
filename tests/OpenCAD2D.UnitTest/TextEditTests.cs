@@ -67,7 +67,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.False(session.IsRunning);
             Assert.Equal("NOTE", Entity<DxfDBText>(document, "A6").TextString);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

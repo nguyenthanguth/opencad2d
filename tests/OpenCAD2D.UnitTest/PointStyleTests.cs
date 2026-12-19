@@ -74,7 +74,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, Enter);
 
             Assert.False(session.IsRunning);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

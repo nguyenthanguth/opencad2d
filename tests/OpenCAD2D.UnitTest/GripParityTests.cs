@@ -370,7 +370,7 @@ namespace OpenCAD2D.UnitTest
 
                 Run(session, "_." + name);
                 Assert.False(session.IsRunning);
-                Assert.False(doc.CanUndo);
+                UndoSteps.AssertNoEdit(doc);
             }
         }
 

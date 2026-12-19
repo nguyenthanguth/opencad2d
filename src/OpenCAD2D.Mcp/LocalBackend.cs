@@ -65,7 +65,7 @@ namespace OpenCAD2D.Mcp
             {
                 if (_session == null)
                 {
-                    _session = new CadCommandSession(Document);
+                    _session = new CadCommandSession(Document) { StepsEmptyCommands = false };
                 }
 
                 return _session;

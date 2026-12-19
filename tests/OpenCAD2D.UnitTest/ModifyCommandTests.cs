@@ -148,7 +148,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void OffsetUndoInside_TakesTheLastOffsetBack_AndLeavesNoStepWhereNothingIsLeft()
+        public void OffsetUndoInside_TakesTheLastOffsetBack_AndLeavesAStepOfNoEditsWhereNothingIsLeft()
         {
             CadDocument document = Drawing(TestDrawings.Line(0, 0, 100, 0, handle: "B1"));
             string start = document.Database.ToText();
@@ -156,7 +156,7 @@ namespace OpenCAD2D.UnitTest
             Start(document, "O", "10", P(50, 0), P(50, 5), "U", Enter);
 
             Assert.Equal(start, document.Database.ToText());
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

@@ -184,6 +184,15 @@ namespace OpenCAD2D
         /// <summary>Gets whether a programmatic caller (Remote/MCP/tool) is currently feeding input.</summary>
         internal bool IsProgramFeeding => _programFeeding;
 
+        /// <summary>
+        /// Gets or sets whether a command typed that changed nothing (DIST, LIST, ID, ZOOM Extents) or that Esc ended before it did
+        /// still makes an undo step of no edits, as every command does in AutoCAD 2021, so that U takes it back and writes its
+        /// name; true. The sessions the engine runs for its own work, and the MCP server's, keep it false: a command run for a
+        /// program leaves nothing for a U to take back but what it changed. A command a Remote client types is run for a program
+        /// too (<see cref="FeedForProgram"/>) and makes none.
+        /// </summary>
+        internal bool StepsEmptyCommands { get; set; } = true;
+
         // MULTIPLE: the command it repeats until Esc, and whether the run of it now going has asked anything (a command that
         // ends without one is not started again).
         private string _repeat;
@@ -598,7 +607,7 @@ namespace OpenCAD2D
 
             try
             {
-                Run(tool == null ? command : CadToolRun.Wrap(command, tool), PreSelectedFor(command));
+                Run(tool == null ? command : CadToolRun.Wrap(command, tool), PreSelectedFor(command), named: true);
             }
             finally
             {
@@ -1069,8 +1078,12 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>Runs a command's body from its first prompt.</summary>
-        private void Run(CadCommand command, IReadOnlyList<string> preSelected)
+        /// <summary>
+        /// Runs a command's body from its first prompt. A command that was named, by the user or by a routine, and not one the host
+        /// started for its own work (a carrier of a routine's question, the implied window, a grip), makes an undo step when it
+        /// ends even if it changed nothing (see <see cref="StepsEmptyCommands"/>), unless a program typed it.
+        /// </summary>
+        private void Run(CadCommand command, IReadOnlyList<string> preSelected, bool named = false)
         {
             _lispText = null;
             _lispPrompt = null;
@@ -1078,7 +1091,12 @@ namespace OpenCAD2D
             _stepBeforeCommand = Document.LastStep;
             Current = command;
             _keepsSelection = _ignoreSelection;
-            _context = new CadCommandContext(this, command, preSelected);
+            _context = new CadCommandContext(this, command, preSelected)
+            {
+                StepsWhenEmpty = named && StepsEmptyCommands && !_programFeeding,
+                BlockEditorAtStart = Document.BlockEditor,
+                RefEditAtStart = Document.RefEdit,
+            };
             ClearGathering();
             LeaveQuiescence();
             RaiseCommandStarts(command);
@@ -3421,10 +3439,29 @@ namespace OpenCAD2D
                 );
             }
 
+            // Every command that ends makes a step in AutoCAD 2021, an empty one where it changed nothing, and Esc makes it as well.
+            // Not U, UNDO and REDO, which leave the list as it is; not a command that was refused as it started, which AutoCAD does
+            // not take as run; not one that failed, whose group was taken back; not one that made steps of its own outside its group
+            // (a dialog's, TEXTEDIT's), which are its steps; not one that opened or closed the Block Editor or a reference edit,
+            // whose session's steps are one.
+            string emptyStep = StepWhenEmpty(outcome);
+
             if (_grouped)
             {
-                Document.EndGroup();
+                if (emptyStep != null)
+                {
+                    Document.EndCommandGroup(emptyStep);
+                }
+                else
+                {
+                    Document.EndGroup();
+                }
+
                 _grouped = false;
+            }
+            else if (emptyStep != null)
+            {
+                Document.CommitEmptyStep(emptyStep);
             }
 
             JoinTypedFormsToCommand();
@@ -3522,6 +3559,37 @@ namespace OpenCAD2D
             // The wait of a routine that this command carried ended with it: the routine is told now that nothing is left of it.
             RunLispCancel();
             EnterQuiescence();
+        }
+
+        /// <summary>
+        /// The name of the empty undo step the command ending now makes where its group made none (<see cref="CadDocument.EndCommandGroup"/>);
+        /// null where it makes none (see <see cref="Finish"/>).
+        /// </summary>
+        private string StepWhenEmpty(CadCommandOutcome outcome)
+        {
+            if (
+                outcome == CadCommandOutcome.Failed
+                || Current == null
+                || _context == null
+                || !_context.StepsWhenEmpty
+                || _startRefused
+                || !ReferenceEquals(Document.LastStep, _stepBeforeCommand)
+                || !ReferenceEquals(Document.BlockEditor, _context.BlockEditorAtStart)
+                || !ReferenceEquals(Document.RefEdit, _context.RefEditAtStart)
+            )
+            {
+                return null;
+            }
+
+            string name = Current.Name;
+
+            return
+                string.Equals(name, "U", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "UNDO", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "REDO", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "MREDO", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : name;
         }
 
         /// <summary>

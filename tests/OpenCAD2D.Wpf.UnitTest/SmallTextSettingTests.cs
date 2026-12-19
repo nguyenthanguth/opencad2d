@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using GeometryHelper.Dxf;
+using OpenCAD2D.UnitTest;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -48,7 +49,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void TheVariableSmallTextBars_SetsTheSettingAndTellsTheWindow_WithNoUndoStep()
+        public void TheVariableSmallTextBars_SetsTheSettingAndTellsTheWindow_WithAStepOfNoEdits()
         {
             var model = new MainViewModel { SettingsPath = Path.Combine(_folder.FullPath, "settings.json") };
             model.OpenDocument(CadDocument.From(TestFiles.Room(out _, out _), "room.dxf"));
@@ -61,7 +62,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.False(model.Settings.SmallTextAsBars);
             Assert.Equal(1, applied);
-            Assert.False(model.Document.CanUndo);
+            UndoSteps.AssertNoEdit(model.Document);
 
             model.Execute("SMALLTEXTBARS");
             model.Execute("ON");

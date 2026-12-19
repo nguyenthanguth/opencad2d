@@ -299,7 +299,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Contains("2 were filtered out", session.History);
             Assert.False(session.IsRunning);
-            Assert.False(plan.CanUndo);
+            UndoSteps.AssertNoEdit(plan);
         }
     }
 }

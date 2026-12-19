@@ -124,7 +124,7 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.Equal(2, session.History.Count(h => h.StartsWith("Not in dictionary")));
             Assert.Equal("wrold wrold", Entity<DxfDBText>(document, "T1").TextString);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]
@@ -159,7 +159,7 @@ namespace OpenCAD2D.UnitTest
             string[] kept = File.ReadAllLines(path);
             Assert.Equal("columnar", kept[1]);
             Assert.Contains("Helo", kept);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

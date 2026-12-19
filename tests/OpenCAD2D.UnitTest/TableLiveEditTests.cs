@@ -208,7 +208,9 @@ namespace OpenCAD2D.UnitTest
             Assert.True(live.ChangesRows);
             Run(session, Esc);
             Assert.False(session.IsRunning);
-            Assert.Equal(undo, document.NextUndo.Name);
+
+            // The TABLEDIT that Esc ended is a step of no edits (AutoCAD 2021 makes one of every command).
+            Assert.True(document.NextUndo.IsEmpty);
             Assert.Equal(was, Enumerable.Range(0, 6).Select(r => TableOf(document, handle).RowHeight(r)).ToArray());
 
             // Closed with the words: one step, and the rows are those of the preview.
@@ -227,6 +229,8 @@ namespace OpenCAD2D.UnitTest
             }
 
             Assert.Equal("TABLEDIT", document.NextUndo.Name);
+            Assert.True(document.Undo());
+            Assert.True(document.NextUndo.IsEmpty);
             Assert.True(document.Undo());
             Assert.Equal(undo, document.NextUndo.Name);
             Assert.Equal(was, Enumerable.Range(0, 6).Select(r => TableOf(document, handle).RowHeight(r)).ToArray());

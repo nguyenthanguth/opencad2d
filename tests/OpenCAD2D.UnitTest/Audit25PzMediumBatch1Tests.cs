@@ -251,17 +251,17 @@ namespace OpenCAD2D.UnitTest
 
         // #72: WIPEOUT Frames choosing current value on clean drawing must not dirty undo/IsModified.
         [Fact]
-        public void Wipeout_FramesKeepingCurrentValue_DoesNotCreateEmptyUndoStep()
+        public void Wipeout_FramesKeepingCurrentValue_LeavesAStepOfNoEdits()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
             Assert.False(document.IsModified);
 
             Run(session, "WIPEOUT", "F", Enter);
 
             Assert.False(session.IsRunning);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
             Assert.False(document.IsModified);
         }
     }

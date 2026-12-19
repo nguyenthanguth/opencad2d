@@ -135,7 +135,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Mline_CancelledBeforeMakingAMultiline_LeavesNoStyleAndNoUndoStep()
+        public void Mline_CancelledBeforeMakingAMultiline_LeavesNoStyleAndAStepOfNoEdits()
         {
             CadDocument document = Blank();
             string start = document.Database.ToText();
@@ -143,8 +143,8 @@ namespace OpenCAD2D.UnitTest
             Start(document, "MLINE", Esc);
 
             Assert.Null(document.Database.MLStyleDictionary);
-            Assert.False(document.CanUndo);
-            Assert.Null(document.NextUndo);
+            UndoSteps.AssertNoEdit(document);
+            UndoSteps.AssertNoEdit(document);
             Assert.Equal(start, document.Database.ToText());
 
             CadCommandSession session = Start(document, "MLINE", "ST", "?", Enter, P(0, 0));
@@ -152,13 +152,13 @@ namespace OpenCAD2D.UnitTest
             Run(session, Esc);
 
             Assert.Null(document.Database.MLStyleDictionary);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
             Assert.Equal(start, document.Database.ToText());
 
             Start(document, "MLINE", P(0, 0), Enter);
 
             Assert.Null(document.Database.MLStyleDictionary);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
             Assert.Equal(start, document.Database.ToText());
         }
 
@@ -658,7 +658,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Mlstyle_TypedCancelledOrExitedWithoutEdits_LeavesNoStyleAndNoUndoStep()
+        public void Mlstyle_TypedCancelledOrExitedWithoutEdits_LeavesNoStyleAndAStepOfNoEdits()
         {
             CadDocument document = Blank();
             string start = document.Database.ToText();
@@ -666,25 +666,25 @@ namespace OpenCAD2D.UnitTest
             Start(document, "MLSTYLE", Esc);
 
             Assert.Null(document.Database.MLStyleDictionary);
-            Assert.False(document.CanUndo);
-            Assert.Null(document.NextUndo);
+            UndoSteps.AssertNoEdit(document);
+            UndoSteps.AssertNoEdit(document);
             Assert.Equal(start, document.Database.ToText());
 
             Start(document, "MLSTYLE", "?", Enter);
 
             Assert.Null(document.Database.MLStyleDictionary);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
             Assert.Equal(start, document.Database.ToText());
 
             Start(document, "MLSTYLE", "N", "WALL", Esc);
 
             Assert.Null(document.Database.MLStyleDictionary);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
             Assert.Equal(start, document.Database.ToText());
         }
 
         [Fact]
-        public void Mlstyle_TypedCurrentStandardInABlankDrawing_AddsNoStyleAndNoUndoStep()
+        public void Mlstyle_TypedCurrentStandardInABlankDrawing_AddsNoStyleAndAStepOfNoEdits()
         {
             CadDocument document = Blank();
             string start = document.Database.ToText();
@@ -692,7 +692,7 @@ namespace OpenCAD2D.UnitTest
             Start(document, "MLSTYLE", "C", "standard", Esc);
 
             Assert.Null(document.Database.MLStyleDictionary);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
             Assert.Equal(start, document.Database.ToText());
         }
 

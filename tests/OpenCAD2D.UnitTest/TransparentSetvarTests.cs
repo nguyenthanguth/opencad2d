@@ -215,7 +215,7 @@ namespace OpenCAD2D.UnitTest
             Assert.False(document.IsInGroup);
 
             Run(session, Esc);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

@@ -134,7 +134,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("343", Bits(document));
 
             // The changes are the drawing's: each undone, the colour last, back to the record's green.
-            while (document.NextUndo != null && document.NextUndo.Name != "-XREF")
+            // The second reload changed nothing and is a step of no edits (AutoCAD 2021 makes one of every command), named -XREF as well.
+            while (document.NextUndo != null && (document.NextUndo.IsEmpty || document.NextUndo.Name != "-XREF"))
             {
                 Assert.True(document.Undo());
             }

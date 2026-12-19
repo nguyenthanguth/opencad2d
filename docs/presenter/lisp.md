@@ -218,7 +218,8 @@ CMDECHO 0 the command writes no echo, so the text before it and the text after i
 the command line writes, closes it: the text a routine writes after a get function was answered is a line of its own.
 
 A `c:` command can be typed in either case and is offered by AutoComplete from its first letters. Enter repeats it, as it
-does any command. A command that changes nothing leaves no undo step. It is the evaluation of its function, not a command
+does any command. A routine that runs no command and changes nothing leaves no undo step, and one whose command changes
+nothing, `(command "DIST" ...)`, leaves a step of no edits that `U` writes as "GROUP name". It is the evaluation of its function, not a command
 with a body of its own, so the function can run commands with [`command`](#commands-command-and-vl-cmdf) and ask the user
 with the [get functions](#asking-the-user): while it waits, the prompt it asks is the one on the command line, and the
 object snaps, transparent ZOOM and PAN, and the refusal messages work at it as at any prompt. Typing `'name` (or `'_name`,
@@ -2715,8 +2716,8 @@ object functions. Two `vla-put-Color` forms typed in turn, two `entmake` forms, 
 and a `vla-put-Color` after it, or a `setvar` and an `entmod`, are each taken back by one `U`. A command between two forms
 ends the run, and what is typed after the command is part of that command's step, as AutoCAD 2021 does: REGEN, `entmake`,
 LINE, `entmake` and three `U` take the LINE and the `entmake` after it, then the first `entmake`, then everything earlier. A
-command that changes nothing, `REGEN` for one, leaves no step of its own, so the form after it is a step of its own,
-where AutoCAD counts the `REGEN` as the step the form belongs to. `U` and `REDO` make no step: the forms typed after them
+command that changes nothing, `REGEN` for one, leaves a step of no edits, as AutoCAD counts it, and the form after it joins
+that step: REGEN, `entmake` and `U` take the `REGEN` and the `entmake` together. `U` and `REDO` make no step: the forms typed after them
 join the step that is last again, and the next `U` takes both. `StartUndoMark` and `EndUndoMark` around forms make one step
 of those too. A form that changes nothing between two forms does not separate them. A `c:` command is one step, and the forms
 typed after it are not yet part of it.
@@ -2820,8 +2821,6 @@ Where the presenter differs from the full AutoCAD 2021 that measured it:
 
 - `vla-put-Length` and its like are defined for the writable members of the objects listed above only; AutoCAD defines a
   `vla-put-` name once any object has a writable member of it, so `(type vla-put-Length)` is `SUBR` there and `nil` here.
-- `U` typed right after a `REGEN` that follows a change takes back only the `REGEN` in AutoCAD, which counts it as a step,
-  and the change here, where `REGEN` is no step.
 - `Item` of a model space or a block takes an integer; AutoCAD also takes a handle in a string.
 - `ObjectID` and `OwnerID` are handle values, and a TEXT of a font the presenter cannot find has no box.
 - A ProgID that does not exist is `nil` in AutoCAD and an error here, as above.

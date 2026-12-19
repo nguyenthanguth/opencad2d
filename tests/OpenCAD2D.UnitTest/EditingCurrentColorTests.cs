@@ -46,6 +46,9 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(document.Undo());
             Assert.Equal(1, document.Database.Cecolor.ColorIndex);
+
+            // The CECOLOR that Enter ended is a step of no edits (AutoCAD 2021 makes one of every command), between the line and the 30.
+            Assert.True(document.Undo());
             Assert.True(document.Undo());
             Assert.True(document.Undo());
             Assert.True(document.Database.Cecolor.IsByLayer);

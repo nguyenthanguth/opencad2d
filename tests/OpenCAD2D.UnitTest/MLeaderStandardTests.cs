@@ -217,7 +217,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void EscAtTheLandingPrompt_LeavesNoStyleAndNoUndoStep()
+        public void EscAtTheLandingPrompt_LeavesNoStyleAndAStepOfNoEdits()
         {
             CadDocument document = Blank();
             string start = document.Database.ToText();
@@ -231,8 +231,8 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.Empty(CadMLeaderStyleEditor.Styles(document.Database));
             Assert.Empty(All<DxfEntity>(document.ModelSpace));
-            Assert.False(document.CanUndo);
-            Assert.Null(document.NextUndo);
+            UndoSteps.AssertNoEdit(document);
+            UndoSteps.AssertNoEdit(document);
             Assert.Equal(start, document.Database.ToText());
 
             CadDocument styled = BlankWithMLeaderStyle();
@@ -257,11 +257,11 @@ namespace OpenCAD2D.UnitTest
                 notesBefore.SameAs(CadMLeaderStyleSettings.Of(CadMLeaderStyleEditor.Find(styled.Database, "Notes")))
             );
             Assert.Empty(All<DxfEntity>(styled.ModelSpace));
-            Assert.Same(before, styled.NextUndo);
+            UndoSteps.AssertOnlyEmptyStepsSince(styled, before);
         }
 
         [Fact]
-        public void EscAtTheTextPrompt_LeavesNoStyleAndNoUndoStep()
+        public void EscAtTheTextPrompt_LeavesNoStyleAndAStepOfNoEdits()
         {
             CadDocument document = Blank();
             string start = document.Database.ToText();
@@ -274,8 +274,8 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.Empty(CadMLeaderStyleEditor.Styles(document.Database));
             Assert.Empty(All<DxfEntity>(document.ModelSpace));
-            Assert.False(document.CanUndo);
-            Assert.Null(document.NextUndo);
+            UndoSteps.AssertNoEdit(document);
+            UndoSteps.AssertNoEdit(document);
             Assert.Equal(start, document.Database.ToText());
         }
 

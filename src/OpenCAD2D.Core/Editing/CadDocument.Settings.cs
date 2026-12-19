@@ -151,6 +151,9 @@ namespace OpenCAD2D
             return true;
         }
 
+        /// <summary>Whether a step shares the state before it: one of a command that changed nothing (<see cref="CommitEmptyStep"/>) does, undoing it reads no drawing, and so does one that changed only the view of spaces and settings (<see cref="SharesState(IReadOnlyList{CadEditRecord})"/>).</summary>
+        private static bool SharesState(CadUndoStep step) => step.IsEmpty || SharesState(step.Records);
+
         /// <summary>Whether a list of records holds a setting that is put back by its own replay.</summary>
         private static bool HasSettings(IReadOnlyList<CadEditRecord> records)
         {
@@ -188,7 +191,7 @@ namespace OpenCAD2D
         {
             int first = _position;
 
-            while (first > 0 && SharesState(_steps[first - 1].Records))
+            while (first > 0 && SharesState(_steps[first - 1]))
             {
                 first--;
             }

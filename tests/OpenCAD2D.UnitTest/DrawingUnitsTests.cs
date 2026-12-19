@@ -149,7 +149,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "UN");
             Assert.Equal(2, document.Database.Lunits);
-            Assert.Null(document.NextUndo);
+            UndoSteps.AssertNoEdit(document);
 
             answer = CadDialogAction.Ok;
             Run(session, "UNITS");

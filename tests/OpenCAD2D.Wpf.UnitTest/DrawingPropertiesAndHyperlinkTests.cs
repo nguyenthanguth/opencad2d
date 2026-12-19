@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.UnitTest;
 using Xunit;
 using static OpenCAD2D.Wpf.UnitTest.CanvasMouseTests;
 
@@ -108,7 +109,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Execute("DWGPROPS");
 
                 Assert.Equal(string.Empty, model.Document.Database.SummaryInfo.Title);
-                Assert.Null(model.Document.NextUndo);
+                UndoSteps.AssertNoEdit(model.Document);
             }
         }
 

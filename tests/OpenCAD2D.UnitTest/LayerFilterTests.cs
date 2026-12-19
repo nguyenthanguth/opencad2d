@@ -522,6 +522,10 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-LAYER", "PStyle", Enter);
             Assert.Equal("Enter name list of layer(s) for plot style name Normal <0>:", session.PromptText);
             Run(session, Esc);
+
+            // The cancelled -LAYER is a step of no edits (AutoCAD 2021 makes one of every command): the first U takes it back.
+            Assert.True(document.Undo());
+            Assert.Equal("Style 1", document.Database.LayerTable["Steel"].PlotStyleName);
             Assert.True(document.Undo());
             Assert.Equal("Normal", document.Database.LayerTable["Steel"].PlotStyleName);
         }

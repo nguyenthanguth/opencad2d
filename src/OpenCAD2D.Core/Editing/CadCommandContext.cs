@@ -27,6 +27,15 @@ namespace OpenCAD2D
             Selected = Array.Empty<string>();
         }
 
+        /// <summary>Gets or sets whether the command makes an undo step of no edits when it ends having changed nothing (see <see cref="CadCommandSession.StepsEmptyCommands"/>).</summary>
+        internal bool StepsWhenEmpty { get; set; }
+
+        /// <summary>Gets or sets the Block Editor that was open when the command began; null for none.</summary>
+        internal CadBlockEditor BlockEditorAtStart { get; set; }
+
+        /// <summary>Gets or sets the reference edit that was open when the command began; null for none.</summary>
+        internal CadRefEdit RefEditAtStart { get; set; }
+
         /// <summary>Gets the session the command runs in.</summary>
         public CadCommandSession Session { get; }
 

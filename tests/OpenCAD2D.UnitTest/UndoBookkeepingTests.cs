@@ -386,7 +386,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.CanUndo);
             Assert.True(document.Undo());
             Assert.Empty(document.ModelSpace.Block);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
             Run(session, "REVCLOUDMINARCLENGTH");
             Assert.Equal(offered, session.PromptText);
             Run(session, Esc);

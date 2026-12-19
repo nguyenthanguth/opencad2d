@@ -150,9 +150,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                 dialog.Cancel();
                 return true;
             };
-            object undo = model.Document.NextUndo;
+            CadUndoStep undo = model.Document.NextUndo;
             model.Execute("SCALELISTEDIT");
-            Assert.Same(undo, model.Document.NextUndo);
+
+            // The SCALELISTEDIT that was cancelled is a step of no edits (AutoCAD 2021 makes one of every command), on the step before.
+            OpenCAD2D.UnitTest.UndoSteps.AssertOnlyEmptyStepsSince(model.Document, undo);
         }
 
         [Fact]

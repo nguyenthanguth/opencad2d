@@ -422,6 +422,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Beams", Entity<DxfLine>(document, "A1").Layer);
             Assert.True(document.Undo());
             Assert.Equal("Steel", Entity<DxfLine>(document, "A1").Layer);
+
+            // The rename the name taken refused ended the command, and is a step of no edits (AutoCAD 2021 makes one of every command).
+            Assert.True(document.Undo());
             Assert.True(document.Undo());
             Assert.Equal("DASHED", Entity<DxfLine>(document, "A2").Linetype);
         }
