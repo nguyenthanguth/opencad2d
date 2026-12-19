@@ -2269,11 +2269,11 @@ namespace OpenCAD2D
         /// <summary>Gets FILEDIA as it was set, 1 unless it was set to 0, which <see cref="FileDialogs"/> goes by except while a routine, a script or a program runs a command.</summary>
         internal bool FileDialogsOn => !(Remembered.TryGetValue("filedia", out double value) && value == 0.0);
 
-        /// <summary>Gets whether the objects a command drags are drawn under the cursor, as AutoCAD's DRAGMODE: false only for 0, which draws no ghost of the objects MOVE, COPY, ROTATE, SCALE, MIRROR and a grip edit carry, nor the block INSERT carries.</summary>
+        /// <summary>Gets whether the objects a command drags are drawn under the cursor, as AutoCAD's DRAGMODE: true only for 2 (automatic, the start). 1 drags only where DRAG is typed, a keyword OpenCAD2D has none of, so it drags nothing, as AutoCAD does without it; 0 never. Nothing is drawn of the objects MOVE, COPY, ROTATE, SCALE, MIRROR and a grip edit carry, nor of the block INSERT carries.</summary>
         internal bool DragsObjects =>
-            !(Remembered.TryGetValue(CadCommands.DragModeKey, out double value) && value == 0.0);
+            !Remembered.TryGetValue(CadCommands.DragModeKey, out double value) || value >= 2.0;
 
-        /// <summary>Gets whether a preview of what TRIM, EXTEND and BREAK would take out is drawn, as AutoCAD's COMMANDPREVIEW: true unless it is 0.</summary>
+        /// <summary>Gets whether a preview of the result of TRIM, EXTEND, BREAK, OFFSET, FILLET, CHAMFER and BLEND is drawn, as AutoCAD's COMMANDPREVIEW: true unless it is 0.</summary>
         internal bool PreviewsResults =>
             !(Remembered.TryGetValue(CadCommands.CommandPreviewKey, out double value) && value == 0.0);
 

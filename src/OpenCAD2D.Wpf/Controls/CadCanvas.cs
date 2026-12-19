@@ -6786,7 +6786,8 @@ namespace OpenCAD2D.Wpf
             CadCommandSession session = Session;
             CadPrompt prompt = session?.Prompt;
 
-            if (prompt == null || !session.IsRunning || prompt.Drag != null)
+            // DRAGMODE other than 2 draws no copies, so the originals stay as they are.
+            if (prompt == null || !session.IsRunning || prompt.Drag != null || !session.DragsObjects)
             {
                 return Array.Empty<string>();
             }

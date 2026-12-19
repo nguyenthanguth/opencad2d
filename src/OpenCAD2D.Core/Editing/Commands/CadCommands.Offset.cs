@@ -169,11 +169,13 @@ namespace OpenCAD2D
                     string from = source;
 
                     // The offset the point at the cursor would make, as AutoCAD 2021 drags it to the side the cursor is on.
-                    CadPreview shown = CadPreview.Making(c, input =>
-                        OffsetCurves(c.Session, from, input.Point, distance, true) is IReadOnlyList<DxfCurve> curves
-                            ? OffsetCopies(curves, current ? c.Database.Clayer : null)
-                            : null
-                    );
+                    CadPreview shown = CadPreview
+                        .Making(c, input =>
+                            OffsetCurves(c.Session, from, input.Point, distance, true) is IReadOnlyList<DxfCurve> curves
+                                ? OffsetCopies(curves, current ? c.Database.Clayer : null)
+                                : null
+                        )
+                        .OfResult();
                     yield return (
                         multiple
                             ? CadPrompt.ForPoint(ask, null, new[] { "Exit", "Undo" }, "next object")

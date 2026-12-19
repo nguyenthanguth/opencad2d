@@ -542,7 +542,7 @@ namespace OpenCAD2D.Wpf
                     Row(canvas, "Selection preview: when no command is active")
                         .WithCaption("When no command is active"),
                     Buttons("Visual effect", Button("Visual Effect Settings...", null)),
-                    GreyToggle("Command preview", false),
+                    AppToggle("Command preview", "COMMANDPREVIEW", true),
                     GreyToggle("Property preview", false)
                 ),
             };

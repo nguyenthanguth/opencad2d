@@ -76,14 +76,16 @@ namespace OpenCAD2D
                 yield return CadPrompt
                     .ForEntity("Select second object")
                     .Previewing(
-                        CadPreview.MakingOne(c, input =>
-                            input.Kind == CadInputKind.Selection
-                            && input.Handles.Count > 0
-                            && BlendPicked(c, input.Handles[0], input.Point) is BlendEnd other
-                            && !string.Equals(other.Handle, from.Handle, StringComparison.OrdinalIgnoreCase)
-                                ? BlendSpline(c, from, other, BlendSmooth(c))
-                                : null
-                        )
+                        CadPreview
+                            .MakingOne(c, input =>
+                                input.Kind == CadInputKind.Selection
+                                && input.Handles.Count > 0
+                                && BlendPicked(c, input.Handles[0], input.Point) is BlendEnd other
+                                && !string.Equals(other.Handle, from.Handle, StringComparison.OrdinalIgnoreCase)
+                                    ? BlendSpline(c, from, other, BlendSmooth(c))
+                                    : null
+                            )
+                            .OfResult()
                     );
 
                 if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)

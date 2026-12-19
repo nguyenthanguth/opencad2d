@@ -215,7 +215,7 @@ namespace OpenCAD2D
             ["SELECTIONPREVIEW"] =
                 "When objects highlight under the cursor or a selection box, as a sum: 1 when no command is active, 2 when a command asks for objects, 3 both, 0 off.",
             ["DRAGMODE"] =
-                "Whether the objects a command drags are drawn under the cursor: 0 never, 1 and 2 as the command drags them. 2 by default, as AutoCAD 2021; kept by the app.",
+                "Whether the objects a command drags are drawn under the cursor: 2 drags them. 0 and 1 drag nothing: 1 is AutoCAD's only when DRAG is typed, and there is no DRAG. 2 by default; kept by the app.",
             ["DRAGP1"] =
                 "Regen-drag input sampling rate, 0 to 32767, 5000 by default as AutoCAD 2021. OpenCAD2D keeps the value for a routine and draws its drag as it does.",
             ["DRAGP2"] =
@@ -227,7 +227,7 @@ namespace OpenCAD2D
             ["SELECTIONAREAOPACITY"] =
                 "The opacity of the selection area, 0 to 100 percent, 25 by default as AutoCAD 2021. OpenCAD2D keeps the value for a routine.",
             ["COMMANDPREVIEW"] =
-                "1 previews what TRIM, EXTEND and BREAK would take out while they wait for the pick, 0 shows no preview. 1 by default, as AutoCAD 2021.",
+                "1 previews the result of TRIM, EXTEND, BREAK, OFFSET, FILLET, CHAMFER and BLEND while they wait for the pick, 0 shows no preview. 1 by default, as AutoCAD 2021.",
             ["PREVIEWCREATIONTRANSPARENCY"] =
                 "The transparency of the preview of an object about to be made, 0 to 90 percent, 60 by default as AutoCAD 2021. OpenCAD2D keeps the value for a routine.",
             ["DYNPIFORMAT"] =

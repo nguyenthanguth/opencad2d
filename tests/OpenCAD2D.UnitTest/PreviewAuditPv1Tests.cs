@@ -70,13 +70,17 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(Math.Cos(insert.Rotation), Math.Cos(dragged), 9);
         }
 
-        [Fact]
-        public void TheRotationDrag_WithDragmodeZero_IsNotCarried()
+        // DRAGMODE 1 drags only where DRAG is typed, and there is no DRAG keyword: it drags nothing, as AutoCAD does without it.
+        [Theory]
+        [InlineData("0")]
+        [InlineData("1")]
+        public void TheRotationDrag_WithDragmodeZeroOrOne_IsNotCarried(string mode)
         {
             CadDocument document = WithBlock();
             CadCommandSession session = Session(document);
             session.Tolerance = Tolerance.Default;
-            Run(session, "SETVAR", "DRAGMODE", "0");
+            Run(session, "SETVAR", "DRAGMODE", mode);
+            Assert.False(session.DragsObjects);
             Run(session, "-INSERT", "B");
 
             Assert.StartsWith("Specify insertion point", session.PromptText);
@@ -96,6 +100,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Requires an integer between 0 and 2.", session.History.Last());
             Run(session, Esc);
             Run(session, "(setvar \"DRAGMODE\" 1)");
+            Assert.False(session.DragsObjects);
+            Run(session, "(setvar \"DRAGMODE\" 2)");
             Assert.True(session.DragsObjects);
         }
 
@@ -147,6 +153,37 @@ namespace OpenCAD2D.UnitTest
             Run(session, "SETVAR", name, (most + 1).ToString());
             Assert.Equal(refusal, session.History.Last());
             Run(session, Esc);
+        }
+
+        [Fact]
+        public void TheResultPreviews_OfOffsetFilletChamferAndBlend_AreLeftOut_WithCommandpreviewZero()
+        {
+            foreach (string mode in new[] { "1", "0" })
+            {
+                foreach (string command in new[] { "OFFSET", "FILLET", "CHAMFER", "BLEND" })
+                {
+                    CadDocument document = Blank();
+                    CadCommandSession session = Session(document);
+                    session.Tolerance = Tolerance.Default;
+                    Run(session, "SETVAR", "COMMANDPREVIEW", mode);
+                    Run(session, "LINE", P(0, 0), P(100, 0), Enter, "LINE", P(50, 20), P(50, 100), Enter);
+                    string first = All<DxfLine>(document.ModelSpace)[0].Handle;
+
+                    if (command == "OFFSET")
+                    {
+                        Run(session, "OFFSET", "10", new[] { first });
+                        Assert.StartsWith("Specify point on side to offset", session.PromptText);
+                    }
+                    else
+                    {
+                        Run(session, command, new[] { first });
+                        Assert.StartsWith("Select second", session.PromptText);
+                    }
+
+                    Assert.Equal(mode == "1", session.Prompt.Preview != null);
+                    Run(session, Esc);
+                }
+            }
         }
 
         [Fact]

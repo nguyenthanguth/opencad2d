@@ -122,20 +122,22 @@ namespace OpenCAD2D
                     yield return CadPrompt
                         .ForEntity("Select second object or shift-select to apply corner", new[] { "Radius" })
                         .Previewing(
-                            CadPreview.Making(c, input =>
-                                Cornered(c, input, true, (second, pick, preview) =>
-                                    Round(
-                                        c,
-                                        first,
-                                        firstPick,
-                                        second,
-                                        pick,
-                                        input.Shift ? 0.0 : c.Database.Filletrad,
-                                        c.Remembered("trimmode", 1.0) != 0.0,
-                                        preview
+                            CadPreview
+                                .Making(c, input =>
+                                    Cornered(c, input, true, (second, pick, preview) =>
+                                        Round(
+                                            c,
+                                            first,
+                                            firstPick,
+                                            second,
+                                            pick,
+                                            input.Shift ? 0.0 : c.Database.Filletrad,
+                                            c.Remembered("trimmode", 1.0) != 0.0,
+                                            preview
+                                        )
                                     )
                                 )
-                            )
+                                .OfResult()
                         );
 
                     if (c.Input.Is("Radius"))
@@ -310,29 +312,33 @@ namespace OpenCAD2D
                             "Select second line or shift-select to apply corner",
                             new[] { "Distance", "Angle", "Method" }
                         )
-                        .Previewing(CadPreview.Making(c, input => Cornered(c, input, false, (second, pick, preview) =>
-                                {
-                                    ChamferDistances(c, out double d1, out double d2, out double angle);
-                                    if (input.Shift)
+                        .Previewing(
+                            CadPreview
+                                .Making(c, input => Cornered(c, input, false, (second, pick, preview) =>
                                     {
-                                        d1 = 0.0;
-                                        d2 = 0.0;
-                                        angle = double.NaN;
-                                    }
+                                        ChamferDistances(c, out double d1, out double d2, out double angle);
+                                        if (input.Shift)
+                                        {
+                                            d1 = 0.0;
+                                            d2 = 0.0;
+                                            angle = double.NaN;
+                                        }
 
-                                    return Cut(
-                                        c,
-                                        first,
-                                        firstPick,
-                                        second,
-                                        pick,
-                                        d1,
-                                        d2,
-                                        angle,
-                                        c.Remembered("trimmode", 1.0) != 0.0,
-                                        preview
-                                    );
-                                })));
+                                        return Cut(
+                                            c,
+                                            first,
+                                            firstPick,
+                                            second,
+                                            pick,
+                                            d1,
+                                            d2,
+                                            angle,
+                                            c.Remembered("trimmode", 1.0) != 0.0,
+                                            preview
+                                        );
+                                    }))
+                                .OfResult()
+                        );
 
                     if (c.Input.Is("Distance") || c.Input.Is("Angle") || c.Input.Is("Method"))
                     {
