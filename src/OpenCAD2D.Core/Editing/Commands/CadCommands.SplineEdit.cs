@@ -212,6 +212,8 @@ namespace OpenCAD2D
 
                     GeoVector3 seam = ring[1] - ring[ring.Count - 2];
 
+                    // A ring of fewer than four points or a seam of no length (P1 = Pn-1) keeps the periodic form:
+                    // AutoCAD was not probed for those degenerate cases.
                     if (ring.Count >= 4 && seam.Length > 1E-9)
                     {
                         CloseFitSpline(spline, ring, data.FitTolerance, data.KnotParam, seam / seam.Length);
