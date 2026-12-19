@@ -60,6 +60,24 @@ namespace OpenCAD2D
             c.ClearsSelection = true;
             var move = new Ref<GeoVector3?>();
             Func<GeoPoint3, bool> inside = p => InAny(boxes, polygons, p);
+            var taken = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
+
+            // What a window holds of an object, null for the whole of it. A clipped viewport takes its frame from its boundary and is
+            // fitted to it after the edit, as AutoCAD 2021 leaves it: it goes whole where its boundary does, never by points of its
+            // own, and stays where it is without its boundary (probed on a pentagon clip).
+            bool[] HeldOf(string handle, DxfEntity entity)
+            {
+                if (entity is DxfViewport clipped && clipped.NonRectClipEntity is DxfEntity border)
+                {
+                    bool[] its =
+                        !taken.Contains(border.Handle) ? new bool[0]
+                        : single.Contains(border.Handle) ? null
+                        : Held(border, inside);
+                    return its == null || (its.Length > 0 && Array.TrueForAll(its, h => h)) ? null : new bool[0];
+                }
+
+                return single.Contains(handle) ? null : Held(entity, inside);
+            }
 
             // Which objects the displacement moves whole and which it stretches does not change with the cursor: told once. Those
             // moved whole are drawn under the move as MOVE draws them, so that a block reference of 22 000 objects follows the
@@ -71,7 +89,7 @@ namespace OpenCAD2D
             foreach (string handle in handles)
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
-                bool[] held = single.Contains(handle) ? null : Held(entity, inside);
+                bool[] held = HeldOf(handle, entity);
 
                 if (held == null || (held.Length > 0 && Array.TrueForAll(held, h => h)))
                 {
@@ -130,7 +148,7 @@ namespace OpenCAD2D
             foreach (string handle in handles)
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
-                bool[] held = single.Contains(handle) ? null : Held(entity, inside);
+                bool[] held = HeldOf(handle, entity);
 
                 if (held != null && held.Length == 0)
                 {
