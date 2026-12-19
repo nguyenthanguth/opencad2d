@@ -19,7 +19,7 @@ namespace OpenCAD2D.UnitTest
         /// about (120, 70) looking at (50, 25) over a height of 200 (the end (0, 0) is at (95, 57.5) on the sheet) and a line
         /// of the paper from (90, 57.7) to (140, 57.7).
         /// </summary>
-        private static CadDocument Sheet()
+        private static CadDocument Sheet(bool paperLine = true)
         {
             DxfDatabase database = CadTemplate.CreateMetric();
             database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)));
@@ -36,15 +36,22 @@ namespace OpenCAD2D.UnitTest
             viewport.ViewCenter = new GeoPoint2(50, 25);
             viewport.ViewHeight = 200;
             viewport.On = true;
-            sheet.BlockTableRecord.AppendEntity(new DxfLine(new GeoPoint3(90, 57.7, 0), new GeoPoint3(140, 57.7, 0)));
+
+            if (paperLine)
+            {
+                sheet.BlockTableRecord.AppendEntity(
+                    new DxfLine(new GeoPoint3(90, 57.7, 0), new GeoPoint3(140, 57.7, 0))
+                );
+            }
+
             CadDocument document = CadDocument.From(database, "sheet.dxf");
             document.CurrentSpace = document.Spaces.Single(s => s.Name == "L");
             return document;
         }
 
-        private static CadSnapResult Through(CadSnapModes modes, GeoPoint2 cursor)
+        private static CadSnapResult Through(CadSnapModes modes, GeoPoint2 cursor, bool paperLine = true)
         {
-            CadDocument document = Sheet();
+            CadDocument document = Sheet(paperLine);
             var snap = new ObjectSnap(Tight) { Modes = modes };
             CadSpace space = document.CurrentSpace;
             CadSnapResult own = snap.Snap(document.GetPickIndex(space), cursor, 3.0);
@@ -59,6 +66,16 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(CadSnapKind.Endpoint, result.Kind);
             Assert.NotNull(result.ViewportHandle);
             Near(P(95, 57.5), result.Point, 1E-9);
+        }
+
+        [Fact]
+        public void WithOnlyNearestOnAndNothingOnThePaper_TheNearestPointOfTheModelLineIsTaken()
+        {
+            CadSnapResult result = Through(CadSnapModes.Nearest, P(120, 58), paperLine: false);
+
+            Assert.Equal(CadSnapKind.Nearest, result.Kind);
+            Assert.NotNull(result.ViewportHandle);
+            Near(P(120, 57.5), result.Point, 1E-9);
         }
 
         [Fact]

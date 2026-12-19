@@ -253,6 +253,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The least difference, in squared millimetres, between the scores of two circles (the sum of the squared distances of their
+        /// points of touching from the picks) for one to be nearer the picks than the other; scores closer than this tie, as those
+        /// of circles that mirror one another do to rounding. Shared by <c>CIRCLE</c> 3P and Ttr.
+        /// </summary>
+        private const double TouchScoreSlack = 1E-9;
+
+        /// <summary>
         /// The circle through the points and touching the objects of three given, at least one an object: of the circles each
         /// way of touching gives (outside or inside a circle, either side of a line), found by Newton's method from the middle of
         /// the picks, the one whose points of touching lie the least squared distance from the picks in all (as AutoCAD 2021
@@ -304,9 +311,9 @@ namespace OpenCAD2D
                     }
 
                     bool better =
-                        score < best - tolerance.EqualPoint
+                        score < best - TouchScoreSlack
                         || (
-                            Math.Abs(score - best) <= tolerance.EqualPoint
+                            Math.Abs(score - best) <= TouchScoreSlack
                             && (
                                 at.X < center.X - tolerance.EqualPoint
                                 || (

@@ -819,11 +819,14 @@ namespace OpenCAD2D.UnitTest
                         continue;
                     }
 
-                    // A pick nearest a vertex is decided by both segments there, not by the way that leaves it
-                    // (OffsetPolylineCornerSideTests), so the sign below does not stand for it.
+                    // A pick nearest a vertex that joins two segments is decided by both of them, not by the way that leaves it
+                    // (OffsetPolylineCornerSideTests), so the sign below does not stand for it; the two ends of an open
+                    // polyline have one segment and keep it.
                     double nearParameter = poly.GetParameterAtPoint(near);
+                    bool atVertex = Math.Abs(nearParameter - Math.Round(nearParameter)) <= 1E-9;
+                    bool atEnd = !closed && (nearParameter <= 1E-9 || nearParameter >= poly.EndParam - 1E-9);
 
-                    if (Math.Abs(nearParameter - Math.Round(nearParameter)) <= 1E-9)
+                    if (atVertex && !atEnd)
                     {
                         continue;
                     }
@@ -951,8 +954,7 @@ namespace OpenCAD2D.UnitTest
                 }
             }
 
-            // Picks nearest a vertex are left to OffsetPolylineCornerSideTests (3 760 pieces remain of the 4 000 before).
-            Assert.True(checkedPieces >= 3500, $"Expected at least 3500 checked offset pieces, got {checkedPieces}.");
+            Assert.True(checkedPieces >= 4000, $"Expected at least 4000 checked offset pieces, got {checkedPieces}.");
         }
 
         private static void AssertWidthsMatchBruteForce(

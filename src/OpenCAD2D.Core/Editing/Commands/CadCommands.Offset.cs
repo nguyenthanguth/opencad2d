@@ -526,7 +526,7 @@ namespace OpenCAD2D
 
             for (int back = 0; back < segments; back++)
             {
-                GeoVector3 arriving = curve.GetFirstDerivative(back == 0 ? end - 1E-6 : end - back - 0.5);
+                GeoVector3 arriving = curve.GetFirstDerivative(end - back - 1E-6);
                 double speedIn = Math.Sqrt(arriving.X * arriving.X + arriving.Y * arriving.Y);
 
                 if (!(speedIn > slack))

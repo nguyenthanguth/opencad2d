@@ -5319,7 +5319,7 @@ space where the viewport shows it, the aperture in the viewport's scale and the 
 viewport whose view shows the room at 1:20 about (2 000, 1 500) gives the end (3 000, 2 500) of a model line at (200, 150) on
 a frame 200 by 150 about (150, 100). Nothing is snapped to model space outside the frame or the clip outline, nor on a layer
 frozen in that viewport, and the nearer of a paper object's snap and a model one is taken, except that a Nearest snap, which AutoCAD takes only where no
-other lies within the aperture, loses to any other: the end of a model line 2.5 from the cursor is taken over the nearest point of
+other lies within the aperture, loses to any other: the end of a model line 2.508 from the cursor is taken over the nearest point of
 a paper line under it. The snap names the object of model space and the
 viewport (`CadSnapResult.Handle` is the model object's, `Point` the paper's). Worked through the viewport, the snaps are those
 of model space in model units, the layers frozen in the viewport left out.

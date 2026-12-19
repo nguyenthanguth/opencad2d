@@ -1262,7 +1262,7 @@ namespace OpenCAD2D
                         double score = forCircle
                             ? (f1 - pickOne).LengthSquared + (f2 - pickTwo).LengthSquared
                             : (f1 - pickOne).Length + (f2 - pickTwo).Length;
-                        double slack = forCircle ? 1E-9 : 1E-12;
+                        double slack = forCircle ? TouchScoreSlack : 1E-12;
 
                         if (
                             score < best - slack

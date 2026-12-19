@@ -142,8 +142,8 @@ namespace OpenCAD2D
             var items = new List<CadGripMenuItem>();
             DxfEntity entity = document.FindEntity(handle);
 
-            // No grip is shown with GRIPS 0 or on a locked layer (CadGrips.Shown), so none has a menu.
-            if (entity != null && (document.Grips == 0 || CadLayerEditor.IsLocked(document.Database, entity.Layer)))
+            // No grip is shown where CadGrips.Shown gives none (GRIPS 0, a locked layer), so none has a menu.
+            if (entity != null && CadGrips.ShowsNoGrips(document, entity))
             {
                 return items;
             }

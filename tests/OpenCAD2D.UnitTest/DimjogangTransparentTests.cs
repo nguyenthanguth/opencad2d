@@ -36,6 +36,42 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(before, document.Database.GetDimstyleData().Dimjogang, 9);
         }
 
+        [Fact]
+        public void TheSetvarCommand_WritesTheRefusalAndChangesNothing()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            double before = document.Database.GetDimstyleData().Dimjogang;
+
+            Run(session, "SETVAR", "DIMJOGANG", "2");
+
+            Assert.Contains("Cannot set DIMJOGANG to that value.", session.History);
+            Assert.False(session.IsRunning);
+            Assert.Equal(before, document.Database.GetDimstyleData().Dimjogang, 9);
+        }
+
+        [Fact]
+        public void AutoLispSetvar_RejectsTheValueWithAutoCadsErrorLine_AndTakesOneInRange()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            double before = document.Database.GetDimstyleData().Dimjogang;
+
+            // 0.01 radian is 0.57 degrees, under the 5 degrees DIMJOGANG takes.
+            int beforeBad = session.History.Count;
+            Run(session, "(setvar \"DIMJOGANG\" 0.01)");
+            Assert.Contains(
+                "; error: AutoCAD variable setting rejected: \"DIMJOGANG\" 0.01",
+                session.History.Skip(beforeBad)
+            );
+            Assert.Equal(before, document.Database.GetDimstyleData().Dimjogang, 9);
+
+            Run(session, "(setvar \"DIMJOGANG\" 0.5)");
+            Assert.Equal(0.5, document.Database.GetDimstyleData().Dimjogang, 9);
+        }
+
         [Theory]
         [InlineData("5", 5.0)]
         [InlineData("90", 90.0)]

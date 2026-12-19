@@ -36,7 +36,7 @@ namespace OpenCAD2D
         /// The object snap of model space seen through the viewports of the layout shown, where it lies nearer the cursor than
         /// the snap of the paper's own objects; the paper's where it does not or none is seen. A Nearest snap, which AutoCAD
         /// takes only where no other snap lies within the aperture, loses to any other, the nearer of two Nearest winning:
-        /// the end of a line of model space 3 from the cursor is taken over the nearest point of a line of the paper under it.
+        /// the end of a line of model space 2.508 from the cursor is taken over the nearest point of a line of the paper under it.
         /// Model space is snapped in model
         /// units, the aperture in the viewport's scale, and the point taken to the paper by the viewport's view, twist and
         /// scale. The result names the object of model space and the viewport (<see cref="CadSnapResult.ViewportHandle"/>),
@@ -70,7 +70,8 @@ namespace OpenCAD2D
             }
 
             double best = own != null && IsObject(own.Kind) ? (own.Point - cursor).Length : double.MaxValue;
-            bool bestNearest = own != null && own.Kind == CadSnapKind.Nearest;
+            // Where the paper gives no object snap, any snap of the model is taken, a Nearest as any other.
+            bool bestNearest = own == null || !IsObject(own.Kind) || own.Kind == CadSnapKind.Nearest;
             CadSnapResult found = null;
             PickIndex model = null;
 
