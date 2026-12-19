@@ -8,18 +8,15 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// The PDFs the underlays of the open drawings show, each read once by its file and the time it was written, so that a PDF
-    /// changed on disk is read again, and the pages of one interpreted once each. Of the files read the cache keeps the most
-    /// recently used, 32 of them or 256 MB of files, whichever is reached first: a drawing with 8 PDF underlays, which a cache
-    /// of 6 read again one after another at every regeneration (100 ms), reads none again. A file that cannot be read is
-    /// remembered with the reason, so that the drawing says it once.
+    /// changed on disk is read again, and the pages of one interpreted once each. Of the files read the cache keeps the 32 most
+    /// recently used, and of one file only the version last read: a drawing with 8 PDF underlays, which a cache of 6 read again
+    /// one after another at every regeneration (48 to 50 ms for 8 PDFs of 4 000 rectangles, 20 to 28 ms with none read again),
+    /// reads none again. A file that cannot be read is remembered with the reason, so that the drawing says it once.
     /// </summary>
     internal static class CadPdfCache
     {
         /// <summary>How many PDFs are kept at once.</summary>
         private const int Kept = 32;
-
-        /// <summary>How many bytes of PDF files are kept at once; the PDF read last is kept whatever its size.</summary>
-        private const long KeptBytes = 256L << 20;
 
         private static readonly Dictionary<string, Entry> Entries = new Dictionary<string, Entry>(
             StringComparer.OrdinalIgnoreCase
@@ -30,12 +27,10 @@ namespace OpenCAD2D
 
         private sealed class Entry
         {
+            public string Path;
             public PdfDocument Document;
             public string Error;
             public long Used;
-
-            /// <summary>The size of the file read, nought for one that could not be.</summary>
-            public long Bytes => Document == null ? 0L : Document.File.Length;
         }
 
         /// <summary>Gets the time a file was last written, in ticks; nought for none.</summary>
@@ -82,7 +77,7 @@ namespace OpenCAD2D
                 }
             }
 
-            var entry = new Entry();
+            var entry = new Entry { Path = path };
             bool transient = false;
 
             try
@@ -130,16 +125,26 @@ namespace OpenCAD2D
                 {
                     WarnedTransient.Remove(key);
                     entry.Used = ++_tick;
-                    Entries[key] = entry;
 
-                    long held = 0L;
+                    // A file written again since it was read leaves its old version no use: the key has the time of writing.
+                    var older = new List<string>();
 
-                    foreach (Entry kept in Entries.Values)
+                    foreach (KeyValuePair<string, Entry> pair in Entries)
                     {
-                        held += kept.Bytes;
+                        if (string.Equals(pair.Value.Path, path, StringComparison.OrdinalIgnoreCase))
+                        {
+                            older.Add(pair.Key);
+                        }
                     }
 
-                    while (Entries.Count > 1 && (Entries.Count > Kept || held > KeptBytes))
+                    foreach (string stale in older)
+                    {
+                        Entries.Remove(stale);
+                    }
+
+                    Entries[key] = entry;
+
+                    while (Entries.Count > Kept)
                     {
                         string oldest = null;
                         long least = long.MaxValue;
@@ -153,7 +158,6 @@ namespace OpenCAD2D
                             }
                         }
 
-                        held -= Entries[oldest].Bytes;
                         Entries.Remove(oldest);
                     }
                 }

@@ -32,9 +32,6 @@ namespace OpenCAD2D
             _data = data;
         }
 
-        /// <summary>Gets the size of the file in bytes.</summary>
-        public int Length => _data.Length;
-
         /// <summary>Gets the trailer: the dictionary that names the root.</summary>
         public PdfDict Trailer { get; private set; } = new PdfDict();
 

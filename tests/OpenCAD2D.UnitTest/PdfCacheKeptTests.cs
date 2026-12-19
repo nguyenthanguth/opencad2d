@@ -8,7 +8,8 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// The cache of the PDFs the underlays show keeps a drawing's eight PDFs, which a cache of six read again one after another
-    /// at every regeneration (100 ms), and still lets go of the least recently used where it holds too many.
+    /// at every regeneration (48 to 50 ms against 20 to 28 ms), lets go of the least recently used where it holds too many, and
+    /// keeps of one file the version last read alone.
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
     public class PdfCacheKeptTests : IDisposable
@@ -78,6 +79,25 @@ namespace OpenCAD2D.UnitTest
                     Assert.Same(first[i], CadPdfCache.Get(files[i], out _));
                 }
             }
+        }
+
+        [Fact]
+        public void AFileWrittenAgain_IsReadAgain_AndItsOldVersionIsNotKept()
+        {
+            string path = Files(1)[0];
+            DateTime written = File.GetLastWriteTimeUtc(path);
+            PdfDocument first = CadPdfCache.Get(path, out _);
+            Assert.Same(first, CadPdfCache.Get(path, out _));
+
+            // Re-exported: the same name at another time.
+            File.SetLastWriteTimeUtc(path, written.AddMinutes(5));
+            PdfDocument second = CadPdfCache.Get(path, out _);
+            Assert.NotSame(first, second);
+            Assert.Same(second, CadPdfCache.Get(path, out _));
+
+            // Put back to the time of the first version, it is read again, for the version of that time was let go.
+            File.SetLastWriteTimeUtc(path, written);
+            Assert.NotSame(first, CadPdfCache.Get(path, out _));
         }
 
         [Fact]

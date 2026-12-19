@@ -119,8 +119,15 @@ namespace OpenCAD2D.UnitTest
         private static List<string> Describes(CadDocument document)
         {
             var all = new List<string>();
+            List<CadSpace> spaces = document.Spaces.ToList();
 
-            foreach (CadSpace space in document.Spaces)
+            // The Block Editor's space is drawn as the others are, but is not among them.
+            if (document.BlockEditor != null)
+            {
+                spaces.Add(document.BlockEditor.Space);
+            }
+
+            foreach (CadSpace space in spaces)
             {
                 DisplayList2 list = document.GetDisplay(space);
                 all.Add("space " + space.Name + " hidden " + list.HiddenClipFrameCount);
@@ -204,6 +211,66 @@ namespace OpenCAD2D.UnitTest
             Assert.DoesNotContain(document.GetDisplay(document.ModelSpace).Items.OfType<DisplayPolyline2>(), p =>
                 p.Handle == image.Handle
             );
+            AssertSameAsRegen(document);
+        }
+
+        [Fact]
+        public void ImageframeChanged_WhileTheBlockEditorIsOpen_DrawsTheImageOfTheEditorsSpaceAgain_AsARegenDraws_ItAndItsUndo()
+        {
+            CadDocument document = Room(out CadCommandSession session, out _, out _);
+            Assert.True(document.OpenBlockEditor("PIC").Succeeded);
+            CadSpace editor = document.BlockEditor.Space;
+            DxfRasterImage image = Assert.Single(All<DxfRasterImage>(editor));
+            DxfLine stroke = Assert.Single(All<DxfLine>(editor));
+            DisplayItem2 kept = Assert.Single(document.GetDisplay(editor).Items, i => i.Handle == stroke.Handle);
+            AssertSameAsRegen(document);
+
+            foreach (string value in new[] { "0", "2", "1" })
+            {
+                kept = Assert.Single(document.GetDisplay(editor).Items, i => i.Handle == stroke.Handle);
+                Run(session, "IMAGEFRAME", value);
+
+                DisplayList2 after = document.GetDisplay(editor);
+                Assert.Same(kept, Assert.Single(after.Items, i => i.Handle == stroke.Handle));
+                Assert.Equal(value == "0" ? 1 : 2, after.Items.Count(i => i.Handle == image.Handle));
+                AssertSameAsRegen(document);
+            }
+
+            Assert.True(document.Undo());
+            AssertSameAsRegen(document);
+        }
+
+        [Fact]
+        public void XclipframeChanged_DrawsAClippedReferenceInsideABlockAgain_AsARegenDraws_ItAndItsUndo()
+        {
+            CadDocument document = Room(out CadCommandSession session, out string clipped, out string line);
+
+            // The clipped INSERT put in a block, which an INSERT in model space draws, and the original taken away.
+            Run(session, "-BLOCK", "NEST", P(0, 400), new[] { clipped }, Enter);
+            DxfBlockTableRecord nest = document.Database.BlockTable["NEST"];
+            Assert.Single(nest.OfType<DxfBlockReference>(), r => r.SpatialFilter != null);
+            var outer = new DxfBlockReference(new GeoPoint3(0, 1200, 0), nest);
+            document.ModelSpace.Block.AppendEntity(outer);
+            document.Regen();
+            AssertSameAsRegen(document);
+
+            foreach (string value in new[] { "0", "1", "2" })
+            {
+                DisplayItem2 stroke = Assert.Single(document.GetDisplay(document.ModelSpace).Items, i =>
+                    i.Handle == line
+                );
+                Run(session, "XCLIPFRAME", value);
+
+                DisplayList2 after = document.GetDisplay(document.ModelSpace);
+                Assert.Same(stroke, Assert.Single(after.Items, i => i.Handle == line));
+                Assert.Equal(
+                    value != "0",
+                    after.Items.Any(i => i.Handle == outer.Handle && i is DisplayPolyline2 p && p.IsClipFrame)
+                );
+                AssertSameAsRegen(document);
+            }
+
+            Assert.True(document.Undo());
             AssertSameAsRegen(document);
         }
 

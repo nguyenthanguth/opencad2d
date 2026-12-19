@@ -413,7 +413,7 @@ namespace OpenCAD2D
             {
                 // Every entity is made and given the drawing's defaults before the first is appended: each append leaves the
                 // header's $HANDSEED and extents to be brought up to date, and reading the defaults of the next entity brings
-                // them up to date again (274 ms for 1 000 points, 6 ms made first). The handles are given at the append, in the
+                // them up to date again (1 000 points in a drawing of 50 000 lines: 38 to 46 ms, 9 to 12 ms made first). The handles are given at the append, in the
                 // same order.
                 var made = new List<DxfEntity>(distances.Count);
 

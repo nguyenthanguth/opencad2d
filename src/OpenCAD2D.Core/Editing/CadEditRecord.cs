@@ -168,7 +168,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets or sets whether a <see cref="CadEditRecordKind.TableChanged"/> record is of IMAGEFRAME or XCLIPFRAME, which only
         /// the frames of images and of clipped references read: <see cref="Redrawn"/> names those entities, and they alone are
-        /// drawn again, so that a change of IMAGEFRAME in a drawing of 1 000 000 entities with one picture draws one picture
+        /// drawn again, so that a change of IMAGEFRAME in a drawing of 150 000 objects with one picture draws one picture
         /// and not the drawing. The document's builder, which read IMAGEFRAME when it was made, is made again.
         /// </summary>
         internal bool RedrawsFrames { get; set; }

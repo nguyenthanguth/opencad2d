@@ -87,5 +87,32 @@ namespace OpenCAD2D.UnitTest
             CadDocument other = Drawing(out _);
             Assert.Null(models.Find(other, false));
         }
+
+        [Fact]
+        public void AListMadeForAnotherDrawingOrAnotherTransparency_ReplacesTheOneKept_AndPagesInARowKeepIt()
+        {
+            CadDocument first = Drawing(out CadSpace firstLayout);
+            CadDocument second = Drawing(out CadSpace secondLayout);
+            var models = new CadPlotModels();
+
+            // Pages of one drawing in a row make the model once.
+            first.GetPlotDisplay(firstLayout, true, models);
+            DisplayList2 firstModel = models.Find(first, true);
+            first.GetPlotDisplay(firstLayout, true, models);
+            Assert.NotNull(firstModel);
+            Assert.Same(firstModel, models.Find(first, true));
+
+            // A page of another drawing takes its place: the first drawing's list is no longer held.
+            second.GetPlotDisplay(secondLayout, true, models);
+            DisplayList2 secondModel = models.Find(second, true);
+            Assert.NotNull(secondModel);
+            Assert.NotSame(firstModel, secondModel);
+            Assert.Null(models.Find(first, true));
+
+            // So does a page of another transparency.
+            second.GetPlotDisplay(secondLayout, false, models);
+            Assert.NotNull(models.Find(second, false));
+            Assert.Null(models.Find(second, true));
+        }
     }
 }
