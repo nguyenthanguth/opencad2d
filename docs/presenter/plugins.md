@@ -454,7 +454,7 @@ every folder under the program folder, is always trusted:
 
 A TRUSTEDPATHS entry is read as in AutoLISP: `D:\Dev\Labels\bin` trusts the plugins in that folder only, `D:\Dev\Labels\...`
 the folder and every folder below it, with the spaces, `%VARIABLE%` and wildcard rules given there. What is asked
-about is the file the load runs: the one `.dll`; for a plugin given as source its `.csproj`, once, with the `.cs` files of its folder below `bin` and `obj` standing behind that one question, so an edit to any of them is asked about again, once, after Always Load or Load Once;
+about is the file the load runs: the one `.dll`; for a plugin given as source its `.csproj`, once, with the `.cs` files of its folder and the folders below it, but `bin` and `obj`, standing behind that one question (a file named by an explicit `<Compile Include>` outside that walk is not among them), so an edit to any of them is asked about again, once, after Always Load or Load Once;
 and for the folder of a plugin each `.dll` directly in it, one question after another until one is refused. Load Once holds
 for the file in this run of the app, so `PLUGINRELOAD` of a build made again asks nothing; Always Load is kept with the
 file's bytes, so a build made again is asked about once more. A plugin author puts the build folder in TRUSTEDPATHS
