@@ -39,6 +39,11 @@ namespace OpenCAD2D.Wpf
         // downloads is built to learn its metadata, which runs the package's own code before anyone has said yes.
         private static readonly string[] OnlyWheels = { "--only-binary", ":all:" };
 
+        // Every Python the app starts to run pip or venv is isolated: -I leaves the folder it was started from and the PYTHON*
+        // variables out (a planted pip.py or sitecustomize.py is never imported). -I implies -E, which drops PYTHONUTF8, so
+        // -X utf8 says it again: without it a path with a letter outside the ANSI page ("Thắng") fails in pip.
+        private static readonly string[] Isolated = { "-I", "-X", "utf8" };
+
         private readonly string _environments;
         private readonly string _base;
         private readonly string _appPython;
@@ -259,10 +264,7 @@ namespace OpenCAD2D.Wpf
             // Pip is asked for only where it will be used: to make the base, or to list and install the tool's packages.
             bool needsPip = requirements.Count > 0 || !Directory.Exists(BaseFolder(python));
 
-            if (
-                needsPip
-                && PythonRun.Start(python.Executable, new[] { "-I", "-m", "pip", "--version" }, 60000).ExitCode != 0
-            )
+            if (needsPip && PythonRun.Start(python.Executable, PipVersionArguments(), 60000).ExitCode != 0)
             {
                 return PythonEnvironment.Failed(
                     target,
@@ -283,11 +285,7 @@ namespace OpenCAD2D.Wpf
             bool replacing = Directory.Exists(target);
             string staging = replacing ? target + ".new" : target;
             Discard(staging);
-            PythonRun made = PythonRun.Start(
-                python.Executable,
-                new[] { "-I", "-m", "venv", "--without-pip", staging },
-                120000
-            );
+            PythonRun made = PythonRun.Start(python.Executable, VenvArguments(staging), 120000);
 
             if (made.ExitCode != 0)
             {
@@ -387,9 +385,46 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Builds the pip argument list for installing the approved exact-version package set into a tool's venv.</summary>
         internal string[] ApprovedInstallArguments(string venvPython, string requirementsFile) =>
-            new[] { "-I", "-m", "pip", "--python", venvPython, "install", "--no-deps", "-r", requirementsFile }
+            Isolated
+                .Concat(new[] { "-m", "pip", "--python", venvPython, "install", "--no-deps", "-r", requirementsFile })
                 .Concat(_pipOptions)
                 .Concat(OnlyWheels)
+                .ToArray();
+
+        /// <summary>Builds the argument list that asks the Python whether it has pip.</summary>
+        internal static string[] PipVersionArguments() => Isolated.Concat(new[] { "-m", "pip", "--version" }).ToArray();
+
+        /// <summary>Builds the argument list that makes a venv, with no pip, in a folder.</summary>
+        internal static string[] VenvArguments(string folder) =>
+            Isolated.Concat(new[] { "-m", "venv", "--without-pip", folder }).ToArray();
+
+        /// <summary>Builds the pip argument list for the dry run that writes the report of what a requirements file would install into a venv.</summary>
+        internal string[] DryRunArguments(string venvPython, string report, string requirementsFile) =>
+            Isolated
+                .Concat(
+                    new[]
+                    {
+                        "-m",
+                        "pip",
+                        "--python",
+                        venvPython,
+                        "install",
+                        "--dry-run",
+                        "--report",
+                        report,
+                        "-r",
+                        requirementsFile,
+                    }
+                )
+                .Concat(_pipOptions)
+                .Concat(OnlyWheels)
+                .ToArray();
+
+        /// <summary>Builds the pip argument list that installs the base packages from the shipped wheels, with no index, into a folder.</summary>
+        internal string[] BaseInstallArguments(string target) =>
+            Isolated
+                .Concat(new[] { "-m", "pip", "install", "--target", target, "--no-index", "--find-links", _wheels })
+                .Concat(BasePackages)
                 .ToArray();
 
         /// <summary>Lists what pip would install, with the pins of <see cref="PythonRequirement"/> taken back one at a time where pip cannot install them; null with the lines to show where pip cannot resolve the file at all.</summary>
@@ -415,22 +450,7 @@ namespace OpenCAD2D.Wpf
                 );
                 PythonRun run = PythonRun.Start(
                     python.Executable,
-                    new[]
-                    {
-                        "-I",
-                        "-m",
-                        "pip",
-                        "--python",
-                        venvPython,
-                        "install",
-                        "--dry-run",
-                        "--report",
-                        report,
-                        "-r",
-                        file,
-                    }
-                        .Concat(_pipOptions)
-                        .Concat(OnlyWheels),
+                    DryRunArguments(venvPython, report, file),
                     PipMilliseconds,
                     staging
                 );
@@ -584,22 +604,7 @@ namespace OpenCAD2D.Wpf
 
             // Made beside and moved in whole, so that a folder that exists is a base that is complete.
             string temporary = folder + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".tmp";
-            PythonRun run = PythonRun.Start(
-                python.Executable,
-                new[]
-                {
-                    "-I",
-                    "-m",
-                    "pip",
-                    "install",
-                    "--target",
-                    temporary,
-                    "--no-index",
-                    "--find-links",
-                    _wheels,
-                }.Concat(BasePackages),
-                PipMilliseconds
-            );
+            PythonRun run = PythonRun.Start(python.Executable, BaseInstallArguments(temporary), PipMilliseconds);
 
             if (run.ExitCode != 0)
             {

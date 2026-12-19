@@ -740,8 +740,10 @@ the newest 64-bit 3.11 to 3.15 the registry lists, else the Python the setup car
 tool's `requirements.txt`, so a tool that pins `numpy==1.26.4` and another that pins `numpy==2.3.5` both install and both run.
 The venv is made at the tool's first command, off the window's thread, while the drawing waits at `STAIRSPY is working...`.
 
-- **pip and venv run isolated.** Every `python -m pip` and `python -m venv` the app starts passes `-I`, so a `pip.py` or
-  `sitecustomize.py` in the folder the app was started from, or a `PYTHONPATH`, is never imported by them.
+- **pip and venv run isolated.** Every `python -m pip` and `python -m venv` the app starts passes `-I -X utf8`, so a `pip.py` in
+  the folder the app was started from, or a `PYTHONPATH` or `PYTHONSTARTUP`, is never read by them (`-I` drops `PYTHONUTF8`, which
+  `-X utf8` says again, so a path with a letter outside the ANSI page works). The app also removes `PYTHONPATH`, `PYTHONHOME` and
+  `PYTHONSTARTUP` from the environment of what it starts, since the venv's Python that pip is pointed at runs without `-I`.
 - **Nothing is installed without a yes.** The app asks `pip install --dry-run --report` what would be installed and writes the
   list (the packages the file names first, then the ones they need, each with its version), then asks in a dialog, `Packages
   for Python tool Stairs` (Package, Version, Asked as: `shapely>=2.0`, or `for shapely`), or on the command line with FILEDIA 0

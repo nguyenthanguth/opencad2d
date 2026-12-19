@@ -28,7 +28,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets what the program wrote on its standard error.</summary>
         public string Error { get; private set; }
 
-        /// <summary>Runs a program and waits for it; one that takes longer than it was given is ended with every program it started, and the wait for its last output has an end of its own (10 s).</summary>
+        /// <summary>Runs a program and waits for it, with PYTHONUTF8 set and PYTHONPATH, PYTHONHOME and PYTHONSTARTUP taken out of its environment; one that takes longer than it was given is ended with every program it started, and the wait for its last output has an end of its own (10 s).</summary>
         /// <param name="program">The full path of the program.</param>
         /// <param name="arguments">Its arguments, each quoted as the C runtime reads it back.</param>
         /// <param name="timeoutMilliseconds">How long it is given before it is ended.</param>
@@ -64,6 +64,13 @@ namespace OpenCAD2D.Wpf
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8,
             };
+            // The Python that pip is pointed at with --python (a venv's) is started by pip without -I: it must not find the
+            // user's PYTHONPATH, PYTHONHOME or PYTHONSTARTUP, which would run a planted sitecustomize.py or startup file.
+            foreach (string name in new[] { "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP" })
+            {
+                start.EnvironmentVariables.Remove(name);
+            }
+
             start.EnvironmentVariables["PYTHONUTF8"] = "1";
             start.EnvironmentVariables["PIP_DISABLE_PIP_VERSION_CHECK"] = "1";
             start.EnvironmentVariables["PIP_NO_INPUT"] = "1";

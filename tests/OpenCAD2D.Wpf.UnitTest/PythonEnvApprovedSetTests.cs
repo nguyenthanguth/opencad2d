@@ -96,6 +96,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 new[]
                 {
                     "-I",
+                    "-X",
+                    "utf8",
                     "-m",
                     "pip",
                     "--python",

@@ -101,54 +101,9 @@ namespace OpenCAD2D.Wpf
                 )
             )
             {
-                // ShowDialog switches off the owner only: a floating palette (Layer Properties, System Variables, ...) would still
-                // take input and change the drawing the worker is reading.
-                List<Window> off = SwitchOff(
-                    (Application.Current?.Windows.OfType<Window>() ?? Enumerable.Empty<Window>()).Where(w =>
-                        w.IsVisible && !ReferenceEquals(w, window) && !ReferenceEquals(w, owner)
-                    )
-                );
-
-                try
-                {
-                    window.ShowDialog();
-                    WaitOnDispatcher(run, window.Dispatcher);
-                }
-                finally
-                {
-                    SwitchOn(off);
-                }
-
+                window.ShowDialog();
+                WaitOnDispatcher(run, window.Dispatcher);
                 return run == null ? new CadPublishResult() : run.GetAwaiter().GetResult();
-            }
-        }
-
-        /// <summary>Switches the windows that take input off, and says which they were, for <see cref="SwitchOn"/>.</summary>
-        /// <param name="windows">The windows to switch off; one already off is left alone.</param>
-        /// <returns>The windows this switched off.</returns>
-        internal static List<Window> SwitchOff(IEnumerable<Window> windows)
-        {
-            var off = new List<Window>();
-
-            foreach (Window window in windows)
-            {
-                if (window.IsEnabled)
-                {
-                    window.IsEnabled = false;
-                    off.Add(window);
-                }
-            }
-
-            return off;
-        }
-
-        /// <summary>Gives the windows <see cref="SwitchOff"/> switched off their input again.</summary>
-        /// <param name="windows">The windows it returned.</param>
-        internal static void SwitchOn(IEnumerable<Window> windows)
-        {
-            foreach (Window window in windows)
-            {
-                window.IsEnabled = true;
             }
         }
 

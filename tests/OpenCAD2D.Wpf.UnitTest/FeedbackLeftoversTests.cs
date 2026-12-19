@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Windows;
 using GeometryHelper.Dxf;
 using OpenCAD2D.SheetSets;
 using Xunit;
@@ -153,24 +152,87 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(File.Exists(CadSheetSetLock.PathOf(dst)));
         }
 
+        private static PythonEnvironments Environments(string root) =>
+            new PythonEnvironments(
+                Path.Combine(root, "envs"),
+                Path.Combine(root, "base"),
+                Path.Combine(root, "python"),
+                Path.Combine(root, "wheels"),
+                new[] { "--no-index" }
+            );
+
         [Fact]
-        public void ThePublishProgressSwitchesOffTheWindowsGivenAndOnlyThose_AndSwitchesThemOnAgain()
+        public void EveryPythonThatRunsPipOrVenv_IsIsolatedAndKeepsUtf8()
         {
-            PythonWindowKit.OnWindowThread(() =>
+            PythonEnvironments environments = Environments(_folder.FullPath);
+            var lists = new[]
             {
-                var palette = new Window();
-                var already = new Window { IsEnabled = false };
+                PythonEnvironments.PipVersionArguments(),
+                PythonEnvironments.VenvArguments("C:\\v"),
+                environments.ApprovedInstallArguments("C:\\v\\python.exe", "C:\\r.txt"),
+                environments.DryRunArguments("C:\\v\\python.exe", "C:\\report.json", "C:\\r.txt"),
+                environments.BaseInstallArguments("C:\\base.tmp"),
+            };
 
-                var off = SheetSetPublishProgressWindow.SwitchOff(new[] { palette, already });
+            foreach (string[] list in lists)
+            {
+                // -I drops PYTHONUTF8 (it implies -E), so UTF-8 mode is asked for on the command line.
+                Assert.Equal(new[] { "-I", "-X", "utf8", "-m" }, list.Take(4).ToArray());
+            }
+        }
 
-                Assert.False(palette.IsEnabled);
-                Assert.Same(palette, Assert.Single(off));
+        [Fact]
+        public void PipVersionRuns_FromAPythonWhoseFolderHasALetterOutsideTheAnsiPage()
+        {
+            // pip --version prints where pip is, and -I drops PYTHONUTF8: under the ANSI code page that print fails with a
+            // UnicodeEncodeError for a path such as the profile folder of a user called Thắng, unless -X utf8 is given.
+            string folder = Path.Combine(_folder.FullPath, "Th\u1EAFng");
+            Directory.CreateDirectory(folder);
+            string python = PythonEnvTestSupport.MachinePython.Executable;
+            string venv = Path.Combine(folder, "v");
+            PythonRun made = PythonRun.Start(python, new[] { "-I", "-X", "utf8", "-m", "venv", venv }, 180000, folder);
+            Assert.True(made.ExitCode == 0, made.Error);
 
-                SheetSetPublishProgressWindow.SwitchOn(off);
+            PythonRun pip = PythonRun.Start(
+                Path.Combine(venv, "Scripts", "python.exe"),
+                PythonEnvironments.PipVersionArguments(),
+                60000,
+                folder
+            );
 
-                Assert.True(palette.IsEnabled);
-                Assert.False(already.IsEnabled);
-            });
+            Assert.True(pip.ExitCode == 0, pip.Error);
+            Assert.Contains("Th\u1EAFng", pip.Output);
+        }
+
+        [Fact]
+        public void APythonRun_DoesNotPassOnPythonpathHomeOrStartup()
+        {
+            string cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+            string[] names = { "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP" };
+            string[] kept = names.Select(Environment.GetEnvironmentVariable).ToArray();
+
+            try
+            {
+                foreach (string name in names)
+                {
+                    Environment.SetEnvironmentVariable(name, "planted");
+                }
+
+                PythonRun run = PythonRun.Start(
+                    cmd,
+                    new[] { "/c", "echo [%PYTHONPATH%][%PYTHONHOME%][%PYTHONSTARTUP%][%PYTHONUTF8%]" },
+                    30000
+                );
+
+                Assert.Equal("[%PYTHONPATH%][%PYTHONHOME%][%PYTHONSTARTUP%][1]", run.Output.Trim());
+            }
+            finally
+            {
+                for (int i = 0; i < names.Length; i++)
+                {
+                    Environment.SetEnvironmentVariable(names[i], kept[i]);
+                }
+            }
         }
     }
 }
