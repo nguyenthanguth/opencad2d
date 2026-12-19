@@ -174,6 +174,18 @@ namespace OpenCAD2D
         internal bool RedrawsFrames { get; set; }
 
         /// <summary>
+        /// Gets or sets whether the record is of a write that leaves as they were the name of every record of every table, and the
+        /// block that every entity names (an INSERT, a dimension, a table or a leader): nothing made, erased or renamed, a layer
+        /// given a colour, a line or a text of a block definition written. The record is still a change of a table where it is
+        /// one; but the lists AutoLISP's <c>tblnext</c> and <c>tblsearch</c> keep of the records of a table are kept through it
+        /// (see <see cref="CadDocument.TableNamesVersion"/>), so that a walk of 16 867 blocks that changes each does not list them
+        /// again at every step, and so is the list of the entities that draw a block, which a <see cref="RedrawsUsersOfBlock"/>
+        /// record asks for (a loop of 1 000 writes to a block of a plan of 300 000 lines does not look for them 1 000 times). A
+        /// record that is not marked is taken to change a name.
+        /// </summary>
+        internal bool KeepsNames { get; set; }
+
+        /// <summary>
         /// Gets or sets how a setting kept in the drawing is put back or forward without reading the drawing again (see
         /// <see cref="CadDocument.ApplySetting"/>): called with true to make the setting as it is after the edit, with false as
         /// it was before; null for every other record.

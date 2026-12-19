@@ -349,6 +349,20 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            // The index made at an earlier edit still names the record: a write changes what a record holds, not which record a
+            // handle is of, so that a loop of entmod over 50 attributes does not make the index of 200 000 block items 50 times.
+            // A record erased since, or one given another handle, is not a hit; and a handle it does not know (a record made since)
+            // is looked for in an index made again.
+            if (
+                NonSpaceIndexes.TryGetValue(file, out NonSpaceHandleIndex kept)
+                && kept.Map.TryGetValue(handle, out DxfItem keptItem)
+                && !keptItem.IsRemoved
+                && SameHandle(keptItem.Handle, handle)
+            )
+            {
+                return keptItem;
+            }
+
             return
                 NonSpaceIndexOf(document).Map.TryGetValue(handle, out DxfItem found)
                 && !found.IsRemoved
@@ -1747,8 +1761,16 @@ namespace OpenCAD2D.Lisp
             string failure = null;
             session.OpenLispStep();
             session.HoldLispStep();
+            // An entity of a block definition draws through the references to the block: only they are drawn again, as REFCLOSE
+            // draws them, and no space is drawn whole. A block named by no space of the file is drawn again whole, as before.
+            string blockName = inBlock ? (owner ?? item).Space?.Block?.Name : null;
             CadEditRecord plannedRecord =
-                inBlock ? new CadEditRecord(CadEditRecordKind.TableChanged, null, "Modify BLOCK")
+                inBlock
+                    ? new CadEditRecord(CadEditRecordKind.TableChanged, null, "Modify BLOCK", null, blockName)
+                    {
+                        RedrawsUsersOfBlock = !string.IsNullOrEmpty(blockName),
+                        KeepsNames = !CadBlockNaming.CanName(item.Type),
+                    }
                 : targetSpace != null ? new CadEditRecord(CadEditRecordKind.Erased, handle)
                 : new CadEditRecord(CadEditRecordKind.Reshaped, owner?.Handle ?? handle);
             CadEditResult result = session.Apply(
@@ -1818,6 +1840,12 @@ namespace OpenCAD2D.Lisp
                     {
                         if (change.Key == 8)
                         {
+                            // A layer made here is one that entities already drawn named without it: every space is drawn again.
+                            if (!s.Database.LayerTable.Has((string)change.Value))
+                            {
+                                plannedRecord.RedrawsUsersOfBlock = false;
+                            }
+
                             EnsureLayer(s.Document, (string)change.Value);
                         }
                     }
