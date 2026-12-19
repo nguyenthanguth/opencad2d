@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using GeometryHelper;
 
 namespace OpenCAD2D
@@ -10,7 +11,7 @@ namespace OpenCAD2D
     /// The gate in front of every file of code the presenter loads, as AutoCAD 2021's: SECURELOAD says what happens to a file
     /// outside the trusted folders, TRUSTEDPATHS lists those folders and LEGACYCODESEARCH says whether a search for a code file
     /// looks in the current and the drawing folder. AutoLISP's <c>load</c> and everything built on it asks
-    /// <see cref="MayLoad"/> before it reads a file, and the app's Python does the same for PYRUN and PYLOAD.
+    /// <see cref="MayLoad(string)"/> before it reads a file, and the app's Python does the same for PYRUN and PYLOAD.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -263,7 +264,18 @@ namespace OpenCAD2D
         /// <param name="path">The file, in full or as the working folder reads it.</param>
         /// <returns>True when it may be loaded.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
-        public bool MayLoad(string path)
+        public bool MayLoad(string path) => MayLoad(path, null);
+
+        /// <summary>
+        /// <see cref="MayLoad(string)"/> for a file that stands for a set of files, as the .csproj of a plugin given as source
+        /// stands for its .cs files: one question is asked about the file, and Load Once and Always Load are kept against the
+        /// bytes of the file and of every one of <paramref name="companions"/> together, so an edit to any of them is asked about
+        /// again, once.
+        /// </summary>
+        /// <param name="path">The file asked about.</param>
+        /// <param name="companions">The other files, in a fixed order; null or empty for the file alone.</param>
+        /// <returns>True when it may be loaded.</returns>
+        internal bool MayLoad(string path, IReadOnlyList<string> companions)
         {
             if (path == null)
             {
@@ -294,7 +306,7 @@ namespace OpenCAD2D
                 return Refused(full, level);
             }
 
-            if (Answered(full))
+            if (Answered(full, companions))
             {
                 return true;
             }
@@ -323,11 +335,11 @@ namespace OpenCAD2D
 
             if (answer == CadLoadAnswer.LoadOnce)
             {
-                string canonical = CadRemoteServer.LongPath(full);
+                string once = OnceKey(full, companions);
 
                 lock (_lock)
                 {
-                    _once.Add(canonical);
+                    _once.Add(once);
                 }
 
                 return true;
@@ -335,7 +347,7 @@ namespace OpenCAD2D
 
             if (answer == CadLoadAnswer.AlwaysLoad)
             {
-                Remember(full);
+                Remember(full, companions);
                 return true;
             }
 
@@ -417,14 +429,15 @@ namespace OpenCAD2D
         }
 
         // A file answered Load Once in this run, or Always Load with the bytes it has now.
-        private bool Answered(string full)
+        private bool Answered(string full, IReadOnlyList<string> companions)
         {
             string canonical = CadRemoteServer.LongPath(full);
+            string onceKey = OnceKey(full, companions);
             bool listed;
 
             lock (_lock)
             {
-                if (_once.Contains(canonical))
+                if (_once.Contains(onceKey))
                 {
                     return true;
                 }
@@ -432,7 +445,7 @@ namespace OpenCAD2D
                 listed = _always.Any(e => string.Equals(e.Canonical, canonical, StringComparison.OrdinalIgnoreCase));
             }
 
-            string hash = listed ? HashOf(full) : null;
+            string hash = listed ? IdentityOf(full, companions) : null;
 
             lock (_lock)
             {
@@ -443,9 +456,9 @@ namespace OpenCAD2D
             }
         }
 
-        private void Remember(string full)
+        private void Remember(string full, IReadOnlyList<string> companions)
         {
-            string hash = HashOf(full);
+            string hash = IdentityOf(full, companions);
 
             // A file that cannot be read has no bytes to remember: it loads this once and is asked about again.
             if (hash == null)
@@ -478,6 +491,51 @@ namespace OpenCAD2D
             {
                 Changed?.Invoke(this, EventArgs.Empty);
             }
+        }
+
+        // The key of a Load Once answer: the file alone, or with the identity of the files it stands for, so that an edit to one
+        // of them is asked about again.
+        private static string OnceKey(string full, IReadOnlyList<string> companions)
+        {
+            string canonical = CadRemoteServer.LongPath(full);
+            return companions == null || companions.Count == 0
+                ? canonical
+                : canonical + "|" + (IdentityOf(full, companions) ?? "?");
+        }
+
+        // What Always Load keeps: the SHA-256 of the file, or, where it stands for other files, of the lines "name|SHA-256" of the
+        // file and of each of them in turn (the name as the folder of the file reads it); null where one cannot be read.
+        private static string IdentityOf(string path, IReadOnlyList<string> companions)
+        {
+            string hash = HashOf(path);
+
+            if (hash == null || companions == null || companions.Count == 0)
+            {
+                return hash;
+            }
+
+            string folder = FolderOf(Path.GetDirectoryName(Full(path)) ?? string.Empty);
+            var lines = new StringBuilder();
+            lines.Append('|').Append(hash).Append('\n');
+
+            foreach (string companion in companions)
+            {
+                string companionHash = HashOf(companion);
+                string full = Full(companion);
+
+                if (companionHash == null || full == null)
+                {
+                    return null;
+                }
+
+                string name = Within(FolderOf(Path.GetDirectoryName(full) ?? string.Empty), folder, true)
+                    ? full.Substring(folder.Length)
+                        .TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                    : full;
+                lines.Append(name.ToLowerInvariant()).Append('|').Append(companionHash).Append('\n');
+            }
+
+            return CadSettingsFile.Sha256Hex(Encoding.UTF8.GetBytes(lines.ToString()));
         }
 
         private static string HashOf(string path)

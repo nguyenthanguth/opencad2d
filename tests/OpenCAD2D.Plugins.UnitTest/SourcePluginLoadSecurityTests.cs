@@ -60,13 +60,21 @@ namespace OpenCAD2D.Plugins.UnitTest
             }
         }
 
-        [Fact]
-        public void AlwaysLoadOfASourcePluginIsLostByAnEditToItsCodeAndTheFilesOfBinAndObjAreNotAskedAbout()
+        [Theory]
+        [InlineData(CadLoadAnswer.AlwaysLoad)]
+        [InlineData(CadLoadAnswer.LoadOnce)]
+        public void ASourcePluginIsAskedAboutOnceByItsCsprojAndAnEditToAnySourceAsksAgainOnceButNotOneInBinOrObj(
+            CadLoadAnswer answer
+        )
         {
             string folder = Stairs();
-            string source = Path.Combine(folder, "StairsCommands.cs");
             string csproj = Path.Combine(folder, "Stairs.csproj");
-            SourceProject.Write(folder, Path.Combine("obj", "Generated.cs"), "// not part of the build\n");
+            string deeper = SourceProject.Write(folder, Path.Combine("Helpers", "Extra.cs"), "// helper\n");
+            string generated = SourceProject.Write(
+                folder,
+                Path.Combine("obj", "Generated.cs"),
+                "// not part of the build\n"
+            );
             var asked = new List<string>();
             var security = new CadLoadSecurity
             {
@@ -74,22 +82,34 @@ namespace OpenCAD2D.Plugins.UnitTest
                 Ask = p =>
                 {
                     asked.Add(p);
-                    return CadLoadAnswer.AlwaysLoad;
+                    return answer;
                 },
             };
 
             using (CadPluginManager manager = Secured(security))
             {
                 Assert.True(manager.Load(folder).Succeeded);
-                Assert.Equal(new[] { csproj, source }, asked);
+                Assert.Equal(new[] { csproj }, asked);
 
+                // Nothing edited: no question.
+                Assert.True(manager.Reload("Stairs").Succeeded);
+                Assert.Equal(new[] { csproj }, asked);
+
+                // A file the build leaves out: no question.
+                File.AppendAllText(generated, "// edited\n");
+                Assert.True(manager.Reload("Stairs").Succeeded);
+                Assert.Equal(new[] { csproj }, asked);
+
+                // An edit to a source of the folder, or of a folder below it: one question, then none.
+                File.AppendAllText(Path.Combine(folder, "StairsCommands.cs"), "// edited\n");
+                Assert.True(manager.Reload("Stairs").Succeeded);
+                Assert.Equal(new[] { csproj, csproj }, asked);
                 Assert.True(manager.Reload("Stairs").Succeeded);
                 Assert.Equal(2, asked.Count);
 
-                File.AppendAllText(source, "// edited\n");
-
+                File.AppendAllText(deeper, "// edited\n");
                 Assert.True(manager.Reload("Stairs").Succeeded);
-                Assert.Equal(new[] { csproj, source, source }, asked);
+                Assert.Equal(new[] { csproj, csproj, csproj }, asked);
             }
         }
 

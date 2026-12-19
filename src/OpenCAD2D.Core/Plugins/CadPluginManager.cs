@@ -156,13 +156,15 @@ namespace OpenCAD2D.Plugins
         /// until set, leaves a plugin to <see cref="TrustedFolders"/> and <see cref="ConfirmUntrusted"/>; set, it decides every
         /// plugin outside the plugin folder and <see cref="TrustedFolders"/>, as AutoCAD 2021 decides NETLOAD: SECURELOAD 0
         /// loads it, 1 loads it from a folder of TRUSTEDPATHS and asks (<see cref="CadLoadSecurity.Ask"/>) about any other, 2
-        /// loads from those folders only. The files asked about are the one .dll, the .csproj and the .cs files of a plugin given as
-        /// source, or each .dll directly in a plugin's folder.
+        /// loads from those folders only. The files asked about are the one .dll, each .dll directly in a plugin's folder, or the
+        /// .csproj of a plugin given as source, asked about once for it and its .cs files together.
         /// </summary>
         /// <remarks>
         /// Load Once holds for the file in this run of the app, so PLUGINRELOAD of a build made again does not ask. Always Load
         /// is kept with the file's bytes, so a build made again is asked about once more; put its folder in TRUSTEDPATHS (for
-        /// example <c>C:\Dev\Labels\bin\...</c>) to build and reload without a question.
+        /// example <c>C:\Dev\Labels\bin\...</c>) to build and reload without a question. A plugin given as source is asked about
+        /// once, by its .csproj, and both answers are kept against the bytes of the .csproj and of every .cs file together, so an
+        /// edit to any of them is asked about again, once.
         /// </remarks>
         public CadLoadSecurity LoadSecurity { get; set; }
 
@@ -684,7 +686,8 @@ namespace OpenCAD2D.Plugins
                 );
             }
 
-            List<string> code = LoadSecurity == null ? null : CodeFilesOf(full, isFolder, projects);
+            List<string> sources = null;
+            List<string> code = LoadSecurity == null ? null : CodeFilesOf(full, isFolder, projects, out sources);
             bool trusted =
                 IsTrusted(full) || (code != null && code.Count > 0 && code.TrueForAll(LoadSecurity.IsTrusted));
             CadPluginManifest manifest = null;
@@ -767,7 +770,7 @@ namespace OpenCAD2D.Plugins
                 );
             }
 
-            if (!trusted && !(code == null ? Confirmed(full) : MayLoad(code)))
+            if (!trusted && !(code == null ? Confirmed(full) : MayLoad(code, sources)))
             {
                 return Refuse(
                     action,
@@ -1365,13 +1368,20 @@ namespace OpenCAD2D.Plugins
                 : path + " is outside the trusted folders, and loading it was not confirmed.";
 
         /// <summary>
-        /// The files of code a plugin's load runs, which <see cref="LoadSecurity"/> is asked about: the one .dll; for a plugin
-        /// given as source the .csproj and every .cs file the build takes (those in its folder and below, but bin and obj),
-        /// so that Always Load, which keeps the bytes, is lost by an edit to the code; or each .dll directly in the folder of a
-        /// plugin. In ordinal order.
+        /// The files of code a plugin's load runs, which <see cref="LoadSecurity"/> is asked about: the one .dll; each .dll
+        /// directly in the folder of a plugin; or, for a plugin given as source, the .csproj alone, with in <paramref name="sources"/> the
+        /// .cs files the build takes (those in its folder and below, but bin and obj), in ordinal order, which stand behind the
+        /// one question so that an edit to any of them is asked about again, once. Null <paramref name="sources"/> otherwise.
         /// </summary>
-        private static List<string> CodeFilesOf(string full, bool isFolder, List<string> projects)
+        private static List<string> CodeFilesOf(
+            string full,
+            bool isFolder,
+            List<string> projects,
+            out List<string> sources
+        )
         {
+            sources = null;
+
             if (!isFolder)
             {
                 return new List<string> { full };
@@ -1382,7 +1392,7 @@ namespace OpenCAD2D.Plugins
                 return Sorted(DllsOf(full));
             }
 
-            var sources = new List<string>();
+            sources = new List<string>();
 
             foreach (string folder in CadSupportWalk.Folders(full))
             {
@@ -1410,13 +1420,13 @@ namespace OpenCAD2D.Plugins
                 }
             }
 
-            var code = new List<string> { projects[0] };
-            code.AddRange(Sorted(sources));
-            return code;
+            sources = Sorted(sources);
+            return new List<string> { projects[0] };
         }
 
         /// <summary>Whether <see cref="LoadSecurity"/> lets each file of a plugin load, asking about each in turn until one is refused.</summary>
-        private bool MayLoad(List<string> code) => code.TrueForAll(LoadSecurity.MayLoad);
+        private bool MayLoad(List<string> code, List<string> sources) =>
+            code.TrueForAll(file => LoadSecurity.MayLoad(file, sources));
 
         private CadPluginResult Refuse(
             CadPluginAction action,
