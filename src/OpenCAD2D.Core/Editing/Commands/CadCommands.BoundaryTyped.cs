@@ -210,7 +210,7 @@ namespace OpenCAD2D
             {
                 foreach (CadBoundaryLoop loop in loops)
                 {
-                    s.Append(c.Space, OfPlineType(c, Current(c, LoopPolyline(loop))));
+                    s.Append(c.Space, OfPlineType(c, Current(c, LoopPolyline(loop, DrawingElevation(c)))));
                 }
             });
 
@@ -226,6 +226,38 @@ namespace OpenCAD2D
         /// ellipse fallback.
         /// </summary>
         private static List<DxfCurve> BoundaryRegionCurves(CadCommandContext c, CadBoundaryLoop loop)
+        {
+            List<DxfCurve> curves = BoundaryRegionCurvesOnFloor(c, loop);
+
+            if (curves != null)
+            {
+                RaiseToPlane(c, curves);
+            }
+
+            return curves;
+        }
+
+        /// <summary>
+        /// Moves entities found on the floor to the plane of the UCS, <see cref="DrawingElevation(CadCommandContext)"/> up, where a
+        /// boundary kept is made at that height as AutoCAD 2021 makes it.
+        /// </summary>
+        private static void RaiseToPlane<T>(CadCommandContext c, IEnumerable<T> entities)
+            where T : DxfEntity
+        {
+            double z = DrawingElevation(c);
+
+            if (z != 0.0)
+            {
+                GeoTransform3 lift = GeoTransform3.Translation(new GeoVector3(0.0, 0.0, z));
+
+                foreach (T entity in entities)
+                {
+                    entity.TransformBy(lift);
+                }
+            }
+        }
+
+        private static List<DxfCurve> BoundaryRegionCurvesOnFloor(CadCommandContext c, CadBoundaryLoop loop)
         {
             if (loop.Curve is GeoEllipse3 geoEllipse)
             {
