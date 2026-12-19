@@ -182,6 +182,7 @@ namespace OpenCAD2D.Wpf
 
                 _model = value;
                 _layout = null;
+                ForgetRecord();
                 _ruler = value == null ? null : new MTextRuler(value);
                 _tipTimer.Stop();
                 _tip = null;
@@ -206,6 +207,7 @@ namespace OpenCAD2D.Wpf
                 {
                     _document = value;
                     _layout = null;
+                    ForgetRecord();
                     Restale();
                 }
             }
@@ -1163,7 +1165,6 @@ namespace OpenCAD2D.Wpf
             return geometry;
         }
 
-        /// <summary>The selection, place by place, each as high as its line's cell.</summary>
         /// <summary>
         /// Draws the mask, the selection over it and the words. The first frame of a layout, a scale and a frame is drawn
         /// straight; the next, where only the caret or the selection moved, records the mask and the words once and draws them
@@ -1175,8 +1176,7 @@ namespace OpenCAD2D.Wpf
 
             if (_drawnLayoutNumber != _layoutNumber || _drawnScale != _pixelsPerUnit || _drawnTop != top)
             {
-                _fillsDrawing = null;
-                _wordsDrawing = null;
+                ForgetRecord();
                 _drawnLayoutNumber = _layoutNumber;
                 _drawnScale = _pixelsPerUnit;
                 _drawnTop = top;
@@ -1202,12 +1202,30 @@ namespace OpenCAD2D.Wpf
                     DrawLinesAndText(words);
                 }
 
+                if (_fillsDrawing.CanFreeze)
+                {
+                    _fillsDrawing.Freeze();
+                }
+
+                if (_wordsDrawing.CanFreeze)
+                {
+                    _wordsDrawing.Freeze();
+                }
+
                 SwapFrames();
             }
 
             dc.DrawDrawing(_fillsDrawing);
             DrawSelection(dc);
             dc.DrawDrawing(_wordsDrawing);
+        }
+
+        /// <summary>Lets go of the recorded mask and words, which hold the drawing of every letter.</summary>
+        private void ForgetRecord()
+        {
+            _fillsDrawing = null;
+            _wordsDrawing = null;
+            _drawnLayoutNumber = -1;
         }
 
         private void DrawFills(DrawingContext dc)
@@ -1244,6 +1262,7 @@ namespace OpenCAD2D.Wpf
             _thisFrame.Clear();
         }
 
+        /// <summary>The selection, place by place, each as high as its line's cell.</summary>
         private void DrawSelection(DrawingContext dc)
         {
             CadMTextEditor editor = _model.Editor;
@@ -1548,6 +1567,7 @@ namespace OpenCAD2D.Wpf
                 e.PropertyName == nameof(TextEditorViewModel.IsRulerShown)
                 || e.PropertyName == nameof(TextEditorViewModel.Attachment)
                 || e.PropertyName == nameof(TextEditorViewModel.LineSpacing)
+                || e.PropertyName == nameof(TextEditorViewModel.Mask)
             )
             {
                 Restale();

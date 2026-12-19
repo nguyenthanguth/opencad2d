@@ -183,6 +183,62 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
+        [Theory]
+        [InlineData("Standard")]
+        [InlineData("TT")]
+        public void ASelectionDrawnFromTheRecord_IsTheSelectionDrawnStraightByAFreshFrame(string style)
+        {
+            Sta(() =>
+            {
+                CadMTextEditBox recorded = Opened(800, style, out _);
+                recorded.HandleKey(Key.End, ModifierKeys.Control);
+                Pixels(recorded);
+
+                // Each frame after the first of this layout draws from the record, the selection over it.
+                recorded.HandleKey(Key.Left, ModifierKeys.Shift);
+                Pixels(recorded);
+                recorded.HandleKey(Key.Left, ModifierKeys.Shift);
+                recorded.HandleKey(Key.Left, ModifierKeys.Shift);
+                byte[] replayed = Pixels(recorded);
+
+                CadMTextEditBox fresh = Opened(800, style, out _);
+                fresh.HandleKey(Key.End, ModifierKeys.Control);
+
+                for (int n = 0; n < 3; n++)
+                {
+                    fresh.HandleKey(Key.Left, ModifierKeys.Shift);
+                }
+
+                byte[] straight = Pixels(fresh);
+                Assert.Equal(3, recorded.Model.Editor.SelectionLength);
+                Assert.Equal(3, fresh.Model.Editor.SelectionLength);
+                Assert.Equal(straight, replayed);
+            });
+        }
+
+        [Fact]
+        public void ABackgroundMaskSetInTheEditor_IsShownAtOnce_NotAtTheNextEdit()
+        {
+            Sta(() =>
+            {
+                CadMTextEditBox box = Opened(300, "TT", out MainViewModel model);
+                Assert.DoesNotContain(box.TextLayout.Parts, p => p is DisplayFill2);
+                byte[] before = Pixels(box);
+
+                model.ShowBackgroundMask = dialog =>
+                {
+                    dialog.UseMask = true;
+                    dialog.OffsetText = "2";
+                    return dialog.Ok();
+                };
+                Assert.True(model.TextEditor.ShowBackgroundMask());
+
+                // No key was typed, no caret moved: the frame is laid out again for the mask alone.
+                Assert.Contains(box.TextLayout.Parts, p => p is DisplayFill2);
+                Assert.NotEqual(before, Pixels(box));
+            });
+        }
+
         [Fact]
         public void TypedLetter_LaysTheWordsOutOnce_AndDrawingAgainDoesNot()
         {
