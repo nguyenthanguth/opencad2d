@@ -417,7 +417,7 @@ cells of a table filled, a layout's sheet, a layer renamed or deleted, a viewpor
 layer's or a style's being current, the handles of a layout, a hatch of the objects of some handles): one undo step, or part of the one `UNDO Begin` opened. The kind `hatchFromHandles` (announced as the feature `hatchFromHandles`) takes `handles` of closed polylines, circles, whole ellipses, or lines, arcs, open polylines and elliptic arcs that join end to end into a closed outline, and `layout`, `pattern`, `scale`, `angle` (degrees), `layer`, `color` and `linetype`; it reads those objects in the app and nothing else of the drawing, and answers the handle of the hatch, which the MCP server's `add_hatch` gives the same from a file. An app that does not announce it is not asked: the server reads the objects itself. `feedSelection`
 answers the object prompt of the command running in the drawing with objects given by handle, as a pick does, so that a tool
 never has to find them by a point. A line holding only the Esc character sent as part of a `command` request ends the command
-running, as Esc does in the window.
+running, and the commands it was nested in, as `^C^C` does (a single Esc in the window takes -LAYER back from a nested prompt to its option prompt, which a program that cancels does not want).
 
 A command started by typing takes the objects the user has selected (PICKFIRST) as its own before it asks for any: `COPY` with a line
 selected writes `1 found` and waits at the base point. A `command` request with `ignoreSelection: true` starts the command with no

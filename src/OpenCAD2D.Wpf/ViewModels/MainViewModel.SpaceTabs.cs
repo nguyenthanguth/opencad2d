@@ -355,7 +355,7 @@ namespace OpenCAD2D.Wpf
             }
 
             CancelRenamingTabs();
-            _current.Session.Escape();
+            _current.Session.EscapeAll();
             SyncHistory();
             tab.EditName = tab.Name;
             tab.IsRenaming = true;
@@ -451,7 +451,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            _current.Session.Escape();
+            _current.Session.EscapeAll();
             CadEditResult result = CadLayouts.DeleteLayouts(_current.Document, targets);
 
             if (!result.Succeeded)
@@ -532,7 +532,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            _current.Session.Escape();
+            _current.Session.EscapeAll();
             CadEditResult result = CadLayouts.TryMove(_current.Document, names, before);
 
             if (!result.Succeeded)
@@ -571,7 +571,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            _current.Session.Escape();
+            _current.Session.EscapeAll();
             CadEditResult result = CadLayouts.TryCopy(
                 _current.Document,
                 names,
@@ -647,7 +647,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            _current.Session.Escape();
+            _current.Session.EscapeAll();
 
             if (ShowPageSetupManager != null)
             {
@@ -684,7 +684,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            _current.Session.Escape();
+            _current.Session.EscapeAll();
             IReadOnlyList<string> chosen = tab.IsModel ? Array.Empty<string>() : TargetLayoutNames(tab);
 
             if (chosen.Count > 1)
@@ -753,7 +753,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            _current.Session.Escape();
+            _current.Session.EscapeAll();
             _sheetSetManager.RequestImportLayouts();
             SyncHistory();
         }

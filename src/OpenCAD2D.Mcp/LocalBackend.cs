@@ -38,6 +38,7 @@ namespace OpenCAD2D.Mcp
         public static LocalBackend New()
         {
             var database = new DxfDatabase("AC1027");
+            CadTemplate.PinMetricDefaults(database);
             CadTemplate.UseMillimetreSheet(database);
             return new LocalBackend(CadDocument.From(database));
         }
@@ -809,7 +810,7 @@ namespace OpenCAD2D.Mcp
                     {
                         if (session.IsRunning)
                         {
-                            session.Escape();
+                            session.EscapeAll();
                         }
 
                         throw new InvalidOperationException(session.LastStartRefusal);
@@ -821,7 +822,7 @@ namespace OpenCAD2D.Mcp
 
                         if (session.IsRunning)
                         {
-                            session.Escape();
+                            session.EscapeAll();
                         }
 
                         throw new InvalidOperationException(refused);
@@ -831,7 +832,7 @@ namespace OpenCAD2D.Mcp
                 if (session.IsRunning)
                 {
                     waiting = session.PromptText;
-                    session.Escape();
+                    session.EscapeAll();
                 }
 
                 if (Document.IsDryRun && Document.LastDryRunRefusal != null)

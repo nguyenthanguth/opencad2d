@@ -119,9 +119,24 @@ namespace OpenCAD2D
                 {
                     CadGroupMark mark = c.Document.MarkGroup();
 
-                    if (Cut(c, c.Input.Handles[0], c.Input.Point, extend != c.Input.Shift, edges.Value, meetCache))
+                    bool cutOne = Cut(
+                        c,
+                        c.Input.Handles[0],
+                        c.Input.Point,
+                        extend != c.Input.Shift,
+                        edges.Value,
+                        meetCache
+                    );
+
+                    if (cutOne)
                     {
                         meetCache.Invalidate(c.Input.Handles[0]);
+                    }
+
+                    // In Standard mode a pick that cut nothing ("Does not intersect with the cutting edge.") is a step too: AutoCAD
+                    // offers Undo after it. In Quick mode one the edit gate refused is not.
+                    if (cutOne || !quick)
+                    {
                         undo.Add(mark);
                     }
                 }
@@ -326,8 +341,11 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return offersMode
-                    ? CadPrompt.ForSelection("Select objects or", new[] { "mOde" }, "select all").WithoutOr()
-                    : CadPrompt.ForSelection("Select objects or <select all>");
+                    ? CadPrompt
+                        .ForSelection("Select objects or", new[] { "mOde" }, "select all")
+                        .WithoutOr()
+                        .ThenAsking("Select objects")
+                    : CadPrompt.ForSelection("Select objects or <select all>").ThenAsking("Select objects");
 
                 if (offersMode && c.Input.Is("mOde"))
                 {
@@ -2460,7 +2478,9 @@ namespace OpenCAD2D
         {
             foreach (
                 CadPrompt prompt in c.SelectFirst(
-                    CadPrompt.ForSelection("Select source object or multiple objects to join at once")
+                    CadPrompt
+                        .ForSelection("Select source object or multiple objects to join at once")
+                        .ThenAsking("Select objects to join")
                 )
             )
             {

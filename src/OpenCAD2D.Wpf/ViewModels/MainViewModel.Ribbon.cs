@@ -667,7 +667,7 @@ namespace OpenCAD2D.Wpf
 
             if (_current.Session.IsRunning)
             {
-                _current.Session.Escape();
+                _current.Session.EscapeAll();
             }
 
             _pendingOptions.Clear();

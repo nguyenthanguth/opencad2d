@@ -61,7 +61,7 @@ namespace OpenCAD2D.Mcp
                             if (session.IsRunning)
                             {
                                 string waiting = session.PromptText;
-                                session.Escape();
+                                session.EscapeAll();
                                 throw new InvalidOperationException(
                                     "The command was still asking \""
                                         + waiting
@@ -79,7 +79,7 @@ namespace OpenCAD2D.Mcp
                 if (session.IsRunning)
                 {
                     string waiting = session.PromptText;
-                    session.Escape();
+                    session.EscapeAll();
                     throw new InvalidOperationException(
                         "The command was still asking \"" + waiting + "\" and was cancelled. " + Said(session, mark)
                     );
@@ -89,7 +89,7 @@ namespace OpenCAD2D.Mcp
             {
                 if (session.IsRunning)
                 {
-                    session.Escape();
+                    session.EscapeAll();
                 }
 
                 throw;

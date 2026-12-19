@@ -2072,6 +2072,26 @@ namespace OpenCAD2D
 
             ForgetGrRead();
             Write(Prompt != null && !Prompt.IsWaiting ? Prompt.Echo("*Cancel*") : "*Cancel*");
+
+            // A prompt that goes on from Esc (-LAYER's, after its option) is answered, not ended: what a selection gathered is
+            // dropped, and so is the option of the selection (Window's corners) that Esc was pressed in, as AutoCAD 2021 goes back
+            // from "Specify first corner:" straight to the option prompt. Not where a routine waits at it with PAUSE, or started
+            // the command with command: Esc cancels the routine then, as before.
+            CadPrompt asking = _option != null ? _asked : Prompt;
+
+            if (asking != null && asking.ReturnsOnEscape && _modifiers.Count == 0 && !RunsForLisp && !IsLispWaiting)
+            {
+                if (asking.Kind == CadPromptKind.Selection)
+                {
+                    ClearGathering();
+                    ResetOptions();
+                }
+
+                _context.Input = CadInput.Escaped;
+                Advance();
+                return;
+            }
+
             Finish(CadCommandOutcome.Cancelled);
         }
 
@@ -2079,9 +2099,10 @@ namespace OpenCAD2D
         /// Esc until no command runs, as AutoCAD's <c>^C^C</c> gets out of a nested state. One Esc ends only the form of AutoLISP
         /// that waits at another command's prompt and puts that command back; the command then gets its own Esc, its
         /// <c>*Cancel*</c> and the close of its undo step, rather than being overwritten by the next one. The loop is bounded: five
-        /// commands of transparent nesting and a form waiting each take one Esc.
+        /// commands of transparent nesting and a form waiting each take one Esc. For a program that cancels what runs, where a
+        /// single <see cref="Escape"/> is not enough: Esc at a nested prompt of -LAYER goes back to its option prompt, as in AutoCAD.
         /// </summary>
-        private void EscapeAll()
+        internal void EscapeAll()
         {
             for (int guard = 0; guard < 16 && (IsRunning || _lispText != null); guard++)
             {
@@ -3363,6 +3384,7 @@ namespace OpenCAD2D
             if (Prompt.Kind == CadPromptKind.Selection)
             {
                 ResetOptions();
+                Prompt.WatchGathering(() => _gathered.Count > 0);
 
                 // ssget with ":S": one pick or one window ends the selection.
                 _single = ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk.Single;

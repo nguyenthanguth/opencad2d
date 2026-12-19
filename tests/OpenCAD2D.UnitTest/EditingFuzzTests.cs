@@ -227,7 +227,7 @@ namespace OpenCAD2D.UnitTest
 
                 if (roll < 4)
                 {
-                    session.Escape();
+                    EscapeOut(session);
                     return;
                 }
 
@@ -314,7 +314,16 @@ namespace OpenCAD2D.UnitTest
                 }
             }
 
-            session.Escape();
+            EscapeOut(session);
+        }
+
+        // Esc ends a command at once, except where AutoCAD takes it back to a prompt of the command (-LAYER's option prompt): a few presses end that too.
+        private static void EscapeOut(CadCommandSession session)
+        {
+            for (int press = 0; press < 4 && session.IsRunning; press++)
+            {
+                session.Escape();
+            }
         }
 
         private static void Grip(CadDocument document, Random random)
