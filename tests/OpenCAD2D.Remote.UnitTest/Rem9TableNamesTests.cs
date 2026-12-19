@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -114,6 +115,98 @@ namespace OpenCAD2D.Remote.UnitTest
                 DxfDBText held = host.Documents.Single().Database.ModelSpace.OfType<DxfDBText>().Single();
                 Assert.Equal("LATE", held.TextStyleName);
                 Assert.Equal("arial.ttf", host.Documents.Single().Database.TextStyleTable["LATE"].FileName);
+            }
+        }
+
+        [Fact]
+        public void ANameSetFromTheHeldNames_ThatTheAppPurgedSince_IsRefusedAtModify_AndNoRecordIsMade()
+        {
+            var db = new DxfDatabase("AC1027");
+            db.LinetypeTable.Add(new DxfLinetypeTableRecord { Name = "DASHED", NumDashes = 2 });
+            db.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "NOTE", FileName = "arial.ttf" });
+            db.ModelSpace.AppendEntity(Line());
+            db.ModelSpace.AppendEntity(
+                new DxfDBText
+                {
+                    TextString = "A",
+                    Position = new GeoPoint3(0, 0, 0),
+                    Height = 5,
+                }
+            );
+            var host = new TestHost();
+            host.Add(CadDocument.From(db, "A-101.dxf"));
+
+            using (var harness = new Harness())
+            {
+                harness.Serve(host);
+                CadRemoteDocument remote = harness.Connect().Documents.Single();
+                IReadOnlyList<DxfEntity> read = remote.GetObjects();
+                DxfLine line = read.OfType<DxfLine>().Single();
+                DxfDBText text = read.OfType<DxfDBText>().Single();
+
+                line.Linetype = "DASHED";
+                host.OnAppThread(() => host.Documents.Single().Database.TextStyleTable["NOTE"].Erase());
+                text.TextStyleName = "NOTE";
+
+                ArgumentException refused = Assert.Throws<ArgumentException>(() => remote.Modify(text));
+                Assert.Contains("no text style named NOTE", refused.Message);
+                remote.Modify(line);
+                remote.CommitChanges();
+
+                DxfDatabase held = host.Documents.Single().Database;
+                Assert.DoesNotContain(held.TextStyleTable.Cast<DxfTextStyleTableRecord>(), s =>
+                    s.Name == "NOTE" && !s.IsErased
+                );
+                Assert.Equal("DASHED", held.ModelSpace.OfType<DxfLine>().Single().Linetype);
+            }
+        }
+
+        [Fact]
+        public void ANameInOtherLetters_ReachesTheAppInItsOwnSpelling()
+        {
+            var db = new DxfDatabase("AC1027");
+            db.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "NOTE", FileName = "arial.ttf" });
+            db.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = "Plan", Dimtxt = 3.5 });
+            db.ModelSpace.AppendEntity(
+                new DxfDBText
+                {
+                    TextString = "A",
+                    Position = new GeoPoint3(0, 0, 0),
+                    Height = 5,
+                }
+            );
+            var host = new TestHost();
+            host.Add(CadDocument.From(db, "A-101.dxf"));
+
+            using (var harness = new Harness())
+            {
+                harness.Serve(host);
+                CadRemoteDocument remote = harness.Connect().Documents.Single();
+                remote.Insert(
+                    new DxfRotatedDimension(
+                        0.0,
+                        new GeoPoint3(0, 0, 0),
+                        new GeoPoint3(100, 0, 0),
+                        new GeoPoint3(100, 20, 0),
+                        string.Empty,
+                        null
+                    )
+                );
+                remote.CommitChanges();
+                DxfDBText text = remote.GetObjects().OfType<DxfDBText>().Single();
+                DxfDimension dimension = remote.GetObjects().OfType<DxfDimension>().Single();
+
+                text.TextStyleName = "note";
+                dimension.DimensionStyleName = "plan";
+                remote.Modify(text);
+                remote.Modify(dimension);
+                remote.CommitChanges();
+
+                DxfDatabase held = host.Documents.Single().Database;
+                Assert.Equal("NOTE", held.ModelSpace.OfType<DxfDBText>().Single().TextStyleName);
+                Assert.Equal("Plan", held.ModelSpace.OfType<DxfDimension>().Single().DimensionStyleName);
+                Assert.Equal(1, held.TextStyleTable.Cast<DxfTextStyleTableRecord>().Count(s => s.Name == "NOTE"));
+                Assert.Equal(3.5, held.DimStyleTable["Plan"].Dimtxt, 6);
             }
         }
 

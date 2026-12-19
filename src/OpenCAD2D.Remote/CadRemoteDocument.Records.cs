@@ -24,7 +24,7 @@ namespace OpenCAD2D.Remote
 
             lock (_namesGate)
             {
-                _names = null;
+                _namesFresh = false;
             }
         }
 

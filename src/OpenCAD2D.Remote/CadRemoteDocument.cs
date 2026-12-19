@@ -48,6 +48,7 @@ namespace OpenCAD2D.Remote
             public string Handle;
             public DxfDatabase Source;
             public HashSet<string> Stubs;
+            public ResolvedNames Resolved;
         }
 
         private sealed class Pending
@@ -419,6 +420,7 @@ namespace OpenCAD2D.Remote
                             .Stubs.Where(name => !batch.BlockTable.Has(name))
                             .OrderBy(n => n, StringComparer.Ordinal)
                             .ToList();
+                VerifyResolved(entity, read.Resolved);
                 DxfEntity made = read.Source.WblockCloneObjects(new[] { entity }, batch.ModelSpace)[0];
 
                 if (brought != null)
@@ -833,7 +835,7 @@ namespace OpenCAD2D.Remote
                 }
             }
 
-            ResolveNames(source);
+            ResolvedNames resolved = ResolveNames(source);
 
             for (int i = 0; i < handles.Count && i < references.Count; i++)
             {
@@ -853,6 +855,7 @@ namespace OpenCAD2D.Remote
                                 Handle = handle,
                                 Source = source,
                                 Stubs = stubs,
+                                Resolved = resolved,
                             }
                         );
                     }

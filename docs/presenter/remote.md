@@ -56,11 +56,16 @@ A copy can be given any linetype, text style or dimension style the drawing has,
 of those styles, so a read costs what it does in a drawing of none (one line in a drawing of 1 000 linetypes, 1 000 text styles
 and 1 000 dimension styles is 5 196 bytes and 0.4 to 0.8 ms either way). The small drawing the copy is in asks the client for the
 name when one is set that it has no record of: the client asks the app for the names of its linetypes, text styles and dimension
-styles (the request `tableNames`), once and then from memory until this client changes the drawing, adds a record of that name
-alone to the small drawing, and the set goes through; the first set takes 0.3 to 0.5 ms (with 50 styles of each kind) or 4 to 7 ms
-(with 1 000), the next 0.03 ms. A name that is not among the app's, asked for again in case it was added since, is refused as the
-library refuses it. A record that belongs to an external reference (`grid|DASHED`) is not given and cannot be set by name. An app
-that does not announce the feature `tableNames` (an older one) gives the copy none.
+styles (the request `tableNames`), once and then from memory, adds a record of that name alone to the small drawing in the app's
+own spelling (`text.TextStyleName = "note"` is the style `NOTE` of the app, and `Modify` writes `NOTE`), and the set goes through;
+the first set takes 0.3 to 0.5 ms (with 50 styles of each kind) or 4 to 7 ms (with 1 000), the next 0.03 ms. A name that is not
+among the app's, asked for again in case it was added since, is refused as the library refuses it. The names held can be older
+than the app's drawing (a style purged by the user since), so `Modify` or `Insert` of an object that was given a name this way
+asks the app again, once for each batch of changes, and throws `ArgumentException` (nothing queued) where the app no longer has
+the name, so a commit does not make a record of a name the app lacked when the object was queued. Setting a name that has to be asked for is a request: with
+the connection gone it throws the connection's `CadRemoteException`, not the library's `ArgumentException`. A record that belongs
+to an external reference (`grid|DASHED`) is not given and cannot be set by name. An app that does not announce the feature
+`tableNames` (an older one) gives the copy none.
 
 Writes are queued. `Insert`, `Modify`, `Delete`, `AddLayer` and `ModifyLayer` keep what they were given as it is at the call,
 and `CommitChanges()` sends the lot:
