@@ -654,6 +654,10 @@ namespace OpenCAD2D
             AppendLoops(hatch, loops, run);
             AppendSeeds(hatch, loops);
 
+            // Made in the plane of the UCS, as AutoCAD makes it, whatever the height of the objects that close the area: the loops
+            // were found on the floor and keep their coordinates in the plane, which moves up.
+            hatch.Elevation = DrawingElevation(c);
+
             if (settings.Associative)
             {
                 var objects = new List<IReadOnlyList<DxfEntity>>();
@@ -690,10 +694,10 @@ namespace OpenCAD2D
         private static double GapPixel(CadCommandContext c) =>
             c.Session.WorkView is CadView view && view.PixelsPerUnit > 0.0 ? 1.0 / view.PixelsPerUnit : 0.0;
 
-        /// <summary>The closed polyline of a loop, its corners and the bulges of its edges, as BOUNDARY makes it.</summary>
-        private static DxfPolyline LoopPolyline(CadBoundaryLoop loop)
+        /// <summary>The closed polyline of a loop, its corners and the bulges of its edges, as BOUNDARY makes it, at <paramref name="elevation"/>.</summary>
+        private static DxfPolyline LoopPolyline(CadBoundaryLoop loop, double elevation = 0.0)
         {
-            var polyline = new DxfPolyline();
+            var polyline = new DxfPolyline { Elevation = elevation };
 
             for (int i = 0; i < loop.Vertices.Count; i++)
             {
@@ -735,6 +739,34 @@ namespace OpenCAD2D
         /// closed across.
         /// </summary>
         private static void AppendLoops(DxfHatch hatch, List<CadBoundaryLoop> loops, HatchRun run)
+        {
+            bool anyDerived;
+
+            if (hatch.Elevation == 0.0)
+            {
+                anyDerived = AppendLoopsOnFloor(hatch, loops, run);
+            }
+            else
+            {
+                // The loops are found on the floor, and a hatch refuses shapes out of its plane: they are made on a hatch of the
+                // same normal at nought and move up with its plane, as the plane of this one stands, each keeping its edges.
+                var floor = new DxfHatch { Normal = hatch.Normal };
+                anyDerived = AppendLoopsOnFloor(floor, loops, run);
+                floor.Elevation = hatch.Elevation;
+
+                for (int i = 0; i < floor.NumberOfLoops; i++)
+                {
+                    hatch.AppendLoop(floor.GetLoopAt(i));
+                }
+            }
+
+            if (anyDerived)
+            {
+                EnsurePixelSizeGroup(hatch);
+            }
+        }
+
+        private static bool AppendLoopsOnFloor(DxfHatch hatch, List<CadBoundaryLoop> loops, HatchRun run)
         {
             bool anyDerived = false;
 
@@ -784,10 +816,7 @@ namespace OpenCAD2D
                 }
             }
 
-            if (anyDerived)
-            {
-                EnsurePixelSizeGroup(hatch);
-            }
+            return anyDerived;
         }
 
         /// <summary>
