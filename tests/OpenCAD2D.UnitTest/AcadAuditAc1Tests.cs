@@ -148,6 +148,17 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "R", Pick(edge));
             Assert.Equal("Remove objects:", session.PromptText);
+
+            // Everything taken out again by Remove: Add goes back to the command's prompt, which asks as it did at first.
+            Run(session, "A");
+            Assert.Equal("Select objects or [mOde] <select all>:", session.PromptText);
+
+            // And Undo of the one pick takes the prompt back to its first words as well.
+            Run(session, Pick(edge));
+            Assert.Equal("Select objects:", session.PromptText);
+            Run(session, "U");
+            Assert.Equal("Select objects or [mOde] <select all>:", session.PromptText);
+            Run(session, Esc);
         }
 
         [Theory]
@@ -449,6 +460,72 @@ namespace OpenCAD2D.UnitTest
             Assert.DoesNotContain("Enter a trim mode option [Quick/Standard] <Standard>:", session.History);
             Assert.Equal("Select objects:", session.PromptText);
             Run(session, Esc);
+        }
+
+        [Fact]
+        public void EscWhereARoutineWaitsAtPauseInLayer_CancelsTheRoutine_AndIsNotTakenBackToTheOptionPrompt()
+        {
+            CadDocument document = MetricDocument();
+            CadCommandSession session = Session(document);
+
+            Run(session, "(command \"-LAYER\" \"S\" pause \"M\" \"PX\" \"\")");
+            Assert.True(session.IsRunning);
+            Assert.Equal("Enter layer name to make current or <select object>:", session.PromptText);
+
+            Run(session, Esc);
+
+            Assert.False(session.IsRunning);
+            Assert.False(document.Database.LayerTable.Has("PX"));
+            Assert.Contains(session.History, l => l.Contains("Function cancelled"));
+        }
+
+        [Fact]
+        public void ALoopOfCommandLayerPause_IsStoppedByEsc_AndByEscapeAll()
+        {
+            foreach (bool all in new[] { false, true })
+            {
+                CadCommandSession session = Session(MetricDocument());
+                Run(session, "(while t (command \"-LAYER\" \"S\" pause \"\"))");
+                Assert.True(session.IsRunning);
+
+                if (all)
+                {
+                    session.EscapeAll();
+                }
+                else
+                {
+                    Run(session, Esc);
+                }
+
+                Assert.False(session.IsRunning);
+                Assert.False(session.IsLispWaiting);
+            }
+        }
+
+        [Theory]
+        [InlineData(false, "Specify first corner:")]
+        [InlineData(true, "Specify opposite corner:")]
+        public void EscAtACornerOfAWindowInLayerOff_GoesBackToTheOptionPrompt(bool afterFirstCorner, string asked)
+        {
+            CadCommandSession session = Session(MetricDocument());
+
+            Run(session, "-LAYER", "OFF", Enter, "W");
+
+            if (afterFirstCorner)
+            {
+                Run(session, P(0, 0));
+            }
+
+            Assert.Equal(asked, session.PromptText);
+
+            Run(session, Esc);
+
+            Assert.True(session.IsRunning);
+            Assert.StartsWith("Enter an option [?/Make/Set/New/Rename/ON/OFF/", session.PromptText);
+            Assert.Contains(asked + " *Cancel*", session.History);
+
+            Run(session, Esc);
+            Assert.False(session.IsRunning);
         }
     }
 }

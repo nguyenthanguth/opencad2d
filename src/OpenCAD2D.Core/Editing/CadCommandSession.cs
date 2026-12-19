@@ -2073,10 +2073,15 @@ namespace OpenCAD2D
             ForgetGrRead();
             Write(Prompt != null && !Prompt.IsWaiting ? Prompt.Echo("*Cancel*") : "*Cancel*");
 
-            // A prompt that goes on from Esc (-LAYER's, after its option) is answered, not ended: what a selection gathered is dropped.
-            if (Prompt != null && Prompt.ReturnsOnEscape && _modifiers.Count == 0 && _option == null)
+            // A prompt that goes on from Esc (-LAYER's, after its option) is answered, not ended: what a selection gathered is
+            // dropped, and so is the option of the selection (Window's corners) that Esc was pressed in, as AutoCAD 2021 goes back
+            // from "Specify first corner:" straight to the option prompt. Not where a routine waits at it with PAUSE, or started
+            // the command with command: Esc cancels the routine then, as before.
+            CadPrompt asking = _option != null ? _asked : Prompt;
+
+            if (asking != null && asking.ReturnsOnEscape && _modifiers.Count == 0 && !RunsForLisp && !IsLispWaiting)
             {
-                if (Prompt.Kind == CadPromptKind.Selection)
+                if (asking.Kind == CadPromptKind.Selection)
                 {
                     ClearGathering();
                     ResetOptions();
@@ -2097,7 +2102,7 @@ namespace OpenCAD2D
         /// commands of transparent nesting and a form waiting each take one Esc. For a program that cancels what runs, where a
         /// single <see cref="Escape"/> is not enough: Esc at a nested prompt of -LAYER goes back to its option prompt, as in AutoCAD.
         /// </summary>
-        public void EscapeAll()
+        internal void EscapeAll()
         {
             for (int guard = 0; guard < 16 && (IsRunning || _lispText != null); guard++)
             {

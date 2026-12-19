@@ -293,10 +293,7 @@ namespace OpenCAD2D.Wpf
             run.Error = text;
             run.Finish(CadRemoteToolRunOutcome.Failed);
 
-            if (!run.Session.Resume(run.Command))
-            {
-                run.Session.EscapeAll();
-            }
+            run.ResumeCommand();
         }
 
         /// <summary>The venv is about to be replaced: the tool's process, which holds its files, is ended; the next command starts another.</summary>

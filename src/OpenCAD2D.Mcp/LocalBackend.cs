@@ -38,6 +38,7 @@ namespace OpenCAD2D.Mcp
         public static LocalBackend New()
         {
             var database = new DxfDatabase("AC1027");
+            CadTemplate.PinMetricDefaults(database);
             CadTemplate.UseMillimetreSheet(database);
             return new LocalBackend(CadDocument.From(database));
         }

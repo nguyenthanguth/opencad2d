@@ -642,10 +642,11 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    // The Esc key, as a line of its own, ends the command running.
+                    // The Esc key, as a line of its own, ends the command running, and what it was nested in, as ^C^C does: one Esc
+                    // alone only takes -LAYER back from a nested prompt to its option prompt, which a program that cancels does not mean.
                     if (line == EscapeLine)
                     {
-                        session.Escape();
+                        session.EscapeAll();
                     }
                     else
                     {
