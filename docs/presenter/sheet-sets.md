@@ -346,7 +346,7 @@ Machine=INUYASHA-MEV
 (an empty line)
 ```
 
-The file is deleted when the set is closed. A set whose lock names another user, or whose `.dst` is read-only, opens read-only: the lock
+The file is deleted when the set is closed, and when OpenCAD2D is closed with the set still open (a lock of another user is never deleted). A set whose lock names another user, or whose `.dst` is read-only, opens read-only: the lock
 before its name in the control says "Read-only: Locked for Edit by SOMEONE on OTHER-PC." and every change is refused. A lock of this user
 on this machine is taken as one's own, so that a lock left by a program that was killed does not shut its user out.
 A name with letters outside ASCII ("Thắng") is written as UTF-8, which is the same bytes as ASCII for an ASCII name, and read back as UTF-8,

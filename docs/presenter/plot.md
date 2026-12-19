@@ -315,7 +315,7 @@ no such sheet starts on the first it lists. A printer that lists no sheet at all
 Where says what the printer prints to: the port of a local printer (`USB001`), the share of one on the network
 (`\\office-srv\Office printer`), or just Printer where the queue does not say. Plot to file, plain, is offered for a printer,
 unticked, as AutoCAD leaves it; ticked, OK writes "Plot to file is not supported for this printer" in the footer and prints
-nothing, a plot not being written through a printer's driver to a file. Number of copies takes 1 to 999.
+nothing, a plot not being written through a printer's driver to a file. Number of copies takes 1 to 999; its box can be cleared and a number typed again, and the copies stay as they were until it holds one. The Drawing units and Paper units boxes of a custom scale are typed key by key too, so `25.4` can be typed through `25.`.
 
 OK on a printer draws the plot as the PDF writer does, through the same page [`CadPlotPage`](xref:OpenCAD2D.CadPlotPage)
 lays out, with the same scale, offset, centring, turn, plot style table and lineweights, then hands it to the printer; no

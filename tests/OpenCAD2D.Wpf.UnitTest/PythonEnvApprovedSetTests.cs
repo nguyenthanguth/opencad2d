@@ -95,6 +95,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(
                 new[]
                 {
+                    "-I",
+                    "-X",
+                    "utf8",
                     "-m",
                     "pip",
                     "--python",

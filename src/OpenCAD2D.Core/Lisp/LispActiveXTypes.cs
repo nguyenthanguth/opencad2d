@@ -695,14 +695,8 @@ namespace OpenCAD2D.Lisp
             {
                 GeoVector3 minor = ellipse.MinorAxis;
                 GeoVector3 newMajor = minor * (currentMinor / minor.Length);
-                ellipse.Set(
-                    ellipse.Center,
-                    ellipse.Normal,
-                    newMajor,
-                    majorRadius / currentMinor,
-                    ellipse.StartAngle,
-                    ellipse.EndAngle
-                );
+                TurnedAngles(ellipse, out double start, out double end);
+                ellipse.Set(ellipse.Center, ellipse.Normal, newMajor, majorRadius / currentMinor, start, end);
             }
         }
 
@@ -718,14 +712,46 @@ namespace OpenCAD2D.Lisp
             {
                 GeoVector3 minor = ellipse.MinorAxis;
                 GeoVector3 newMajor = minor * (minorRadius / minor.Length);
-                ellipse.Set(
-                    ellipse.Center,
-                    ellipse.Normal,
-                    newMajor,
-                    currentMajor / minorRadius,
-                    ellipse.StartAngle,
-                    ellipse.EndAngle
-                );
+                TurnedAngles(ellipse, out double start, out double end);
+                ellipse.Set(ellipse.Center, ellipse.Normal, newMajor, currentMajor / minorRadius, start, end);
+            }
+        }
+
+        /// <summary>
+        /// The start and end angles of an ellipse whose major axis is turned a quarter of a turn onto its minor axis, so that
+        /// the arc keeps the directions it ran between: the angles are measured from the major axis, which now lies where the
+        /// minor one did. An arc from 0 to pi / 2 (the first quadrant) is from 3 pi / 2 to 2 pi after it; a whole ellipse is
+        /// still from 0 to 2 pi.
+        /// </summary>
+        private static void TurnedAngles(DxfEllipse ellipse, out double start, out double end)
+        {
+            start = ellipse.StartAngle;
+            end = ellipse.EndAngle;
+
+            if (ellipse.Closed)
+            {
+                return;
+            }
+
+            double span = end - start;
+
+            if (span <= 0.0)
+            {
+                span += 2.0 * Math.PI;
+            }
+
+            start -= Math.PI / 2.0;
+
+            if (start < 0.0)
+            {
+                start += 2.0 * Math.PI;
+            }
+
+            end = start + span;
+
+            if (end > 2.0 * Math.PI + 1E-12)
+            {
+                end -= 2.0 * Math.PI;
             }
         }
 
