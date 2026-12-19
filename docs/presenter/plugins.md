@@ -213,7 +213,7 @@ not loaded twice. A .ghplugin put there is not read: a plugin is no longer a pac
 
 A .dll or a folder at a place of your own, such as a build output, loads for the session with `PLUGINLOAD` (a `plugin.json`
 beside a .dll is read there, and where there is none the plugin is named after the `.dll` file without its extension), and at every start from
-the startup list below.
+the startup list below. A place of your own is outside the trusted folders, so at SECURELOAD 1 the first load asks Always Load, Load Once or Do Not Load, and at 2 it is refused; put the build folder in TRUSTEDPATHS (`C:\Dev\Labels\bin\...`) to build and `PLUGINRELOAD` with no question ([Trusted folders and SECURELOAD](#loading-and-unloading)).
 
 ## A plugin as C# source
 
@@ -440,11 +440,31 @@ order [above](#where-a-plugin-lives), then the startup list. `Remove(name)` forg
 it is unloaded, taken out of `Plugins` and off the startup list, and Remove of Load/Unload Applications calls it. A plugin of the
 `Plugins` folder is taken out of the app by deleting its file or folder: there is no install or uninstall command.
 
-**Trusted folders.** Loading a plugin runs its code with the user's rights, so, as AutoCAD's TRUSTEDPATHS does, a file
-outside `TrustedFolders` is loaded only when `ConfirmUntrusted` says yes, and never where it is not set. The plugin folder (`Plugins` beside the app)
-is always trusted (`AddTrustedFolder`, `RemoveTrustedFolder`, `IsTrusted`). A trusted folder trusts itself as well as every file and subfolder inside it. Without a confirmation, `Load` gives
-`...CircleTools.dll is outside the trusted folders, and loading it was not confirmed.`; with one, `Loaded Circle tools 1.0.0:
-NUMCIRCLES.` Every load is a line of `Log`, with the full path of the file and whether it was trusted. A yes to a folder outside the trusted ones holds for that folder for the life of the manager, so a reload does not ask again; it is never written to disk, and a no is asked again. Load/Unload Applications has no page for the trusted folders: a .dll from anywhere but `Plugins` is asked about at its load by the question above.
+**Trusted folders and SECURELOAD.** Loading a plugin runs its code with the user's rights, so, as AutoCAD 2021 does for
+NETLOAD (measured in accoreconsole), the app's plugins stand behind the same gate as AutoLISP, set by the system variables
+[SECURELOAD and TRUSTEDPATHS](lisp.md#trusted-folders-and-secureload) and Options › System › Security Options. The
+`CadPluginManager.LoadSecurity` property, which the app sets to its gate, makes it so; the `Plugins` folder beside the app, and
+every folder under the program folder, is always trusted:
+
+| SECURELOAD | A plugin outside the trusted folders |
+|---|---|
+| 0 | loads, and nothing is asked |
+| 1 (the app's start value) | asks with the warning **Security - Unsigned Executable File** (Always Load, Load Once, Do Not Load); with nothing to ask, refused |
+| 2 | refused, with `...CircleTools.dll is outside the trusted folders, and SECURELOAD 2 loads from them only. Add its folder to TRUSTEDPATHS.` |
+
+A TRUSTEDPATHS entry is read as in AutoLISP: `D:\Dev\Labels\bin` trusts the plugins in that folder only, `D:\Dev\Labels\...`
+the folder and every folder below it, with the spaces, `%VARIABLE%` and wildcard rules given there. What is asked
+about is the file the load runs: the one `.dll`; the `.csproj` of a plugin given as source (its folder is what is compiled);
+and for the folder of a plugin each `.dll` directly in it, one question after another until one is refused. Load Once holds
+for the file in this run of the app, so `PLUGINRELOAD` of a build made again asks nothing; Always Load is kept with the
+file's bytes, so a build made again is asked about once more. A plugin author puts the build folder in TRUSTEDPATHS
+(`C:\Dev\Labels\bin\...`) and builds and reloads with no question. A refusal is a line of `Log`, and a no is asked again at the
+next load. Without a gate (`LoadSecurity` null, as a library host leaves it) a file outside `TrustedFolders` is loaded only
+when `ConfirmUntrusted` says yes, and never where it is not set; there, a yes to a folder holds for that folder for the life of
+the manager. The manager's own folders (`AddTrustedFolder`, `RemoveTrustedFolder`, `IsTrusted`, kept in `plugins.json`) are
+trusted in either case. Without a confirmation, `Load` gives `...CircleTools.dll is outside the trusted folders, and loading
+it was not confirmed.`; with one, `Loaded Circle tools 1.0.0: NUMCIRCLES.` Every load is a line of `Log`, with the full path
+of the file and whether it was trusted. Load/Unload Applications has no page for the trusted folders: Security Options holds them.
 
 **A plugin loaded twice.** `Load` of a plugin already loaded is refused: `The plugin Circle tools is loaded already, from
 ...; PLUGINRELOAD loads it again.`

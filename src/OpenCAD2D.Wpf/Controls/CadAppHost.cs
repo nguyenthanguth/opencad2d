@@ -345,7 +345,14 @@ namespace OpenCAD2D.Wpf
                 steps.Plugins();
                 var loader = new CadPluginAssemblyLoader();
                 plugins = new CadPluginManager(loader, AppPluginsFolder(), Path.Combine(PluginFolder, "plugins.json"));
-                plugins.ConfirmUntrusted = path => CadQuestionWindow.ConfirmUntrustedPlugin(window, path);
+                plugins.LoadSecurity = model.LoadSecurity;
+
+                // The warning of SECURELOAD 1 for a plugin of the startup list outside the trusted folders, asked before a drawing window
+                // has taken over the question.
+                model.LoadSecurity.Ask = path =>
+                    ui.CheckAccess()
+                        ? LoadSecurityWindow.Ask(window, path)
+                        : ui.Invoke(() => LoadSecurityWindow.Ask(window, path));
 #if NET8_0_OR_GREATER
                 loader.ConfirmDownload = (tool, packages) => ConfirmPackages(window, loader, tool, packages);
 #endif
@@ -1730,17 +1737,14 @@ namespace OpenCAD2D.Wpf
                 // Load/Unload Applications, or the question asked before an untrusted load.
                 if (string.Equals(dialogName, "plugin-untrusted", StringComparison.OrdinalIgnoreCase))
                 {
-                    var question = new CadQuestionWindow(
-                        "Load a plugin from a folder that is not trusted?",
-                        "Loading a plugin runs its code with your rights. Load it only if you know where it comes from.",
-                        pluginPath ?? @"D:\Dev\CircleTools\bin\Debug\CircleTools.dll",
-                        "Load",
-                        "Don't load"
+                    // A plugin outside the trusted folders is asked about with the warning of SECURELOAD 1, as a LISP file is.
+                    var warning = new LoadSecurityWindow(
+                        new LoadSecurityViewModel(pluginPath ?? @"D:\Dev\CircleTools\bin\Debug\CircleTools.dll")
                     );
-                    root = question.Body;
-                    window = question;
-                    width = (int)question.Width;
-                    height = MeasuredHeight(root, width);
+                    root = warning.Body;
+                    window = warning;
+                    width = (int)warning.Width;
+                    height = BoundHeight(root, width);
                 }
                 else if (model.Plugins != null)
                 {

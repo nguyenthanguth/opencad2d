@@ -29,7 +29,8 @@ namespace OpenCAD2D.Plugins
     /// <para>
     /// <b>Trusted folders</b>, as AutoCAD's TRUSTEDPATHS (D21): loading a plugin runs its code with the user's rights, so a
     /// file outside <see cref="TrustedFolders"/> is loaded only when <see cref="ConfirmUntrusted"/> says yes, and never where
-    /// it is not set.
+    /// it is not set. Where <see cref="LoadSecurity"/> is set, a plugin obeys SECURELOAD and TRUSTEDPATHS as AutoCAD 2021 does
+    /// for NETLOAD, and <see cref="ConfirmUntrusted"/> is not used.
     /// </para>
     /// <para>
     /// <b>At every start</b> (<see cref="LoadAtStart"/>) the plugins of <see cref="PluginFolder"/> are loaded (each .dll
@@ -149,6 +150,21 @@ namespace OpenCAD2D.Plugins
         /// that folder load without it too. A no is not kept, so the next load of the file asks again.
         /// </remarks>
         public Func<string, bool> ConfirmUntrusted { get; set; }
+
+        /// <summary>
+        /// Gets or sets the gate of the program's code, the one AutoLISP's <c>load</c> and Python stand behind. Null, as it is
+        /// until set, leaves a plugin to <see cref="TrustedFolders"/> and <see cref="ConfirmUntrusted"/>; set, it decides every
+        /// plugin outside the plugin folder and <see cref="TrustedFolders"/>, as AutoCAD 2021 decides NETLOAD: SECURELOAD 0
+        /// loads it, 1 loads it from a folder of TRUSTEDPATHS and asks (<see cref="CadLoadSecurity.Ask"/>) about any other, 2
+        /// loads from those folders only. The files asked about are the one .dll, the .csproj of a plugin given as source, or
+        /// each .dll directly in a plugin's folder.
+        /// </summary>
+        /// <remarks>
+        /// Load Once holds for the file in this run of the app, so PLUGINRELOAD of a build made again does not ask. Always Load
+        /// is kept with the file's bytes, so a build made again is asked about once more; put its folder in TRUSTEDPATHS (for
+        /// example <c>C:\Dev\Labels\bin\...</c>) to build and reload without a question.
+        /// </remarks>
+        public CadLoadSecurity LoadSecurity { get; set; }
 
         /// <summary>Gets the trusted folders, full paths: the plugin folder first, then those added, in the order they were added.</summary>
         public IReadOnlyList<string> TrustedFolders
@@ -668,7 +684,9 @@ namespace OpenCAD2D.Plugins
                 );
             }
 
-            bool trusted = IsTrusted(full);
+            List<string> code = LoadSecurity == null ? null : CodeFilesOf(full, isFolder, projects);
+            bool trusted =
+                IsTrusted(full) || (code != null && code.Count > 0 && code.TrueForAll(LoadSecurity.IsTrusted));
             CadPluginManifest manifest = null;
             string folderOf = isFolder ? full : Path.GetDirectoryName(full);
             string manifestPath = Path.Combine(folderOf, CadPluginManifest.FileName);
@@ -749,9 +767,15 @@ namespace OpenCAD2D.Plugins
                 );
             }
 
-            if (!trusted && !Confirmed(full))
+            if (!trusted && !(code == null ? Confirmed(full) : MayLoad(code)))
             {
-                return Refuse(action, name, full, false, NotTrusted(full));
+                return Refuse(
+                    action,
+                    name,
+                    full,
+                    false,
+                    NotTrusted(full, code != null && LoadSecurity.SecureLoad >= 2)
+                );
             }
 
             string copies = Path.Combine(
@@ -1334,8 +1358,28 @@ namespace OpenCAD2D.Plugins
             }
         }
 
-        private static string NotTrusted(string path) =>
-            path + " is outside the trusted folders, and loading it was not confirmed.";
+        private static string NotTrusted(string path, bool secureLoadRefuses) =>
+            secureLoadRefuses
+                ? path
+                    + " is outside the trusted folders, and SECURELOAD 2 loads from them only. Add its folder to TRUSTEDPATHS."
+                : path + " is outside the trusted folders, and loading it was not confirmed.";
+
+        /// <summary>
+        /// The files of code a plugin's load runs, which <see cref="LoadSecurity"/> is asked about: the one .dll, the .csproj of a
+        /// plugin given as source, or each .dll directly in the folder of a plugin, in ordinal order.
+        /// </summary>
+        private static List<string> CodeFilesOf(string full, bool isFolder, List<string> projects)
+        {
+            if (!isFolder)
+            {
+                return new List<string> { full };
+            }
+
+            return projects.Count == 1 ? new List<string> { projects[0] } : Sorted(DllsOf(full));
+        }
+
+        /// <summary>Whether <see cref="LoadSecurity"/> lets each file of a plugin load, asking about each in turn until one is refused.</summary>
+        private bool MayLoad(List<string> code) => code.TrueForAll(LoadSecurity.MayLoad);
 
         private CadPluginResult Refuse(
             CadPluginAction action,
