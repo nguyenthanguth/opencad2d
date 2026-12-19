@@ -214,7 +214,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "STRETCH", P(0, 0));
             CadPreview preview = session.Prompt.Preview;
 
-            Assert.True(preview == null || preview.Items(P(25, 15)).Count == 0);
+            Assert.Null(preview);
 
             Run(session, P(25, 15));
 

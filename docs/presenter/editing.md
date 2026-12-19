@@ -5549,7 +5549,7 @@ pentagon (20, 20), (120, 20), (120, 60), (80, 80), (20, 80), every window displa
 boundary stretches the boundary, and the viewport is fitted to its box as a stretch of a plain viewport does it (the corner
 (120, 20) taken gives 110 by 60 about (75, 50), the view's centre moved by 5 over the scale); a window about the whole pair moves
 both as a MOVE does, the view's centre kept; a window that crosses the frame and no point of the boundary changes nothing, and
-a viewport selected before the command without its boundary stays where it is. While the second point of one of these edits
+a viewport selected before the command without its boundary stays where it is. A boundary moved (MOVE, or a STRETCH about the whole of it) without its viewport in the selection takes the viewport along, its view kept, as a click on either of the pair would. While the second point of one of these edits
 waits, the preview draws the viewport as the edit will leave it, the frame and the model shown through it, in the model's own
 colours and cut to the frame (or to the outline of a clipped viewport): MOVE and COPY by the displacement (a viewport moved by
 (30, 20) is drawn 30 right and 20 up, the model with it), ROTATE and MIRROR as the edit turns or mirrors the frame (a mirror

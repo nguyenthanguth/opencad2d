@@ -214,6 +214,64 @@ namespace OpenCAD2D.UnitTest
             Assert.NotEqual(before, patched);
         }
 
+        [Theory]
+        [InlineData("MOVE")]
+        [InlineData("STRETCH")]
+        public void ABoundarySelectedBeforeWithoutItsViewport_MovesAndTheViewportFollowsWithItsViewKept(string command)
+        {
+            CadDocument document = Clipped(out var session, out string viewport, out string boundary);
+            document.Selection.Set(new[] { boundary });
+
+            Run(session, command, P(0, 0), P(10, 5));
+
+            // AutoCAD 2021 (probed: MOVE and STRETCH of the boundary alone): the viewport goes with it, its view's centre kept.
+            AssertCorners(document, boundary, 30, 25, 130, 25, 130, 65, 90, 85, 30, 85);
+            AssertFrame(Entity<DxfViewport>(document, viewport), 80, 55, 100, 60, 1000, 500, 600);
+        }
+
+        [Fact]
+        public void ABoundaryMovedAloneWhileTheViewportLayerIsLocked_StillTakesTheViewportWithItsViewKept()
+        {
+            CadDocument document = Clipped(out var session, out string viewport, out string boundary);
+            document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "VP" });
+            Entity<DxfViewport>(document, viewport).Layer = "VP";
+            Assert.True(CadLayerEditor.SetLocked(document, "VP", true).Succeeded);
+            document.Selection.Set(new[] { boundary });
+
+            Run(session, "MOVE", P(0, 0), P(10, 5));
+
+            AssertFrame(Entity<DxfViewport>(document, viewport), 80, 55, 100, 60, 1000, 500, 600);
+        }
+
+        [Fact]
+        public void AViewportWhoseBoundaryIsItself_IsLeftAloneByAStretch()
+        {
+            CadDocument made = Clipped(out _, out string viewport, out string boundary);
+            string text = made.Database.ToText().Replace("\n340\n" + boundary + "\n", "\n340\n" + viewport + "\n");
+            Assert.NotEqual(made.Database.ToText(), text);
+            CadDocument document = CadDocument.From(DxfDatabase.Parse(text), "damaged.dxf");
+            document.CurrentSpace = document.Spaces[1];
+            CadCommandSession session = Session(document);
+
+            Stretch(session, "C", P(0, 0), P(150, 100));
+
+            Assert.NotNull(Entity<DxfViewport>(document, viewport));
+        }
+
+        [Theory]
+        [InlineData("MOVE")]
+        [InlineData("STRETCH")]
+        public void APickOnTheFrameOutsideTheBoundary_TakesNothing(string command)
+        {
+            CadDocument document = Clipped(out var session, out _, out _);
+            string before = document.Database.ToText();
+
+            // The corner of the frame at (120, 80) lies outside the pentagon: AutoCAD finds nothing at (120, 70).
+            Run(session, command, P(120, 70), Enter, P(0, 0), P(10, 5));
+
+            Assert.Equal(before, document.Database.ToText());
+        }
+
         [Fact]
         public void TheStretchOfAWindowAboutACorner_IsUndoneToTheLetter()
         {
@@ -221,10 +279,12 @@ namespace OpenCAD2D.UnitTest
             string before = document.Database.ToText();
 
             Stretch(session, "C", P(110, 10), P(130, 40));
-            Assert.NotEqual(before, document.Database.ToText());
+            string after = document.Database.ToText();
+            Assert.NotEqual(before, after);
             Assert.True(document.Undo());
             Assert.Equal(before, document.Database.ToText());
             Assert.True(document.Redo());
+            Assert.Equal(after, document.Database.ToText());
             Assert.True(document.Undo());
             Assert.Equal(before, document.Database.ToText());
         }

@@ -69,7 +69,10 @@ namespace OpenCAD2D
             {
                 if (entity is DxfViewport clipped && clipped.NonRectClipEntity is DxfEntity border)
                 {
-                    bool[] its = taken.Contains(border.Handle) ? HeldOf(border.Handle, border) : new bool[0];
+                    bool[] its =
+                        !taken.Contains(border.Handle) ? new bool[0]
+                        : single.Contains(border.Handle) ? null
+                        : Held(border, inside);
                     return its == null || (its.Length > 0 && Array.TrueForAll(its, h => h)) ? null : new bool[0];
                 }
 
