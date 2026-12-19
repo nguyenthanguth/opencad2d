@@ -3269,13 +3269,18 @@ namespace OpenCAD2D.Lisp
         /// <summary>The codes of the body of a <c>SPLINE</c> record that say its curve, as <see cref="FitSplineAgain"/> reads them.</summary>
         private static readonly int[] SplineBodyCodes = { 10, 11, 12, 13, 40, 41, 42, 43, 44, 70, 71, 72, 73, 74 };
 
+        /// <summary>The codes of the fit data of a <c>SPLINE</c> record: its points, tangents and fit tolerance.</summary>
+        private static readonly int[] SplineFitCodes = { 11, 12, 13, 44 };
+
         /// <summary>
         /// Makes the body of the record an <c>entmod</c> gives a spline with fit points the spline AutoCAD 2021 makes of them
-        /// (accoreconsole, psp3 probes): the fit points (11), tangents (12, 13) and tolerance (44) are the spline, and where any
-        /// body group of the list differs from the spline's the control points, knots, flags and counts are worked out anew from
-        /// them as <see cref="PrepareFitSpline"/> does, whatever control points, knots, degree, flags (70) and counts the list
-        /// carries. The degree, the parameters of the knots and a periodic spline are the spline's own; points one after another
-        /// within 1E-10 are one point. A list of two points or more given to a spline with none makes it a spline of fit points.
+        /// (accoreconsole, psp3 probes): the fit points (11), tangents (12, 13) and tolerance (44) are the spline. Where one of
+        /// them differs from the spline's the control points, knots, flags and counts are worked out anew through them as
+        /// <see cref="PrepareFitSpline"/> does, whatever control points, knots, degree, flags (70) and counts the list carries,
+        /// the cubic of chord knots, not periodic; points one after another within 1E-10 are one point, and a list of two points
+        /// or more given to a spline with none makes it a spline of fit points. Where none of them differs the body groups the
+        /// spline had are put back as they were, so that a curve that is not the library's own fit (a fit tolerance above
+        /// 1E-10) is kept.
         /// </summary>
         /// <returns>False where AutoCAD answers nil: one fit point left of two or more, or points no spline passes through.</returns>
         private static bool FitSplineAgain(
@@ -3285,20 +3290,20 @@ namespace OpenCAD2D.Lisp
             List<KeyValuePair<int, object>> given
         )
         {
-            // A list that carries fit points is the whole fit: a tangent (12, 13) or tolerance (44) it leaves out is taken out
-            // (AutoCAD 2021, psp3 probe t1_drop_tan), where a list of other changes leaves the spline's own.
+            // A list that carries fit points is the whole fit: a tangent (12, 13) it leaves out is taken out (AutoCAD 2021, psp3
+            // probe t1_drop_tan), where a list of other changes leaves the spline's own.
             List<KeyValuePair<int, object>> fit = record;
 
             if (given.Exists(p => p.Key == 11))
             {
-                fit = record.FindAll(p => p.Key != 12 && p.Key != 13 && p.Key != 44);
-                fit.AddRange(given.FindAll(p => p.Key == 12 || p.Key == 13 || p.Key == 44));
+                fit = record.FindAll(p => p.Key != 12 && p.Key != 13);
+                fit.AddRange(given.FindAll(p => p.Key == 12 || p.Key == 13));
             }
 
             int marker = record.FindIndex(p => p.Key == 100 && "AcDbSpline".Equals(p.Value as string));
             int count = record.FindAll(p => p.Key == 11).Count;
 
-            if (spline == null || marker < 0 || count == 0 || !SplineBodyDiffers(before, fit))
+            if (spline == null || marker < 0 || count == 0 || !SplineBodyDiffers(before, fit, SplineBodyCodes))
             {
                 return true;
             }
@@ -3308,14 +3313,21 @@ namespace OpenCAD2D.Lisp
                 return before.FindAll(p => p.Key == 11).Count < 2;
             }
 
-            DxfFitData? own = spline.HasFitData ? spline.FitData : (DxfFitData?)null;
-            DxfFitData data = FitDataOf(fit, own?.Degree ?? 3).Value;
-
-            if (own != null)
+            if (!SplineBodyDiffers(before, fit, SplineFitCodes))
             {
-                data.KnotParam = own.Value.KnotParam;
-                data.Periodic = spline.IsPeriodic;
+                // Only control points, knots, flags, degree or counts differ: AutoCAD takes them for nothing (psp3 probes p1, p5 to
+                // p10, p14) and keeps the curve it has, which need not be the library's own fit (a fit tolerance above 1E-10).
+                List<KeyValuePair<int, object>> kept = before.FindAll(p => Array.IndexOf(SplineBodyCodes, p.Key) >= 0);
+                int at = record.FindIndex(p => Array.IndexOf(SplineBodyCodes, p.Key) >= 0);
+                record.RemoveAll(p => Array.IndexOf(SplineBodyCodes, p.Key) >= 0);
+                record.InsertRange(Math.Min(at < 0 ? marker + 1 : at, record.Count), kept);
+                return true;
             }
+
+            // The fit is the cubic of chord knots, not periodic, whatever the spline was (AutoCAD 2021, psp3 probes uni_add11,
+            // sqrt_add11 and per_add11: points given to a spline of square-root or uniform knots, or to a periodic one, make
+            // the chord fit of 70 1064).
+            DxfFitData data = FitDataOf(fit, 3).Value;
 
             DxfSpline fitted;
 
@@ -3348,10 +3360,14 @@ namespace OpenCAD2D.Lisp
             return true;
         }
 
-        /// <summary>Whether the groups that say the curve of a <c>SPLINE</c> differ between two records, code by code and in value.</summary>
-        private static bool SplineBodyDiffers(List<KeyValuePair<int, object>> a, List<KeyValuePair<int, object>> b)
+        /// <summary>Whether the groups of the given <paramref name="codes"/> differ between two records of a <c>SPLINE</c>, in number and value.</summary>
+        private static bool SplineBodyDiffers(
+            List<KeyValuePair<int, object>> a,
+            List<KeyValuePair<int, object>> b,
+            int[] codes
+        )
         {
-            foreach (int code in SplineBodyCodes)
+            foreach (int code in codes)
             {
                 List<KeyValuePair<int, object>> x = a.FindAll(p => p.Key == code);
                 List<KeyValuePair<int, object>> y = b.FindAll(p => p.Key == code);
@@ -3364,9 +3380,12 @@ namespace OpenCAD2D.Lisp
                 for (int i = 0; i < x.Count; i++)
                 {
                     bool same =
-                        x[i].Value is double[] u && y[i].Value is double[] v
-                            ? u.SequenceEqual(v)
-                            : Equals(x[i].Value, y[i].Value);
+                        x[i].Value is double[] u && y[i].Value is double[] v ? u.SequenceEqual(v)
+                        : x[i].Value is string || y[i].Value is string ? Equals(x[i].Value, y[i].Value)
+                        : x[i].Value is IConvertible m && y[i].Value is IConvertible n
+                            ? Convert.ToDouble(m, CultureInfo.InvariantCulture)
+                                == Convert.ToDouble(n, CultureInfo.InvariantCulture)
+                        : Equals(x[i].Value, y[i].Value);
 
                     if (!same)
                     {

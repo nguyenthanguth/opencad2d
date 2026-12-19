@@ -661,6 +661,184 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(before, session.Document.Database.ToText());
         }
 
+        // AutoCAD's record of a spline through the square with fit tolerance 5 (psp3 probe mk_tol5, 70 1064): its control points
+        // are not the library's own interpolation, which passes through the points.
+        private static readonly double[] Tol5Knots =
+        {
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            36.489666077,
+            69.695585762,
+            106.185251839,
+            106.185251839,
+            106.185251839,
+            106.185251839,
+        };
+
+        private static readonly double[][] Tol5Points =
+        {
+            P(30, 30),
+            P(44.595866431, 25.945592658),
+            P(72.713914542, 23.031278453),
+            P(72.713914542, 76.968721547),
+            P(44.595866431, 74.054407342),
+            P(30, 70),
+        };
+
+        private static CadCommandSession Tol5FromDxf()
+        {
+            string Pair(int code, string value) => code.ToString().PadLeft(3) + "\n" + value + "\n";
+            string Point(int code, double[] p) =>
+                Pair(code, p[0].ToString("R", CultureInfo.InvariantCulture))
+                + Pair(code + 10, p[1].ToString("R", CultureInfo.InvariantCulture))
+                + Pair(code + 20, p[2].ToString("R", CultureInfo.InvariantCulture));
+            string entity =
+                Pair(0, "SPLINE")
+                + Pair(5, "A1F")
+                + Pair(8, "0")
+                + Pair(100, "AcDbEntity")
+                + Pair(100, "AcDbSpline")
+                + Pair(70, "1064")
+                + Pair(71, "3")
+                + Pair(72, "10")
+                + Pair(73, "6")
+                + Pair(74, "4")
+                + Pair(42, "1E-09")
+                + Pair(43, "1E-10")
+                + Pair(44, "5")
+                + string.Concat(Tol5Knots.Select(k => Pair(40, k.ToString("R", CultureInfo.InvariantCulture))))
+                + string.Concat(Tol5Points.Select(p => Point(10, p)))
+                + string.Concat(new[] { P(30, 30), P(70, 30), P(70, 70), P(30, 70) }.Select(p => Point(11, p)));
+            string text = new DxfDatabase("AC1027").ToText();
+            string marker = "ENTITIES\n";
+            int at = text.IndexOf(marker, StringComparison.Ordinal) + marker.Length;
+            CadCommandSession session = Session(
+                CadDocument.From(DxfDatabase.Parse(text.Substring(0, at) + entity + text.Substring(at)), "tol5.dxf")
+            );
+            session.Lisp.Run(Helpers);
+            session.Lisp.Run("(setq e (entlast))");
+            return session;
+        }
+
+        [Theory]
+        [InlineData("(setp l 2 '(80.0 10.0 0.0))")]
+        [InlineData("(setg l 70 1065)")]
+        [InlineData("(setg l 71 2)")]
+        [InlineData("(dropgroups l '(10 40 72 73))")]
+        [InlineData("(setg l 44 5)")]
+        public void AnEditOfTheControlPointsFlagsOrDegreeOnly_KeepsTheCurveAsItWasEvenOfAFitToleranceAbove1E10(
+            string edit
+        )
+        {
+            // AutoCAD (p1_move10, p5 to p10, p14): the curve it holds is kept, not fitted again through the points; (44 . 5)
+            // given as an integer is the 5.0 it holds.
+            CadCommandSession session = Tol5FromDxf();
+            Is(session, Tol5Knots, Tol5Points);
+            string flags = session.Lisp.Run("(cdr (assoc 70 (entget e)))").Output;
+            Assert.Equal("1064", flags);
+
+            Assert.NotEqual("nil", Mod(session, edit));
+
+            Is(session, Tol5Knots, Tol5Points);
+            Assert.Equal(flags, session.Lisp.Run("(cdr (assoc 70 (entget e)))").Output);
+            Assert.Equal("3", session.Lisp.Run("(cdr (assoc 71 (entget e)))").Output);
+        }
+
+        private static CadCommandSession WithoutFitPoints(DxfKnotParameterizationEnum knots, bool periodic)
+        {
+            // The spline OpenCAD2D writes for these parameters (and AutoCAD 2021): control points and knots, no fit points (74 0).
+            CadCommandSession session = Session(CadDocument.From(new DxfDatabase("AC1027"), null));
+            session.Lisp.Run(Helpers);
+            var spline = new DxfSpline();
+            session.Document.Database.ModelSpace.AppendEntity(spline);
+            spline.FitData = new DxfFitData(
+                new[]
+                {
+                    new GeoPoint3(0, 0, 0),
+                    new GeoPoint3(40, 1, 0),
+                    new GeoPoint3(50, 30, 0),
+                    new GeoPoint3(10, 25, 0),
+                    new GeoPoint3(-20, 10, 0),
+                },
+                3,
+                0.0
+            )
+            {
+                KnotParam = knots,
+                Periodic = periodic,
+            };
+            Assert.Equal("0", session.Lisp.Run("(cdr (assoc 74 (entget (handent \"" + spline.Handle + "\"))))").Output);
+            session.Lisp.Run("(setq e (handent \"" + spline.Handle + "\"))");
+            return session;
+        }
+
+        [Theory]
+        [InlineData(DxfKnotParameterizationEnum.Uniform)]
+        [InlineData(DxfKnotParameterizationEnum.SqrtChord)]
+        public void FitPointsGivenToASplineOfSquareRootOrUniformKnots_FitItByTheChordAsAnyOther(
+            DxfKnotParameterizationEnum knots
+        )
+        {
+            // AutoCAD (uni_add11, sqrt_add11): the spline written with no fit points (70 1160 or 1096) given five, 70 1064 and
+            // the knots by the chord, the same for both.
+            CadCommandSession session = WithoutFitPoints(knots, false);
+
+            Assert.NotEqual(
+                "nil",
+                Mod(session, "(append l '((11 0 0 0) (11 40 1 0) (11 50 30 0) (11 10 25 0) (11 -20 10 0)))")
+            );
+
+            Assert.Equal(5, Spline(session).NumFitPoints);
+            Assert.False(Spline(session).IsPeriodic);
+            Is(
+                session,
+                Knots(144.540529752, 40.012498047, 70.688221348, 110.999510089),
+                new[]
+                {
+                    P(0, 0),
+                    P(14.759780883, -4.240871120),
+                    P(40.835200039, -11.733021100),
+                    P(60.807941844, 43.755591235),
+                    P(8.063112077, 25.523564611),
+                    P(-11.235345706, 14.848310367),
+                    P(-20, 10),
+                }
+            );
+        }
+
+        [Fact]
+        public void FitPointsGivenToAPeriodicSpline_MakeItTheOpenChordFit()
+        {
+            // AutoCAD (per_add11): 70 1064, open, not periodic.
+            CadCommandSession session = WithoutFitPoints(DxfKnotParameterizationEnum.Chord, true);
+            Assert.True(Spline(session).IsPeriodic);
+
+            Assert.NotEqual(
+                "nil",
+                Mod(session, "(append l '((11 0 0 0) (11 40 1 0) (11 50 30 0) (11 10 25 0) (11 -20 10 0)))")
+            );
+
+            Assert.False(Spline(session).IsPeriodic);
+            Assert.False(Spline(session).Closed);
+            Assert.Equal(5, Spline(session).NumFitPoints);
+            Is(
+                session,
+                Knots(144.540529752, 40.012498047, 70.688221348, 110.999510089),
+                new[]
+                {
+                    P(0, 0),
+                    P(14.759780883, -4.240871120),
+                    P(40.835200039, -11.733021100),
+                    P(60.807941844, 43.755591235),
+                    P(8.063112077, 25.523564611),
+                    P(-11.235345706, 14.848310367),
+                    P(-20, 10),
+                }
+            );
+        }
+
         [Fact]
         public void AFitPointMovedOntoItsNeighbour_IsTakenAsOnePoint()
         {
