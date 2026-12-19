@@ -363,7 +363,7 @@ tool on Share is MIT): `Stairs.cs, 6 KB, MIT licence`. A link that is not a tool
 on Share. Paste the address of its page, such as https://opencad2d.com/share/stairs.`) and asks nothing; a tool Share does not
 have says `Share has no tool called "nothing".`; a server that cannot be reached, that is too slow, that redirects, or whose
 answer is too big or is not the tool asked for says so in a sentence. Whatever else goes wrong ends as a sentence too, never as
-a crash, and shows no tool.
+a crash, and shows no tool. The window opens in the middle of the main window and stays there as it grows when a tool is found, until you drag it.
 
 The app asks Share only when **Find** or **Download** is pressed: opening the window and typing a link ask nothing, and
 there is no update check and no call in the background. Find is one request for the tool and one for its picture; Download is one

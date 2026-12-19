@@ -1586,6 +1586,11 @@ downloads; its content follows the state:
 | Setup failed | `The setup could not be started.` and `Details: The operation was canceled by the user. (error 1223)` | Retry, Close |
 | Programs open | `Close these programs first: OpenCAD2D.Mcp.exe, python.exe (2)` | Retry, Install Anyway, Cancel |
 
+The window is centred over the main window (over the work area of its monitor where the main window is maximised), and stays
+centred as it grows: it opens at the height of **Checking** (159 px) and becomes 600 px tall when the release notes arrive,
+which would leave it 220 px lower than centred, its lower edge at 980 px on a 920 px work area; it is put back in the middle each time
+its size changes, and never partly off the monitor. Once you have dragged it by its title, it stays where you left it.
+
 Esc and the x do what Cancel does, or Remind Me Later where the update is shown. **Skip This Version** keeps the version in
 the settings: the notice at start is not shown for it again, and is for a later release; Check for Updates still shows it.
 Chosen while a lookup or a download goes on, or with a setup downloaded and waiting, programs to close first or a setup that did not start, `CHECKUPDATES` brings that window to the

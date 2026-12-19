@@ -21,6 +21,7 @@ namespace OpenCAD2D.Wpf
             Model = model ?? throw new ArgumentNullException(nameof(model));
             InitializeComponent();
             DataContext = model;
+            CadDialogFit.KeepCentred(this);
             model.CloseRequested += OnCloseRequested;
             Closed += (s, e) =>
             {
