@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -12,8 +14,28 @@ namespace OpenCAD2D.UnitTest
     /// points its DIMASSOC remembers where the line's ends now are, as AutoCAD 2021's exploded INSERT of a drawing at (500, 300)
     /// keeps the association of its dimension.
     /// </summary>
-    public class DimAssocCopyMovedTests
+    public class DimAssocCopyMovedTests : IDisposable
     {
+        private readonly string _folder = Path.Combine(
+            Path.GetTempPath(),
+            "gk",
+            "dimassocmoved-" + Guid.NewGuid().ToString("N")
+        );
+
+        public DimAssocCopyMovedTests() => Directory.CreateDirectory(_folder);
+
+        public void Dispose()
+        {
+            try
+            {
+                Directory.Delete(_folder, true);
+            }
+            catch (IOException)
+            {
+                // A file a watcher still holds is left for the system to clear.
+            }
+        }
+
         private static CadDocument Drawing(out DxfLine line, out DxfRotatedDimension dimension)
         {
             var db = new DxfDatabase("AC1027");
@@ -89,6 +111,33 @@ namespace OpenCAD2D.UnitTest
             DxfLine inside = block.OfType<DxfLine>().Single();
             Assert.Equal(-50.0, inside.StartPoint.X, 6);
             AssertPointsAreTheLinesEnds(block.OfType<DxfRotatedDimension>().Single(), inside);
+        }
+
+        [Fact]
+        public void RefEdit_OfAnXrefAtAnOffset_MovesTheDimAssocPointsIn_AndRefCloseSaveMovesThemBackToTheFile()
+        {
+            Drawing(out _, out _).Database.Save(Path.Combine(_folder, "part.dxf"));
+            DxfDatabase plan = CadTemplate.CreateMetric();
+            DxfBlockTableRecord xref = plan.AttachXref(".\\part.dxf", "PART");
+            plan.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(500, 300, 0), xref));
+            string hostPath = Path.Combine(_folder, "host.dxf");
+            plan.Save(hostPath);
+            CadDocument document = CadDocument.Open(hostPath);
+            string insert = All<DxfBlockReference>(document.ModelSpace).Single().Handle;
+
+            Assert.True(document.OpenRefEdit(new[] { insert }, null).Succeeded);
+
+            DxfLine working = All<DxfLine>(document.ModelSpace).Single();
+            Assert.Equal(500.0, working.StartPoint.X, 6);
+            AssertPointsAreTheLinesEnds(All<DxfRotatedDimension>(document.ModelSpace).Single(), working);
+
+            Assert.True(document.CloseRefEdit(save: true).Succeeded);
+
+            DxfDatabase saved = CadDrawingFile.Open(Path.Combine(_folder, "part.dxf"));
+            DxfLine line = saved.ModelSpace.OfType<DxfLine>().Single();
+            Assert.Equal(0.0, line.StartPoint.X, 6);
+            Assert.Equal(100.0, line.EndPoint.X, 6);
+            AssertPointsAreTheLinesEnds(saved.ModelSpace.OfType<DxfRotatedDimension>().Single(), line);
         }
     }
 }

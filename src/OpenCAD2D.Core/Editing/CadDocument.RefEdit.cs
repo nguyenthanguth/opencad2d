@@ -1595,6 +1595,7 @@ namespace OpenCAD2D
                     if (copy.IsResident)
                     {
                         copy.TransformBy(inverse);
+                        (copy as DxfDimension)?.TransformDimAssoc(inverse);
                     }
                 }
 
