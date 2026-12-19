@@ -1538,6 +1538,11 @@ namespace OpenCAD2D
 
                     if (flatSpline.ControlPoints.Any(p => Math.Abs(p.Z) > tolerance.EqualPoint))
                     {
+                        if (!IsProjected(openSpline.ControlPoints, tolerance.EqualPoint))
+                        {
+                            return null;
+                        }
+
                         PlanOf(openSpline, out flatSpline);
                     }
 
@@ -3888,7 +3893,8 @@ namespace OpenCAD2D
         /// <summary>
         /// The spline in the plane and in space on the floor, as <see cref="DxfSpline.ToGeoSpline2(Tolerance)"/> and
         /// <see cref="DxfSpline.ToGeoSpline3"/> read it where its control points are on the floor, which the reader refuses
-        /// otherwise: then its <see cref="PlanOf(GeoSpline3, out GeoSpline3)"/>.
+        /// otherwise: then its <see cref="PlanOf(GeoSpline3, out GeoSpline3)"/> where <see cref="IsProjected"/> says AutoCAD
+        /// takes it, and the refusal where it does not.
         /// </summary>
         private static GeoSpline2 ReadSpline(DxfSpline spline, Tolerance tolerance, out GeoSpline3 inSpace)
         {
@@ -3900,8 +3906,98 @@ namespace OpenCAD2D
             }
             catch (InvalidOperationException)
             {
-                return PlanOf(spline.ToGeoSpline3(), out inSpace);
+                GeoSpline3 curve = spline.ToGeoSpline3();
+
+                if (!IsProjected(curve.ControlPoints, tolerance.EqualPoint))
+                {
+                    throw;
+                }
+
+                return PlanOf(curve, out inSpace);
             }
+        }
+
+        /// <summary>
+        /// Whether AutoCAD 2021 projects a spline whose control points are given, as it takes it for a boundary object,
+        /// measured in accoreconsole (-HATCH, a pick point, 2026-12-19): one whose control points are not on one plane, and one
+        /// along one straight line (a degree-1 spline from (50, -10, 0) to (50, 110, 200) cuts the square at x = 50 where
+        /// the same line, which climbs, is left out). One on a plane that is not the floor's (a cubic, a conic of three
+        /// control points or a degree-1 spline of three, in the plane of normal (1, 0, 1), or in the vertical plane x = 50) is
+        /// left out whole, as a circle in a tilted plane is. Not one whose control points all stand at one height (the floor's
+        /// plane): the reader takes that as it is, or refuses it within its tolerance, which stays a refusal.
+        /// </summary>
+        private static bool IsProjected(IReadOnlyList<GeoPoint3> points, double floor)
+        {
+            GeoPoint3 first = points[0];
+            bool level = true;
+            int far = 0;
+            double reach = 0.0;
+
+            for (int i = 1; i < points.Count; i++)
+            {
+                double dx = points[i].X - first.X;
+                double dy = points[i].Y - first.Y;
+                double dz = points[i].Z - first.Z;
+                level &= Math.Abs(dz) <= floor;
+                double d = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+
+                if (d > reach)
+                {
+                    reach = d;
+                    far = i;
+                }
+            }
+
+            if (level)
+            {
+                return false;
+            }
+
+            // The point furthest off the line from the first to the furthest one gives the plane, if there is one.
+            double ax = points[far].X - first.X;
+            double ay = points[far].Y - first.Y;
+            double az = points[far].Z - first.Z;
+            double nx = 0.0;
+            double ny = 0.0;
+            double nz = 0.0;
+            double off = 0.0;
+
+            for (int i = 1; i < points.Count; i++)
+            {
+                double bx = points[i].X - first.X;
+                double by = points[i].Y - first.Y;
+                double bz = points[i].Z - first.Z;
+                double cx = ay * bz - az * by;
+                double cy = az * bx - ax * bz;
+                double cz = ax * by - ay * bx;
+                double length = Math.Sqrt(cx * cx + cy * cy + cz * cz);
+
+                if (length > off)
+                {
+                    off = length;
+                    nx = cx / length;
+                    ny = cy / length;
+                    nz = cz / length;
+                }
+            }
+
+            if (off <= floor * reach)
+            {
+                return true;
+            }
+
+            for (int i = 1; i < points.Count; i++)
+            {
+                double along =
+                    (points[i].X - first.X) * nx + (points[i].Y - first.Y) * ny + (points[i].Z - first.Z) * nz;
+
+                if (Math.Abs(along) > floor)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -3911,9 +4007,9 @@ namespace OpenCAD2D
         /// refuses a shape whose height is not within the point tolerance of nought. An entity off the floor is read from a copy
         /// of it lowered onto the floor, and one on the floor is given back as it is. A line that climbs more than
         /// <see cref="MaxClimb"/> of its run, a circle, an arc, an ellipse or a polyline whose plane is not the plane of the
-        /// drawing are given back as they are for the reader to refuse, as AutoCAD leaves them out. A spline whose
-        /// control points stand at different heights is given back as it is as well, but AutoCAD projects it, and so does the
-        /// finder when it reads it (<see cref="PlanOf(GeoSpline3, out GeoSpline3)"/>).
+        /// drawing are given back as they are for the reader to refuse, as AutoCAD leaves them out; so is a spline on a plane that
+        /// is not the floor's. A spline whose control points are on no plane, or on one line, is given back as it is as well,
+        /// but AutoCAD projects it, and so does the finder when it reads it (<see cref="IsProjected"/>).
         /// </summary>
         private static DxfEntity OnTheFloor(DxfEntity entity, Tolerance tolerance)
         {

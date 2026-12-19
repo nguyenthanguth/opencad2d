@@ -53,21 +53,97 @@ namespace OpenCAD2D.UnitTest
             return spline;
         }
 
-        /// <summary>The plan of that cubic, as AutoCAD 2021 gave its control points and knots (-HATCH took the spline from them).</summary>
-        private static DxfSpline OpenFitPlan() =>
-            Controls(
-                new[]
-                {
-                    P3(20.0, -20.0, 0),
-                    P3(24.2761, 3.60113, 0),
-                    P3(33.3231, 53.5352, 0),
-                    P3(93.3193, 55.8298, 0),
-                    P3(77.3993, 106.466, 0),
-                    P3(70.0, 130.0, 0),
-                },
-                new[] { 0.0, 0.0, 0.0, 0.0, 70.0, 148.102, 215.926, 215.926, 215.926, 215.926 },
-                false
+        private static readonly double[] RationalWeights = { 1.0, 2.0, 2.0, 1.0 };
+
+        /// <summary>The cubic of four control points of weights 1, 2, 2 and 1, at heights of 0, 30, -30 and 0, or on the floor.</summary>
+        private static DxfSpline RationalControls(bool flat) =>
+            new DxfSpline(
+                3,
+                true,
+                false,
+                false,
+                new[] { P3(20, -20, 0), P3(40, 40, flat ? 0 : 30), P3(80, 70, flat ? 0 : -30), P3(70, 130, 0) },
+                CubicKnots,
+                RationalWeights,
+                1E-10,
+                1E-9
             );
+
+        /// <summary>
+        /// The area left of a curve AutoCAD 2021 made the edge of its hatch from, bottom to top across the square, as the hatch
+        /// gave it: its control points, knots and weights (accoreconsole, a pick at (10, 50)). The area to its right is the
+        /// rest of the square of 100.
+        /// </summary>
+        private static double AutoCadLeft(GeoPoint2[] edge, double[] knots, double[] weights)
+        {
+            var curve = new GeoSpline2(3, edge, knots, weights);
+            const int Steps = 4000;
+            var outline = new List<GeoPoint2>();
+
+            for (int i = 0; i <= Steps; i++)
+            {
+                outline.Add(curve.GetPointAtParameter((double)i / Steps));
+            }
+
+            outline.Add(new GeoPoint2(0, 100));
+            outline.Add(new GeoPoint2(0, 0));
+            double twice = 0.0;
+
+            for (int i = 0; i < outline.Count; i++)
+            {
+                GeoPoint2 a = outline[i];
+                GeoPoint2 b = outline[(i + 1) % outline.Count];
+                twice += a.X * b.Y - b.X * a.Y;
+            }
+
+            return Math.Abs(twice) / 2.0;
+        }
+
+        /// <summary>What AutoCAD made of the spline of a kind: the area left of its curve in the square (hatch edge data of accoreconsole, 2026-12-19).</summary>
+        private static double AutoCadArea(string kind)
+        {
+            switch (kind)
+            {
+                case "control points":
+                    return AutoCadLeft(
+                        new[]
+                        {
+                            new GeoPoint2(27.7627, 0),
+                            new GeoPoint2(44.4101, 37.7236),
+                            new GeoPoint2(66.852, 64.1543),
+                            new GeoPoint2(70.9295, 100),
+                        },
+                        new[] { 0.11747, 0.11747, 0.11747, 0.11747, 0.818917, 0.818917, 0.818917, 0.818917 },
+                        null
+                    );
+                case "rational control points":
+                    return AutoCadLeft(
+                        new[]
+                        {
+                            new GeoPoint2(27.3284, 0),
+                            new GeoPoint2(43.7972, 40.6119),
+                            new GeoPoint2(71.4103, 65.139),
+                            new GeoPoint2(72.4637, 100),
+                        },
+                        new[] { 0.0685802, 0.0685802, 0.0685802, 0.0685802, 0.884251, 0.884251, 0.884251, 0.884251 },
+                        new[] { 1.19163, 1.89542, 1.9339, 1.30705 }
+                    );
+                default:
+                    return AutoCadLeft(
+                        new[]
+                        {
+                            new GeoPoint2(23.8373, 0),
+                            new GeoPoint2(27.3091, 16.2191),
+                            new GeoPoint2(38.8866, 53.748),
+                            new GeoPoint2(85.0748, 55.5145),
+                            new GeoPoint2(81.5388, 87.9031),
+                            new GeoPoint2(78.6899, 100),
+                        },
+                        new[] { 20.023, 20.023, 20.023, 20.023, 70.0, 148.102, 186.254, 186.254, 186.254, 186.254 },
+                        null
+                    );
+            }
+        }
 
         /// <summary>A closed cubic round (30, 30) to (80, 80), its control points at different heights, or on the floor.</summary>
         private static DxfSpline ClosedControls(bool flat) =>
@@ -200,7 +276,7 @@ namespace OpenCAD2D.UnitTest
 
         public static IEnumerable<object[]> OpenCases()
         {
-            foreach (string kind in new[] { "control points", "fit points" })
+            foreach (string kind in new[] { "control points", "rational control points", "fit points" })
             {
                 foreach (string placement in Placements(kind))
                 {
@@ -215,27 +291,162 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        private static DxfSpline Open(string kind, bool flat) =>
+            kind == "fit points" ? OpenFit()
+            : kind == "rational control points" ? RationalControls(flat)
+            : OpenControls(flat);
+
         [Theory]
         [MemberData(nameof(OpenCases))]
-        public void AnOpenSplineAtDifferentHeights_CutsTheSquareAsItsPlanDoes(
+        public void AnOpenSplineAtDifferentHeights_CutsTheSquareAsAutoCADDoes(
             string kind,
             string placement,
             bool right,
             bool viewed
         )
         {
-            bool fit = kind == "fit points";
-            CadDocument raised = Draw(placement, fit ? OpenFit() : OpenControls(false));
-            CadDocument flat = Draw(placement, fit ? OpenFitPlan() : OpenControls(true));
             GeoPoint2 at = Placed(placement, right ? 90 : 10, 50);
-
-            double expected = PickArea(flat, at, viewed);
-            double actual = PickArea(raised, at, viewed);
-
-            // The spline cuts the square into two, neither the whole of it.
             double whole = 10000.0 * Stretch(placement);
-            Assert.InRange(expected, 0.2 * whole, 0.8 * whole);
-            Assert.Equal(expected, actual, fit ? 0 : 3);
+            double left = AutoCadArea(kind) * Stretch(placement);
+
+            double actual = PickArea(Draw(placement, Open(kind, false)), at, viewed);
+
+            // The area AutoCAD's hatch edge closes (a spline of fit points to 0.5, as AutoCAD fits it, the others to 0.05).
+            Assert.InRange(
+                Math.Abs(actual - (right ? whole - left : left)),
+                0.0,
+                (kind == "fit points" ? 0.5 : 0.05) * Stretch(placement)
+            );
+
+            // And, but for the fit, the area of the same spline on the floor.
+            if (kind != "fit points")
+            {
+                Assert.Equal(PickArea(Draw(placement, Open(kind, true)), at, viewed), actual, 3);
+            }
+        }
+
+        public static IEnumerable<object[]> LeftOutCases()
+        {
+            foreach (
+                string kind in new[]
+                {
+                    "a cubic in a tilted plane",
+                    "a cubic in the vertical plane x = 50",
+                    "a conic of three control points in a tilted plane",
+                    "a degree-1 spline of three control points",
+                }
+            )
+            {
+                foreach (string placement in new[] { "space", "block" })
+                {
+                    foreach (bool viewed in new[] { false, true })
+                    {
+                        yield return new object[] { kind, placement, viewed };
+                    }
+                }
+            }
+        }
+
+        private static DxfSpline Planar(string kind)
+        {
+            switch (kind)
+            {
+                case "a cubic in a tilted plane":
+                    return Controls(
+                        new[] { P3(20, -20, 30), P3(40, 40, 10), P3(80, 70, -30), P3(70, 130, -20) },
+                        CubicKnots,
+                        false
+                    );
+                case "a cubic in the vertical plane x = 50":
+                    return Controls(
+                        new[] { P3(50, -20, 0), P3(50, 40, 30), P3(50, 70, -30), P3(50, 130, 0) },
+                        CubicKnots,
+                        false
+                    );
+                case "a conic of three control points in a tilted plane":
+                    return new DxfSpline(
+                        2,
+                        false,
+                        false,
+                        false,
+                        new[] { P3(20, -20, 30), P3(40, 60, 10), P3(80, 70, -30) },
+                        new[] { 0.0, 0.0, 0.0, 1.0, 1.0, 1.0 },
+                        null,
+                        1E-10,
+                        1E-9
+                    );
+                default:
+                    return new DxfSpline(
+                        1,
+                        false,
+                        false,
+                        false,
+                        new[] { P3(30, -20, 0), P3(60, 60, 40), P3(80, 130, 10) },
+                        new[] { 0.0, 0.0, 0.5, 1.0, 1.0 },
+                        null,
+                        1E-10,
+                        1E-9
+                    );
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(LeftOutCases))]
+        public void ASplineOnAPlaneThatIsNotTheFloors_IsLeftOutAndTheSquareCloses(
+            string kind,
+            string placement,
+            bool viewed
+        )
+        {
+            // AutoCAD 2021 leaves out a planar spline off the floor's plane, as a circle in a tilted plane: the square closes whole.
+            Assert.Equal(10000.0, PickArea(Draw(placement, Planar(kind)), new GeoPoint2(10, 50), viewed), 3);
+        }
+
+        [Theory]
+        [InlineData("space", false)]
+        [InlineData("space", true)]
+        [InlineData("block", false)]
+        [InlineData("block", true)]
+        public void ADegree1SplineThatClimbsMoreThanALineMay_IsProjectedAndCutsTheSquare(string placement, bool viewed)
+        {
+            // AutoCAD 2021 takes a straight spline from (50, -10, 0) to (50, 110, 200) where the line is left out.
+            CadDocument document = Draw(
+                placement,
+                new DxfSpline(
+                    1,
+                    false,
+                    false,
+                    false,
+                    new[] { P3(50, -10, 0), P3(50, 110, 200) },
+                    new[] { 0.0, 0.0, 1.0, 1.0 },
+                    null,
+                    1E-10,
+                    1E-9
+                )
+            );
+
+            Assert.Equal(5000.0, PickArea(document, new GeoPoint2(10, 50), viewed), 3);
+            Assert.Equal(5000.0, PickArea(document, new GeoPoint2(90, 50), viewed), 3);
+        }
+
+        [Fact]
+        public void APlanarSplineOffTheFloorAndALineBetweenItsEnds_SelectedTogether_MakeNoLoop()
+        {
+            var db = new DxfDatabase("AC1027");
+            DxfSpline spline = Planar("a cubic in a tilted plane");
+            var chord = new DxfLine(P3(70, 130, 0), P3(20, -20, 0));
+            db.ModelSpace.AppendEntity(spline);
+            db.ModelSpace.AppendEntity(chord);
+            CadDocument document = CadDocument.From(db, "heights.dxf");
+
+            IReadOnlyList<CadBoundaryLoop> loops = CadBoundaryFinder.FromObjects(
+                document,
+                new[] { spline.Handle, chord.Handle },
+                Tol,
+                out _
+            );
+
+            Assert.True(loops == null || loops.Count == 0);
         }
 
         [Theory]
