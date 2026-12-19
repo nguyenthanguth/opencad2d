@@ -228,11 +228,11 @@ namespace OpenCAD2D
                     null
                 );
 
-                // An unused dimension style is read by no entity but one that names it without the drawing's reference: only
-                // that one is drawn again, and no list is dropped for it.
+                // DxfDimStyleTableRecord.Erase refuses a style any dimension, leader or tolerance names, so no entity reads a style
+                // that is purged: nothing is drawn again and no list is dropped (as CadDimStyleEditor.Delete).
                 if (pair.Key[0] == "Dimstyles")
                 {
-                    purge.Redrawn = CadDimStyleEditor.ReadersOf(c.Document, pair.Value, purge.Property);
+                    purge.Redrawn = Array.Empty<CadEditRecord>();
                 }
 
                 records.Add(purge);

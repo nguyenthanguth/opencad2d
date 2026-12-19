@@ -23,9 +23,9 @@ namespace OpenCAD2D.UnitTest
         /// The drawing as a file the app opens it: the journal of Undo begins at the text it was read from, so a drawing built in
         /// code is read again from its text first, or Undo would rewind the blocks, handle seed and extents the test made.
         /// </summary>
-        private static CadDocument Opened(Action<CadDocument> prepare)
+        private static CadDocument Opened(Action<CadDocument> prepare, Func<CadDocument> start = null)
         {
-            CadDocument source = Pds1DimStyleDisplayTests.Open();
+            CadDocument source = start?.Invoke() ?? Pds1DimStyleDisplayTests.Open();
             prepare?.Invoke(source);
             CadDocument document = CadDocument.From(DxfDatabase.Parse(source.Database.ToText()), "pds4.dxf");
             document.Regen();
@@ -43,11 +43,12 @@ namespace OpenCAD2D.UnitTest
             Action<CadDocument> prepare,
             Action<CadDocument> edit,
             bool keeps,
-            bool changesText = true
+            bool changesText = true,
+            Func<CadDocument> from = null
         )
         {
-            CadDocument patched = Opened(prepare);
-            CadDocument whole = Opened(prepare);
+            CadDocument patched = Opened(prepare, from);
+            CadDocument whole = Opened(prepare, from);
             Dictionary<string, DisplayList2> before = Pds1DimStyleDisplayTests.Frames(patched);
             string start = patched.Database.ToText();
             string wholeStart = whole.Database.ToText();
@@ -221,6 +222,120 @@ namespace OpenCAD2D.UnitTest
                     Assert.False(session.IsRunning);
                     Assert.False(d.Database.DimStyleTable.Has("Unused"));
                     Assert.False(d.Database.DimStyleTable.Has("Spare"));
+                },
+                true
+            );
+        }
+
+        private static readonly Dictionary<string, object> Dot = new Dictionary<string, object> { ["Dimblk"] = "Dot" };
+
+        [Fact]
+        public void New_OfAStyleThatMakesAnArrowheadBlockAnInsertAlreadyNamed_DrawsItAgain_AsARegenDoes()
+        {
+            Check(
+                "DIMSTYLE New, Dimblk Dot",
+                null,
+                d =>
+                {
+                    Assert.False(d.Database.BlockTable.Has("_Dot"));
+                    Assert.True(CadDimStyleEditor.Add(d, "Arrow", "Standard", Dot).Succeeded);
+                    Assert.True(d.Database.BlockTable.Has("_Dot"));
+                },
+                false,
+                true,
+                Pds1DimStyleDisplayTests.WithAnInsertOfAMissingBlock
+            );
+        }
+
+        [Fact]
+        public void New_OfAStyleThatMakesAnArrowheadBlockNoInsertNames_DropsNoList()
+        {
+            Check(
+                "DIMSTYLE New, Dimblk Dot, no insert",
+                null,
+                d =>
+                {
+                    Assert.True(CadDimStyleEditor.Add(d, "Arrow", "Standard", Dot).Succeeded);
+                    Assert.True(d.Database.BlockTable.Has("_Dot"));
+                },
+                true
+            );
+        }
+
+        [Fact]
+        public void DesignCenter_CopyOfAStyleWithAnArrowheadAnInsertAlreadyNames_DrawsItAgain_AsARegenDoes()
+        {
+            CadDocument library = Blank();
+            Assert.True(CadDimStyleEditor.Add(library, "Arrow", "Standard", Dot).Succeeded);
+            Check(
+                "Design Center, Dimblk Dot",
+                null,
+                d =>
+                {
+                    CadDesignCenterResult result = CadDesignCenter.Add(
+                        d,
+                        CadDesignCenterDrawing.Of(library, "library.dxf"),
+                        CadDesignCenterKind.Dimstyles,
+                        new[] { "Arrow" }
+                    );
+                    Assert.True(result.Succeeded, string.Concat(result.Failed));
+                    Assert.True(d.Database.BlockTable.Has("_Dot"));
+                },
+                false,
+                true,
+                Pds1DimStyleDisplayTests.WithAnInsertOfAMissingBlock
+            );
+        }
+
+        /// <summary>Why a Remote commit that adds a style needs no check for a block made: the blocks it adds are the ones it lists.</summary>
+        [Fact]
+        public void TableRecordsAdd_OfAStyle_BringsNoArrowheadBlockItDoesNotList()
+        {
+            CadDocument target = Blank();
+            var fragment = new DxfDatabase("AC1027");
+            var arrow = new DxfDimStyleTableRecord { Name = "Arrow" };
+            fragment.DimStyleTable.Add(arrow);
+            arrow.Dimblk = CadArrowheads.Ensure(fragment, "Dot");
+
+            CadTableRecords.Add(
+                target.Database,
+                fragment,
+                new string[0],
+                new string[0],
+                new string[0],
+                new[] { "Arrow" }
+            );
+
+            Assert.True(target.Database.DimStyleTable.Has("Arrow"));
+            Assert.False(target.Database.BlockTable.Has("_Dot"));
+        }
+
+        /// <summary>A style Par with a child Par$0 that a dimension and a leader are drawn in.</summary>
+        private static void ParentAndChild(CadDocument document)
+        {
+            DxfDatabase db = document.Database;
+            Assert.True(CadDimStyleEditor.Add(document, "Par", "Standard", null).Succeeded);
+            db.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = "Par$0" });
+            db.ModelSpace.AppendEntity(Pds1DimStyleDisplayTests.Dimension(db, 0, 700, "Par$0"));
+            var leader = new DxfLeader { DimensionStyleName = "Par$0" };
+            leader.AppendVertex(new GeoPoint3(10, 800, 0));
+            leader.AppendVertex(new GeoPoint3(40, 830, 0));
+            db.ModelSpace.AppendEntity(leader);
+        }
+
+        [Fact]
+        public void Purge_OfAParentStyle_LeavesItsChildStyleAndTheEntitiesDrawnInItAlone()
+        {
+            Check(
+                "-PURGE Par",
+                ParentAndChild,
+                d =>
+                {
+                    CadCommandSession session = Session(d);
+                    Run(session, "-PURGE", "D", "Par", "N");
+                    Assert.False(session.IsRunning);
+                    Assert.False(d.Database.DimStyleTable.Has("Par"));
+                    Assert.True(d.Database.DimStyleTable.Has("Par$0"));
                 },
                 true
             );

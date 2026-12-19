@@ -413,7 +413,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         /// <summary>The drawing with an INSERT of a block _Dot that the drawing does not have, which draws nothing, read from the text.</summary>
-        private static CadDocument WithAnInsertOfAMissingBlock()
+        internal static CadDocument WithAnInsertOfAMissingBlock()
         {
             CadDocument document = Open();
             DxfDatabase db = document.Database;
