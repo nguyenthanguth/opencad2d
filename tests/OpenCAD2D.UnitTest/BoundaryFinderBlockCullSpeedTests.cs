@@ -157,5 +157,77 @@ namespace OpenCAD2D.UnitTest
                     + " ms"
             );
         }
+
+        /// <summary>An open cubic spline of 5 000 control points across a room 800 by 600, at a height.</summary>
+        private static CadDocument RoomWithALongSpline(double height)
+        {
+            const int Count = 5000;
+            var db = new DxfDatabase("AC1027");
+            GeoPoint3[] corners =
+            {
+                new GeoPoint3(0, 0, 0),
+                new GeoPoint3(800, 0, 0),
+                new GeoPoint3(800, 600, 0),
+                new GeoPoint3(0, 600, 0),
+            };
+
+            for (int i = 0; i < 4; i++)
+            {
+                db.ModelSpace.AppendEntity(new DxfLine(corners[i], corners[(i + 1) % 4]));
+            }
+
+            var points = new GeoPoint3[Count];
+
+            for (int i = 0; i < Count; i++)
+            {
+                points[i] = new GeoPoint3(800.0 * i / (Count - 1), 300.0 + 100.0 * Math.Sin(i * 0.05), height);
+            }
+
+            var knots = new double[Count + 4];
+
+            for (int i = 0; i < 4; i++)
+            {
+                knots[Count + i] = 1.0;
+            }
+
+            for (int k = 1; k <= Count - 4; k++)
+            {
+                knots[3 + k] = (double)k / (Count - 3);
+            }
+
+            db.ModelSpace.AppendEntity(new DxfSpline(3, false, false, false, points, knots, null, 1E-10, 1E-9));
+            return CadDocument.From(db, "long-spline.dxf");
+        }
+
+        [Theory]
+        [InlineData(0.0)]
+        [InlineData(5.0)]
+        [Trait("Category", "Timing")]
+        public void ARoomCrossedByASplineOf5000ControlPoints_IsFoundWithoutReadingItsPointsOneByOne(double height)
+        {
+            CadDocument doc = RoomWithALongSpline(height);
+            var pick = new GeoPoint2(400, 100);
+
+            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
+                doc,
+                doc.ModelSpace,
+                pick,
+                Tolerance.Default,
+                null
+            );
+            Assert.NotNull(found);
+            Assert.NotEmpty(found);
+
+            TimeSpan best = SpeedGuard.AssertWithin(0.5, () =>
+                CadBoundaryFinder.Find(doc, doc.ModelSpace, pick, Tolerance.Default, null)
+            );
+            _output.WriteLine(
+                "room crossed by a spline of 5 000 control points at "
+                    + height.ToString("0")
+                    + ": Find "
+                    + best.TotalMilliseconds.ToString("0.0")
+                    + " ms"
+            );
+        }
     }
 }

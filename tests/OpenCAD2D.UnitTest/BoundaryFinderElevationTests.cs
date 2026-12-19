@@ -13,7 +13,7 @@ namespace OpenCAD2D.UnitTest
     /// <c>-HATCH</c> with a pick point and Retain boundary on, 2026-12-19): the objects are taken at any elevation and
     /// projected onto the plane of the drawing, so a square of lines at 5, a closed polyline at 5, a block whose lines are at 5
     /// or which is inserted at 5, and horizontal lines each at a height of its own, close the same area as at height nought.
-    /// What stays out is a line that climbs: one that rises more than 1.42E-3 of its run (1.40 over 1000 is taken, 1.425 is not).
+    /// What stays out is a line that climbs: one that rises more than 1.42E-3 of its run (and more than the point tolerance) (1.40 over 1000 is taken, 1.425 is not).
     /// </summary>
     public class BoundaryFinderElevationTests
     {
@@ -406,7 +406,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData(1.4, false)]
         [InlineData(1.4, true)]
         [InlineData(0.0, false)]
-        public void ALineThatClimbsNoMoreThanAThousandthAndAHalfOfItsRun_IsTakenAsFlat(double climb, bool inBlock)
+        public void ALineThatClimbsNoMoreThan1p42ThousandthsOfItsRun_IsTakenAsFlat(double climb, bool inBlock)
         {
             CadDocument document = SquareWithAClimb(climb, inBlock);
 
@@ -547,6 +547,239 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal(0, passed);
             Assert.Equal(kind == "an ellipse" ? SampledEllipse : AreaOf(kind), loop.Area, 1);
+        }
+
+        /// <summary>The box a loop's outline fills, as (min x, max x, min y, max y).</summary>
+        private static double[] BoxOf(CadBoundaryLoop loop) =>
+            new[]
+            {
+                loop.Outline.Min(p => p.X),
+                loop.Outline.Max(p => p.X),
+                loop.Outline.Min(p => p.Y),
+                loop.Outline.Max(p => p.Y),
+            };
+
+        private static void AssertBox(double[] expected, CadBoundaryLoop loop, double delta = 1E-6)
+        {
+            double[] box = BoxOf(loop);
+
+            for (int i = 0; i < 4; i++)
+            {
+                Assert.InRange(box[i], expected[i] - delta, expected[i] + delta);
+            }
+        }
+
+        private static DxfBlockTableRecord NewBlock(DxfDatabase db)
+        {
+            var block = new DxfBlockTableRecord { Name = "SHAPE" };
+            db.BlockTable.Add(block);
+            return block;
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ARotatedInsertAtHeightThree_OfLinesAtFive_ClosesTheSquareWhereItStands(bool viewed)
+        {
+            var db = new DxfDatabase("AC1027");
+            Room(db);
+            DxfBlockTableRecord block = NewBlock(db);
+
+            foreach (DxfEntity part in Shape("four lines", 5.0, -25, -25))
+            {
+                block.AppendEntity(part);
+            }
+
+            db.ModelSpace.AppendEntity(new DxfBlockReference(P3(300, 200, 3), block) { Rotation = Math.PI / 6 });
+
+            CadBoundaryLoop loop = Assert.Single(Pick(CadDocument.From(db, "elevation.dxf"), viewed, 300, 200));
+
+            Assert.Equal(2500.0, loop.Area, 3);
+            double half = 25.0 * (Math.Cos(Math.PI / 6) + Math.Sin(Math.PI / 6));
+            AssertBox(new[] { 300 - half, 300 + half, 200 - half, 200 + half }, loop);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ACircleAtFiveInABlockStretchedTwoToOne_IsTheEllipseItIsAtHeightNought(bool viewed)
+        {
+            double[] areas = new double[2];
+            CadBoundaryLoop[] loops = new CadBoundaryLoop[2];
+
+            for (int i = 0; i < 2; i++)
+            {
+                var db = new DxfDatabase("AC1027");
+                Room(db);
+                DxfBlockTableRecord block = NewBlock(db);
+                block.AppendEntity(new DxfCircle(P3(0, 0, i == 0 ? 0.0 : 5.0), Up, 25.0));
+                db.ModelSpace.AppendEntity(
+                    new DxfBlockReference(P3(300, 200, 0), block) { ScaleFactors = new GeoVector3(2, 1, 1) }
+                );
+                loops[i] = Assert.Single(Pick(CadDocument.From(db, "elevation.dxf"), viewed, 300, 200));
+                areas[i] = loops[i].Area;
+            }
+
+            Assert.InRange(areas[0], Math.PI * 1250.0 - 20.0, Math.PI * 1250.0 + 20.0);
+            Assert.Equal(areas[0], areas[1], 6);
+            AssertBox(BoxOf(loops[0]), loops[1]);
+            AssertBox(new[] { 250.0, 350.0, 175.0, 225.0 }, loops[1], 0.5);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void AnInsertWithItsNormalDown_OfLinesAtFive_ClosesTheSquareWhereItStands(bool viewed)
+        {
+            var db = new DxfDatabase("AC1027");
+            Room(db);
+            DxfBlockTableRecord block = NewBlock(db);
+
+            foreach (DxfEntity part in Shape("four lines", 5.0, -25, -25))
+            {
+                block.AppendEntity(part);
+            }
+
+            var insert = new DxfBlockReference(P3(0, 0, 0), block) { Normal = Down };
+            insert.Position = P3(300, 200, 4);
+            db.ModelSpace.AppendEntity(insert);
+
+            CadBoundaryLoop loop = Assert.Single(Pick(CadDocument.From(db, "elevation.dxf"), viewed, 300, 200));
+
+            Assert.Equal(2500.0, loop.Area, 3);
+            AssertBox(new[] { 275.0, 325.0, 175.0, 225.0 }, loop);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void AClosedPolylineWithItsNormalDownAtFive_InABlockInsertedAtTwo_ClosesTheSquareWhereItStands(
+            bool viewed
+        )
+        {
+            var db = new DxfDatabase("AC1027");
+            Room(db);
+            DxfBlockTableRecord block = NewBlock(db);
+
+            foreach (DxfEntity part in Shape("a closed polyline with its normal down", 5.0, 0, 0))
+            {
+                block.AppendEntity(part);
+            }
+
+            db.ModelSpace.AppendEntity(new DxfBlockReference(P3(300, 200, 2), block));
+
+            CadBoundaryLoop loop = Assert.Single(Pick(CadDocument.From(db, "elevation.dxf"), viewed, 325, 225));
+
+            Assert.Equal(2500.0, loop.Area, 3);
+            AssertBox(new[] { 300.0, 350.0, 200.0, 250.0 }, loop);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ASquareOfLinesAtFive_ClosesTheSquareWhereItStands(bool viewed)
+        {
+            CadBoundaryLoop loop = Assert.Single(Pick(SpaceOf("four lines", 5.0), viewed));
+
+            AssertBox(new[] { 300.0, 350.0, 200.0, 250.0 }, loop);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void AClosedSplineWhoseControlPointsDifferWithinTheTolerance_ClosesAsAtHeightNought(bool viewed)
+        {
+            double[] areas = new double[2];
+
+            for (int i = 0; i < 2; i++)
+            {
+                double h = i == 0 ? 0.0 : 5.0;
+                double k = h + 0.0005;
+                var db = new DxfDatabase("AC1027");
+                Room(db);
+                db.ModelSpace.AppendEntity(
+                    new DxfSpline(
+                        3,
+                        false,
+                        true,
+                        false,
+                        new[] { P3(300, 200, h), P3(350, 200, k), P3(350, 250, h), P3(300, 250, k), P3(300, 200, h) },
+                        new[] { 0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0 },
+                        null,
+                        1E-10,
+                        1E-9
+                    )
+                );
+                areas[i] = Assert.Single(Pick(CadDocument.From(db, "elevation.dxf"), viewed)).Area;
+            }
+
+            Assert.True(areas[0] < 2500.0);
+            Assert.Equal(areas[0], areas[1], 3);
+        }
+
+        /// <summary>The square 50 across at (300, 200) at a height, its bottom side in two lines, the short one 0.5 long and rising by a height.</summary>
+        private static CadDocument SquareWithAShortRise(double height, double rise, bool inBlock)
+        {
+            var db = new DxfDatabase("AC1027");
+            double ox = inBlock ? 0.0 : 300.0;
+            double oy = inBlock ? 0.0 : 200.0;
+            DxfEntity[] sides =
+            {
+                Line(ox, oy, height, ox + 49.5, oy, height),
+                Line(ox + 49.5, oy, height, ox + 50, oy, height + rise),
+                Line(ox + 50, oy, height + rise, ox + 50, oy + 50, height),
+                Line(ox + 50, oy + 50, height, ox, oy + 50, height),
+                Line(ox, oy + 50, height, ox, oy, height),
+            };
+
+            if (inBlock)
+            {
+                DxfBlockTableRecord block = NewBlock(db);
+
+                foreach (DxfEntity side in sides)
+                {
+                    block.AppendEntity(side);
+                }
+
+                db.ModelSpace.AppendEntity(new DxfBlockReference(P3(300, 200, 0), block));
+            }
+            else
+            {
+                foreach (DxfEntity side in sides)
+                {
+                    db.ModelSpace.AppendEntity(side);
+                }
+            }
+
+            return CadDocument.From(db, "elevation.dxf");
+        }
+
+        [Theory]
+        [InlineData(0.0, false)]
+        [InlineData(0.0, true)]
+        [InlineData(5.0, false)]
+        [InlineData(5.0, true)]
+        public void AShortLineThatRisesWithinThePointToleranceOfItsEnds_IsTakenAtAnyHeight(double height, bool inBlock)
+        {
+            // 0.0009 over 0.5 is 1.8E-3 of the run, above 1.42E-3, and under the point tolerance of 1E-3 in itself.
+            CadDocument document = SquareWithAShortRise(height, 0.0009, inBlock);
+
+            CadBoundaryLoop loop = Assert.Single(
+                CadBoundaryFinder.Find(document, document.ModelSpace, new GeoPoint2(325, 225), Tol, null)
+            );
+            Assert.Equal(2500.0, loop.Area, 3);
+        }
+
+        [Theory]
+        [InlineData(0.0, false)]
+        [InlineData(0.0, true)]
+        [InlineData(5.0, false)]
+        [InlineData(5.0, true)]
+        public void AShortLineThatRisesMoreThanThePointTolerance_IsNotTakenAtAnyHeight(double height, bool inBlock)
+        {
+            CadDocument document = SquareWithAShortRise(height, 0.002, inBlock);
+
+            Assert.Null(CadBoundaryFinder.Find(document, document.ModelSpace, new GeoPoint2(325, 225), Tol, null));
         }
     }
 }

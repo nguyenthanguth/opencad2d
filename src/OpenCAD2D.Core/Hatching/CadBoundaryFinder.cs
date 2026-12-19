@@ -2814,14 +2814,16 @@ namespace OpenCAD2D
             private readonly DisplayBox? _within;
             private readonly DisplayBox? _search;
             private readonly double _tol;
+            private readonly double _floor;
             private readonly HashSet<string> _hidden;
             private readonly BlockBoxCache _cache;
 
-            /// <summary>Makes the cull of a search; <paramref name="search"/> null keeps every entity that is not left out whatever it bounds.</summary>
+            /// <summary>Makes the cull of a search; <paramref name="search"/> null keeps every entity that is not left out whatever it bounds; <paramref name="floor"/> is the point tolerance the reader is given, within which a height is on the floor.</summary>
             internal PartCull(
                 DisplayBox? within,
                 DisplayBox? search,
                 double tol,
+                double floor,
                 HashSet<string> hidden,
                 BlockBoxCache cache
             )
@@ -2829,6 +2831,7 @@ namespace OpenCAD2D
                 _within = within;
                 _search = search;
                 _tol = tol;
+                _floor = floor;
                 _hidden = hidden;
                 _cache = cache;
             }
@@ -2882,27 +2885,40 @@ namespace OpenCAD2D
 
             /// <summary>
             /// Whether the finder refuses an entity once placed for certain, because it is not in the plane of the drawing: a line
-            /// that climbs (<see cref="CadBoundaryFinder.Climbs(double, double, double)"/>). A height alone is no reason: an entity at any height is
-            /// projected onto the plane, as AutoCAD takes it, and the INSERT that holds it is kept. Whatever else may be refused
-            /// (a shape too small to be read, a polyline of one corner) is not told for certain here.
+            /// that climbs (<see cref="CadBoundaryFinder.Climbs(double, double, double, double)"/>) and has an end off the floor.
+            /// A height alone is no reason: an entity at any height is projected onto the plane, as AutoCAD takes it, and the
+            /// INSERT that holds it is kept. Whatever else may be refused (a shape too small to be read, a polyline of one
+            /// corner) is not told for certain here.
             /// </summary>
-            private static bool Refuses(DxfEntity entity, GeoTransform3 placing) =>
+            private bool Refuses(DxfEntity entity, GeoTransform3 placing) =>
                 entity is DxfLine line
                 && Math.Abs(placing[2, 0]) <= 0.0
                 && Math.Abs(placing[2, 1]) <= 0.0
-                && Climbs(line.StartPoint, line.EndPoint, placing);
+                && LineRefused(line.StartPoint, line.EndPoint, placing);
 
-            /// <summary>Whether a line of a block, once placed (the placing taking no x or y into z), climbs more than a line of the plane may.</summary>
-            private static bool Climbs(GeoPoint3 start, GeoPoint3 end, GeoTransform3 placing)
+            /// <summary>
+            /// Whether a line of a block, once placed (the placing taking no x or y into z), is one the finder refuses: it has an
+            /// end more than the point tolerance off the floor, as the reader takes a line, and it climbs.
+            /// </summary>
+            private bool LineRefused(GeoPoint3 start, GeoPoint3 end, GeoTransform3 placing)
             {
+                double z0 = placing[2, 2] * start.Z + placing[2, 3];
+                double z1 = placing[2, 2] * end.Z + placing[2, 3];
+
+                if (Math.Abs(z0) <= _floor && Math.Abs(z1) <= _floor)
+                {
+                    return false;
+                }
+
                 double dx = end.X - start.X;
                 double dy = end.Y - start.Y;
                 double dz = end.Z - start.Z;
 
                 return CadBoundaryFinder.Climbs(
-                    placing[2, 2] * dz,
+                    z1 - z0,
                     placing[0, 0] * dx + placing[0, 1] * dy + placing[0, 2] * dz,
-                    placing[1, 0] * dx + placing[1, 1] * dy + placing[1, 2] * dz
+                    placing[1, 0] * dx + placing[1, 1] * dy + placing[1, 2] * dz,
+                    _floor
                 );
             }
 
@@ -3047,7 +3063,7 @@ namespace OpenCAD2D
                 Math.Abs(placing[2, 0]) <= 0.0
                 && Math.Abs(placing[2, 1]) <= 0.0
                 && least > 0.0
-                && !Climbs(start, end, placing)
+                && !LineRefused(start, end, placing)
                 && least * Hypot(end.X - start.X, end.Y - start.Y) > 10.0 * _tol;
 
             /// <summary>Whether a normal is that of the plane of the drawing, up or down, exactly: the reader reads a circle, an arc or a polyline as of the plane only where it is.</summary>
@@ -3124,15 +3140,7 @@ namespace OpenCAD2D
                 }
             }
 
-            private static IEnumerable<GeoPoint3> SplinePoints(DxfSpline spline)
-            {
-                int count = spline.NumControlPoints;
-
-                for (int i = 0; i < count; i++)
-                {
-                    yield return spline.GetControlPointAt(i);
-                }
-            }
+            private static IEnumerable<GeoPoint3> SplinePoints(DxfSpline spline) => spline.ControlPoints;
 
             private static double Hypot(double dx, double dy) => Math.Sqrt(dx * dx + dy * dy);
         }
@@ -3692,7 +3700,14 @@ namespace OpenCAD2D
         )
         {
             bool hasWithin = within.HasValue && within.Value.Width > 0.0 && within.Value.Height > 0.0;
-            var cull = new PartCull(hasWithin ? within : null, search, tol, hidden, blockBoxCache);
+            var cull = new PartCull(
+                hasWithin ? within : null,
+                search,
+                tol,
+                tolerance.EqualPoint,
+                hidden,
+                blockBoxCache
+            );
 
             foreach (DxfBlockReference insert in inserts)
             {
@@ -3965,32 +3980,38 @@ namespace OpenCAD2D
         /// </summary>
         private const double MaxClimb = 1.42E-3;
 
-        /// <summary>Whether a line that rises by <paramref name="rise"/> over a run of (<paramref name="dx"/>, <paramref name="dy"/>) climbs more than <see cref="MaxClimb"/> of it.</summary>
-        private static bool Climbs(double rise, double dx, double dy) =>
-            Math.Abs(rise) > MaxClimb * Math.Sqrt(dx * dx + dy * dy);
+        /// <summary>
+        /// Whether a line that rises by <paramref name="rise"/> over a run of (<paramref name="dx"/>, <paramref name="dy"/>)
+        /// climbs: more than <see cref="MaxClimb"/> of its run and more than <paramref name="floor"/>, the point tolerance, in
+        /// itself. The one rule for a line at any height: (0, 0, 0) to (0.5, 0, 0.0009) and (0, 0, 5) to (0.5, 0, 5.0009) are both
+        /// taken, within the tolerance of rising nothing.
+        /// </summary>
+        private static bool Climbs(double rise, double dx, double dy, double floor) =>
+            Math.Abs(rise) > floor && Math.Abs(rise) > MaxClimb * Math.Sqrt(dx * dx + dy * dy);
 
         /// <summary>Whether a spline has control points and they all stand at one height off the floor, which it is given in <paramref name="level"/>.</summary>
         private static bool TryLevel(DxfSpline spline, double floor, out double level)
         {
             level = 0.0;
-            int count = spline.NumControlPoints;
+            IReadOnlyList<GeoPoint3> points = spline.ControlPoints;
 
-            if (count == 0)
+            // A spline on the floor, which is nearly every one, is read as it is: no more than its first point is looked at.
+            if (points.Count == 0 || Math.Abs(points[0].Z) <= floor)
             {
                 return false;
             }
 
-            level = spline.GetControlPointAt(0).Z;
+            level = points[0].Z;
 
-            for (int i = 1; i < count; i++)
+            for (int i = 1; i < points.Count; i++)
             {
-                if (Math.Abs(spline.GetControlPointAt(i).Z - level) > floor)
+                if (Math.Abs(points[i].Z - level) > floor)
                 {
                     return false;
                 }
             }
 
-            return Math.Abs(level) > floor;
+            return true;
         }
 
         /// <summary>
@@ -4015,7 +4036,7 @@ namespace OpenCAD2D
 
                     if (
                         (Math.Abs(start.Z) <= floor && Math.Abs(end.Z) <= floor)
-                        || Climbs(end.Z - start.Z, end.X - start.X, end.Y - start.Y)
+                        || Climbs(end.Z - start.Z, end.X - start.X, end.Y - start.Y, floor)
                     )
                     {
                         return entity;

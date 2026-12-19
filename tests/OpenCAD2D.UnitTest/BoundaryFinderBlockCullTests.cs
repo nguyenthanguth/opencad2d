@@ -437,6 +437,10 @@ namespace OpenCAD2D.UnitTest
                     return new DxfEllipse(P3(Far, Far), Up, new GeoVector3(10, 0, 0), 0.5, 0.0, 2.0 * Math.PI);
                 case "a line of no length":
                     return new DxfLine(P3(Far, Far), P3(Far, Far));
+                case "a short line that rises within the tolerance":
+                    return new DxfLine(P3(Far, Far, 0.0), P3(Far + 0.5, Far, 0.0009));
+                case "a short line that rises within the tolerance at five":
+                    return new DxfLine(P3(Far, Far, 5.0), P3(Far + 0.5, Far, 5.0009));
                 case "a line that climbs":
                     return new DxfLine(P3(Far, Far, 0.0), P3(Far + 10, Far, 5.0));
                 case "a line off the floor":
@@ -548,6 +552,8 @@ namespace OpenCAD2D.UnitTest
                     "an arc off the floor",
                     "a closed polyline off the floor",
                     "a spline off the floor",
+                    "a short line that rises within the tolerance",
+                    "a short line that rises within the tolerance at five",
                 }
             )
             {
