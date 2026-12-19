@@ -1,3 +1,5 @@
+using System;
+using GeometryHelper;
 using GeometryHelper.Geometry;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
@@ -40,7 +42,7 @@ namespace OpenCAD2D.UnitTest
                 Tracking = true,
                 Ortho = ortho,
                 Polar = polar,
-                PolarAngle = System.Math.PI / 2.0,
+                PolarAngle = Math.PI / 2.0,
             };
             Assert.True(snap.Acquire(index, P(100.3, 100.2), Aperture));
 
@@ -71,6 +73,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2, crossing.Tracks.Count);
 
             // The crossing is exact, not a hair off from the sine and cosine of the line's angle.
+            // (Exact doubles on purpose: the exactness is what is tested.)
             Assert.Equal(100.0, crossing.Point.X);
             Assert.Equal(40.0, crossing.Point.Y);
 
@@ -157,6 +160,33 @@ namespace OpenCAD2D.UnitTest
 
             snap.Ortho = false;
             Snapped(snap.Snap(index, P(101, 149), Aperture, Base), CadSnapKind.Tracking, 100, 150);
+        }
+
+        [Fact]
+        public void AVeryLittleTurnedSnapKeepsTheTrackingLineTurnedToo_SoTheCrossingIsTheTrueOne()
+        {
+            CadDocument document = CadDocument.From(
+                TestDrawings.Drawing(null, null, TestDrawings.Line(100000, 100, 100100, 100, handle: "F1")),
+                "ortho-far.dxf"
+            );
+            PickIndex far = document.GetPickIndex(document.ModelSpace);
+            // The default tolerance, whose vector tolerance 1E-5 is above the turn: the lines must not be squared.
+            double turn = 5E-6;
+            var snap = new ObjectSnap(Tolerance.Default)
+            {
+                Modes = CadSnapModes.Endpoint,
+                Tracking = true,
+                Ortho = true,
+                SnapAngle = turn,
+            };
+            Assert.True(snap.Acquire(far, P(100000.3, 100.2), Aperture));
+
+            // The axis from 0,0 along the turn meets the upright line, turned as well, 100 000 along it: a squared line
+            // would have moved the point 0.5 along the axis.
+            double along = 100000 * Math.Cos(turn) + 100 * Math.Sin(turn);
+            CadSnapResult crossing = snap.Snap(far, P(100000.5, 50), Aperture, P(0, 0));
+            Assert.Equal(CadSnapKind.Tracking, crossing.Kind);
+            Near(P(along * Math.Cos(turn), along * Math.Sin(turn)), crossing.Point, 1E-7);
         }
 
         [Fact]

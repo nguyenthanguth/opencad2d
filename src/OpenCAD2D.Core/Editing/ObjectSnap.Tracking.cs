@@ -815,8 +815,12 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    // The level and upright lines come from cos and sin, a hair off the axes: made exact for the point.
-                    b = new TrackPath(b.From, Squared(b.Direction), b.Kind, b.Handle, b.Owner);
+                    // The level and upright lines of the world's axes come from cos and sin, a hair off them: made exact for the
+                    // point. Where the snap, the UCS or the plane is turned the lines are the axis's own, and kept.
+                    if (_ucs.IsWorld && !IsTurned() && !Isoplane.HasValue)
+                    {
+                        b = new TrackPath(b.From, Squared(b.Direction), b.Kind, b.Handle, b.Owner);
+                    }
 
                     if (!Crossing(orthoAxis, b, out GeoPoint2 point))
                     {
@@ -907,7 +911,7 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>A direction within the vector tolerance of an axis of the world, put exactly on it.</summary>
+        /// <summary>A direction within the vector tolerance of an axis of the world, put exactly on it; for the lines of a snap that is not turned.</summary>
         private GeoVector2 Squared(GeoVector2 direction) =>
             Math.Abs(direction.X) <= Tolerance.EqualVector ? new GeoVector2(0.0, Math.Sign(direction.Y))
             : Math.Abs(direction.Y) <= Tolerance.EqualVector ? new GeoVector2(Math.Sign(direction.X), 0.0)
