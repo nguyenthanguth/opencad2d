@@ -129,17 +129,26 @@ namespace OpenCAD2D.Lisp
 
             session.OpenLispStep();
             session.HoldLispStep();
-            var planned = new[]
+            var written = new CadEditRecord(
+                CadEditRecordKind.TableChanged,
+                null,
+                "Modify " + item.Type,
+                null,
+                NameOfRecord(item)
+            );
+            Action<CadEditScope> applied = action;
+
+            // A dimension style written draws again what reads it, as DIMSTYLE Modify does, and no other list is dropped.
+            if (item.Type == "DIMSTYLE")
             {
-                new CadEditRecord(
-                    CadEditRecordKind.TableChanged,
-                    null,
-                    "Modify " + item.Type,
-                    null,
-                    NameOfRecord(item)
-                ),
-            };
-            return session.Apply("ENTMOD", planned, action).Succeeded ? list : null;
+                applied = s =>
+                {
+                    action(s);
+                    written.Redrawn = CadDimStyleEditor.ReadersOf(s.Document, NameOfRecord(item), written.Property);
+                };
+            }
+
+            return session.Apply("ENTMOD", new[] { written }, applied).Succeeded ? list : null;
         }
 
         /// <summary>
