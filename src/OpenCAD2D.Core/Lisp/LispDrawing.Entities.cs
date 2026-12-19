@@ -2881,7 +2881,7 @@ namespace OpenCAD2D.Lisp
                 return PrepareInsert(session, layer, groups, null);
             }
 
-            if (type == "SPLINE" && !groups.Exists(p => p.Key == 10))
+            if (type == "SPLINE" && groups.FindAll(p => p.Key == 11).Count >= 2)
             {
                 return PrepareFitSpline(session, layer, groups);
             }
