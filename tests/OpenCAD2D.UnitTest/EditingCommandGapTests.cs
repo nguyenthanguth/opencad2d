@@ -178,7 +178,7 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal("7 found", session.History.Last());
             Assert.Equal("SELECTALL", CadShortcuts.Default.Keys["Ctrl+A"]);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

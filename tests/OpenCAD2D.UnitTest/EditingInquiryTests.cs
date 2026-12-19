@@ -33,7 +33,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Distance = 141.4214,  Angle in XY Plane = 45,  Angle from XY Plane = 0", session.History);
             Assert.Equal("Delta X = 100.0000,  Delta Y = 100.0000,   Delta Z = 0.0000", session.History.Last());
             Assert.False(document.IsModified);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

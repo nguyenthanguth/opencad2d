@@ -285,7 +285,10 @@ namespace OpenCAD2D.UnitTest
             Run(session, "ZOOM", "P");
             Assert.Equal("No previous view saved.", session.History.Last());
 
-            // U takes the ZOOM Previous back, and then the session in one step, to the view before it.
+            // U takes the ZOOM Previous that found nothing back, a step of no edits (AutoCAD 2021 makes one of every command), then the
+            // ZOOM Previous, and then the session in one step, to the view before it.
+            Run(session, "U");
+            Assert.Equal(x, view.CenterX, 9);
             Run(session, "U");
             Assert.Equal(endX, view.CenterX, 9);
             Run(session, "U");

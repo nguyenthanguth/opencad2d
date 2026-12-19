@@ -512,6 +512,8 @@ read, with what the answer has: `has no member handel (it has handle, kind)`.
 
 ### One undo step, and the way back
 
+- **Commands run by the server.** A command the MCP server runs leaves an undo step only if it changed the drawing; the same command typed in the
+  app's window always leaves one, a step of no edits where it changed nothing (AutoCAD 2021). So `undo` takes back the last change, not an inquiry.
 - **Checked first.** Every step is checked before any runs: the tool exists, its arguments against its schema (type, required
   names, names it does not take, allowed values, limits), the references. A plan with any wrong step runs nothing and answers with
   every problem at once.

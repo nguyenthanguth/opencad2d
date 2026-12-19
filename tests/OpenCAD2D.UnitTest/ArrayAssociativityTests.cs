@@ -60,7 +60,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ArrayAssociativity_DefaultsToOne_AcceptsZeroAndOneOnly_AndCreatesNoUndoStep()
+        public void ArrayAssociativity_DefaultsToOne_AcceptsZeroAndOneOnly_AndLeavesAStepOfNoEdits()
         {
             CadDocument document = Blank();
             CadCommandSession session = Start(document, "ARRAYASSOCIATIVITY");
@@ -85,6 +85,10 @@ namespace OpenCAD2D.UnitTest
             Run(session, "ARRAYASSOCIATIVITY");
             Assert.Equal("Enter new value for ARRAYASSOCIATIVITY <0>:", session.PromptText);
             Run(session, Esc);
+
+            // The ARRAYASSOCIATIVITY that Esc ended is a step of no edits (AutoCAD 2021 makes one of every command): the first U takes it back.
+            Assert.True(document.Undo());
+            Assert.Equal("0", session.Registry.FindVariable("ARRAYASSOCIATIVITY").GetValue(session));
             Assert.True(document.Undo());
             Assert.Equal("1", session.Registry.FindVariable("ARRAYASSOCIATIVITY").GetValue(session));
         }

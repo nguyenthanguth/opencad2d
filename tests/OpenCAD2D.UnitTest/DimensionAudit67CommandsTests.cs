@@ -628,8 +628,8 @@ namespace OpenCAD2D.UnitTest
             Run(s, "DIMASO", "foo", Enter);
             Assert.Contains("Requires 0 or 1 only, or option keyword.", s.History.Skip(h));
 
-            // UNDO restores DIMASSOC=2.
-            Run(s, "UNDO", "1");
+            // The command refused above is a step of no edits (AutoCAD 2021 makes one of every command), so UNDO 2 restores DIMASSOC=2.
+            Run(s, "UNDO", "2");
             Assert.Equal(2, doc.Database.DimAssoc);
 
             // AutoLISP (setvar "DIMASO" 0) / (getvar "DIMASO").

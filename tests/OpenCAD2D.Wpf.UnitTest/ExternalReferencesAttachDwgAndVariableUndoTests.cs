@@ -142,7 +142,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
             else
             {
-                Assert.False(model.Document.CanUndo, name + " should not record an undo step.");
+                // AutoCAD 2021 makes a step of every command, one of no edits where U does not take the value back.
+                Assert.True(
+                    model.Document.CanUndo && model.Document.NextUndo.IsEmpty,
+                    name + " should record a step of no edits."
+                );
                 Assert.False(model.Document.IsModified, name + " should not mark the drawing modified.");
                 Assert.Equal(after, variable.GetValue(session));
             }

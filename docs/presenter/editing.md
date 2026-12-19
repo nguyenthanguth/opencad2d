@@ -94,6 +94,39 @@ array of 801 MB at every step as it was. Ten `add_line` in a row on the drawing,
 one-at-a-time rule, ran 86 threads and 33.7 CPU-seconds and settled after 18 s, and run 28 threads and 13.1 CPU-seconds and
 settle after 9 s (measured before states shared their packed blocks). A drawing below 256 MB does as before. (`CadSnapshot` readings ahead for a reset run at low priority too.)
 
+### Commands that change nothing
+
+Every command that ends is a step of the undo list, as AutoCAD 2021 makes it, **a command that changed nothing as well**: `DIST`,
+`ID`, `LIST`, `AREA`, `REGEN`, a `ZOOM Previous` with nothing to go back to, a `SETVAR` that kept the value, and a command that
+Esc ended at its first prompt. `U` takes it back and writes its name, and the edits of the command before it stay. In AutoCAD
+2021, `LINE`, `CIRCLE`, `DIST`, `LIST` (cancelled) and two `U` write "LIST" and then "DIST" and keep both objects; the presenter
+wrote "CIRCLE" and then "LINE" and emptied the drawing, and a `U` after a cancelled `PLINE` took back the `-LAYER M` before it.
+
+Such a step holds no edit: it shares the drawing kept before it, so that **nothing is saved or packed for it** (1 000 `LIST` and
+Esc in a drawing of 100 000 lines add 1 000 steps, keep no drawing and allocate 1.5 MB, the test
+`AThousandCommandsThatChangedNothing_KeepNoDrawing_AndAllocateLessThanOneCopyOfIt`; 1 000 `LIST` of a selected object in 300 000 lines
+take 0.05 to 0.08 ms each, with the steps as without them; the first step of a session keeps the drawing once, as the first edit does,
+about 30 MB there), taking it back or putting it again reads no drawing, and it
+leaves the drawing as modified as it was (`IsModified`, AutoCAD's DBMOD: 0 after a `DIST` and the `U` that takes it back). It is
+counted as any step is: `UNDO 2` writes "ID DIST" for an `ID` and a `DIST`, a group of `UNDO BEgin` and `End` holds it ("GROUP ID
+DIST"), and under `UNDO Control One` a `DIST` is the one step kept, so that `U` takes it back and the line drawn before it can no
+longer be. REDO puts it again and writes its name and "Everything has been redone". It forgets the steps undone, as a step does:
+a `DIST` that Esc ended after a `U`, and `REDO` says "Nothing to redo".
+
+What makes none: `U`, `UNDO` and `REDO`; a command that is not run, an unknown name or one refused as it starts (`MSPACE` on the
+Model tab); a transparent command inside another (`'ZOOM` inside `LINE`), whose work is the step of the command it is in; one that
+opened or closed the Block Editor or a reference edit, whose session is one step; and a command run for a program, which keeps
+what it did before: one a Remote client types (`FeedForProgram`), the commands the MCP server runs and the `LIST` of
+`CadInquiry.List` leave a step only where they changed the drawing, and a command inside a group a tool or a plan opened is one step or
+none, as the group is. The Block Editor's *has unsaved changes* does not count a step of no edits, and closing the editor drops them.
+
+A routine of AutoLISP is a step where it runs a command: `(command "ID" "2,2")` typed is a step that `U` writes as "GROUP (Lisp
+Expression)", a `c:TE` that runs `(command "DIST" ...)` one that `U` and `REDO` write as "GROUP TE"; a routine that runs no command
+and changes nothing (`(princ)`, a `c:` function that only reads) is none. The forms typed after a command join its step, a step of
+no edits too: `REGEN`, `entmake` and `U` take the `REGEN` and the `entmake` together, as AutoCAD 2021 does.
+
+Elsewhere in this guide "no undo step" for a command means no step that holds an edit: the step of no edits is made all the same.
+
 ### How long the undo list is
 
 The undo list holds no more than 1 GB of drawings, each counted as an eighth of its text (what packing makes of the 801 MB text
@@ -2623,7 +2656,7 @@ two rows holding `Name`, `Qty`, `Nut, M8` and `12` gives `Name,Qty` and `"Nut, M
 `Object selected is not a table.` just so, but ends the command after the pick with no file question (FILEDIA 0 too) and writes
 nothing, so the layout of its file is still the documentation's. The file is written in the
 system's ANSI code page (named outright, so the same on .NET Framework and .NET 8; UTF-8 where the system gives none), `.csv` added to a name with none; a file that cannot be written says `Can't  open file.` (two spaces,
-as AutoCAD 2021 spells it), and nothing is said when it is written. The drawing is not changed, so there is no undo step.
+as AutoCAD 2021 spells it), and nothing is said when it is written. The drawing is not changed, so the undo step of TABLEEXPORT holds no edit.
 The table menu's Table Style items stay grey: Save as New Table Style and Set As Table in Current Table Style keep a
 starting table in the style, which the library's table style does not hold.
 

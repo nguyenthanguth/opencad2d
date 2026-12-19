@@ -126,7 +126,7 @@ namespace OpenCAD2D.UnitTest
                 oldSession.History.Last(),
                 StringComparison.Ordinal
             );
-            Assert.False(old.CanUndo);
+            UndoSteps.AssertNoEdit(old);
         }
 
         [Fact]

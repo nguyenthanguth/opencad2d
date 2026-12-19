@@ -269,7 +269,8 @@ namespace OpenCAD2D.UnitTest
                 Assert.False(session.IsRunning);
             }
 
-            Assert.False(document.CanUndo);
+            // Every one of the five commands left a step of no edits, and none an edit.
+            UndoSteps.AssertOnlyEmptyStepsSince(document, null);
         }
 
         [Fact]
@@ -297,7 +298,7 @@ namespace OpenCAD2D.UnitTest
                 },
                 session.History.Skip(session.History.Count - 4)
             );
-            Assert.Same(attached, document.NextUndo);
+            UndoSteps.AssertOnlyEmptyStepsSince(document, attached);
         }
 
         [Fact]

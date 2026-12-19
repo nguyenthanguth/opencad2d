@@ -138,7 +138,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.StartsWith("UCSMAN is shown by the window", session.History.Last(), StringComparison.Ordinal);
             Assert.False(session.IsRunning);
-            Assert.Null(document.NextUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]
@@ -230,11 +230,11 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal("Rot45", r.CurrentName);
                 Assert.Equal(new[] { "Rot45" }, r.Rows.Where(x => x.IsCurrent).Select(x => x.Name).ToArray());
                 Assert.Null(document.Ucs.Current.Name);
-                Assert.Null(document.NextUndo);
+                UndoSteps.AssertNoEdit(document);
             });
 
             Assert.Null(document.Ucs.Current.Name);
-            Assert.Null(document.NextUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]
@@ -469,21 +469,21 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Null(document.Ucs.Current.Name);
             Assert.Equal(before, string.Join("|", document.Ucs.Named.Select(u => u.ToString())));
-            Assert.Null(document.NextUndo);
+            UndoSteps.AssertNoEdit(document);
             Assert.True(document.Ucs.IconOn);
             Assert.False(document.Ucs.FollowToPlan);
             Assert.False(document.IsModified);
         }
 
         [Fact]
-        public void OkWithNothingChanged_MakesNoUndoStep()
+        public void OkWithNothingChanged_MakesAStepOfNoEdits()
         {
             CadDocument document = Probed();
             CadCommandSession session = Session(document);
 
             Shown(session, "UCSMAN", r => r.Action = CadDialogAction.Ok);
 
-            Assert.Null(document.NextUndo);
+            UndoSteps.AssertNoEdit(document);
             Assert.False(document.IsModified);
         }
 
@@ -500,7 +500,7 @@ namespace OpenCAD2D.UnitTest
                 r.Action = CadDialogAction.Ok;
             });
 
-            Assert.Null(document.NextUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

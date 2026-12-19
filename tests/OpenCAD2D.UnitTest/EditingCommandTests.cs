@@ -77,7 +77,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(CadCommandOutcome.Cancelled, session.LastOutcome);
             Assert.Equal("Specify second point or <use first point as displacement>: *Cancel*", session.History.Last());
             Assert.Equal(start, document.Database.ToText());
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

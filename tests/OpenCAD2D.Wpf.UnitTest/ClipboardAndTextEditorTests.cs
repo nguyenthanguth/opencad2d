@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.UnitTest;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -299,7 +300,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(1, asked);
                 Assert.False(model.IsMTextEditorShown);
                 Assert.Equal("PLATE", ((DxfMText)document.FindEntity(mtext.Handle)).Contents);
-                Assert.False(document.CanUndo);
+                UndoSteps.AssertNoEdit(document);
             }
         }
 

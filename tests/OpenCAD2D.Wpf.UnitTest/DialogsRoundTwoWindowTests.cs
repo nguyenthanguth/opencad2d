@@ -1,6 +1,7 @@
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.UnitTest;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -165,7 +166,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Execute("LWEIGHT");
 
                 Assert.Equal(DxfLineWeight.ByLayer, model.Document.Database.Celweight);
-                Assert.Null(model.Document.NextUndo);
+                UndoSteps.AssertNoEdit(model.Document);
             }
         }
 

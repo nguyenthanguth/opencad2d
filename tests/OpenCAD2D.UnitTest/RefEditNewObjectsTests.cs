@@ -172,17 +172,19 @@ namespace OpenCAD2D.UnitTest
             where T : DxfEntity => block.OfType<T>().Count(e => !e.IsErased);
 
         [Fact]
-        public void RefsetAddOfAnObjectMadeDuringTheEdit_WritesNoPairAndNoUndoStep_SoRemoveTakesItOut()
+        public void RefsetAddOfAnObjectMadeDuringTheEdit_WritesNoPairAndAStepOfNoEdits_SoRemoveTakesItOut()
         {
             CadDocument document = Boxes();
             CadCommandSession session = OpenedWithNewLine(document);
             string made = DrawnHandle(document);
-            string before = document.NextUndo.Name;
 
             Run(session, "REFSET", Enter, new[] { made }, Enter);
 
             Assert.Contains("** 1 selected object is already in the working set **", session.History);
-            Assert.Equal(before, document.NextUndo.Name);
+
+            // A step of no edits (AutoCAD 2021 makes one of every command), on the step before.
+            Assert.Equal("REFSET", document.NextUndo.Name);
+            Assert.True(document.NextUndo.IsEmpty);
 
             Run(session, "REFSET", "R", new[] { made }, Enter);
 

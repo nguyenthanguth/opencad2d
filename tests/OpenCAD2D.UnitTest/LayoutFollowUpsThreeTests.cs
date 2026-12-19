@@ -63,13 +63,13 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Ctab_EnterKeepsTheLayout_AndANameNoLayoutHasIsRefused_AsAutoCadRefusesIt_WithNoStep()
+        public void Ctab_EnterKeepsTheLayout_AndANameNoLayoutHasIsRefused_AsAutoCadRefusesIt_WithAStepOfNoEdits()
         {
             CadDocument document = Blank();
 
             CadCommandSession session = Start(document, "CTAB", Enter);
             Assert.Same(document.ModelSpace, document.CurrentSpace);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
 
             foreach (string typed in new[] { "Nope", "Lay*", ".", "?", document.Spaces[1].Name + "x" })
             {
@@ -79,7 +79,9 @@ namespace OpenCAD2D.UnitTest
             }
 
             Assert.Same(document.ModelSpace, document.CurrentSpace);
-            Assert.False(document.CanUndo);
+
+            // The six commands each left a step of no edits, and none an edit.
+            UndoSteps.AssertOnlyEmptyStepsSince(document, null);
         }
 
         [Fact]

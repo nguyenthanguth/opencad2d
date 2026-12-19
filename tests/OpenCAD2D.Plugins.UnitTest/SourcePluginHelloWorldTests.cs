@@ -65,7 +65,8 @@ namespace OpenCAD2D.Plugins.UnitTest
 
                 Assert.Equal(CadCommandOutcome.Completed, session.LastOutcome);
                 Assert.Equal(new[] { "Hello, World!" }, session.History.Skip(1).Select(l => l.TrimEnd()).ToArray());
-                Assert.False(document.CanUndo);
+                // The command ended having changed nothing, so its step, which AutoCAD 2021 makes of every command, holds no edit.
+                Assert.True(!document.CanUndo || document.NextUndo.Records.Count == 0);
             }
         }
     }

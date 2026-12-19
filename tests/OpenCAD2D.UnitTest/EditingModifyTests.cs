@@ -51,7 +51,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(step, document.NextUndo.Name);
             Assert.True(document.Undo());
             Assert.Equal(before, document.Database.ToText());
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]
@@ -333,7 +333,7 @@ namespace OpenCAD2D.UnitTest
                 session.PromptText
             );
             Run(session, Enter);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
             Assert.Equal(before, document.Database.ToText());
 
             Start(document, "TR", P(80, 0), "R", new[] { k.Handle }, Enter, Enter);
@@ -406,7 +406,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("This line belongs to the model and cannot be trimmed here.", session.History);
             Assert.Contains("1 was on a locked layer.", session.History);
             Assert.Equal(before, document.Database.ToText());
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]
@@ -453,7 +453,7 @@ namespace OpenCAD2D.UnitTest
             document = Drawing(new DxfCircle(new GeoPoint3(0, 0, 0), Up, 10));
             CadCommandSession session = Start(document, "BREAKATPOINT", P(10, 0), P(10, 0));
             Assert.Contains("Arc cannot be full 360 degrees.", session.History);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.UnitTest;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -149,6 +150,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Execute("DDPTYPE");
                 Assert.Equal(2, shown);
 
+                // The DDPTYPE that was accepted as it stood is a step of no edits (AutoCAD 2021 makes one of every command).
+                Assert.True(model.Document.Undo());
+                Assert.Equal(35, model.Document.Database.Pdmode);
                 Assert.True(model.Document.Undo());
                 Assert.Equal(0, model.Document.Database.Pdmode);
                 Assert.Equal(0.0, model.Document.Database.Pdsize);
@@ -161,7 +165,6 @@ namespace OpenCAD2D.Wpf.UnitTest
             using (var folder = new TestFolder())
             {
                 MainViewModel model = Room(folder);
-                bool undoBefore = model.Document.CanUndo;
                 bool shown = false;
                 model.ShowPointStyle = dialog =>
                 {
@@ -177,7 +180,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 Assert.Equal(0, model.Document.Database.Pdmode);
                 Assert.Equal(0.0, model.Document.Database.Pdsize);
-                Assert.Equal(undoBefore, model.Document.CanUndo);
+                UndoSteps.AssertNoEdit(model.Document);
                 Assert.False(model.Document.IsModified);
             }
         }

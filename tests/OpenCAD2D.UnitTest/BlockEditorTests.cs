@@ -77,7 +77,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("BEDIT", document.NextUndo.Name);
             Assert.True(document.Undo());
             Assert.Equal(start, document.Database.ToText());
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

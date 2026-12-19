@@ -758,7 +758,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Qdim_RadiusOfLines_MakesNoDimensionAndLeavesNoStepAndNoChange()
+        public void Qdim_RadiusOfLines_MakesNoDimensionAndLeavesAStepOfNoEditsAndNoChange()
         {
             CadDocument document = VerticalLines(3, out List<string> handles);
             CadUndoStep step = document.NextUndo;
@@ -770,6 +770,10 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.Empty(All<DxfRotatedDimension>(document.ModelSpace));
             Assert.Equal(0, changes());
+
+            // A step of no edits (AutoCAD 2021 makes one of every command), on the step before.
+            Assert.True(document.NextUndo.IsEmpty);
+            Assert.True(document.Undo());
             Assert.Same(step, document.NextUndo);
         }
 

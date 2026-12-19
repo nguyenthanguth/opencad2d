@@ -253,7 +253,7 @@ namespace OpenCAD2D.UnitTest
                 "The base line is near horizontal or vertical, aligned texts may be out of available area, alignment is discarded.",
                 session.History
             );
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
             Assert.Equal(10.0, Entity<DxfDBText>(document, "B2").Position.X, 9);
         }
 
@@ -269,7 +269,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession none = Run(Session(document), "TA", new[] { "B4" }, Enter);
             Assert.Contains("1 was filtered out.", none.History);
             Assert.False(none.IsRunning);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

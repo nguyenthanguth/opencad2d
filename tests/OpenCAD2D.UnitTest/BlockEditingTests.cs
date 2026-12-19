@@ -106,7 +106,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void CancelOfAValueTypedAndNeverApplied_LeavesTheDrawingAsItWas_WithNoUndoStep()
+        public void CancelOfAValueTypedAndNeverApplied_LeavesTheDrawingAsItWas_WithAStepOfNoEdits()
         {
             CadDocument document = WithGridBubble();
             Start(document, "-I", "GB", P(0, 0), Enter, Enter, Enter, "C");
@@ -123,6 +123,11 @@ namespace OpenCAD2D.UnitTest
             Run(session, "EATTEDIT", P(0, 40));
 
             Assert.Equal(start, document.Database.ToText());
+
+            // The EATTEDIT that was cancelled is a step of no edits (AutoCAD 2021 makes one of every command), on the -INSERT.
+            Assert.Equal("EATTEDIT", document.NextUndo.Name);
+            Assert.True(document.NextUndo.IsEmpty);
+            Assert.True(document.Undo());
             Assert.Equal("-INSERT", document.NextUndo.Name);
         }
 

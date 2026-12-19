@@ -258,7 +258,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "SPELL");
 
             Assert.Equal("qzxv", Entity<DxfDBText>(document, "T1").TextString);
-            Assert.Null(document.NextUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         #endregion

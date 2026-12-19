@@ -493,7 +493,22 @@ namespace OpenCAD2D
                 _routineName == null ? null
                 : _routineCommands++ == 0 ? _routineName
                 : "(Lisp Expression)";
-            Run(command, _lispAnswersFollow ? Array.Empty<string>() : PreSelectedFor(command));
+
+            // A command refused as it starts (MSPACE on the Model tab) is not run: no step, as AutoCAD 2021 makes none.
+            bool wasWatchingStart = _watchingStartRefusal;
+            bool wasStartRefused = _startRefused;
+            _watchingStartRefusal = true;
+            _startRefused = false;
+
+            try
+            {
+                Run(command, _lispAnswersFollow ? Array.Empty<string>() : PreSelectedFor(command), named: true);
+            }
+            finally
+            {
+                _watchingStartRefusal = wasWatchingStart;
+                _startRefused = wasStartRefused;
+            }
         }
 
         /// <summary>Writes the echo of a command a routine starts: on the line a routine left open where the echo is written, else a line of its own; with CMDECHO 0 or the muted call the line the call writes is cut from the history after, so it never joins one.</summary>

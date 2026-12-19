@@ -539,6 +539,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("A material named \"Steel\" already exists.", session.History.Last());
             Assert.True(document.Database.MaterialDictionary.Contains("Concrete2"));
 
+            // The rename that was refused is a step of no edits (AutoCAD 2021 makes one of every command): the first U takes it back.
+            Assert.True(document.Undo());
+            Assert.True(document.Database.MaterialDictionary.Contains("Concrete2"));
             Assert.True(document.Undo());
             Assert.True(document.Database.MaterialDictionary.Contains("Concrete"));
             Assert.False(document.Database.MaterialDictionary.Contains("Concrete2"));
@@ -558,7 +561,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-RENAME", "E", "MyDetail2", "MyDetailB");
             Assert.False(session.IsRunning);
             Assert.Equal("A detail view style named \"MyDetailB\" already exists.", session.History.Last());
-
+            Assert.True(document.Undo());
             Assert.True(document.Undo());
             Assert.True(document.Database.DetailViewStyleDictionary.Contains("MyDetail"));
             Assert.Equal("Imperial24", document.Database.DetailViewStyle);
@@ -578,7 +581,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-RENAME", "C", "MySection2", "MySectionB");
             Assert.False(session.IsRunning);
             Assert.Equal("A section view style named \"MySectionB\" already exists.", session.History.Last());
-
+            Assert.True(document.Undo());
             Assert.True(document.Undo());
             Assert.True(document.Database.SectionViewStyleDictionary.Contains("MySection"));
             Assert.Equal("Imperial24", document.Database.SectionViewStyle);

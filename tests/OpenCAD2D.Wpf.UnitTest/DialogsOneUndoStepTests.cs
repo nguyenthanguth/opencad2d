@@ -6,6 +6,7 @@ using System.Threading;
 using System.Windows;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.UnitTest;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -71,7 +72,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 Assert.True(document.Undo());
                 Assert.Equal(before, document.Database.ToText());
-                Assert.False(document.CanUndo);
+                UndoSteps.AssertNoEdit(document);
                 Assert.True(document.Redo());
                 Assert.Equal(after, document.Database.ToText());
             });
@@ -98,7 +99,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.NotNull(CadMLeaderStyleEditor.Find(document.Database, "Copy of Standard"));
                 Assert.True(document.Undo());
                 Assert.Equal(before, document.Database.ToText());
-                Assert.False(document.CanUndo);
+                UndoSteps.AssertNoEdit(document);
             });
         }
 
@@ -127,7 +128,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.NotNull(CadTableStyleEditor.Find(document.Database, "Copy of Standard"));
                 Assert.True(document.Undo());
                 Assert.Equal(before, document.Database.ToText());
-                Assert.False(document.CanUndo);
+                UndoSteps.AssertNoEdit(document);
             });
         }
 
@@ -156,7 +157,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(made, CadDimStyleEditor.Current(document.Database));
                 Assert.True(document.Undo());
                 Assert.Equal(before, document.Database.ToText());
-                Assert.False(document.CanUndo);
+                UndoSteps.AssertNoEdit(document);
             });
         }
 
@@ -331,11 +332,10 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void ReplaceAll_OfAWordNotInTheDrawing_MakesNoUndoStep()
+        public void ReplaceAll_OfAWordNotInTheDrawing_MakesAStepOfNoEdits()
         {
             MainViewModel model = Opened(out CadDocument document);
             Text(model, "0,0", "AA BB AA");
-            string nextUndo = document.NextUndo?.Name;
             bool? ok = null;
             model.ShowFindReplace = dialog =>
             {
@@ -347,8 +347,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute("FIND");
 
             Assert.True(ok);
-            Assert.Equal(nextUndo, document.NextUndo?.Name);
-            Assert.NotEqual("FIND", document.NextUndo?.Name);
+
+            // The FIND that replaced nothing is a step of no edits (AutoCAD 2021 makes one of every command).
+            Assert.Equal("FIND", document.NextUndo.Name);
+            Assert.True(document.NextUndo.IsEmpty);
             Assert.Equal(new[] { "AA BB AA" }, Texts(document));
         }
 

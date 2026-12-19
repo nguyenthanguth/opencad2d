@@ -56,12 +56,12 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.StartsWith("Specify lower left corner or [ON/OFF] <", session.PromptText, StringComparison.Ordinal);
             Assert.Equal(was, document.Database.Limmax);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
 
             // Enter takes both corners as they are.
             Run(session, Enter, Enter);
             Assert.False(session.IsRunning);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]
@@ -346,6 +346,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Invalid option keyword.", session.History.Last());
             Run(session, Esc);
 
+            // The second FILL, ended by Esc, is a step of its own that holds no edits (AutoCAD 2021 makes one of every command): U
+            // takes it back first and leaves the mode off; the next U takes back the first FILL.
+            Assert.True(document.Undo());
+            Assert.False(document.Database.Fillmode);
             Assert.True(document.Undo());
             Assert.True(document.Database.Fillmode);
             Assert.Single(document.GetDisplay(document.ModelSpace).Items.OfType<DisplayFill2>());

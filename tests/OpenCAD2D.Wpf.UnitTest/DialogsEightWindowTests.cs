@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.UnitTest;
 using SkiaSharp;
 using Xunit;
 
@@ -106,7 +107,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Execute("T");
                 Assert.False(model.IsCommandRunning);
                 Assert.Equal(before, Names(model));
-                Assert.Null(model.Document.NextUndo);
+                UndoSteps.AssertNoEdit(model.Document);
 
                 model.AskExportFile = job => job.FileName = null;
                 model.ShowInsertLayout = dialog => throw new InvalidOperationException("No layouts are asked.");

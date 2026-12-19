@@ -644,7 +644,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("0 found", session.History);
             Assert.Contains(CadRefEdit.NoObjects, session.History);
             Assert.Null(document.RefEdit);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         /// <summary>The block B (a line from (0, 0) to (50, 0)) placed at (100, 0) in the block A (a circle of 5), which is placed at (1 000, 1 000) twice as large.</summary>
@@ -1007,7 +1007,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Null(document.RefEdit);
             Assert.Contains("** Cannot REFEDIT a non-uniformly scaled block **", session.History);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
     }
 }

@@ -557,7 +557,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(2, Lines(document).Count);
             Assert.Equal(1E-6, session.Overkill.Tolerance);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

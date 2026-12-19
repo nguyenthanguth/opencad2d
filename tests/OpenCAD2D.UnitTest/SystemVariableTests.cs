@@ -44,9 +44,12 @@ namespace OpenCAD2D.UnitTest
             Run(session, Enter);
             Assert.Equal(5.0, document.Database.Filletrad);
 
+            // The SETVAR that kept the value is a step of no edits (AutoCAD 2021 makes one of every command): the first U takes it back.
+            Assert.True(document.Undo());
+            Assert.Equal(5.0, document.Database.Filletrad);
             Assert.True(document.Undo());
             Assert.Equal(10.0, document.Database.Filletrad);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]
@@ -186,11 +189,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Enter new value for CELTYPE <\"ByLayer\">:", session.PromptText);
             Run(session, "DASHED");
             Assert.Equal("Linetype DASHED not found. Use the Load option to load it.", session.History.Last());
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]
-        public void VariablesOfTheSession_ChangeAtOnce_WithNoUndoStep()
+        public void VariablesOfTheSession_ChangeAtOnce_WithAStepOfNoEdits()
         {
             CadDocument document = Blank();
 
@@ -217,13 +220,16 @@ namespace OpenCAD2D.UnitTest
             Run(session, "U");
             Run(session, "U");
             Assert.True(document.CurrentSpace.IsModel);
+
+            // The OFFSET that Esc ended is a step of no edits (AutoCAD 2021 makes one of every command), between the variables and TILEMODE.
+            Run(session, "U");
             Run(session, "U");
             Run(session, "U");
             Run(session, "U");
             Assert.Equal(1, document.PickStyle);
             Assert.Equal(2, document.SelectionCycling);
             Assert.Equal(-1.0, session.Remembered["offset.distance"]);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]
@@ -722,11 +728,14 @@ namespace OpenCAD2D.UnitTest
             Run(session, "35");
             Assert.Equal(0.35, document.DefaultLineWeight, 9);
 
-            // 33 hundredths is no lineweight of AutoCAD's list: refused, the default kept, no extra undo step.
+            // 33 hundredths is no lineweight of AutoCAD's list: refused, the default kept, and the step of the command holds no
+            // edits (AutoCAD 2021 makes one of every command), on the step of the 35.
             CadUndoStep beforeRefused = document.NextUndo;
             Run(session, "LWDEFAULT", "33");
             Assert.Contains("Cannot set LWDEFAULT to that value.", session.History);
             Assert.Equal(0.35, document.DefaultLineWeight, 9);
+            Assert.True(document.NextUndo.IsEmpty);
+            Assert.True(document.Undo());
             Assert.Same(beforeRefused, document.NextUndo);
             Assert.True(document.Undo());
             Assert.Equal(0.25, document.DefaultLineWeight, 9);

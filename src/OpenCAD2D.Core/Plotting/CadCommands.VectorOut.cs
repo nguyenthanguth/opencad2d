@@ -211,7 +211,7 @@ namespace OpenCAD2D
         /// "Select objects:" and the objects selected written as a placeable Windows Metafile (<see cref="CadWmfWriter"/>):
         /// the box of the objects fitted to 20 000 units along its longer side, lines of their colours, line weights and
         /// dashes, fills, and the words of text. Nothing selected writes nothing; nothing is printed, and the drawing is not
-        /// changed, so there is no undo step.
+        /// changed, so its undo step holds no edit.
         /// </summary>
         private static IEnumerable<CadPrompt> WmfOut(CadCommandContext c)
         {

@@ -402,9 +402,8 @@ namespace OpenCAD2D.UnitTest
             MakeLine(session, 5.0);
             Run(session, "REGEN");
 
-            // AutoCAD 2021 (feed undo G): REGEN, entmake 600, LINE, entmake 620; U 1 takes the LINE and the entmake after it,
-            // U 2 the entmake before it, U 3 everything earlier. The REGEN makes no step here, so the entmake after it is a step
-            // of its own, as the REGEN's step is in AutoCAD.
+            // AutoCAD 2021 (feed undo G, measured again): REGEN, entmake 600, LINE, entmake 620; U 1 takes the LINE and the entmake
+            // after it, U 2 the REGEN, a step of no edits, and the entmake after it, U 3 everything earlier.
             MakeLine(session, 600.0);
             Run(session, "LINE", "0,610", "10,610", Enter);
             MakeLine(session, 620.0);

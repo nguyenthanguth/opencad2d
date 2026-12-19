@@ -214,8 +214,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(document.Xrefs.GetReferences());
 
             // Attach, two path types, unload and reload (the flags of grid|GRID and of the block, 16 and 48 again), detach: six
-            // steps back to the drawing as it was.
-            for (int i = 0; i < 6; i++)
+            // steps back to the drawing as it was, and the two -XREF that listed or found no name, steps of no edits (AutoCAD 2021
+            // makes one of every command), among them.
+            for (int i = 0; i < 8; i++)
             {
                 Assert.True(document.Undo());
             }

@@ -8,7 +8,7 @@ namespace OpenCAD2D
     /// PNGOUT, JPGOUT and BMPOUT, as AutoCAD 2021's: the file asked for, by the window's Create Raster File dialog or on the
     /// command line, then "Select objects or &lt;all objects and viewports&gt;:", and the drawing area written as it is shown,
     /// or with only the objects selected. The window draws and writes the image (<see cref="CadImageJob"/>); nothing is
-    /// printed when it is written, and the drawing is not changed, so there is no undo step.
+    /// printed when it is written, and the drawing is not changed, so its undo step holds no edit.
     /// </summary>
     internal static partial class CadCommands
     {

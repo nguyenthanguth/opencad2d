@@ -33,6 +33,27 @@ namespace OpenCAD2D.Remote.UnitTest
         }
 
         [Fact]
+        public void ACommandAProgramTypedThatChangedNothing_MakesNoUndoStep()
+        {
+            using (var harness = new Harness())
+            {
+                var host = new TestHost();
+                CadDocument document = host.Add(Blank("A-101.dxf"));
+                harness.Serve(host);
+                CadRemoteDocument drawing = harness.Connect().Documents.Single();
+                drawing.SendCommand("LINE 0,0 100,0\n\n");
+
+                // AutoCAD 2021 makes a step of every command a user types, DIST included; what a program types keeps leaving a step
+                // only for what it changed, so that an agent's undo takes back the last change and not an inquiry.
+                CadRemoteCommandResult result = drawing.SendCommand("DIST 0,0 30,40\n");
+
+                Assert.True(result.Completed);
+                Assert.Equal("LINE", document.NextUndo.Name);
+                Assert.False(document.NextUndo.IsEmpty);
+            }
+        }
+
+        [Fact]
         [Trait("Category", "Timing")]
         public void ACommandThatWaitsForTheUser_ReturnsAtTheTimeout_WithItsPromptAndStaysRunning()
         {

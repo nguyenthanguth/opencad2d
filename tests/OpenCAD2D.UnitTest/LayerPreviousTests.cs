@@ -19,14 +19,14 @@ namespace OpenCAD2D.UnitTest
             Run(Session(document), inputs);
 
         [Fact]
-        public void LayerpWithNothingChanged_SaysThereIsNoPreviousLayerStatus_AndMakesNoStep()
+        public void LayerpWithNothingChanged_SaysThereIsNoPreviousLayerStatus_AndMakesAStepOfNoEdits()
         {
             CadDocument document = Plan();
 
             CadCommandSession session = Start(document, "LAYERP");
 
             Assert.Equal(Nothing, session.History.Last());
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

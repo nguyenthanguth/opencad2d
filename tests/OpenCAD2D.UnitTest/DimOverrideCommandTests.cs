@@ -249,7 +249,7 @@ namespace OpenCAD2D.UnitTest
             Run(Session(document), "DIMOVERRIDE", "DIMSCALE", "2", Enter, new[] { "A1", "A3", "A6" }, Enter);
 
             Assert.Equal(before, document.Database.ToText());
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

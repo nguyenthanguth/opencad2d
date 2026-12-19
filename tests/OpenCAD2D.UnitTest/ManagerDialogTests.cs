@@ -646,6 +646,9 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-PURGE", "G", Enter, "N");
             Assert.Equal("No unreferenced groups found.", session.History.Last());
 
+            // The second -PURGE found nothing and is a step of no edits (AutoCAD 2021 makes one of every command): U takes it back first.
+            Assert.True(document.Undo());
+            Assert.Single(GroupNames(document));
             Assert.True(document.Undo());
             Assert.Equal(4, GroupNames(document).Length);
         }

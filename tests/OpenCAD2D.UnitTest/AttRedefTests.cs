@@ -293,7 +293,7 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.Equal(2, f.Document.Database.BlockTable["TB"].OfType<DxfAttributeDefinition>().Count());
             Assert.False(f.Document.FindEntity(f.NewLine).IsErased);
-            Assert.Null(f.Document.NextUndo);
+            UndoSteps.AssertNoEdit(f.Document);
         }
 
         [Fact]

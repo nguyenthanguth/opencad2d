@@ -165,7 +165,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(CadCommandOutcome.Completed, session.LastOutcome);
             Assert.Equal(lines + 1, session.History.Count);
             Assert.False(document.IsModified);
-            Assert.Null(document.NextUndo);
+            UndoSteps.AssertNoEdit(document);
 
             byte[] bytes = File.ReadAllBytes(file + ".wmf");
             List<Record> records = Records(bytes, out int width, out int height, out int inch);

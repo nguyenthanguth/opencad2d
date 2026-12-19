@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Windows.Threading;
 using GeometryHelper.Dxf;
+using OpenCAD2D.UnitTest;
 using Xunit;
 using static OpenCAD2D.Wpf.UnitTest.PythonWindowKit;
 
@@ -321,7 +322,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Contains(model.History, l =>
                         l.StartsWith(count + " objects: length ", StringComparison.Ordinal)
                     );
-                    Assert.True(model.Document.NextUndo == null || model.Document.NextUndo.Name != "SELECTIONLENGTHS");
+                    UndoSteps.AssertNoEdit(model.Document);
                 }
                 finally
                 {

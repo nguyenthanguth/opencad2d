@@ -327,6 +327,14 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Invalid layout name.", session.History.Last());
             AssertReopens(document);
 
+            // The four renames that were refused are steps of no edits (AutoCAD 2021 makes one of every command): four U take them
+            // back, leaving the names as they were, before the one that changed the case.
+            for (int i = 0; i < 4; i++)
+            {
+                Assert.True(document.Undo());
+                Assert.Equal(new[] { "Model", "SHEET1", "Z" }, Names(document));
+            }
+
             Assert.True(document.Undo());
             Assert.Equal(new[] { "Model", "Sheet1", "Z" }, Names(document));
         }
@@ -941,7 +949,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("No matching Layer names found.", session.History.Last());
             Assert.False(session.IsRunning);
 
-            // Only the one binding was a step; the others changed nothing.
+            // Only the one binding changed the drawing; the others changed nothing and are steps of no edits (AutoCAD 2021 makes one of
+            // every command), the last of them the one the first U takes back.
+            Assert.True(document.Undo());
+            Assert.NotEqual(attached, document.Database.ToText());
             Assert.True(document.Undo());
             Assert.Equal(attached, document.Database.ToText());
         }

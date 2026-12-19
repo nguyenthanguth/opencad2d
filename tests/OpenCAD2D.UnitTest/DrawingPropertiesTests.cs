@@ -69,7 +69,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "DWGPROPS");
 
             Assert.Contains("DWGPROPS is shown by the window.", session.History);
-            Assert.Null(document.NextUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]
@@ -122,17 +122,17 @@ namespace OpenCAD2D.UnitTest
             });
 
             Assert.Equal(string.Empty, document.Database.SummaryInfo.Title);
-            Assert.Null(document.NextUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]
-        public void APropertiesDialogChangedInNothing_IsNoUndoStep()
+        public void APropertiesDialogChangedInNothing_IsAStepOfNoEdits()
         {
             CadDocument document = Blank();
 
             Props(document, request => request.Action = CadDialogAction.Ok);
 
-            Assert.Null(document.NextUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]
