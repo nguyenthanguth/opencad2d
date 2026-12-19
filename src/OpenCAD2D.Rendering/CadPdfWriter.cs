@@ -425,6 +425,7 @@ namespace OpenCAD2D.Wpf
                 SKDocument pdf = null;
                 SkiaCanvasRenderer renderer = null;
                 var addresses = new Dictionary<CadDocument, Dictionary<string, string>>();
+                var plotModels = new CadPlotModels();
 
                 try
                 {
@@ -502,7 +503,8 @@ namespace OpenCAD2D.Wpf
                                 settings,
                                 SheetToPoints(page),
                                 shxText: settings.PdfShx,
-                                pixelsPerUnit: SKDocumentPdfMetadata.DefaultRasterDpi / 72.0
+                                pixelsPerUnit: SKDocumentPdfMetadata.DefaultRasterDpi / 72.0,
+                                plotModels: plotModels
                             );
 
                             if (settings.PdfHyperlinks)

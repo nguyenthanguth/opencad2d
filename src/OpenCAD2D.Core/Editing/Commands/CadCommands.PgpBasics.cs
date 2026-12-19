@@ -411,20 +411,19 @@ namespace OpenCAD2D
             var created = new List<string>(distances.Count);
             c.Apply(null, s =>
             {
+                // Every entity is made and given the drawing's defaults before the first is appended: each append leaves the
+                // header's $HANDSEED and extents to be brought up to date, and reading the defaults of the next entity brings
+                // them up to date again (274 ms for 1 000 points, 6 ms made first). The handles are given at the append, in the
+                // same order.
+                var made = new List<DxfEntity>(distances.Count);
+
                 foreach (double distance in distances)
                 {
                     GeoPoint3 at = curve.GetPointAtDist(distance);
 
                     if (block == null)
                     {
-                        var point = Current(c, new DxfDBPoint(at));
-                        s.Append(space, point);
-
-                        if (!string.IsNullOrEmpty(point.Handle))
-                        {
-                            created.Add(point.Handle);
-                        }
-
+                        made.Add(Current(c, new DxfDBPoint(at)));
                         continue;
                     }
 
@@ -437,11 +436,16 @@ namespace OpenCAD2D
                         insert.Rotation = angle < 0.0 ? angle + 2.0 * Math.PI : angle;
                     }
 
-                    s.Append(space, insert);
+                    made.Add(insert);
+                }
 
-                    if (!string.IsNullOrEmpty(insert.Handle))
+                foreach (DxfEntity entity in made)
+                {
+                    s.Append(space, entity);
+
+                    if (!string.IsNullOrEmpty(entity.Handle))
                     {
-                        created.Add(insert.Handle);
+                        created.Add(entity.Handle);
                     }
                 }
             });

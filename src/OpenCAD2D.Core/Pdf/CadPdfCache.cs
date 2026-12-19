@@ -8,13 +8,18 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// The PDFs the underlays of the open drawings show, each read once by its file and the time it was written, so that a PDF
-    /// changed on disk is read again, and the pages of one interpreted once each. Of the last few files read the cache keeps
-    /// the most recently used; a file that cannot be read is remembered with the reason, so that the drawing says it once.
+    /// changed on disk is read again, and the pages of one interpreted once each. Of the files read the cache keeps the most
+    /// recently used, 32 of them or 256 MB of files, whichever is reached first: a drawing with 8 PDF underlays, which a cache
+    /// of 6 read again one after another at every regeneration (100 ms), reads none again. A file that cannot be read is
+    /// remembered with the reason, so that the drawing says it once.
     /// </summary>
     internal static class CadPdfCache
     {
         /// <summary>How many PDFs are kept at once.</summary>
-        private const int Kept = 6;
+        private const int Kept = 32;
+
+        /// <summary>How many bytes of PDF files are kept at once; the PDF read last is kept whatever its size.</summary>
+        private const long KeptBytes = 256L << 20;
 
         private static readonly Dictionary<string, Entry> Entries = new Dictionary<string, Entry>(
             StringComparer.OrdinalIgnoreCase
@@ -28,6 +33,9 @@ namespace OpenCAD2D
             public PdfDocument Document;
             public string Error;
             public long Used;
+
+            /// <summary>The size of the file read, nought for one that could not be.</summary>
+            public long Bytes => Document == null ? 0L : Document.File.Length;
         }
 
         /// <summary>Gets the time a file was last written, in ticks; nought for none.</summary>
@@ -124,7 +132,14 @@ namespace OpenCAD2D
                     entry.Used = ++_tick;
                     Entries[key] = entry;
 
-                    while (Entries.Count > Kept)
+                    long held = 0L;
+
+                    foreach (Entry kept in Entries.Values)
+                    {
+                        held += kept.Bytes;
+                    }
+
+                    while (Entries.Count > 1 && (Entries.Count > Kept || held > KeptBytes))
                     {
                         string oldest = null;
                         long least = long.MaxValue;
@@ -138,6 +153,7 @@ namespace OpenCAD2D
                             }
                         }
 
+                        held -= Entries[oldest].Bytes;
                         Entries.Remove(oldest);
                     }
                 }

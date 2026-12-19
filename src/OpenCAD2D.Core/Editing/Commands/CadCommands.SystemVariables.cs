@@ -893,6 +893,7 @@ namespace OpenCAD2D
                         ImageFrameRefused
                     )
                     .Recorded(CadEditRecordKind.TableChanged)
+                    .RedrawingFrames(CadFrameUsers.OfImages)
                     .Regenerating()
             );
             registry.AddVariable(
@@ -911,6 +912,7 @@ namespace OpenCAD2D
                                 : null
                     )
                     .Recorded(CadEditRecordKind.TableChanged)
+                    .RedrawingFrames(CadFrameUsers.OfClippedReferences)
                     .Regenerating()
             );
             registry.AddVariable(

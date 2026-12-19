@@ -156,13 +156,22 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets or sets, for a <see cref="CadEditRecordKind.TableChanged"/> record of a dimension style written (DIMSTYLE
         /// Modify), the entities that read the style and are drawn again because of it: the dimensions drawn in it, a leader or a
-        /// tolerance that names it, and the INSERTs and dimensions that draw a block that holds such a dimension, each as a
+        /// tolerance that names it, and the INSERTs and dimensions that draw a block that holds such a dimension (for IMAGEFRAME
+        /// and XCLIPFRAME, the images or the clipped references and the INSERTs that draw a block that holds one), each as a
         /// <see cref="CadEditRecordKind.PropertyChanged"/> record with its handle and space, a record with no handle where the
         /// entities cannot be named. Only the spaces of those entities are touched and only they are drawn again; they are
         /// kept here and not among the edit's own records so that nothing that follows the edited entities (an associative
         /// dimension, an array) takes them for edited ones. Null for every other record.
         /// </summary>
         internal IReadOnlyList<CadEditRecord> Redrawn { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether a <see cref="CadEditRecordKind.TableChanged"/> record is of IMAGEFRAME or XCLIPFRAME, which only
+        /// the frames of images and of clipped references read: <see cref="Redrawn"/> names those entities, and they alone are
+        /// drawn again, so that a change of IMAGEFRAME in a drawing of 1 000 000 entities with one picture draws one picture
+        /// and not the drawing. The document's builder, which read IMAGEFRAME when it was made, is made again.
+        /// </summary>
+        internal bool RedrawsFrames { get; set; }
 
         /// <summary>
         /// Gets or sets how a setting kept in the drawing is put back or forward without reading the drawing again (see
