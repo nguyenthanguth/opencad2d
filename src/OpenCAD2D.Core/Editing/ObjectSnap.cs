@@ -3138,13 +3138,14 @@ namespace OpenCAD2D
                 return true;
             }
 
-            // Two curves of one INSERT: the heights of the block at the point are one list for both, so some height of the one is
-            // a height of the other, flat block or not. The block is not read: reading the block of a reference of 169,570
-            // objects (34,072 of them references to other blocks) took 30.6 s at the first crossing, for the same answer
-            // (bar a height that is not a number).
-            if (ReferenceEquals(entityA, entityB) && entityA is DxfBlockReference)
+            // Two curves of one INSERT: they meet where two curves of the block that pass through the point stand at one
+            // height, as AutoCAD 2021's (osnap) takes it (a line at 0 and a line at 10 of one block give nothing for _int). The
+            // curves are read where the point is, not from the summary of the whole block, which a block of 169,570 objects took
+            // 30.6 s to make at the first crossing. A height that is one, or none, has nothing to tell apart and meets, as a
+            // polyline that crosses itself does.
+            if (ReferenceEquals(entityA, entityB) && entityA is DxfBlockReference same)
             {
-                return true;
+                return CurvesOfOneInsertMeet(same, point);
             }
 
             var zsA = new List<double>(2);
@@ -3171,6 +3172,57 @@ namespace OpenCAD2D
             }
 
             return false;
+        }
+
+        // The answers of CurvesOfOneInsertMeet for the crossings asked of one reference, kept while the file is not edited: the
+        // cursor resting near a few crossings asks for the same ones at every move. Only looked up, never walked.
+        private DxfBlockReference _meetReference;
+        private int _meetEdits;
+        private readonly Dictionary<(double, double), bool> _meetAnswers = new Dictionary<(double, double), bool>();
+
+        private bool CurvesOfOneInsertMeet(DxfBlockReference reference, GeoPoint2 point)
+        {
+            DxfBlockTableRecord record = reference.BlockTableRecord;
+            int edits = record != null && record.IsResident ? record.File.EditCount : -1;
+
+            if (
+                edits < 0
+                || !ReferenceEquals(_meetReference, reference)
+                || _meetEdits != edits
+                || _meetAnswers.Count > 64
+            )
+            {
+                _meetAnswers.Clear();
+                _meetReference = reference;
+                _meetEdits = edits;
+            }
+
+            if (edits >= 0 && _meetAnswers.TryGetValue((point.X, point.Y), out bool kept))
+            {
+                return kept;
+            }
+
+            var zs = new List<double>(4);
+            bool meet = true;
+
+            if (
+                CadCommands.TryBlockCurveZsAt(reference, point, Math.Max(Tolerance.EqualPoint, 1E-4), zs)
+                && zs.Count > 1
+            )
+            {
+                meet = false;
+
+                for (int i = 0; i < zs.Count && !meet; i++)
+                {
+                    for (int j = i + 1; j < zs.Count && !meet; j++)
+                    {
+                        meet = Math.Abs(zs[i] - zs[j]) <= Tolerance.EqualPoint;
+                    }
+                }
+            }
+
+            _meetAnswers[(point.X, point.Y)] = meet;
+            return meet;
         }
 
         /// <summary>

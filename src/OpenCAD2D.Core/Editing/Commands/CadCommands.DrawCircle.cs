@@ -1118,6 +1118,119 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Collects the world heights at which the curves of the block under <paramref name="reference"/> (lines, circles, arcs,
+        /// ellipses, splines and polylines, at any depth of nested references) pass within <paramref name="tolerance"/> of
+        /// <paramref name="at"/> in the plan, one for each curve, as <see cref="TryEntityZsAt"/> reads them. Nothing is kept:
+        /// a curve whose box, taken from its own extents, is far from the point is not placed, so a block of 20 000 curves is
+        /// answered at a point without the summary of every curve that <see cref="TryEntityZsAt"/> keeps.
+        /// </summary>
+        internal static bool TryBlockCurveZsAt(
+            DxfBlockReference reference,
+            GeoPoint2 at,
+            double tolerance,
+            List<double> zs
+        )
+        {
+            CollectCurveZsAt(reference, reference.BlockTransform, 0, null, at, tolerance, zs);
+            return zs.Count > 0;
+        }
+
+        private static void CollectCurveZsAt(
+            DxfBlockReference reference,
+            GeoTransform3 placing,
+            int depth,
+            CadBlockPath path,
+            GeoPoint2 at,
+            double tolerance,
+            List<double> zs
+        )
+        {
+            DxfBlockTableRecord record = depth > 16 || reference == null ? null : reference.BlockTableRecord;
+
+            if (record == null || !CadBlockPath.TryEnter(path, record, out CadBlockPath within))
+            {
+                return;
+            }
+
+            // The box of an entity in the space of the block, carried to the world, is a box that holds the entity there.
+            double reach = tolerance + 1E-6;
+
+            foreach (DxfEntity inside in record)
+            {
+                if (inside == null || inside.IsErased || !inside.Visible)
+                {
+                    continue;
+                }
+
+                if (inside is DxfBlockReference nested)
+                {
+                    CollectCurveZsAt(
+                        nested,
+                        placing.Multiply(nested.BlockTransform),
+                        depth + 1,
+                        within,
+                        at,
+                        tolerance,
+                        zs
+                    );
+                    continue;
+                }
+
+                if (!IsCurve(inside))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    GeoAabb3 own = inside.GeometricExtents;
+
+                    if (own.IsEmpty)
+                    {
+                        continue;
+                    }
+
+                    GeoAabb3 placed = placing.Transform(own);
+
+                    if (
+                        at.X < placed.Min.X - reach
+                        || at.X > placed.Max.X + reach
+                        || at.Y < placed.Min.Y - reach
+                        || at.Y > placed.Max.Y + reach
+                    )
+                    {
+                        continue;
+                    }
+                }
+                catch (Exception exception)
+                    when (exception is ArgumentException
+                        || exception is InvalidOperationException
+                        || exception is NotSupportedException
+                    )
+                {
+                    continue;
+                }
+
+                DxfEntity copy = TryTransformedCopy(inside, placing);
+
+                if (copy != null && Distance2DToEntity(copy, at) <= tolerance && TryEntityZAt(copy, at, out double z))
+                {
+                    zs.Add(z);
+                }
+            }
+        }
+
+        private static bool IsCurve(DxfEntity entity) =>
+            entity is DxfLine
+            || entity is DxfCircle
+            || entity is DxfArc
+            || entity is DxfEllipse
+            || entity is DxfSpline
+            || entity is DxfPolyline
+            || entity is DxfPolyline2d
+            || entity is DxfPolyline3d;
+
+        /// <summary>
         /// What a block holds of closed polylines, and the edit count of its file when that was worked out: the closed polylines
         /// in it and the references in it to blocks that hold some, each with its box in the space of the block, in the order
         /// they stand in it, and the box of them all (empty where there are none).
