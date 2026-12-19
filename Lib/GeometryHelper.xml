@@ -73671,6 +73671,26 @@
             said in the log.
             </summary>
         </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.OrderLineage">
+            <summary>
+            Where a draw order table (SORTENTSTABLE) stands in the file, by its handle, and the token that stands for the order it
+            gives: see <see cref="M:GeometryHelper.Dxf.DxfFile.OrderLineageOf(GeometryHelper.Dxf.DxfItem)"/>.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.OrderLineageOf(GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            Gets a token that is the same for as long as the draw order table of an entity is changed by nothing but the
+            cleaning that takes the entities removed out of it: erasing an entity takes its two groups out of the table and leaves
+            the order of the others as it was, so that a drawing made in that order is still in it, which the bytes of the record
+            no longer say. Any other change of the record, such as the table reordered or entities brought back by OOPS, gives
+            the next call a new token.
+            </summary>
+            <param name="item">The SORTENTSTABLE.</param>
+            <returns>The token, kept by the file; null where the record has no handle.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.FollowOrderLineage(GeometryHelper.Dxf.DxfFile.Rec,GeometryHelper.Dxf.DxfFile.Rec)">
+            <summary>A draw order table that the cleaning wrote again, with the entities removed taken out of it, goes on under its token.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.OwnedBy(GeometryHelper.Dxf.DxfFile.Rec,System.Collections.Generic.HashSet{System.UInt64},System.UInt64@,System.UInt64@)">
             <summary>Whether a record is an object owned by something removed (its first 330 outside the groups of the applications), and its handle.</summary>
         </member>
@@ -108432,6 +108452,14 @@
             greatest x, y and z the shape reaches, null where it reaches none.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfWriter.ExtentsOf(System.Object)">
+            <summary>
+            The extents of a shape as <see cref="M:GeometryHelper.Dxf.DxfWriter.RecordsOf(System.Object,System.Int32,System.Double,System.Boolean,System.Boolean,System.Double[]@)"/> gives them, the same to the bit and refusing the same shapes, with
+            the groups of its records left unwritten: the least and greatest x, y and z the shape reaches, null where it reaches
+            none. A shape of a thousand placed entities is measured without the thousand records, whose numbers each cost their
+            digits to print and are never read.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfWriter.CanWrite(System.Object)">
             <summary>Whether a shape is one the writer writes an entity from without a tolerance, as <see cref="M:GeometryHelper.Dxf.DxfWriter.RecordsOf(System.Object,System.Int32,System.Double,System.Boolean,System.Boolean,System.Double[]@)"/> writes it.</summary>
         </member>
@@ -108729,6 +108757,9 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfWriter.Groups.NoMarkers">
             <summary>Whether the subclass markers (100) are left out, as a file of R12 has none.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfWriter.Groups.Discard">
+            <summary>Whether nothing is written, for <see cref="M:GeometryHelper.Dxf.DxfWriter.ExtentsOf(System.Object)"/>, which wants the extents the writing reaches and no record.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfWriter.Groups.Real(System.Int32,System.Double)">
             <summary>
