@@ -811,7 +811,9 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void FitPointsGivenToAPeriodicSpline_MakeItTheOpenChordFit()
         {
-            // AutoCAD (per_add11): 70 1064, open, not periodic.
+            // AutoCAD (per_add11) is open and not periodic too (70 1064), but its entget of the periodic record already
+            // listed six fit points (it reads 3107 as a closed fit spline), so its curve differs; the numbers below are
+            // the library's. That read difference is an open item.
             CadCommandSession session = WithoutFitPoints(DxfKnotParameterizationEnum.Chord, true);
             Assert.True(Spline(session).IsPeriodic);
 
