@@ -582,7 +582,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row4_IAcadEllipse_ReadsAndWritesMembers()
         {
-            // Member RW/RO flags from Interop reflection; MajorRadius/MinorRadius keeping the other radius and error wording are OpenCAD2D's own choices (unmeasured in AutoCAD GUI).
+            // Member RW/RO flags from Interop reflection; MajorRadius/MinorRadius keeping the other radius and the ratio error wording are AutoCAD 2021's, measured in acad.exe (see LispEllipseRadiusTests).
             CadCommandSession session = Scene(out CadDocument doc);
             var ell = new DxfEllipse(
                 new GeoPoint3(10, 20, 0),
@@ -630,8 +630,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("T", Value(session, "(equal (vla-get-StartAngle ell) 0.25 1e-9)"));
             Assert.Equal("T", Value(session, "(equal (vla-get-EndAngle ell) 1.25 1e-9)"));
 
-            // Validation & RO checks (error wording is OpenCAD2D's own choice)
-            Assert.Equal("Automation Error. Invalid argument", Error(session, "(vla-put-RadiusRatio ell 1.5)"));
+            // Validation & RO checks
+            Assert.Equal("Automation Error. Invalid input", Error(session, "(vla-put-RadiusRatio ell 1.5)"));
             Assert.Equal("nil", Value(session, "(vlax-property-available-p ell 'MinorAxis T)"));
             Assert.Equal("nil", Value(session, "(vlax-property-available-p ell 'StartPoint T)"));
         }

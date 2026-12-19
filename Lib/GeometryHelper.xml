@@ -9999,6 +9999,11 @@
             other. The faces are filed by the low corner of their box, and each is compared only with the later
             faces filed near its own — in the order, and by the test, that comparing it with every later face would
             use, so the same pairs are dropped without comparing every face with every other.
+            <para>
+            A face with a hole is the turned-over copy of another only when its holes match too: a square 10 by 10 with a
+            slot cut in it is not the other side of a plain square 10 by 10, and dropping the pair would take the ceiling of
+            the slot with it. Such a pair is left to <see cref="M:GeometryHelper.Core.Boolean3.CancelBackToBack(System.Collections.Generic.List{GeometryHelper.Geometry.GeoFace3},GeometryHelper.Tolerance)"/>.
+            </para>
             </remarks>
         </member>
         <member name="M:GeometryHelper.Core.Boolean3.DropMatchedPairs(System.Collections.Generic.List{GeometryHelper.Geometry.GeoFace3},System.Collections.Generic.List{System.Int32},GeometryHelper.Tolerance,System.Collections.Generic.List{System.Int32}@)">
@@ -14019,7 +14024,7 @@
             <param name="point">The point; the origin when the method returns false.</param>
             <returns>false where the face breaks into no triangle.</returns>
         </member>
-        <member name="M:GeometryHelper.Core.Closing3.Winding(System.Collections.Generic.List{GeometryHelper.Geometry.GeoFace3},GeometryHelper.Geometry.GeoPoint3)">
+        <member name="M:GeometryHelper.Core.Closing3.Winding(System.Collections.Generic.List{GeometryHelper.Geometry.GeoFace3},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Tolerance)">
             <summary>
             How many times faces wind round a point: the solid angle they cover seen from it over that of the whole sphere,
             signed by which way they face it. One inside a closed shell wound outwards, minus one inside one wound inwards,
@@ -14027,6 +14032,15 @@
             </summary>
             <param name="faces">The faces.</param>
             <param name="point">The point.</param>
+            <param name="tolerance">The tolerance; a face whose plane the point is within the planar tolerance of is summed by the
+            triangles lying in it.</param>
+            <remarks>
+            The fan of a concave face from its first corner reaches over the notches, and seen from a point in the face's plane
+            two fan triangles that cross the notch with the point in it each give half a turn, wound opposite ways, whose signs
+            are those of a triple product of nought, so that they can add to a whole turn instead of taking each other away. A
+            C-shaped floor with a box standing in its notch, its own floor in the plane of the C's, was wound round by one, and
+            taken for a cavity. Such a face is summed by the triangles lying in it, which no notch is crossed by.
+            </remarks>
         </member>
         <member name="M:GeometryHelper.Core.Closing3.SolidAngle(GeometryHelper.Geometry.GeoPolygon3,GeometryHelper.Geometry.GeoPoint3)">
             <summary>
@@ -14035,6 +14049,15 @@
             </summary>
             <param name="ring">The ring.</param>
             <param name="point">The point.</param>
+        </member>
+        <member name="M:GeometryHelper.Core.Closing3.TriangleAngle(GeometryHelper.Geometry.GeoVector3,System.Double,GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoVector3)">
+            <summary>
+            The solid angle a triangle covers seen from a point, by Van Oosterom and Strackee's formula.
+            </summary>
+            <param name="a">The vector from the point to the first corner.</param>
+            <param name="la">The length of that vector.</param>
+            <param name="b">The vector to the second corner.</param>
+            <param name="c">The vector to the third.</param>
         </member>
         <member name="M:GeometryHelper.Core.Closing3.FindOdd(System.Int32[],System.Boolean[],System.Int32,System.Boolean@)">
             <summary>
@@ -16146,9 +16169,19 @@
             <remarks>
             Two closed bodies overlap in one of exactly two ways: their surfaces cross, or one sits wholly
             inside the other with no surface contact at all. The first is found by testing the surface
-            triangles against each other, the second by testing a single vertex of each body against the
-            other, which settles it because a body that is inside without touching is entirely inside.
+            triangles against each other, the second by testing a vertex of each body against the
+            other, which settles it because a piece of a body that is inside without touching is entirely inside;
+            a body in several pieces is asked a vertex of each.
             Bounding boxes are checked first, since that rejects most pairs before any triangle is touched.
+            </remarks>
+        </member>
+        <member name="M:GeometryHelper.Core.Collision3.HoldsAnotherLump(GeometryHelper.Geometry.GeoSolid3,GeometryHelper.Geometry.GeoTriangle3[],GeometryHelper.Tolerance)">
+            <summary>
+            Whether a lump of a body other than its first stands inside another body, the surfaces of the two not touching.
+            </summary>
+            <remarks>
+            A body in more than one piece, a beam cut in two by a through opening, has a piece inside the other body when
+            the piece its first corner belongs to is not: a point of each piece settles it.
             </remarks>
         </member>
         <member name="M:GeometryHelper.Core.Collision3.SurfacesTouch(GeometryHelper.Geometry.GeoTriangle3[],GeometryHelper.Geometry.GeoTriangle3[],GeometryHelper.Tolerance)">
@@ -17776,7 +17809,8 @@
             <param name="tolerance">The tolerance.</param>
             <returns>
             <see cref="F:GeometryHelper.Enums.PointLocation.OnSide"/> when the point lies where the material ends — on a face of the
-            solid outside every opening, or on the wall of an opening where that wall runs through the body —
+            solid outside every opening, or on the wall of an opening where material stands across that wall (not in
+            the mouth of an opening flush with a face, nor on the wall two abutting openings share) —
             <see cref="F:GeometryHelper.Enums.PointLocation.Inside"/> when it lies in the material, and
             <see cref="F:GeometryHelper.Enums.PointLocation.OutSide"/> otherwise, openings included.
             </returns>
@@ -17812,6 +17846,34 @@
             of the reach out the body is asked where it stands, as before.
             </para>
             </remarks>
+        </member>
+        <member name="M:GeometryHelper.Core.Containment3.TryMaterialAcrossAnOpeningWall(GeometryHelper.Geometry.GeoSolid3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Tolerance,System.Boolean@)">
+            <summary>
+            Asks whether material stands across a wall of an opening from a point of that wall.
+            </summary>
+            <param name="solid">The body, whose opening the point is on the wall of.</param>
+            <param name="point">The point, on the wall of an opening and inside none.</param>
+            <param name="tolerance">The tolerance.</param>
+            <param name="across">Whether there is material on either side of a face of an opening that holds the point.</param>
+            <returns>false when no face of any opening holds the point, which leaves the question to the faces of the body.</returns>
+            <remarks>
+            Material is looked for a point tolerance and a half off the face on each side, where it is a point of the body that
+            stands in no opening. Of the two sides of a face of an opening one is the opening, so material there is on the
+            other: a point in the mouth of a pocket flush with the top has the pocket under it and the air over it, and a
+            point on the wall of two openings that abut has an opening on each side. The foot of the point on the face is
+            moved as far into the face first, so that a point on the rim of a face is looked past from the
+            face and not from its edge, where the seam of the opening beside it would lie across the way.
+            </remarks>
+        </member>
+        <member name="M:GeometryHelper.Core.Containment3.IsMaterial(GeometryHelper.Geometry.GeoSolid3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Tolerance)">
+            <summary>
+            Whether a point is in the material of a body: in its skin, and in none of its openings.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Core.Containment3.OnAFace(GeometryHelper.Geometry.GeoSolid3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Tolerance)">
+            <summary>
+            Whether a point is on a face of a body, openings left out of it.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Core.Containment3.IsInsideByRayCast(GeometryHelper.Geometry.GeoSolid3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Tolerance)">
             <summary>
@@ -42574,13 +42636,19 @@
             An opening is a body in its own right, so one straddling the plane is cut by the same method
             and each half keeps its piece. One the plane misses belongs whole to the side it sits on, which
             its centroid settles: the plane does not pass through it, so every point of it is on one side
-            and the centroid is as good as any.
+            and the centroid is as good as any. One the plane crosses and the cut cannot part stays whole with both halves:
+            what stands outside a half is air there, as the part of an opening overshooting a face is.
             <para>
             Without this the openings would be dropped and each half would come back as solid material
             where the body had a duct or a recess — a loss with nothing to report it, since the halves are
             closed and measure correctly in every other respect.
             </para>
             </remarks>
+        </member>
+        <member name="M:GeometryHelper.Core.Splition3.Straddles(GeometryHelper.Geometry.GeoSolid3,GeometryHelper.Geometry.GeoPlane3,GeometryHelper.Tolerance)">
+            <summary>
+            Whether a body has a corner of a face further than the tolerance on each side of a plane.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Core.Splition3.TryBuildCaps(System.Collections.Generic.List{GeometryHelper.Geometry.GeoFace3},GeometryHelper.Geometry.GeoPlane3,GeometryHelper.Geometry.GeoVector3,GeometryHelper.Tolerance,GeometryHelper.Tolerance,System.Collections.Generic.List{GeometryHelper.Geometry.GeoFace3}@,System.Boolean@)">
             <summary>
@@ -46202,6 +46270,31 @@
         <member name="M:GeometryHelper.Core.MeshLift3.Sides.TryLift(GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint3@)">
             <summary>
             Puts a point standing on a side, apart from its ends, onto the side in space, at the same share of its length.
+            </summary>
+        </member>
+        <member name="T:GeometryHelper.Core.MeshLumps">
+            <summary>
+            The separate lumps of a surface mesh: one point of each, to ask where it stands against another body.
+            </summary>
+            <remarks>
+            A body is not always one piece: a beam cut in two by a through opening is two lumps, and a lump standing wholly
+            inside another body, touching nothing of it, is in it, which the other lump of the first body says nothing about.
+            Triangles that share a corner exactly are one lump, so two pieces that touch at one exactly shared corner or edge
+            are one lump here. Corners a hair apart do not join, so a lump may come in more than one piece, and each piece is one
+            more point asked, not a wrong answer. A point of a piece is as good as any: where surfaces do not touch, a piece
+            stands wholly inside another body or wholly outside it.
+            </remarks>
+        </member>
+        <member name="M:GeometryHelper.Core.MeshLumps.Points(GeometryHelper.Geometry.GeoTriangle3[])">
+            <summary>
+            Gets one corner of each lump of a mesh, in the order of the first triangle of each.
+            </summary>
+            <param name="mesh">The triangles of a surface.</param>
+            <returns>The first of them is the first corner of the first triangle; none for an empty mesh.</returns>
+        </member>
+        <member name="T:GeometryHelper.Core.MeshLumps.Corner">
+            <summary>
+            A corner by its coordinates as they are stored: two corners are one when they are the same numbers.
             </summary>
         </member>
         <member name="T:GeometryHelper.Core.Newell">
@@ -50067,6 +50160,12 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Take(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32@,System.Int32,System.String)">
             <summary>The value of the next group where it is <paramref name="code"/>, taken, with the caret form of a control character read as the character; <paramref name="otherwise"/> where it is another.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TakeChunked(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32@,System.Int32,System.Int32)">
+            <summary>
+            A text that DXF holds in pieces of 250 characters, as AutoCAD writes one over 250: the pieces under one code, then
+            the rest under another. A text that is whole under the last code, as this library writes it, is read the same way.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TakeFieldValue(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32@,System.Boolean)">
             <summary>
             A value of a field from its groups: from R2007 its flags (93), its type (90), the value, its unit (94), format (300),
@@ -51226,10 +51325,18 @@
             closing brace.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgSat.EdgeEnds(System.Collections.Generic.List{System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token}},System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token},System.Boolean,System.Boolean)">
+            <summary>
+            Gives the attribute that a vertex touching other edges carries (<c>vertedge-sys-attrib</c>) the form of the other
+            version, or takes it out: r i r r r i, the vertex and the count of its edges, then each edge by a pointer, and from
+            R2007 a whole number after each pointer, the end of the edge the vertex stands at (2 where there is no edge, and
+            where ACIS 4.00 gave the edges, which does not tell it). False where the record is not of that form.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgSat.EndOf(System.Collections.Generic.List{System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token}},System.Int32,System.Int64,System.Boolean)">
             <summary>
             The number of a vertex: 0 where it opens the edge its record names, 1 where it closes it; where the edge is closed 0, and 2
-            where another edge ends there too (the seam of a surface swept along a curve, which the closed edge of its profile meets). Only a plain vertex has it: a tolerant one has 0.
+            where another edge ends there too (the seam of a surface swept along a curve, which the closed edge of its profile meets). Only a plain vertex has it: a tolerant one has 0. A plain vertex that names no edge has 2.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgSat.MeetsSeam(System.Collections.Generic.List{System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token}},System.Int32,System.Int64)">
@@ -61655,9 +61762,10 @@
             where the field has no value kept, as one made in code.
             </summary>
             <remarks>
-            Which group holds the value is the library's reading of the DXF reference and of libredwg, not yet checked on a drawing
-            AutoCAD saved: an empty 302 is taken before a 1 that has words, and the 301 after the cache, which the reference calls
-            the format and libredwg the value as text, is not read.
+            The value stands in 1 and the text it shows in 302, as AutoCAD 2021 writes a Filename field (measured): an empty 302
+            is taken before a 1 that has words, and the 301 after the cache, which the reference calls the format and libredwg
+            the value as text, is not read. A text of more than 250 characters is written in pieces, the text of the value in 2
+            before its last part in 1 and the text it shows in 303 before 302; the pieces are joined.
             </remarks>
             <returns>The value, as a text.</returns>
         </member>
@@ -131028,7 +131136,8 @@
             <remarks>
             A box stays a box only under a transformation that keeps right angles right. A shear turns it
             into a parallelepiped, which this type cannot represent, and what comes back then is the box
-            spanned by the transformed axes rather than the true sheared shape.
+            spanned by the transformed axes rather than the true sheared shape. A box with no size along an
+            axis, the box of a segment or of a plate, is turned by that axis as it is, so it can be moved and turned.
             </remarks>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoObb3.IsDegenerate">
@@ -154165,11 +154274,13 @@
             <summary>
             Locates a point relative to this solid, using the default tolerance.
             </summary>
+            <remarks>A point on the wall of an opening is <see cref="F:GeometryHelper.Enums.PointLocation.OnSide"/> only where material stands across the wall; see <see cref="M:GeometryHelper.Core.Containment3.Locate(GeometryHelper.Geometry.GeoSolid3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Tolerance)"/>.</remarks>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoSolid3.Locate(GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Tolerance)">
             <summary>
             Locates a point relative to this solid, within a tolerance.
             </summary>
+            <remarks>A point on the wall of an opening is <see cref="F:GeometryHelper.Enums.PointLocation.OnSide"/> only where material stands across the wall; see <see cref="M:GeometryHelper.Core.Containment3.Locate(GeometryHelper.Geometry.GeoSolid3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Tolerance)"/>.</remarks>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoSolid3.Contains(GeometryHelper.Geometry.GeoPoint3)">
             <summary>
@@ -158116,7 +158227,7 @@
             Gets the direction the spline runs in at a value of its knots.
             </summary>
             <param name="knot">A value of the domain; one outside is taken as the nearer end.</param>
-            <returns>The unit vector along the first derivative; where that is nought, as at a cusp or at an end whose first two control points coincide, along the first higher derivative that is not.</returns>
+            <returns>The unit vector along the first derivative; where that is nought, as at a cusp or at an end whose first two control points coincide, along the first higher derivative that is not. At the end of the domain the spline is arriving, so it is minus the second derivative, plus the third and so on: a curve that comes to rest at its end runs the way it was going.</returns>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the knot value is not a finite number.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when every derivative to the degree vanishes there. That is a spline that stands still at that place, as one does along a span whose control points all coincide, a stretch that a spline made from other splines can have; the spline as a whole always moves, since its control points are not all one point.</exception>
         </member>
@@ -160066,7 +160177,7 @@
             Gets the direction the spline runs in at a value of its knots.
             </summary>
             <param name="knot">A value of the domain; one outside is taken as the nearer end.</param>
-            <returns>The unit vector along the first derivative; where that is nought, as at a cusp or at an end whose first two control points coincide, along the first higher derivative that is not.</returns>
+            <returns>The unit vector along the first derivative; where that is nought, as at a cusp or at an end whose first two control points coincide, along the first higher derivative that is not. At the end of the domain the spline is arriving, so it is minus the second derivative, plus the third and so on: a curve that comes to rest at its end runs the way it was going.</returns>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the knot value is not a finite number.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when every derivative to the degree vanishes there. That is a spline that stands still at that place, as one does along a span whose control points all coincide, a stretch that a spline made from other splines can have; the spline as a whole always moves, since its control points are not all one point.</exception>
         </member>
@@ -172884,7 +172995,8 @@
         <member name="M:GeometryHelper.Internal.Nurbs.NurbsCurve.TryTangent(System.Double,System.Double[])">
             <summary>
             Gets the unit direction the curve runs in at a parameter: its derivative, or where that is nought, as at a
-            cusp or where the first control points coincide, the first of its higher derivatives that is not.
+            cusp or where the first control points coincide, the first of its higher derivatives that is not (at the end of
+            the domain, where the curve arrives, that derivative signed for the way in).
             </summary>
             <param name="t">The parameter, put inside the domain.</param>
             <param name="tangent">Dim numbers to write the direction to.</param>
@@ -180279,9 +180391,19 @@
             </summary>
             <remarks>
             Two surfaces that meet settle it through the two indexes; two that do not can still be one body inside
-            the other, which a corner of the inner one settles.
+            the other, which a corner of the inner one settles; of a body in several pieces, a corner of each.
             </remarks>
             <exception cref="T:System.ArgumentNullException">Thrown when the other body is null.</exception>
+        </member>
+        <member name="M:GeometryHelper.Spatial.GeoPreparedSolid3.HoldsAnotherLump(GeometryHelper.Spatial.GeoPreparedSolid3,GeometryHelper.Tolerance)">
+            <summary>
+            Whether a lump of this body other than its first stands inside another body, as the first corner of the first
+            lump is asked by <see cref="M:GeometryHelper.Spatial.GeoPreparedSolid3.CollidesWith(GeometryHelper.Spatial.GeoPreparedSolid3,GeometryHelper.Tolerance)"/>.
+            </summary>
+            <remarks>
+            A body cut in two by a through opening is two lumps, and the one its first triangle is in can be clear of a body
+            that holds the other. The lumps are found the first time they are asked for, and kept.
+            </remarks>
         </member>
         <member name="M:GeometryHelper.Spatial.GeoPreparedSolid3.CollidesWith(GeometryHelper.Geometry.GeoSolid3)">
             <summary>

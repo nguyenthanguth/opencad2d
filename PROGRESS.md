@@ -111,7 +111,10 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] int101 (main): feedback-2026-12-13 leftovers: fb3a CMD-02/07/09/10/11/22/23/25 fixed as AutoCAD (05/06/15/11b not faults; CMD-20 needs a GUI probe); fb3b WPF-02/05, F-02 (pip/venv -I -X utf8, PYTHONPATH/HOME/STARTUP dropped), F-10 (ActiveX ellipse axis swap angles; AutoCAD unmeasured, needs a GUI probe); WPF-04 refuted (ShowDialog already disables). Mcp testhost crashed once in the full check, rerun 1005 green.
     - [x] int102 (main): fb3c F-01 plugins obey SECURELOAD/TRUSTEDPATHS as AutoCAD (one question per source plugin over its .csproj and .cs files); rem9 Remote names on demand; GeometryHelper 95d3efba (fb3g, MissingNameResolver). Full check green (PyStubs count fixed and rerun).
     - [x] int103 (main): rem10 undo marks packed at mark time. Full check green but the VlSort timing test under load (green alone 3/3).
-    - [ ] (open) GUI acad probes: CMD-20 OTRACK with Ortho/Polar; F-10 vla-put-MajorRadius/MinorRadius swap.
+    - [x] int104 (main): f10 ActiveX ellipse radius puts refuse as AutoCAD 2021 (fb3b swap removed); GeometryHelper 7296599b ghsat1 (ACIS vertedge-sys-attrib as AutoCAD). Timing tests Pdo1/PerChangeCost/Pfe1/PerChangeListener failed under load; main fails the same under the same load (A/B).
+    - [ ] (open) upd2 nit: a Check for Updates window that grows while the app is minimised is not re-centred on restore.
+    - [ ] (open) cmd20: ORTHO+POLAR both on without tracking keeps ortho first (AutoCAD unmeasured); Extension/Parallel crossings with tracking lines dropped under ortho (unmeasured).
+    - [x] GUI acad probes: F-10 measured (AutoCAD refuses the put, no swap; int104); CMD-20 measured (crossing with the ortho axis; fix3/cmd20 goes to int105).
     - [ ] (open) GeometryHelper reads a 3107 fit spline as periodic where AutoCAD reads it as a closed fit spline; planar bit 8 not written for flat fit splines (1056 vs 1064).
     - [ ] (open) pfz2: the 0.001 absolute rise floor for a climbing line and the slight-tilt threshold for a planar spline are unmeasured in AutoCAD; the box of a fit-point-only spline in the block cull (pre-existing).
     - [ ] (flaky) PerChangeListenerSpeedTests (Wpf) fails under load in full checks (int94, int96), alone always green.
@@ -123,6 +126,13 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - [ ] feedback-2026-12-13 leftovers: the 12 Highs and the Mediums of FEEDBACK.md sections 3-4 are done; the other
         downgraded rows of verify/claude-gh.md and verify/claude-opencad2d.md (about 46 Medium, 42 Low) and DWG-04,
         GH-04 are not yet taken up: sort them with the aud2 findings.
+  - [ ] Audits asked by the maintainer 2026-12-19 (after the open fixes above; each a read-only audit, then fix packages
+        with a red test first):
+    - [ ] Audit preview: done 2026-12-20, 15 findings (3 High, 8 Medium, 4 Low) + 2 speed suspicions in .claude/scratch/audit-preview/FINDINGS.md; pv1 (PV-01, 02, 04, 09, 10) in progress; next PV-03 (measure), 05-08, 11-15, P1-P2 (PV-06/15 design first).
+    - [ ] Audit UI: CUIX, ribbon, commands, and where each part of the interface shows on screen; the new-update
+          notice is shown in the wrong place now (fix first).
+    - [ ] Audit speed: a fresh pass over commands and the canvas on large drawings.
+    - [ ] Audit compare AutoCAD: commands, prompts, options and results measured against AutoCAD 2021.
 
 ## Parked (taken up only on the maintainer's word or when the open list is empty)
 
