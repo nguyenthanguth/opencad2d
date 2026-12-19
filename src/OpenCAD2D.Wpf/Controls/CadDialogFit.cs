@@ -221,9 +221,12 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            // A dialog not yet placed opens over its owner, so its owner's monitor is the one; one placed by hand is where it is.
+            // A dialog centred over its owner (or not yet placed) takes its owner's monitor; one placed by hand is where it is.
             Func<Window, Rect> reader = monitorWorkArea ?? CadWindowPlacer.MonitorWorkArea;
-            bool placed = !double.IsNaN(window.Left) && !double.IsNaN(window.Top);
+            bool placed =
+                window.WindowStartupLocation == WindowStartupLocation.Manual
+                && !double.IsNaN(window.Left)
+                && !double.IsNaN(window.Top);
             Rect workArea = reader(placed ? window : window.Owner ?? window);
 
             if (workArea.IsEmpty || workArea.Width <= 0.0 || workArea.Height <= 0.0)
