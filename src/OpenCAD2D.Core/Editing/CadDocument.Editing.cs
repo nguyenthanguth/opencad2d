@@ -2925,6 +2925,10 @@ namespace OpenCAD2D
                     );
                 }
 
+                // The state read carries the header it was kept with, and the space shown may be another (a space shown with
+                // no step, or the space a step of the layout was made in): the header follows the space shown.
+                SyncHeaderWithSpace(CurrentSpace);
+
                 foreach (CadSpace space in drop)
                 {
                     _displays.Remove(space);
