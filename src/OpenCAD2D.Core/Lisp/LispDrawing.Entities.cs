@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using GeometryHelper;
@@ -1733,7 +1734,13 @@ namespace OpenCAD2D.Lisp
             DefaultRadius(lisp, item.Type, changes);
 
             LispEntityData.TurnMText(item.Type, record, changes);
+            var recordBefore = new List<KeyValuePair<int, object>>(record);
             LispEntityData.Apply(item.Type, record, changes);
+
+            if (item.Type == "SPLINE" && !FitSplineAgain(entity as DxfSpline, recordBefore, record, given))
+            {
+                return null;
+            }
 
             CadSpace targetSpace = owner == null && !inBlock ? TargetSpaceOf(document, handle, given) : null;
             string movedHandle = null;
@@ -3210,14 +3217,10 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// Builds a placement for a <c>SPLINE</c> defined only by fit points (group 11, no control points 10), fitting the cubic
-        /// NURBS through them via <see cref="DxfSpline.FitData"/> as AutoCAD 2021 does.
+        /// The fit data a list of a <c>SPLINE</c> gives: its points (group 11), tangents (12 and 13) and fit tolerance (44), of the
+        /// <paramref name="degree"/>; null where it has fewer than two points.
         /// </summary>
-        private static Placement PrepareFitSpline(
-            CadCommandSession session,
-            string layer,
-            List<KeyValuePair<int, object>> groups
-        )
+        private static DxfFitData? FitDataOf(List<KeyValuePair<int, object>> groups, int degree)
         {
             var fitPoints = new List<GeoPoint3>();
 
@@ -3234,7 +3237,6 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            int degree = LastOf(groups, 71) is int d ? d : 3;
             double fitTolerance = RealOf(groups, 44, 1E-10);
 
             // AutoCAD 2021 (accoreconsole, psp2) takes the flags of group 70 for nothing: the spline is a clamped cubic through the
@@ -3256,12 +3258,145 @@ namespace OpenCAD2D.Lisp
                 hasTangents = true;
             }
 
-            var fitData = new DxfFitData(fitPoints, degree, fitTolerance)
+            return new DxfFitData(fitPoints, degree, fitTolerance)
             {
                 StartTangent = startTangent,
                 EndTangent = endTangent,
                 TangentsExist = hasTangents,
             };
+        }
+
+        /// <summary>The codes of the body of a <c>SPLINE</c> record that say its curve, as <see cref="FitSplineAgain"/> reads them.</summary>
+        private static readonly int[] SplineBodyCodes = { 10, 11, 12, 13, 40, 41, 42, 43, 44, 70, 71, 72, 73, 74 };
+
+        /// <summary>
+        /// Makes the body of the record an <c>entmod</c> gives a spline with fit points the spline AutoCAD 2021 makes of them
+        /// (accoreconsole, psp3 probes): the fit points (11), tangents (12, 13) and tolerance (44) are the spline, and where any
+        /// body group of the list differs from the spline's the control points, knots, flags and counts are worked out anew from
+        /// them as <see cref="PrepareFitSpline"/> does, whatever control points, knots, degree, flags (70) and counts the list
+        /// carries. The degree, the parameters of the knots and a periodic spline are the spline's own; points one after another
+        /// within 1E-10 are one point. A list of two points or more given to a spline with none makes it a spline of fit points.
+        /// </summary>
+        /// <returns>False where AutoCAD answers nil: one fit point left of two or more, or points no spline passes through.</returns>
+        private static bool FitSplineAgain(
+            DxfSpline spline,
+            List<KeyValuePair<int, object>> before,
+            List<KeyValuePair<int, object>> record,
+            List<KeyValuePair<int, object>> given
+        )
+        {
+            // A list that carries fit points is the whole fit: a tangent (12, 13) or tolerance (44) it leaves out is taken out
+            // (AutoCAD 2021, psp3 probe t1_drop_tan), where a list of other changes leaves the spline's own.
+            List<KeyValuePair<int, object>> fit = record;
+
+            if (given.Exists(p => p.Key == 11))
+            {
+                fit = record.FindAll(p => p.Key != 12 && p.Key != 13 && p.Key != 44);
+                fit.AddRange(given.FindAll(p => p.Key == 12 || p.Key == 13 || p.Key == 44));
+            }
+
+            int marker = record.FindIndex(p => p.Key == 100 && "AcDbSpline".Equals(p.Value as string));
+            int count = record.FindAll(p => p.Key == 11).Count;
+
+            if (spline == null || marker < 0 || count == 0 || !SplineBodyDiffers(before, fit))
+            {
+                return true;
+            }
+
+            if (count == 1)
+            {
+                return before.FindAll(p => p.Key == 11).Count < 2;
+            }
+
+            DxfFitData? own = spline.HasFitData ? spline.FitData : (DxfFitData?)null;
+            DxfFitData data = FitDataOf(fit, own?.Degree ?? 3).Value;
+
+            if (own != null)
+            {
+                data.KnotParam = own.Value.KnotParam;
+                data.Periodic = spline.IsPeriodic;
+            }
+
+            DxfSpline fitted;
+
+            try
+            {
+                fitted = new DxfSpline { FitData = data };
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is InvalidOperationException
+                )
+            {
+                return false;
+            }
+
+            List<KeyValuePair<int, object>> made = LispEntityData.Read(fitted.Item.Groups, "SPLINE");
+            int madeMarker = made.FindIndex(p => p.Key == 100 && "AcDbSpline".Equals(p.Value as string));
+            KeyValuePair<int, object> normal = record.Find(p => p.Key == 210);
+            record.RemoveAll(p => p.Key == 210 || Array.IndexOf(SplineBodyCodes, p.Key) >= 0);
+            List<KeyValuePair<int, object>> body = made.GetRange(madeMarker + 1, made.Count - madeMarker - 1);
+
+            if (normal.Value != null)
+            {
+                body.RemoveAll(p => p.Key == 210);
+                body.Insert(0, normal);
+            }
+
+            record.InsertRange(Math.Min(marker + 1, record.Count), body);
+            return true;
+        }
+
+        /// <summary>Whether the groups that say the curve of a <c>SPLINE</c> differ between two records, code by code and in value.</summary>
+        private static bool SplineBodyDiffers(List<KeyValuePair<int, object>> a, List<KeyValuePair<int, object>> b)
+        {
+            foreach (int code in SplineBodyCodes)
+            {
+                List<KeyValuePair<int, object>> x = a.FindAll(p => p.Key == code);
+                List<KeyValuePair<int, object>> y = b.FindAll(p => p.Key == code);
+
+                if (x.Count != y.Count)
+                {
+                    return true;
+                }
+
+                for (int i = 0; i < x.Count; i++)
+                {
+                    bool same =
+                        x[i].Value is double[] u && y[i].Value is double[] v
+                            ? u.SequenceEqual(v)
+                            : Equals(x[i].Value, y[i].Value);
+
+                    if (!same)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Builds a placement for a <c>SPLINE</c> defined only by fit points (group 11, no control points 10), fitting the cubic
+        /// NURBS through them via <see cref="DxfSpline.FitData"/> as AutoCAD 2021 does.
+        /// </summary>
+        private static Placement PrepareFitSpline(
+            CadCommandSession session,
+            string layer,
+            List<KeyValuePair<int, object>> groups
+        )
+        {
+            int degree = LastOf(groups, 71) is int d ? d : 3;
+            DxfFitData? made = FitDataOf(groups, degree);
+
+            if (made == null)
+            {
+                return null;
+            }
+
+            DxfFitData fitData = made.Value;
 
             // Validate the fit up front before opening an edit step.
             try
