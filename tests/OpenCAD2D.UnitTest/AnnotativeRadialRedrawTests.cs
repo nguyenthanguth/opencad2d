@@ -12,12 +12,12 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// A radius dimension with its words at their default place past a leader of 12 (group 70 of 36, group 40 of 12: as other
+    /// A radius or diameter dimension with its words at their default place past a leader of 12 (group 70 of 36, group 40 of 12: as other
     /// writers record one, where AutoCAD 2021 writes a leader of nought) drawn again with no edit. The words stand where
     /// AutoCAD 2021 lays them out, whatever block they stood in before and however many times it is drawn: a circle of radius
     /// 30 at (400, 50) picked at (440, 70) at DIMSCALE 50 (the style Annotative of acad.dwt at 1:50) has its words at y 71.466
     /// after a MOVE of 10 and one back, x 482.901 in AutoCAD's font (annotative at 1:100, words 18 high: 538.970, 79.516), the
-    /// same as the dimension of a leader of nought is laid out by. Read back from the block, the layout's own offset past the
+    /// same as the dimension of a leader of nought is laid out by (a diameter: y 71.466, x 483.491, the same after a move). Read back from the block, the layout's own offset past the
     /// bend was added to them at every redraw (+34.62 mm along the line each time, in both pictures).
     /// </summary>
     public class AnnotativeRadialRedrawTests
@@ -32,21 +32,29 @@ namespace OpenCAD2D.UnitTest
             return document;
         }
 
-        private static DxfRadialDimension Drawing(CadDocument document, bool annotative, double leader = 12.0)
+        private static DxfDimension Drawing(CadDocument document, bool annotative, bool diameter, double leader = 12.0)
         {
             var circle = new DxfCircle(new GeoPoint3(400, 50, 0), GeoVector3.ZAxis, 30.0);
             document.Database.ModelSpace.AppendEntity(circle);
             CadCommandSession session = Session(document);
             session.Tolerance = Tolerance.Default;
-            Run(session, "DIMRADIUS", new[] { circle.Handle }, P(440, 70));
+            Run(session, diameter ? "DIMDIAMETER" : "DIMRADIUS", new[] { circle.Handle }, P(440, 70));
             Assert.False(session.IsRunning);
-            DxfRadialDimension dimension = Assert.Single(All<DxfRadialDimension>(document.ModelSpace));
+            DxfDimension dimension = Assert.Single(All<DxfDimension>(document.ModelSpace));
 
             document.ApplyEdit("default place", null, s =>
             {
-                var d = (DxfRadialDimension)s.Document.FindEntity(dimension.Handle);
+                var d = (DxfDimension)s.Document.FindEntity(dimension.Handle);
                 d.UsingDefaultTextPosition = true;
-                d.LeaderLength = leader;
+
+                if (d is DxfRadialDimension radial)
+                {
+                    radial.LeaderLength = leader;
+                }
+                else
+                {
+                    ((DxfDiametricDimension)d).LeaderLength = leader;
+                }
 
                 if (annotative)
                 {
@@ -73,10 +81,15 @@ namespace OpenCAD2D.UnitTest
         }
 
         /// <summary>The words of the same dimension with a leader of nought, which the redraw lays out afresh as for a point on the rim.</summary>
-        private static void WordsOfLeaderNought(bool annotative, out GeoPoint3 first, out GeoPoint3 second)
+        private static void WordsOfLeaderNought(
+            bool annotative,
+            bool diameter,
+            out GeoPoint3 first,
+            out GeoPoint3 second
+        )
         {
             CadDocument document = annotative ? AnnotativeDimensionTests.Scaled() : Plain();
-            DxfRadialDimension dimension = Drawing(document, annotative, 0.0);
+            DxfDimension dimension = Drawing(document, annotative, diameter, 0.0);
             Assert.True(CadCommands.Redraw(dimension, document.Database));
             first = WordsIn(dimension.DimBlock);
             second = annotative
@@ -88,12 +101,16 @@ namespace OpenCAD2D.UnitTest
                 : first;
         }
 
-        [Fact]
-        public void A_radius_with_a_leader_stands_where_AutoCAD_puts_its_words_however_often_it_is_drawn()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_radius_or_diameter_with_a_leader_stands_where_AutoCAD_puts_its_words_however_often_it_is_drawn(
+            bool diameter
+        )
         {
             CadDocument document = Plain();
-            DxfRadialDimension dimension = Drawing(document, false);
-            WordsOfLeaderNought(false, out GeoPoint3 expected, out _);
+            DxfDimension dimension = Drawing(document, false, diameter);
+            WordsOfLeaderNought(false, diameter, out GeoPoint3 expected, out _);
             Assert.Equal(71.466, expected.Y, 3);
 
             for (int i = 0; i < 4; i++)
@@ -104,12 +121,16 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
-        [Fact]
-        public void An_annotative_radius_with_a_leader_stands_where_AutoCAD_puts_its_words_at_each_scale_however_often_it_is_drawn()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void An_annotative_radius_or_diameter_with_a_leader_stands_where_AutoCAD_puts_its_words_at_each_scale_however_often_it_is_drawn(
+            bool diameter
+        )
         {
             CadDocument document = AnnotativeDimensionTests.Scaled();
-            DxfRadialDimension dimension = Drawing(document, true);
-            WordsOfLeaderNought(true, out GeoPoint3 expected, out GeoPoint3 expectedSecond);
+            DxfDimension dimension = Drawing(document, true, diameter);
+            WordsOfLeaderNought(true, diameter, out GeoPoint3 expected, out GeoPoint3 expectedSecond);
             Assert.Equal(71.466, expected.Y, 3);
             Assert.Equal(79.516, expectedSecond.Y, 3);
 
@@ -158,7 +179,7 @@ namespace OpenCAD2D.UnitTest
         public void A_redraw_of_a_radius_with_a_leader_undoes_and_redoes_to_the_text_and_display_it_had()
         {
             CadDocument document = AnnotativeDimensionTests.Scaled();
-            DxfRadialDimension dimension = Drawing(document, true);
+            DxfDimension dimension = Drawing(document, true, false);
             string before = document.Database.ToText();
             AssertDisplayAsRegen(document, "drawn");
             document.ApplyEdit("redraw", null, s => Assert.True(CadCommands.Redraw(dimension, s.Document.Database)));

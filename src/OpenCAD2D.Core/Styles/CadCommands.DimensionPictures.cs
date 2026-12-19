@@ -74,19 +74,6 @@ namespace OpenCAD2D
             return true;
         }
 
-        private static double LeaderOf(DxfDimension dimension) =>
-            dimension is DxfRadialDimension radial ? radial.LeaderLength
-            : dimension is DxfDiametricDimension diametric ? diametric.LeaderLength
-            : 0.0;
-
-        /// <summary>
-        /// Whether a radius or a diameter has its words at their default place and a leader, as other writers record them. A copy
-        /// and a mirror of it move the picture it has with it; <see cref="RadialPicture"/> no longer reads the words of that
-        /// picture, and lays them out afresh as AutoCAD 2021 does.
-        /// </summary>
-        private static bool ReadsWordsOfPicture(DxfDimension dimension) =>
-            dimension.UsingDefaultTextPosition && LeaderOf(dimension) > 1E-9;
-
         /// <summary>
         /// Whether moving a dimension in a drawing moves the entities of its picture block with it, as GeometryHelper's
         /// <c>TransformBy</c> does: for a dimension drawn by a block of its own (flag 32 of group 70) whose block is not placed
@@ -107,20 +94,6 @@ namespace OpenCAD2D
                 )
                 && (kind & 32) != 0
                 && dimension.Item.File.ValueOf(dimension.Item, 12) == null;
-        }
-
-        /// <summary>
-        /// Puts the picture of a dimension whose normal was turned over to <paramref name="was"/> and then put back up the Z
-        /// axis in the system of the drawing, where its normal now is: its entities are in the system of the turned-over normal.
-        /// </summary>
-        private static void TakePictureOutOfOcs(DxfDimension dimension, GeoVector3 was)
-        {
-            GeoTransform3 toWorld = DxfDimension.Frame(was, false);
-
-            foreach (DxfEntity entity in dimension.DimBlock.Where(e => !e.IsErased).ToList())
-            {
-                entity.TransformBy(toWorld);
-            }
         }
 
         private static void PlacePictureInOcs(GeoVector3 normal, List<DxfEntity> picture)
