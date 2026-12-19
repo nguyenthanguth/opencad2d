@@ -608,7 +608,7 @@ namespace OpenCAD2D.Lisp
                 LispAxType.Double,
                 (o, v) =>
                 {
-                    double radius = Positive(v);
+                    double radius = EllipseRadius(v);
                     Set<DxfEllipse>(o, "Major radius", e => SetEllipseMajorRadius(e, radius));
                 }
             );
@@ -620,7 +620,7 @@ namespace OpenCAD2D.Lisp
                 LispAxType.Double,
                 (o, v) =>
                 {
-                    double radius = Positive(v);
+                    double radius = EllipseRadius(v);
                     Set<DxfEllipse>(o, "Minor radius", e => SetEllipseMinorRadius(e, radius));
                 }
             );
@@ -631,13 +631,19 @@ namespace OpenCAD2D.Lisp
                 LispAxType.Double,
                 (o, v) =>
                 {
-                    double ratio = Positive(v);
+                    double ratio = Finite(v);
 
-                    if (ratio > 1.0)
+                    if (ratio < 0.0 || ratio > 1.0 + EllipseRatioSlack)
                     {
-                        throw Automation("Invalid argument");
+                        throw Automation("Invalid input");
                     }
 
+                    if (ratio == 0.0)
+                    {
+                        throw Automation("Degenerate geometry");
+                    }
+
+                    ratio = Math.Min(ratio, 1.0);
                     Set<DxfEllipse>(o, "Radius ratio", e => e.RadiusRatio = ratio);
                 }
             );
@@ -668,91 +674,76 @@ namespace OpenCAD2D.Lisp
             Property("Area", ellipse, o => Ellipse(o).Area);
         }
 
+        /// <summary>
+        /// How far over 1 a minor radius may stand over the major one (as a ratio) and still be taken as 1: AutoCAD 2021 (measured
+        /// with <c>vlax-put-property</c> in acad.exe) takes a ratio of 1.0000001 as a circle and refuses 1.0000002.
+        /// </summary>
+        private const double EllipseRatioSlack = 1e-7;
+
+        /// <summary>
+        /// The radius ratio of a minor radius over a major one; a minor radius longer than the major is refused as AutoCAD 2021
+        /// refuses it (<c>Automation Error. General modeling failure</c>, nothing changed), where one within
+        /// <see cref="EllipseRatioSlack"/> of it makes a circle.
+        /// </summary>
+        private static double EllipseRatio(double minorRadius, double majorRadius)
+        {
+            double ratio = minorRadius / majorRadius;
+
+            if (ratio > 1.0 + EllipseRatioSlack)
+            {
+                throw new InvalidOperationException("General modeling failure");
+            }
+
+            return Math.Min(ratio, 1.0);
+        }
+
+        /// <summary>
+        /// A radius of an ellipse set: <c>Automation Error. Description was not provided.</c> for one of no length or less, as
+        /// AutoCAD 2021 answers it.
+        /// </summary>
+        private static double EllipseRadius(object value)
+        {
+            if ((double)value <= 0.0)
+            {
+                throw Automation("Description was not provided.");
+            }
+
+            return Positive(value);
+        }
+
+        /// <summary>
+        /// Sets the major radius, the minor radius staying as it is: the angles of an arc stay as they are and the parameters
+        /// follow (AutoCAD 2021). A radius below the minor one is refused (<see cref="EllipseRatio"/>).
+        /// </summary>
         private static void SetEllipseMajorRadius(DxfEllipse ellipse, double majorRadius)
         {
             GeoVector3 axis = ellipse.MajorAxis;
             double currentMajor = axis.Length;
-            double currentMinor = ellipse.MinorRadius;
 
             if (currentMajor <= 0.0)
             {
                 throw new InvalidOperationException("Invalid ellipse major axis");
             }
 
-            if (majorRadius >= currentMinor)
-            {
-                GeoVector3 newMajor = axis * (majorRadius / currentMajor);
-                ellipse.Set(
-                    ellipse.Center,
-                    ellipse.Normal,
-                    newMajor,
-                    currentMinor / majorRadius,
-                    ellipse.StartAngle,
-                    ellipse.EndAngle
-                );
-            }
-            else
-            {
-                GeoVector3 minor = ellipse.MinorAxis;
-                GeoVector3 newMajor = minor * (currentMinor / minor.Length);
-                TurnedAngles(ellipse, out double start, out double end);
-                ellipse.Set(ellipse.Center, ellipse.Normal, newMajor, majorRadius / currentMinor, start, end);
-            }
-        }
-
-        private static void SetEllipseMinorRadius(DxfEllipse ellipse, double minorRadius)
-        {
-            double currentMajor = ellipse.MajorRadius;
-
-            if (minorRadius <= currentMajor)
-            {
-                ellipse.RadiusRatio = minorRadius / currentMajor;
-            }
-            else
-            {
-                GeoVector3 minor = ellipse.MinorAxis;
-                GeoVector3 newMajor = minor * (minorRadius / minor.Length);
-                TurnedAngles(ellipse, out double start, out double end);
-                ellipse.Set(ellipse.Center, ellipse.Normal, newMajor, currentMajor / minorRadius, start, end);
-            }
+            double ratio = EllipseRatio(ellipse.MinorRadius, majorRadius);
+            ellipse.Set(
+                ellipse.Center,
+                ellipse.Normal,
+                axis * (majorRadius / currentMajor),
+                ratio,
+                ellipse.StartAngle,
+                ellipse.EndAngle
+            );
         }
 
         /// <summary>
-        /// The start and end angles of an ellipse whose major axis is turned a quarter of a turn onto its minor axis, so that
-        /// the arc keeps the directions it ran between: the angles are measured from the major axis, which now lies where the
-        /// minor one did. An arc from 0 to pi / 2 (the first quadrant) is from 3 pi / 2 to 2 pi after it; a whole ellipse is
-        /// still from 0 to 2 pi.
+        /// Sets the minor radius, the major axis staying as it is: the angles of an arc stay as they are and the parameters
+        /// follow (AutoCAD 2021). A radius above the major one is refused (<see cref="EllipseRatio"/>).
         /// </summary>
-        private static void TurnedAngles(DxfEllipse ellipse, out double start, out double end)
+        private static void SetEllipseMinorRadius(DxfEllipse ellipse, double minorRadius)
         {
-            start = ellipse.StartAngle;
-            end = ellipse.EndAngle;
-
-            if (ellipse.Closed)
-            {
-                return;
-            }
-
-            double span = end - start;
-
-            if (span <= 0.0)
-            {
-                span += 2.0 * Math.PI;
-            }
-
-            start -= Math.PI / 2.0;
-
-            if (start < 0.0)
-            {
-                start += 2.0 * Math.PI;
-            }
-
-            end = start + span;
-
-            if (end > 2.0 * Math.PI + 1E-12)
-            {
-                end -= 2.0 * Math.PI;
-            }
+            double ratio = EllipseRatio(minorRadius, ellipse.MajorRadius);
+            ellipse.Set(ellipse.Center, ellipse.Normal, ellipse.MajorAxis, ratio, ellipse.StartAngle, ellipse.EndAngle);
         }
 
         private void RegisterSplineMembers()
