@@ -168,6 +168,81 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// Gives the rectangle a window of a size takes when it is centred over its owner (over the work area of the owner's monitor
+        /// where the owner is maximised, or there is none) and kept inside that work area.
+        /// </summary>
+        /// <param name="size">The size of the window, in device-independent units.</param>
+        /// <param name="owner">The owner's rectangle, in the same units; null for no owner.</param>
+        /// <param name="ownerState">The owner's window state.</param>
+        /// <param name="workArea">The work area of the owner's monitor, in the same units.</param>
+        /// <returns>The rectangle the window takes.</returns>
+        internal static Rect PlaceOver(Size size, Rect? owner, WindowState ownerState, Rect workArea) =>
+            Fit(
+                size,
+                workArea,
+                owner.HasValue ? CadWindowPlacer.Around(owner.Value, ownerState, workArea) : (Rect?)null
+            );
+
+        /// <summary>Puts a window where <see cref="PlaceOver"/> says, which sets its <c>Left</c> and <c>Top</c> and nothing else.</summary>
+        /// <param name="window">The window.</param>
+        /// <param name="size">The size of the window, in device-independent units.</param>
+        /// <param name="owner">The owner's rectangle, in the same units; null for no owner.</param>
+        /// <param name="ownerState">The owner's window state.</param>
+        /// <param name="workArea">The work area of the owner's monitor, in the same units.</param>
+        internal static void Place(Window window, Size size, Rect? owner, WindowState ownerState, Rect workArea)
+        {
+            Rect place = PlaceOver(size, owner, ownerState, workArea);
+            window.Left = place.Left;
+            window.Top = place.Top;
+        }
+
+        /// <summary>
+        /// Keeps a window that grows or shrinks after it is shown (a dialog that opens at the height of its first state and takes the
+        /// height of the next) in the middle of its owner: <c>CenterOwner</c> centres it once, at the size it has then, so that a
+        /// window that becomes taller keeps its top edge and ends lower than centred, and past the work area where it was already low.
+        /// Each later change of size centres it again, until the user drags it.
+        /// </summary>
+        /// <param name="window">The window, not yet shown.</param>
+        internal static void KeepCentred(Window window)
+        {
+            // Where this code put the window last: a position that is another one was the user's.
+            double placedLeft = double.NaN;
+            double placedTop = double.NaN;
+            bool dragged = false;
+            window.Loaded += (s, e) =>
+            {
+                placedLeft = window.Left;
+                placedTop = window.Top;
+                window.LocationChanged += (s2, e2) =>
+                {
+                    dragged |= Math.Abs(window.Left - placedLeft) > 1.5 || Math.Abs(window.Top - placedTop) > 1.5;
+                };
+            };
+            window.SizeChanged += (s, e) =>
+            {
+                if (!window.IsLoaded || dragged)
+                {
+                    return;
+                }
+
+                Window owner = window.Owner;
+                Rect? ownerBounds =
+                    owner != null && owner.ActualWidth > 0.0 && owner.ActualHeight > 0.0
+                        ? new Rect(owner.Left, owner.Top, owner.ActualWidth, owner.ActualHeight)
+                        : (Rect?)null;
+                Place(
+                    window,
+                    e.NewSize,
+                    ownerBounds,
+                    owner?.WindowState ?? WindowState.Normal,
+                    CadWindowPlacer.MonitorWorkArea(owner ?? window)
+                );
+                placedLeft = window.Left;
+                placedTop = window.Top;
+            };
+        }
+
+        /// <summary>
         /// Fits <paramref name="window"/> to its owner's (or own) monitor work area: sets <c>MaxWidth</c>/<c>MaxHeight</c>,
         /// clamps <c>Width</c>/<c>Height</c> when larger than the work area, and keeps the window inside the work area.
         /// </summary>

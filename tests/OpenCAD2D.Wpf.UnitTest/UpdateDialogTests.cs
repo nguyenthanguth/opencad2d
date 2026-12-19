@@ -1751,6 +1751,100 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(17, fromBottom, 0);
         }
 
+        // ---- Where the window stands as it grows from "Checking" to the release notes
+
+        [Fact]
+        public async Task TheWindow_GrowsFromCheckingToTheNotes_AndStaysCentredOverTheMaximisedMainWindow()
+        {
+            MainViewModel model = Model();
+            Serve();
+            CheckForUpdatesViewModel dialog = await Looked(model);
+            var checking = new Size(520, 159);
+            var available = new Size(520, 600);
+            // 1600 x 960 screen less a 40 px taskbar; the main window maximised over it.
+            var work = new Rect(0, 0, 1600, 920);
+            var owner = new Rect(0, 0, 1600, 920);
+            double left = 0;
+            double top = 0;
+            double bottom = 0;
+            double checkingTop = 0;
+
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                var window = new CheckForUpdatesWindow(dialog);
+                CadDialogFit.Place(window, checking, owner, WindowState.Maximized, work);
+                checkingTop = window.Top;
+                CadDialogFit.Place(window, available, owner, WindowState.Maximized, work);
+                left = window.Left;
+                top = window.Top;
+                bottom = window.Top + available.Height;
+                window.Close();
+            });
+
+            // Opened at the height of Checking the window stands at 380.5; kept there it would end at 980.5, below the work area.
+            Assert.Equal(380.5, checkingTop, 1);
+            Assert.Equal(540, left, 1);
+            Assert.Equal(160, top, 1);
+            Assert.True(bottom <= work.Bottom);
+        }
+
+        [Fact]
+        public void ThePlace_IsCentredOverARestoredMainWindow_OnASecondMonitorWithANegativeLeft()
+        {
+            // The monitor to the left of the primary: x from -1920 to 0. The main window restored on it at (-1700, 100), 1200 x 800.
+            var work = new Rect(-1920, 0, 1920, 1040);
+            var owner = new Rect(-1700, 100, 1200, 800);
+
+            Rect place = CadDialogFit.PlaceOver(new Size(520, 600), owner, WindowState.Normal, work);
+
+            Assert.Equal(-1360, place.Left, 1);
+            Assert.Equal(200, place.Top, 1);
+            Assert.Equal(520, place.Width, 1);
+            Assert.Equal(600, place.Height, 1);
+        }
+
+        [Fact]
+        public void ThePlace_StaysInsideTheWorkArea_WhereTheMainWindowIsPartlyOffTheMonitor()
+        {
+            // The main window dragged so that most of it is below and right of a 1600 x 920 work area.
+            var work = new Rect(0, 0, 1600, 920);
+            var owner = new Rect(1200, 700, 1200, 800);
+
+            Rect place = CadDialogFit.PlaceOver(new Size(520, 600), owner, WindowState.Normal, work);
+
+            Assert.Equal(1080, place.Left, 1);
+            Assert.Equal(320, place.Top, 1);
+            Assert.True(place.Right <= work.Right && place.Bottom <= work.Bottom);
+        }
+
+        [Fact]
+        public void ThePlace_At150PercentDpi_IsCentredInDeviceIndependentUnits()
+        {
+            // 2560 x 1440 pixels at 150% less a 60 px taskbar: 1706.67 x 920 units; the dialog is 520 x 600 units.
+            double scale = 1.5;
+            var work = new Rect(0, 0, 2560 / scale, (1440 - 60) / scale);
+
+            Rect place = CadDialogFit.PlaceOver(new Size(520, 600), work, WindowState.Maximized, work);
+
+            Assert.Equal((2560 / scale - 520) / 2, place.Left, 3);
+            Assert.Equal(160, place.Top, 3);
+            Assert.Equal(780, Math.Round(place.Width * scale), 3);
+        }
+
+        [Fact]
+        public void ThePlace_WithNoOwner_IsTheMiddleOfTheWorkArea()
+        {
+            Rect place = CadDialogFit.PlaceOver(
+                new Size(520, 600),
+                null,
+                WindowState.Normal,
+                new Rect(0, 0, 1600, 920)
+            );
+
+            Assert.Equal(540, place.Left, 1);
+            Assert.Equal(160, place.Top, 1);
+        }
+
         // The window laid out at the size it opens at, its bindings let run, as they run before a window shown is drawn.
         private static void Layout(FrameworkElement element)
         {
