@@ -2743,7 +2743,10 @@ namespace OpenCAD2D.Wpf
                 added.Add(lines[i]);
             }
 
-            _history.AddRange(added);
+            // Lines past what the history keeps would be taken off the top again at once, whatever came before them: the windows
+            // that show the history are given the last ones only (a DBLIST of 600 objects writes 5 000 lines for a history of 400).
+            int past = Math.Max(0, added.Count - _settings.CommandHistoryLinesKept);
+            _history.AddRange(past > 0 ? added.GetRange(past, added.Count - past) : added);
             HistoryAdded += added.Count;
 
             _current.Synced = lines.Count;
