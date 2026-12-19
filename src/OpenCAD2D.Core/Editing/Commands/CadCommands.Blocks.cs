@@ -484,7 +484,9 @@ namespace OpenCAD2D
             !string.IsNullOrEmpty(name)
             && name.Length <= 255
             && name.Trim().Length == name.Length
-            && name.IndexOfAny("<>/\\\":;?*|,=`".ToCharArray()) < 0;
+            && name.IndexOfAny(BlockNameBadChars) < 0;
+
+        private static readonly char[] BlockNameBadChars = "<>/\\\":;?*|,=`".ToCharArray();
 
         /// <summary>
         /// How a block made in a UCS stands in the world, as AutoCAD defines it in the UCS axes: the transformation that takes

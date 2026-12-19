@@ -421,6 +421,17 @@ namespace OpenCAD2D
             ["HPSPACE"] = "The spacing between lines of a user-defined hatch pattern, in drawing units.",
             ["HPORIGIN"] = "The default origin point for new hatches, as x,y.",
             ["HPSEPARATE"] = "1 creates a separate hatch for each area picked, 0 combines them into one hatch.",
+            ["HPMAXLINES"] = "The most lines the pattern of one hatch may make, 100 to 10000000.",
+            ["HPOBJWARNING"] = "How many hatch boundary objects may be selected before a warning is shown, 1 or more.",
+            ["HPINHERIT"] =
+                "Where a hatch made with Inherit Properties takes its origin from: 0 the HPORIGIN set, 1 the origin of the hatch it copies.",
+            ["BLOCKEDITLOCK"] = "1 stops a dynamic block definition being edited in the Block Editor, 0 allows it.",
+            ["ATTIPE"] = "1 edits the text of a multiline attribute in the in-place editor, 0 in the Text Editor.",
+            ["MAXSORT"] =
+                "The most symbol names and block names a listing command sorts, 0 to 32767; a longer list is shown as it comes.",
+            ["TRACEWID"] = "The width TRACE starts with, in drawing units; 0 or above.",
+            ["INSNAME"] =
+                "The name of the block -INSERT offers; an insert sets it. A period is none; a name has none of <>/\\\":;?*|,=`.",
             ["HPDRAWORDER"] =
                 "The draw order of a new hatch: 0 none, 1 send to back, 2 bring to front, 3 behind boundary, 4 in front of boundary.",
             ["HPTRANSPARENCY"] =

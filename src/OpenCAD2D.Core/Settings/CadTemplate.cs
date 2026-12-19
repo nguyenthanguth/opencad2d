@@ -55,6 +55,10 @@ namespace OpenCAD2D
             Pin(database, "$PDMODE", 70, "0");
             Pin(database, "$PDSIZE", 40, 0.0);
             Pin(database, "$TEXTSIZE", 40, 2.5);
+            Pin(database, "$FILLETRAD", 40, 0.0);
+            Pin(database, "$CMLSCALE", 40, 20.0);
+            Pin(database, "$SKETCHINC", 40, 1.0);
+            Pin(database, "$TRACEWID", 40, 1.0);
             database.SetHeader("$LIMMIN", new DxfTypedValue(10, "0.0"), new DxfTypedValue(20, "0.0"));
             database.SetHeader("$LIMMAX", new DxfTypedValue(10, "420.0"), new DxfTypedValue(20, "297.0"));
             Pin(database, "$TEXTSTYLE", 7, "Standard");
@@ -147,6 +151,8 @@ namespace OpenCAD2D
             Pin(database, "$PDMODE", 70, "0");
             Pin(database, "$PDSIZE", 40, 0.0);
             Pin(database, "$TEXTSIZE", 40, 0.2);
+            Pin(database, "$FILLETRAD", 40, 0.0);
+            Pin(database, "$TRACEWID", 40, 0.05);
             database.SetHeader("$LIMMIN", new DxfTypedValue(10, "0.0"), new DxfTypedValue(20, "0.0"));
             database.SetHeader("$LIMMAX", new DxfTypedValue(10, "12.0"), new DxfTypedValue(20, "9.0"));
             CadLimits.SetPrimaryPaperLimits(database, new GeoPoint2(0.0, 0.0), new GeoPoint2(12.0, 9.0));
@@ -232,6 +238,10 @@ namespace OpenCAD2D
             Pin(database, "$PDMODE", 70, "0");
             Pin(database, "$PDSIZE", 40, 0.0);
             Pin(database, "$TEXTSIZE", 40, 2.5);
+            Pin(database, "$FILLETRAD", 40, 0.0);
+            Pin(database, "$CMLSCALE", 40, 20.0);
+            Pin(database, "$SKETCHINC", 40, 1.0);
+            Pin(database, "$TRACEWID", 40, 1.0);
             database.SetHeader("$LIMMIN", new DxfTypedValue(10, "0.0"), new DxfTypedValue(20, "0.0"));
             database.SetHeader("$LIMMAX", new DxfTypedValue(10, "42000.0"), new DxfTypedValue(20, "29700.0"));
             Pin(database, "$TEXTSTYLE", 7, "Standard");

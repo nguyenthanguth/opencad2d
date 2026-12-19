@@ -15,6 +15,10 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
+        // What AutoCAD 2021 lists after "Expects a point or" at "Select 2D polyline" (FILLET's ends in a stray "]:", as it writes it);
+        // the Last in it is taken, as at any prompt for one object: L picks the object made last.
+        private const string PolylineWords = "Window/Last/Crossing/BOX/Fence/WPolygon/CPolygon/";
+
         private static IEnumerable<CadPrompt> Fillet(CadCommandContext c)
         {
             bool multiple = false;
@@ -67,7 +71,9 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForEntity("Select 2D polyline", new[] { "Radius" });
+                        yield return CadPrompt
+                            .ForEntity("Select 2D polyline", new[] { "Radius" })
+                            .Expecting(PolylineWords + "Radius]:");
 
                         if (c.Input.Is("Radius"))
                         {
@@ -76,6 +82,11 @@ namespace OpenCAD2D
                                 yield return prompt;
                             }
 
+                            continue;
+                        }
+
+                        if (NoPolylinePicked(c))
+                        {
                             continue;
                         }
 
@@ -251,7 +262,9 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForEntity("Select 2D polyline", new[] { "Distance", "Angle", "Method" });
+                        yield return CadPrompt
+                            .ForEntity("Select 2D polyline", new[] { "Distance", "Angle", "Method" })
+                            .Expecting(PolylineWords + "Distance/Angle");
 
                         if (c.Input.Is("Distance") || c.Input.Is("Angle") || c.Input.Is("Method"))
                         {
@@ -260,6 +273,11 @@ namespace OpenCAD2D
                                 yield return prompt;
                             }
 
+                            continue;
+                        }
+
+                        if (NoPolylinePicked(c))
+                        {
                             continue;
                         }
 
@@ -2524,6 +2542,25 @@ namespace OpenCAD2D
             double parameter = polyline.GetParameterAtPoint(near);
             int segment = (int)Math.Floor(parameter);
             return Math.Max(0, Math.Min(segments - 1, segment));
+        }
+
+        /// <summary>
+        /// Whether what was picked at "Select 2D polyline", or the object made last that L takes, is no 2D polyline (a line, say):
+        /// "Object selected is not a 2D polyline" is written and the prompt is asked again, as AutoCAD 2021 asks it.
+        /// </summary>
+        private static bool NoPolylinePicked(CadCommandContext c)
+        {
+            if (
+                c.Input.Kind != CadInputKind.Selection
+                || c.Input.Handles.Count == 0
+                || IsPolyline2d(c.Document.FindEntity(c.Input.Handles[0]))
+            )
+            {
+                return false;
+            }
+
+            c.Write("Object selected is not a 2D polyline");
+            return true;
         }
 
         /// <summary>

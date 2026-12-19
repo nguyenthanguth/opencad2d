@@ -1395,6 +1395,31 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// INSNAME: the name of the block -INSERT offers, which an insert sets. A period is none; a name takes any character but
+        /// &lt;&gt;/\":;?*|,=` (a star at its start is the explode form, <c>*B1</c>) and has no length limit, as AutoCAD 2021's
+        /// console took it; a name with one of those is refused with "Cannot set INSNAME to that value." and "*Invalid*".
+        /// </summary>
+        private static string InsertNameTyped(CadCommandContext c, string typed)
+        {
+            if (typed.Length == 0)
+            {
+                c.Session.LastBlock = null;
+                return null;
+            }
+
+            if (
+                typed.Substring(typed.StartsWith("*", StringComparison.Ordinal) ? 1 : 0).IndexOfAny(BlockNameBadChars)
+                >= 0
+            )
+            {
+                return RefuseInvalidValue(c, "INSNAME");
+            }
+
+            c.Session.LastBlock = typed;
+            return null;
+        }
+
+        /// <summary>
         /// CMLEADERSTYLE: a multileader style of the drawing made current, letters of either case alike, as Set Current makes it,
         /// one undo step; MLEADERSCALE then the style's scale. A name the drawing has no style of is refused as AutoCAD 2021
         /// refuses it.

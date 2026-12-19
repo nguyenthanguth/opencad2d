@@ -2072,6 +2072,21 @@ namespace OpenCAD2D
 
             ForgetGrRead();
             Write(Prompt != null && !Prompt.IsWaiting ? Prompt.Echo("*Cancel*") : "*Cancel*");
+
+            // A prompt that goes on from Esc (-LAYER's, after its option) is answered, not ended: what a selection gathered is dropped.
+            if (Prompt != null && Prompt.ReturnsOnEscape && _modifiers.Count == 0 && _option == null)
+            {
+                if (Prompt.Kind == CadPromptKind.Selection)
+                {
+                    ClearGathering();
+                    ResetOptions();
+                }
+
+                _context.Input = CadInput.Escaped;
+                Advance();
+                return;
+            }
+
             Finish(CadCommandOutcome.Cancelled);
         }
 
@@ -3355,6 +3370,7 @@ namespace OpenCAD2D
             if (Prompt.Kind == CadPromptKind.Selection)
             {
                 ResetOptions();
+                Prompt.WatchGathering(() => _gathered.Count > 0);
 
                 // ssget with ":S": one pick or one window ends the selection.
                 _single = ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk.Single;

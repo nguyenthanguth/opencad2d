@@ -499,6 +499,67 @@ namespace OpenCAD2D
             );
             registry.AddVariable(KeptWhole("HPSEPARATE", 0, 1, HatchSeparateKey, 0));
             registry.AddVariable(KeptWhole("HPDRAWORDER", 0, 4, HatchOrderKey, 3));
+
+            // Variables AutoCAD 2021 keeps that nothing here acts on, as its console gave them: the range and the words of a
+            // refusal, a value of the app (HPMAXLINES, ATTIPE, MAXSORT) kept from one run to the next, the rest for this run.
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "HPMAXLINES",
+                        false,
+                        0,
+                        int.MaxValue,
+                        s => (int)Kept(s, "hatch.maxlines", 100000),
+                        (c, v) => c.Remember("hatch.maxlines", v),
+                        check: (c, v) => v < 100 || v > 10000000 ? RefuseInvalidValue(c, "HPMAXLINES") : null
+                    )
+                    .RefusingRange("Requires an integer value.")
+                    .WithRule("A whole number from 100 to 10000000.")
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "HPOBJWARNING",
+                        false,
+                        0,
+                        int.MaxValue,
+                        s => (int)Kept(s, "hatch.objwarning", 10000),
+                        (c, v) => c.Remember("hatch.objwarning", v),
+                        check: (c, v) => v < 1 ? RefuseInvalidValue(c, "HPOBJWARNING") : null
+                    )
+                    .RefusingRange("Requires an integer value.")
+                    .WithRule("A whole number from 1 to 2147483647.")
+            );
+            registry.AddVariable(KeptWhole("HPINHERIT", 0, 1, "hatch.inherit", 0));
+            registry.AddVariable(KeptWhole("BLOCKEDITLOCK", 0, 1, "blockeditlock", 0));
+            registry.AddVariable(
+                CadSystemVariable
+                    .Switch(
+                        "ATTIPE",
+                        false,
+                        s => Kept(s, "attipe", 0.0) != 0.0,
+                        (c, v) => c.Remember("attipe", v ? 1.0 : 0.0),
+                        null
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(KeptWhole("MAXSORT", 0, 32767, "maxsort", 1000).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(
+                CadSystemVariable.Number(
+                    "TRACEWID",
+                    true,
+                    CadSystemVariable.RealBound.NonNegative,
+                    false,
+                    s => s.Document.Database.Tracewid,
+                    (c, v) => c.Database.Tracewid = v
+                )
+            );
+
+            // INSNAME is the block -INSERT offers, which an insert sets.
+            registry.AddVariable(
+                CadSystemVariable.Optional("INSNAME", "none", s => s.LastBlock ?? string.Empty, InsertNameTyped)
+            );
             registry.AddVariable(
                 CadSystemVariable.Optional(
                     "HPTRANSPARENCY",
