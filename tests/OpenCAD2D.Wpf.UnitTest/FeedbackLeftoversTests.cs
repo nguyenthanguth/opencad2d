@@ -204,6 +204,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Contains("Th\u1EAFng", pip.Output);
         }
 
+        // Sets and restores variables of the whole test process: safe only because this suite runs no tests in parallel
+        // (DisableTestParallelization in TestFiles.cs).
         [Fact]
         public void APythonRun_DoesNotPassOnPythonpathHomeOrStartup()
         {
