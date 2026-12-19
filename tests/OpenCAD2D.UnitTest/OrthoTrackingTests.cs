@@ -64,11 +64,15 @@ namespace OpenCAD2D.UnitTest
             PickIndex index = Index();
             ObjectSnap snap = Snapping(index, ortho: true, polar: false);
 
-            // AutoCAD: the cursor on the upright line from the point acquired is held on the level axis from the base, at
-            // the crossing: 100, 40 (S1), not 100, 80.
-            CadSnapResult crossing = snap.Snap(index, P(100, 80.2575), Aperture, Base);
+            // AutoCAD: the cursor 0.04 off the upright line from the point acquired is held on the level axis from the
+            // base, at the crossing: 100, 40 (S1, the cursor of S3), where ortho alone gives 100.043, 40.
+            CadSnapResult crossing = snap.Snap(index, P(100.043, 80.2575), Aperture, Base);
             Snapped(crossing, CadSnapKind.Tracking, 100, 40);
             Assert.Equal(2, crossing.Tracks.Count);
+
+            // The crossing is exact, not a hair off from the sine and cosine of the line's angle.
+            Assert.Equal(100.0, crossing.Point.X);
+            Assert.Equal(40.0, crossing.Point.Y);
 
             // 1.5 units from the line, on either side, still takes the crossing (S13, S19).
             Snapped(snap.Snap(index, P(101.5, 42), Aperture, Base), CadSnapKind.Tracking, 100, 40);
@@ -79,6 +83,42 @@ namespace OpenCAD2D.UnitTest
 
             // A line far from the cursor does not pull it (S15).
             Snapped(snap.Snap(index, P(130.2496, 60), Aperture, Base), CadSnapKind.Ortho, 130.2496, 40);
+        }
+
+        [Fact]
+        public void AnObjectSnapNearTheCursorBeatsTheCrossingOfATrackingLineWithTheOrthoAxis()
+        {
+            PickIndex index = Index();
+            ObjectSnap snap = Snapping(index, ortho: true, polar: false);
+
+            // The end 0.36 from the cursor is taken as with ORTHO off, not the crossing 60 units away (S5, S11, S21, S22).
+            Snapped(snap.Snap(index, P(100.3, 99.8), Aperture, Base), CadSnapKind.Endpoint, 100, 100);
+            Snapped(snap.Snap(index, P(101.8, 100), Aperture, Base), CadSnapKind.Endpoint, 100, 100);
+        }
+
+        [Fact]
+        public void TheExtensionLineOfAnAcquiredEndIsNotMovedByOrtho_AndPolarOnBeatsOrthoAsInAutoCAD()
+        {
+            PickIndex index = Index();
+            CadDocument document = CadDocument.From(
+                TestDrawings.Drawing(null, null, TestDrawings.Line(0, 0, 100, 0, handle: "E1")),
+                "ortho-extension.dxf"
+            );
+            PickIndex longer = document.GetPickIndex(document.ModelSpace);
+            var extension = new ObjectSnap(Tight)
+            {
+                Modes = CadSnapModes.Extension,
+                Tracking = true,
+                Ortho = true,
+            };
+            Assert.True(extension.Acquire(longer, P(99.7, 0.3), 1.0));
+
+            // Not measured under ortho: the extension gives what it gave, 150, 0, off the ortho axis y = 50.
+            Snapped(extension.Snap(longer, P(150, 0.4), 1.0, P(50, 50)), CadSnapKind.Extension, 150, 0);
+
+            // S7: with POLAR on as well, ortho is ignored: the tracking line alone holds the cursor.
+            ObjectSnap both = Snapping(index, ortho: true, polar: true);
+            Snapped(both.Snap(index, P(100.043, 80.2575), Aperture, Base), CadSnapKind.Tracking, 100, 80.2575);
         }
 
         [Fact]

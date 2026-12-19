@@ -658,7 +658,6 @@ namespace OpenCAD2D
                 return;
             }
 
-            int trackedFrom = tracked.Count;
             var paths = new List<TrackPath>();
             bool polar = Polar && PolarAngle > 0.0 && !double.IsInfinity(PolarAngle);
             double increment = polar ? PolarAngle : Math.PI / 2.0;
@@ -747,16 +746,17 @@ namespace OpenCAD2D
             }
 
             // Ortho holds the cursor on its axis through the base point, the one the cursor lies nearer (null where it has no way).
+            // With POLAR on as well AutoCAD 2021 ignores ortho (probe S7), so the lines are those of polar tracking.
             TrackPath orthoAxis = null;
 
-            if (Ortho && basePoint.HasValue && Tracking)
+            if (Ortho && !polar && basePoint.HasValue && Tracking)
             {
                 GeoPoint2 from = _ucs.ToUcs(basePoint.Value);
                 GeoVector2 way = OrthoHeld(from, _ucs.ToUcs(cursor)) - from;
 
                 if (way.Length > Tolerance.EqualVector)
                 {
-                    GeoVector2 direction = _ucs.ToWorld(way * (1.0 / way.Length));
+                    GeoVector2 direction = _ucs.ToWorld(new GeoVector2(way.X / way.Length, way.Y / way.Length));
                     orthoAxis = new TrackPath(basePoint.Value, direction, CadSnapKind.Ortho, null, null);
                 }
             }
@@ -786,9 +786,11 @@ namespace OpenCAD2D
                 close.Add(path);
                 reaches.Add(reach);
 
+                // Under ortho a tracking line gives only its crossing with the axis, below.
                 if (
                     path.Kind != CadSnapKind.Polar
                     && !(path.Kind == CadSnapKind.Extension && along <= Tolerance.EqualPoint)
+                    && !(orthoAxis != null && path.Kind == CadSnapKind.Tracking)
                 )
                 {
                     GeoPoint2 at = path.Kind == CadSnapKind.Tracking ? PolarSnapped(path, along, foot) : foot;
@@ -798,38 +800,30 @@ namespace OpenCAD2D
 
             if (orthoAxis != null)
             {
-                // Where ortho holds the cursor, a line from a point acquired gives a point only where it crosses the axis,
-                // within the aperture of the cursor (CMD-20, AutoCAD 2021: a base 30,40, the point acquired at 100,100 and
-                // the cursor at 100,80 on the upright line x = 100 give 100,40, where the lines cross; 1.5 units off the line
-                // too, 3.1 not). A line along the axis gives nothing, nor does the crossing of two lines: the point stays
-                // on the axis, as the base 30,40 with the cursor at 101,149 gives 30,150 against the upright and level lines
-                // crossing at 100,150.
-                tracked.RemoveRange(trackedFrom, tracked.Count - trackedFrom);
-
+                // Where ortho holds the cursor, a tracking line passing within the aperture of the cursor gives its crossing
+                // with the axis, wherever that lies (CMD-20, AutoCAD 2021: a base 30,40 and the point 100,100 acquired give
+                // 100,40 for the cursor at 100.04,80.3, and 30,100 for the cursor at 60,98, level line y = 100). A line along
+                // the axis gives nothing, nor does the crossing of two tracking lines: the point stays on the axis, as the
+                // cursor at 101,149 with 100,100 and 250,150 acquired gives 30,150, not 100,150. The extension and parallel
+                // lines are not measured under ortho and give what they gave.
                 for (int i = 0; i < close.Count; i++)
                 {
                     TrackPath b = close[i];
-                    double denominator = orthoAxis.Direction.X * b.Direction.Y - orthoAxis.Direction.Y * b.Direction.X;
 
-                    if (
-                        Math.Abs(denominator) <= Tolerance.EqualVector
-                        || (orthoAxis.From - b.From).Length <= Tolerance.EqualPoint
-                    )
+                    if (b.Kind != CadSnapKind.Tracking)
                     {
                         continue;
                     }
 
-                    GeoVector2 q = b.From - orthoAxis.From;
-                    double t = (q.X * b.Direction.Y - q.Y * b.Direction.X) / denominator;
-                    double u = (q.X * orthoAxis.Direction.Y - q.Y * orthoAxis.Direction.X) / denominator;
+                    // The level and upright lines come from cos and sin, a hair off the axes: made exact for the point.
+                    b = new TrackPath(b.From, Squared(b.Direction), b.Kind, b.Handle, b.Owner);
 
-                    if (t < -Tolerance.EqualPoint || u < -Tolerance.EqualPoint)
+                    if (!Crossing(orthoAxis, b, out GeoPoint2 point))
                     {
                         continue;
                     }
 
-                    GeoPoint2 point = orthoAxis.From + orthoAxis.Direction * t;
-                    near.Add(
+                    tracked.Add(
                         new Candidate(
                             CadSnapKind.Tracking,
                             point,
@@ -839,8 +833,6 @@ namespace OpenCAD2D
                         )
                     );
                 }
-
-                return;
             }
 
             for (int i = 0; i < close.Count; i++)
@@ -850,33 +842,18 @@ namespace OpenCAD2D
                     TrackPath a = close[i];
                     TrackPath b = close[j];
 
-                    // Two lines from one acquired point, or from the base point, meet only there.
+                    // Two lines from one acquired point, or from the base point, meet only there; under ortho the crossing of
+                    // a tracking line with another is off the axis.
                     if (
                         (a.Owner != null && a.Owner == b.Owner)
                         || (a.Kind == CadSnapKind.Polar && b.Kind == CadSnapKind.Polar)
-                        || (a.From - b.From).Length <= Tolerance.EqualPoint
+                        || (orthoAxis != null && (a.Kind == CadSnapKind.Tracking || b.Kind == CadSnapKind.Tracking))
+                        || !Crossing(a, b, out GeoPoint2 point)
                     )
                     {
                         continue;
                     }
 
-                    double denominator = a.Direction.X * b.Direction.Y - a.Direction.Y * b.Direction.X;
-
-                    if (Math.Abs(denominator) <= Tolerance.EqualVector)
-                    {
-                        continue;
-                    }
-
-                    GeoVector2 q = b.From - a.From;
-                    double t = (q.X * b.Direction.Y - q.Y * b.Direction.X) / denominator;
-                    double u = (q.X * a.Direction.Y - q.Y * a.Direction.X) / denominator;
-
-                    if (t < -Tolerance.EqualPoint || u < -Tolerance.EqualPoint)
-                    {
-                        continue;
-                    }
-
-                    GeoPoint2 point = a.From + a.Direction * t;
                     double reach = (point - cursor).Length;
 
                     if (reach > aperture)
@@ -905,6 +882,36 @@ namespace OpenCAD2D
                 }
             }
         }
+
+        /// <summary>Where two lines run on from their points meet: false where they are alongside, start at one point, or meet behind either start.</summary>
+        private bool Crossing(TrackPath a, TrackPath b, out GeoPoint2 point)
+        {
+            point = a.From;
+            double denominator = a.Direction.X * b.Direction.Y - a.Direction.Y * b.Direction.X;
+
+            if ((a.From - b.From).Length <= Tolerance.EqualPoint || Math.Abs(denominator) <= Tolerance.EqualVector)
+            {
+                return false;
+            }
+
+            GeoVector2 q = b.From - a.From;
+            double t = (q.X * b.Direction.Y - q.Y * b.Direction.X) / denominator;
+            double u = (q.X * a.Direction.Y - q.Y * a.Direction.X) / denominator;
+
+            if (t < -Tolerance.EqualPoint || u < -Tolerance.EqualPoint)
+            {
+                return false;
+            }
+
+            point = a.From + a.Direction * t;
+            return true;
+        }
+
+        /// <summary>A direction within the vector tolerance of an axis of the world, put exactly on it.</summary>
+        private GeoVector2 Squared(GeoVector2 direction) =>
+            Math.Abs(direction.X) <= Tolerance.EqualVector ? new GeoVector2(0.0, Math.Sign(direction.Y))
+            : Math.Abs(direction.Y) <= Tolerance.EqualVector ? new GeoVector2(Math.Sign(direction.X), 0.0)
+            : direction;
 
         /// <summary>
         /// The directions, in the UCS, of the level and upright tracking lines from a point acquired: both ways along the two
