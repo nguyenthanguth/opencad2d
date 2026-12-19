@@ -699,8 +699,9 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>
         /// Gets or sets whether the plan goes on after a failed step (<c>stop_on_error</c> false): a step that uses <see cref="Group"/>
-        /// then takes a savepoint, a full save of the drawing, so that a failure takes back that step's edits alone. A plan that
-        /// stops at the first failure takes the whole plan back, and pays for none.
+        /// then takes a savepoint, a save of the drawing as the undo list keeps one (the blocks of the drawing as it was read are packed
+        /// once and shared, only the records edited since are packed again), so that a failure takes back that step's edits alone. A
+        /// plan that stops at the first failure takes the whole plan back, and pays for none.
         /// </summary>
         internal bool StepSavepoints { get; set; }
 

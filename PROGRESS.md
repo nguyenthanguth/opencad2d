@@ -70,7 +70,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] (int66) lay9 LAYISO froze the app ~25 s on a 355-layer drawing (maintainer 2026-12-15): one edit for all layers (21.3 s -> 0.54 s); lay10 -LAYER wildcard + Layer Manager multi-select in one edit, LAYISO default Vpfreeze as AutoCAD.
     - [x] (int65) xrl2 + GeometryHelper bulk layer erase (GH 79b03d95); cif1 LispCommandLineTests in LispSerial (CI race).
     - [x] rem9 F16 follow-up (int102): style/linetype names on a read object resolved on demand via GeometryHelper MissingNameResolver (no eager merge).
-    - [ ] rem10 F15 savepoint cost (approved, goes to int103).
+    - [x] rem10 F15 savepoint cost (int103): undo marks pack the drawing at mark time; run_plan 100 steps 502-535 -> 51-55 ms, no leak.
     - [x] (int67) und1 undo kept the whole drawing per command (185 MB save + pack): 100 layer edits 30-35 s -> 11.4 s.
     - [x] (int68) pfs1 speed audit: Int snap Z cache kept across edits (first snap 8.2-9.3 s -> 84-161 ms), AddApparent nearest pairs first (2.9 s -> 10-23 ms), circle-circle false point.
     - [x] (int69, GH main d7c2647f) pfa1 layer name index (GH ghli1 d163a269): SELECTALL/SELECTSIMILAR 61 s -> 0.2 s, PURGE dialog 295 -> 6.3 s.
@@ -110,6 +110,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] int100 (main): ghfit1 (GeometryHelper closed fit right; tests only, GH 74d8e203); psp1 SPLINEDIT Close and MCP make AutoCAD's closed clamped cubic with the seam tangent; psp2 entmake of fit splines ignores group 70 and closes only by a repeated first point, all lists with >= 2 fit points refit; psp3 entmod refits only when fit groups change (file splines kept as they are). PerChangeListener flaky only.
     - [x] int101 (main): feedback-2026-12-13 leftovers: fb3a CMD-02/07/09/10/11/22/23/25 fixed as AutoCAD (05/06/15/11b not faults; CMD-20 needs a GUI probe); fb3b WPF-02/05, F-02 (pip/venv -I -X utf8, PYTHONPATH/HOME/STARTUP dropped), F-10 (ActiveX ellipse axis swap angles; AutoCAD unmeasured, needs a GUI probe); WPF-04 refuted (ShowDialog already disables). Mcp testhost crashed once in the full check, rerun 1005 green.
     - [x] int102 (main): fb3c F-01 plugins obey SECURELOAD/TRUSTEDPATHS as AutoCAD (one question per source plugin over its .csproj and .cs files); rem9 Remote names on demand; GeometryHelper 95d3efba (fb3g, MissingNameResolver). Full check green (PyStubs count fixed and rerun).
+    - [x] int103 (main): rem10 undo marks packed at mark time. Full check green but the VlSort timing test under load (green alone 3/3).
     - [ ] (open) GUI acad probes: CMD-20 OTRACK with Ortho/Polar; F-10 vla-put-MajorRadius/MinorRadius swap.
     - [ ] (open) GeometryHelper reads a 3107 fit spline as periodic where AutoCAD reads it as a closed fit spline; planar bit 8 not written for flat fit splines (1056 vs 1064).
     - [ ] (open) pfz2: the 0.001 absolute rise floor for a climbing line and the slight-tilt threshold for a planar spline are unmeasured in AutoCAD; the box of a fit-point-only spline in the block cull (pre-existing).
