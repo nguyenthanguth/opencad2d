@@ -104,7 +104,7 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// Says whether a file found for <c>load</c> may be loaded (<see cref="CadLoadSecurity.MayLoad"/>); it gets the file's full
+        /// Says whether a file found for <c>load</c> may be loaded (<see cref="CadLoadSecurity.MayLoad(string)"/>); it gets the file's full
         /// path. Null, as it is until set, lets every file load. A file it refuses is the error <c>File load canceled: name</c>
         /// where the name given had a folder, and is passed over in a search where it had none.
         /// </summary>
