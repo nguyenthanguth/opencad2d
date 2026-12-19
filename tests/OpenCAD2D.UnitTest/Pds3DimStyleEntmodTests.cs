@@ -61,6 +61,30 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Entmod_OfAStylesTextHeight_DrawsTheTolerancesFrameAgain_AsARegenDoes()
+        {
+            CadDocument patched = Pds1DimStyleDisplayTests.Open();
+            CadDocument whole = Pds1DimStyleDisplayTests.Open();
+            DisplayList2 before = Pds1DimStyleDisplayTests.Frames(patched)["Model"];
+            string tolerance = patched.ModelSpace.Block.OfType<DxfTolerance>().Single().Handle;
+            List<string> was = DisplayPatchTests.Describe(before);
+
+            Entmod(patched, "Standard", "(cons 140 5.0)");
+            Entmod(whole, "Standard", "(cons 140 5.0)");
+
+            Pds1DimStyleDisplayTests.AssertEverySpaceAsRegen(patched, whole, "entmod Standard DIMTXT");
+            DisplayList2 after = patched.GetDisplay(patched.ModelSpace);
+            Assert.NotEqual(was, DisplayPatchTests.Describe(after));
+            DisplayRun run = after.Runs.Single(r => r.Handle == tolerance);
+
+            for (int k = 0; k < run.Count; k++)
+            {
+                DisplayRun old = before.Runs.Single(r => r.Handle == tolerance);
+                Assert.NotSame(before.Items[old.Start + k], after.Items[run.Start + k]);
+            }
+        }
+
+        [Fact]
         public void Entmod_OfAStyle_KeepsTheItemsOfTheEntitiesThatDoNotReadIt()
         {
             CadDocument document = Pds1DimStyleDisplayTests.Open();
@@ -280,6 +304,9 @@ namespace OpenCAD2D.UnitTest
             document.Regen();
             Dictionary<string, DisplayList2> before = Pds1DimStyleDisplayTests.Frames(document);
 
+            CadDocumentChangedEventArgs seen = null;
+            document.Changed += (sender, e) => seen = e;
+
             Assert.True(CadDimStyleEditor.Rename(document, "SheetOnly", "SheetTwo").Succeeded);
 
             Assert.Same(before["Model"], document.GetDisplay(document.ModelSpace));
@@ -287,7 +314,40 @@ namespace OpenCAD2D.UnitTest
                 before[Pds1DimStyleDisplayTests.Layout(document, 0).Name],
                 document.GetDisplay(Pds1DimStyleDisplayTests.Layout(document, 0))
             );
+            Assert.NotSame(before[second.Name], document.GetDisplay(second));
+            Assert.NotNull(seen);
+            Assert.Equal(new[] { leader.Handle }, seen.Handles.ToArray());
             Assert.Equal("SheetTwo", leader.DimensionStyleName);
+        }
+
+        [Fact]
+        public void Rename_OfAStyleToTheNameALeaderAlreadyHad_DrawsThatLeaderFromTheRenamedStyle_AsARegenDoes()
+        {
+            CadDocument patched = Pds1DimStyleDisplayTests.Open();
+            CadDocument whole = Pds1DimStyleDisplayTests.Open();
+
+            foreach (CadDocument document in new[] { patched, whole })
+            {
+                // Big has the arrow of 12; a leader names Ghost, which the drawing has no style of: it is drawn as the fallback.
+                Assert.True(
+                    CadDimStyleEditor
+                        .Add(document, "Big", "Standard", new Dictionary<string, object> { ["Dimasz"] = 12.0 })
+                        .Succeeded
+                );
+                var leader = new DxfLeader { DimensionStyleName = "Ghost" };
+                leader.AppendVertex(new GeoPoint3(10, 600, 0));
+                leader.AppendVertex(new GeoPoint3(40, 630, 0));
+                document.Database.ModelSpace.AppendEntity(leader);
+                document.Regen();
+            }
+
+            List<string> was = DisplayPatchTests.Describe(Pds1DimStyleDisplayTests.Frames(patched)["Model"]);
+
+            Assert.True(CadDimStyleEditor.Rename(patched, "Big", "Ghost").Succeeded);
+            Assert.True(CadDimStyleEditor.Rename(whole, "Big", "Ghost").Succeeded);
+
+            Pds1DimStyleDisplayTests.AssertEverySpaceAsRegen(patched, whole, "rename to Ghost");
+            Assert.NotEqual(was, DisplayPatchTests.Describe(patched.GetDisplay(patched.ModelSpace)));
         }
     }
 }
