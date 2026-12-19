@@ -1125,7 +1125,9 @@ namespace OpenCAD2D
         /// 34,000 references is no slower to ask than one of 4. What is not counted, and so can make two curves meet that
         /// should not: a curve drawn twice (the second stands at the same height), a hatch edge, a dimension, an MLINE or a
         /// LEADER (not curves here), a curve cut off by the front or back plane of an XCLIP (its depth is not applied; its
-        /// region is, since a crossing that is drawn lies inside it), and a curve whose layer is frozen only in a viewport, and the curves of an external reference (its block record holds none; its drawing is read by the display).
+        /// region is, since a crossing that is drawn lies inside it), and a curve whose layer is frozen only in a viewport, and
+        /// the curves of an external reference (its block record holds none; its drawing is read by the display). A nested
+        /// reference on a layer turned off is left out whole, where AutoCAD still draws its objects on other layers.
         /// A polyline that crosses itself at the point is one curve, at one height.
         /// </summary>
         internal sealed class BlockCurvesNear
@@ -1213,8 +1215,8 @@ namespace OpenCAD2D
 
                     if (
                         inside.IsErased
-                        || !(database != null ? CadDocument.IsDrawn(database, inside, carrier) : inside.Visible)
                         || !BoxNear(placing.Transform(child.Box), centre, margin)
+                        || !(database != null ? CadDocument.IsDrawn(database, inside, carrier) : inside.Visible)
                     )
                     {
                         continue;
