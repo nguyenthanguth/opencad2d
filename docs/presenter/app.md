@@ -857,6 +857,7 @@ the whole row of dimensions. ROTATE and SCALE by Reference Points move the ghost
 shows the cell alone, a rectangle from the first corner to the cursor, as AutoCAD's corner prompt draws it, and ALIGN moves the ghost by its first pair and turns it by its second. -ARRAY shows its copies too
 while the distance between columns is shown by two points, and in a Polar array while the angle to fill and the angle
 between items are asked, each measured from the centre to the cursor, and while it asks whether to rotate them.
+What a ghost shows is what the click makes. A grip edit's ROTATE and the INSERT rotation drag turn by the angle the click answers with, counted from ANGBASE in the user coordinate system: with ANGBASE 90 and the cursor due north of the base point the ghost is not turned, as the click turns nothing. MOVE, COPY and the grip edits drag only the objects on layers that are not locked, as the command takes only those: a line on a locked layer selected with one on an open layer stays where it is in the ghost too. DRAGMODE 0 draws no ghost of the objects a command drags and COMMANDPREVIEW 0 draws no preview of what TRIM, EXTEND and BREAK would take out; both are kept in the settings file.
 PASTECLIP and PASTEBLOCK draw the Clipboard's objects at the cursor, held by their base point, while they ask the
 insertion point, and the text of another app as the MTEXT it becomes. The objects are drawn once and moved with the
 cursor, a text, an MTEXT and a dimension's words moved as a line is, by adding to the numbers of their letters, and an

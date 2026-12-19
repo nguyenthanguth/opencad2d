@@ -62,6 +62,12 @@ namespace OpenCAD2D
         public bool Fades => _fades != (_swaps && Shift);
 
         /// <summary>
+        /// Gets whether the preview is of the result of TRIM, EXTEND or BREAK and COMMANDPREVIEW is 0, so that the prompt
+        /// is given none, as AutoCAD 2021 draws no preview of the result then.
+        /// </summary>
+        internal bool IsOff => (_fades || _swaps) && !_session.PreviewsResults;
+
+        /// <summary>
         /// Gets whether the objects of <see cref="Handles"/> leave where they stand once the answer is given, so that they are
         /// drawn faded there while their copies follow the cursor, as AutoCAD 2021's SCALE and ROTATE draw them; false where
         /// they stay, as with the Copy option, or where the preview moves none.

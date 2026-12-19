@@ -4905,7 +4905,7 @@ namespace OpenCAD2D.Wpf
             DisplayBox grown = view.VisibleBox.Inflate(4.0 * scale / view.PixelsPerUnit);
             IReadOnlyList<Affine2> moves = preview.Moves(target);
 
-            if (moves.Count > 0 && preview.Handles.Count > 0)
+            if (moves.Count > 0 && preview.Handles.Count > 0 && Session.DragsObjects)
             {
                 IReadOnlyList<double[]> paths = _ghost.Paths(Document, WorkSpace, preview.Handles, tolerance);
                 DrawCopies(dc, view, scale, paths, moves, (m, colours) => _ghost.MovedRays(m, grown, colours));

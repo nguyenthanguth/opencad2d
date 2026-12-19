@@ -2269,6 +2269,14 @@ namespace OpenCAD2D
         /// <summary>Gets FILEDIA as it was set, 1 unless it was set to 0, which <see cref="FileDialogs"/> goes by except while a routine, a script or a program runs a command.</summary>
         internal bool FileDialogsOn => !(Remembered.TryGetValue("filedia", out double value) && value == 0.0);
 
+        /// <summary>Gets whether the objects a command drags are drawn under the cursor, as AutoCAD's DRAGMODE: false only for 0, which draws no ghost of the objects MOVE, COPY, ROTATE, SCALE, MIRROR and a grip edit carry, nor the block INSERT carries.</summary>
+        internal bool DragsObjects =>
+            !(Remembered.TryGetValue(CadCommands.DragModeKey, out double value) && value == 0.0);
+
+        /// <summary>Gets whether a preview of what TRIM, EXTEND and BREAK would take out is drawn, as AutoCAD's COMMANDPREVIEW: true unless it is 0.</summary>
+        internal bool PreviewsResults =>
+            !(Remembered.TryGetValue(CadCommands.CommandPreviewKey, out double value) && value == 0.0);
+
         /// <summary>
         /// Gets the way the last segment drawn ran at its end, a line or an arc of LINE, ARC or a continued arc, as a unit
         /// vector: what ARC's Enter continues along, and what the window counts polar angles from under POLARMODE 1; null
