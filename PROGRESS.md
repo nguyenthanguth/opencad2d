@@ -101,6 +101,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] int89 (main): pou1 OLE pictures found again after undo/redo (S42 undo 4.6 -> 0.56 s).
     - [x] int90 (main): ppd1 PDF font subset 1.85 -> 0.76 s and 1 990 -> 135 MB allocated, plot preview pan under 1 ms, printer sheets read once.
     - [x] int91 (main): prf1 REFEDIT/REFCLOSE draw again only the block's references (S51 2.8 s -> 0.01 s); pgo1 OLE read once + hex decode in one pass (S42 first display 4.9 -> 3.4 s, decode 2.31 -> 0.43 s; GeometryHelper c46fd820).
+    - [x] int92 (main): pz1 IMAGEFRAME/XCLIPFRAME redraw only images and clipped references (0.9-1.1 s -> 11 ms), a PDF of several layouts builds model space once (248 -> 81 MB), DIVIDE 1 000 38-46 -> 9-12 ms, PDF cache keeps 32; pmq1 MTEXT editor arrow key 30 -> 0.5 ms at 10 000 SHX letters, DBLIST 600 195 -> 63 ms. PB-06 (history UpdateLayout) not reproduced and PB-16 (table row relayout) not identical: dropped; PD-11 -LAYOUT SAveas left (rare).
+    - [ ] (flaky, pre-existing) Audit48ModifyOffsetSpeedTests OFFSET widths ratio 1.69-1.80x vs limit 1.5x alone on main too (plain path got faster, 26 ms).
     - [ ] (parked) pxr3 undo/redo of -XREF Unload/Detach on real drawings not text-exact (~11 KB, base too); pxr4 -XREF Bind drops ACAD_DIMASSOC (AutoCAD keeps associative dimensions tied).
     - [ ] (parked) fint1: two lines of one INSERT at different heights offered as INT (AutoCAD needs APPINT); ftilt1: bulge centroid 2.99 off under an INSERT tilted out of plan. Both pre-existing.
     - [x] audit 5 perf-e (13) and perf-f (10) verified (third pass table in PERF-FEEDBACK.md).

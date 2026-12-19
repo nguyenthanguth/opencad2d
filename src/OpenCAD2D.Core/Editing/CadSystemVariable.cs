@@ -53,6 +53,7 @@ namespace OpenCAD2D
         private bool _dictionaryBacked;
         private bool _customUndo;
         private bool _regenerates;
+        private Func<CadDocument, string, IReadOnlyList<CadEditRecord>> _framesOf;
         private bool _acceptsLispNil;
         private string _rangeRefusal;
 
@@ -1171,6 +1172,18 @@ namespace OpenCAD2D
             return this;
         }
 
+        /// <summary>
+        /// Gives a variable that only frames read (IMAGEFRAME, XCLIPFRAME) the entities whose frames its change draws again, as
+        /// the records <see cref="CadEditRecord.Redrawn"/> keeps, so that no other entity is drawn again (see
+        /// <see cref="CadEditRecord.RedrawsFrames"/>).
+        /// </summary>
+        /// <param name="framesOf">Given the document and the label of the change, the records of the entities whose frames the variable decides.</param>
+        internal CadSystemVariable RedrawingFrames(Func<CadDocument, string, IReadOnlyList<CadEditRecord>> framesOf)
+        {
+            _framesOf = framesOf;
+            return this;
+        }
+
         /// <summary>Marks a variable whose change regenerates the model and writes AutoCAD 2021's <c>Regenerating model.</c> line.</summary>
         internal CadSystemVariable Regenerating()
         {
@@ -2098,6 +2111,13 @@ namespace OpenCAD2D
             }
 
             var main = new CadEditRecord(_recordKind, null, record ?? "$" + Name, old, value);
+
+            if (_framesOf != null)
+            {
+                main.Redrawn = _framesOf(c.Document, main.Property);
+                main.RedrawsFrames = true;
+            }
+
             CadEditRecord also = _alsoRecord?.Invoke(
                 c.Session,
                 int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture)

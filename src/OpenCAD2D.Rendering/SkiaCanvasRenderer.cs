@@ -492,6 +492,10 @@ namespace OpenCAD2D.Wpf
         /// How many pixels of the output a unit of the canvas is, which an OLE picture is played at: 1 where the canvas is a bitmap or
         /// a preview, and 300 / 72 on a PDF page, whose unit is a point and whose pictures are kept at 300 dots an inch.
         /// </param>
+        /// <param name="plotModels">
+        /// The lists of model space made for the pages of one PDF so far, which a page drawn from a list made for plotting takes
+        /// model space from and adds it to; null where the plot is a page alone.
+        /// </param>
         internal void RenderPlot(
             SKCanvas canvas,
             CadDocument document,
@@ -501,7 +505,8 @@ namespace OpenCAD2D.Wpf
             Affine2 sheetToCanvas,
             double lineweightScale = 0.0,
             bool shxText = false,
-            double pixelsPerUnit = 1.0
+            double pixelsPerUnit = 1.0,
+            CadPlotModels plotModels = null
         )
         {
             if (page.IsEmpty)
@@ -557,7 +562,7 @@ namespace OpenCAD2D.Wpf
                 ((document.Database.SortEnts & 32) != 0) != ((document.Database.SortEnts & 16) != 0);
             DisplayList2 display =
                 settings.EffectivePlotTransparency || plotOrderDiffers
-                    ? document.GetPlotDisplay(space, settings.EffectivePlotTransparency)
+                    ? document.GetPlotDisplay(space, settings.EffectivePlotTransparency, plotModels)
                     : document.GetDisplay(space);
             canvas.Save();
 

@@ -1154,21 +1154,49 @@ namespace OpenCAD2D
         /// per-entity, ByBlock, layer, xref and viewport transparency when plot transparency is enabled), leaving the
         /// screen display cache untouched.
         /// </summary>
-        internal DisplayList2 GetPlotDisplay(CadSpace space, bool resolveAlpha = true)
+        /// <param name="space">The space.</param>
+        /// <param name="resolveAlpha">Whether the list resolves the transparency of every entity, layer and reference.</param>
+        /// <param name="models">
+        /// The lists of model space made for the pages of one PDF so far: the list of model space the plot of a layout shows
+        /// through its viewports, and the plot of model space itself, is taken from it where it holds one and put into it where
+        /// it does not, so that the pages of a PDF make it once; null to make it for this plot alone.
+        /// </param>
+        internal DisplayList2 GetPlotDisplay(CadSpace space, bool resolveAlpha = true, CadPlotModels models = null)
         {
             if (space == null)
             {
                 throw new ArgumentNullException(nameof(space));
             }
 
+            bool isModel = ReferenceEquals(space, ModelSpace);
+            DisplayList2 model = models?.Find(this, resolveAlpha);
+
+            if (isModel && model != null)
+            {
+                return model;
+            }
+
             var builder = new DisplayBuilder(Database, this, resolveAlpha: resolveAlpha, isPlot: true);
 
             if (!space.IsModel)
             {
-                builder.UseModel(builder.Build(ModelSpace.Block, true));
+                if (model == null)
+                {
+                    model = builder.Build(ModelSpace.Block, true);
+                    models?.Keep(this, resolveAlpha, model);
+                }
+
+                builder.UseModel(model);
             }
 
-            return builder.Build(space.Block, ReferenceEquals(space, ModelSpace));
+            DisplayList2 made = builder.Build(space.Block, isModel);
+
+            if (isModel)
+            {
+                models?.Keep(this, resolveAlpha, made);
+            }
+
+            return made;
         }
 
         /// <summary>

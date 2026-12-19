@@ -3760,7 +3760,7 @@ namespace OpenCAD2D
                             && !r.AddsBlock
                             && !r.ReordersSpace
                             && !r.RedrawsUsersOfBlock
-                            && r.Redrawn == null
+                            && (r.Redrawn == null || r.RedrawsFrames)
                         ) || (r.Kind == CadEditRecordKind.SettingChanged && Redraws(r.Property))
                     )
                 )
