@@ -314,6 +314,72 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(4, spline.NumFitPoints);
         }
 
+        [Theory]
+        [InlineData(3115)]
+        [InlineData(1064)]
+        public void Entget_AfterEntmakeOfFitPointsWithOldControlPoints_ListsTheRefitKnotsAndControlPoints(int flags)
+        {
+            // AutoCAD (stale_10_40): the old 72, 73, 10 and 40 of the list are dropped, the cubic through the points is listed.
+            CadCommandSession session = Session(CadDocument.From(new DxfDatabase("AC1027"), null));
+            string made = session
+                .Lisp.Run(
+                    $"(entmake '((0 . \"SPLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbSpline\") (70 . {flags}) (71 . 3) (72 . 8) (73 . 4) (74 . 4) (40 . 0.0) (40 . 0.0) (40 . 0.0) (40 . 0.0) (40 . 1.0) (40 . 1.0) (40 . 1.0) (40 . 1.0) (10 0.0 0.0 0.0) (10 10.0 50.0 0.0) (10 20.0 50.0 0.0) (10 30.0 0.0 0.0) {Square4}))"
+                )
+                .Output;
+            Assert.NotEqual("nil", made);
+
+            Assert.Equal(
+                "(10 6 4)",
+                session
+                    .Lisp.Run(
+                        "(list (cdr (assoc 72 (entget (entlast)))) (cdr (assoc 73 (entget (entlast)))) (cdr (assoc 74 (entget (entlast)))))"
+                    )
+                    .Output
+            );
+            Assert.Equal(
+                "(30.0 30.0 0.0)",
+                session
+                    .Lisp.Run("(cdr (nth 0 (vl-remove-if-not '(lambda (g) (= (car g) 10)) (entget (entlast)))))")
+                    .Output
+            );
+            Assert.Equal(
+                "(78.0 83.3333 0.0)",
+                session
+                    .Lisp.Run("(cdr (nth 3 (vl-remove-if-not '(lambda (g) (= (car g) 10)) (entget (entlast)))))")
+                    .Output
+            );
+            Assert.Equal(
+                "(0.0 0.0 0.0 0.0 40.0 80.0 120.0 120.0 120.0 120.0)",
+                session
+                    .Lisp.Run("(mapcar 'cdr (vl-remove-if-not '(lambda (g) (= (car g) 40)) (entget (entlast))))")
+                    .Output
+            );
+        }
+
+        [Fact]
+        public void Entget_AfterEntmakeOfFitPointsWithControlPointsAndNoKnots_ListsTheRefitCubic()
+        {
+            // AutoCAD (stale_10_no40): made, not nil; 6 control points, the second (46, 25.5556), 10 knots.
+            CadCommandSession session = Session(CadDocument.From(new DxfDatabase("AC1027"), null));
+            string made = session
+                .Lisp.Run(
+                    $"(entmake '((0 . \"SPLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbSpline\") (70 . 1064) (71 . 3) (74 . 4) (10 0.0 0.0 0.0) (10 10.0 50.0 0.0) (10 20.0 50.0 0.0) (10 30.0 0.0 0.0) {Square4}))"
+                )
+                .Output;
+            Assert.NotEqual("nil", made);
+
+            Assert.Equal(
+                "(10 6 4)",
+                session.Lisp.Run("(mapcar '(lambda (c) (cdr (assoc c (entget (entlast))))) '(72 73 74))").Output
+            );
+            Assert.Equal(
+                "(46.0 25.5556 0.0)",
+                session
+                    .Lisp.Run("(cdr (nth 1 (vl-remove-if-not '(lambda (g) (= (car g) 10)) (entget (entlast)))))")
+                    .Output
+            );
+        }
+
         [Fact]
         public void Entmake_AutoCadsOwnClosedFitSplineList_KeepsItsClosedClampedCubic()
         {
