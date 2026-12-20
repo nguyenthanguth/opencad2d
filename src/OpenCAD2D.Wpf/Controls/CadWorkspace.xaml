@@ -10084,6 +10084,52 @@ widths are those of the content: no panel has a floor of its own.
                                         </StackPanel>
                                     </Border>
                                 </Canvas>
+                                <!-- A grip stretched: the object's own dimensions, one field a row, beside the middle of the rubber band. -->
+                                <ItemsControl
+                                    x:Name="GripDimensionList"
+                                    ItemsSource="{Binding GripDimensionFields}"
+                                    Visibility="Collapsed"
+                                    Focusable="False"
+                                    IsHitTestVisible="False"
+                                >
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type local:DynamicInputDimensionViewModel}">
+                                            <Border Margin="0,0,0,2">
+                                                <Border.Style>
+                                                    <Style TargetType="Border" BasedOn="{StaticResource DynamicField}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                <Setter
+                                                                    Property="BorderBrush"
+                                                                    Value="{StaticResource GhAccent}"
+                                                                />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <local:IconView
+                                                        Size="10"
+                                                        StrokeThickness="2.5"
+                                                        Stroke="{StaticResource GhAccent}"
+                                                        Data="{StaticResource GhIconLock}"
+                                                        Margin="0,0,4,0"
+                                                        VerticalAlignment="Center"
+                                                        Visibility="{Binding IsLocked, Converter={StaticResource Shown}}"
+                                                    />
+                                                    <TextBlock
+                                                        Text="{Binding Name}"
+                                                        Foreground="{StaticResource GhTextMuted}"
+                                                        Margin="0,0,6,0"
+                                                    />
+                                                    <TextBlock Foreground="{StaticResource GhText}">
+                                                        <Run Text="{Binding Text, Mode=OneWay}" /><Run Text="{Binding Unit, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
 
                                 <StackPanel x:Name="DynamicInputBox">
                                     <Border

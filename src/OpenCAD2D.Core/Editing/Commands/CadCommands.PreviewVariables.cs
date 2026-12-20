@@ -4,9 +4,10 @@ namespace OpenCAD2D
     /// The system variables of AutoCAD 2021 that set what is drawn under the cursor while a command waits, each with the range,
     /// the refusal and the start AutoCAD 2021 gives it (checked in its console and its window), kept by the app as AutoCAD keeps
     /// them in the registry. DRAGMODE 0 and 1 draw no ghost of the objects a command drags (MOVE, COPY, ROTATE, SCALE, MIRROR, grip
-    /// edits, the block INSERT carries; 1 is AutoCAD's "only when DRAG is typed", and there is no DRAG) and COMMANDPREVIEW 0 draws no preview of the result of TRIM, EXTEND, BREAK, OFFSET, FILLET, CHAMFER and BLEND. DRAGP1,
-    /// DRAGP2, SELECTIONEFFECT, SELECTIONAREA, SELECTIONAREAOPACITY, PREVIEWCREATIONTRANSPARENCY and the dynamic input variables
-    /// DYNPIFORMAT, DYNPICOORDS, DYNPIVIS, DYNDIVIS, DYNDIGRIP, DYNTOOLTIPS and DYNINFOTIPS keep their value for a routine that
+    /// edits, the block INSERT carries; 1 is AutoCAD's "only when DRAG is typed", and there is no DRAG) and COMMANDPREVIEW 0 draws no preview of the result of TRIM, EXTEND, BREAK, OFFSET, FILLET, CHAMFER and BLEND. DYNDIGRIP and
+    /// DYNDIVIS set which dimensional input fields show while a grip is stretched and how many (see <c>MainViewModel.GripDimensionFields</c>).
+    /// DRAGP1, DRAGP2, SELECTIONEFFECT, SELECTIONAREA, SELECTIONAREAOPACITY, PREVIEWCREATIONTRANSPARENCY and the dynamic input variables
+    /// DYNPIFORMAT, DYNPICOORDS, DYNPIVIS, DYNTOOLTIPS and DYNINFOTIPS keep their value for a routine that
     /// reads or sets them: the drawing of the window does not follow them yet. PREVIEWEFFECT is not here: AutoCAD 2021 has no such
     /// variable (getvar gives nil, SETVAR "Unknown variable name.").
     /// </summary>

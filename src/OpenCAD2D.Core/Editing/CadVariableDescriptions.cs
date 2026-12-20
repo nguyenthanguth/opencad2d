@@ -237,9 +237,9 @@ namespace OpenCAD2D
             ["DYNPIVIS"] =
                 "When pointer input shows: 0 only once a value is typed, 1 while a command asks for a point, 2 always. 1 by default, as AutoCAD 2021; kept for a routine.",
             ["DYNDIVIS"] =
-                "How many dimensional input fields show while a grip is stretched: 0 the first only, 1 the first two, 2 all that DYNDIGRIP names. 1 by default, as AutoCAD 2021; kept for a routine.",
+                "How many dimensional input fields show while a grip is stretched: 0 one (the first, or the one Tab has reached; Tab goes through all that DYNDIGRIP names), 1 the first two, 2 all that DYNDIGRIP names. 1 by default, as AutoCAD 2021.",
             ["DYNDIGRIP"] =
-                "Which dimensional input fields show while a grip is stretched, bits 0 to 31: 1 result length, 2 length change, 4 absolute angle, 8 angle change, 16 arc radius. 31 by default, as AutoCAD 2021; kept for a routine.",
+                "Which dimensional input fields show while a grip is stretched, bits 0 to 31: 1 result length, 2 length change, 4 absolute angle, 8 angle change, 16 arc radius. 31 by default, as AutoCAD 2021.",
             ["DYNTOOLTIPS"] =
                 "1 shows the tooltips of dynamic input, 0 hides them. 1 by default, as AutoCAD 2021; kept for a routine.",
             ["DYNINFOTIPS"] =
