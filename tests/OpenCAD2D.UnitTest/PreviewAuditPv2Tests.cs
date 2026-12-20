@@ -345,24 +345,71 @@ namespace OpenCAD2D.UnitTest
         public void TheHoverPreviewOfTrim_FindsTheXlinesAnew_AfterAnEditInTheCommand()
         {
             var database = new DxfDatabase("AC1027");
-            database.ModelSpace.AppendEntity(Line(0, 0, 100, 0));
-            var xline = new DxfXline { BasePoint = new GeoPoint3(50, 0, 0), UnitDir = GeoVector3.YAxis };
-            database.ModelSpace.AppendEntity(xline);
+            DxfLine line = Line(0, 0, 100, 0);
+            database.ModelSpace.AppendEntity(line);
+            var vertical = new DxfXline { BasePoint = new GeoPoint3(50, 0, 0), UnitDir = GeoVector3.YAxis };
+            var horizontal = new DxfXline { BasePoint = new GeoPoint3(0, 20, 0), UnitDir = GeoVector3.XAxis };
+            database.ModelSpace.AppendEntity(vertical);
+            database.ModelSpace.AppendEntity(horizontal);
             CadDocument document = CadDocument.From(database, "xlinehover.dxf");
             CadCommandSession session = Start(document, "TRIM");
-            CadPreview preview = session.Prompt.Preview;
 
-            // The xline cuts the line at x = 50: the piece on the cursor's side is faded.
-            double[] span = SpanX(preview.Items(P(80, 0)));
+            // The vertical xline cuts the line at x = 50: the piece on the cursor's side is faded.
+            double[] span = SpanX(session.Prompt.Preview.Items(P(80, 0)));
             Assert.Equal(50.0, span[0], 9);
             Assert.Equal(100.0, span[1], 9);
 
-            // Erased inside the command, it no longer cuts, and Quick mode would erase the whole line.
-            Run(session, "R", new[] { xline.Handle }, Enter);
-            Assert.StartsWith("Select object to trim", session.PromptText);
+            // Trimmed above the horizontal one, the vertical xline becomes a ray: another object, with another handle.
+            Run(session, P(50, 60));
+            Assert.DoesNotContain(document.ModelSpace.Block, e => e is DxfXline x && x.Handle == vertical.Handle);
+            Assert.Contains(document.ModelSpace.Block, e => e is DxfRay);
+
+            // A list of the xlines kept from before the edit would miss the ray, and the line would be previewed whole.
             span = SpanX(session.Prompt.Preview.Items(P(80, 0)));
-            Assert.Equal(0.0, span[0], 9);
+            Assert.Equal(50.0, span[0], 9);
             Assert.Equal(100.0, span[1], 9);
+
+            Run(session, P(80, 0));
+            var cut = Entity<DxfLine>(document, line.Handle);
+            Assert.Equal(0.0, Math.Min(cut.StartPoint.X, cut.EndPoint.X), 9);
+            Assert.Equal(50.0, Math.Max(cut.StartPoint.X, cut.EndPoint.X), 9);
+        }
+
+        [Fact]
+        public void ExtendFence_PreviewsEachCrossingOnTheDrawingAsItStands_NotWithEarlierPicksRunOn()
+        {
+            var database = new DxfDatabase("AC1027");
+            DxfLine a = Line(0, 0, 0, 10);
+            DxfLine b = Line(-10, 50, 10, 50);
+            DxfLine c = Line(20, 30, 10, 30);
+
+            foreach (DxfLine line in new[] { a, b, c })
+            {
+                database.ModelSpace.AppendEntity(line);
+            }
+
+            CadDocument document = CadDocument.From(database, "extendchain.dxf");
+            CadCommandSession session = Start(document, "EXTEND", P(-5, 5), P(5, 5), P(11, 25));
+            Assert.StartsWith("Specify next fence point", session.PromptText);
+
+            // The fence crosses A at (0, 5) and C at (11, 30). On the drawing as it stands A runs on to B, and C, with
+            // nothing to run on to, is not drawn.
+            IReadOnlyList<DisplayItem2> items = session.Prompt.Preview.Items(P(11, 35));
+            DisplayItem2 only = Assert.Single(items);
+            Assert.Equal(50.0, only.Bounds.MaxY, 9);
+
+            // The cut takes the picks in turn: A, run on to B, is a boundary for C, which then runs on to it.
+            Run(session, P(11, 35), Enter);
+            Assert.Equal(
+                50.0,
+                Math.Max(
+                    Entity<DxfLine>(document, a.Handle).StartPoint.Y,
+                    Entity<DxfLine>(document, a.Handle).EndPoint.Y
+                ),
+                9
+            );
+            var extended = Entity<DxfLine>(document, c.Handle);
+            Assert.Equal(0.0, Math.Min(extended.StartPoint.X, extended.EndPoint.X), 9);
         }
     }
 }

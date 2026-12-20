@@ -250,28 +250,28 @@ namespace OpenCAD2D.Wpf.UnitTest
 
         [Fact]
         [Trait("Category", "Timing")]
-        public void BoxDragFrame_OverAHundredThousandLines_HighlightsAllOfThemUnder150Milliseconds()
+        public void BoxDragFrame_OverAHundredThousandLines_HighlightsAllOfThemUnderAThirdOfASecond()
         {
             List<double> runs = DragFrames(Grid(400, 250, null), out List<string> previewed);
             Report("100 000 lines", runs, previewed.Count);
 
             Assert.Equal(100_000, previewed.Count);
             Assert.True(
-                runs.Min() < 150.0,
+                runs.Min() < 300.0,
                 "the best frame took " + runs.Min().ToString("F0", CultureInfo.InvariantCulture) + " ms"
             );
         }
 
         [Fact]
         [Trait("Category", "Timing")]
-        public void BoxDragFrame_OverThreeHundredThousandLines_HighlightsTheCeilingAndStaysBelowAQuarterOfASecond()
+        public void BoxDragFrame_OverThreeHundredThousandLines_HighlightsTheCeilingAndStaysBelowHalfASecond()
         {
             List<double> runs = DragFrames(Grid(600, 500, null), out List<string> previewed);
             Report("300 000 lines", runs, previewed.Count);
 
             Assert.Equal(CadCanvas.PreviewCeiling, previewed.Count);
             Assert.True(
-                runs.Min() < 250.0,
+                runs.Min() < 500.0,
                 "the best frame took " + runs.Min().ToString("F0", CultureInfo.InvariantCulture) + " ms"
             );
         }

@@ -5889,7 +5889,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Updates <see cref="CanvasOptions.Preview"/> on each render tick while a selection box or lasso is active, reusing
         /// the exact window/crossing/lasso path of <see cref="SelectBox"/>, excluding locked layers and prompt-filtered
-        /// entities, in the order the box or lasso found them (the ordinal order of their handles), up to <see cref="PreviewCeiling"/> of them.
+        /// entities, in the order the box or lasso found them (the ordinal order of their handles). Above <see cref="PreviewCeiling"/>
+        /// objects the list is the first <see cref="PreviewCeiling"/> by the value of the handle: the shorter handles in the ordinal order found, then those of the longest length kept, the same at every frame.
         /// </summary>
         private void UpdateBoxPreview(CadDocument document)
         {

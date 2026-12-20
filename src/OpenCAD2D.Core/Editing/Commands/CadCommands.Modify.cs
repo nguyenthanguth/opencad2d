@@ -218,22 +218,20 @@ namespace OpenCAD2D
 
                     foreach (KeyValuePair<string, GeoPoint2> pick in picks)
                     {
-                        string handle = Repick(c, pick.Key, pick.Value);
+                        PickFate fate = FateOf(c, pick, extend, out string handle);
 
-                        if (handle == null)
+                        if (fate == PickFate.Gone)
                         {
                             continue;
                         }
 
-                        DxfEntity target = c.Document.FindEntity(handle);
-
-                        if (target != null && CadLayerEditor.IsLocked(c.Database, target.Layer))
+                        if (fate == PickFate.Locked)
                         {
                             locked.Add(handle);
                             continue;
                         }
 
-                        if (!extend && IsPlanLinearDimension(target))
+                        if (fate == PickFate.CannotTrim)
                         {
                             if (cannotTrim.Add(handle))
                             {
@@ -697,9 +695,11 @@ namespace OpenCAD2D
         ) => extend ? CadPreview.Making(c, make).OfResult() : CadPreview.Fading(c, make);
 
         /// <summary>
-        /// What the picks of a fence or a crossing box cut, as the commit cuts them, on the drawing as it stands and changing
-        /// nothing: the piece each takes out, or a copy of the object run on, the same objects the commit skips (on a locked
-        /// layer, a dimension a trim cannot cut) left out. A pick the code cannot cut previews nothing, the others still do.
+        /// What the picks of a fence or a crossing box cut, each as it stands on the drawing now and changing nothing: the
+        /// piece it takes out, or a copy of the object it runs on, the same objects the commit skips (on a locked layer, a
+        /// dimension a trim cannot cut) left out. The commit cuts the picks in turn, so that an object an earlier pick
+        /// extended can be a boundary for a later one; the preview does not follow that, and shows what each crossing does to the
+        /// drawing as it stands. A pick the code cannot cut previews nothing, the others still do.
         /// </summary>
         private static List<DxfEntity> CutPieces(
             CadCommandContext c,
@@ -718,14 +718,7 @@ namespace OpenCAD2D
             {
                 foreach (KeyValuePair<string, GeoPoint2> pick in picks)
                 {
-                    string handle = Repick(c, pick.Key, pick.Value);
-                    DxfEntity target = handle == null ? null : c.Document.FindEntity(handle);
-
-                    if (
-                        target == null
-                        || CadLayerEditor.IsLocked(c.Database, target.Layer)
-                        || (!extend && IsPlanLinearDimension(target))
-                    )
+                    if (FateOf(c, pick, extend, out string handle) != PickFate.Cut)
                     {
                         continue;
                     }
@@ -750,6 +743,43 @@ namespace OpenCAD2D
             }
 
             return pieces;
+        }
+
+        /// <summary>What a pick of a fence or a crossing box comes to: the object cut, none left at the place, one on a locked layer, or a dimension a trim cannot cut.</summary>
+        private enum PickFate
+        {
+            Cut,
+            Gone,
+            Locked,
+            CannotTrim,
+        }
+
+        /// <summary>
+        /// What becomes of a pick of a fence or a crossing box, and the handle of the object it falls on now (what took the
+        /// place of the one found, after an earlier cut): the one rule the commit and the preview of it share.
+        /// </summary>
+        private static PickFate FateOf(
+            CadCommandContext c,
+            KeyValuePair<string, GeoPoint2> pick,
+            bool extend,
+            out string handle
+        )
+        {
+            handle = Repick(c, pick.Key, pick.Value);
+
+            if (handle == null)
+            {
+                return PickFate.Gone;
+            }
+
+            DxfEntity target = c.Document.FindEntity(handle);
+
+            if (target != null && CadLayerEditor.IsLocked(c.Database, target.Layer))
+            {
+                return PickFate.Locked;
+            }
+
+            return !extend && IsPlanLinearDimension(target) ? PickFate.CannotTrim : PickFate.Cut;
         }
 
         /// <summary>Gives each object a crossing box from <paramref name="first"/> to <paramref name="second"/> takes, picked where it comes nearest the first corner within the box, the nearest first.</summary>
@@ -4865,20 +4895,7 @@ namespace OpenCAD2D
                 }
 
                 // The xlines and rays of the space, which reach every box; a caller that asks for many boxes gives them.
-                if (infinite != null)
-                {
-                    handles.UnionWith(infinite);
-                }
-                else
-                {
-                    foreach (DxfEntity entity in c.Space.Block)
-                    {
-                        if ((entity is DxfXline || entity is DxfRay) && !string.IsNullOrEmpty(entity.Handle))
-                        {
-                            handles.Add(entity.Handle);
-                        }
-                    }
-                }
+                handles.UnionWith(infinite ?? InfiniteHandles(c));
             }
 
             if (except != null)
@@ -4926,7 +4943,7 @@ namespace OpenCAD2D
             internal IReadOnlyList<string> Infinite { get; set; }
 
             private IReadOnlyList<string> _infiniteKept;
-            private DisplayList2 _infiniteList;
+            private WeakReference<DisplayList2> _infiniteList;
 
             /// <summary>
             /// The handles of the xlines and rays of the space, found by a scan of it once for each display list the drawing has:
@@ -4936,10 +4953,14 @@ namespace OpenCAD2D
             {
                 DisplayList2 list = c.Document.GetDisplay(c.Space);
 
-                if (_infiniteKept == null || !ReferenceEquals(list, _infiniteList))
+                if (
+                    _infiniteKept == null
+                    || !_infiniteList.TryGetTarget(out DisplayList2 kept)
+                    || !ReferenceEquals(list, kept)
+                )
                 {
                     _infiniteKept = InfiniteHandles(c);
-                    _infiniteList = list;
+                    _infiniteList = new WeakReference<DisplayList2>(list);
                 }
 
                 return _infiniteKept;

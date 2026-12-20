@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -5,6 +6,7 @@ using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using GeometryHelper.UnitTest;
 using Xunit;
 using Xunit.Abstractions;
 using static OpenCAD2D.UnitTest.EditingDrawings;
@@ -63,16 +65,24 @@ namespace OpenCAD2D.UnitTest
             var runs = new List<double>();
             int count = 0;
 
-            for (int i = 0; i < 6; i++)
-            {
-                var watch = Stopwatch.StartNew();
-                count = preview.Items(P(5004, 2700 - i)).Count;
-                watch.Stop();
-                runs.Add(watch.Elapsed.TotalMilliseconds);
-            }
+            // Each cursor point is another fence; the best of six runs must be a few tens of milliseconds, where each of the
+            // 250 cuts searching the whole drawing for xlines and rays took a second.
+            int step = 0;
+            TimeSpan best = SpeedGuard.AssertWithin(
+                0.05,
+                () =>
+                {
+                    var watch = Stopwatch.StartNew();
+                    count = preview.Items(P(5004, 2700 - step++)).Count;
+                    watch.Stop();
+                    runs.Add(watch.Elapsed.TotalMilliseconds);
+                },
+                attempts: 6
+            );
+            Assert.Equal(250, count);
 
             _output.WriteLine(
-                $"fence across 250 of 100 000 lines: {count} pieces, runs "
+                $"fence across 250 of 100 000 lines: {count} pieces, best {best.TotalMilliseconds:F1} ms, runs "
                     + string.Join(", ", runs.Select(r => r.ToString("F1", CultureInfo.InvariantCulture)))
                     + " ms"
             );
