@@ -411,7 +411,8 @@ namespace OpenCAD2D
                 // Entities only added to the end, so that the one that was last still is where it was. The library gives no
                 // signal for entities put back in the middle (DxfSpace.Reinsert puts a batch back for one change of version); one put
                 // back before the last entity moves it, which the check of the tail catches, and a batch of more than one differs
-                // in count from the change of version. A put-back that kept both equal is not known to be possible.
+                // in count from the change of version unless entities were also removed in the same interval (n put back = 2r + 1
+                // with the tail unmoved), which no command is known to do.
                 if (
                     !kept.HasColumns
                     && versions > 0
