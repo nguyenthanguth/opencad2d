@@ -4,9 +4,11 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -174,6 +176,7 @@ namespace OpenCAD2D.Wpf
         private bool _isTreeView;
         private bool _isPreview;
         private ImageSource _preview;
+        private XrefPreviewCache.Key _reading;
 
         /// <summary>Makes the palette over the window's view model, listing the drawing shown.</summary>
         /// <param name="model">The window's view model.</param>
@@ -202,6 +205,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the document listed; null where none is shown.</summary>
         public CadDocument Document => _model.Document;
+
+        /// <summary>Gets or sets the dispatcher of the window that shows the palette, which a drawing is read and drawn off the thread of for its preview; the application's where it is not set, and none (the drawing is read and drawn at once, as there is no window to hold) where there is no application.</summary>
+        internal Dispatcher PreviewDispatcher { get; set; }
 
         /// <summary>Gets the rows: the drawing itself, then its external references, then its images.</summary>
         public ObservableCollection<ReferenceRowViewModel> Rows { get; } =
@@ -328,7 +334,13 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Gets the preview of the row selected: the drawing referenced drawn, or the picture; null where there is none.</summary>
+        /// <summary>
+        /// Gets the preview of the row selected: the drawing referenced drawn, or the picture; null where there is none, and for a
+        /// drawing that has to be read and drawn while the palette is shown, until it is: the file is then read and drawn on another
+        /// thread, so that the window is not held (a drawing of 100 000 lines took 0.25 s), and <see cref="Preview"/> is raised when
+        /// the picture is made. A file that was read before and has not been written since gives its picture at once, whichever row
+        /// was selected between.
+        /// </summary>
         public ImageSource Preview
         {
             get
@@ -338,17 +350,71 @@ namespace OpenCAD2D.Wpf
                     return null;
                 }
 
-                return _preview
-                    ?? (
-                        _preview = PreviewOf(
-                            _selected.Reference.FoundAt,
-                            _selected.IsImage,
-                            Document?.Fonts,
-                            420,
-                            240,
-                            _selected.IsPdf
-                        )
-                    );
+                if (_preview != null)
+                {
+                    return _preview;
+                }
+
+                string path = _selected.Reference.FoundAt;
+                bool image = _selected.IsImage;
+                bool pdf = _selected.IsPdf;
+                CadFonts fonts = Document?.Fonts;
+                XrefPreviewCache.Key key = XrefPreviewCache.KeyOf(
+                    path,
+                    pdf ? 2
+                        : image ? 1
+                        : 0,
+                    fonts,
+                    420,
+                    240
+                );
+                ImageSource kept = XrefPreviewCache.Find(key);
+
+                if (kept != null)
+                {
+                    return _preview = kept;
+                }
+
+                Dispatcher window = PreviewDispatcher ?? System.Windows.Application.Current?.Dispatcher;
+
+                if (window == null || image || pdf || key == null)
+                {
+                    return _preview = XrefPreviewCache.Add(key, PreviewOf(path, image, fonts, 420, 240, pdf));
+                }
+
+                if (!key.Equals(_reading))
+                {
+                    _reading = key;
+                    ReferenceRowViewModel row = _selected;
+                    Task.Run(() => PreviewOf(path, false, fonts, 420, 240))
+                        .ContinueWith(
+                            done =>
+                            {
+                                ImageSource picture = done.Status == TaskStatus.RanToCompletion ? done.Result : null;
+                                window.BeginInvoke(new Action(() => Drawn(row, key, picture)));
+                            },
+                            TaskScheduler.Default
+                        );
+                }
+
+                return null;
+            }
+        }
+
+        /// <summary>The picture of a drawing read and drawn on another thread, kept, and shown where its row is still the one selected.</summary>
+        private void Drawn(ReferenceRowViewModel row, XrefPreviewCache.Key key, ImageSource picture)
+        {
+            XrefPreviewCache.Add(key, picture);
+
+            if (key.Equals(_reading))
+            {
+                _reading = null;
+            }
+
+            if (picture != null && ReferenceEquals(_selected, row) && _isPreview && _preview == null)
+            {
+                _preview = picture;
+                Raise(nameof(Preview));
             }
         }
 

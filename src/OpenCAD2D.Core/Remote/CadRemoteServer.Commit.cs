@@ -583,6 +583,9 @@ namespace OpenCAD2D
                 WriteLayer(document, scope, layer);
             }
 
+            // The copies of the objects bring layers, linetypes, styles and blocks the objects name, without a word: the names are taken
+            // once for the steps, not for each, so that a commit of thousands of objects does not look at every table for each.
+            BroughtNames before = BroughtNames.Of(document.Database);
             int i = 0;
 
             while (i < steps.Count)
@@ -627,6 +630,8 @@ namespace OpenCAD2D
                 i++;
             }
 
+            before.Record(document, scope);
+
             // The edits of the commit are written last, on the objects as the queued changes left them.
             foreach (EditStep edit in edits)
             {
@@ -643,14 +648,6 @@ namespace OpenCAD2D
             JsonArray inserted
         )
         {
-            // A layer the drawing lacks is made by the copy; the layer box and the Layer manager are told.
-            List<string> missing = group
-                .Select(e => e.Layer)
-                .Where(l => !string.IsNullOrEmpty(l) && !document.Database.LayerTable.Has(l))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(l => l, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(l => l, StringComparer.Ordinal)
-                .ToList();
             IReadOnlyList<DxfEntity> copies = fragment.WblockCloneObjects(group, space.Block);
 
             foreach (DxfEntity copy in copies)
@@ -671,11 +668,6 @@ namespace OpenCAD2D
                 scope.Added(space, copy);
                 CadCommands.RealignAdded(document, copy);
                 inserted.Add(copy.Handle);
-            }
-
-            foreach (string layer in missing)
-            {
-                scope.Record(new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer", null, layer));
             }
         }
 

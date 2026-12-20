@@ -26,6 +26,7 @@ namespace OpenCAD2D.Lisp
 
             bool needsExtendedData = false;
             bool needsMTextMetrics = false;
+            var named = new List<int>();
 
             for (int i = 0; i < items.Count; i++)
             {
@@ -39,7 +40,15 @@ namespace OpenCAD2D.Lisp
                 {
                     needsMTextMetrics = true;
                 }
+
+                if (code != -3 && code != -4 && !named.Contains(code))
+                {
+                    named.Add(code);
+                }
             }
+
+            named.Sort();
+            NamedCodes = named.ToArray();
 
             NeedsExtendedData = needsExtendedData;
             NeedsMTextMetrics = needsMTextMetrics;
@@ -48,6 +57,34 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>Whether the filter looks at the type of an object alone, so that its groups need not be read.</summary>
         internal bool OnlyType { get; }
+
+        /// <summary>The codes of the groups the filter names, each once, in order; not the <c>-3</c> of extended data or the <c>-4</c> of an operator.</summary>
+        internal int[] NamedCodes { get; }
+
+        /// <summary>
+        /// The codes whose groups an <c>entget</c> list holds as the record does, with none made, moved or changed by the listing: the
+        /// groups of how an object is drawn, 6, 39, 48, 60, 62, 284, 347, 370, 420, 430 and 440. A filter that names no others (and the
+        /// type, and the layer where it is known) is judged on these groups read alone, with the same answer as on the whole list.
+        /// </summary>
+        private static readonly int[] RecordCodes = { 6, 39, 48, 60, 62, 284, 347, 370, 420, 430, 440 };
+
+        /// <summary>
+        /// Whether the filter can be judged on the groups it names read from the record (<see cref="NamedCodes"/>), without the whole
+        /// list <c>entget</c> gives: it names the type, the codes of <see cref="RecordCodes"/> and, where the layer is known
+        /// (<paramref name="layerKnown"/>), the layer.
+        /// </summary>
+        internal bool CanReadNamedOnly(bool layerKnown)
+        {
+            foreach (int code in NamedCodes)
+            {
+                if (code != 0 && !(code == 8 && layerKnown) && Array.IndexOf(RecordCodes, code) < 0)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
 
         /// <summary>Whether the filter contains any <c>-3</c> extended-data clause.</summary>
         internal bool NeedsExtendedData { get; }

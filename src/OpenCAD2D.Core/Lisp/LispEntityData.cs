@@ -414,18 +414,85 @@ namespace OpenCAD2D.Lisp
             return pairs;
         }
 
-        /// <summary>The extended data of a record: the application names and, for each, its groups, as the file holds them from group 1001 on.</summary>
-        internal static List<KeyValuePair<string, List<KeyValuePair<int, object>>>> ReadExtended(
-            IReadOnlyList<DxfTypedValue> groups
+        /// <summary>
+        /// Reads only the groups of a record that have one of the codes given, as <see cref="Read"/> reads them, for the codes whose
+        /// groups a listing does not change (see <see cref="LispSelectionFilter.CanReadNamedOnly"/>); none of them is the first
+        /// coordinate of a point or an angle.
+        /// </summary>
+        /// <param name="groups">The groups as the file holds them.</param>
+        /// <param name="type">The type of the record.</param>
+        /// <param name="codes">The codes wanted.</param>
+        /// <returns>The pairs of those codes, in the order of the record.</returns>
+        internal static List<KeyValuePair<int, object>> ReadCodes(
+            IReadOnlyList<DxfTypedValue> groups,
+            string type,
+            int[] codes
         )
         {
-            var applications = new List<KeyValuePair<string, List<KeyValuePair<int, object>>>>();
+            var pairs = new List<KeyValuePair<int, object>>();
+
+            for (int i = 0; i < groups.Count; i++)
+            {
+                int code = groups[i].TypeCode;
+
+                if (code == 0 || code == 1001)
+                {
+                    break;
+                }
+
+                if (Array.IndexOf(codes, code) >= 0)
+                {
+                    pairs.Add(Pair(code, ValueOf(type, code, groups[i].Value, false)));
+                }
+            }
+
+            return pairs;
+        }
+
+        /// <summary>Where the extended data of a record begins: the first group 1001, or the count of the groups where it has none.</summary>
+        private static int ExtendedStart(IReadOnlyList<DxfTypedValue> groups)
+        {
             int start = 0;
 
             while (start < groups.Count && groups[start].TypeCode != 1001)
             {
                 start++;
             }
+
+            return start;
+        }
+
+        /// <summary>The names of the applications that have extended data on a record, as <see cref="ReadExtended"/> names them, without reading their groups.</summary>
+        internal static List<string> ExtendedApplications(IReadOnlyList<DxfTypedValue> groups)
+        {
+            var applications = new List<string>();
+            int start = ExtendedStart(groups);
+
+            for (int i = start; i < groups.Count; i++)
+            {
+                int code = groups[i].TypeCode;
+
+                if (code == 0)
+                {
+                    break;
+                }
+
+                if (code == 1001)
+                {
+                    applications.Add(groups[i].Value.Trim());
+                }
+            }
+
+            return applications;
+        }
+
+        /// <summary>The extended data of a record: the application names and, for each, its groups, as the file holds them from group 1001 on.</summary>
+        internal static List<KeyValuePair<string, List<KeyValuePair<int, object>>>> ReadExtended(
+            IReadOnlyList<DxfTypedValue> groups
+        )
+        {
+            var applications = new List<KeyValuePair<string, List<KeyValuePair<int, object>>>>();
+            int start = ExtendedStart(groups);
 
             for (int i = start; i < groups.Count; i++)
             {
