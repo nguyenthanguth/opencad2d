@@ -1,0 +1,675 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GeometryHelper;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+
+namespace OpenCAD2D
+{
+    /// <summary>
+    /// The dimensional input fields of AutoCAD 2021 that DYNDIGRIP names, one bit each, in the order they cycle: Tab goes from
+    /// one to the next. A grip stretch shows those its object has, as many as DYNDIVIS lets show.
+    /// </summary>
+    [Flags]
+    internal enum CadGripDimensionKind
+    {
+        /// <summary>No field.</summary>
+        None = 0,
+
+        /// <summary>The length the segment has with the grip where the cursor is.</summary>
+        Resulting = 1,
+
+        /// <summary>The length the segment has with the grip where the cursor is, less the length it has now.</summary>
+        LengthChange = 2,
+
+        /// <summary>The angle the segment has with the grip where the cursor is.</summary>
+        AbsoluteAngle = 4,
+
+        /// <summary>The angle the segment has with the grip where the cursor is, less the angle it has now.</summary>
+        AngleChange = 8,
+
+        /// <summary>The radius of the arc or the circle with the grip where the cursor is.</summary>
+        ArcRadius = 16,
+    }
+
+    /// <summary>One field of the dimensional input of a grip stretch: what it measures and of which segment.</summary>
+    internal sealed class CadGripDimensionField
+    {
+        internal CadGripDimensionField(CadGripDimensionKind kind, int segment, string name)
+        {
+            Kind = kind;
+            Segment = segment;
+            Name = name;
+        }
+
+        /// <summary>Gets what the field measures.</summary>
+        internal CadGripDimensionKind Kind { get; }
+
+        /// <summary>Gets the segment it measures: 0 for the one before a polyline vertex and for a line, 1 for the one after it.</summary>
+        internal int Segment { get; }
+
+        /// <summary>Gets the words that name the field, "Length", "Length change (after)", "Radius".</summary>
+        internal string Name { get; }
+
+        /// <summary>Gets whether the field is an angle (absolute or change), whose value is in radians; the others are lengths in drawing units.</summary>
+        internal bool IsAngle => Kind == CadGripDimensionKind.AbsoluteAngle || Kind == CadGripDimensionKind.AngleChange;
+    }
+
+    /// <summary>
+    /// What the dimensional input of AutoCAD 2021 shows while one grip is stretched (DYNDIGRIP, DYNDIVIS), worked out from the
+    /// object and the point the grip is taken to: a line's end, a vertex of a polyline, an end of an arc, a quadrant of a circle.
+    /// A line of 100 from (0, 0) to (100, 0) with its end taken to (150, 0) has the resulting length 150, the length change 50,
+    /// the absolute angle 0 and the angle change 0; taken to (100, 100) it has 141.42, 41.42, 45 degrees and 45 degrees.
+    /// </summary>
+    /// <remarks>
+    /// A line and each segment next to a polyline vertex are one piece: the end kept, the grip, and the arc-length factor of its
+    /// bulge (1 for a straight one). The angle is that of the segment as it runs from its start to its end. Typed numbers hold
+    /// the point as AutoCAD's locked fields do (<see cref="Hold"/>).
+    /// </remarks>
+    internal sealed class CadGripDimensions
+    {
+        private enum Shape
+        {
+            Pieces,
+            Arc,
+            Circle,
+        }
+
+        /// <summary>A segment with one end stretched and the other kept.</summary>
+        private sealed class Piece
+        {
+            internal GeoPoint2 Kept;
+
+            // Whether the grip is the start of the segment, so that it runs from the grip to the kept end.
+            internal bool Reversed;
+
+            // The arc length over the chord: 1 for a straight segment, (a / 2) / sin(a / 2) for an arc of the angle a.
+            internal double Factor;
+
+            internal double Length0;
+
+            internal double Angle0;
+
+            internal double LengthAt(GeoPoint2 grip) => Factor * (grip - Kept).Length;
+
+            internal double AngleAt(GeoPoint2 grip)
+            {
+                GeoVector2 way = Reversed ? Kept - grip : grip - Kept;
+                return Math.Atan2(way.Y, way.X);
+            }
+        }
+
+        /// <summary>Where a held point may lie: on a circle, or on a ray from a point.</summary>
+        private readonly struct Locus
+        {
+            private Locus(bool isRay, GeoPoint2 origin, double radius, GeoVector2 way)
+            {
+                IsRay = isRay;
+                Origin = origin;
+                Radius = radius;
+                Way = way;
+            }
+
+            internal bool IsRay { get; }
+
+            internal GeoPoint2 Origin { get; }
+
+            internal double Radius { get; }
+
+            internal GeoVector2 Way { get; }
+
+            internal static Locus Circle(GeoPoint2 centre, double radius) =>
+                new Locus(false, centre, radius, default(GeoVector2));
+
+            internal static Locus Ray(GeoPoint2 origin, double angle) =>
+                new Locus(true, origin, 0.0, new GeoVector2(Math.Cos(angle), Math.Sin(angle)));
+        }
+
+        private readonly Shape _shape;
+        private readonly List<Piece> _pieces = new List<Piece>();
+        private readonly List<CadGripDimensionField> _fields = new List<CadGripDimensionField>();
+        private readonly GeoPoint2 _grip;
+
+        // An arc: the end kept, the middle, the circle it is on now and its angles, in the plane the arc is drawn in.
+        private readonly int _gripIndex;
+        private readonly bool _below;
+        private readonly GeoPoint2 _kept;
+        private readonly GeoPoint2 _middle;
+        private readonly GeoPoint2 _centre;
+        private readonly double _radius0;
+        private readonly double _startAngle;
+        private readonly double _endAngle;
+        private readonly double _arcLength0;
+        private readonly GeoPoint2[] _arcGrips = new GeoPoint2[3];
+
+        private CadGripDimensions(Shape shape, GeoPoint2 grip, int gripIndex, bool below, DxfEntity entity)
+        {
+            _shape = shape;
+            _grip = grip;
+            _gripIndex = gripIndex;
+            _below = below;
+
+            if (shape == Shape.Circle)
+            {
+                var circle = (DxfCircle)entity;
+                _centre = new GeoPoint2(circle.Center.X, circle.Center.Y);
+                _radius0 = circle.Radius;
+            }
+            else if (shape == Shape.Arc)
+            {
+                var arc = (DxfArc)entity;
+                IReadOnlyList<CadGrip> grips = CadGrips.Of(entity);
+
+                for (int i = 0; i < 3; i++)
+                {
+                    _arcGrips[i] = grips[i].Point;
+                }
+
+                _kept = _arcGrips[gripIndex == 0 ? 1 : 0];
+                _middle = _arcGrips[2];
+                _centre = Own(new GeoPoint2(arc.Center.X, arc.Center.Y), below);
+                _radius0 = arc.Radius;
+                _startAngle = arc.StartAngle;
+                _endAngle = arc.EndAngle;
+                _arcLength0 = arc.Radius * CadGrips.Sweep(arc.StartAngle, arc.EndAngle);
+            }
+        }
+
+        /// <summary>Gets the fields the object has with the bits of DYNDIGRIP given, in the order Tab cycles them.</summary>
+        internal IReadOnlyList<CadGripDimensionField> Fields => _fields;
+
+        /// <summary>
+        /// The dimensions of a grip stretched: a line's end, a vertex of a polyline (light or 2D, of straight and arc segments),
+        /// an end of an arc, a quadrant of a circle.
+        /// </summary>
+        /// <param name="document">The document.</param>
+        /// <param name="handle">The handle of the entity.</param>
+        /// <param name="gripIndex">The index of the grip as <see cref="CadGrips.Of"/> gives it.</param>
+        /// <param name="enabled">DYNDIGRIP: the sum of <see cref="CadGripDimensionKind"/> bits to show.</param>
+        /// <returns>The dimensions; null where the entity or the grip has none (a segment's middle, a centre, a viewport, a locked layer) or no bit of <paramref name="enabled"/> applies to it.</returns>
+        internal static CadGripDimensions For(CadDocument document, string handle, int gripIndex, int enabled)
+        {
+            DxfEntity entity = document?.FindEntity(handle);
+
+            if (entity == null || (enabled & 31) == 0 || CadCommands.RevCloudHasFewGrips(document, entity))
+            {
+                return null;
+            }
+
+            IReadOnlyList<CadGrip> shown = CadGrips.ShownAt(document, entity, 0.0);
+            CadGrip grip = CadGrips.FindByIndex(shown, gripIndex);
+
+            if (grip == null)
+            {
+                return null;
+            }
+
+            CadGripDimensions made = null;
+
+            switch (entity)
+            {
+                case DxfLine line when grip.Kind == CadGripKind.End && gripIndex >= 0 && gripIndex <= 1:
+                {
+                    GeoPoint3 kept = gripIndex == 0 ? line.EndPoint : line.StartPoint;
+                    made = new CadGripDimensions(Shape.Pieces, grip.Point, gripIndex, false, entity);
+                    made.AddPiece(new GeoPoint2(kept.X, kept.Y), gripIndex == 0, 0.0);
+                    break;
+                }
+
+                case DxfPolyline light when grip.Kind == CadGripKind.Vertex:
+                    made = VertexOf(grip, light.NumberOfVertices, light.Closed, i => shown[i].Point, light.GetBulgeAt);
+                    break;
+                case DxfPolyline2d heavy
+                    when grip.Kind == CadGripKind.Vertex && heavy.PolyType == DxfPoly2dType.SimplePoly:
+                {
+                    var vertices = heavy.ToList();
+                    made = VertexOf(grip, vertices.Count, heavy.Closed, i => shown[i].Point, i => vertices[i].Bulge);
+                    break;
+                }
+
+                case DxfArc arc when grip.Kind == CadGripKind.End && gripIndex >= 0 && gripIndex <= 1:
+                    made = new CadGripDimensions(Shape.Arc, grip.Point, gripIndex, arc.Normal.Z < 0.0, entity);
+                    break;
+                case DxfCircle _ when grip.Kind == CadGripKind.Quadrant:
+                    made = new CadGripDimensions(Shape.Circle, grip.Point, gripIndex, false, entity);
+                    break;
+            }
+
+            return made?.Build(enabled);
+        }
+
+        /// <summary>The dimensions of a polyline vertex: the segment before it and the one after it, where it has them.</summary>
+        private static CadGripDimensions VertexOf(
+            CadGrip grip,
+            int n,
+            bool closed,
+            Func<int, GeoPoint2> vertex,
+            Func<int, double> bulge
+        )
+        {
+            int i = grip.Index;
+
+            if (i < 0 || i >= n || n < 2)
+            {
+                return null;
+            }
+
+            var made = new CadGripDimensions(Shape.Pieces, grip.Point, i, false, null);
+
+            if (i > 0 || closed)
+            {
+                int before = (i + n - 1) % n;
+                made.AddPiece(vertex(before), false, bulge(before));
+            }
+
+            if (i < n - 1 || closed)
+            {
+                int after = (i + 1) % n;
+                made.AddPiece(vertex(after), true, bulge(i));
+            }
+
+            return made;
+        }
+
+        private void AddPiece(GeoPoint2 kept, bool reversed, double bulge)
+        {
+            double angle = 4.0 * Math.Atan(Math.Abs(bulge));
+            var piece = new Piece
+            {
+                Kept = kept,
+                Reversed = reversed,
+                Factor = angle > 1E-9 ? angle / 2.0 / Math.Sin(angle / 2.0) : 1.0,
+            };
+            piece.Length0 = piece.LengthAt(_grip);
+            piece.Angle0 = piece.AngleAt(_grip);
+            _pieces.Add(piece);
+        }
+
+        /// <summary>Makes the fields the shape has for the bits given: the kinds in the order of the bits, each for every segment.</summary>
+        private CadGripDimensions Build(int enabled)
+        {
+            if (_shape == Shape.Pieces)
+            {
+                if (_pieces.Count == 0)
+                {
+                    return null;
+                }
+
+                AddField(enabled, CadGripDimensionKind.Resulting, "Length");
+                AddField(enabled, CadGripDimensionKind.LengthChange, "Length change");
+                AddField(enabled, CadGripDimensionKind.AbsoluteAngle, "Angle");
+                AddField(enabled, CadGripDimensionKind.AngleChange, "Angle change");
+            }
+            else if (_shape == Shape.Arc)
+            {
+                AddField(enabled, CadGripDimensionKind.LengthChange, "Length change");
+                AddField(enabled, CadGripDimensionKind.ArcRadius, "Radius");
+            }
+            else
+            {
+                AddField(enabled, CadGripDimensionKind.ArcRadius, "Radius");
+            }
+
+            return _fields.Count == 0 ? null : this;
+        }
+
+        private void AddField(int enabled, CadGripDimensionKind kind, string name)
+        {
+            if ((enabled & (int)kind) == 0)
+            {
+                return;
+            }
+
+            if (_shape != Shape.Pieces || _pieces.Count == 1)
+            {
+                _fields.Add(new CadGripDimensionField(kind, 0, name));
+                return;
+            }
+
+            _fields.Add(new CadGripDimensionField(kind, 0, name + " (before)"));
+            _fields.Add(new CadGripDimensionField(kind, 1, name + " (after)"));
+        }
+
+        /// <summary>
+        /// The value of a field with the grip at a point: a length in drawing units, an angle in radians counter-clockwise from
+        /// the world's X axis (the segment as it runs from its start to its end) or its change, from minus pi to pi.
+        /// </summary>
+        /// <param name="field">The index of the field in <see cref="Fields"/>.</param>
+        /// <param name="point">Where the grip is taken to, in world coordinates.</param>
+        /// <returns>The value; null where the shape the grip would make has none (an arc through three points in a line).</returns>
+        internal double? ValueAt(int field, GeoPoint2 point)
+        {
+            CadGripDimensionField of = _fields[field];
+
+            if (_shape == Shape.Circle)
+            {
+                return (point - _centre).Length;
+            }
+
+            if (_shape == Shape.Arc)
+            {
+                if (!ArcAt(point, out double radius, out double length))
+                {
+                    return null;
+                }
+
+                return of.Kind == CadGripDimensionKind.ArcRadius ? radius : length - _arcLength0;
+            }
+
+            Piece piece = _pieces[of.Segment];
+
+            switch (of.Kind)
+            {
+                case CadGripDimensionKind.Resulting:
+                    return piece.LengthAt(point);
+                case CadGripDimensionKind.LengthChange:
+                    return piece.LengthAt(point) - piece.Length0;
+                case CadGripDimensionKind.AbsoluteAngle:
+                    return piece.AngleAt(point);
+                default:
+                    return Wrap(piece.AngleAt(point) - piece.Angle0);
+            }
+        }
+
+        /// <summary>The radius and the arc length of the arc through the end kept, the middle and the grip taken to a point.</summary>
+        private bool ArcAt(GeoPoint2 point, out double radius, out double length)
+        {
+            GeoPoint2 start = _gripIndex == 0 ? point : _arcGrips[0];
+            GeoPoint2 end = _gripIndex == 1 ? point : _arcGrips[1];
+            length = 0.0;
+
+            if (
+                !CadGrips.ArcThrough(
+                    Own(start, _below),
+                    Own(_middle, _below),
+                    Own(end, _below),
+                    out _,
+                    out radius,
+                    out double from,
+                    out double till
+                )
+            )
+            {
+                return false;
+            }
+
+            length = radius * CadGrips.Sweep(from, till);
+            return true;
+        }
+
+        /// <summary>
+        /// The point the numbers typed or locked hold the grip to, as AutoCAD's locked fields do: a length holds the end
+        /// that length from the end kept towards the cursor, an angle the segment at that angle at the cursor's distance, a
+        /// length and an angle together the point they name, two lengths of the two segments of a vertex the point of both
+        /// nearest the cursor; a radius typed holds the circle to it, about its centre; an arc's radius the arc through its
+        /// kept end and its middle with that radius, an arc's length change the end round the arc as it is.
+        /// </summary>
+        /// <param name="cursor">The cursor, in world coordinates.</param>
+        /// <param name="typed">A number for each field of <see cref="Fields"/>, in the units <see cref="ValueAt"/> gives, or null for a field with none.</param>
+        /// <returns>The point held; the cursor where no number holds it or the numbers name no point.</returns>
+        internal GeoPoint2 Hold(GeoPoint2 cursor, IReadOnlyList<double?> typed)
+        {
+            double least = Tolerance.Default.EqualPoint;
+
+            if (_shape == Shape.Circle)
+            {
+                return typed[0].HasValue && typed[0].Value > least ? OnCircle(_centre, typed[0].Value, cursor) : cursor;
+            }
+
+            if (_shape == Shape.Arc)
+            {
+                return HoldArc(cursor, typed);
+            }
+
+            var loci = new List<Locus>();
+
+            for (int s = 0; s < _pieces.Count; s++)
+            {
+                Piece piece = _pieces[s];
+                double? length = Typed(typed, CadGripDimensionKind.Resulting, s);
+
+                if (!length.HasValue && Typed(typed, CadGripDimensionKind.LengthChange, s) is double change)
+                {
+                    length = piece.Length0 + change;
+                }
+
+                if (length.HasValue && length.Value / piece.Factor > least)
+                {
+                    loci.Add(Locus.Circle(piece.Kept, length.Value / piece.Factor));
+                }
+
+                double? angle = Typed(typed, CadGripDimensionKind.AbsoluteAngle, s);
+
+                if (!angle.HasValue && Typed(typed, CadGripDimensionKind.AngleChange, s) is double turn)
+                {
+                    angle = piece.Angle0 + turn;
+                }
+
+                if (angle.HasValue)
+                {
+                    loci.Add(Locus.Ray(piece.Kept, piece.Reversed ? angle.Value + Math.PI : angle.Value));
+                }
+            }
+
+            return Resolve(cursor, loci);
+        }
+
+        private double? Typed(IReadOnlyList<double?> typed, CadGripDimensionKind kind, int segment)
+        {
+            for (int i = 0; i < _fields.Count; i++)
+            {
+                if (_fields[i].Kind == kind && _fields[i].Segment == segment)
+                {
+                    return typed[i];
+                }
+            }
+
+            return null;
+        }
+
+        private GeoPoint2 HoldArc(GeoPoint2 cursor, IReadOnlyList<double?> typed)
+        {
+            double least = Tolerance.Default.EqualPoint;
+            double? change = Typed(typed, CadGripDimensionKind.LengthChange, 0);
+            double? radius = Typed(typed, CadGripDimensionKind.ArcRadius, 0);
+
+            if (change.HasValue)
+            {
+                // The end goes round the arc as it is, so that the middle stays between the ends: a sweep over half the present one.
+                double sweep0 = CadGrips.Sweep(_startAngle, _endAngle);
+                double sweep = (_arcLength0 + change.Value) / _radius0;
+
+                if (sweep > sweep0 / 2.0 && sweep < 2.0 * Math.PI)
+                {
+                    double angle = _gripIndex == 1 ? _startAngle + sweep : _endAngle - sweep;
+                    return Own(
+                        new GeoPoint2(_centre.X + _radius0 * Math.Cos(angle), _centre.Y + _radius0 * Math.Sin(angle)),
+                        _below
+                    );
+                }
+
+                return cursor;
+            }
+
+            if (!radius.HasValue || !(radius.Value > least))
+            {
+                return cursor;
+            }
+
+            // The circles of that radius through the end kept and the middle: two, the one the cursor is nearer to holds it.
+            GeoVector2 chord = _middle - _kept;
+            double apart = chord.Length;
+            double rise = radius.Value * radius.Value - apart * apart / 4.0;
+
+            if (!(apart > least) || rise < 0.0)
+            {
+                return cursor;
+            }
+
+            double height = Math.Sqrt(rise);
+            var half = new GeoPoint2((_kept.X + _middle.X) / 2.0, (_kept.Y + _middle.Y) / 2.0);
+            var across = new GeoVector2(-chord.Y / apart * height, chord.X / apart * height);
+            GeoPoint2 first = half + across;
+            GeoPoint2 second = half - across;
+            double offFirst = Math.Abs((cursor - first).Length - radius.Value);
+            double offSecond = Math.Abs((cursor - second).Length - radius.Value);
+            return OnCircle(offSecond < offFirst ? second : first, radius.Value, cursor);
+        }
+
+        /// <summary>The point of a circle in the way of a point from its centre; the way the grip has now where the point is the centre.</summary>
+        private GeoPoint2 OnCircle(GeoPoint2 centre, double radius, GeoPoint2 towards)
+        {
+            GeoVector2 way = towards - centre;
+
+            if (!(way.Length > Tolerance.Default.EqualPoint))
+            {
+                way = _grip - centre;
+            }
+
+            double length = way.Length;
+            return length > 0.0
+                ? centre + new GeoVector2(way.X * radius / length, way.Y * radius / length)
+                : centre + new GeoVector2(radius, 0.0);
+        }
+
+        /// <summary>The point the loci hold: the cursor with none, the nearest point of the one, the point of the first two nearest the cursor.</summary>
+        private GeoPoint2 Resolve(GeoPoint2 cursor, List<Locus> loci)
+        {
+            if (loci.Count == 0)
+            {
+                return cursor;
+            }
+
+            if (loci.Count >= 2)
+            {
+                var found = new List<GeoPoint2>();
+                Intersect(loci[0], loci[1], found);
+                bool any = false;
+                GeoPoint2 best = default;
+                double nearest = double.MaxValue;
+
+                foreach (GeoPoint2 candidate in found)
+                {
+                    double away = (candidate - cursor).Length;
+
+                    if (candidate.IsValid && away < nearest)
+                    {
+                        nearest = away;
+                        best = candidate;
+                        any = true;
+                    }
+                }
+
+                if (any)
+                {
+                    return best;
+                }
+            }
+
+            Locus one = loci[0];
+
+            if (one.IsRay)
+            {
+                return one.Origin + one.Way * (cursor - one.Origin).Length;
+            }
+
+            return OnCircle(one.Origin, one.Radius, cursor);
+        }
+
+        private static void Intersect(Locus a, Locus b, List<GeoPoint2> found)
+        {
+            if (!a.IsRay && !b.IsRay)
+            {
+                CircleCircle(a, b, found);
+            }
+            else if (a.IsRay && b.IsRay)
+            {
+                RayRay(a, b, found);
+            }
+            else
+            {
+                CircleRay(a.IsRay ? b : a, a.IsRay ? a : b, found);
+            }
+        }
+
+        private static void CircleCircle(Locus a, Locus b, List<GeoPoint2> found)
+        {
+            GeoVector2 between = b.Origin - a.Origin;
+            double d = between.Length;
+
+            if (!(d > Tolerance.Default.EqualPoint))
+            {
+                return;
+            }
+
+            double along = (a.Radius * a.Radius - b.Radius * b.Radius + d * d) / (2.0 * d);
+            double rise = a.Radius * a.Radius - along * along;
+
+            if (rise < 0.0)
+            {
+                return;
+            }
+
+            double height = Math.Sqrt(rise);
+            var unit = new GeoVector2(between.X / d, between.Y / d);
+            GeoPoint2 foot = a.Origin + unit * along;
+            var side = new GeoVector2(-unit.Y * height, unit.X * height);
+            found.Add(foot + side);
+            found.Add(foot - side);
+        }
+
+        private static void CircleRay(Locus circle, Locus ray, List<GeoPoint2> found)
+        {
+            GeoVector2 from = ray.Origin - circle.Origin;
+            double b = from.X * ray.Way.X + from.Y * ray.Way.Y;
+            double c = from.X * from.X + from.Y * from.Y - circle.Radius * circle.Radius;
+            double disc = b * b - c;
+
+            if (disc < 0.0)
+            {
+                return;
+            }
+
+            double root = Math.Sqrt(disc);
+
+            foreach (double t in new[] { -b - root, -b + root })
+            {
+                if (t >= -Tolerance.Default.EqualPoint)
+                {
+                    found.Add(ray.Origin + ray.Way * Math.Max(t, 0.0));
+                }
+            }
+        }
+
+        private static void RayRay(Locus a, Locus b, List<GeoPoint2> found)
+        {
+            double cross = a.Way.X * b.Way.Y - a.Way.Y * b.Way.X;
+
+            if (Math.Abs(cross) < 1E-12)
+            {
+                return;
+            }
+
+            GeoVector2 apart = b.Origin - a.Origin;
+            double ta = (apart.X * b.Way.Y - apart.Y * b.Way.X) / cross;
+            double tb = (apart.X * a.Way.Y - apart.Y * a.Way.X) / cross;
+            double least = -Tolerance.Default.EqualPoint;
+
+            if (ta >= least && tb >= least)
+            {
+                found.Add(a.Origin + a.Way * Math.Max(ta, 0.0));
+            }
+        }
+
+        /// <summary>An angle brought into the range minus pi (not included) to pi.</summary>
+        internal static double Wrap(double angle)
+        {
+            angle -= Math.Floor((angle + Math.PI) / (2.0 * Math.PI)) * 2.0 * Math.PI;
+            return angle <= -Math.PI + 1E-12 ? Math.PI : angle;
+        }
+
+        /// <summary>A point of the plane an entity seen from below is drawn in (x against the world's), or back: the same map both ways.</summary>
+        private static GeoPoint2 Own(GeoPoint2 point, bool below) => below ? new GeoPoint2(-point.X, point.Y) : point;
+    }
+}

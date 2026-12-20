@@ -120,6 +120,7 @@ namespace OpenCAD2D.Wpf
         private GeoPoint2 _bandAt;
         private bool _fieldsPlaced;
         private Rect _lengthOtherSide;
+        private FrameworkElement _lengthBox;
         private DateTime _lastAutosave = DateTime.UtcNow;
 
         /// <summary>Makes the workspace.</summary>
@@ -2056,17 +2057,26 @@ namespace OpenCAD2D.Wpf
             if (band.Length < 1.0)
             {
                 DimensionalInput.Visibility = Visibility.Hidden;
+                GripDimensionList.Visibility = Visibility.Hidden;
                 return;
             }
 
             DimensionalInput.ClearValue(VisibilityProperty);
+            GripDimensionList.ClearValue(VisibilityProperty);
             Vector along = band / band.Length;
             var normal = new Vector(along.Y, -along.X);
             const double Gap = 8.0;
             const double Near = 50.0;
-            Put(LengthField, Beside(LengthField, origin + band / 2.0, normal, Gap));
-            Put(AngleField, Beside(AngleField, origin + along * Near, -normal, Gap));
-            _lengthOtherSide = Beside(LengthField, origin + band / 2.0, -normal, Gap);
+            // A grip stretched shows its dimensions in the one list where the length would stand, and no angle field.
+            _lengthBox = _model.IsGripDimensionInput ? (FrameworkElement)GripDimensionList : LengthField;
+            Put(_lengthBox, Beside(_lengthBox, origin + band / 2.0, normal, Gap));
+
+            if (!_model.IsGripDimensionInput)
+            {
+                Put(AngleField, Beside(AngleField, origin + along * Near, -normal, Gap));
+            }
+
+            _lengthOtherSide = Beside(_lengthBox, origin + band / 2.0, -normal, Gap);
             _fieldsPlaced = true;
         }
 
@@ -2081,7 +2091,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            Rect length = _model.IsDynamicInputLength ? Placed(LengthField) : Rect.Empty;
+            Rect length = _model.IsDynamicInputLength || _model.IsGripDimensionInput ? Placed(_lengthBox) : Rect.Empty;
             Rect angle = _model.IsDynamicInputAngle ? Placed(AngleField) : Rect.Empty;
             double width = DynamicInputBox.ActualWidth;
             double height = DynamicInputBox.ActualHeight;
@@ -2144,7 +2154,7 @@ namespace OpenCAD2D.Wpf
 
             if (flip)
             {
-                Put(LengthField, _lengthOtherSide);
+                Put(_lengthBox, _lengthOtherSide);
             }
             else
             {

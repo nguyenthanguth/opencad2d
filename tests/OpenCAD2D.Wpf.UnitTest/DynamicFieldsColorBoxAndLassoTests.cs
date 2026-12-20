@@ -173,7 +173,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void AGripStretched_IsDimensionalInput_TheLengthAndTheAngleFromTheGrip()
+        public void AGripStretched_IsDimensionalInput_TheWallsOwnLengthAndItsChange_NotTheDistanceFromTheGrip()
         {
             OnCanvas(
                 (model, canvas, column) =>
@@ -186,9 +186,13 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.True(model.Session.IsGripEditing);
                     Cursor(model, 4300, 400);
 
-                    Assert.True(model.IsDynamicInputPolar);
-                    Assert.Equal("500.00", model.DynamicInputFirst);
-                    Assert.Equal("53.1", model.DynamicInputSecond);
+                    // The wall (0, 0) to (4 000, 0) with its end at (4 300, 400): 4 318.56 long, not the 500 from the grip.
+                    Assert.True(model.IsGripDimensionInput);
+                    Assert.False(model.IsDynamicInputPolar);
+                    Assert.Equal(
+                        new[] { "Length 4 318.56", "Length change 318.56" },
+                        model.GripDimensionFields.Select(f => f.Name + " " + f.Text).ToArray()
+                    );
                 }
             );
         }

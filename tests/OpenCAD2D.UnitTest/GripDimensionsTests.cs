@@ -1,0 +1,334 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GeometryHelper.Geometry;
+using Xunit;
+
+namespace OpenCAD2D.UnitTest
+{
+    /// <summary>
+    /// The dimensional input of a grip stretch, as AutoCAD 2021's DYNDIGRIP gives it: a line's end, a vertex of a polyline, an
+    /// end of an arc and a quadrant of a circle show the object's own length, change in length, angle, change in angle or
+    /// radius with the grip at the cursor, and a number typed into a field holds the grip.
+    /// </summary>
+    public class GripDimensionsTests
+    {
+        private const int All = 31;
+        private const double Degree = Math.PI / 180.0;
+
+        private static CadDocument Drawing() =>
+            CadDocument.From(
+                TestDrawings.Drawing(
+                    null,
+                    null,
+                    TestDrawings.Line(0, 0, 100, 0, handle: "L1"),
+                    TestDrawings.Polyline("0", "P1", false, 0, 0, 0, 100, 0, 0, 100, 50, 0),
+                    TestDrawings.Polyline("0", "P2", true, 0, 0, 0, 100, 0, 0, 100, 50, 0),
+                    TestDrawings.Polyline("0", "P3", false, 0, 0, 1, 100, 0, 0, 100, 50, 0),
+                    TestDrawings.Arc(0, 0, 50, 0, 90, handle: "A1"),
+                    TestDrawings.Circle(0, 0, 20, handle: "C1")
+                ),
+                "gripdims.dxf"
+            );
+
+        private static CadGripDimensions Of(string handle, int grip, int bits = All) =>
+            CadGripDimensions.For(Drawing(), handle, grip, bits);
+
+        private static double[] Values(CadGripDimensions dims, double x, double y) =>
+            Enumerable.Range(0, dims.Fields.Count).Select(i => dims.ValueAt(i, new GeoPoint2(x, y)).Value).ToArray();
+
+        private static double?[] Typed(
+            CadGripDimensions dims,
+            params (CadGripDimensionKind kind, int segment, double value)[] numbers
+        )
+        {
+            var typed = new double?[dims.Fields.Count];
+
+            foreach ((CadGripDimensionKind kind, int segment, double value) in numbers)
+            {
+                int at = dims.Fields.ToList().FindIndex(f => f.Kind == kind && f.Segment == segment);
+                Assert.True(at >= 0, kind + " is not a field");
+                typed[at] = value;
+            }
+
+            return typed;
+        }
+
+        private static void Near(double expectedX, double expectedY, GeoPoint2 actual)
+        {
+            Assert.Equal(expectedX, actual.X, 6);
+            Assert.Equal(expectedY, actual.Y, 6);
+        }
+
+        [Fact]
+        public void ALinesEndStretched_ShowsTheResultingLength_TheChange_TheAngleAndItsChange()
+        {
+            CadGripDimensions dims = Of("L1", 1);
+
+            Assert.Equal(
+                new[] { "Length", "Length change", "Angle", "Angle change" },
+                dims.Fields.Select(f => f.Name).ToArray()
+            );
+
+            // To (150, 0): 150 long, 50 longer, still at 0 degrees; not the 50 from the grip.
+            Assert.Equal(new[] { 150.0, 50.0, 0.0, 0.0 }, Values(dims, 150, 0));
+
+            // To (100, 100): 141.42 long, at 45 degrees, turned 45 degrees from the 0 it has.
+            double[] up = Values(dims, 100, 100);
+            Assert.Equal(Math.Sqrt(20000.0), up[0], 9);
+            Assert.Equal(Math.Sqrt(20000.0) - 100.0, up[1], 9);
+            Assert.Equal(45.0 * Degree, up[2], 9);
+            Assert.Equal(45.0 * Degree, up[3], 9);
+        }
+
+        [Fact]
+        public void ALinesStartStretched_MeasuresTheLineAsItRunsFromItsStartToItsEnd()
+        {
+            CadGripDimensions dims = Of("L1", 0);
+
+            // The start taken to (-50, 0): 150 long, 50 longer, still at 0 degrees from start to end.
+            Assert.Equal(new[] { 150.0, 50.0, 0.0, 0.0 }, Values(dims, -50, 0));
+
+            // The start taken to (100, -100): the line runs 90 degrees up from it.
+            Assert.Equal(90.0 * Degree, Values(dims, 100, -100)[2], 9);
+        }
+
+        [Theory]
+        [InlineData(1, new[] { "Length" })]
+        [InlineData(2, new[] { "Length change" })]
+        [InlineData(4, new[] { "Angle" })]
+        [InlineData(8, new[] { "Angle change" })]
+        [InlineData(3, new[] { "Length", "Length change" })]
+        [InlineData(12, new[] { "Angle", "Angle change" })]
+        [InlineData(10, new[] { "Length change", "Angle change" })]
+        public void TheBitsOfDyndigrip_ChooseTheFieldsOfALine_InTheOrderOfTheBits(int bits, string[] names)
+        {
+            Assert.Equal(names, Of("L1", 1, bits).Fields.Select(f => f.Name).ToArray());
+        }
+
+        [Theory]
+        [InlineData("L1", 1, 0)]
+        [InlineData("L1", 1, 16)]
+        [InlineData("L1", 2, All)]
+        [InlineData("C1", 0, All)]
+        [InlineData("C1", 1, 15)]
+        [InlineData("A1", 3, All)]
+        [InlineData("A1", 2, All)]
+        [InlineData("P1", 3, All)]
+        public void AGripWithNoFieldTheBitsNameOrNoDimensionsOfItsOwn_HasNone(string handle, int grip, int bits)
+        {
+            Assert.Null(Of(handle, grip, bits));
+        }
+
+        [Fact]
+        public void ALengthTyped_HoldsTheEndThatFarFromTheEndKeptTowardsTheCursor()
+        {
+            CadGripDimensions dims = Of("L1", 1);
+
+            // 200 typed with the cursor at (50, 50): 200 along the way to the cursor.
+            Near(
+                200.0 / Math.Sqrt(2.0),
+                200.0 / Math.Sqrt(2.0),
+                dims.Hold(new GeoPoint2(50, 50), Typed(dims, (CadGripDimensionKind.Resulting, 0, 200.0)))
+            );
+
+            // A change of -20 is 80 long; 30 degrees of change is the line at 30 degrees, at the cursor's distance.
+            Near(0.0, 0.0, dims.Hold(new GeoPoint2(0, 0), Typed(dims)));
+            Near(
+                80.0,
+                0.0,
+                dims.Hold(new GeoPoint2(150, 0), Typed(dims, (CadGripDimensionKind.LengthChange, 0, -20.0)))
+            );
+            Near(
+                60.0 * Math.Cos(30.0 * Degree),
+                60.0 * Math.Sin(30.0 * Degree),
+                dims.Hold(new GeoPoint2(60, 0), Typed(dims, (CadGripDimensionKind.AngleChange, 0, 30.0 * Degree)))
+            );
+        }
+
+        [Fact]
+        public void ALengthAndAnAngleTyped_HoldThePointTheyName_WhereverTheCursorIs()
+        {
+            CadGripDimensions dims = Of("L1", 1);
+            double?[] typed = Typed(
+                dims,
+                (CadGripDimensionKind.Resulting, 0, 150.0),
+                (CadGripDimensionKind.AbsoluteAngle, 0, 90.0 * Degree)
+            );
+
+            Near(0.0, 150.0, dims.Hold(new GeoPoint2(-500, -20), typed));
+            Near(0.0, 150.0, dims.Hold(new GeoPoint2(30, 400), typed));
+        }
+
+        [Fact]
+        public void TheStartOfALineHeldByAnAngle_RunsFromItsStartToItsEndAtThatAngle()
+        {
+            // The start grip with the line at 0 degrees: the start goes left of the end kept, the cursor's distance away.
+            CadGripDimensions dims = Of("L1", 0);
+            double away = (new GeoPoint2(40, 30) - new GeoPoint2(100, 0)).Length;
+            Near(
+                100.0 - away,
+                0.0,
+                dims.Hold(new GeoPoint2(40, 30), Typed(dims, (CadGripDimensionKind.AbsoluteAngle, 0, 0.0)))
+            );
+        }
+
+        [Fact]
+        public void AVertexOfAnOpenPolyline_ShowsTheSegmentBeforeItAndTheOneAfterIt()
+        {
+            CadGripDimensions dims = Of("P1", 1);
+
+            Assert.Equal(8, dims.Fields.Count);
+            Assert.Equal(
+                new[]
+                {
+                    "Length (before)",
+                    "Length (after)",
+                    "Length change (before)",
+                    "Length change (after)",
+                    "Angle (before)",
+                    "Angle (after)",
+                    "Angle change (before)",
+                    "Angle change (after)",
+                },
+                dims.Fields.Select(f => f.Name).ToArray()
+            );
+
+            // The vertex (100, 0) taken to (120, 10): the segment before runs (0, 0) to it, the one after it to (100, 50).
+            double[] at = Values(dims, 120, 10);
+            Assert.Equal(Math.Sqrt(120.0 * 120.0 + 100.0), at[0], 9);
+            Assert.Equal(Math.Sqrt(400.0 + 1600.0), at[1], 9);
+            Assert.Equal(at[0] - 100.0, at[2], 9);
+            Assert.Equal(at[1] - 50.0, at[3], 9);
+            Assert.Equal(Math.Atan2(10, 120), at[4], 9);
+            Assert.Equal(Math.Atan2(40, -20), at[5], 9);
+            Assert.Equal(Math.Atan2(10, 120), at[6], 9);
+            Assert.Equal(Math.Atan2(40, -20) - Math.PI / 2.0, at[7], 9);
+        }
+
+        [Fact]
+        public void TheEndVerticesOfAnOpenPolylineHaveOneSegment_AClosedOneHasTwoAtEvery()
+        {
+            Assert.Equal(
+                new[] { "Length", "Length change", "Angle", "Angle change" },
+                Of("P1", 0).Fields.Select(f => f.Name).ToArray()
+            );
+            Assert.Equal(
+                new[] { "Length", "Length change", "Angle", "Angle change" },
+                Of("P1", 2).Fields.Select(f => f.Name).ToArray()
+            );
+            Assert.Equal(8, Of("P2", 0).Fields.Count);
+            Assert.Equal(8, Of("P2", 2).Fields.Count);
+
+            // The last vertex (100, 50) of the open one taken to (100, 80): its one segment runs from (100, 0), 80 long.
+            Assert.Equal(80.0, Values(Of("P1", 2), 100, 80)[0], 9);
+        }
+
+        [Fact]
+        public void ABulgedSegment_IsMeasuredAlongItsArc_AndItsAngleIsThatOfItsChord()
+        {
+            // P3: a half circle from (0, 0) to (100, 0), bulge 1, 157.08 along. The vertex (100, 0) stays: the arc has that length.
+            CadGripDimensions dims = Of("P3", 1);
+            double[] same = Values(dims, 100, 0);
+
+            Assert.Equal(Math.PI * 50.0, same[0], 9);
+            Assert.Equal(0.0, same[2], 9);
+            Assert.Equal(0.0, same[4], 9);
+
+            // 200 typed for the arc: the chord is 200 over pi / 2 = 127.32 from the start kept.
+            Near(
+                200.0 / (Math.PI / 2.0),
+                0.0,
+                dims.Hold(new GeoPoint2(300, 0), Typed(dims, (CadGripDimensionKind.Resulting, 0, 200.0)))
+            );
+        }
+
+        [Fact]
+        public void TwoLengthsTypedForTheTwoSegmentsOfAVertex_HoldThePointOfBothNearestTheCursor()
+        {
+            CadGripDimensions dims = Of("P1", 1);
+            double?[] typed = Typed(
+                dims,
+                (CadGripDimensionKind.Resulting, 0, 100.0),
+                (CadGripDimensionKind.Resulting, 1, 50.0)
+            );
+
+            // 100 from (0, 0) and 50 from (100, 50): they meet at (100, 0) and at (60, 80); the cursor chooses.
+            Near(100.0, 0.0, dims.Hold(new GeoPoint2(110, -5), typed));
+            Near(60.0, 80.0, dims.Hold(new GeoPoint2(70, 90), typed));
+        }
+
+        [Fact]
+        public void AnAnArcsEndStretched_ShowsTheChangeInItsLengthAndItsRadius()
+        {
+            CadGripDimensions dims = Of("A1", 1);
+
+            Assert.Equal(new[] { "Length change", "Radius" }, dims.Fields.Select(f => f.Name).ToArray());
+
+            // The end (0, 50) taken to (-50, 0): the half circle through (50, 0) and (35.36, 35.36), radius 50, 25 pi longer.
+            double[] half = Values(dims, -50, 0);
+            Assert.Equal(25.0 * Math.PI, half[0], 6);
+            Assert.Equal(50.0, half[1], 6);
+
+            // Taken to (0, 100): the circle through (50, 0), (35.36, 35.36) and (0, 100).
+            double[] up = Values(dims, 0, 100);
+            double a = Math.Sqrt(50.0 * 50.0 + 100.0 * 100.0);
+            double b = Math.Sqrt(
+                Math.Pow(50 * Math.Cos(Math.PI / 4), 2) + Math.Pow(100 - 50 * Math.Sin(Math.PI / 4), 2)
+            );
+            double c = Math.Sqrt(
+                Math.Pow(50 - 50 * Math.Cos(Math.PI / 4), 2) + Math.Pow(50 * Math.Sin(Math.PI / 4), 2)
+            );
+            double area =
+                Math.Abs((0.0 - 50.0) * (50 * Math.Sin(Math.PI / 4)) - (50 * Math.Cos(Math.PI / 4) - 50.0) * 100.0)
+                / 2.0;
+            Assert.Equal(a * b * c / (4.0 * area), up[1], 6);
+        }
+
+        [Fact]
+        public void AnArcsRadiusTyped_HoldsTheEndOnThatCircle_AndItsLengthChangeRunsTheEndRoundTheArc()
+        {
+            CadGripDimensions dims = Of("A1", 1);
+
+            // Radius 50 is the circle about the centre the arc has: the end goes to it in the cursor's way.
+            GeoPoint2 held = dims.Hold(new GeoPoint2(-60, 10), Typed(dims, (CadGripDimensionKind.ArcRadius, 0, 50.0)));
+            Assert.Equal(50.0, Math.Sqrt(held.X * held.X + held.Y * held.Y), 6);
+            Assert.True(held.X < 0.0 && held.Y > 0.0);
+
+            // 25 pi longer is a sweep of 180 degrees: the end at (-50, 0) wherever the cursor is.
+            Near(
+                -50.0,
+                0.0,
+                dims.Hold(new GeoPoint2(300, 300), Typed(dims, (CadGripDimensionKind.LengthChange, 0, 25.0 * Math.PI)))
+            );
+
+            // A radius of 10 is too small to pass through the end kept and the middle: the cursor holds the grip.
+            Near(7, 8, dims.Hold(new GeoPoint2(7, 8), Typed(dims, (CadGripDimensionKind.ArcRadius, 0, 10.0))));
+        }
+
+        [Fact]
+        public void ACirclesQuadrantStretched_ShowsTheRadius_AndARadiusTypedHoldsTheCircle()
+        {
+            CadGripDimensions dims = Of("C1", 2);
+
+            Assert.Equal(new[] { "Radius" }, dims.Fields.Select(f => f.Name).ToArray());
+            Assert.Equal(30.0, Values(dims, 0, 30)[0], 9);
+
+            // 40 typed with the cursor at (0, 5): the quadrant goes to 40 from the centre in the cursor's way.
+            Near(0.0, 40.0, dims.Hold(new GeoPoint2(0, 5), Typed(dims, (CadGripDimensionKind.ArcRadius, 0, 40.0))));
+            Near(
+                28.284271247,
+                28.284271247,
+                dims.Hold(new GeoPoint2(3, 3), Typed(dims, (CadGripDimensionKind.ArcRadius, 0, 40.0)))
+            );
+        }
+
+        [Fact]
+        public void AnAngleChange_IsFromMinusPiToPi_AndNeverReadsMinusNought()
+        {
+            Assert.Equal(Math.PI, CadGripDimensions.Wrap(-Math.PI), 12);
+            Assert.Equal(-Math.PI + 0.1, CadGripDimensions.Wrap(Math.PI + 0.1), 12);
+            Assert.Equal(0.1, CadGripDimensions.Wrap(2.0 * Math.PI + 0.1), 12);
+        }
+    }
+}
