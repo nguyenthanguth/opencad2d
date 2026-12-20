@@ -521,6 +521,7 @@ namespace OpenCAD2D
             string linetype,
             string lineweight,
             string transparency,
+            string plotStyle,
             string textStyle,
             IReadOnlyList<string> textStyleHandles,
             string dimStyle,
@@ -536,6 +537,7 @@ namespace OpenCAD2D
             Linetype = linetype;
             Lineweight = lineweight;
             Transparency = transparency;
+            PlotStyle = plotStyle;
             TextStyle = textStyle;
             TextStyleHandles = textStyleHandles;
             DimStyle = dimStyle;
@@ -560,6 +562,9 @@ namespace OpenCAD2D
 
         /// <summary>Gets the transparency as ByLayer, ByBlock or a per cent 0 to 90, or *VARIES*.</summary>
         internal string Transparency { get; }
+
+        /// <summary>Gets the plot style as ByColor in a drawing plotted by colour, else ByLayer, ByBlock or a style's name, or *VARIES*.</summary>
+        internal string PlotStyle { get; }
 
         /// <summary>Gets the text style shared by selected TEXT, MTEXT and ATTDEF objects, *VARIES* where they differ, or null when none are selected.</summary>
         internal string TextStyle { get; }
@@ -929,7 +934,14 @@ namespace OpenCAD2D
             string table = space?.Layout == null ? null : Read(() => space.Layout.CurrentStyleSheet, null);
             var plot = new List<CadPropertyRow>
             {
-                new CadPropertyRow("Plot style", colorDependent ? "ByColor" : "ByLayer", true),
+                colorDependent
+                    ? new CadPropertyRow("Plot style", CadCurrentPlotStyle.ByColor, true)
+                    : new CadPropertyRow(
+                        "Plot style",
+                        Read(() => CadCurrentPlotStyle.Text(db), CadCurrentPlotStyle.ByLayer),
+                        false,
+                        CadCurrentPlotStyle.Names(document)
+                    ),
                 new CadPropertyRow("Plot style table", string.IsNullOrEmpty(table) ? "None" : table, true),
                 new CadPropertyRow("Plot table attached to", space == null || space.IsModel ? "Model" : "Layout", true),
                 new CadPropertyRow(
@@ -1220,6 +1232,10 @@ namespace OpenCAD2D
             string linetype = Read(() => LinetypeText(first.Linetype), "ByLayer");
             string lineweight = Read(() => LineWeightText(first.LineWeight), "ByLayer");
             string transparency = Read(() => TransparencyText(first.Transparency), "ByLayer");
+            bool colorDependent = Read(() => db.PlotStyleMode, true);
+            string plotStyle = colorDependent
+                ? CadCurrentPlotStyle.ByColor
+                : Read(() => EntityPlotStyleText(db, first), "ByLayer");
 
             string textStyle = null;
             string dimStyle = null;
@@ -1277,6 +1293,20 @@ namespace OpenCAD2D
                     )
                     {
                         transparency = CadPropertyRow.VariesText;
+                    }
+
+                    if (
+                        plotStyle != CadPropertyRow.VariesText
+                        && !string.Equals(
+                            plotStyle,
+                            colorDependent
+                                ? CadCurrentPlotStyle.ByColor
+                                : Read(() => EntityPlotStyleText(db, entity), "ByLayer"),
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
+                    {
+                        plotStyle = CadPropertyRow.VariesText;
                     }
                 }
 
@@ -1349,6 +1379,7 @@ namespace OpenCAD2D
                 linetype,
                 lineweight,
                 transparency,
+                plotStyle,
                 textStyle,
                 textHandles,
                 dimStyle,

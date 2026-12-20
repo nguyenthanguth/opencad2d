@@ -329,7 +329,7 @@ namespace OpenCAD2D
             made.DimBlock = block;
             made.Layer = s.Database.Clayer;
             space.Block.AppendEntity(made);
-            made.SetDatabaseDefaults(s.Database);
+            CurrentIn(s.Database, made);
             CadParameter parameter = work.Set.Parameter(constraint.Name);
             made.DimensionText = ConstraintWords(
                 made,

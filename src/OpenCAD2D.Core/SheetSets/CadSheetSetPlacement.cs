@@ -602,7 +602,7 @@ namespace OpenCAD2D.SheetSets
             if (!model.Block.OfType<DxfBlockReference>().Any(r => ReferenceEquals(r.BlockTableRecord, block)))
             {
                 var insert = new DxfBlockReference(new GeoPoint3(0.0, 0.0, 0.0), block);
-                insert.SetDatabaseDefaults(database);
+                CadCommands.CurrentIn(database, insert);
                 s.Append(model, insert);
                 insert.ScaleFactors = new GeoVector3(prepared.Factor, prepared.Factor, prepared.Factor);
             }
@@ -623,7 +623,7 @@ namespace OpenCAD2D.SheetSets
             }
 
             var viewport = new DxfViewport();
-            viewport.SetDatabaseDefaults(database);
+            CadCommands.CurrentIn(database, viewport);
             s.Append(layout, viewport);
             viewport.CenterPoint = new GeoPoint3(at.X, at.Y, 0.0);
             viewport.Width = width;

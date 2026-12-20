@@ -301,6 +301,7 @@ namespace OpenCAD2D.UnitTest
                     "CONSTRAINTRELAX",
                     "CONSTRAINTSOLVEMODE",
                     "COPYMODE",
+                    "CPLOTSTYLE",
                     "CTAB",
                     "CTABLESTYLE",
                     "CVPORT",

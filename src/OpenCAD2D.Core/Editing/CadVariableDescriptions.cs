@@ -360,6 +360,8 @@ namespace OpenCAD2D
             ["PDFSHX"] = "1 turns the text of a PDF you create from SHX fonts into text objects, 0 into plain shapes.",
             ["PLOTTRANSPARENCYOVERRIDE"] =
                 "Controls whether object and layer transparency is plotted: 0 never, 1 uses the plot setting, 2 always (saved in app settings, matching AutoCAD's profile registry).",
+            ["CPLOTSTYLE"] =
+                "The plot style new objects take in a drawing of named plot styles: ByLayer, ByBlock, Normal or a style of the layout's plot style table. A drawing plotted by colour reads ByColor and cannot change it.",
             ["PSTYLEMODE"] =
                 "Read only: 1 when the current drawing uses colour-dependent plot styles (CTB), 0 when it uses named plot styles (STB).",
             ["PSTYLEPOLICY"] =

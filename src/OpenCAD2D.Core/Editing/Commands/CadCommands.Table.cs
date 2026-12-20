@@ -828,7 +828,7 @@ namespace OpenCAD2D
             int rows = dataRows + 2;
 
             var table = new DxfTable(P3(top, elevation), rows, columns, heights[2], width);
-            table.SetDatabaseDefaults(scope.Database);
+            CurrentIn(scope.Database, table);
             scope.Append(space, table);
             table.TableStyle = style;
 

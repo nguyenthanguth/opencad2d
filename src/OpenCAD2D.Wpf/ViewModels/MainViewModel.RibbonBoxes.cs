@@ -87,6 +87,7 @@ namespace OpenCAD2D.Wpf
             CadPropertyRow.VariesText,
             CadPropertyRow.VariesText,
             CadPropertyRow.VariesText,
+            CadPropertyRow.VariesText,
             Array.Empty<string>(),
             CadPropertyRow.VariesText,
             Array.Empty<string>(),
@@ -188,6 +189,46 @@ namespace OpenCAD2D.Wpf
                 }
 
                 SayRefused(CadPropertyEditor.Set(_current.Document, SelectedHandles(), "Transparency", value));
+                RaiseRibbonBoxes();
+            }
+        }
+
+        /// <summary>Gets the choices of the Plot Style box: ByLayer, ByBlock, Normal and the styles of the plot style table of the current layout; just ByColor in a drawing plotted by colour.</summary>
+        public IReadOnlyList<string> CurrentPlotStyleOptions =>
+            _current == null ? Array.Empty<string>()
+            : _current.Document.Database.PlotStyleMode ? new[] { CadCurrentPlotStyle.ByColor }
+            : CadCurrentPlotStyle.Names(_current.Document);
+
+        /// <summary>Gets whether the Plot Style box can be used: a drawing of named plot styles is open. In a drawing plotted by colour the box stays greyed and reads ByColor.</summary>
+        public bool CanChoosePlotStyle => _current != null && !_current.Document.Database.PlotStyleMode;
+
+        /// <summary>
+        /// Gets or sets the plot style the Plot Style box of Properties shows, as ByLayer, ByBlock, Normal or a style's name: with
+        /// nothing selected the plot style of new objects, the drawing's CPLOTSTYLE; with objects selected theirs, blank (null)
+        /// where they differ. ByColor in a drawing plotted by colour, and empty with no drawing open. Setting one sets CPLOTSTYLE, or
+        /// sets the selected objects', as one undo step, and a name refused is said on the command line.
+        /// </summary>
+        public string CurrentPlotStyle
+        {
+            get
+            {
+                if (_current == null)
+                {
+                    return string.Empty;
+                }
+
+                return SelectedGeneral() is CadSharedGeneral shared
+                    ? Shown(shared.PlotStyle)
+                    : CadCurrentPlotStyle.Text(_current.Document.Database);
+            }
+            set
+            {
+                if (_current == null || value == null || value == CurrentPlotStyle)
+                {
+                    return;
+                }
+
+                SayRefused(CadPropertyEditor.Set(_current.Document, SelectedHandles(), "Plot style", value));
                 RaiseRibbonBoxes();
             }
         }
@@ -319,6 +360,9 @@ namespace OpenCAD2D.Wpf
         {
             Raise(nameof(CurrentLineweight));
             Raise(nameof(CurrentTransparencyOptions));
+            Raise(nameof(CurrentPlotStyleOptions));
+            Raise(nameof(CanChoosePlotStyle));
+            Raise(nameof(CurrentPlotStyle));
             Raise(nameof(CurrentTransparency));
             Raise(nameof(TextLayerOptions));
             Raise(nameof(DimLayerOptions));
@@ -397,6 +441,8 @@ namespace OpenCAD2D.Wpf
             RaiseCurrentLinetype();
             Raise(nameof(CurrentLineweight));
             Raise(nameof(CurrentTransparencyOptions));
+            Raise(nameof(CurrentPlotStyleOptions));
+            Raise(nameof(CurrentPlotStyle));
             Raise(nameof(CurrentTransparency));
             RaiseSelectedStyles();
         }
