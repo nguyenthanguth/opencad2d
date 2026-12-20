@@ -127,6 +127,9 @@ namespace OpenCAD2D
                     WithStandardMlineStyleRecord(
                         c.Database,
                         new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, trimmed)
+                        {
+                            DrawsNothing = !MlineNames(c.Database, trimmed),
+                        }
                     ),
                     s =>
                     {
@@ -200,6 +203,9 @@ namespace OpenCAD2D
                     WithStandardMlineStyleRecord(
                         c.Database,
                         new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", old, name)
+                        {
+                            DrawsNothing = !MlineNames(c.Database, name),
+                        }
                     ),
                     s =>
                     {
@@ -225,6 +231,9 @@ namespace OpenCAD2D
                     WithStandardMlineStyleRecord(
                         c.Database,
                         new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", key, null)
+                        {
+                            DrawsNothing = true,
+                        }
                     ),
                     s =>
                     {
@@ -287,6 +296,9 @@ namespace OpenCAD2D
                     WithStandardMlineStyleRecord(
                         c.Database,
                         new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, name)
+                        {
+                            DrawsNothing = !MlineNames(c.Database, name),
+                        }
                     ),
                     s =>
                     {

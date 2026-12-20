@@ -544,7 +544,14 @@ namespace OpenCAD2D
             }
 
             CadEditResult result = c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename " + noun, actualOld, wanted) },
+                new[]
+                {
+                    // A material, a detail view style or a section view style is read by nothing drawn in 2D.
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename " + noun, actualOld, wanted)
+                    {
+                        DrawsNothing = true,
+                    },
+                },
                 s =>
                 {
                     DxfDBDictionary target = RenameDictionary(s.Database, kind);

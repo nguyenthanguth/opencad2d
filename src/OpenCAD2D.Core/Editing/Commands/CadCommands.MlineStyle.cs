@@ -111,6 +111,9 @@ namespace OpenCAD2D
                         WithStandardMlineStyleRecord(
                             c.Database,
                             new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, name)
+                            {
+                                DrawsNothing = !MlineNames(c.Database, name),
+                            }
                         ),
                         s =>
                         {
@@ -185,6 +188,34 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether a multiline of the drawing is drawn by the style: one in any block, by the style's handle or name.</summary>
+        /// <summary>
+        /// Whether a multiline of the drawing, in any block, names a style of this name (group 2), letters of either case the same:
+        /// one drawn as nothing while the drawing had no such style, and drawn by it once the style is made, loaded or renamed to.
+        /// </summary>
+        private static bool MlineNames(DxfDatabase database, string name)
+        {
+            foreach (DxfBlockTableRecord block in database.BlockTable)
+            {
+                foreach (DxfEntity entity in block)
+                {
+                    if (
+                        entity is DxfUnknownEntity mline
+                        && mline.DxfName == "MLINE"
+                        && string.Equals(
+                            DxfMline.Read(mline.MlineGroups()).StyleName,
+                            name,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         private static bool MlineStyleInUse(DxfDatabase database, DxfMlineStyle style)
         {
             foreach (DxfBlockTableRecord block in database.BlockTable)

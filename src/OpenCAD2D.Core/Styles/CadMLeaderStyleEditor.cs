@@ -509,7 +509,12 @@ namespace OpenCAD2D
                 "MLEADERSTYLE",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New multileader style", null, trimmed),
+                    // A multileader points at its style by handle: a style made is read by none, unless it is Standard, which a
+                    // multileader of a drawing that has none may name.
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New multileader style", null, trimmed)
+                    {
+                        DrawsNothing = !string.Equals(trimmed, "Standard", StringComparison.OrdinalIgnoreCase),
+                    },
                 },
                 s =>
                 {
@@ -567,7 +572,11 @@ namespace OpenCAD2D
             IReadOnlyList<string> uses = Uses(document.Database, set);
             var planned = new List<CadEditRecord>
             {
-                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multileader style " + set, null, set),
+                // The multileaders drawn in the style follow as records of their own: only they are drawn again.
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multileader style " + set, null, set)
+                {
+                    Redrawn = Array.Empty<CadEditRecord>(),
+                },
             };
             planned.AddRange(
                 uses.Select(handle => new CadEditRecord(
@@ -619,7 +628,11 @@ namespace OpenCAD2D
                 "MLEADERSTYLE",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete multileader style", set, null),
+                    // Only a style no multileader is drawn in is deleted.
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete multileader style", set, null)
+                    {
+                        DrawsNothing = true,
+                    },
                 },
                 s => s.Database.MLeaderStyleDictionary.Remove(set)
             );
@@ -680,7 +693,11 @@ namespace OpenCAD2D
                 "RENAME",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename multileader style", set, wanted),
+                    // The multileaders point at the style by its handle: nothing drawn names it.
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename multileader style", set, wanted)
+                    {
+                        DrawsNothing = true,
+                    },
                 },
                 s =>
                 {

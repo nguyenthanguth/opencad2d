@@ -161,7 +161,9 @@ namespace OpenCAD2D
         /// <see cref="CadEditRecordKind.PropertyChanged"/> record with its handle and space, a record with no handle where the
         /// entities cannot be named. Only the spaces of those entities are touched and only they are drawn again; they are
         /// kept here and not among the edit's own records so that nothing that follows the edited entities (an associative
-        /// dimension, an array) takes them for edited ones. Null for every other record.
+        /// dimension, an array) takes them for edited ones. A table style or multileader style written (Modify) sets it to an
+        /// empty list: the tables or multileaders drawn in the style follow as records of the edit's own, and no other entity is
+        /// drawn again. Null for every other record.
         /// </summary>
         internal IReadOnlyList<CadEditRecord> Redrawn { get; set; }
 
@@ -184,6 +186,29 @@ namespace OpenCAD2D
         /// record that is not marked is taken to change a name.
         /// </summary>
         internal bool KeepsNames { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether a <see cref="CadEditRecordKind.TableChanged"/> record is of a layer, text style or linetype made,
+        /// renamed or taken out where nothing drawn is known to name it, and nothing else: no display list, pick index or handle is
+        /// dropped and no space is drawn again, but the builder is made again, so that it forgets what it kept of the names (a font
+        /// found for a style that is now another's, the dashes of a linetype, the state of a layer taken out). What is checked
+        /// differs by record: a text style or linetype made, loaded or renamed to a name no builder has looked up
+        /// (<see cref="CadDocument.TextStyleRead"/>, <see cref="CadDocument.LinetypeRead"/>), and a text style renamed that no
+        /// linetype draws letters in and that is not Standard, check the new name only, the entities that name the old one following
+        /// it through the library; a text style deleted is one no entity names; a layer deleted is one nothing is on; layers merged or
+        /// deleted with their objects set it where every object on them has a record of its own and no Block Editor is open.
+        /// A 300 000-line plan keeps its lists when a text style is renamed or a linetype loaded.
+        /// </summary>
+        internal bool ForgetsNames { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether a <see cref="CadEditRecordKind.TableChanged"/> record is of a layout
+        /// made, copied, renamed, reordered or deleted (LAYOUT, TABORDER, a layout tab renamed): no existing display list is
+        /// drawn again and model space is not touched; the spaces of the layouts are made, replaced or taken out as before (see
+        /// <see cref="CadDocument.Changed"/>), the builder keeps what it has read and learns the layers the layout brought, and
+        /// the index of handles is dropped, a layout's own entities being new or gone.
+        /// </summary>
+        internal bool ChangesLayouts { get; set; }
 
         /// <summary>
         /// Gets or sets how a setting kept in the drawing is put back or forward without reading the drawing again (see

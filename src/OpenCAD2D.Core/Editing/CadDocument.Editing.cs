@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -706,6 +707,7 @@ namespace OpenCAD2D
                         when record.IsLayerLook
                             || record.AddsLayer
                             || record.DrawsNothing
+                            || record.ForgetsNames
                             || record.ReordersSpace
                             || (record.RedrawsUsersOfBlock && !EditsBlock(record.NewValue ?? record.OldValue))
                             || record.Redrawn != null:
@@ -1986,6 +1988,8 @@ namespace OpenCAD2D
             _displays.Clear();
             _indexes.Clear();
             _stale.Clear();
+            _textStylesRead.Clear();
+            _linetypesRead.Clear();
             InvalidateHandles();
             ForgetBlockUsers();
             TableNamesVersion++;
@@ -3044,6 +3048,12 @@ namespace OpenCAD2D
                     _indexes.Remove(space);
                     _stale.Remove(space);
                 }
+
+                if (records == null)
+                {
+                    _textStylesRead.Clear();
+                    _linetypesRead.Clear();
+                }
             }
 
             if (records != null)
@@ -3282,6 +3292,27 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                // A text style, linetype or layer that no list was drawn through is made, renamed or taken out, or a layout is made,
+                // renamed, moved or deleted: nothing drawn changes, and no space is drawn again. A layout that has no list, made or
+                // renamed just now, is told as touched, so that the canvas that shows it asks for its list.
+                if (record.Kind == CadEditRecordKind.TableChanged && (record.ForgetsNames || record.ChangesLayouts))
+                {
+                    tables = true;
+
+                    if (record.ChangesLayouts)
+                    {
+                        foreach (CadSpace layout in _spaces)
+                        {
+                            if (!layout.IsModel && !_displays.ContainsKey(layout) && !_stale.ContainsKey(layout))
+                            {
+                                touched.Add(layout);
+                            }
+                        }
+                    }
+
+                    continue;
+                }
+
                 // A layer added is a change of a table, but no space is drawn again for it, unless a list was drawn from an entity
                 // that named it before there was a layer of the name (see Invalidate).
                 if (record.Kind == CadEditRecordKind.TableChanged && record.AddsLayer)
@@ -3433,6 +3464,12 @@ namespace OpenCAD2D
                 if (record.Kind == CadEditRecordKind.TableChanged && record.Redrawn != null)
                 {
                     // The entities that read the style are the records that follow this one (see WithRedrawn).
+                    continue;
+                }
+
+                if (record.Kind == CadEditRecordKind.TableChanged && (record.ForgetsNames || record.ChangesLayouts))
+                {
+                    // Nothing drawn reads what the record changes (see Touched).
                     continue;
                 }
 
@@ -3858,6 +3895,42 @@ namespace OpenCAD2D
             public DxfItem Item { get; }
         }
 
+        // The names of the text styles and linetypes a builder has looked up since the lists held were drawn (an entity that names
+        // one the drawing has not is drawn as one that has none), told by the builder as it finds them; looked up only, never listed.
+        private readonly ConcurrentDictionary<string, byte> _textStylesRead = new ConcurrentDictionary<string, byte>(
+            StringComparer.OrdinalIgnoreCase
+        );
+        private readonly ConcurrentDictionary<string, byte> _linetypesRead = new ConcurrentDictionary<string, byte>(
+            StringComparer.OrdinalIgnoreCase
+        );
+
+        /// <summary>Notes that a display builder has looked up a text style by this name (the empty name is Standard's), for <see cref="TextStyleRead"/>.</summary>
+        internal void NoteTextStyleRead(string name) => _textStylesRead.TryAdd(name ?? string.Empty, 0);
+
+        /// <summary>Notes that a display builder has looked up a linetype by this name, for <see cref="LinetypeRead"/>.</summary>
+        internal void NoteLinetypeRead(string name) => _linetypesRead.TryAdd(name ?? string.Empty, 0);
+
+        /// <summary>
+        /// Whether a display list may have been drawn through a text style of this name since the drawing was last drawn whole: an
+        /// entity named it (and was drawn in its font, or in the default where the drawing had no such style). Standard is always
+        /// read, the entities that name none being drawn in it. A text style made, renamed or taken out that none read changes
+        /// nothing that is drawn (see <see cref="CadEditRecord.ForgetsNames"/>).
+        /// </summary>
+        /// <param name="name">The name of the style, letters of either case the same.</param>
+        /// <returns>True where the lists may hold a text drawn through it.</returns>
+        internal bool TextStyleRead(string name) =>
+            string.IsNullOrEmpty(name)
+            || string.Equals(name, "Standard", StringComparison.OrdinalIgnoreCase)
+            || _textStylesRead.ContainsKey(name);
+
+        /// <summary>
+        /// Whether a display list may have been drawn through a linetype of this name since the drawing was last drawn whole: an
+        /// entity, or the layer it is on, named it (and was drawn dashed, or continuous where the drawing had no such linetype).
+        /// </summary>
+        /// <param name="name">The name of the linetype, letters of either case the same.</param>
+        /// <returns>True where the lists may hold an entity drawn through it.</returns>
+        internal bool LinetypeRead(string name) => string.IsNullOrEmpty(name) || _linetypesRead.ContainsKey(name);
+
         /// <summary>Whether any display list held, or kept stale, was drawn from an entity on a layer of this name.</summary>
         private bool LayerNamedInLists(string layer)
         {
@@ -3956,6 +4029,7 @@ namespace OpenCAD2D
                             && !r.AddsBlock
                             && !r.ReordersSpace
                             && !r.RedrawsUsersOfBlock
+                            && !r.ChangesLayouts
                             && (r.Redrawn == null || r.RedrawsFrames)
                         ) || (r.Kind == CadEditRecordKind.SettingChanged && Redraws(r.Property))
                     )

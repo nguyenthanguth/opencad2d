@@ -441,6 +441,9 @@ namespace OpenCAD2D.Wpf
 
                         s.Record(
                             new CadEditRecord(CadEditRecordKind.TableChanged, null, "Load linetype", null, row.Name)
+                            {
+                                ForgetsNames = !s.Document.LinetypeRead(row.Name),
+                            }
                         );
                     }
                     catch (ArgumentException e)
@@ -452,7 +455,12 @@ namespace OpenCAD2D.Wpf
                 foreach (string name in _deleted)
                 {
                     s.Database.LinetypeTable[name].Erase();
-                    s.Record(new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete linetype", name, null));
+                    s.Record(
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete linetype", name, null)
+                        {
+                            ForgetsNames = !s.Document.LinetypeRead(name),
+                        }
+                    );
                 }
 
                 if (
