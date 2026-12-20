@@ -277,6 +277,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        [Trait("Category", "Timing")]
         public void BoxPreview_OverMoreThanTheCeiling_HighlightsTheFirstByTheValueOfTheHandle_NotByItsText()
         {
             var handles = new List<string>();
