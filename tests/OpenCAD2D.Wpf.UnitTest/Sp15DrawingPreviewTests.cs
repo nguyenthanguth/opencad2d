@@ -247,6 +247,78 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void RowsSelectedInTurnWhileTwoFilesAreRead_HaveOnlyTheLastOnesPaneReadMade_AndADroppedRowReadsWhenSelectedAgain()
+        {
+            OnSta(() =>
+            {
+                _ = PackUriHelper.UriSchemePack;
+
+                using (var folder = new TestFolder())
+                {
+                    MainViewModel main = Shown();
+                    var center = new DesignCenterViewModel(main, new[] { folder.FullPath })
+                    {
+                        PreviewDispatcher = Dispatcher.CurrentDispatcher,
+                    };
+                    var rows = new DesignCenterItemViewModel[5];
+                    var keys = new XrefPreviewCache.Key[5];
+
+                    for (int i = 0; i < rows.Length; i++)
+                    {
+                        string file = folder.Write("row" + i + ".dxf", CadTemplate.CreateMetric());
+                        rows[i] = Row(center, file);
+                        keys[i] = XrefPreviewCache.KeyOf(file, 0, main.Document.Fonts, 260, 190);
+                    }
+
+                    // Two big files take both readers for a while, so that the five reads wait in the queue behind them: both are
+                    // written first, then asked for one after the other.
+                    string[] heavy =
+                    {
+                        Big(folder, 250000, 30.0, "heavy0.dxf"),
+                        Big(folder, 250000, 30.0, "heavy1.dxf"),
+                    };
+
+                    foreach (string file in heavy)
+                    {
+                        Assert.Null(
+                            XrefPreviewCache.Drawing(
+                                file,
+                                main.Document.Fonts,
+                                72,
+                                54,
+                                Dispatcher.CurrentDispatcher,
+                                null
+                            )
+                        );
+                    }
+
+                    // Clicking through the rows: the pane asks for the picture of each as it is selected.
+                    foreach (DesignCenterItemViewModel row in rows)
+                    {
+                        center.SetSelectedItems(new[] { row });
+                        Assert.Null(center.Preview);
+                    }
+
+                    Pump(() => XrefPreviewCache.Find(keys[4]) != null);
+
+                    Assert.NotNull(XrefPreviewCache.Find(keys[4]));
+
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Assert.Null(XrefPreviewCache.Find(keys[i]));
+                    }
+
+                    // A row that was dropped is read when it is selected again.
+                    center.SetSelectedItems(new[] { rows[1] });
+                    Assert.Null(center.Preview);
+                    Pump(() => XrefPreviewCache.Find(keys[1]) != null);
+                    Assert.NotNull(XrefPreviewCache.Find(keys[1]));
+                    Assert.NotNull(center.Preview);
+                }
+            });
+        }
+
+        [Fact]
         public void AReadNoRowWantsAnyMore_IsNotMade_AndALaterAskReadsTheFile()
         {
             OnSta(() =>
