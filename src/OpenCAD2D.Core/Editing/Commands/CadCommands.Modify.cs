@@ -116,11 +116,33 @@ namespace OpenCAD2D
                     }
 
                     var preview = new List<DxfEntity>();
-                    return
-                        input.Kind == CadInputKind.Selection
-                        && CutOne(c, input.Handles[0], input.Point, extend != input.Shift, cutting, preview, meetCache)
-                        ? preview
-                        : null;
+
+                    if (input.Kind != CadInputKind.Selection)
+                    {
+                        return null;
+                    }
+
+                    // The xlines and rays are found once for the drawing as it stands, not by a scan of the space at each move.
+                    meetCache.Infinite = cutting == null ? meetCache.InfiniteFor(c) : null;
+
+                    try
+                    {
+                        return CutOne(
+                            c,
+                            input.Handles[0],
+                            input.Point,
+                            extend != input.Shift,
+                            cutting,
+                            preview,
+                            meetCache
+                        )
+                            ? preview
+                            : null;
+                    }
+                    finally
+                    {
+                        meetCache.Infinite = null;
+                    }
                 };
 
                 yield return asked.Previewing(CadPreview.Cutting(c, cut, extend));
@@ -690,7 +712,7 @@ namespace OpenCAD2D
             var pieces = new List<DxfEntity>();
 
             // The xlines and rays are found once for all the picks, not again for each cut; the drawing does not change here.
-            meetCache.Infinite = edges == null ? InfiniteHandles(c) : null;
+            meetCache.Infinite = edges == null ? meetCache.InfiniteFor(c) : null;
 
             try
             {
@@ -4903,6 +4925,26 @@ namespace OpenCAD2D
             /// </summary>
             internal IReadOnlyList<string> Infinite { get; set; }
 
+            private IReadOnlyList<string> _infiniteKept;
+            private DisplayList2 _infiniteList;
+
+            /// <summary>
+            /// The handles of the xlines and rays of the space, found by a scan of it once for each display list the drawing has:
+            /// an edit makes another list, and the scan is made again.
+            /// </summary>
+            internal IReadOnlyList<string> InfiniteFor(CadCommandContext c)
+            {
+                DisplayList2 list = c.Document.GetDisplay(c.Space);
+
+                if (_infiniteKept == null || !ReferenceEquals(list, _infiniteList))
+                {
+                    _infiniteKept = InfiniteHandles(c);
+                    _infiniteList = list;
+                }
+
+                return _infiniteKept;
+            }
+
             public bool TryGetZ(string handle, out double? z) => _constantZ.TryGetValue(handle, out z);
 
             public void SetZ(string handle, double? z) => _constantZ[handle] = z;
@@ -4939,6 +4981,7 @@ namespace OpenCAD2D
                 _constantZ.Clear();
                 _exploded.Clear();
                 _sides.Clear();
+                _infiniteKept = null;
             }
         }
 

@@ -85,5 +85,41 @@ namespace OpenCAD2D.UnitTest
                     + " ms"
             );
         }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void TheHoverPreviewOfTrim_AmongOneHundredThousandLines_DoesNotScanTheDrawingAtEachMove()
+        {
+            CadDocument document = Field();
+            document.GetPickIndex(document.ModelSpace);
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "TRIM");
+            CadPreview preview = session.Prompt.Preview;
+
+            // Nothing cuts the line under the cursor, which Quick mode would erase whole: it is drawn.
+            Assert.Single(preview.Items(P(5004, 101.5)));
+            var runs = new List<double>();
+
+            for (int i = 0; i < 20; i++)
+            {
+                var watch = Stopwatch.StartNew();
+                preview.Items(P(5004 + (i % 2) * 0.1, 101.5 + (i % 2) * 0.04));
+                watch.Stop();
+                runs.Add(watch.Elapsed.TotalMilliseconds);
+            }
+
+            _output.WriteLine(
+                "TRIM hover among 100 000 lines: best "
+                    + runs.Min().ToString("F2", CultureInfo.InvariantCulture)
+                    + " ms, median "
+                    + runs.OrderBy(r => r).ElementAt(10).ToString("F2", CultureInfo.InvariantCulture)
+                    + " ms"
+            );
+            Assert.True(
+                runs.OrderBy(r => r).ElementAt(10) < 2.0,
+                "the median hover took " + runs.OrderBy(r => r).ElementAt(10) + " ms"
+            );
+        }
     }
 }

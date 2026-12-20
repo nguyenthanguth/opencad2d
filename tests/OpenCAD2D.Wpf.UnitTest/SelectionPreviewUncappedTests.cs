@@ -186,13 +186,13 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
-        [Fact]
-        [Trait("Category", "Timing")]
-        public void BoxDragFrame_OverThreeHundredThousandLines_HighlightsAllOfThemWithinHalfASecond()
+        /// <summary>Drags a box over the whole of a drawing, five frames at the end of it, and gives the milliseconds of each and the objects previewed.</summary>
+        private static List<double> DragFrames(CadDocument document, out List<string> previewed)
         {
-            CadDocument document = Grid(600, 500, null);
             document.GetDisplay(document.ModelSpace);
             document.GetPickIndex(document.ModelSpace);
+            var runs = new List<double>();
+            List<string> shown = null;
 
             OnSta(() =>
             {
@@ -202,15 +202,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     var target = new RenderTargetBitmap(Width, Height, 96, 96, PixelFormats.Pbgra32);
                     var start = new Point(5, 5);
-                    var mid = new Point(400, 300);
                     var end = new Point(790, 590);
                     CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, start);
                     CanvasMouseTests.Mouse(canvas, UIElement.MouseDownEvent, start);
-                    CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, mid);
+                    CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, new Point(400, 300));
                     canvas.RenderNow();
                     target.Render(canvas);
-
-                    var runs = new List<double>();
 
                     for (int i = 0; i < 5; i++)
                     {
@@ -227,29 +224,83 @@ namespace OpenCAD2D.Wpf.UnitTest
                         runs.Add(watch.Elapsed.TotalMilliseconds);
                     }
 
-                    Assert.Equal(300_000, canvas.Options.Preview.Count);
-                    _output.WriteLine(
-                        "300 000 lines box drag frame (Preview="
-                            + canvas.Options.Preview.Count
-                            + "): best="
-                            + runs.Min().ToString("F1", CultureInfo.InvariantCulture)
-                            + " ms (runs: "
-                            + string.Join(
-                                ", ",
-                                runs.ConvertAll(r => r.ToString("F1", CultureInfo.InvariantCulture) + " ms")
-                            )
-                            + ")"
-                    );
-                    Assert.True(
-                        runs.Min() < 500.0,
-                        "the best frame took " + runs.Min().ToString("F0", CultureInfo.InvariantCulture) + " ms"
-                    );
+                    shown = canvas.Options.Preview.ToList();
                 }
                 finally
                 {
                     canvas.Dispose();
                 }
             });
+
+            previewed = shown;
+            return runs;
+        }
+
+        private void Report(string what, List<double> runs, int previewed) =>
+            _output.WriteLine(
+                what
+                    + " box drag frame (Preview="
+                    + previewed
+                    + "): best="
+                    + runs.Min().ToString("F1", CultureInfo.InvariantCulture)
+                    + " ms (runs: "
+                    + string.Join(", ", runs.ConvertAll(r => r.ToString("F1", CultureInfo.InvariantCulture) + " ms"))
+                    + ")"
+            );
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void BoxDragFrame_OverAHundredThousandLines_HighlightsAllOfThemUnder150Milliseconds()
+        {
+            List<double> runs = DragFrames(Grid(400, 250, null), out List<string> previewed);
+            Report("100 000 lines", runs, previewed.Count);
+
+            Assert.Equal(100_000, previewed.Count);
+            Assert.True(
+                runs.Min() < 150.0,
+                "the best frame took " + runs.Min().ToString("F0", CultureInfo.InvariantCulture) + " ms"
+            );
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void BoxDragFrame_OverThreeHundredThousandLines_HighlightsTheCeilingAndStaysBelowAQuarterOfASecond()
+        {
+            List<double> runs = DragFrames(Grid(600, 500, null), out List<string> previewed);
+            Report("300 000 lines", runs, previewed.Count);
+
+            Assert.Equal(CadCanvas.PreviewCeiling, previewed.Count);
+            Assert.True(
+                runs.Min() < 250.0,
+                "the best frame took " + runs.Min().ToString("F0", CultureInfo.InvariantCulture) + " ms"
+            );
+        }
+
+        [Fact]
+        public void BoxPreview_OverMoreThanTheCeiling_HighlightsTheFirstByTheValueOfTheHandle_NotByItsText()
+        {
+            var handles = new List<string>();
+            CadDocument document = Grid(400, 300, handles);
+            Assert.Equal(120_000, handles.Count);
+            List<string> expected = handles
+                .OrderBy(h => Convert.ToInt64(h, 16))
+                .ThenBy(h => h, StringComparer.Ordinal)
+                .Take(CadCanvas.PreviewCeiling)
+                .ToList();
+
+            DragFrames(document, out List<string> previewed);
+
+            Assert.Equal(CadCanvas.PreviewCeiling, previewed.Count);
+            Assert.Equal(
+                expected.OrderBy(h => h, StringComparer.Ordinal),
+                previewed.OrderBy(h => h, StringComparer.Ordinal)
+            );
+
+            // By their text the first would have been different ones: "FFFF" sorts after "100000".
+            Assert.NotEqual(
+                handles.OrderBy(h => h, StringComparer.Ordinal).Take(CadCanvas.PreviewCeiling).ToList(),
+                expected
+            );
         }
     }
 }

@@ -340,5 +340,29 @@ namespace OpenCAD2D.UnitTest
             Run(session, "TRIM", "C", P(40, -20));
             Assert.Null(session.Prompt.Preview);
         }
+
+        [Fact]
+        public void TheHoverPreviewOfTrim_FindsTheXlinesAnew_AfterAnEditInTheCommand()
+        {
+            var database = new DxfDatabase("AC1027");
+            database.ModelSpace.AppendEntity(Line(0, 0, 100, 0));
+            var xline = new DxfXline { BasePoint = new GeoPoint3(50, 0, 0), UnitDir = GeoVector3.YAxis };
+            database.ModelSpace.AppendEntity(xline);
+            CadDocument document = CadDocument.From(database, "xlinehover.dxf");
+            CadCommandSession session = Start(document, "TRIM");
+            CadPreview preview = session.Prompt.Preview;
+
+            // The xline cuts the line at x = 50: the piece on the cursor's side is faded.
+            double[] span = SpanX(preview.Items(P(80, 0)));
+            Assert.Equal(50.0, span[0], 9);
+            Assert.Equal(100.0, span[1], 9);
+
+            // Erased inside the command, it no longer cuts, and Quick mode would erase the whole line.
+            Run(session, "R", new[] { xline.Handle }, Enter);
+            Assert.StartsWith("Select object to trim", session.PromptText);
+            span = SpanX(session.Prompt.Preview.Items(P(80, 0)));
+            Assert.Equal(0.0, span[0], 9);
+            Assert.Equal(100.0, span[1], 9);
+        }
     }
 }

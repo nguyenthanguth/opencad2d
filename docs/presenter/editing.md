@@ -4964,8 +4964,8 @@ a single-object prompt), 3 both and 0 off; prompts that do not ask for objects (
 whatever its value. Both bits are also exposed as the two ticks under Options › Selection › Selection Preview
 ("When a command is active" and "When no command is active"). While a window or
 crossing selection box (or a closed lasso) is dragged on the canvas, each render tick runs the same window/crossing
-query as final selection, excludes the objects PREVIEWFILTER names (those on locked layers, by default) and objects filtered out by the active prompt, puts no limit
-on the preview's size (a window over 3 000 lines highlights all 3 000; it used to stop at 2 000, the first by the order of their handles' text), and draws previewed and hovered items in their colour mixed
+query as final selection, excludes the objects PREVIEWFILTER names (those on locked layers, by default) and objects filtered out by the active prompt, highlights all of them up to 100 000
+(a window over 3 000 lines highlights all 3 000; over more than 100 000 objects it highlights the first 100 000 by the value of the handle, not by its text, so "FF" comes before "100"; a frame over 100 000 lines costs 88 ms, over 300 000 189 ms), and draws previewed and hovered items in their colour mixed
 halfway to the selection colour and one device pixel thicker on the canvas only (never in plots or PDF output).
 PREVIEWFILTER, 0 to 63 and 3 by default as AutoCAD 2021 starts it (read in accoreconsole and in the AutoCAD 2021 window; AutoCAD keeps it in the registry
 and writes none into a drawing, and the window keeps it in the settings file), leaves objects out of both: of the highlight
