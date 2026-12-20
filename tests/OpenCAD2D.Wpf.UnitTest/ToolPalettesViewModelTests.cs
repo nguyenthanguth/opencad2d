@@ -564,7 +564,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void AKeyGivenToolpalettes_ShowsThePalettesWhenClosed_AndClosesThemWhenOpen_AndNoKeyIsGivenThemAtFirst()
+        public void AKeyGivenToolpalettes_ShowsThePalettesWhenClosed_AndClosesThemWhenOpen_AndCtrlThreeIsItsKeyAsInAutoCad()
         {
             using (var folder = new TestFolder())
             {
@@ -582,17 +582,13 @@ namespace OpenCAD2D.Wpf.UnitTest
                     model.NoteToolPalettesShown(false);
                 };
 
-                // Ctrl+3 is the ribbon's, as the presenter has it: the palettes have no key until one is given them.
-                Assert.DoesNotContain("TOOLPALETTES", CadShortcuts.Default.Keys.Values);
-                Assert.Equal("RIBBON", CadShortcuts.Default.Keys["Ctrl+3"]);
-                Dictionary<string, string> keys = CadShortcuts.Default.Keys.ToDictionary(p => p.Key, p => p.Value);
-                keys["Ctrl+Alt+3"] = "TOOLPALETTES";
-                model.Session.Registry.Shortcuts = new CadShortcuts(CadShortcuts.Default.Aliases, keys);
+                // Ctrl+3 is the palettes' key, as AutoCAD 2021's is.
+                Assert.Equal("TOOLPALETTES", CadShortcuts.Default.Keys["Ctrl+3"]);
 
-                Assert.True(model.RunKey("Ctrl+Alt+3"));
+                Assert.True(model.RunKey("Ctrl+3"));
                 Assert.Equal(1, shown);
                 Assert.True(model.IsToolPalettesShown);
-                Assert.True(model.RunKey("Ctrl+Alt+3"));
+                Assert.True(model.RunKey("Ctrl+3"));
                 Assert.Equal(1, closed);
                 Assert.False(model.IsToolPalettesShown);
             }

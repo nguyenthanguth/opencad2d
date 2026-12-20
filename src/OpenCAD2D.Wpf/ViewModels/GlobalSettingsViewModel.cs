@@ -794,6 +794,9 @@ namespace OpenCAD2D.Wpf
     {
         private static readonly string[] Toggles = { "OSNAP", "GRID", "ORTHO", "SNAP", "POLAR", "OTRACK", "DYN" };
 
+        // What only a key runs, with no command of its own: its row stays on the Shortcuts page where no key is given it, so that one can be.
+        private static readonly string[] KeyOnlyTargets = { "DRAWINGS" };
+
         private static readonly string[] NamedColours =
         {
             "Black #000000",
@@ -1721,6 +1724,8 @@ namespace OpenCAD2D.Wpf
             // Apply only the keys this dialog changed since it opened (or last applied), keeping every key changed
             // elsewhere while the dialog was open (palette bounds, status bar items, toggles, records, plugin state).
             GlobalSettings merged = _working.WithChangesAppliedTo(_openedJson, _model.Settings);
+            _model.SaveAliasesToPgp(_aliasesShown, _working.Aliases);
+            _aliasesShown = AliasesOfRows();
             _model.ApplySettings(merged);
             _openedJson = _working.ToJson();
             Notice = "Applied.";
@@ -1804,6 +1809,7 @@ namespace OpenCAD2D.Wpf
 
             LoadTrustedFolders();
             FillShortcuts(false);
+            _aliasesShown = _aliasesShown ?? AliasesOfRows();
             _loading = false;
             BuildTabs();
             BuildFilesTree();
@@ -2186,6 +2192,15 @@ namespace OpenCAD2D.Wpf
         internal static string DescriptionOf(string command) =>
             command != null && Descriptions.TryGetValue(command, out string description) ? description : string.Empty;
 
+        // The aliases the Shortcuts page showed when it opened or was last applied: what the changes to acad.pgp are made against.
+        private IReadOnlyDictionary<string, string> _aliasesShown;
+
+        private IReadOnlyDictionary<string, string> AliasesOfRows() =>
+            _allShortcuts
+                .SelectMany(r => r.AliasList.Select(a => new KeyValuePair<string, string>(a, r.Command)))
+                .GroupBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().Value, StringComparer.OrdinalIgnoreCase);
+
         /// <summary>The commands with their aliases and keys: those of the settings, or AutoCAD's with <paramref name="autoCad"/>, and those plugins and extensions added.</summary>
         private void FillShortcuts(bool autoCad)
         {
@@ -2200,6 +2215,7 @@ namespace OpenCAD2D.Wpf
             );
             var commands = new SortedSet<string>(_model.CommandNames(), StringComparer.OrdinalIgnoreCase);
             commands.UnionWith(Toggles);
+            commands.UnionWith(KeyOnlyTargets);
             commands.UnionWith(aliases.Values);
             commands.UnionWith(keys.Values);
             _allShortcuts = commands

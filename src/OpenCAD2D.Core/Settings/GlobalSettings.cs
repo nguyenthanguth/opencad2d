@@ -2707,31 +2707,44 @@ namespace OpenCAD2D
             /// <summary>
             /// Gives the file the default keys added since it was saved. The file lists the default keys it has seen
             /// (<c>knownDefaultKeys</c>); one not on the list is added when its key is free and no key is bound to its command
-            /// yet, so a key the user cleared or gave away is never put back. A file with no list has seen the defaults but Ctrl+2,
-            /// DRAWINGS, and Ctrl+3, RIBBON, which get them once: a file saved with Ctrl+1 and F3 alone also has Ctrl+2 and Ctrl+3
-            /// after it is read.
+            /// yet (a toggle, as ORTHO, may have a second key beside F8), so a key the user cleared or gave away is never put back.
+            /// A file with no list has seen the defaults but the keys AutoCAD 2021 added after it (<see cref="KeysOfAutoCad2021"/>), which get them once: a
+            /// file saved with Ctrl+1 and F3 alone also has Ctrl+2, ADCENTER, after it is read. A file saved before Ctrl+2 and Ctrl+3
+            /// ran ADCENTER and TOOLPALETTES (its list has no Ctrl+4) and still holds the old Ctrl+2, DRAWINGS, and Ctrl+3, RIBBON, takes AutoCAD's
+            /// in their place, once; any other command on those keys is the user's own and stays.
             /// </summary>
             private void MergeNewDefaultKeys(JsonArray known)
             {
                 IReadOnlyDictionary<string, string> defaults = CadShortcuts.Default.Keys;
                 var seen = new HashSet<string>(
-                    known != null
-                        ? ScalarItems(known)
-                        : defaults.Keys.Where(k =>
-                            !string.Equals(k, "Ctrl+2", StringComparison.OrdinalIgnoreCase)
-                            && !string.Equals(k, "Ctrl+3", StringComparison.OrdinalIgnoreCase)
-                        ),
+                    known != null ? ScalarItems(known) : defaults.Keys.Where(k => !KeysOfAutoCad2021.Contains(k)),
                     StringComparer.OrdinalIgnoreCase
                 );
                 var keys = _s.Keys.ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
                 bool added = false;
+
+                if (!seen.Contains("Ctrl+4"))
+                {
+                    foreach (KeyValuePair<string, string> old in OldCtrlTwoAndThree)
+                    {
+                        if (keys.TryGetValue(old.Key, out string command) && command == old.Value)
+                        {
+                            keys.Remove(old.Key);
+                            seen.Remove(old.Key);
+                            added = true;
+                        }
+                    }
+                }
 
                 foreach (KeyValuePair<string, string> pair in defaults)
                 {
                     if (
                         !seen.Contains(pair.Key)
                         && !keys.ContainsKey(pair.Key)
-                        && !keys.Values.Contains(pair.Value, StringComparer.OrdinalIgnoreCase)
+                        && (
+                            ToggleKeys.Contains(pair.Value)
+                            || !keys.Values.Contains(pair.Value, StringComparer.OrdinalIgnoreCase)
+                        )
                     )
                     {
                         keys[pair.Key] = pair.Value;
@@ -2744,6 +2757,38 @@ namespace OpenCAD2D
                     _s.SetShortcuts(_s.Aliases, keys);
                 }
             }
+
+            /// <summary>The default keys AutoCAD 2021's table gave the presenter after the first files were saved: Ctrl+2 and Ctrl+3 (once DRAWINGS and RIBBON) and Ctrl+4, 8, B, F, G, K, L, Q and U.</summary>
+            private static readonly HashSet<string> KeysOfAutoCad2021 = new HashSet<string>(
+                new[]
+                {
+                    "Ctrl+2",
+                    "Ctrl+3",
+                    "Ctrl+4",
+                    "Ctrl+8",
+                    "Ctrl+B",
+                    "Ctrl+F",
+                    "Ctrl+G",
+                    "Ctrl+K",
+                    "Ctrl+L",
+                    "Ctrl+Q",
+                    "Ctrl+U",
+                },
+                StringComparer.OrdinalIgnoreCase
+            );
+
+            /// <summary>What Ctrl+2 and Ctrl+3 ran by default before AutoCAD's ADCENTER and TOOLPALETTES took them.</summary>
+            private static readonly KeyValuePair<string, string>[] OldCtrlTwoAndThree =
+            {
+                new KeyValuePair<string, string>("Ctrl+2", "DRAWINGS"),
+                new KeyValuePair<string, string>("Ctrl+3", "RIBBON"),
+            };
+
+            /// <summary>The toggles of the status bar, which F3, F7, F8, F9 and F10 already have and AutoCAD gives a Ctrl key as well.</summary>
+            private static readonly HashSet<string> ToggleKeys = new HashSet<string>(
+                new[] { "OSNAP", "GRID", "ORTHO", "SNAP", "POLAR" },
+                StringComparer.OrdinalIgnoreCase
+            );
 
             /// <summary>
             /// Gives the file the default aliases added since it was saved, as <see cref="MergeNewDefaultKeys"/> does for keys.

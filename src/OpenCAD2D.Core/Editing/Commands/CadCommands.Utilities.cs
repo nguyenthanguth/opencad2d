@@ -1071,21 +1071,47 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>REINIT: reloads the command aliases of acad.pgp from the support search path into this drawing's session, as <see cref="ReloadPgp"/> does; no Re-initialization dialog is shown and nothing is asked of a window.</summary>
+        /// <summary>REINIT: reloads the command aliases of acad.pgp into this drawing's session, as <see cref="ReloadPgp"/> does, and has the window do the same for its other drawings (<see cref="CadCommandSession.PgpReloaded"/>); no Re-initialization dialog is shown and nothing is asked of a window.</summary>
         private static IEnumerable<CadPrompt> Reinit(CadCommandContext c)
         {
-            ReloadPgp(c);
+            ReloadPgpEverywhere(c);
             yield break;
         }
 
-        /// <summary>Reloads command aliases from <c>acad.pgp</c> found in <see cref="CadSupportFiles"/> (used by <c>RE-INIT</c> bit 16 and <c>REINIT</c>).</summary>
-        private static void ReloadPgp(CadCommandContext c)
+        /// <summary>Reloads this session's command aliases and the other drawings' (used by <c>RE-INIT</c> bit 16 and <c>REINIT</c>).</summary>
+        private static void ReloadPgpEverywhere(CadCommandContext c)
         {
-            string path = CadSupportFiles.Find(c.Document, "acad.pgp");
+            if (ReloadPgp(c.Session))
+            {
+                c.Session.RaisePgpReloaded();
+            }
+        }
+
+        /// <summary>
+        /// Finds the user's <c>acad.pgp</c>: the first of the support folders that has one (<see cref="CadSupportFiles"/>), else the
+        /// file the window keeps (<see cref="CadCommandSession.UserPgpPathSource"/>) where it is there; null where there is none.
+        /// </summary>
+        internal static string FindPgp(CadCommandSession session)
+        {
+            string path = CadSupportFiles.Find(session.Document, "acad.pgp");
+
+            if (!string.IsNullOrEmpty(path))
+            {
+                return path;
+            }
+
+            string own = session.UserPgpPathSource?.Invoke();
+            return !string.IsNullOrEmpty(own) && File.Exists(own) ? own : null;
+        }
+
+        /// <summary>Reads the command aliases of the user's <c>acad.pgp</c> (<see cref="FindPgp"/>) into a session, over those it has; false where there is no file or it could not be read.</summary>
+        internal static bool ReloadPgp(CadCommandSession session)
+        {
+            string path = FindPgp(session);
 
             if (string.IsNullOrEmpty(path))
             {
-                return;
+                return false;
             }
 
             string[] lines;
@@ -1103,13 +1129,13 @@ namespace OpenCAD2D
                 )
             {
                 GeometryHelperLog.Debug("CadCommands: acad.pgp could not be read: " + exception.Message);
-                return;
+                return false;
             }
 
             List<KeyValuePair<string, string>> parsed = CadShortcuts.ReadPgp(lines, out _);
             var aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (KeyValuePair<string, string> existing in c.Session.Registry.Shortcuts.Aliases)
+            foreach (KeyValuePair<string, string> existing in session.Registry.Shortcuts.Aliases)
             {
                 aliases[existing.Key] = existing.Value;
             }
@@ -1117,8 +1143,8 @@ namespace OpenCAD2D
             foreach (KeyValuePair<string, string> pair in parsed)
             {
                 bool targetKnown =
-                    c.Session.Registry.FindByName(pair.Value) != null
-                    || c.Session.Registry.FindVariableByName(pair.Value) != null;
+                    session.Registry.FindByName(pair.Value) != null
+                    || session.Registry.FindVariableByName(pair.Value) != null;
 
                 if (!targetKnown)
                 {
@@ -1127,7 +1153,7 @@ namespace OpenCAD2D
 
                 // A command's own name wins over an alias; skip entries whose alias collides with another command name.
                 if (
-                    c.Session.Registry.FindByName(pair.Key) != null
+                    session.Registry.FindByName(pair.Key) != null
                     && !string.Equals(pair.Key, pair.Value, StringComparison.OrdinalIgnoreCase)
                 )
                 {
@@ -1137,7 +1163,8 @@ namespace OpenCAD2D
                 aliases[pair.Key] = pair.Value;
             }
 
-            c.Session.Registry.Shortcuts = new CadShortcuts(aliases, c.Session.Registry.Shortcuts.Keys);
+            session.Registry.Shortcuts = new CadShortcuts(aliases, session.Registry.Shortcuts.Keys);
+            return true;
         }
     }
 }

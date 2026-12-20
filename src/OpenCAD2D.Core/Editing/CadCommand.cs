@@ -54,7 +54,7 @@ namespace OpenCAD2D
 
     /// <summary>
     /// The shortcuts of the presenter as data, which Global settings › Shortcuts replaces: the aliases of the commands (M for
-    /// MOVE) and what each key does (F3 toggles OSNAP, Ctrl+Z runs U). The defaults are AutoCAD's (A12 in the plan), except Ctrl+2, which runs DRAWINGS, and Ctrl+3, which runs RIBBON, where AutoCAD 2021 runs ADCENTER and TOOLPALETTES.
+    /// MOVE) and what each key does (F3 toggles OSNAP, Ctrl+Z runs U). The defaults are AutoCAD 2021's (A12 in the plan): Ctrl+2 runs ADCENTER and Ctrl+3 TOOLPALETTES, and DRAWINGS and RIBBON have no key until the user gives them one. Ctrl+I, which AutoCAD gives COORDS, is left out: the presenter has no such command.
     /// </summary>
     public sealed class CadShortcuts
     {
@@ -383,8 +383,17 @@ namespace OpenCAD2D
                     ["Ctrl+Y"] = "MREDO 1",
                     ["Ctrl+S"] = "QSAVE",
                     ["Ctrl+1"] = "PROPERTIES",
-                    ["Ctrl+2"] = "DRAWINGS",
-                    ["Ctrl+3"] = "RIBBON",
+                    ["Ctrl+2"] = "ADCENTER",
+                    ["Ctrl+3"] = "TOOLPALETTES",
+                    ["Ctrl+4"] = "SHEETSET",
+                    ["Ctrl+8"] = "QUICKCALC",
+                    ["Ctrl+B"] = "SNAP",
+                    ["Ctrl+F"] = "OSNAP",
+                    ["Ctrl+G"] = "GRID",
+                    ["Ctrl+K"] = "HYPERLINK",
+                    ["Ctrl+L"] = "ORTHO",
+                    ["Ctrl+Q"] = "QUIT",
+                    ["Ctrl+U"] = "POLAR",
                     ["Ctrl+A"] = "SELECTALL",
                     ["Ctrl+C"] = "COPYCLIP",
                     ["Ctrl+X"] = "CUTCLIP",

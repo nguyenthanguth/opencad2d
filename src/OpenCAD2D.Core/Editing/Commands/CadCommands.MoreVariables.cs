@@ -305,7 +305,7 @@ namespace OpenCAD2D
                     {
                         if ((v & 16) != 0)
                         {
-                            ReloadPgp(c);
+                            ReloadPgpEverywhere(c);
                         }
                     }
                 )
