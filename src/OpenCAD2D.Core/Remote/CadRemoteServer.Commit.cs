@@ -583,6 +583,9 @@ namespace OpenCAD2D
                 WriteLayer(document, scope, layer);
             }
 
+            // The copies of the objects bring layers, linetypes, styles and blocks the objects name, without a word: the names are taken
+            // once for the steps, not for each, so that a commit of thousands of objects does not look at every table for each.
+            BroughtNames before = BroughtNames.Of(document.Database);
             int i = 0;
 
             while (i < steps.Count)
@@ -620,12 +623,14 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        Replace(document, scope, fragment, old, step);
+                        Replace(document, fragment, old, step);
                     }
                 }
 
                 i++;
             }
+
+            before.Record(document, scope);
 
             // The edits of the commit are written last, on the objects as the queued changes left them.
             foreach (EditStep edit in edits)
@@ -643,9 +648,6 @@ namespace OpenCAD2D
             JsonArray inserted
         )
         {
-            // A layer, linetype, style or block the drawing lacks is brought by the copy, whether the objects name it or the blocks
-            // they place do; the layer box and the Layer manager are told.
-            BroughtNames before = BroughtNames.Of(document.Database);
             IReadOnlyList<DxfEntity> copies = fragment.WblockCloneObjects(group, space.Block);
 
             foreach (DxfEntity copy in copies)
@@ -667,8 +669,6 @@ namespace OpenCAD2D
                 CadCommands.RealignAdded(document, copy);
                 inserted.Add(copy.Handle);
             }
-
-            before.Record(document, scope);
         }
 
         /// <summary>
@@ -676,16 +676,9 @@ namespace OpenCAD2D
         /// object is copied into the drawing first, so that the layers, styles and blocks it needs are brought, and that copy
         /// is what takes the place. A dimension is drawn again, in the picture block it had.
         /// </summary>
-        private static void Replace(
-            CadDocument document,
-            CadEditScope scope,
-            DxfDatabase fragment,
-            DxfEntity old,
-            Step step
-        )
+        private static void Replace(CadDocument document, DxfDatabase fragment, DxfEntity old, Step step)
         {
             CadSpace space = document.FindSpace(step.Handle);
-            BroughtNames before = BroughtNames.Of(document.Database);
             DxfEntity made = fragment.WblockCloneObjects(new[] { step.Entity }, space.Block)[0];
             DxfEntity fresh = made.Clone();
             made.Erase();
@@ -722,8 +715,6 @@ namespace OpenCAD2D
             {
                 CadCommands.Redraw(drawn);
             }
-
-            before.Record(document, scope);
         }
     }
 }

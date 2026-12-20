@@ -312,6 +312,7 @@ namespace OpenCAD2D.Remote.UnitTest
             }
         }
 
+        // A guard: the same commit drew as a regeneration draws it before the names a copy brings were taken, too.
         [Fact]
         public void AnObjectOnANewLayerInALinetypeAnObjectDrawnNamedBefore_DrawsBothInIt_AsARegenerationDraws()
         {
