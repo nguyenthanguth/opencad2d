@@ -20,7 +20,7 @@ namespace OpenCAD2D.UnitTest
         private const string ManyOptions =
             "Enter an option [Close/Open/Join/Width/Fit/Spline/Decurve/Ltype gen/Reverse/Undo]:";
         private const string VertexOptions =
-            "Enter a vertex editing option [Next/Previous/Break/Insert/Move/Regen/Straighten/Tangent/Width/eXit] <N>:";
+            "Enter a vertex editing option\n[Next/Previous/Break/Insert/Move/Regen/Straighten/Tangent/Width/eXit] <N>:";
 
         /// <summary>The open polyline (0, 0), (100, 0), (100, 50), (0, 80) drawn with PLINE.</summary>
         private static CadDocument Zigzag(out CadCommandSession session)

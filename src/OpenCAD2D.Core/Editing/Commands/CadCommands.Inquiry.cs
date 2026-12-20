@@ -123,7 +123,7 @@ namespace OpenCAD2D
 
             if (!c.Input.Is("Add area") && !c.Input.Is("Subtract area"))
             {
-                foreach (CadPrompt prompt in AreaOf(c, null, null))
+                foreach (CadPrompt prompt in AreaOf(c, null, null, null))
                 {
                     yield return prompt;
                 }
@@ -157,13 +157,20 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                foreach (CadPrompt prompt in AreaOf(c, adding ? "ADD" : "SUBTRACT", area =>
-                    {
-                        anyMeasured = true;
-                        sum += adding ? area : -area;
-                        c.Write("Total area = " + c.FormatArea(sum));
-                        c.Remember(AreaKey, sum);
-                    }))
+                foreach (
+                    CadPrompt prompt in AreaOf(
+                        c,
+                        adding ? "ADD" : "SUBTRACT",
+                        area =>
+                        {
+                            anyMeasured = true;
+                            sum += adding ? area : -area;
+                            c.Write("Total area = " + c.FormatArea(sum));
+                            c.Remember(AreaKey, sum);
+                        },
+                        () => c.Write("Total area = " + c.FormatArea(sum))
+                    )
+                )
                 {
                     yield return prompt;
                 }
@@ -174,10 +181,16 @@ namespace OpenCAD2D
         /// Measures from the answer given to "Specify first corner point": the points that follow it, or with Object the object
         /// picked; in a mode of AREA (ADD, SUBTRACT) its prompts say so, objects are picked until Enter, and each area is handed on.
         /// </summary>
-        private static IEnumerable<CadPrompt> AreaOf(CadCommandContext c, string mode, Action<double> measured)
+        private static IEnumerable<CadPrompt> AreaOf(
+            CadCommandContext c,
+            string mode,
+            Action<double> measured,
+            Action totalAgain
+        )
         {
             string before = mode == null ? string.Empty : "(" + mode + " mode) ";
             bool selecting = c.Input.Is("Object");
+            string lastLine = null;
 
             while (selecting)
             {
@@ -185,6 +198,13 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
+                    // Enter, after an object of an ADD or SUBTRACT run, says the last area and the total once more, as AutoCAD does.
+                    if (lastLine != null)
+                    {
+                        c.Write(lastLine);
+                        totalAgain();
+                    }
+
                     yield break;
                 }
 
@@ -204,21 +224,15 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (isRegion)
-                {
-                    c.Write(
-                        "Area = "
-                            + c.FormatArea(area)
-                            + ", Trimmed area = "
-                            + c.FormatLength(0.0)
-                            + " , Perimeter = "
-                            + c.FormatLength(perimeter)
-                    );
-                }
-                else
-                {
-                    c.Write("Area = " + c.FormatArea(area) + ", " + around + " = " + c.FormatLength(perimeter));
-                }
+                lastLine = isRegion
+                    ? "Area = "
+                        + c.FormatArea(area)
+                        + ", Trimmed area = "
+                        + c.FormatLength(0.0)
+                        + " , Perimeter = "
+                        + c.FormatLength(perimeter)
+                    : "Area = " + c.FormatArea(area) + ", " + around + " = " + c.FormatLength(perimeter);
+                c.Write(lastLine);
 
                 KeepArea(c, area, perimeter);
 
@@ -958,12 +972,12 @@ namespace OpenCAD2D
                     + c.FormatAngle(c.Session.CountAngle(Math.Atan2(d.Y, d.X))).PadLeft(6);
             }
 
-            yield return "                  Delta X = "
-                + c.FormatLength(d.X)
-                + ", Delta Y = "
-                + c.FormatLength(d.Y)
-                + ", Delta Z = "
-                + c.FormatLength(d.Z);
+            yield return "                  Delta X ="
+                + c.FormatLength(d.X).PadLeft(9)
+                + ", Delta Y ="
+                + c.FormatLength(d.Y).PadLeft(10)
+                + ", Delta Z ="
+                + c.FormatLength(d.Z).PadLeft(9);
         }
 
         private static IEnumerable<string> ListedLwPolyline(CadCommandContext c, DxfPolyline polyline)

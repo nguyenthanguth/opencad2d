@@ -4565,7 +4565,7 @@ namespace OpenCAD2D
                 dimension.DimBlock = block;
                 dimension.Layer = s.Database.Clayer;
                 space.Block.AppendEntity(dimension);
-                dimension.SetDatabaseDefaults(s.Database);
+                CurrentIn(s.Database, dimension);
 
                 // DIM's Layer (AutoCAD's DIMLAYER) creates a missing valid layer with default properties on placement,
                 // as AutoCAD 2021 does (04-detail-check:479-494, 05-round2:51-74); a row's base layer is used when present.

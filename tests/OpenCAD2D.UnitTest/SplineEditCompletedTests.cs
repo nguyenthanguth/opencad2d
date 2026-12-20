@@ -126,13 +126,13 @@ namespace OpenCAD2D.UnitTest
             DxfSpline spline = Probe(document);
             CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "F");
             Assert.Equal(
-                "Enter a fit data option [Add/Close/Delete/Kink/Move/Purge/Tangents/toLerance/eXit] <eXit>:",
+                "Enter a fit data option\n[Add/Close/Delete/Kink/Move/Purge/Tangents/toLerance/eXit] <eXit>:",
                 session.PromptText
             );
             Run(session, "C");
             Assert.True(spline.Closed);
             Assert.Equal(
-                "Enter a fit data option [Add/Open/Delete/Kink/Move/Purge/Tangents/toLerance/eXit] <eXit>:",
+                "Enter a fit data option\n[Add/Open/Delete/Kink/Move/Purge/Tangents/toLerance/eXit] <eXit>:",
                 session.PromptText
             );
             Run(session, "X");

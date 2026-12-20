@@ -1262,8 +1262,8 @@ knots a step apart (the cubic of 7 control points gets AutoCAD's periodic form o
 to 6, 7, 7, 7, 7), and Open gives the 7 points back with the knots 0, 0, 0, 0, 1, 2, 3, 4, 4, 4, 4, whatever knots it had
 (its curve is then the uniform one of those points). Reverse (`R`) says `Spline has been reversed.`; convert to Polyline (`P`) asks `Specify a precision <10>:` (re-prompting on values outside `0..99`, sharing the remembered precision with `PEDIT`, honouring `PLINECONVERTMODE` for arcs vs lines and `PLINETYPE = 0` for heavy 2D `POLYLINE`) and replaces the spline, ending the command.
 
-Fit data asks `Enter a fit data option [Add/Close/Delete/Kink/Move/Purge/Tangents/toLerance/eXit] <eXit>:` (Open for Close
-once it is closed). Add asks `Specify existing fit point on spline <exit>:` and then `Specify new fit point to add <exit>:`
+Fit data asks `Enter a fit data option` and, on a line of its own as AutoCAD breaks it,
+`[Add/Close/Delete/Kink/Move/Purge/Tangents/toLerance/eXit] <eXit>:` (Open for Close once it is closed). Add asks `Specify existing fit point on spline <exit>:` and then `Specify new fit point to add <exit>:`
 for each point, put in after the one before it; at the first point it asks `Specify new point or [After/Before] <exit>:`, a
 point typed going before it. Delete takes out the fit point picked down to two points on an open spline or three distinct points on a closed one (at the minimum it writes `Cannot delete beyond this.` and returns to the fit data menu), Add ignores a point coincident with its neighbour, Move moves the marked fit point (`Specify new location or [Next/Previous/Select point/eXit] <N>:`, collapsing a point moved onto its neighbour or writing `Cannot reduce to a point.` at the minimum), and each change
 fits the cubic through the points anew, as AutoCAD does; a pick that is no fit point says `Not a fit point.`. Kink asks
@@ -3783,7 +3783,10 @@ distance of the chamfer. A chamfer of 1 and 2 on the rectangle from (10, 10) to 
 along the side that comes to it, the second forward along the side that leaves it. A fillet of 2 is the same points with
 the arcs between them, a bulge of the tangent of an eighth of a turn, turned the other way where the rectangle winds
 clockwise. Where the sides are too short (the two distances over the shorter side, twice the radius over it) the rectangle
-is the plain one of eight vertices, two at each corner, as AutoCAD draws it. A width is the width of every vertex, an
+is the plain one of eight vertices, two at each corner, as AutoCAD draws it. Corners that coincide or lie in a line are
+drawn all the same, as AutoCAD 2021 draws them (probe ac3): `RECTANG 0,0 0,10` is the closed polyline of the vertices
+(0, 0), (0, 0), (0, 10) and (0, 10), and with a fillet of 2 and both corners at one point, eight vertices at that point. A
+width is the width of every vertex, an
 elevation the LWPOLYLINE's elevation and a thickness its thickness; none of them is a setting of the drawing, so ELEVATION,
 THICKNESS and the like are left alone.
 
@@ -3824,6 +3827,31 @@ an extension dictionary they had and what was tied to them, a dimension snapped 
 hatch whose boundary was erased associative again. Only where the drawing was read again since the erase (UNDO of a command
 made after it did), or when any entity of the set cannot be brought back in place (a viewport of a layout, a layer, block or style it names that is gone), is the whole set put back as copies under new handles, with no tie to an object that stayed. An ERASE copies nothing for this (the erase of 1 000 objects of a plan of 309 000 takes 0.7 s): only where the drawing was read again, or an object cannot be put back in place (a viewport of a layout, a layer, block or style that is gone), does OOPS read the plan as it stood before the erase and copy the objects out of it then, 4.6 s on that plan. Inside a group of undo steps that has already written (a run of a program over Remote or the MCP server) the objects are copied into a small drawing at the erase, as the plan is no longer the one the undo list holds. OOPS in a space that is gone (a Block
 Editor session that ended) does nothing, and so does one after a `-PURGE`, as in AutoCAD; a layout renamed since still gets the objects. The polyline WIPEOUT erases is not among them, as in AutoCAD.
+
+### Prompts and messages checked against the console, round three
+
+These were measured in AutoCAD 2021's console, driven through its standard input (probe ac3, 20 December).
+
+-HATCH Properties with `?` asks `Enter pattern(s) to list <*>:` and lists the patterns that match, one to a line, the
+name padded to 16 characters and then a dash and the description (`ANSI31          -  ANSI Iron, Brick, Stone
+masonry`, `SOLID` first), and goes back to the main prompt with `Current hatch pattern:` written again; the answer is a
+list of names with wildcards, `ANSI3*,BRICK`, in any case. The long prompts of TRIM and EXTEND are broken before their
+options, with the space the line was wrapped at starting the next one (`Select object to trim or shift-select to extend
+or` and ` [cuTting edges/Crossing/mOde/Project/eRase]:`), those of PEDIT Edit vertex and SPLINEDIT Fit data before the
+bracket without it (`Enter a fit data option` and `[Add/Close/...] <eXit>:`); `PromptText` joins the two lines with a line
+feed. SPLINEDIT says `Object selected is not a spline.` for a pick that is none and asks again; QDIM says `No objects
+found to dimension.` for Enter, and for Esc after `*Cancel*`. A number typed at MEASURE's or DIVIDE's `Select object to
+measure:` is `*Invalid*` and ends the command (other text is `*Invalid selection*` and asked again). FILLET Polyline
+writes `1 was parallel` for a corner where an arc runs on into a line tangent, as it does for two lines in a row; a line
+running into an arc tangent is not counted. LIST writes the Delta line with its values padded as AutoCAD does
+(`Delta X =  30.0000, Delta Y =   40.0000, Delta Z =   0.0000`: widths 9, 10 and 9 after the equal sign). In AREA Add and
+Subtract with Object, Enter after an object writes its Area line and the Total area again; with nothing picked it writes
+nothing. MIRROR with the two points of its line at one place goes on to `Erase source objects?` and copies the objects in
+place (the same objects again where Yes erases the source). XLINE Offset's `Select a line object:` refuses `L` with
+`Expects a point or Group`. -INSERT of a name that is no block and no file says `"NOPE.dwg": Can't find file in search
+path:`, the folders searched (the drawing's, then the support folders) and `*Invalid*`. PEDIT asks `Select polyline or
+[Multiple]:` again with no word for a pick on nothing. The MTEXT of LEADER and QLEADER flows left to right (group 72 of
+1).
 
 ### COPY's options, SELECTSIMILAR, ADDSELECTED and the text window
 
@@ -5991,8 +6019,8 @@ circle; the centre, radius and start and end angles of an arc; the contents, sty
 (degrees, -85 to 85) and position of a text. A line also reads Delta X, Y and Z, Length and Angle, a circle its Area and an arc its Total angle, Arc length and
 Area (between the arc and its chord: 28.5398 for radius 10 over 90 degrees), each read only. A value
 that cannot be taken, a row that cannot be set and an entity on a locked layer are refused with the reason: with Steel
-locked, setting the radius gives `Refused: The circle 105 is on a locked layer.` With nothing selected the first six rows set
-the drawing's current settings, which new entities take. Annotation scale is a list of the drawing's
+locked, setting the radius gives `Refused: The circle 105 is on a locked layer.` With nothing selected the first six rows, and Plot style in a drawing of named plot styles (ByLayer, ByBlock, Normal and the
+styles of the layout's plot style table: CPLOTSTYLE), set the drawing's current settings, which new entities take. Annotation scale is a list of the drawing's
 scales and sets CANNOSCALE as the status bar does, one undo step. UCS icon On and UCS icon at origin are Yes or No and set the icon
 as UCSICON does, one undo step through the same record (U restores the icon without undoing earlier edits), and read what the canvas draws, in a layout too. Plot style table, the View rows and
 Visual style are read only.

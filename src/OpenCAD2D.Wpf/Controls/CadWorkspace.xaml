@@ -8414,19 +8414,17 @@ widths are those of the content: no panel has a floor of its own.
                                                     Icon="{StaticResource GhIconPlotStyle.Color}"
                                                     HorizontalAlignment="Center"
                                                     VerticalAlignment="Center"
-                                                    Opacity="0.45"
                                                 />
                                             </Border>
                                             <ComboBox
                                                 Style="{StaticResource PropertyCombo}"
                                                 Width="180"
-                                                IsEnabled="False"
-                                                SelectedIndex="0"
+                                                ItemsSource="{Binding CurrentPlotStyleOptions}"
+                                                SelectedItem="{Binding CurrentPlotStyle, Mode=TwoWay}"
+                                                IsEnabled="{Binding CanChoosePlotStyle}"
                                                 AutomationProperties.Name="Plot Style"
-                                                ToolTip="Plot Style: greyed, as the presenter keeps no plot style for new objects"
-                                            >
-                                                <ComboBoxItem>ByColor</ComboBoxItem>
-                                            </ComboBox>
+                                                ToolTip="Plot Style: sets the selected objects' plot style, or CPLOTSTYLE for new objects when nothing is selected; greyed as ByColor in a drawing plotted by colour"
+                                            />
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
                                             <Border Width="20" Height="22" VerticalAlignment="Top">

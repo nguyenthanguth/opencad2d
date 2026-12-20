@@ -633,6 +633,20 @@ namespace OpenCAD2D
             return this;
         }
 
+        /// <summary>
+        /// Gets whether a number typed at this prompt for one object is taken as a text answer that the command refuses with
+        /// "*Invalid*" and ends on, as AutoCAD 2021's MEASURE and DIVIDE do, rather than refused with "*Invalid selection*" and
+        /// asked again.
+        /// </summary>
+        internal bool EndsOnNumber { get; private set; }
+
+        /// <summary>Makes a number typed at a prompt for one object a text answer (<see cref="EndsOnNumber"/>).</summary>
+        internal CadPrompt EndingOnNumber()
+        {
+            EndsOnNumber = true;
+            return this;
+        }
+
         // Keywords taken but not shown, as a grip edit takes MOVE or MO at its STRETCH prompt.
         private IReadOnlyList<string> _hidden = Array.Empty<string>();
 
@@ -674,7 +688,7 @@ namespace OpenCAD2D
                 {
                     bool noOr = Kind == CadPromptKind.Keyword || _noOr;
                     string prefix = _breaksBeforeKeywords
-                        ? (noOr ? "\n[" : " or\n[")
+                        ? (noOr ? "\n[" : (_breakKeepsSpace ? " or\n [" : " or\n["))
                         : (_keywordsTight ? "[" : (noOr ? " [" : " or ["));
                     text.Append(prefix)
                         .Append(string.Join("/", Keywords))
@@ -868,6 +882,20 @@ namespace OpenCAD2D
         internal CadPrompt BreakingBeforeKeywords()
         {
             _breaksBeforeKeywords = true;
+            return this;
+        }
+
+        // Whether the broken line starts with the space the line was wrapped at, as AutoCAD writes TRIM's and EXTEND's second line.
+        private bool _breakKeepsSpace;
+
+        /// <summary>
+        /// Breaks the line before the keywords and starts the next one with the space it was wrapped at, as AutoCAD 2021 writes
+        /// TRIM's "Select object to trim or shift-select to extend or" and " [cuTting edges/Crossing/mOde/Project/eRase]:".
+        /// </summary>
+        internal CadPrompt WrappingBeforeKeywords()
+        {
+            _breaksBeforeKeywords = true;
+            _breakKeepsSpace = true;
             return this;
         }
 

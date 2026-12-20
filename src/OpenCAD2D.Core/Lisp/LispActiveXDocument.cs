@@ -1154,11 +1154,7 @@ namespace OpenCAD2D.Lisp
         }
 
         private static T WithDefaults<T>(T entity, DxfDatabase database)
-            where T : DxfEntity
-        {
-            entity.SetDatabaseDefaults(database);
-            return entity;
-        }
+            where T : DxfEntity => CadCommands.CurrentIn(database, entity);
 
         private LispVlaObject AddLine(LispVlaObject target, GeoPoint3 start, GeoPoint3 end) =>
             AppendToBlock(target, db => WithDefaults(new DxfLine(start, end), db));

@@ -294,11 +294,16 @@ namespace OpenCAD2D
             return null;
         }
 
-        /// <summary>Gives a new entity the current layer, colour, linetype and lineweight of the drawing, as AutoCAD draws one.</summary>
+        /// <summary>Gives a new entity the current layer, colour, linetype, lineweight and plot style of the drawing, as AutoCAD draws one.</summary>
         internal static T Current<T>(CadCommandContext c, T entity)
+            where T : DxfEntity => CurrentIn(c.Database, entity);
+
+        /// <summary>Gives a new entity the current layer, colour, linetype, lineweight and plot style (CPLOTSTYLE) of a drawing, as AutoCAD's <c>SetDatabaseDefaults</c> does.</summary>
+        internal static T CurrentIn<T>(DxfDatabase database, T entity)
             where T : DxfEntity
         {
-            entity.SetDatabaseDefaults(c.Database);
+            entity.SetDatabaseDefaults(database);
+            CadCurrentPlotStyle.Give(entity, database);
             return entity;
         }
 

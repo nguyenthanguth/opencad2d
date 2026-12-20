@@ -35,6 +35,9 @@ namespace OpenCAD2D
         {
             registry.Add(new CadCommand("CONVERTCTB", ConvertCtb));
             registry.Add(new CadCommand("CONVERTPSTYLES", ConvertPstyles));
+            registry.Add(new CadCommand("PLOTSTYLE", PlotStyleTyped));
+            registry.Add(new CadCommand("-PLOTSTYLE", PlotStyleTyped));
+            registry.AddVariable(CurrentPlotStyleVariable());
         }
 
         private static IEnumerable<CadPrompt> StylesManager(CadCommandContext c) =>
@@ -417,7 +420,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static string StyleDisplayName(CadPlotStyle style, string fallback)
+        internal static string StyleDisplayName(CadPlotStyle style, string fallback)
         {
             if (style != null && !string.IsNullOrWhiteSpace(style.LocalizedName))
             {
@@ -432,7 +435,7 @@ namespace OpenCAD2D
             return string.IsNullOrWhiteSpace(fallback) ? CadPlotStyleSheet.NormalName : fallback.Trim();
         }
 
-        private static string EnsurePlotStylePlaceholder(
+        internal static string EnsurePlotStylePlaceholder(
             DxfDatabase db,
             DxfDBDictionary dict,
             string wanted,

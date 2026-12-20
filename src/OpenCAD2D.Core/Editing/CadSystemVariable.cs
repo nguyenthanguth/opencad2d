@@ -1227,6 +1227,34 @@ namespace OpenCAD2D
             return this;
         }
 
+        /// <summary>
+        /// Makes the variable read only while a condition holds, as AutoCAD's CPLOTSTYLE is in a drawing plotted by colour: asked,
+        /// it says its value and "(read only)", then why, and asks nothing; AutoLISP's <c>setvar</c> is answered with the value given
+        /// and changes nothing. (AutoCAD 2021 answers the same, but a <c>setvar</c> of CPLOTSTYLE in a colour drawing does take effect on
+        /// the next object it draws, which carries group 390; here a drawing plotted by colour keeps no plot style on its objects.)
+        /// </summary>
+        /// <param name="when">Whether the variable is read only now.</param>
+        /// <param name="why">The line said after "(read only)".</param>
+        /// <returns>The variable.</returns>
+        internal CadSystemVariable ReadOnlyWhen(Func<CadCommandSession, bool> when, string why)
+        {
+            Func<CadCommandContext, IEnumerable<CadPrompt>> ask = _ask;
+            Func<CadCommandContext, object, bool> setFromLisp = _setFromLisp;
+            _ask = c =>
+            {
+                if (!when(c.Session))
+                {
+                    return ask(c);
+                }
+
+                c.Write(Name + " = " + GetValue(c.Session) + " (read only)");
+                c.Write(why);
+                return Array.Empty<CadPrompt>();
+            };
+            _setFromLisp = (c, v) => when(c.Session) || setFromLisp(c, v);
+            return this;
+        }
+
         /// <summary>Gives the variable its own prompts for when its name is typed alone.</summary>
         internal CadSystemVariable Asking(Func<CadCommandContext, IEnumerable<CadPrompt>> own)
         {

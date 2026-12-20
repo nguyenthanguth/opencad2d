@@ -80,7 +80,7 @@ namespace OpenCAD2D.UnitTest
             );
             Run(cvSession, "F");
             Assert.Equal(
-                "Enter a fit data option [Add/Close/Delete/Kink/Move/Purge/Tangents/toLerance/eXit] <eXit>:",
+                "Enter a fit data option\n[Add/Close/Delete/Kink/Move/Purge/Tangents/toLerance/eXit] <eXit>:",
                 cvSession.PromptText
             );
             Run(cvSession, "X", "X");

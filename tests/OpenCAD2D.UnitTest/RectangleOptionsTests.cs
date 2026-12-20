@@ -339,15 +339,19 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ARectangleFromTwoCornersInALine_IsRefusedAsBefore()
+        public void ARectangleFromTwoCornersInALine_IsMadeWithSidesOfNoLength_AsAutoCadMakesIt()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
 
             Run(session, "RECTANG", P(10, 10), P(10, 30));
 
-            Assert.Contains("*Invalid* The corners lie in a line.", session.History);
-            Assert.Empty(All<DxfPolyline>(document.ModelSpace));
+            // AutoCAD 2021 (accoreconsole, RECTANG 0,0 0,10) draws the four vertices (0,0) (0,0) (0,10) (0,10), closed.
+            Assert.False(session.IsRunning);
+            Assert.DoesNotContain(session.History, line => line.Contains("*Invalid*"));
+            DxfPolyline made = Assert.Single(All<DxfPolyline>(document.ModelSpace));
+            Assert.True(made.Closed);
+            Assert.Equal("10,10 10,10 10,30 10,30", Vertices(made));
         }
 
         [Fact]

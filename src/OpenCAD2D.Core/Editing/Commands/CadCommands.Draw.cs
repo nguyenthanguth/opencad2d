@@ -2212,7 +2212,7 @@ namespace OpenCAD2D
                     : null;
             string words = !none && blockName == null ? text : null;
             DxfMLeader mleader = CadMLeaderStyleEditor.Make(found, scale, arrow, landing, words);
-            mleader.SetDatabaseDefaults(scope.Database);
+            CurrentIn(scope.Database, mleader);
 
             string effectiveStyle;
 

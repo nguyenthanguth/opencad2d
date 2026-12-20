@@ -1066,7 +1066,7 @@ namespace OpenCAD2D
                     }
 
                     var viewport = new DxfViewport();
-                    viewport.SetDatabaseDefaults(s.Database);
+                    CadCommands.CurrentIn(s.Database, viewport);
                     s.Append(space, viewport);
                     viewport.CenterPoint = new GeoPoint3((box.MinX + box.MaxX) / 2.0, (box.MinY + box.MaxY) / 2.0, 0.0);
                     viewport.Width = box.Width;

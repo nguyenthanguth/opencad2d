@@ -152,7 +152,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Properties"))
                 {
-                    foreach (CadPrompt prompt in HatchPropertiesTyped(c, settings))
+                    foreach (CadPrompt prompt in HatchPropertiesTyped(c, settings, null, true))
                     {
                         yield return prompt;
                     }

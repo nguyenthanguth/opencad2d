@@ -199,6 +199,32 @@ which `monochrome.ctb`, `grayscale.ctb` and `acad.ctb` of the folder give in the
 | None | red | green | blue | black |
 
 With Plot with plot styles off, the colours plot as with None.
+
+### The plot style of new objects
+
+In a drawing of named plot styles (`$PSTYLEMODE = 0`) new objects take the plot style **CPLOTSTYLE** names: `ByLayer` until it
+is set, then `ByBlock`, `Normal` or a style of the plot style table the current layout names (a layout naming
+`Autodesk-Color.stb` offers `10% Screen`, `20% Screen`, ... `Solid`). A drawing plotted by colour reads `ByColor` and cannot
+change it: typing `CPLOTSTYLE` says `CPLOTSTYLE = "ByColor" (read only)` and `Cannot change CPLOTSTYLE while in color-dependent
+mode.`. `SETVAR CPLOTSTYLE` takes a name with letters of either case (`10% screen` is kept as `10% Screen`), and refuses one
+the table has not as AutoCAD does: `"Bogus" is not defined in active plot style table <"Autodesk-Color.stb">.`, then
+`Cannot set CPLOTSTYLE to that value.` A layout that names no table offers only `ByLayer`, `ByBlock` and `Normal` (`<"None">`).
+
+The drawing holds it as AutoCAD does: `$CEPSNTYPE` 0 for ByLayer and 1 for ByBlock, and 3 with `$CEPSNID`, the handle of the
+style's entry in `ACAD_PLOTSTYLENAME`, for Normal and every named style (a style of the table the dictionary does not hold yet
+is added to it as an empty placeholder). A new object is given group 380 of 1 for ByBlock or group 390 with that handle for
+a style, whatever command draws it; ByLayer, and a drawing plotted by colour, leave it as it is. A change is one undo step. In a drawing plotted by colour OpenCAD2D stamps nothing, where AutoCAD 2021 gives the object drawn after a LISP `setvar` of CPLOTSTYLE a group 390 (measured); the colour decides the plot style there, so the drawing plots the same.
+
+**-PLOTSTYLE** says `Current plot style is "ByLayer"` and asks `Enter an option [?/Current]:`. `?` lists `ByLayer`, `ByBlock`,
+`Normal` and the table's styles; `Current` asks `Set current plot style:` until a name is taken (`Unknown plot style.` asks
+again) or Enter is pressed; Enter at the option ends the command. **PLOTSTYLE** is AutoCAD's Current Plot Style dialog; that
+dialog is not built yet, so PLOTSTYLE asks what -PLOTSTYLE asks. In a drawing plotted by colour both only say that the plot style
+is the colour: `Plot styles are mapped to an object's color property when in color-dependent plot style mode.` and on.
+
+The **Plot Style** box of Home > Properties and the Plot style row of the Properties palette show and set it with nothing
+selected, and the selected objects' plot style when some are (blank where they differ); in a drawing plotted by colour they stay
+greyed and read `ByColor`. The box has no *Select Plot Style...* item yet.
+
 ## The PDF
 
 `CadPdfWriter.Write(path, document, space, settings, display)` writes one page through SkiaSharp's `SKDocument.CreatePdf`,
@@ -251,6 +277,7 @@ pages of a small plan is 30.0 ms where it was 35.3 ms (the less it writes, the l
 | STYLESMANAGER | the Plot Styles folder: the plot style tables to edit, make and delete, [below](#plot-style-tables) |
 | CONVERTCTB | converts a `.ctb` plot style table into a colour-mapped `.stb` table |
 | CONVERTPSTYLES | converts the current drawing between colour-dependent (CTB) and named (STB) plot style modes |
+| PLOTSTYLE, -PLOTSTYLE | the plot style new objects take, [below](#the-plot-style-of-new-objects); PLOTSTYLE has no dialog yet and asks what -PLOTSTYLE asks |
 | PREVIEW | the plot preview of the space's page setup over the whole window; its Plot asks for the file and writes the PDF |
 | -PLOT | AutoCAD's plot on the command line |
 
