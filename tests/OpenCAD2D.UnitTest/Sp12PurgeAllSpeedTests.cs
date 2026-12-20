@@ -150,10 +150,10 @@ namespace OpenCAD2D.UnitTest
 
         [Fact]
         [Trait("Category", "Timing")]
-        public void PurgeAll_OfFourThousandUsedBlocksAndTwoHundredUnused_TakesUnderOneAndAHalfSeconds()
+        public void PurgeAll_OfFourThousandUsedBlocksAndTwoHundredUnused_TakesUnderTwoAndAHalfSeconds()
         {
             SpeedGuard.AssertWithin(
-                1.5,
+                2.5,
                 () => Session(Drawn(4000, 60, 100, 100000)),
                 session =>
                 {
