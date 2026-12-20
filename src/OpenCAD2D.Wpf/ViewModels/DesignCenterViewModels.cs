@@ -201,14 +201,21 @@ namespace OpenCAD2D.Wpf
                 if (!_pictureMade)
                 {
                     _pictureMade = true;
-                    _picture = _owner.PictureOf(this, 72, 54, picture =>
-                    {
-                        if (picture != null)
+                    int listing = _owner.Listing;
+                    _picture = _owner.PictureOf(
+                        this,
+                        72,
+                        54,
+                        picture =>
                         {
-                            _picture = picture;
-                            Raise(nameof(Picture));
-                        }
-                    });
+                            if (picture != null)
+                            {
+                                _picture = picture;
+                                Raise(nameof(Picture));
+                            }
+                        },
+                        () => listing == _owner.Listing
+                    );
                 }
 
                 return _picture;
@@ -219,13 +226,23 @@ namespace OpenCAD2D.Wpf
         /// Gets the larger picture the preview pane shows; a drawing read in a window is null until its picture is made on another
         /// thread, and <see cref="Preview"/> is raised then.
         /// </summary>
-        public ImageSource Preview => _owner.PictureOf(this, 260, 190, picture =>
-            {
-                if (picture != null)
+        public ImageSource Preview => PreviewOf(_owner.Listing);
+
+        private ImageSource PreviewOf(int listing) =>
+            _owner.PictureOf(
+                this,
+                260,
+                190,
+                picture =>
                 {
-                    Raise(nameof(Preview));
-                }
-            });
+                    if (picture != null)
+                    {
+                        Raise(nameof(Preview));
+                        _owner.PreviewMade(this);
+                    }
+                },
+                () => listing == _owner.Listing
+            );
     }
 
     /// <summary>One thing the right-click menu or a double click can do with the rows selected.</summary>
@@ -342,6 +359,21 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets the dispatcher of the window that shows the palette, which a drawing is read and drawn off the thread of for its picture; the application's where it is not set, and none (the drawing is read and drawn at once, as there is no window to hold) where there is no application.</summary>
         internal Dispatcher PreviewDispatcher { get; set; }
 
+        private volatile int _listing;
+
+        /// <summary>Gets a number that changes each time the rows listed are taken out, so that a picture still being read for a row that is gone is not made.</summary>
+        internal int Listing => _listing;
+
+        /// <summary>Raises <see cref="Preview"/> where the picture of the first row selected has been made on another thread: the preview pane binds the palette's, not the row's.</summary>
+        /// <param name="item">The row whose picture was made.</param>
+        internal void PreviewMade(DesignCenterItemViewModel item)
+        {
+            if (_selectedItems.Count > 0 && ReferenceEquals(_selectedItems[0], item))
+            {
+                Raise(nameof(Preview));
+            }
+        }
+
         /// <summary>Makes the palette over the window's view model, its Folders tab rooted at the desktop, the documents folder and the drives.</summary>
         /// <param name="model">The window's view model.</param>
         /// <exception cref="ArgumentNullException">Thrown when the model is null.</exception>
@@ -442,6 +474,7 @@ namespace OpenCAD2D.Wpf
                 {
                     _selected = null;
                     Items.Clear();
+                    _listing++;
                     SetSelectedItems(Array.Empty<DesignCenterItemViewModel>());
                     Raise(nameof(Selected));
                 }
@@ -511,6 +544,7 @@ namespace OpenCAD2D.Wpf
                 {
                     _selected = null;
                     Items.Clear();
+                    _listing++;
                     SetSelectedItems(Array.Empty<DesignCenterItemViewModel>());
                     Refill();
                     Raise(nameof(Location));
@@ -685,6 +719,7 @@ namespace OpenCAD2D.Wpf
 
             _selected = node;
             Items.Clear();
+            _listing++;
             string place = null;
 
             switch (node.Kind)
@@ -780,7 +815,8 @@ namespace OpenCAD2D.Wpf
             DesignCenterItemViewModel item,
             int width,
             int height,
-            Action<ImageSource> drawn = null
+            Action<ImageSource> drawn = null,
+            Func<bool> wanted = null
         )
         {
             try
@@ -789,7 +825,7 @@ namespace OpenCAD2D.Wpf
 
                 if (item.Kind == DesignCenterItemKind.Drawing && item.Path != null)
                 {
-                    return XrefPreviewCache.Drawing(item.Path, fonts, width, height, PreviewDispatcher, drawn);
+                    return XrefPreviewCache.Drawing(item.Path, fonts, width, height, PreviewDispatcher, drawn, wanted);
                 }
 
                 if (item.Kind == DesignCenterItemKind.Item && item.ContentKind == CadDesignCenterKind.Blocks)

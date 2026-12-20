@@ -220,15 +220,19 @@ namespace OpenCAD2D.Wpf
                 {
                     _pictureMade = true;
                     int round = _pictureRound;
-                    _picture = _owner.PictureOf(Tool, picture =>
-                    {
-                        // A picture of the tool as it was before Refresh is not this tool's.
-                        if (picture != null && round == _pictureRound)
+                    _picture = _owner.PictureOf(
+                        Tool,
+                        picture =>
                         {
-                            _picture = picture;
-                            Raise(nameof(Picture));
-                        }
-                    });
+                            // A picture of the tool as it was before Refresh is not this tool's.
+                            if (picture != null && round == _pictureRound)
+                            {
+                                _picture = picture;
+                                Raise(nameof(Picture));
+                            }
+                        },
+                        () => round == _pictureRound
+                    );
                 }
 
                 return _picture;
@@ -740,9 +744,9 @@ namespace OpenCAD2D.Wpf
         /// The picture of a block or hatch tool at the palette's icon size; null for any other tool, or one that cannot be drawn. The
         /// picture of a whole drawing file is kept after it is read, and in a window is read and drawn on another thread: null then,
         /// and the picture is given to <paramref name="drawn"/> on the thread of the window when it is made (see
-        /// <see cref="XrefPreviewCache.Drawing"/>).
+        /// <see cref="XrefPreviewCache.Drawing"/>). <paramref name="wanted"/> says whether the tool still wants it.
         /// </summary>
-        internal ImageSource PictureOf(CadTool tool, Action<ImageSource> drawn = null)
+        internal ImageSource PictureOf(CadTool tool, Action<ImageSource> drawn = null, Func<bool> wanted = null)
         {
             int size = IconSize;
 
@@ -765,7 +769,7 @@ namespace OpenCAD2D.Wpf
                     {
                         return tool.File == null
                             ? null
-                            : XrefPreviewCache.Drawing(tool.File, fonts, size, size, PreviewDispatcher, drawn);
+                            : XrefPreviewCache.Drawing(tool.File, fonts, size, size, PreviewDispatcher, drawn, wanted);
                     }
 
                     return PicturesOf(tool, fonts, size)?.Draw(tool.BlockName);

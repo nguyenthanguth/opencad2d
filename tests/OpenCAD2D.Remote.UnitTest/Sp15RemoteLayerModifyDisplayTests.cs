@@ -1,12 +1,8 @@
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
-using System.Reflection;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
+using static OpenCAD2D.Remote.UnitTest.Sp14RemoteNewNamesDisplayTests;
 
 namespace OpenCAD2D.Remote.UnitTest
 {
@@ -14,6 +10,7 @@ namespace OpenCAD2D.Remote.UnitTest
     /// A Remote commit that modifies a layer (<c>modifyLayer</c>) tells the edit as a layer's look and nothing else, so that
     /// only what is on the layer is drawn again and every other item of the model space list is kept. The drawing is as a
     /// regeneration draws it, in every space, after the commit, its undo and its redo; it holds the record in the narrow form.
+    /// The record was already narrow when sp5 looked at it: the test guards that existing behaviour and is not the test of a change.
     /// </summary>
     public class Sp15RemoteLayerModifyDisplayTests
     {
@@ -34,71 +31,6 @@ namespace OpenCAD2D.Remote.UnitTest
             }
 
             return CadDocument.From(db, "sp15.dxf");
-        }
-
-        private static void Draw(CadDocument document)
-        {
-            foreach (CadSpace space in document.Spaces)
-            {
-                document.GetDisplay(space);
-                document.GetPickIndex(space);
-            }
-        }
-
-        private static string Describe(object value, int depth = 0)
-        {
-            switch (value)
-            {
-                case null:
-                    return "null";
-                case string text:
-                    return "\"" + text + "\"";
-                case double number:
-                    return number.ToString("R", CultureInfo.InvariantCulture);
-                case IFormattable formattable when value.GetType().IsPrimitive || value is Enum:
-                    return formattable.ToString(null, CultureInfo.InvariantCulture);
-                case DisplayList2 model:
-                    return "list of " + model.Count;
-                case IEnumerable items:
-                    return "(" + string.Join(", ", items.Cast<object>().Select(o => Describe(o, depth + 1))) + ")";
-            }
-
-            if (depth > 5)
-            {
-                return "...";
-            }
-
-            IEnumerable<string> fields = value
-                .GetType()
-                .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Where(p => p.GetIndexParameters().Length == 0)
-                .OrderBy(p => p.Name, StringComparer.Ordinal)
-                .Select(p => p.Name + " " + Describe(p.GetValue(value), depth + 1));
-            return value.GetType().Name + " {" + string.Join("; ", fields) + "}";
-        }
-
-        private static List<string> Snapshot(CadDocument document) =>
-            document
-                .Spaces.Select(s =>
-                    s.Name
-                    + ": "
-                    + string.Join("\n", document.GetDisplay(s).Items.Select(i => Describe(i)))
-                    + "\n"
-                    + Describe(document.GetDisplay(s).Bounds)
-                )
-                .ToList();
-
-        private static void AssertAsRegen(CadDocument document, string step)
-        {
-            List<string> patched = Snapshot(document);
-            document.Regen();
-            List<string> whole = Snapshot(document);
-            Assert.Equal(whole.Count, patched.Count);
-
-            for (int i = 0; i < whole.Count; i++)
-            {
-                Assert.True(string.Equals(whole[i], patched[i], StringComparison.Ordinal), step + ": " + i);
-            }
         }
 
         [Fact]

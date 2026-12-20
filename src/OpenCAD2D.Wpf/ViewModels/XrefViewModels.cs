@@ -4,7 +4,6 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -362,8 +361,14 @@ namespace OpenCAD2D.Wpf
                 if (!image && !pdf)
                 {
                     ReferenceRowViewModel row = _selected;
-                    ImageSource drawing = XrefPreviewCache.Drawing(path, fonts, 420, 240, PreviewDispatcher, picture =>
-                        Drawn(row, picture)
+                    ImageSource drawing = XrefPreviewCache.Drawing(
+                        path,
+                        fonts,
+                        420,
+                        240,
+                        PreviewDispatcher,
+                        picture => Drawn(row, picture),
+                        () => ReferenceEquals(_selected, row) && _isPreview
                     );
                     return drawing == null ? null : (_preview = drawing);
                 }

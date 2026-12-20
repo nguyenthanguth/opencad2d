@@ -24,7 +24,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             new ToolItemViewModel(palettes, CadTool.ForBlock("big", path, string.Empty));
 
         /// <summary>Runs the window's messages until <paramref name="until"/> is true, for up to a minute.</summary>
-        private static void Pump(Func<bool> until)
+        internal static void Pump(Func<bool> until)
         {
             var frame = new DispatcherFrame();
             var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
@@ -117,16 +117,23 @@ namespace OpenCAD2D.Wpf.UnitTest
                     var told = new System.Collections.Generic.List<string>();
                     tile.PropertyChanged += (_, e) => told.Add("tile " + e.PropertyName);
                     same.PropertyChanged += (_, e) => told.Add("same " + e.PropertyName);
-                    pane.PropertyChanged += (_, e) => told.Add("pane " + e.PropertyName);
+                    center.PropertyChanged += (_, e) => told.Add("center " + e.PropertyName);
 
+                    // The pane binds the palette's Preview, which SetSelectedItems raises: the picture made later must raise it again.
+                    center.SetSelectedItems(new[] { pane });
+                    told.Clear();
+                    Assert.Null(center.Preview);
                     Assert.Null(tile.Picture);
                     Assert.Null(same.Picture);
-                    Assert.Null(pane.Preview);
-                    Pump(() => told.Count >= 3);
+                    Pump(() =>
+                        told.Contains("center Preview")
+                        && told.Contains("tile Picture")
+                        && told.Contains("same Picture")
+                    );
 
                     Assert.Contains("tile Picture", told);
                     Assert.Contains("same Picture", told);
-                    Assert.Contains("pane Preview", told);
+                    Assert.Contains("center Preview", told);
                     Assert.NotNull(tile.Picture);
                     Assert.Same(tile.Picture, same.Picture);
                     Assert.Equal(
@@ -135,7 +142,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     );
                     Assert.Equal(
                         Pixels(ExternalReferencesViewModel.PreviewOf(path, false, main.Document.Fonts, 260, 190)),
-                        Pixels(pane.Preview)
+                        Pixels(center.Preview)
                     );
                 }
             });
@@ -220,6 +227,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                     var told = new System.Collections.Generic.List<string>();
                     Assert.Null(tool.Picture);
                     tool.Refresh();
+
+                    // The read the tool asked for waits for a row that still wants it, as the tool no longer does.
+                    Assert.Null(Tool(palettes, path).Picture);
                     tool.PropertyChanged += (_, e) => told.Add(e.PropertyName);
                     XrefPreviewCache.Key key = XrefPreviewCache.KeyOf(
                         path,
@@ -232,6 +242,64 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     Assert.NotNull(XrefPreviewCache.Find(key));
                     Assert.DoesNotContain(nameof(ToolItemViewModel.Picture), told);
+                }
+            });
+        }
+
+        [Fact]
+        public void AReadNoRowWantsAnyMore_IsNotMade_AndALaterAskReadsTheFile()
+        {
+            OnSta(() =>
+            {
+                _ = PackUriHelper.UriSchemePack;
+
+                using (var folder = new TestFolder())
+                {
+                    string path = Big(folder, 50, 30.0);
+                    MainViewModel main = Shown();
+                    XrefPreviewCache.Key key = XrefPreviewCache.KeyOf(path, 0, main.Document.Fonts, 72, 54);
+                    bool told = false;
+                    ImageSource gave = null;
+
+                    Assert.Null(
+                        XrefPreviewCache.Drawing(
+                            path,
+                            main.Document.Fonts,
+                            72,
+                            54,
+                            Dispatcher.CurrentDispatcher,
+                            picture =>
+                            {
+                                gave = picture;
+                                told = true;
+                            },
+                            () => false
+                        )
+                    );
+                    Pump(() => told);
+
+                    Assert.Null(gave);
+                    Assert.Null(XrefPreviewCache.Find(key));
+
+                    told = false;
+                    Assert.Null(
+                        XrefPreviewCache.Drawing(
+                            path,
+                            main.Document.Fonts,
+                            72,
+                            54,
+                            Dispatcher.CurrentDispatcher,
+                            picture =>
+                            {
+                                gave = picture;
+                                told = true;
+                            }
+                        )
+                    );
+                    Pump(() => told);
+
+                    Assert.NotNull(gave);
+                    Assert.NotNull(XrefPreviewCache.Find(key));
                 }
             });
         }

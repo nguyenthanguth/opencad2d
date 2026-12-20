@@ -1,5 +1,6 @@
 using System;
 using System.IO.Packaging;
+using System.Linq;
 using System.Windows.Threading;
 using GeometryHelper.UnitTest;
 using Xunit;
@@ -30,6 +31,15 @@ namespace OpenCAD2D.Wpf.UnitTest
             return main;
         }
 
+        /// <summary>Runs the window's messages until the pictures of the file are made and kept, so that no read of 300 000 lines runs on into the tests that follow.</summary>
+        private static void WaitForReads(string path, MainViewModel main, params (int Width, int Height)[] sizes) =>
+            Sp15DrawingPreviewTests.Pump(() =>
+                sizes.All(s =>
+                    XrefPreviewCache.Find(XrefPreviewCache.KeyOf(path, 0, main.Document.Fonts, s.Width, s.Height))
+                    != null
+                )
+            );
+
         private void Within<T>(double seconds, Func<T> prepare, Action<T> work) =>
             _output.WriteLine(
                 "best of the runs: "
@@ -47,11 +57,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                 using (var folder = new TestFolder())
                 {
                     string path = Big(folder, Lines, 30.0);
+                    MainViewModel main = Shown();
                     Within(
                         0.1,
                         () =>
                         {
-                            var center = new DesignCenterViewModel(Shown(), new[] { folder.FullPath })
+                            var center = new DesignCenterViewModel(main, new[] { folder.FullPath })
                             {
                                 PreviewDispatcher = Dispatcher.CurrentDispatcher,
                             };
@@ -69,6 +80,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                             _ = row.Preview;
                         }
                     );
+                    WaitForReads(path, main, (72, 54), (260, 190));
                 }
             });
 
@@ -118,18 +130,17 @@ namespace OpenCAD2D.Wpf.UnitTest
                 using (var folder = new TestFolder())
                 {
                     string path = Big(folder, Lines, 30.0);
+                    MainViewModel main = Shown();
+                    var palettes = new ToolPalettesViewModel(main) { PreviewDispatcher = Dispatcher.CurrentDispatcher };
                     Within(
                         0.1,
                         () =>
                         {
-                            var palettes = new ToolPalettesViewModel(Shown())
-                            {
-                                PreviewDispatcher = Dispatcher.CurrentDispatcher,
-                            };
                             return new ToolItemViewModel(palettes, CadTool.ForBlock("big", path, string.Empty));
                         },
                         tool => _ = tool.Picture
                     );
+                    WaitForReads(path, main, (palettes.IconSize, palettes.IconSize));
                 }
             });
     }
