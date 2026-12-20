@@ -1546,30 +1546,16 @@ namespace OpenCAD2D
                     string previous = !string.IsNullOrEmpty(requestedStyle)
                         ? document.Database.Variable("CMLEADERSTYLE")
                         : null;
-                    Check(
-                        document.ApplyEdit(
-                            Step,
-                            new[]
-                            {
-                                new CadEditRecord(
-                                    CadEditRecordKind.TableChanged,
-                                    null,
-                                    "New multileader style",
-                                    null,
-                                    "Standard"
-                                ),
-                            },
-                            s =>
-                            {
-                                CadMLeaderStyleEditor.MakeStandard(s.Database);
+                    CadEditRecord madeStandard = CadMLeaderStyleEditor.NewStandardRecord();
+                    Check(document.ApplyEdit(Step, new[] { madeStandard }, s =>
+                        {
+                            CadMLeaderStyleEditor.MakeStandard(s, madeStandard);
 
-                                if (previous != null)
-                                {
-                                    s.Database.SetVariable("CMLEADERSTYLE", previous);
-                                }
+                            if (previous != null)
+                            {
+                                s.Database.SetVariable("CMLEADERSTYLE", previous);
                             }
-                        )
-                    );
+                        }));
                 }
 
                 string handle = null;

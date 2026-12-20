@@ -124,7 +124,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Writes <c>$PLIMMIN</c> and/or <c>$PLIMMAX</c> through <see cref="DxfDatabase.Plimmin"/> and
         /// <see cref="DxfDatabase.Plimmax"/>, ensuring the header variable is written even when the new value matches
-        /// GeometryHelper's absent-header fallback (<c>(0, 0)</c> / <c>(420, 297)</c>).
+        /// GeometryHelper's absent-header fallback (<c>(0, 0)</c> / <c>(12, 9)</c>).
         /// </summary>
         internal static void SetPrimaryPaperLimits(DxfDatabase database, GeoPoint2? min, GeoPoint2? max)
         {

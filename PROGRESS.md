@@ -123,13 +123,15 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] int113 (main): GeometryHelper 2738964b (ghsp2: SPLINE planar 8 / linear 16 flags and normal as AutoCAD, slack 1E-10 measured absolute; MTEXT without 72 reads ByStyle, DWG writes 5); LEADER sets LeftToRight once. Full check ALL green, no flakes.
     - [x] int114 (main): sp4 SP-11 ssget narrow read (colour filter 252 -> 110 ms on 100 000 lines), SP-13 XREF preview off the window's thread and cached (240 -> 2.7 ms), SP-14 Remote/MCP hatch/VPLAYER new names keep the display (hatch on a new layer 260 -> 3 ms; Remote commit of 3 000 changes 14.4 -> 3.8 s); Pdo1/Sp12 guards 0.6 s / 2.5 s. Full check green but two timing tests under load (green alone).
     - [x] int115 (main): pv3 grip dimension input (stretching a line, arc or polyline grip shows the length/angle fields of DYNMODE 2 and takes typed values, Tab between them, as AutoCAD 2021). Full check green but timing tests under load (green alone; box drag 100 000 lines A/B main 169-207 ms vs int115 169-181 ms).
+    - [x] int116 (main): sp5 (MLEADERSTYLE Standard narrow; DesignCenter and tool palettes take XREF's kept pictures off the window's thread, two reads at a time, unwanted reads dropped; the DesignCenter pane is told when its picture is made); GeometryHelper 04f9c3f0 ghpl1 (missing $PLIMMAX reads (12, 9) as AutoCAD; flat splines settle their flags after a non-uniform transform and InsertKnot). Full check green but 9 timing tests under load (green alone: unit 20/20, Wpf 13/13).
+    - [ ] (open) sp5 nit: a DesignCenter pane read stays wanted while the folder is shown (fixed in sp6, waits for int117).
     - [ ] (open) pv3 nits: a third locked grip-dimension field shows a lock but is ignored (refuse or forbid the lock); a refused Enter loses the typed text; Tab reach at DYNDIVIS 1 and the length-change refusal wording unmeasured in AutoCAD.
-    - [ ] (design) add the grip-dimension field list (pv3, beside the rubber band) to the app UI Design artifact J3yNSVKeLNqd6aJnnVQMZ3.
+    - [x] (design) the grip-dimension field list (pv3, beside the rubber band) is in the app UI Design artifact J3yNSVKeLNqd6aJnnVQMZ3, page Dynamic input (2026-12-21).
     - [ ] (design first) PLOTSTYLE Current Plot Style dialog and the ribbon box's 'Select Plot Style...' item.
     - [x] pdq1: Sp12/Pdo1 slow on the machine only (int107..int112 A/B identical, same binary 1.4x slower an hour later); guards to 0.6 s and 2.5 s (int114).
     - [ ] (open) sp2+tsb1: style Modify with the Block Editor open on the block leaves model-space INSERTs stale until the editor closes.
     - [ ] (open) ac2: LISP routines of several commands where AutoCAD joins some empty steps (no rule fits 8 measured orders; lisp.md); REDO after a typed LISP form; Ctrl+Z at a first prompt to confirm in the app.
-    - [ ] (open) PLIMMAX disagrees between GeometryHelper DXF read (420x297) and DWG write (12x9) for a header-less drawing.
+    - [x] PLIMMAX: a header-less DXF reads (12, 9) as the DWG writes and AutoCAD does (GeometryHelper ghpl1, int116).
     - [ ] (open) upd2 nit: a Check for Updates window that grows while the app is minimised is not re-centred on restore.
     - [ ] (open) cmd20: ORTHO+POLAR both on without tracking keeps ortho first (AutoCAD unmeasured); Extension/Parallel crossings with tracking lines dropped under ortho (unmeasured).
     - [x] GUI acad probes: F-10 measured (AutoCAD refuses the put, no swap; int104); CMD-20 measured (crossing with the ortho axis; fix3/cmd20 goes to int105).

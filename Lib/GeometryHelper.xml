@@ -58122,7 +58122,7 @@
             <exception cref="T:System.ArgumentException">Thrown when a coordinate set is not a finite number.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Plimmax">
-            <summary>Gets or sets the greatest corner of the drawing's limits in paper space (<c>$PLIMMAX</c>), as AutoCAD's <c>Plimmax</c>: (420, 297), a sheet of A3, where the header gives none.</summary>
+            <summary>Gets or sets the greatest corner of the drawing's limits in paper space (<c>$PLIMMAX</c>), as AutoCAD's <c>Plimmax</c>: (12, 9) where the header gives none, as AutoCAD reads a file without it.</summary>
             <exception cref="T:System.ArgumentException">Thrown when a coordinate set is not a finite number.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Pextmin">
