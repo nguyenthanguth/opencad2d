@@ -435,7 +435,12 @@ namespace OpenCAD2D
 
             foreach (string layer in added)
             {
-                records.Add(new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layer", null, layer));
+                records.Add(
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layer", null, layer)
+                    {
+                        AddsLayer = true,
+                    }
+                );
             }
 
             var handles = new List<string>();

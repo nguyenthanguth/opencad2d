@@ -821,19 +821,31 @@ namespace OpenCAD2D.Lisp
                 return quick.Value;
             }
 
-            List<KeyValuePair<int, object>> groups = GroupsOf(session.Document, item, filter.NeedsMTextMetrics);
+            List<KeyValuePair<int, object>> groups;
+
+            if (filter.CanReadNamedOnly(fastLayer != null))
+            {
+                // The filter names the type, the layer and groups of how the object is drawn: those groups are read from the record
+                // alone, without the list entget gives (the owner, the subclass markers, the defaults of the type), which holds the
+                // same values of them.
+                groups = LispEntityData.ReadCodes(item.Groups, item.Type, filter.NamedCodes);
+                groups.Insert(0, LispEntityData.Pair(0, item.Type));
+
+                if (fastLayer != null)
+                {
+                    groups.Add(LispEntityData.Pair(8, fastLayer));
+                }
+            }
+            else
+            {
+                groups = GroupsOf(session.Document, item, filter.NeedsMTextMetrics);
+            }
+
             IReadOnlyCollection<string> applications = Array.Empty<string>();
 
             if (filter.NeedsExtendedData)
             {
-                var foundApps = new List<string>();
-
-                foreach (var application in LispEntityData.ReadExtended(item.Groups))
-                {
-                    foundApps.Add(application.Key);
-                }
-
-                applications = foundApps;
+                applications = LispEntityData.ExtendedApplications(item.Groups);
             }
 
             return filter.Accepts(groups, applications);

@@ -675,7 +675,9 @@ namespace OpenCAD2D
 
             foreach (string layer in missing)
             {
-                scope.Record(new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer", null, layer));
+                scope.Record(
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer", null, layer) { AddsLayer = true }
+                );
             }
         }
 

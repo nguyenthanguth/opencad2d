@@ -120,17 +120,33 @@ namespace OpenCAD2D
 
             foreach (string name in styles)
             {
-                scope.Record(new CadEditRecord(CadEditRecordKind.TableChanged, null, "New text style", null, name));
+                // No entity drawn names a style the drawing had not, unless one was drawn as if it had none.
+                scope.Record(
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New text style", null, name)
+                    {
+                        ForgetsNames = !document.TextStyleRead(name),
+                    }
+                );
             }
 
             foreach (string name in linetypes)
             {
-                scope.Record(new CadEditRecord(CadEditRecordKind.TableChanged, null, "New linetype", null, name));
+                scope.Record(
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New linetype", null, name)
+                    {
+                        ForgetsNames = !document.LinetypeRead(name),
+                    }
+                );
             }
 
             foreach (string name in blocks)
             {
-                scope.Record(new CadEditRecord(CadEditRecordKind.TableChanged, null, "New block", null, name));
+                scope.Record(
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New block", null, name)
+                    {
+                        AddsBlock = true,
+                    }
+                );
             }
 
             foreach (string name in dimensionStyles)
