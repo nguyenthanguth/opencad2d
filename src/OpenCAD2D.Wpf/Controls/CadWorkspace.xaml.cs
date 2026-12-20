@@ -866,7 +866,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (!_model.RunSuggestion())
                 {
-                    _model.SubmitCommand();
+                    SubmitCommandBox();
                 }
 
                 e.Handled = true;
@@ -2288,6 +2288,17 @@ namespace OpenCAD2D.Wpf
                 + name;
         }
 
+        /// <summary>Runs what is typed; text a refused answer left in the box (a grip's dimension that names no point) gets the caret at its end, for the number to be corrected.</summary>
+        private void SubmitCommandBox()
+        {
+            _model.SubmitCommand();
+
+            if (_model.CommandText.Length > 0)
+            {
+                CommandBox.CaretIndex = CommandBox.Text.Length;
+            }
+        }
+
         private void OnCommandKeyDown(object sender, KeyEventArgs e)
         {
             if (_model == null)
@@ -2323,7 +2334,7 @@ namespace OpenCAD2D.Wpf
                 case Key.Space:
                     // Space ends the line as Enter does, as in AutoCAD.
                     _suggest.Stop();
-                    _model.SubmitCommand();
+                    SubmitCommandBox();
                     e.Handled = true;
                     break;
                 case Key.Up:

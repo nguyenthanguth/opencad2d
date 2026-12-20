@@ -5,6 +5,8 @@ using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -567,6 +569,189 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void ARefusedEnter_KeepsTheTypedText_AndTheFieldActive_ToBeCorrected()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Drawing(folder, out Handles h);
+                Stretch(model, h.Line, 1);
+                Cursor(model, 160, 0);
+                Assert.True(model.TabDynamicInput());
+
+                // The line is 100 long: -150 would make it -50. Enter says so and leaves the text in the field.
+                model.CommandText = "-150";
+                model.SubmitCommand();
+
+                Assert.True(model.IsCommandRunning);
+                Assert.Equal("Value must be positive and nonzero.", model.Session.History.Last());
+                Assert.Equal("-150", model.CommandText);
+                Assert.True(model.GripDimensionFields[1].IsActive);
+                Assert.Equal("-150", model.GripDimensionFields[1].Text);
+
+                // Corrected, it is taken: 100 and 20 more is 120.
+                model.CommandText = "20";
+                model.SubmitCommand();
+
+                Assert.False(model.IsCommandRunning);
+                Assert.Equal(120.0, LineOf(model, h.Line).EndPoint.X, 6);
+            }
+
+            using (var folder = new TestFolder())
+            {
+                // Two lengths of 10 for the two segments of a vertex 111.8 apart meet nowhere: *Invalid*, the 10 kept in its field.
+                MainViewModel model = Drawing(folder, out Handles h);
+                Stretch(model, h.Open, 1);
+                Cursor(model, 110, 95);
+                model.CommandText = "10";
+                Assert.True(model.TabDynamicInput());
+                model.CommandText = "10";
+                model.SubmitCommand();
+
+                Assert.True(model.IsCommandRunning);
+                Assert.Equal("*Invalid*", model.Session.History.Last());
+                Assert.Equal("10", model.CommandText);
+                Assert.True(model.GripDimensionFields[0].IsLocked);
+                Assert.True(model.GripDimensionFields[1].IsActive);
+                Assert.Equal("10", model.GripDimensionFields[1].Text);
+            }
+        }
+
+        [Fact]
+        public void LockingAThirdField_UnlocksTheOldestLock_AsOnlyTwoValuesAreHeldAtOnce()
+        {
+            using (var folder = new TestFolder())
+            {
+                // A vertex of (0, 100)-(100, 100)-(100, 150): the lengths and the angles of the two segments, four fields.
+                MainViewModel model = Drawing(folder, out Handles h);
+                model.Session.Remembered["dyndivis"] = 2;
+                model.Session.Remembered["dyndigrip"] = 5;
+                Stretch(model, h.Open, 1);
+                Cursor(model, 110, 95);
+
+                model.CommandText = "100";
+                Assert.True(model.TabDynamicInput());
+                model.CommandText = "60";
+                Assert.True(model.TabDynamicInput());
+                Assert.True(model.GripDimensionFields[0].IsLocked);
+                Assert.True(model.GripDimensionFields[1].IsLocked);
+
+                // 0 typed for the angle of the segment before: it holds, so the oldest lock, the length 100, lets go.
+                model.CommandText = "0";
+                Assert.False(model.GripDimensionFields[0].IsLocked);
+                Assert.True(model.GripDimensionFields[1].IsLocked);
+                Assert.True(model.GripDimensionFields[2].IsLocked);
+                Assert.True(model.TabDynamicInput());
+
+                Assert.False(model.GripDimensionFields[0].IsLocked);
+                Assert.True(model.GripDimensionFields[1].IsLocked);
+                Assert.True(model.GripDimensionFields[2].IsLocked);
+                double along = 100.0 + Math.Sqrt(1100.0);
+                Assert.Equal(along.ToString("0.00"), model.GripDimensionFields[0].Text);
+                GeoPoint2 held = model.HoldDynamicInput(new GeoPoint2(110, 95)).Value;
+                Assert.Equal(along, held.X, 6);
+                Assert.Equal(100.0, held.Y, 6);
+
+                model.Enter();
+
+                Assert.False(model.IsCommandRunning);
+                GeoPoint2 vertex = ((DxfPolyline)model.Document.FindEntity(h.Open)).GetPoint2dAt(1);
+                Assert.Equal(along, vertex.X, 6);
+                Assert.Equal(100.0, vertex.Y, 6);
+            }
+        }
+
+        [Fact]
+        public void ATypedValueThatNamesNoPoint_LeavesTheLocksShownThatStillHoldTheGrip()
+        {
+            using (var folder = new TestFolder())
+            {
+                // The vertex (100, 100) with the lengths 100 and 60 locked, as above; 90 typed as the angle of the segment
+                // before it is a ray up from (0, 100), which the circle of 60 about (100, 150) never meets: the text holds
+                // nothing, so the two lengths hold the grip and both stay shown locked, the angle not.
+                MainViewModel model = Drawing(folder, out Handles h);
+                model.Session.Remembered["dyndivis"] = 2;
+                model.Session.Remembered["dyndigrip"] = 5;
+                Stretch(model, h.Open, 1);
+                Cursor(model, 110, 95);
+                model.CommandText = "100";
+                Assert.True(model.TabDynamicInput());
+                model.CommandText = "60";
+                Assert.True(model.TabDynamicInput());
+
+                model.CommandText = "90";
+
+                Assert.True(model.GripDimensionFields[0].IsLocked);
+                Assert.True(model.GripDimensionFields[1].IsLocked);
+                Assert.False(model.GripDimensionFields[2].IsLocked);
+                Assert.Equal("100", model.GripDimensionFields[0].Text);
+                GeoPoint2 held = model.HoldDynamicInput(new GeoPoint2(110, 95)).Value;
+                Assert.Equal(100.0, (held - new GeoPoint2(0, 100)).Length, 6);
+                Assert.Equal(60.0, (held - new GeoPoint2(100, 150)).Length, 6);
+            }
+        }
+
+        [Fact]
+        public void AnEnterRefusedInTheCommandBox_LeavesTheCaretAtTheEndOfTheTextKept()
+        {
+            OnSta(() =>
+            {
+                using (var folder = new TestFolder())
+                {
+                    MainViewModel model = Drawing(folder, out Handles h);
+                    var workspace = new CadWorkspace { DataContext = model };
+                    using (HwndSource source = Host(workspace))
+                    {
+                        Stretch(model, h.Line, 1);
+                        Cursor(model, 160, 0);
+                        Assert.True(model.TabDynamicInput());
+                        TextBox box = workspace.CommandBox;
+                        Keyboard.Focus(box);
+
+                        // -150 would leave the line 100 long no length: refused, the text kept, the caret after it.
+                        model.CommandText = "-150";
+                        box.CaretIndex = box.Text.Length;
+                        box.RaiseEvent(
+                            new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Enter)
+                            {
+                                RoutedEvent = Keyboard.PreviewKeyDownEvent,
+                            }
+                        );
+
+                        Assert.True(model.IsCommandRunning);
+                        Assert.Equal("-150", model.CommandText);
+                        Assert.Equal("-150", box.Text);
+                        Assert.Equal(4, box.CaretIndex);
+                        workspace.DrawingCanvas.Dispose();
+                    }
+                }
+            });
+        }
+
+        [Fact]
+        public void ALengthChangeLockedAfterTheLength_TakesItsPlace_AsTheTwoAreOneDimension()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Drawing(folder, out Handles h);
+                Stretch(model, h.Line, 1);
+                Cursor(model, 160, 0);
+
+                model.CommandText = "150";
+                Assert.True(model.TabDynamicInput());
+                model.CommandText = "60";
+                Assert.True(model.TabDynamicInput());
+
+                Assert.False(model.GripDimensionFields[0].IsLocked);
+                Assert.True(model.GripDimensionFields[1].IsLocked);
+
+                model.Enter();
+
+                Assert.False(model.IsCommandRunning);
+                Assert.Equal(160.0, LineOf(model, h.Line).EndPoint.X, 6);
+            }
+        }
+
+        [Fact]
         public void AValueThatNamesNoPointBesideAGoodOne_LeavesTheGoodOneHoldingTheGrip()
         {
             using (var folder = new TestFolder())
@@ -789,6 +974,50 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
 
             return count;
+        }
+
+        private static void OnSta(Action test)
+        {
+            Exception failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    _ = PackUriHelper.UriSchemePack;
+                    test();
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            WpfTestSync.JoinOrFail(thread);
+
+            if (failure != null)
+            {
+                throw new InvalidOperationException("The STA thread failed.", failure);
+            }
+        }
+
+        /// <summary>The workspace in a window of messages, never shown, which gives it a keyboard to hold focus.</summary>
+        private static HwndSource Host(CadWorkspace workspace)
+        {
+            var source = new HwndSource(
+                new HwndSourceParameters("GripDimensionInputTests")
+                {
+                    ParentWindow = new IntPtr(-3),
+                    WindowStyle = 0,
+                    Width = 1600,
+                    Height = 960,
+                }
+            )
+            {
+                RootVisual = workspace,
+            };
+            Lay(workspace);
+            return source;
         }
     }
 }

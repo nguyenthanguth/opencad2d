@@ -224,7 +224,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets the larger picture the preview pane shows; a drawing read in a window is null until its picture is made on another
-        /// thread, and <see cref="Preview"/> is raised then.
+        /// thread, and <see cref="Preview"/> is raised then. A read of the pane that has not started is not made once the row is no
+        /// longer the first one selected, so that rows passed while the readers are busy are not read for it.
         /// </summary>
         public ImageSource Preview => PreviewOf(_owner.Listing);
 
@@ -241,7 +242,7 @@ namespace OpenCAD2D.Wpf
                         _owner.PreviewMade(this);
                     }
                 },
-                () => listing == _owner.Listing
+                () => listing == _owner.Listing && _owner.IsFirstSelected(this)
             );
     }
 
@@ -361,8 +362,15 @@ namespace OpenCAD2D.Wpf
 
         private volatile int _listing;
 
+        // The first row selected, set on the thread of the window and read on the thread that decides whether a read is still wanted.
+        private volatile DesignCenterItemViewModel _firstSelected;
+
         /// <summary>Gets a number that changes each time the rows listed are taken out, so that a picture still being read for a row that is gone is not made.</summary>
         internal int Listing => _listing;
+
+        /// <summary>Whether the row is the first one selected, the one the preview pane shows; reads a field only, so that any thread may ask.</summary>
+        /// <param name="item">The row.</param>
+        internal bool IsFirstSelected(DesignCenterItemViewModel item) => ReferenceEquals(_firstSelected, item);
 
         /// <summary>Raises <see cref="Preview"/> where the picture of the first row selected has been made on another thread: the preview pane binds the palette's, not the row's.</summary>
         /// <param name="item">The row whose picture was made.</param>
@@ -604,6 +612,7 @@ namespace OpenCAD2D.Wpf
         public void SetSelectedItems(IReadOnlyList<DesignCenterItemViewModel> items)
         {
             _selectedItems = items ?? Array.Empty<DesignCenterItemViewModel>();
+            _firstSelected = _selectedItems.Count == 0 ? null : _selectedItems[0];
             Raise(nameof(SelectedItems));
             Raise(nameof(Preview));
             Raise(nameof(Description));
