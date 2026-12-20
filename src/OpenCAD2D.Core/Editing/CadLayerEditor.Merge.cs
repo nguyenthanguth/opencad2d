@@ -68,10 +68,17 @@ namespace OpenCAD2D
             List<DxfEntity> moved = EntitiesOn(document.Database, sources);
             List<CadEditRecord> planned = Planned(document, moved, CadEditRecordKind.PropertyChanged, targetName);
 
+            // Where every object on the layers is moved by a record of its own (none inside a block definition, none with no
+            // handle), the layers are left with none and nothing else is drawn again; else the drawing is.
+            bool recorded = planned.Count == moved.Count;
+
             foreach (DxfLayerTableRecord source in sources)
             {
                 planned.Add(
                     new CadEditRecord(CadEditRecordKind.TableChanged, null, "Merge layer", source.Name, targetName)
+                    {
+                        ForgetsNames = recorded,
+                    }
                 );
             }
 
@@ -133,9 +140,17 @@ namespace OpenCAD2D
             List<DxfEntity> erased = EntitiesOn(document.Database, sources);
             List<CadEditRecord> planned = Planned(document, erased, CadEditRecordKind.Erased, null);
 
+            // Where every object on the layers is erased by a record of its own (see Merge), the layers are left with none.
+            bool recorded = planned.Count == erased.Count;
+
             foreach (DxfLayerTableRecord source in sources)
             {
-                planned.Add(new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer", source.Name, null));
+                planned.Add(
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer", source.Name, null)
+                    {
+                        ForgetsNames = recorded,
+                    }
+                );
             }
 
             string[] deleted = sources.Select(s => s.Name).ToArray();

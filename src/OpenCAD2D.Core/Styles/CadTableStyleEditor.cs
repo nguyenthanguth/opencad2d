@@ -379,7 +379,15 @@ namespace OpenCAD2D
 
             return document.ApplyEdit(
                 "TABLESTYLE",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New table style", null, trimmed) },
+                new[]
+                {
+                    // A table is drawn by its own block and points at its style by handle: a style made is read by none, unless it
+                    // is Standard, which a table of a drawing that has none may name.
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New table style", null, trimmed)
+                    {
+                        DrawsNothing = !string.Equals(trimmed, "Standard", StringComparison.OrdinalIgnoreCase),
+                    },
+                },
                 s =>
                 {
                     var style = new DxfTableStyle();
@@ -460,7 +468,11 @@ namespace OpenCAD2D
             string set = style.Name;
             var planned = new List<CadEditRecord>
             {
-                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Table style " + set, null, set),
+                // The tables written in the style follow as records of their own: only they are drawn again.
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Table style " + set, null, set)
+                {
+                    Redrawn = Array.Empty<CadEditRecord>(),
+                },
             };
             List<string> tables = Tables(document.Database, set);
             planned.AddRange(
@@ -510,7 +522,14 @@ namespace OpenCAD2D
             string set = Find(document.Database, name).Name;
             return document.ApplyEdit(
                 "TABLESTYLE",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete table style", set, null) },
+                new[]
+                {
+                    // Only a style no table is written in is deleted.
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete table style", set, null)
+                    {
+                        DrawsNothing = true,
+                    },
+                },
                 s => s.Database.TableStyleDictionary.Remove(set)
             );
         }
@@ -568,7 +587,14 @@ namespace OpenCAD2D
             bool current = string.Equals(Current(document.Database), set, StringComparison.Ordinal);
             return document.ApplyEdit(
                 "RENAME",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename table style", set, wanted) },
+                new[]
+                {
+                    // The tables point at the style by its handle, and are drawn by blocks of their own: nothing drawn names it.
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename table style", set, wanted)
+                    {
+                        DrawsNothing = true,
+                    },
+                },
                 s =>
                 {
                     s.Database.TableStyleDictionary.SetName(set, wanted);

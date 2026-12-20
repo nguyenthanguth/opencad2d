@@ -151,7 +151,13 @@ namespace OpenCAD2D
                 }
 
                 CadEditResult made = c.Apply(
-                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layout", null, name) },
+                    new[]
+                    {
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layout", null, name)
+                        {
+                            ChangesLayouts = true,
+                        },
+                    },
                     s => AddLayout(s.Database, name)
                 );
 
@@ -196,7 +202,10 @@ namespace OpenCAD2D
                 CadEditResult renamed = c.Apply(
                     new[]
                     {
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename layout", space.Name, name),
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename layout", space.Name, name)
+                        {
+                            ChangesLayouts = true,
+                        },
                     },
                     s => layout.LayoutName = name
                 );
@@ -235,7 +244,13 @@ namespace OpenCAD2D
 
                 DxfLayout source = space.Layout;
                 CadEditResult copied = c.Apply(
-                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Copy layout", space.Name, name) },
+                    new[]
+                    {
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Copy layout", space.Name, name)
+                        {
+                            ChangesLayouts = true,
+                        },
+                    },
                     s => CopyLayout(s.Database, source, name)
                 );
 
@@ -265,7 +280,10 @@ namespace OpenCAD2D
                 CadEditResult deleted = c.Apply(
                     new[]
                     {
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layout", space.Name, null),
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layout", space.Name, null)
+                        {
+                            ChangesLayouts = true,
+                        },
                     },
                     s => RemoveLayout(s.Database, layout, names)
                 );

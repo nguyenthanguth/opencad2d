@@ -344,7 +344,15 @@ namespace OpenCAD2D
                 source == null ? new CadTextStyleSettings() : CadTextStyleSettings.Of(source);
             return document.ApplyEdit(
                 "STYLE",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New text style", null, trimmed) },
+                new[]
+                {
+                    // No entity drawn names a style the drawing had not, so that none is drawn again unless one was drawn as if
+                    // it had none (a text of a style the drawing lacked is drawn in the default font).
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New text style", null, trimmed)
+                    {
+                        ForgetsNames = !document.TextStyleRead(trimmed),
+                    },
+                },
                 s =>
                 {
                     s.Database.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = trimmed });
@@ -456,7 +464,14 @@ namespace OpenCAD2D
 
             return document.ApplyEdit(
                 "STYLE",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete text style", set, null) },
+                new[]
+                {
+                    // Only a style no text and no other style names is deleted, so that nothing drawn reads it.
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete text style", set, null)
+                    {
+                        ForgetsNames = true,
+                    },
+                },
                 s => s.Database.TextStyleTable[set].Erase()
             );
         }
@@ -512,9 +527,38 @@ namespace OpenCAD2D
 
             return document.ApplyEdit(
                 "STYLE",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename text style", set, trimmed) },
+                new[]
+                {
+                    // The texts follow the new name (the library renames the style they name), so that they are drawn as they were,
+                    // unless a text was drawn as if the drawing had no style of the new name, or a linetype draws letters in the
+                    // style by the name its list keeps.
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename text style", set, trimmed)
+                    {
+                        ForgetsNames =
+                            !string.Equals(set, "Standard", StringComparison.OrdinalIgnoreCase)
+                            && !document.TextStyleRead(trimmed)
+                            && !LinetypeDrawsIn(document.Database, style),
+                    },
+                },
                 s => s.Database.TextStyleTable[set].Name = trimmed
             );
+        }
+
+        /// <summary>Whether a linetype of the drawing draws a text or a shape in the style, which its display list keeps by the style's name.</summary>
+        private static bool LinetypeDrawsIn(DxfDatabase database, DxfTextStyleTableRecord style)
+        {
+            foreach (DxfLinetypeTableRecord linetype in database.LinetypeTable)
+            {
+                for (int i = 0; i < linetype.NumDashes; i++)
+                {
+                    if (string.Equals(linetype.ShapeStyleAt(i)?.Name, style.Name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         /// <summary>Gets the styles of a drawing that are of letters, not shapes, in the order of the table.</summary>

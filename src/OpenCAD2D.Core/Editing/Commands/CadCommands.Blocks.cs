@@ -763,6 +763,9 @@ namespace OpenCAD2D
                 )
                 {
                     AddsBlock = !exists,
+
+                    // Only the references to a block redefined are drawn again; those of a dynamic block name a *U block of their own.
+                    RedrawsUsersOfBlock = exists && !c.Database.BlockTable[name].IsDynamicBlock,
                 },
             };
 
