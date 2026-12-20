@@ -283,7 +283,14 @@ namespace OpenCAD2D
                     }
 
                     c.Apply(
-                        new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename view", chosen, typed) },
+                        new[]
+                        {
+                            // A view is read by nothing that is drawn: a viewport keeps the view it was given, not its name.
+                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename view", chosen, typed)
+                            {
+                                DrawsNothing = true,
+                            },
+                        },
                         s => CadNamedViews.Rename(c, chosen, typed)
                     );
                     request.Selected = typed;

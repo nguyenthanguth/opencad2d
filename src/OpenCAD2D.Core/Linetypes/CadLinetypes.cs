@@ -187,6 +187,11 @@ namespace OpenCAD2D
                                     null,
                                     linetype.Name
                                 )
+                                {
+                                    // Nothing is drawn again unless an entity named the linetype before it was there, and was drawn
+                                    // continuous.
+                                    ForgetsNames = !s.Document.LinetypeRead(linetype.Name),
+                                }
                             );
                         }
                         catch (ArgumentException e)
@@ -211,6 +216,9 @@ namespace OpenCAD2D
                                     null,
                                     existing.Name
                                 )
+                                {
+                                    ForgetsNames = !s.Document.LinetypeRead(existing.Name),
+                                }
                             );
                         }
                         catch (ArgumentException e)
@@ -568,7 +576,15 @@ namespace OpenCAD2D
 
             return document.ApplyEdit(
                 "RENAME",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename linetype", was, wanted) },
+                new[]
+                {
+                    // The entities and layers that name the linetype follow the new name (the library renames it where it is
+                    // named), so that they are drawn as they were, unless one was drawn as if the drawing had no linetype of it.
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename linetype", was, wanted)
+                    {
+                        ForgetsNames = !document.LinetypeRead(wanted),
+                    },
+                },
                 s => s.Database.LinetypeTable[was].Name = wanted
             );
         }

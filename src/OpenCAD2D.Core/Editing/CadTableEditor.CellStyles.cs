@@ -206,7 +206,14 @@ namespace OpenCAD2D
 
             return document.ApplyEdit(
                 CellStyleStep,
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New cell style", null, trimmed) },
+                new[]
+                {
+                    // No cell names a cell style that was not there: nothing drawn reads it.
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New cell style", null, trimmed)
+                    {
+                        DrawsNothing = true,
+                    },
+                },
                 s => StyleNamed(s.Document, tableStyleName, out _).AddCellStyle(trimmed, startWith)
             );
         }
@@ -253,7 +260,14 @@ namespace OpenCAD2D
 
             return document.ApplyEdit(
                 CellStyleStep,
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete cell style", name, null) },
+                new[]
+                {
+                    // Only a cell style no table has a cell in is deleted.
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete cell style", name, null)
+                    {
+                        DrawsNothing = true,
+                    },
+                },
                 s => StyleNamed(s.Document, tableStyleName, out _).RemoveCellStyle(name)
             );
         }
@@ -343,7 +357,14 @@ namespace OpenCAD2D
 
             return document.ApplyEdit(
                 CellStyleStep,
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename cell style", name, trimmed) },
+                new[]
+                {
+                    // The cells name their cell style by its number: nothing drawn reads the name.
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename cell style", name, trimmed)
+                    {
+                        DrawsNothing = true,
+                    },
+                },
                 s => StyleNamed(s.Document, tableStyleName, out _).RenameCellStyle(name, trimmed)
             );
         }

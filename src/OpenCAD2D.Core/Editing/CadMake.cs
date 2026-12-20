@@ -558,7 +558,10 @@ namespace OpenCAD2D
                     "LAYOUT",
                     new[]
                     {
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename layout", space.Name, name),
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename layout", space.Name, name)
+                        {
+                            ChangesLayouts = true,
+                        },
                     },
                     s => layout.LayoutName = name
                 )
@@ -587,7 +590,10 @@ namespace OpenCAD2D
                     "LAYOUT",
                     new[]
                     {
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layout", space.Name, null),
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layout", space.Name, null)
+                        {
+                            ChangesLayouts = true,
+                        },
                     },
                     s => CadCommands.RemoveLayout(s.Database, layout, deleted)
                 )

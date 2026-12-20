@@ -460,7 +460,14 @@ namespace OpenCAD2D
             string old = found.ToString();
             return document.ApplyEdit(
                 "LAYER",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer filter", old, null) },
+                new[]
+                {
+                    // A filter is a dictionary the Layer manager reads: nothing drawn does.
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer filter", old, null)
+                    {
+                        DrawsNothing = true,
+                    },
+                },
                 s =>
                 {
                     DxfDatabase database = s.Database;
@@ -620,7 +627,10 @@ namespace OpenCAD2D
                         "Current layer filter",
                         now?.ToString(),
                         wanted?.ToString()
-                    ),
+                    )
+                    {
+                        DrawsNothing = true,
+                    },
                 },
                 s =>
                 {
@@ -743,7 +753,10 @@ namespace OpenCAD2D
                         "New layer filter",
                         null,
                         parent == null ? wanted : parent + "/" + wanted
-                    ),
+                    )
+                    {
+                        DrawsNothing = true,
+                    },
                 },
                 s =>
                 {
@@ -813,7 +826,10 @@ namespace OpenCAD2D
                 "LAYER",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, what, found.ToString(), found.ToString()),
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, what, found.ToString(), found.ToString())
+                    {
+                        DrawsNothing = true,
+                    },
                 },
                 s =>
                 {

@@ -322,7 +322,15 @@ namespace OpenCAD2D
 
             return document.ApplyEdit(
                 "LAYER",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename layer", layerName, wanted) },
+                new[]
+                {
+                    // The entities on the layer follow the new name (the library renames the layer they name), and only they are drawn
+                    // again, as the layers whose look changed are: the old name and the new one both differ from what was drawn.
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename layer", layerName, wanted)
+                    {
+                        IsLayerLook = true,
+                    },
+                },
                 s => s.Database.LayerTable[layerName].Name = wanted
             );
         }
@@ -370,7 +378,14 @@ namespace OpenCAD2D
                 names,
                 out List<string> frozenIn
             );
-            planned.Add(new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer", layerName, null));
+
+            // A layer nothing is on is taken out: no entity drawn reads it.
+            planned.Add(
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer", layerName, null)
+                {
+                    ForgetsNames = true,
+                }
+            );
             return document.ApplyEdit("LAYER", planned, s =>
             {
                 CadViewportLayerEditor.ThawIn(s, frozenIn, names);
@@ -431,7 +446,12 @@ namespace OpenCAD2D
 
             foreach (string layerName in picked)
             {
-                planned.Add(new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer", layerName, null));
+                planned.Add(
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer", layerName, null)
+                    {
+                        ForgetsNames = true,
+                    }
+                );
             }
 
             CadEditResult result = document.ApplyEdit("LAYER", planned, s =>

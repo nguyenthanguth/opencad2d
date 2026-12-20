@@ -3171,6 +3171,7 @@ namespace OpenCAD2D
                 if (!_dashes.TryGetValue(linetype, out pattern))
                 {
                     pattern = null;
+                    _document?.NoteLinetypeRead(linetype);
 
                     try
                     {
@@ -3339,6 +3340,7 @@ namespace OpenCAD2D
 
             if (!_fonts.TryGetValue(key, out TextFont font))
             {
+                _document?.NoteTextStyleRead(key);
                 font = new TextFont(null, 0.0, 1.0);
 
                 try

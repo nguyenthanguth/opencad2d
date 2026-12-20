@@ -180,7 +180,14 @@ namespace OpenCAD2D
             {
                 CadEditResult added = document.ApplyEdit(
                     "LAYOUT",
-                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layout", null, label) },
+                    new[]
+                    {
+                        // The layout draws its own sheet: no list drawn is drawn again, and model space is not touched.
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layout", null, label)
+                        {
+                            ChangesLayouts = true,
+                        },
+                    },
                     s => CadCommands.AddLayout(s.Database, label)
                 );
 
@@ -298,7 +305,14 @@ namespace OpenCAD2D
 
             return document.ApplyEdit(
                 "TABORDER",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reorder layouts", null, null) },
+                new[]
+                {
+                    // Only the order of the tabs changes: nothing is drawn again.
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reorder layouts", null, null)
+                    {
+                        ChangesLayouts = true,
+                    },
+                },
                 s => WriteTabOrders(remaining)
             );
         }
@@ -358,7 +372,10 @@ namespace OpenCAD2D
                         "Copy layout",
                         string.Join(", ", sources.Select(l => l.LayoutName)),
                         null
-                    ),
+                    )
+                    {
+                        ChangesLayouts = true,
+                    },
                 },
                 s =>
                 {
@@ -408,7 +425,10 @@ namespace OpenCAD2D
                 .ToList();
             HashSet<string> deletedNames = document.CopyOfDeletedLayoutNames();
             CadEditRecord[] records = targetNames
-                .Select(n => new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layout", n, null))
+                .Select(n => new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layout", n, null)
+                {
+                    ChangesLayouts = true,
+                })
                 .ToArray();
             CadEditResult result = document.ApplyEdit("LAYOUT", records, s =>
             {
