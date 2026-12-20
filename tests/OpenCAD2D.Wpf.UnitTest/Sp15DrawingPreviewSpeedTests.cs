@@ -66,13 +66,17 @@ namespace OpenCAD2D.Wpf.UnitTest
                             {
                                 PreviewDispatcher = Dispatcher.CurrentDispatcher,
                             };
-                            return new DesignCenterItemViewModel(
+                            var row = new DesignCenterItemViewModel(
                                 center,
                                 DesignCenterItemKind.Drawing,
                                 "big",
                                 string.Empty,
                                 path
                             );
+
+                            // The pane reads only the first row selected.
+                            center.SetSelectedItems(new[] { row });
+                            return row;
                         },
                         row =>
                         {

@@ -53,8 +53,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             return bytes;
         }
 
-        /// <summary>A drawing of <paramref name="lines"/> lines, a diagonal row of them, and a circle of the radius given, saved as xref\big.dxf.</summary>
-        internal static string Big(TestFolder folder, int lines, double radius)
+        /// <summary>A drawing of <paramref name="lines"/> lines, a diagonal row of them, and a circle of the radius given, saved as xref\<paramref name="name"/> (big.dxf unless another name is given).</summary>
+        internal static string Big(TestFolder folder, int lines, double radius, string name = "big.dxf")
         {
             DxfDatabase database = CadTemplate.CreateMetric();
 
@@ -70,7 +70,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             database.ModelSpace.AppendEntity(new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), radius));
             Directory.CreateDirectory(Path.Combine(folder.FullPath, "xref"));
-            return folder.Write(Path.Combine("xref", "big.dxf"), database);
+            return folder.Write(Path.Combine("xref", name), database);
         }
 
         /// <summary>The palette over a drawing with the file <paramref name="path"/> attached and, after it, the drawing's own row and a second file attached.</summary>
