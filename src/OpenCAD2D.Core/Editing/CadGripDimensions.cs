@@ -332,6 +332,31 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Whether a number held in one field leaves none for the other, so that holding both would show a field locked whose
+        /// number nothing uses: a length and the change in length of the same segment are one dimension, so are an angle and the
+        /// change in angle, and an arc's length change and its radius each name the end's place alone.
+        /// </summary>
+        /// <param name="field">The index of a field in <see cref="Fields"/>.</param>
+        /// <param name="other">The index of another field.</param>
+        /// <returns>True where <paramref name="field"/> and <paramref name="other"/> are different fields that hold the same thing.</returns>
+        internal bool Overrides(int field, int other)
+        {
+            if (field == other)
+            {
+                return false;
+            }
+
+            if (_shape == Shape.Arc)
+            {
+                return true;
+            }
+
+            CadGripDimensionField a = _fields[field];
+            CadGripDimensionField b = _fields[other];
+            return _shape == Shape.Pieces && a.Segment == b.Segment && a.IsAngle == b.IsAngle;
+        }
+
+        /// <summary>
         /// The value of a field with the grip at a point: a length in drawing units, an angle in radians counter-clockwise from
         /// the world's X axis (the segment as it runs from its start to its end) or its change, from minus pi to pi.
         /// </summary>
