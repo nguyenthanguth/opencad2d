@@ -379,7 +379,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static DxfBlockTableRecord CopyBlock(DxfDatabase real, DxfDatabase scratch, DxfBlockTableRecord block)
+        internal static DxfBlockTableRecord CopyBlock(DxfDatabase real, DxfDatabase scratch, DxfBlockTableRecord block)
         {
             if (scratch.BlockTable.Has(block.Name))
             {

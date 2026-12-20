@@ -219,16 +219,17 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// The picture of an entry of an arrowhead list, 22 by 12 pixels, as <see cref="Arrowhead"/> draws it: one of AutoCAD's
-        /// arrowheads in a drawing of its own, a user arrow's block in the copy of the drawing <paramref name="copy"/> gives;
-        /// null where it cannot be drawn, said at Debug as the dialog's.
+        /// arrowheads in a drawing of its own, a user arrow's block from the drawing <paramref name="drawing"/> gives, copied
+        /// alone with what it brings (its layers, linetypes and styles, the blocks it holds) into a small drawing, so that a
+        /// drawing of 300 000 lines is neither copied nor changed; null where it cannot be drawn, said at Debug as the dialog's.
         /// </summary>
-        internal static BitmapSource ArrowheadEntry(string name, Func<DxfDatabase> copy, string dialog)
+        internal static BitmapSource ArrowheadEntry(string name, Func<DxfDatabase> drawing, string dialog)
         {
             try
             {
                 return CadArrowheads.Names.Contains(name, StringComparer.OrdinalIgnoreCase)
                     ? Arrowhead(null, name, 22, 12)
-                    : Arrowhead(copy(), name, 22, 12);
+                    : Arrowhead(UserArrowOnly(drawing(), name), name, 22, 12);
             }
             catch (Exception exception)
                 when (exception is ArgumentException
@@ -239,6 +240,19 @@ namespace OpenCAD2D.Wpf
                 GeometryHelperLog.Debug(dialog + ": the arrowhead " + name + " was not drawn: " + exception.Message);
                 return null;
             }
+        }
+
+        /// <summary>A drawing of its own with the block of a user arrow copied into it, as it is in <paramref name="drawing"/>; no block where the drawing has none of the name.</summary>
+        private static DxfDatabase UserArrowOnly(DxfDatabase drawing, string name)
+        {
+            var small = new DxfDatabase("AC1027");
+
+            if (drawing.BlockTable.Has(name) && !drawing.BlockTable[name].IsLayout)
+            {
+                CadMeasure.CopyBlock(drawing, small, drawing.BlockTable[name]);
+            }
+
+            return small;
         }
 
         /// <summary>Draws one leader of a drawing alone, in a drawing of its own made by copying it with its block.</summary>

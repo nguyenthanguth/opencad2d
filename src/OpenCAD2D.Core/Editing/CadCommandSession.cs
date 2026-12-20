@@ -2760,11 +2760,7 @@ namespace OpenCAD2D
                 {
                     changed.Add(handle);
 
-                    if (remove)
-                    {
-                        _pickOrder.RemoveAll(h => string.Equals(h, handle, StringComparison.OrdinalIgnoreCase));
-                    }
-                    else
+                    if (!remove)
                     {
                         _pickOrder.Add(handle);
                     }
@@ -2777,17 +2773,7 @@ namespace OpenCAD2D
 
             if (remove)
             {
-                foreach (string handle in changed)
-                {
-                    _whole.Remove(handle);
-                    _unwindowed.Remove(handle);
-                    _clicks.RemoveAll(p => string.Equals(p.Key, handle, StringComparison.OrdinalIgnoreCase));
-                    _windows.RemoveAll(w => string.Equals(w.Key, handle, StringComparison.OrdinalIgnoreCase));
-                    _crossingPolygons.RemoveAll(p =>
-                        string.Equals(p.Item1, handle, StringComparison.OrdinalIgnoreCase)
-                    );
-                    _firstNotCrossing.Remove(handle);
-                }
+                ForgetGathered(changed);
             }
 
             List<string> replaced = _pickAdd0Replaced;

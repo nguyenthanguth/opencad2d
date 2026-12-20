@@ -779,7 +779,6 @@ namespace OpenCAD2D.Wpf
         private string _tab = TabNames[0];
         private string _refused = string.Empty;
         private ImageSource _preview;
-        private DxfDatabase _copy;
         private StylePreviewViewModel _previewModel;
         private MLeaderFieldViewModel _hovered;
         private MLeaderFieldViewModel _focused;
@@ -1337,13 +1336,9 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>The picture of an entry of the Symbol list, as AutoCAD's list shows it; a user arrow from a copy of the drawing.</summary>
+        /// <summary>The picture of an entry of the Symbol list, as AutoCAD's list shows it; a user arrow from its block copied alone.</summary>
         private BitmapSource ArrowPicture(string name) =>
-            CadStylePreview.ArrowheadEntry(
-                name,
-                () => _copy = _copy ?? DxfDatabase.Parse(_document.Database.ToText()),
-                "MultileaderStyle"
-            );
+            CadStylePreview.ArrowheadEntry(name, () => _document.Database, "MultileaderStyle");
 
         private IReadOnlyList<MLeaderChoice> TextStyleChoices() =>
             CadTextStyleEditor.Styles(_document.Database).Select(s => new MLeaderChoice(s.Name, s.Name)).ToList();

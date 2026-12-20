@@ -142,7 +142,6 @@ namespace OpenCAD2D.Wpf
         private string _maxPoints;
         private string _arrow;
         private string _notice = string.Empty;
-        private DxfDatabase _copy;
 
         /// <summary>Makes the dialog over a request.</summary>
         /// <param name="request">The request of QLEADER's Settings.</param>
@@ -651,13 +650,9 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(SelectedArrowChoice));
         }
 
-        /// <summary>The picture of an arrowhead of the list, drawn as a leader draws it; a user arrow from a copy of the drawing, made once.</summary>
+        /// <summary>The picture of an arrowhead of the list, drawn as a leader draws it; a user arrow from its block copied alone.</summary>
         private BitmapSource PictureOf(string name) =>
-            CadStylePreview.ArrowheadEntry(
-                name,
-                () => _copy = _copy ?? DxfDatabase.Parse(Request.Document.Database.ToText()),
-                "LeaderSettings"
-            );
+            CadStylePreview.ArrowheadEntry(name, () => Request.Document.Database, "LeaderSettings");
 
         private void StepPoints(int step)
         {
