@@ -24,7 +24,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 GlobalSettings settings = Load(folder, OldFile);
 
-                Assert.Equal("DRAWINGS", settings.Keys["Ctrl+2"]);
+                Assert.Equal("ADCENTER", settings.Keys["Ctrl+2"]);
                 Assert.Equal("PROPERTIES", settings.Keys["Ctrl+1"]);
                 Assert.Equal("OSNAP", settings.Keys["F3"]);
                 Assert.False(settings.Keys.ContainsKey("Ctrl+S"));
@@ -58,7 +58,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 string path = System.IO.Path.Combine(folder.FullPath, "saved.json");
                 Load(folder, OldFile).Save(path);
                 GlobalSettings read = GlobalSettings.Load(path);
-                Assert.Equal("DRAWINGS", read.Keys["Ctrl+2"]);
+                Assert.Equal("ADCENTER", read.Keys["Ctrl+2"]);
 
                 string withList =
                     "{ \"shortcuts\": { \"keys\": { \"Ctrl+1\": \"PROPERTIES\" }, \"knownDefaultKeys\": [\"Ctrl+1\", \"Ctrl+2\"] } }";
@@ -79,22 +79,108 @@ namespace OpenCAD2D.Wpf.UnitTest
                 );
 
                 Assert.Equal("MOVE", settings.Keys["Ctrl+2"]);
-                Assert.DoesNotContain(settings.Keys, p => p.Value == "DRAWINGS");
+                Assert.DoesNotContain(settings.Keys, p => p.Value == "ADCENTER");
             }
         }
 
         [Fact]
-        public void DrawingsGivenAnotherKeyByTheUser_IsNotGivenCtrlTwoAsWell()
+        public void AdcenterGivenAnotherKeyByTheUser_IsNotGivenCtrlTwoAsWell()
         {
             using (var folder = new TestFolder())
             {
                 GlobalSettings settings = Load(
                     folder,
-                    "{ \"shortcuts\": { \"keys\": { \"Ctrl+Shift+D\": \"DRAWINGS\", \"Ctrl+1\": \"PROPERTIES\" } } }"
+                    "{ \"shortcuts\": { \"keys\": { \"Ctrl+Shift+D\": \"ADCENTER\", \"Ctrl+1\": \"PROPERTIES\" } } }"
                 );
 
                 Assert.False(settings.Keys.ContainsKey("Ctrl+2"));
-                Assert.Equal("DRAWINGS", settings.Keys["Ctrl+Shift+D"]);
+                Assert.Equal("ADCENTER", settings.Keys["Ctrl+Shift+D"]);
+            }
+        }
+
+        [Fact]
+        public void AFileThatKeptTheOldCtrlTwoAndThree_TakesAutoCadsOnce_AndAnyOtherCommandThereStays()
+        {
+            using (var folder = new TestFolder())
+            {
+                string old =
+                    "{ \"shortcuts\": { \"keys\": { \"Ctrl+1\": \"PROPERTIES\", \"Ctrl+2\": \"DRAWINGS\", \"Ctrl+3\": \"RIBBON\" }, "
+                    + "\"knownDefaultKeys\": [\"Ctrl+1\", \"Ctrl+2\", \"Ctrl+3\"] } }";
+                GlobalSettings settings = Load(folder, old);
+
+                Assert.Equal("ADCENTER", settings.Keys["Ctrl+2"]);
+                Assert.Equal("TOOLPALETTES", settings.Keys["Ctrl+3"]);
+                Assert.DoesNotContain(settings.Keys, p => p.Value == "DRAWINGS" || p.Value == "RIBBON");
+
+                string path = System.IO.Path.Combine(folder.FullPath, "saved.json");
+                settings.Save(path);
+                GlobalSettings again = GlobalSettings.Load(path);
+                Assert.Equal("ADCENTER", again.Keys["Ctrl+2"]);
+
+                GlobalSettings own = Load(
+                    folder,
+                    "{ \"shortcuts\": { \"keys\": { \"Ctrl+2\": \"DRAWINGS\", \"Ctrl+3\": \"MOVE\" }, \"knownDefaultKeys\": [\"Ctrl+2\", \"Ctrl+3\"] } }"
+                );
+                Assert.Equal("ADCENTER", own.Keys["Ctrl+2"]);
+                Assert.Equal("MOVE", own.Keys["Ctrl+3"]);
+
+                GlobalSettings current = Load(
+                    folder,
+                    "{ \"shortcuts\": { \"keys\": { \"Ctrl+2\": \"DRAWINGS\" }, \"knownDefaultKeys\": [\"Ctrl+2\", \"Ctrl+4\"] } }"
+                );
+                Assert.Equal("DRAWINGS", current.Keys["Ctrl+2"]);
+            }
+        }
+
+        [Fact]
+        public void AFileThatGaveAdcenterAnotherKey_KeepsItsDrawingsOnCtrlTwo_AndLeavesItsKeysAlone()
+        {
+            using (var folder = new TestFolder())
+            {
+                GlobalSettings settings = Load(
+                    folder,
+                    "{ \"shortcuts\": { \"keys\": { \"Ctrl+1\": \"PROPERTIES\", \"Ctrl+2\": \"DRAWINGS\", \"Ctrl+3\": \"RIBBON\", \"Ctrl+Alt+2\": \"ADCENTER\" }, "
+                        + "\"knownDefaultKeys\": [\"Ctrl+1\", \"Ctrl+2\", \"Ctrl+3\"] } }"
+                );
+
+                Assert.Equal("DRAWINGS", settings.Keys["Ctrl+2"]);
+                Assert.Equal("ADCENTER", settings.Keys["Ctrl+Alt+2"]);
+                Assert.Equal("TOOLPALETTES", settings.Keys["Ctrl+3"]);
+                Assert.DoesNotContain(settings.Keys, p => p.Value == "RIBBON");
+
+                GlobalSettings lower = Load(
+                    folder,
+                    "{ \"shortcuts\": { \"keys\": { \"Ctrl+2\": \"drawings\", \"Ctrl+Alt+3\": \"toolpalettes\" }, "
+                        + "\"knownDefaultKeys\": [\"Ctrl+2\", \"Ctrl+3\"] } }"
+                );
+
+                Assert.Equal("ADCENTER", lower.Keys["Ctrl+2"]);
+                Assert.Equal("TOOLPALETTES", lower.Keys["Ctrl+Alt+3"]);
+                Assert.False(lower.Keys.ContainsKey("Ctrl+3"));
+            }
+        }
+
+        [Fact]
+        public void TheCtrlKeysOfTheTogglesAreAddedToAFileThatHasTheFunctionKeys_AndAUsersOwnIsNotTaken()
+        {
+            using (var folder = new TestFolder())
+            {
+                GlobalSettings settings = Load(
+                    folder,
+                    "{ \"shortcuts\": { \"keys\": { \"F8\": \"ORTHO\", \"F7\": \"GRID\", \"Ctrl+G\": \"MOVE\" }, \"knownDefaultKeys\": [\"F8\", \"F7\"] } }"
+                );
+
+                Assert.Equal("ORTHO", settings.Keys["F8"]);
+                Assert.Equal("ORTHO", settings.Keys["Ctrl+L"]);
+                Assert.Equal("MOVE", settings.Keys["Ctrl+G"]);
+                Assert.Equal("SHEETSET", settings.Keys["Ctrl+4"]);
+                Assert.Equal("QUICKCALC", settings.Keys["Ctrl+8"]);
+                Assert.Equal("QUIT", settings.Keys["Ctrl+Q"]);
+                Assert.Equal("HYPERLINK", settings.Keys["Ctrl+K"]);
+
+                string path = System.IO.Path.Combine(folder.FullPath, "saved.json");
+                settings.Save(path);
+                Assert.Equal(settings.Keys.Count, GlobalSettings.Load(path).Keys.Count);
             }
         }
 

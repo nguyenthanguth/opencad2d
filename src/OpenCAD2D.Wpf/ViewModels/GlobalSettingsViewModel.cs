@@ -794,6 +794,9 @@ namespace OpenCAD2D.Wpf
     {
         private static readonly string[] Toggles = { "OSNAP", "GRID", "ORTHO", "SNAP", "POLAR", "OTRACK", "DYN" };
 
+        // What only a key runs, with no command of its own: its row stays on the Shortcuts page where no key is given it, so that one can be.
+        private static readonly string[] KeyOnlyTargets = { "DRAWINGS" };
+
         private static readonly string[] NamedColours =
         {
             "Black #000000",
@@ -1720,6 +1723,13 @@ namespace OpenCAD2D.Wpf
 
             // Apply only the keys this dialog changed since it opened (or last applied), keeping every key changed
             // elsewhere while the dialog was open (palette bounds, status bar items, toggles, records, plugin state).
+            // The aliases changed go to acad.pgp first; those it then holds are the file's, and the settings do not keep them.
+            IReadOnlyDictionary<string, string> rows = AliasesOfRows();
+            _model.SaveAliasesToPgp(_aliasesShown, rows);
+            _pgpShown = PgpAliasesNow();
+            SetWorkingShortcuts();
+            _aliasesShown = rows;
+            _settingsBase = _working.Aliases;
             GlobalSettings merged = _working.WithChangesAppliedTo(_openedJson, _model.Settings);
             _model.ApplySettings(merged);
             _openedJson = _working.ToJson();
@@ -1804,6 +1814,7 @@ namespace OpenCAD2D.Wpf
 
             LoadTrustedFolders();
             FillShortcuts(false);
+            _aliasesShown = _aliasesShown ?? AliasesOfRows();
             _loading = false;
             BuildTabs();
             BuildFilesTree();
@@ -1831,12 +1842,7 @@ namespace OpenCAD2D.Wpf
                 _working.SetFontSubstitutions(
                     FontSubstitutions.Select(r => new KeyValuePair<string, string>(r.Font, r.DrawnIn))
                 );
-                _working.SetShortcuts(
-                    _allShortcuts.SelectMany(r =>
-                        r.AliasList.Select(a => new KeyValuePair<string, string>(a, r.Command))
-                    ),
-                    _allShortcuts.SelectMany(r => r.KeyList.Select(k => new KeyValuePair<string, string>(k, r.Command)))
-                );
+                SetWorkingShortcuts();
             }
             catch (ArgumentException ex)
             {
@@ -2186,20 +2192,83 @@ namespace OpenCAD2D.Wpf
         internal static string DescriptionOf(string command) =>
             command != null && Descriptions.TryGetValue(command, out string description) ? description : string.Empty;
 
+        // The aliases the Shortcuts page showed when it opened or was last applied (those of the settings and acad.pgp over them): what the
+        // changes to acad.pgp are made against.
+        private IReadOnlyDictionary<string, string> _aliasesShown;
+
+        // The aliases acad.pgp gave the page, and those the settings held under them: acad.pgp's own are not kept in the settings.
+        private IReadOnlyDictionary<string, string> _pgpShown = new Dictionary<string, string>();
+        private IReadOnlyDictionary<string, string> _settingsBase = new Dictionary<string, string>();
+
+        private IReadOnlyDictionary<string, string> PgpAliasesNow() =>
+            _model.PgpAliases().ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Takes the rows of the page into the settings edited. An alias acad.pgp holds that the page still shows on its command is the file's
+        /// and stays out (the settings keep what they held for it, so that taking it from the file gives that back); one the user gave another
+        /// command is kept; one the user took out is gone, the settings' own coming back under it.
+        /// </summary>
+        private void SetWorkingShortcuts()
+        {
+            var aliases = AliasesOfRows().ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
+
+            foreach (KeyValuePair<string, string> fromFile in _pgpShown)
+            {
+                if (
+                    aliases.TryGetValue(fromFile.Key, out string command)
+                    && !string.Equals(command, fromFile.Value, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    continue;
+                }
+
+                if (_settingsBase.TryGetValue(fromFile.Key, out string held))
+                {
+                    aliases[fromFile.Key] = held;
+                }
+                else
+                {
+                    aliases.Remove(fromFile.Key);
+                }
+            }
+
+            _working.SetShortcuts(
+                aliases,
+                _allShortcuts.SelectMany(r => r.KeyList.Select(k => new KeyValuePair<string, string>(k, r.Command)))
+            );
+        }
+
+        private IReadOnlyDictionary<string, string> AliasesOfRows() =>
+            _allShortcuts
+                .SelectMany(r => r.AliasList.Select(a => new KeyValuePair<string, string>(a, r.Command)))
+                .GroupBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().Value, StringComparer.OrdinalIgnoreCase);
+
         /// <summary>The commands with their aliases and keys: those of the settings, or AutoCAD's with <paramref name="autoCad"/>, and those plugins and extensions added.</summary>
         private void FillShortcuts(bool autoCad)
         {
             CadShortcuts extras = _model.ExtraShortcuts();
-            IReadOnlyDictionary<string, string> aliases = MainViewModel.MergeShortcuts(
-                extras.Aliases,
-                autoCad ? CadShortcuts.Default.Aliases : _working.Aliases
+            _settingsBase = autoCad ? CadShortcuts.Default.Aliases : _working.Aliases;
+            _pgpShown = PgpAliasesNow();
+            var shown = new SortedDictionary<string, string>(
+                MainViewModel.MergeShortcuts(extras.Aliases, _settingsBase).ToDictionary(p => p.Key, p => p.Value),
+                StringComparer.OrdinalIgnoreCase
             );
+
+            // What acad.pgp holds is on the command lines over the settings, and so on the page.
+            foreach (KeyValuePair<string, string> fromFile in _pgpShown)
+            {
+                shown[fromFile.Key] = fromFile.Value;
+            }
+
+            IReadOnlyDictionary<string, string> aliases = shown;
             IReadOnlyDictionary<string, string> keys = MainViewModel.MergeShortcuts(
                 extras.Keys,
                 autoCad ? CadShortcuts.Default.Keys : _working.Keys
             );
             var commands = new SortedSet<string>(_model.CommandNames(), StringComparer.OrdinalIgnoreCase);
             commands.UnionWith(Toggles);
+            commands.UnionWith(KeyOnlyTargets);
             commands.UnionWith(aliases.Values);
             commands.UnionWith(keys.Values);
             _allShortcuts = commands

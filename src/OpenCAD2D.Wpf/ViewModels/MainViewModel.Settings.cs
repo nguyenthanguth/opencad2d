@@ -101,6 +101,13 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets the file the settings are saved to by the dialog's OK: <see cref="GlobalSettings.DefaultPath"/> until set.</summary>
         public string SettingsPath { get; set; } = DefaultSettingsPath;
 
+        /// <summary>
+        /// Gets or sets the user's acad.pgp, the file the command aliases are kept in beside the settings and the only one the app
+        /// writes: Options writes the aliases changed there to it, and it is read, over the first acad.pgp of the support folders, when a
+        /// drawing is opened and by REINIT. The app sets <c>%AppData%\OpenCAD2D\acad.pgp</c>; null, as in a test, for none.
+        /// </summary>
+        public string PgpPath { get; set; }
+
         /// <summary>Gets or sets the model sources a host that makes drawings from a model gives; nothing of the presenter shows or reads them.</summary>
         public IReadOnlyList<CadSourceInfo> SettingsSources
         {
@@ -640,6 +647,7 @@ namespace OpenCAD2D.Wpf
 
             SwapSettings((settings ?? throw new ArgumentNullException(nameof(settings))).Clone());
             _settings.SaveSkipped += OnSettingsSaveSkipped;
+
             ApplySheetSetOptions();
             UseLoadSecuritySettings();
             UseLispEnvironmentSettings();
@@ -685,6 +693,7 @@ namespace OpenCAD2D.Wpf
                 file.Document.Fonts = FontsOf(file.Document);
                 file.Document.SupportFolders = _settings.SupportSearchFolders;
                 file.Document.PlotStyleFolder = PlotStyleFolder;
+                CadCommands.ReloadPgp(file.Session);
             }
 
             foreach (StatusToggleViewModel toggle in Toggles)
@@ -1551,7 +1560,15 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            // A key given RIBBON (Ctrl+3) shows the ribbon when it is hidden and hides it when it is shown; typed, RIBBON still
+            // A key given QUICKCALC or SHEETSET (AutoCAD's Ctrl+8 and Ctrl+4) works as the palette's button does: it shows the palette when it
+            // is closed and closes it when it is open, and leaves a command running going on where the palette may be shown with one.
+            if (target == "QUICKCALC" || target == "SHEETSET")
+            {
+                StartButtonCommand(target);
+                return _current != null || CanRunWithoutDocument(target);
+            }
+
+            // A key given RIBBON (no key at first) shows the ribbon when it is hidden and hides it when it is shown; typed, RIBBON still
             // shows it and RIBBONCLOSE hides it.
             if (target == "RIBBON")
             {
@@ -1629,7 +1646,8 @@ namespace OpenCAD2D.Wpf
 
             if (_current == null)
             {
-                return _extensions.Any(e => e.TryRunWithoutDocument(target));
+                // QUIT and the other commands of the window that need no drawing (Ctrl+Q), then the extensions' own.
+                return RunWindowCommandWithoutDocument(target) || _extensions.Any(e => e.TryRunWithoutDocument(target));
             }
 
             StartCommand(target);
@@ -1738,6 +1756,112 @@ namespace OpenCAD2D.Wpf
         private void OnSettingsSaveSkipped(object sender, string path) => NoteSettingsSaveSkipped(path);
 
         /// <summary>
+        /// The aliases acad.pgp gives the command lines: those of the first acad.pgp of the support folders, then those of
+        /// <see cref="PgpPath"/> over them, that a command line can use. Where no drawing is open, the same as a new drawing reads.
+        /// </summary>
+        internal IReadOnlyList<KeyValuePair<string, string>> PgpAliases() =>
+            CadCommands.UsablePgpAliases(Preview(), CadPgpFile.FilesOf(_settings.SupportSearchFolders, PgpPath))
+            ?? new List<KeyValuePair<string, string>>();
+
+        /// <summary>
+        /// Writes the aliases the user changed in Options to <see cref="PgpPath"/>, the only acad.pgp the app writes, as AutoCAD's alias
+        /// editor does: those new or with another command are set, those taken out are dropped, every other line of the file is left as it
+        /// is, and a file not there is made with the changed aliases alone. The command line says which file was written, or why it was not.
+        /// </summary>
+        /// <param name="before">The aliases Options showed when it opened or was last applied.</param>
+        /// <param name="now">The aliases it has now.</param>
+        internal void SaveAliasesToPgp(
+            IReadOnlyDictionary<string, string> before,
+            IReadOnlyDictionary<string, string> now
+        )
+        {
+            var set = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var removed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (KeyValuePair<string, string> pair in now)
+            {
+                if (
+                    !before.TryGetValue(pair.Key, out string old)
+                    || !string.Equals(old, pair.Value, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    set[pair.Key] = pair.Value;
+                }
+            }
+
+            foreach (string alias in before.Keys.Where(a => !now.ContainsKey(a)))
+            {
+                removed.Add(alias);
+            }
+
+            if (set.Count == 0 && removed.Count == 0)
+            {
+                return;
+            }
+
+            SaySupportAliases(removed);
+
+            if (string.IsNullOrWhiteSpace(PgpPath))
+            {
+                return;
+            }
+
+            // An alias that is AutoCAD's own already is not written new: a reset to AutoCAD's aliases leaves the file clean.
+            var notAdded = new HashSet<string>(
+                set.Where(p =>
+                        CadShortcuts.Default.Aliases.TryGetValue(p.Key, out string own)
+                        && string.Equals(own, p.Value, StringComparison.OrdinalIgnoreCase)
+                    )
+                    .Select(p => p.Key),
+                StringComparer.OrdinalIgnoreCase
+            );
+            string error = CadPgpFile.Write(PgpPath, set, removed, notAdded, out bool changed);
+
+            if (error != null)
+            {
+                Say("acad.pgp was not saved: " + error);
+            }
+            else if (changed)
+            {
+                Say("The command aliases were written to " + PgpPath);
+            }
+        }
+
+        /// <summary>
+        /// Says which of the aliases the user took out come from the acad.pgp of a support folder, which the app only reads: the file the
+        /// app writes cannot take them out, so they can only be removed there.
+        /// </summary>
+        /// <param name="removed">The aliases taken out.</param>
+        private void SaySupportAliases(ISet<string> removed)
+        {
+            string support = CadPgpFile.FilesOf(_settings.SupportSearchFolders, null).FirstOrDefault();
+            HashSet<string> held = support == null ? null : CadPgpFile.AliasesOf(support);
+
+            if (held == null)
+            {
+                return;
+            }
+
+            List<string> stay = removed
+                .Where(held.Contains)
+                .OrderBy(a => a, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(a => a, StringComparer.Ordinal)
+                .ToList();
+
+            if (stay.Count > 0)
+            {
+                Say(
+                    (stay.Count == 1 ? "The alias " : "The aliases ")
+                        + string.Join(", ", stay)
+                        + (stay.Count == 1 ? " comes" : " come")
+                        + " from "
+                        + support
+                        + " and can only be removed there."
+                );
+            }
+        }
+
+        /// <summary>
         /// Gives a command line the settings' aliases and keys: those the settings hold win, and those a plugin or an extension
         /// added that AutoCAD's table and the settings before did not stay.
         /// </summary>
@@ -1750,6 +1874,9 @@ namespace OpenCAD2D.Wpf
             RecordApplied(applied.Aliases, _settings.Aliases, extras.Aliases, CadShortcuts.Default.Aliases);
             RecordApplied(applied.Keys, _settings.Keys, extras.Keys, CadShortcuts.Default.Keys);
             registry.Shortcuts = new CadShortcuts(aliases, keys);
+
+            // What acad.pgp gave is gone with the table replaced; the sessions read the file again after this.
+            registry.PgpApplied.Clear();
         }
 
         /// <summary>
@@ -1761,8 +1888,14 @@ namespace OpenCAD2D.Wpf
         {
             _appliedShortcuts.TryGetValue(registry, out AppliedShortcuts applied);
             return new CadShortcuts(
-                ExtraEntries(registry.Shortcuts.Aliases, CadShortcuts.Default.Aliases, applied?.Aliases, registry),
-                ExtraEntries(registry.Shortcuts.Keys, CadShortcuts.Default.Keys, applied?.Keys, registry)
+                ExtraEntries(
+                    registry.Shortcuts.Aliases,
+                    CadShortcuts.Default.Aliases,
+                    applied?.Aliases,
+                    registry,
+                    registry.PgpApplied
+                ),
+                ExtraEntries(registry.Shortcuts.Keys, CadShortcuts.Default.Keys, applied?.Keys, registry, null)
             );
         }
 
@@ -1770,11 +1903,29 @@ namespace OpenCAD2D.Wpf
             IReadOnlyDictionary<string, string> current,
             IReadOnlyDictionary<string, string> autoCad,
             Dictionary<string, AppliedShortcut> applied,
-            CadCommandRegistry registry
+            CadCommandRegistry registry,
+            Dictionary<string, CadPgpFile.Applied> fromPgp
         )
         {
-            foreach (KeyValuePair<string, string> pair in current)
+            foreach (KeyValuePair<string, string> given in current)
             {
+                KeyValuePair<string, string> pair = given;
+
+                // An alias acad.pgp gave is the file's, not an extra: what it replaced, if anything, is the extra.
+                if (
+                    fromPgp != null
+                    && fromPgp.TryGetValue(pair.Key, out CadPgpFile.Applied read)
+                    && string.Equals(read.Target, pair.Value, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    if (read.Replaced == null)
+                    {
+                        continue;
+                    }
+
+                    pair = new KeyValuePair<string, string>(pair.Key, read.Replaced);
+                }
+
                 if (autoCad.ContainsKey(pair.Key))
                 {
                     continue;
