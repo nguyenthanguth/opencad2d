@@ -585,8 +585,9 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// The picture of the objects selected, drawn once: in a copy of the drawing, a block of a name it has not made of
-        /// copies of them about the base point, drawn as the Blocks palette draws a block. The drawing itself is not touched.
+        /// The picture of the objects selected, drawn once: in a drawing of its own, a block made of copies of them about the
+        /// base point, drawn as the Blocks palette draws a block. Only the objects selected are copied, with what they bring,
+        /// so a drawing of 300 000 lines is not copied for a picture 44 pixels wide. The drawing itself is not touched.
         /// </summary>
         private ImageSource Selection()
         {
@@ -605,13 +606,14 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                DxfDatabase copy = DxfDatabase.Parse(Request.Document.Database.ToText());
+                DxfDatabase drawing = Request.Document.Database;
+                var copy = new DxfDatabase("AC1027");
                 var entities = new List<DxfEntity>();
 
                 foreach (string handle in objects)
                 {
                     if (
-                        copy.TryGetObject(handle, out DxfDBObject found)
+                        drawing.TryGetObject(handle, out DxfDBObject found)
                         && found is DxfEntity entity
                         && !entity.IsErased
                     )
@@ -625,16 +627,10 @@ namespace OpenCAD2D.Wpf
                     return null;
                 }
 
-                string name = "PREVIEW";
-
-                for (int i = 1; copy.BlockTable.Has(name); i++)
-                {
-                    name = "PREVIEW" + i.ToString(CultureInfo.InvariantCulture);
-                }
-
+                const string name = "PREVIEW";
                 var record = new DxfBlockTableRecord { Name = name, Origin = Request.BasePoint };
                 copy.BlockTable.Add(record);
-                copy.WblockCloneObjects(entities, record);
+                drawing.WblockCloneObjects(entities, record);
                 _selection = CadStylePreview.Block(copy, name, Request.Document.Fonts, 44, 44);
             }
             catch (Exception exception)

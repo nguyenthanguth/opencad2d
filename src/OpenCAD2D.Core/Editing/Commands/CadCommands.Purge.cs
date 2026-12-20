@@ -136,7 +136,12 @@ namespace OpenCAD2D
             // layers found." after the only block holding LX is purged).
             if (verify)
             {
-                var unusedByKind = kinds.Select(kind => Unused(c, kind[0], pattern)).ToList();
+                List<List<KeyValuePair<string, DxfDBObject>>> unusedByKind = UnusedOfKinds(
+                    c.Database,
+                    kinds.Select(kind => kind[0]).ToList(),
+                    pattern,
+                    true
+                );
 
                 for (int k = 0; k < kinds.Count; k++)
                 {
@@ -187,9 +192,17 @@ namespace OpenCAD2D
             {
                 var chosen = new List<KeyValuePair<string[], string>>();
 
-                foreach (string[] kind in kinds)
+                List<List<KeyValuePair<string, DxfDBObject>>> unusedByKind = UnusedOfKinds(
+                    c.Database,
+                    kinds.Select(kind => kind[0]).ToList(),
+                    pattern,
+                    true
+                );
+
+                for (int k = 0; k < kinds.Count; k++)
                 {
-                    List<KeyValuePair<string, DxfDBObject>> unused = Unused(c, kind[0], pattern);
+                    string[] kind = kinds[k];
+                    List<KeyValuePair<string, DxfDBObject>> unused = unusedByKind[k];
 
                     if (unused.Count > 0)
                     {
@@ -349,31 +362,68 @@ namespace OpenCAD2D
             "BLOCK_RECORD",
         };
 
-        /// <summary>The objects of a kind nothing uses whose names match a pattern, in ordinal order of their names, those AutoCAD keeps left out.</summary>
-        private static List<KeyValuePair<string, DxfDBObject>> Unused(
-            CadCommandContext c,
-            string kind,
-            string pattern,
-            bool includeAnonymousBlocks = true
-        ) => Unused(c.Database, kind, pattern, includeAnonymousBlocks);
-
         /// <summary>The objects of a kind nothing uses in <paramref name="db"/> whose names match a pattern, in ordinal order of their names, those AutoCAD keeps left out.</summary>
         private static List<KeyValuePair<string, DxfDBObject>> Unused(
             DxfDatabase db,
             string kind,
             string pattern,
             bool includeAnonymousBlocks = true
+        ) => UnusedOfKinds(db, new[] { kind }, pattern, includeAnonymousBlocks)[0];
+
+        /// <summary>
+        /// What <see cref="Unused(DxfDatabase,string,string,bool)"/> gives for each of the kinds, in their order, the uses of the drawing
+        /// counted once for all of them: counting is a walk of every record of the file, and one pass of -PURGE All asks about
+        /// eleven kinds.
+        /// </summary>
+        private static List<List<KeyValuePair<string, DxfDBObject>>> UnusedOfKinds(
+            DxfDatabase db,
+            IReadOnlyList<string> kinds,
+            string pattern,
+            bool includeAnonymousBlocks
         )
         {
-            if (kind == "Regapps")
+            var candidatesOfKind = new List<List<KeyValuePair<string, DxfDBObject>>>(kinds.Count);
+            var objects = new List<DxfDBObject>();
+
+            foreach (string kind in kinds)
             {
-                return UnusedRegApps(db, pattern);
+                List<KeyValuePair<string, DxfDBObject>> candidates =
+                    kind == "Regapps" ? null : CandidatesOf(db, kind, includeAnonymousBlocks);
+                candidatesOfKind.Add(candidates);
+
+                // A group is used by nothing; it is purged for holding nothing.
+                if (candidates != null && kind != "Groups")
+                {
+                    foreach (KeyValuePair<string, DxfDBObject> candidate in candidates)
+                    {
+                        objects.Add(candidate.Value);
+                    }
+                }
             }
 
-            var candidates = new List<KeyValuePair<string, DxfDBObject>>();
+            var free = new HashSet<DxfDBObject>(objects.Count == 0 ? objects : db.Purge(objects));
+            var unusedOfKind = new List<List<KeyValuePair<string, DxfDBObject>>>(kinds.Count);
 
-            // A group is used by nothing; it is purged for holding nothing.
-            bool empty = kind == "Groups";
+            for (int i = 0; i < kinds.Count; i++)
+            {
+                unusedOfKind.Add(
+                    kinds[i] == "Regapps"
+                        ? UnusedRegApps(db, pattern)
+                        : UnusedAmong(db, kinds[i], candidatesOfKind[i], pattern, free)
+                );
+            }
+
+            return unusedOfKind;
+        }
+
+        /// <summary>The objects of a kind that could be purged, each with its name: those the drawing keeps by name (the current layer, the current text style) left out, whatever uses them.</summary>
+        private static List<KeyValuePair<string, DxfDBObject>> CandidatesOf(
+            DxfDatabase db,
+            string kind,
+            bool includeAnonymousBlocks
+        )
+        {
+            var candidates = new List<KeyValuePair<string, DxfDBObject>>();
 
             void Dictionary(DxfDBDictionary dictionary, string current)
             {
@@ -478,6 +528,18 @@ namespace OpenCAD2D
                     break;
             }
 
+            return candidates;
+        }
+
+        /// <summary>The candidates of a kind that nothing uses (<paramref name="free"/> holds those the drawing found free) and whose names match a pattern, in ordinal order of their names.</summary>
+        private static List<KeyValuePair<string, DxfDBObject>> UnusedAmong(
+            DxfDatabase db,
+            string kind,
+            List<KeyValuePair<string, DxfDBObject>> candidates,
+            string pattern,
+            HashSet<DxfDBObject> free
+        )
+        {
             var unused = new List<KeyValuePair<string, DxfDBObject>>();
 
             if (candidates.Count == 0)
@@ -485,14 +547,7 @@ namespace OpenCAD2D
                 return unused;
             }
 
-            var objects = new List<DxfDBObject>();
-
-            foreach (KeyValuePair<string, DxfDBObject> candidate in candidates)
-            {
-                objects.Add(candidate.Value);
-            }
-
-            var free = new HashSet<DxfDBObject>(empty ? objects : db.Purge(objects));
+            bool empty = kind == "Groups";
 
             if (kind == "LAyers")
             {
@@ -512,7 +567,7 @@ namespace OpenCAD2D
 
             foreach (KeyValuePair<string, DxfDBObject> candidate in candidates)
             {
-                if (free.Contains(candidate.Value) && CadWildcard.IsMatch(candidate.Key, pattern, true))
+                if ((empty || free.Contains(candidate.Value)) && CadWildcard.IsMatch(candidate.Key, pattern, true))
                 {
                     unused.Add(candidate);
                 }
