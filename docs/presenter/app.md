@@ -267,7 +267,7 @@ at 101.5,42 gives 100,40.
 | Ribbon options | Contextual Tab States…, grey |
 | Grip size | 1 to 20 on the slider (GRIPSIZE takes up to 255 in its box) |
 | Grips | **Grip Colors…**, **Show grips** (GRIPS), **Show grips within blocks** (GRIPBLOCK), **Show grip tips** (GRIPTIPS), **Show dynamic grip menu** and **Allow Ctrl+cycling behavior** (bits 2 and 1 of GRIPMULTIFUNCTIONAL), **Object selection limit for display of grips** (GRIPOBJLIMIT, 100 by default); Show single grip on groups and Show bounding box on groups are grey |
-| Preview | **When a command is active** and **When no command is active** (SELECTIONPREVIEW 2 and 1); Visual Effect Settings… (whose Exclude boxes are PREVIEWFILTER, set on the command line for now), **Command preview** (COMMANDPREVIEW: ticked for 1, which previews the result of TRIM, EXTEND, BREAK, OFFSET, FILLET, CHAMFER and BLEND; unticked for 0, which draws none); Property preview is grey |
+| Preview | **When a command is active** and **When no command is active** (SELECTIONPREVIEW 2 and 1); Visual Effect Settings… (whose Exclude boxes are PREVIEWFILTER, set on the command line for now), **Command preview** (COMMANDPREVIEW: ticked for 1, which previews the result of TRIM, EXTEND, BREAK, LENGTHEN DElta, Percent and Total, OFFSET, FILLET, CHAMFER and BLEND; unticked for 0, which draws none); Property preview is grey |
 
 **Window selection method** is PICKDRAG: **Click and click** (0), **Press and drag** (1) and **Both - Automatic detection** (2, the
 default). It is one store with the old Select by dragging, which is PICKDRAG 1: a settings file from before the merge that has
@@ -861,7 +861,7 @@ The commands that change objects preview the change at the object under the curs
 second object, draw both objects trimmed and the arc or line between them: two lines crossing at the origin, filleted with
 a radius of 12, show the arc from (0, 12) to (12, 0). TRIM, in Quick mode and in Standard, draws the piece a pick would cut away faded
 over the object, and EXTEND the object run on to its edge; while Shift is held each draws what the other would do, as a
-pick with Shift does. LENGTHEN DYnamic draws the object with its end at the cursor, BREAK
+pick with Shift does. A fence, a crossing box and, in Quick mode, a path dragged on nothing draw what they will cut as they are drawn: the pieces the picks along them take out, faded, for TRIM (a vertical fence across three rungs between two uprights fades the three pieces between them), the objects run on for EXTEND, and none of it with COMMANDPREVIEW 0. Each crossing is shown as it acts on the drawing as it stands: for EXTEND, an object that an earlier pick of the fence runs on can be a boundary for a later one in the cut, and is not in the preview. LENGTHEN DElta, Percent and Total draw the object under the cursor as the pick would leave it (DElta 20 over a line from (0, 0) to (100, 0), the cursor on its right half, draws the line to (120, 0); COMMANDPREVIEW 0 leaves them out), and DYnamic the object with its end at the cursor (a drag, which COMMANDPREVIEW 0 keeps), BREAK
 the piece its second point would take out, faded as TRIM's (AutoCAD's command preview, COMMANDPREVIEW, covers BREAK
 with TRIM, EXTEND and LENGTHEN). HATCH, at "Pick internal point", draws the hatch Enter would
 make of the areas picked so far and the one under the cursor; the boundary graph of the drawing is traced once for the first
@@ -871,7 +871,7 @@ move and the cursor is looked up in it after that, until the drawing, the view, 
 its height and rotation are asked, held at the point as the justification holds the text (on the baseline to the right
 of it for Left, half to each side for Center, about it for Middle, below it for the Top ones, as long as the two points
 are apart for Fit), and at "Enter text" the words typed so far where the line will stand. TABLE draws the outline of the table at the cursor, MLEADER the leader and its landing, QDIM
-the whole row of dimensions. ROTATE and SCALE by Reference Points move the ghost at the second point, -ARRAY's unit cell
+the whole row of dimensions. ROTATE and SCALE by Reference Points move the ghost at the second point, and a grip edit's ROTATE and SCALE by Reference draw the objects turned or scaled at "Specify new angle" and "Specify new length" as the answer will turn or scale them, -ARRAY's unit cell
 shows the cell alone, a rectangle from the first corner to the cursor, as AutoCAD's corner prompt draws it, and ALIGN moves the ghost by its first pair and turns it by its second. -ARRAY shows its copies too
 while the distance between columns is shown by two points, and in a Polar array while the angle to fill and the angle
 between items are asked, each measured from the centre to the cursor, and while it asks whether to rotate them.

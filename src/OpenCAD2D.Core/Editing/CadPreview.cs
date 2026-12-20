@@ -63,12 +63,12 @@ namespace OpenCAD2D
         public bool Fades => _fades != (_swaps && Shift);
 
         /// <summary>
-        /// Gets whether the preview is of the result of TRIM, EXTEND, BREAK, OFFSET, FILLET, CHAMFER or BLEND and
+        /// Gets whether the preview is of the result of TRIM, EXTEND (a fence and a crossing box too), BREAK, LENGTHEN DElta, Percent or Total, OFFSET, FILLET, CHAMFER or BLEND and
         /// COMMANDPREVIEW is 0, so that the prompt is given none, as AutoCAD 2021 draws no preview of the result then.
         /// </summary>
         internal bool IsOff => (_fades || _swaps || _result) && !_session.PreviewsResults;
 
-        /// <summary>Marks the preview as that of the result of a command (OFFSET, FILLET, CHAMFER, BLEND), which COMMANDPREVIEW 0 leaves out.</summary>
+        /// <summary>Marks the preview as that of the result of a command (LENGTHEN DElta, Percent and Total, the EXTEND fence and crossing box, OFFSET, FILLET, CHAMFER, BLEND), which COMMANDPREVIEW 0 leaves out.</summary>
         internal CadPreview OfResult()
         {
             _result = true;
@@ -88,6 +88,14 @@ namespace OpenCAD2D
         /// do to the object under the cursor and EXTEND what TRIM would.
         /// </summary>
         public bool Shift { get; set; }
+
+        /// <summary>
+        /// Gets or sets the path a press dragged on nothing has drawn so far, which a window sets before it asks for the
+        /// preview where the prompt takes such a path (TRIM and EXTEND in Quick mode): the answer previewed is then that path,
+        /// as it is once the button is let go, so that TRIM previews the pieces a path of 3 crossings takes out. Null, or fewer
+        /// than 2 points, previews the answer of the point at the cursor.
+        /// </summary>
+        internal IReadOnlyList<GeoPoint2> Dragged { get; set; }
 
         /// <summary>
         /// Gets or sets the text typed so far at a prompt for a line of text, which a window sets before it asks for the
@@ -217,6 +225,12 @@ namespace OpenCAD2D
         {
             CadPrompt prompt = Prompt;
             GeoPoint2? from = prompt?.BasePoint;
+
+            // A path dragged on nothing is answered as FeedPath answers it: its first point, the whole path with it.
+            if (prompt != null && prompt.StartsFenceOnMiss && Dragged != null && Dragged.Count >= 2)
+            {
+                return new CadInput(CadInputKind.Point, Dragged[0], 0.0, null, null) { Path = Dragged };
+            }
 
             if (prompt != null && prompt.Kind == CadPromptKind.Entity)
             {

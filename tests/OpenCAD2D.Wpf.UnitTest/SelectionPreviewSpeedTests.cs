@@ -98,7 +98,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                             attempts: 5
                         );
 
-                        Assert.Equal(CadCanvas.PreviewLimit, canvas.Options.Preview.Count);
+                        Assert.Equal(9_200, canvas.Options.Preview.Count);
 
                         _output.WriteLine(
                             "10k lines box drag frame (Preview="

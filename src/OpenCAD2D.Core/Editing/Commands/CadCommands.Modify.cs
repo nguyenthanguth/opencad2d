@@ -101,16 +101,48 @@ namespace OpenCAD2D
                 }
 
                 // The object under the cursor previews the piece a trim takes out, faded, or the object an extension runs on,
-                // and with Shift held what the other command does to it.
+                // and with Shift held what the other command does to it. A path dragged on nothing previews what its fence
+                // takes, as the fence does.
                 IReadOnlyList<string> cutting = edges.Value;
+                Func<List<KeyValuePair<string, GeoPoint2>>, IEnumerable<DxfEntity>> cutBy = picks =>
+                    CutPieces(c, picks, extend, cutting, meetCache);
                 Func<CadInput, IEnumerable<DxfEntity>> cut = input =>
                 {
+                    if (input.Path != null)
+                    {
+                        var crossed = new List<KeyValuePair<string, GeoPoint2>>();
+                        FenceCrossings(c, ThinnedPath(input.Path, c.Session.PickAperture / 4.0), extend, crossed);
+                        return cutBy(crossed);
+                    }
+
                     var preview = new List<DxfEntity>();
-                    return
-                        input.Kind == CadInputKind.Selection
-                        && CutOne(c, input.Handles[0], input.Point, extend != input.Shift, cutting, preview, meetCache)
-                        ? preview
-                        : null;
+
+                    if (input.Kind != CadInputKind.Selection)
+                    {
+                        return null;
+                    }
+
+                    // The xlines and rays are found once for the drawing as it stands, not by a scan of the space at each move.
+                    meetCache.Infinite = cutting == null ? meetCache.InfiniteFor(c) : null;
+
+                    try
+                    {
+                        return CutOne(
+                            c,
+                            input.Handles[0],
+                            input.Point,
+                            extend != input.Shift,
+                            cutting,
+                            preview,
+                            meetCache
+                        )
+                            ? preview
+                            : null;
+                    }
+                    finally
+                    {
+                        meetCache.Infinite = null;
+                    }
                 };
 
                 yield return asked.Previewing(CadPreview.Cutting(c, cut, extend));
@@ -161,7 +193,7 @@ namespace OpenCAD2D
                         }
                         else
                         {
-                            foreach (CadPrompt prompt in Fence(c, picks, extend, first))
+                            foreach (CadPrompt prompt in Fence(c, picks, extend, cutBy, first))
                             {
                                 yield return prompt;
                             }
@@ -171,8 +203,8 @@ namespace OpenCAD2D
                     {
                         foreach (
                             CadPrompt prompt in c.Input.Is("Fence")
-                                ? Fence(c, picks, extend)
-                                : Crossing(c, picks, extend)
+                                ? Fence(c, picks, extend, cutBy)
+                                : Crossing(c, picks, extend, cutBy)
                         )
                         {
                             yield return prompt;
@@ -186,22 +218,20 @@ namespace OpenCAD2D
 
                     foreach (KeyValuePair<string, GeoPoint2> pick in picks)
                     {
-                        string handle = Repick(c, pick.Key, pick.Value);
+                        PickFate fate = FateOf(c, pick, extend, out string handle);
 
-                        if (handle == null)
+                        if (fate == PickFate.Gone)
                         {
                             continue;
                         }
 
-                        DxfEntity target = c.Document.FindEntity(handle);
-
-                        if (target != null && CadLayerEditor.IsLocked(c.Database, target.Layer))
+                        if (fate == PickFate.Locked)
                         {
                             locked.Add(handle);
                             continue;
                         }
 
-                        if (!extend && IsPlanLinearDimension(target))
+                        if (fate == PickFate.CannotTrim)
                         {
                             if (cannotTrim.Add(handle))
                             {
@@ -388,12 +418,13 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Asks the points of a fence and gives each crossing of it with an object, along the fence; a first point already
-        /// given (a click on nothing in Quick mode) is not asked for again.
+        /// given (a click on nothing in Quick mode) is not asked for again; each next point previews what the fence to it cuts.
         /// </summary>
         private static IEnumerable<CadPrompt> Fence(
             CadCommandContext c,
             List<KeyValuePair<string, GeoPoint2>> picks,
             bool extend,
+            Func<List<KeyValuePair<string, GeoPoint2>>, IEnumerable<DxfEntity>> cutBy,
             GeoPoint2? given = null
         )
         {
@@ -424,7 +455,13 @@ namespace OpenCAD2D
                 yield return CadPrompt
                     .ForPoint("Specify next fence point", points[points.Count - 1], new[] { "Undo" })
                     .Banding(CadSelectionBandKind.Fence, points)
-                    .Refusing("Invalid response.");
+                    .Refusing("Invalid response.")
+                    .Previewing(FencePreview(c, extend, input =>
+                        {
+                            var picked = new List<KeyValuePair<string, GeoPoint2>>();
+                            FenceCrossings(c, new List<GeoPoint2>(points) { input.Point }, extend, picked);
+                            return cutBy(picked);
+                        }));
 
                 if (c.Input.IsPoint)
                 {
@@ -528,15 +565,7 @@ namespace OpenCAD2D
             double along = 0.0;
 
             // The xlines and rays reach any box: found once for the fence, not again for each of its segments.
-            var infinite = new List<string>();
-
-            foreach (DxfEntity entity in c.Space.Block)
-            {
-                if ((entity is DxfXline || entity is DxfRay) && !string.IsNullOrEmpty(entity.Handle))
-                {
-                    infinite.Add(entity.Handle);
-                }
-            }
+            IReadOnlyList<string> infinite = InfiniteHandles(c);
 
             for (int i = 0; i + 1 < points.Count; i++)
             {
@@ -620,12 +649,13 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Asks the corners of a crossing box and gives each object it takes, picked where it comes nearest the first corner
-        /// within the box, the nearest first.
+        /// within the box, the nearest first; the second corner previews what those picks cut.
         /// </summary>
         private static IEnumerable<CadPrompt> Crossing(
             CadCommandContext c,
             List<KeyValuePair<string, GeoPoint2>> picks,
-            bool extend
+            bool extend,
+            Func<List<KeyValuePair<string, GeoPoint2>>, IEnumerable<DxfEntity>> cutBy
         )
         {
             yield return CadPrompt.ForPoint("Specify first corner");
@@ -638,14 +668,129 @@ namespace OpenCAD2D
             GeoPoint2 first = c.Input.Point;
             yield return CadPrompt
                 .ForPoint("Specify opposite corner", first)
-                .Banding(CadSelectionBandKind.Crossing, new[] { first });
+                .Banding(CadSelectionBandKind.Crossing, new[] { first })
+                .Previewing(FencePreview(c, extend, input =>
+                    {
+                        var picked = new List<KeyValuePair<string, GeoPoint2>>();
+                        CrossingPicks(c, first, input.Point, extend, picked);
+                        return cutBy(picked);
+                    }));
 
             if (!c.Input.IsPoint)
             {
                 yield break;
             }
 
-            GeoPoint2 second = c.Input.Point;
+            CrossingPicks(c, first, c.Input.Point, extend, picks);
+        }
+
+        /// <summary>
+        /// The preview of what a fence or a crossing box cuts: the pieces a trim takes out, faded, or the objects an extension
+        /// runs on; left out with COMMANDPREVIEW 0 as the preview of the object under the cursor is.
+        /// </summary>
+        private static CadPreview FencePreview(
+            CadCommandContext c,
+            bool extend,
+            Func<CadInput, IEnumerable<DxfEntity>> make
+        ) => extend ? CadPreview.Making(c, make).OfResult() : CadPreview.Fading(c, make);
+
+        /// <summary>
+        /// What the picks of a fence or a crossing box cut, each as it stands on the drawing now and changing nothing: the
+        /// piece it takes out, or a copy of the object it runs on, the same objects the commit skips (on a locked layer, a
+        /// dimension a trim cannot cut) left out. The commit cuts the picks in turn, so that an object an earlier pick
+        /// extended can be a boundary for a later one; the preview does not follow that, and shows what each crossing does to the
+        /// drawing as it stands. A pick the code cannot cut previews nothing, the others still do.
+        /// </summary>
+        private static List<DxfEntity> CutPieces(
+            CadCommandContext c,
+            IEnumerable<KeyValuePair<string, GeoPoint2>> picks,
+            bool extend,
+            IReadOnlyList<string> edges,
+            EdgeMeetCache meetCache
+        )
+        {
+            var pieces = new List<DxfEntity>();
+
+            // The xlines and rays are found once for all the picks, not again for each cut; the drawing does not change here.
+            meetCache.Infinite = edges == null ? meetCache.InfiniteFor(c) : null;
+
+            try
+            {
+                foreach (KeyValuePair<string, GeoPoint2> pick in picks)
+                {
+                    if (FateOf(c, pick, extend, out string handle) != PickFate.Cut)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        CutOne(c, handle, pick.Value, extend, edges, pieces, meetCache);
+                    }
+                    catch (Exception exception)
+                        when (exception is InvalidCastException
+                            || exception is NotSupportedException
+                            || exception is InvalidOperationException
+                        )
+                    {
+                        // An object the cut cannot be made of previews nothing; the commit says so in words.
+                    }
+                }
+            }
+            finally
+            {
+                meetCache.Infinite = null;
+            }
+
+            return pieces;
+        }
+
+        /// <summary>What a pick of a fence or a crossing box comes to: the object cut, none left at the place, one on a locked layer, or a dimension a trim cannot cut.</summary>
+        private enum PickFate
+        {
+            Cut,
+            Gone,
+            Locked,
+            CannotTrim,
+        }
+
+        /// <summary>
+        /// What becomes of a pick of a fence or a crossing box, and the handle of the object it falls on now (what took the
+        /// place of the one found, after an earlier cut): the one rule the commit and the preview of it share.
+        /// </summary>
+        private static PickFate FateOf(
+            CadCommandContext c,
+            KeyValuePair<string, GeoPoint2> pick,
+            bool extend,
+            out string handle
+        )
+        {
+            handle = Repick(c, pick.Key, pick.Value);
+
+            if (handle == null)
+            {
+                return PickFate.Gone;
+            }
+
+            DxfEntity target = c.Document.FindEntity(handle);
+
+            if (target != null && CadLayerEditor.IsLocked(c.Database, target.Layer))
+            {
+                return PickFate.Locked;
+            }
+
+            return !extend && IsPlanLinearDimension(target) ? PickFate.CannotTrim : PickFate.Cut;
+        }
+
+        /// <summary>Gives each object a crossing box from <paramref name="first"/> to <paramref name="second"/> takes, picked where it comes nearest the first corner within the box, the nearest first.</summary>
+        private static void CrossingPicks(
+            CadCommandContext c,
+            GeoPoint2 first,
+            GeoPoint2 second,
+            bool extend,
+            List<KeyValuePair<string, GeoPoint2>> picks
+        )
+        {
             double eps = Slack(c);
             var box = new DisplayBox(
                 Math.Min(first.X, second.X),
@@ -900,7 +1045,7 @@ namespace OpenCAD2D
             bool project = c.Remembered(ProjectionKey, 1.0) != 0.0;
             double? curveZ = project ? ConstantZOf(curve, meetCache) : null;
 
-            foreach (DxfEntity edge in Near(c, box, handle, edges, extendEdges))
+            foreach (DxfEntity edge in Near(c, box, handle, edges, extendEdges, meetCache?.Infinite))
             {
                 meetings.AddRange(Meet(curve, edge, extendEdges, project, meetCache, curveZ));
             }
@@ -1730,7 +1875,7 @@ namespace OpenCAD2D
                 bool project = c.Remembered(ProjectionKey, 1.0) != 0.0;
                 double? runZ = project ? ConstantZOf(run, null) : null;
 
-                foreach (DxfEntity edge in Near(c, box, curve.Handle, edges, extendEdges))
+                foreach (DxfEntity edge in Near(c, box, curve.Handle, edges, extendEdges, meetCache?.Infinite))
                 {
                     foreach (GeoPoint3 point in Meet(run, edge, extendEdges, project, meetCache, runZ))
                     {
@@ -3543,9 +3688,31 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return CadPrompt
+                    CadPrompt change = CadPrompt
                         .ForEntity("Select an object to change", new[] { "Undo" })
                         .Expecting("Fence/Undo]:");
+
+                    // DElta, Percent and Total preview the object as the pick will leave it, hovered; DYnamic asks its point next.
+                    if (mode != 3)
+                    {
+                        change = change.Previewing(
+                            CadPreview
+                                .Making(c, input =>
+                                {
+                                    var preview = new List<DxfEntity>();
+                                    DxfCurve hovered =
+                                        input.Kind == CadInputKind.Selection
+                                            ? LengthenableCurve(c, input.Handles[0])
+                                            : null;
+                                    return hovered != null && Lengthened(c, hovered, input.Point, mode, angle, preview)
+                                        ? preview
+                                        : null;
+                                })
+                                .OfResult()
+                        );
+                    }
+
+                    yield return change;
 
                     if (c.Input.Is("Undo"))
                     {
@@ -3560,37 +3727,10 @@ namespace OpenCAD2D
 
                     string handle = c.Input.Handles[0];
                     GeoPoint2 at = c.Input.Point;
+                    DxfCurve curve = LengthenableCurve(c, handle);
 
-                    // AutoCAD 2021's own words for a multiline and for an object that is no curve, a text.
-                    DxfEntity picked = c.Document.FindEntity(handle);
-
-                    if (picked != null && (CadMlineEdit.IsMline(picked) || !(picked is DxfCurve)))
+                    if (curve == null)
                     {
-                        c.Write("Cannot LENGTHEN this object.");
-                        continue;
-                    }
-
-                    if (!CanChange(c, handle, "lengthened"))
-                    {
-                        continue;
-                    }
-
-                    var curve = (DxfCurve)picked;
-
-                    if (
-                        curve.Closed
-                        || !(
-                            curve is DxfLine
-                            || curve is DxfArc
-                            || curve is DxfPolyline
-                            || curve is DxfPolyline2d
-                            || curve is DxfPolyline3d
-                            || curve is DxfEllipse
-                            || curve is DxfSpline
-                        )
-                    )
-                    {
-                        c.Write("Cannot LENGTHEN this object.");
                         continue;
                     }
 
@@ -3602,8 +3742,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    Span(curve, out _, out double length);
-                    bool atStart = (DistanceOf(curve, curve.GetClosestPointTo(P3(at), false)) ?? length) < length / 2.0;
+                    bool atStart = NearStart(curve, at);
                     CadGroupMark mark = c.Document.MarkGroup();
                     bool done;
 
@@ -3631,33 +3770,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        double target;
-
-                        if (angle)
-                        {
-                            if (!(curve is DxfArc arc))
-                            {
-                                c.Write("The angle changes arcs only.");
-                                continue;
-                            }
-
-                            target =
-                                arc.Radius
-                                * (
-                                    mode == 0
-                                        ? arc.TotalAngle + c.Remembered("lengthen.deltaAngle", 0.0)
-                                        : c.Remembered("lengthen.totalAngle", 1.0)
-                                );
-                        }
-                        else
-                        {
-                            target =
-                                mode == 0 ? length + c.Remembered("lengthen.delta", 0.0)
-                                : mode == 1 ? length * c.Remembered("lengthen.percent", 100.0) / 100.0
-                                : c.Remembered("lengthen.total", 1.0);
-                        }
-
-                        done = Splits(c, "lengthened", () => ToLength(c, curve, atStart, target));
+                        done = Lengthened(c, curve, at, mode, angle);
                     }
 
                     if (done)
@@ -3666,6 +3779,100 @@ namespace OpenCAD2D
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// The curve LENGTHEN may change at a handle, or null with AutoCAD 2021's words written: a multiline or an object that is
+        /// no curve, one on a locked layer, a closed curve and a curve of a kind it does not lengthen are refused.
+        /// </summary>
+        private static DxfCurve LengthenableCurve(CadCommandContext c, string handle)
+        {
+            // AutoCAD 2021's own words for a multiline and for an object that is no curve, a text.
+            DxfEntity picked = c.Document.FindEntity(handle);
+
+            if (picked != null && (CadMlineEdit.IsMline(picked) || !(picked is DxfCurve)))
+            {
+                c.Write("Cannot LENGTHEN this object.");
+                return null;
+            }
+
+            if (!CanChange(c, handle, "lengthened"))
+            {
+                return null;
+            }
+
+            var curve = (DxfCurve)picked;
+
+            if (
+                curve.Closed
+                || !(
+                    curve is DxfLine
+                    || curve is DxfArc
+                    || curve is DxfPolyline
+                    || curve is DxfPolyline2d
+                    || curve is DxfPolyline3d
+                    || curve is DxfEllipse
+                    || curve is DxfSpline
+                )
+            )
+            {
+                c.Write("Cannot LENGTHEN this object.");
+                return null;
+            }
+
+            return curve;
+        }
+
+        /// <summary>Whether a point picked on a curve is nearer its start than its end by length along it: the end LENGTHEN changes.</summary>
+        private static bool NearStart(DxfCurve curve, GeoPoint2 at)
+        {
+            Span(curve, out _, out double length);
+            return (DistanceOf(curve, curve.GetClosestPointTo(P3(at), false)) ?? length) < length / 2.0;
+        }
+
+        /// <summary>
+        /// Makes a curve the length LENGTHEN's DElta (0), Percent (1) or Total (2) gives, at the end nearer the point it is
+        /// picked at, the angle of an arc where <paramref name="angle"/> is set; false, with the reason written, where it
+        /// cannot. Given a list to preview into, it adds the curve as it would be to it instead, and changes nothing.
+        /// </summary>
+        private static bool Lengthened(
+            CadCommandContext c,
+            DxfCurve curve,
+            GeoPoint2 at,
+            int mode,
+            bool angle,
+            List<DxfEntity> preview = null
+        )
+        {
+            Span(curve, out _, out double length);
+            bool atStart = NearStart(curve, at);
+            double target;
+
+            if (angle)
+            {
+                if (!(curve is DxfArc arc))
+                {
+                    c.Write("The angle changes arcs only.");
+                    return false;
+                }
+
+                target =
+                    arc.Radius
+                    * (
+                        mode == 0
+                            ? arc.TotalAngle + c.Remembered("lengthen.deltaAngle", 0.0)
+                            : c.Remembered("lengthen.totalAngle", 1.0)
+                    );
+            }
+            else
+            {
+                target =
+                    mode == 0 ? length + c.Remembered("lengthen.delta", 0.0)
+                    : mode == 1 ? length * c.Remembered("lengthen.percent", 100.0) / 100.0
+                    : c.Remembered("lengthen.total", 1.0);
+            }
+
+            return Splits(c, "lengthened", () => ToLength(c, curve, atStart, target, preview));
         }
 
         /// <summary>
@@ -4641,6 +4848,22 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>The handles of the xlines and rays of the space, which reach every box, in the order of the space.</summary>
+        private static IReadOnlyList<string> InfiniteHandles(CadCommandContext c)
+        {
+            var infinite = new List<string>();
+
+            foreach (DxfEntity entity in c.Space.Block)
+            {
+                if ((entity is DxfXline || entity is DxfRay) && !string.IsNullOrEmpty(entity.Handle))
+                {
+                    infinite.Add(entity.Handle);
+                }
+            }
+
+            return infinite;
+        }
+
         /// <summary>The objects near a box that may be edges, in ordinal order of their handles: those the pick index draws there (or every drawn object when edges may extend past their ends), and every xline and ray; or of a list given.</summary>
         private static List<DxfEntity> Near(
             CadCommandContext c,
@@ -4672,20 +4895,7 @@ namespace OpenCAD2D
                 }
 
                 // The xlines and rays of the space, which reach every box; a caller that asks for many boxes gives them.
-                if (infinite != null)
-                {
-                    handles.UnionWith(infinite);
-                }
-                else
-                {
-                    foreach (DxfEntity entity in c.Space.Block)
-                    {
-                        if ((entity is DxfXline || entity is DxfRay) && !string.IsNullOrEmpty(entity.Handle))
-                        {
-                            handles.Add(entity.Handle);
-                        }
-                    }
-                }
+                handles.UnionWith(infinite ?? InfiniteHandles(c));
             }
 
             if (except != null)
@@ -4726,6 +4936,36 @@ namespace OpenCAD2D
                 StringComparer.OrdinalIgnoreCase
             );
 
+            /// <summary>
+            /// The handles of the xlines and rays of the space while a preview cuts for one cursor, so that no cut scans the whole
+            /// space for them again; null otherwise, when each asks the space.
+            /// </summary>
+            internal IReadOnlyList<string> Infinite { get; set; }
+
+            private IReadOnlyList<string> _infiniteKept;
+            private WeakReference<DisplayList2> _infiniteList;
+
+            /// <summary>
+            /// The handles of the xlines and rays of the space, found by a scan of it once for each display list the drawing has:
+            /// an edit makes another list, and the scan is made again.
+            /// </summary>
+            internal IReadOnlyList<string> InfiniteFor(CadCommandContext c)
+            {
+                DisplayList2 list = c.Document.GetDisplay(c.Space);
+
+                if (
+                    _infiniteKept == null
+                    || !_infiniteList.TryGetTarget(out DisplayList2 kept)
+                    || !ReferenceEquals(list, kept)
+                )
+                {
+                    _infiniteKept = InfiniteHandles(c);
+                    _infiniteList = new WeakReference<DisplayList2>(list);
+                }
+
+                return _infiniteKept;
+            }
+
             public bool TryGetZ(string handle, out double? z) => _constantZ.TryGetValue(handle, out z);
 
             public void SetZ(string handle, double? z) => _constantZ[handle] = z;
@@ -4762,6 +5002,7 @@ namespace OpenCAD2D
                 _constantZ.Clear();
                 _exploded.Clear();
                 _sides.Clear();
+                _infiniteKept = null;
             }
         }
 

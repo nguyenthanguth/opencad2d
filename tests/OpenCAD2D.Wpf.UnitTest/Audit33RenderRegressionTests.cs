@@ -327,7 +327,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             doc.GetDisplay(doc.ModelSpace);
             doc.GetPickIndex(doc.ModelSpace);
             unlockedHandles.Sort(StringComparer.Ordinal);
-            List<string> expected = unlockedHandles.Take(CadCanvas.PreviewLimit).ToList();
+            List<string> expected = unlockedHandles;
 
             OnSta(() =>
             {
