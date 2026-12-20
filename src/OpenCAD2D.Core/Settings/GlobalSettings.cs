@@ -2711,7 +2711,8 @@ namespace OpenCAD2D
             /// A file with no list has seen the defaults but the keys AutoCAD 2021 added after it (<see cref="KeysOfAutoCad2021"/>), which get them once: a
             /// file saved with Ctrl+1 and F3 alone also has Ctrl+2, ADCENTER, after it is read. A file saved before Ctrl+2 and Ctrl+3
             /// ran ADCENTER and TOOLPALETTES (its list has no Ctrl+4) and still holds the old Ctrl+2, DRAWINGS, and Ctrl+3, RIBBON, takes AutoCAD's
-            /// in their place, once; any other command on those keys is the user's own and stays.
+            /// in their place, once, where the key is theirs to take (AutoCAD's command is not on another key already); any other command on those keys
+            /// is the user's own and stays.
             /// </summary>
             private void MergeNewDefaultKeys(JsonArray known)
             {
@@ -2727,7 +2728,12 @@ namespace OpenCAD2D
                 {
                     foreach (KeyValuePair<string, string> old in OldCtrlTwoAndThree)
                     {
-                        if (keys.TryGetValue(old.Key, out string command) && command == old.Value)
+                        // Only where AutoCAD's command will take the key: a file that gave ADCENTER another key keeps its DRAWINGS.
+                        if (
+                            keys.TryGetValue(old.Key, out string command)
+                            && string.Equals(command, old.Value, StringComparison.OrdinalIgnoreCase)
+                            && !keys.Values.Contains(defaults[old.Key], StringComparer.OrdinalIgnoreCase)
+                        )
                         {
                             keys.Remove(old.Key);
                             seen.Remove(old.Key);

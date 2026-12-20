@@ -506,6 +506,10 @@ namespace OpenCAD2D
 
         private CadShortcuts _shortcuts;
 
+        /// <summary>The aliases acad.pgp gave this registry and what each replaced, so that reading the file again takes back those the file no longer holds; a window that replaces <see cref="Shortcuts"/> clears it.</summary>
+        internal Dictionary<string, CadPgpFile.Applied> PgpApplied { get; } =
+            new Dictionary<string, CadPgpFile.Applied>(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>Gets the commands in ordinal order of their names.</summary>
         public IReadOnlyCollection<CadCommand> Commands => _commands.Values;
 

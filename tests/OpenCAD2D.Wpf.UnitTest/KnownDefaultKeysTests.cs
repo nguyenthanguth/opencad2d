@@ -133,6 +133,34 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void AFileThatGaveAdcenterAnotherKey_KeepsItsDrawingsOnCtrlTwo_AndLeavesItsKeysAlone()
+        {
+            using (var folder = new TestFolder())
+            {
+                GlobalSettings settings = Load(
+                    folder,
+                    "{ \"shortcuts\": { \"keys\": { \"Ctrl+1\": \"PROPERTIES\", \"Ctrl+2\": \"DRAWINGS\", \"Ctrl+3\": \"RIBBON\", \"Ctrl+Alt+2\": \"ADCENTER\" }, "
+                        + "\"knownDefaultKeys\": [\"Ctrl+1\", \"Ctrl+2\", \"Ctrl+3\"] } }"
+                );
+
+                Assert.Equal("DRAWINGS", settings.Keys["Ctrl+2"]);
+                Assert.Equal("ADCENTER", settings.Keys["Ctrl+Alt+2"]);
+                Assert.Equal("TOOLPALETTES", settings.Keys["Ctrl+3"]);
+                Assert.DoesNotContain(settings.Keys, p => p.Value == "RIBBON");
+
+                GlobalSettings lower = Load(
+                    folder,
+                    "{ \"shortcuts\": { \"keys\": { \"Ctrl+2\": \"drawings\", \"Ctrl+Alt+3\": \"toolpalettes\" }, "
+                        + "\"knownDefaultKeys\": [\"Ctrl+2\", \"Ctrl+3\"] } }"
+                );
+
+                Assert.Equal("ADCENTER", lower.Keys["Ctrl+2"]);
+                Assert.Equal("TOOLPALETTES", lower.Keys["Ctrl+Alt+3"]);
+                Assert.False(lower.Keys.ContainsKey("Ctrl+3"));
+            }
+        }
+
+        [Fact]
         public void TheCtrlKeysOfTheTogglesAreAddedToAFileThatHasTheFunctionKeys_AndAUsersOwnIsNotTaken()
         {
             using (var folder = new TestFolder())

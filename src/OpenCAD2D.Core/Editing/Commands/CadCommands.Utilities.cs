@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -1078,93 +1079,150 @@ namespace OpenCAD2D
             yield break;
         }
 
-        /// <summary>Reloads this session's command aliases and the other drawings' (used by <c>RE-INIT</c> bit 16 and <c>REINIT</c>).</summary>
+        /// <summary>Reloads this session's command aliases from acad.pgp and tells the window to do the same for the other drawings (used by <c>RE-INIT</c> bit 16 and <c>REINIT</c>).</summary>
         private static void ReloadPgpEverywhere(CadCommandContext c)
         {
-            if (ReloadPgp(c.Session))
-            {
-                c.Session.RaisePgpReloaded();
-            }
+            ReloadPgp(c.Session);
+            c.Session.RaisePgpReloaded();
         }
 
         /// <summary>
-        /// Finds the user's <c>acad.pgp</c>: the first of the support folders that has one (<see cref="CadSupportFiles"/>), else the
-        /// file the window keeps (<see cref="CadCommandSession.UserPgpPathSource"/>) where it is there; null where there is none.
+        /// Reads the aliases acad.pgp holds that a registry can use, for the files <see cref="CadPgpFile.FilesOf"/> gives, the later
+        /// file winning: an alias whose command the registry does not have is left out, and so is one that is the name of another
+        /// command (a name wins over an alias, as AutoCAD's DXFOUT, *SAVEAS shows).
         /// </summary>
-        internal static string FindPgp(CadCommandSession session)
+        /// <param name="registry">The registry.</param>
+        /// <param name="files">The files, in order.</param>
+        /// <returns>The aliases in alphabetical order; null where a file could not be read (nothing is then to be changed).</returns>
+        internal static List<KeyValuePair<string, string>> UsablePgpAliases(
+            CadCommandRegistry registry,
+            IEnumerable<string> files
+        )
         {
-            string path = CadSupportFiles.Find(session.Document, "acad.pgp");
+            var found = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-            if (!string.IsNullOrEmpty(path))
+            foreach (string path in files)
             {
-                return path;
+                List<string> lines;
+
+                try
+                {
+                    lines = CadPgpFile.ReadLines(path);
+                }
+                catch (Exception exception)
+                    when (exception is IOException
+                        || exception is UnauthorizedAccessException
+                        || exception is ArgumentException
+                        || exception is NotSupportedException
+                        || exception is System.Security.SecurityException
+                    )
+                {
+                    GeometryHelperLog.Debug("CadCommands: acad.pgp could not be read: " + exception.Message);
+                    return null;
+                }
+
+                foreach (KeyValuePair<string, string> pair in CadShortcuts.ReadPgp(lines, out _))
+                {
+                    bool targetKnown =
+                        registry.FindByName(pair.Value) != null || registry.FindVariableByName(pair.Value) != null;
+
+                    // A command's own name wins over an alias; skip entries whose alias collides with another command name.
+                    bool namesAnother =
+                        registry.FindByName(pair.Key) != null
+                        && !string.Equals(pair.Key, pair.Value, StringComparison.OrdinalIgnoreCase);
+
+                    if (targetKnown && !namesAnother)
+                    {
+                        found[pair.Key] = pair.Value;
+                    }
+                }
             }
 
-            string own = session.UserPgpPathSource?.Invoke();
-            return !string.IsNullOrEmpty(own) && File.Exists(own) ? own : null;
+            return found.ToList();
         }
 
-        /// <summary>Reads the command aliases of the user's <c>acad.pgp</c> (<see cref="FindPgp"/>) into a session, over those it has; false where there is no file or it could not be read.</summary>
+        /// <summary>
+        /// Reads the command aliases of the user's acad.pgp (<see cref="CadPgpFile.FilesOf"/>) into a session, as AutoCAD's REINIT
+        /// does: those it gave before and the file no longer holds are taken back (an alias it replaced is as it was), and those it holds are
+        /// set over the session's own. Nothing is changed where a file could not be read.
+        /// </summary>
+        /// <param name="session">The session.</param>
+        /// <returns>Whether a file was read.</returns>
         internal static bool ReloadPgp(CadCommandSession session)
         {
-            string path = FindPgp(session);
+            List<string> files = CadPgpFile.FilesOf(
+                session.Document.SupportFolders,
+                session.UserPgpPathSource?.Invoke()
+            );
+            CadCommandRegistry registry = session.Registry;
+            List<KeyValuePair<string, string>> usable = UsablePgpAliases(registry, files);
 
-            if (string.IsNullOrEmpty(path))
+            if (usable == null)
             {
                 return false;
             }
 
-            string[] lines;
+            ForgetPgp(registry);
 
-            try
+            if (usable.Count > 0)
             {
-                lines = File.ReadAllLines(path);
-            }
-            catch (Exception exception)
-                when (exception is IOException
-                    || exception is UnauthorizedAccessException
-                    || exception is ArgumentException
-                    || exception is NotSupportedException
-                    || exception is System.Security.SecurityException
-                )
-            {
-                GeometryHelperLog.Debug("CadCommands: acad.pgp could not be read: " + exception.Message);
-                return false;
-            }
+                var aliases = registry.Shortcuts.Aliases.ToDictionary(
+                    p => p.Key,
+                    p => p.Value,
+                    StringComparer.OrdinalIgnoreCase
+                );
 
-            List<KeyValuePair<string, string>> parsed = CadShortcuts.ReadPgp(lines, out _);
-            var aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (KeyValuePair<string, string> existing in session.Registry.Shortcuts.Aliases)
-            {
-                aliases[existing.Key] = existing.Value;
-            }
-
-            foreach (KeyValuePair<string, string> pair in parsed)
-            {
-                bool targetKnown =
-                    session.Registry.FindByName(pair.Value) != null
-                    || session.Registry.FindVariableByName(pair.Value) != null;
-
-                if (!targetKnown)
+                foreach (KeyValuePair<string, string> pair in usable)
                 {
-                    continue;
+                    aliases.TryGetValue(pair.Key, out string before);
+
+                    if (!string.Equals(before, pair.Value, StringComparison.OrdinalIgnoreCase))
+                    {
+                        registry.PgpApplied[pair.Key] = new CadPgpFile.Applied(pair.Value, before);
+                        aliases[pair.Key] = pair.Value;
+                    }
                 }
 
-                // A command's own name wins over an alias; skip entries whose alias collides with another command name.
+                registry.Shortcuts = new CadShortcuts(aliases, registry.Shortcuts.Keys);
+            }
+
+            return files.Count > 0;
+        }
+
+        /// <summary>Takes back the aliases acad.pgp gave a registry: each is as it was before, or gone where it was new, unless something else has changed it since.</summary>
+        private static void ForgetPgp(CadCommandRegistry registry)
+        {
+            if (registry.PgpApplied.Count == 0)
+            {
+                return;
+            }
+
+            var aliases = registry.Shortcuts.Aliases.ToDictionary(
+                p => p.Key,
+                p => p.Value,
+                StringComparer.OrdinalIgnoreCase
+            );
+
+            foreach (KeyValuePair<string, CadPgpFile.Applied> applied in registry.PgpApplied)
+            {
                 if (
-                    session.Registry.FindByName(pair.Key) != null
-                    && !string.Equals(pair.Key, pair.Value, StringComparison.OrdinalIgnoreCase)
+                    aliases.TryGetValue(applied.Key, out string now)
+                    && string.Equals(now, applied.Value.Target, StringComparison.OrdinalIgnoreCase)
                 )
                 {
-                    continue;
+                    if (applied.Value.Replaced == null)
+                    {
+                        aliases.Remove(applied.Key);
+                    }
+                    else
+                    {
+                        aliases[applied.Key] = applied.Value.Replaced;
+                    }
                 }
-
-                aliases[pair.Key] = pair.Value;
             }
 
-            session.Registry.Shortcuts = new CadShortcuts(aliases, session.Registry.Shortcuts.Keys);
-            return true;
+            registry.PgpApplied.Clear();
+            registry.Shortcuts = new CadShortcuts(aliases, registry.Shortcuts.Keys);
         }
     }
 }
