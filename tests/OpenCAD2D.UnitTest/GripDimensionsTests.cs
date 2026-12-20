@@ -432,6 +432,30 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void TwoFieldsThatAreOneDimension_OverrideEachOther_AndNoOtherPairDoes()
+        {
+            // A vertex of P1: the lengths 0 and 1 (before and after), the length changes 2 and 3, the angles 4 and 5, the angle
+            // changes 6 and 7.
+            CadGripDimensions vertex = Of("P1", 1);
+            Assert.True(vertex.Overrides(0, 2));
+            Assert.True(vertex.Overrides(3, 1));
+            Assert.True(vertex.Overrides(4, 6));
+            Assert.True(vertex.Overrides(7, 5));
+            Assert.False(vertex.Overrides(0, 3));
+            Assert.False(vertex.Overrides(0, 1));
+            Assert.False(vertex.Overrides(0, 4));
+            Assert.False(vertex.Overrides(2, 3));
+            Assert.False(vertex.Overrides(4, 7));
+
+            // An arc's length change holds its end by the length, its radius by the circle: a number of each is one too many.
+            CadGripDimensions arc = Of("A1", 1);
+            Assert.True(arc.Overrides(0, 1));
+            Assert.False(arc.Overrides(0, 0));
+
+            Assert.False(Of("C1", 1).Overrides(0, 0));
+        }
+
+        [Fact]
         public void TheClosingSegmentAtTheLastVertexOfAClosedPolyline_IsMeasuredToTheFirstVertex()
         {
             // P2 closed: (0, 0), (100, 0), (100, 50). The last vertex taken to (100, 80): the segment before it runs from

@@ -69,10 +69,15 @@ namespace OpenCAD2D.Wpf
     {
         private const string GripStretchMessage = "Specify stretch point";
 
+        // Two values are held at a time: a third lock lets the oldest go (our choice, not measured in AutoCAD). _gripLockOrder
+        // lists the fields locked, oldest first.
+        private const int GripLocksMost = 2;
+
         private CadGripDimensions _gripDimensions;
         private CadPrompt _gripDimensionsPrompt;
         private int _gripDimensionsBits = -1;
         private string[] _gripLocked = Array.Empty<string>();
+        private List<int> _gripLockOrder = new List<int>();
         private int _gripActive;
         private List<DynamicInputDimensionViewModel> _gripRows = new List<DynamicInputDimensionViewModel>();
         private string _gripRowsKey = string.Empty;
@@ -110,10 +115,15 @@ namespace OpenCAD2D.Wpf
                 string typed = Bare(CommandText.Trim());
                 GeoPoint2 at = HoldGrip(dims, _bandAt) ?? _bandAt;
 
-                // The text typed is held only where the numbers it makes with those locked name a point.
+                // The text typed is held only where the numbers it makes with those locked name a point; a lock it takes the
+                // place of is shown released only then, for where it holds nothing the locks still hold the grip.
                 bool typedHolds =
                     typed.Length > 0
-                    && HoldWith(dims, _gripLocked, active, typed, _bandAt, out _, out _) == GripHold.Named;
+                    && HoldWith(dims, _gripLocked, _gripLockOrder, active, typed, _bandAt, out _, out _)
+                        == GripHold.Named;
+                string[] held = typedHolds
+                    ? GripHeld(dims, _gripLocked, _gripLockOrder, active, typed, out _)
+                    : _gripLocked;
                 string key = string.Join("|", shown);
 
                 if (!ReferenceEquals(_gripRowsDims, dims) || key != _gripRowsKey)
@@ -139,9 +149,9 @@ namespace OpenCAD2D.Wpf
                     {
                         _gripRows[r].Update(typed, true, typedHolds);
                     }
-                    else if (_gripLocked[i] != null)
+                    else if (held[i] != null)
                     {
-                        _gripRows[r].Update(_gripLocked[i], isActive, true);
+                        _gripRows[r].Update(held[i], isActive, true);
                     }
                     else
                     {
@@ -197,6 +207,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _gripLocked = new string[_gripDimensions?.Fields.Count ?? 0];
+            _gripLockOrder = new List<int>();
             _gripActive = 0;
             return _gripDimensions;
         }
@@ -315,6 +326,60 @@ namespace OpenCAD2D.Wpf
             return typed;
         }
 
+        /// <summary>
+        /// The numbers held with the text typed into the active field taken in: a field whose number it overrides
+        /// (<see cref="CadGripDimensions.Overrides"/>) lets go, and where more than two are held the oldest lock lets go (our
+        /// choice, not measured in AutoCAD).
+        /// </summary>
+        /// <param name="dims">The dimensions of the grip.</param>
+        /// <param name="locked">The numbers locked, one for each field, null for a field with none.</param>
+        /// <param name="order">The fields locked, the oldest first.</param>
+        /// <param name="active">The field the text is typed into.</param>
+        /// <param name="text">The text typed.</param>
+        /// <param name="newOrder">The fields held, the oldest first, the active one last where its text is taken in.</param>
+        /// <returns>The numbers held, one for each field, null for a field with none; <paramref name="locked"/> itself where no number is typed.</returns>
+        private string[] GripHeld(
+            CadGripDimensions dims,
+            string[] locked,
+            List<int> order,
+            int active,
+            string text,
+            out List<int> newOrder
+        )
+        {
+            newOrder = order;
+
+            if (text.Length == 0 || !TryGripValue(dims, active, text, out _))
+            {
+                return locked;
+            }
+
+            var held = (string[])locked.Clone();
+            held[active] = text;
+            newOrder = new List<int>();
+
+            foreach (int field in order)
+            {
+                if (field != active && held[field] != null && !dims.Overrides(active, field))
+                {
+                    newOrder.Add(field);
+                }
+                else if (field != active)
+                {
+                    held[field] = null;
+                }
+            }
+
+            while (newOrder.Count >= GripLocksMost)
+            {
+                held[newOrder[0]] = null;
+                newOrder.RemoveAt(0);
+            }
+
+            newOrder.Add(active);
+            return held;
+        }
+
         /// <summary>What the numbers of the fields make of the grip: none given, a point named, or given and naming no point.</summary>
         private enum GripHold
         {
@@ -327,6 +392,7 @@ namespace OpenCAD2D.Wpf
         private GripHold HoldWith(
             CadGripDimensions dims,
             string[] locked,
+            List<int> order,
             int active,
             string text,
             GeoPoint2 cursor,
@@ -334,7 +400,13 @@ namespace OpenCAD2D.Wpf
             out string refusal
         )
         {
-            double?[] typed = GripTyped(dims, locked, active, text, out bool any);
+            double?[] typed = GripTyped(
+                dims,
+                GripHeld(dims, locked, order, active, text, out _),
+                active,
+                text,
+                out bool any
+            );
             point = cursor;
             refusal = null;
 
@@ -352,7 +424,10 @@ namespace OpenCAD2D.Wpf
             GripWindow(dims, out int active);
             string text = Bare(CommandText.Trim());
 
-            if (HoldWith(dims, _gripLocked, active, text, cursor, out GeoPoint2 point, out _) == GripHold.Named)
+            if (
+                HoldWith(dims, _gripLocked, _gripLockOrder, active, text, cursor, out GeoPoint2 point, out _)
+                == GripHold.Named
+            )
             {
                 return point;
             }
@@ -360,7 +435,8 @@ namespace OpenCAD2D.Wpf
             // The text typed names no point: the numbers locked before it still hold.
             return
                 text.Length > 0
-                && HoldWith(dims, _gripLocked, active, string.Empty, cursor, out point, out _) == GripHold.Named
+                && HoldWith(dims, _gripLocked, _gripLockOrder, active, string.Empty, cursor, out point, out _)
+                    == GripHold.Named
                 ? point
                 : (GeoPoint2?)null;
         }
@@ -380,14 +456,19 @@ namespace OpenCAD2D.Wpf
                 }
 
                 // A number that names no point is not locked: said, as the command line says it, and left typed to be changed.
-                if (HoldWith(dims, _gripLocked, active, typed, _bandAt, out _, out string refusal) == GripHold.Refused)
+                if (
+                    HoldWith(dims, _gripLocked, _gripLockOrder, active, typed, _bandAt, out _, out string refusal)
+                    == GripHold.Refused
+                )
                 {
                     Session.Write(refusal);
                     SyncHistory();
                     return true;
                 }
 
-                _gripLocked[active] = typed;
+                // A third lock, or one of a dimension already locked, takes the place of the oldest.
+                _gripLocked = GripHeld(dims, _gripLocked, _gripLockOrder, active, typed, out List<int> order);
+                _gripLockOrder = order;
                 CommandText = string.Empty;
             }
 
@@ -409,8 +490,10 @@ namespace OpenCAD2D.Wpf
         {
             GripWindow(dims, out int active);
             string[] locked = _gripLocked;
+            List<int> lockOrder = _gripLockOrder;
             int keptActive = _gripActive;
             _gripLocked = new string[locked.Length];
+            _gripLockOrder = new List<int>();
             _gripActive = 0;
             CloseDynamicInputMenu();
             string text = Bare(typed.Trim());
@@ -428,7 +511,16 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            GripHold made = HoldWith(dims, locked, active, text, _bandAt, out GeoPoint2 point, out string refusal);
+            GripHold made = HoldWith(
+                dims,
+                locked,
+                lockOrder,
+                active,
+                text,
+                _bandAt,
+                out GeoPoint2 point,
+                out string refusal
+            );
 
             if (made == GripHold.None)
             {
@@ -438,7 +530,11 @@ namespace OpenCAD2D.Wpf
             if (made == GripHold.Refused)
             {
                 _gripLocked = locked;
+                _gripLockOrder = lockOrder;
                 _gripActive = keptActive;
+
+                // The text stays in its field, for the number to be corrected.
+                CommandText = typed;
                 Session.Write(refusal);
                 SyncHistory();
                 RaiseDynamicInput();
