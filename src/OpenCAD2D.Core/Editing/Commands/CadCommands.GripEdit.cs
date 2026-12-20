@@ -527,7 +527,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// ROTATE's or SCALE's Reference: the reference angle or length, typed or given by two points, then the new one; the
-        /// angle turned through or the factor scaled by. The new angle or length previews the objects turned or scaled as the
+        /// angle turned through or the factor scaled by. The new angle or length, typed or given by two points (the second of them), previews the objects turned or scaled as the
         /// edit then turns or scales them.
         /// </summary>
         private static IEnumerable<CadPrompt> GripReference(
@@ -559,28 +559,22 @@ namespace OpenCAD2D
             }
 
             double from = reference.Value.Value;
+            Func<double, Affine2?> moved = value =>
+                angle
+                    ? CadPreview.Flat(CadEdits.Rotation(basePoint, value - from))
+                    : GripScaled(basePoint, value / from);
             yield return (
                 angle
                     ? CadPrompt.ForAngle("Specify new angle", basePoint, new[] { "Points" }, Counted(c, 0.0))
                     : CadPrompt
                         .ForDistance("Specify new length", basePoint, new[] { "Points" }, Length(c, 1.0))
                         .PositiveOnly()
-            ).Previewing(
-                CadPreview.MovingOne(
-                    c,
-                    objects,
-                    input =>
-                        angle
-                            ? CadPreview.Flat(CadEdits.Rotation(basePoint, input.Number - from))
-                            : GripScaled(basePoint, input.Number / from),
-                    true
-                )
-            );
+            ).Previewing(CadPreview.MovingOne(c, objects, input => moved(input.Number), true));
             var target = new Ref<double?>();
 
             if (c.Input.Is("Points"))
             {
-                foreach (CadPrompt prompt in TwoPoints(c, angle, target))
+                foreach (CadPrompt prompt in TwoPoints(c, angle, target, moved, false, objects))
                 {
                     yield return prompt;
                 }

@@ -118,8 +118,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets the display items of the entities the command would make were a point picked at the cursor, drawn as they will
-        /// be once made: their layer, colour and linetype the current ones. Empty where the point makes nothing, as a second
-        /// corner in line with the first makes no rectangle.
+        /// be once made: their layer, colour and linetype the current ones. The canvas draws a line, a polyline or an arc of
+        /// them with the dashes of its linetype and, with line weights shown (LWDISPLAY), its width: a 0.70 mm polyline is
+        /// 2.6 pixels wide, a HIDDEN line dashed. Empty where the point makes nothing, as a second corner in line with the
+        /// first makes no rectangle.
         /// </summary>
         /// <param name="cursor">The cursor, in drawing units.</param>
         /// <returns>The items.</returns>

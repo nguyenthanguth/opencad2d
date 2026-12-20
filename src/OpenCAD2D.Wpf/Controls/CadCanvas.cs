@@ -2155,6 +2155,9 @@ namespace OpenCAD2D.Wpf
                 _copiesDrawn = false;
                 LastGhostFiguresDrawn = 0;
                 LastGhostPathsDrawn = 0;
+                _dashesSpent = 0.0;
+                _dashesFull = false;
+                LastGhostFiguresDashed = 0;
                 DrawPrompt(drawingContext, work, scale);
 
                 // The geometry of a drag is kept only while a drag is drawn.
@@ -3997,7 +4000,8 @@ namespace OpenCAD2D.Wpf
                         m,
                         background,
                         stamp,
-                        screen
+                        screen,
+                        _ghost.StylesOf(paths)
                     );
                     _copiesKept = kept;
                 }
@@ -4023,7 +4027,8 @@ namespace OpenCAD2D.Wpf
                         m,
                         background,
                         stamp,
-                        screen
+                        screen,
+                        _ghost.StylesOf(paths)
                     );
                     _copiesKept = kept;
                     carried = Affine2.Identity;
@@ -4064,6 +4069,26 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets how many ghost figure groups the last render drew, which a test reads.</summary>
         internal int LastGhostFiguresDrawn { get; private set; }
 
+        /// <summary>
+        /// The most dashes the ghost of one frame is drawn with, as the dashes are counted for a figure group (the length of each
+        /// outline's box over the length of the pattern, times its dashes, times the scale of the move, as a dash is a fixed length
+        /// on the screen): 40 000, a drag of about 2 000 DASHED lines 300 long at a pattern of 20 pixels. The groups are taken in
+        /// drawing order; the first that would take the frame past it and every one after it are drawn solid.
+        /// </summary>
+        internal const double DashesPerFrame = 40000.0;
+
+        // The dashes the figure groups of the frame being drawn have spent so far of DashesPerFrame.
+        private double _dashesSpent;
+
+        // Whether a group has been refused its dashes in the frame being drawn, which leaves the rest of its groups solid.
+        private bool _dashesFull;
+
+        /// <summary>Gets how many figure groups of the ghost of the last render were drawn dashed, which a test reads.</summary>
+        internal int LastGhostFiguresDashed { get; private set; }
+
+        /// <summary>Gets how many dashes the ghost of the last render was drawn with, as they are counted against <see cref="DashesPerFrame"/>, which a test reads.</summary>
+        internal double LastGhostDashesDrawn => _dashesSpent;
+
         /// <summary>Gets how many ghost outlines the last render drew, which a test reads.</summary>
         internal int LastGhostPathsDrawn { get; private set; }
 
@@ -4099,6 +4124,9 @@ namespace OpenCAD2D.Wpf
 
             /// <summary>The spatial figure groups, ordered by first-appearance colour with filled rings before lines.</summary>
             public List<CopyFigure> Figures { get; set; }
+
+            /// <summary>The looks (dashes and line weight) the figures refer to, the first of them numbered 1.</summary>
+            public IReadOnlyList<PenLook> Looks { get; set; }
         }
 
         /// <summary>One spatially grouped set of lines or filled letter rings of a single colour of the copies a drag draws.</summary>
@@ -4106,6 +4134,12 @@ namespace OpenCAD2D.Wpf
         {
             /// <summary>The colour, as 0xRRGGBB.</summary>
             public int Rgb { get; set; }
+
+            /// <summary>The look of the pen the lines are stroked with (<see cref="CopiesKept.Looks"/>), nought for one solid pixel.</summary>
+            public int Look { get; set; }
+
+            /// <summary>About how many dashes the lines are drawn with (nought for a solid pen), which a frame keeps within <see cref="DashesPerFrame"/>.</summary>
+            public double Dashes { get; set; }
 
             /// <summary>Whether this group holds filled letter rings (non-zero rule) rather than stroked lines.</summary>
             public bool IsRing { get; set; }
@@ -4196,7 +4230,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Groups the outlines spatially by colour (in first-appearance colour order, filled rings before lines) with a
         /// precomputed <see cref="DisplayBox"/> per group in original drawing units; each group's <see cref="StreamGeometry"/>
-        /// is built lazily the first time its transformed box meets the visible view.
+        /// is built lazily the first time its transformed box meets the visible view. Lines with a linetype or a line weight
+        /// (<paramref name="styles"/>, one for each outline, null for a solid pixel) are grouped apart from those without, by
+        /// colour and look, so that each group is drawn with one pen.
         /// </summary>
         private static CopiesKept BuildCopies(
             CadView view,
@@ -4207,15 +4243,17 @@ namespace OpenCAD2D.Wpf
             Affine2 baseMove,
             int background,
             int stamp,
-            Affine2 screen
+            Affine2 screen,
+            IReadOnlyList<DisplayStyle> styles = null
         )
         {
             var baseView = new CadView(view.Width, view.Height);
             baseView.Set(view.CenterX, view.CenterY, view.PixelsPerUnit, view.Twist);
 
-            var colourOrder = new List<int>();
-            var ringLists = new Dictionary<int, List<int>>();
-            var lineLists = new Dictionary<int, List<int>>();
+            var colourOrder = new List<FigureKey>();
+            var ringLists = new Dictionary<FigureKey, List<int>>();
+            var lineLists = new Dictionary<FigureKey, List<int>>();
+            var looks = new PenLook.Table();
             var boxes = new DisplayBox[paths.Count];
             DisplayBox total = DisplayBox.Empty;
             int nonEmpty = 0;
@@ -4238,7 +4276,11 @@ namespace OpenCAD2D.Wpf
 
                 nonEmpty++;
                 total = total.Union(box);
-                int shown = PreviewColor(k < colours.Count ? colours[k] : 0xFFFFFF, background);
+                bool ring = k < rings.Count && rings[k];
+                var shown = new FigureKey(
+                    PreviewColor(k < colours.Count ? colours[k] : 0xFFFFFF, background),
+                    !ring && styles != null && k < styles.Count ? looks.IdOf(styles[k]) : 0
+                );
 
                 if (!lineLists.TryGetValue(shown, out List<int> lines))
                 {
@@ -4248,7 +4290,7 @@ namespace OpenCAD2D.Wpf
                     ringLists[shown] = new List<int>();
                 }
 
-                if (k < rings.Count && rings[k])
+                if (ring)
                 {
                     ringLists[shown].Add(k);
                 }
@@ -4263,20 +4305,29 @@ namespace OpenCAD2D.Wpf
             int cursor = 0;
             int leafSize = Math.Max(32, Math.Min(256, nonEmpty / 256));
 
-            foreach (int rgb in colourOrder)
+            foreach (FigureKey key in colourOrder)
             {
-                List<int> colourRings = ringLists[rgb];
+                List<int> colourRings = ringLists[key];
 
                 if (colourRings.Count > 0)
                 {
-                    AddRingFigures(colourRings, boxes, rgb, leafSize, order, ref cursor, figures);
+                    AddRingFigures(colourRings, boxes, key.Rgb, leafSize, order, ref cursor, figures);
                 }
 
-                List<int> colourLines = lineLists[rgb];
+                List<int> colourLines = lineLists[key];
 
                 if (colourLines.Count > 0)
                 {
-                    AddLineFigures(colourLines, boxes, rgb, leafSize, order, ref cursor, figures);
+                    AddLineFigures(
+                        colourLines,
+                        boxes,
+                        key,
+                        DashesPerUnit(key.Look == 0 ? null : looks.Looks[key.Look - 1], view.PixelsPerUnit),
+                        leafSize,
+                        order,
+                        ref cursor,
+                        figures
+                    );
                 }
             }
 
@@ -4292,7 +4343,28 @@ namespace OpenCAD2D.Wpf
                 Bounds = total,
                 Order = order,
                 Figures = figures,
+                Looks = looks.Looks,
             };
+        }
+
+        /// <summary>The colour and the look (<see cref="PenLook.Table"/>; 0 for a solid pixel) a group of outlines is drawn with.</summary>
+        private readonly struct FigureKey : IEquatable<FigureKey>
+        {
+            public FigureKey(int rgb, int look)
+            {
+                Rgb = rgb;
+                Look = look;
+            }
+
+            public int Rgb { get; }
+
+            public int Look { get; }
+
+            public bool Equals(FigureKey other) => Rgb == other.Rgb && Look == other.Look;
+
+            public override bool Equals(object obj) => obj is FigureKey other && Equals(other);
+
+            public override int GetHashCode() => Rgb * 397 ^ Look;
         }
 
         /// <summary>
@@ -4302,7 +4374,8 @@ namespace OpenCAD2D.Wpf
         private static void AddLineFigures(
             List<int> lineIndices,
             DisplayBox[] boxes,
-            int rgb,
+            FigureKey key,
+            double dashesPerUnit,
             int leafSize,
             int[] order,
             ref int cursor,
@@ -4323,19 +4396,23 @@ namespace OpenCAD2D.Wpf
                 int groupCount = Math.Min(leafSize, count - from);
                 int groupStart = cursor;
                 DisplayBox groupBox = DisplayBox.Empty;
+                double dashes = 0.0;
 
                 for (int i = 0; i < groupCount; i++)
                 {
                     int idx = lineIndices[packed != null ? packed[from + i] : from + i];
                     order[cursor++] = idx;
                     groupBox = groupBox.Union(boxes[idx]);
+                    dashes += (boxes[idx].Width + boxes[idx].Height) * dashesPerUnit;
                 }
 
                 Array.Sort(order, groupStart, groupCount);
                 figures.Add(
                     new CopyFigure
                     {
-                        Rgb = rgb,
+                        Rgb = key.Rgb,
+                        Look = key.Look,
+                        Dashes = dashes,
                         IsRing = false,
                         Start = groupStart,
                         Count = groupCount,
@@ -4573,6 +4650,68 @@ namespace OpenCAD2D.Wpf
             return geometry;
         }
 
+        /// <summary>About how many dashes a line is drawn with for each unit of its box's width and height: the dashes of the pattern over its length, nought for a solid line.</summary>
+        private static double DashesPerUnit(PenLook look, double pixelsPerUnit)
+        {
+            if (look?.Dashes == null || SkiaCanvasRenderer.DashIntervals(look.Dashes, pixelsPerUnit, out _) == null)
+            {
+                return 0.0;
+            }
+
+            double period = 0.0;
+
+            foreach (double length in look.Dashes)
+            {
+                period += Math.Abs(length);
+            }
+
+            return period > 0.0
+                ? (look.Dashes.Length % 2 == 0 ? look.Dashes.Length / 2 : look.Dashes.Length) / period
+                : 0.0;
+        }
+
+        /// <summary>
+        /// The pen of a figure group with a look: as wide as the line weight is drawn on the canvas (a pixel at the least) and
+        /// dashed as the linetype is, the lengths of the dashes those the pattern has at the zoom the geometry was made at, so
+        /// that under a move that scales the copy they stay as long on the screen. The pen takes back the scale the geometry is
+        /// drawn under (<paramref name="carried"/>), as a pen of one pixel does.
+        /// </summary>
+        private Pen LookPen(int rgb, CopiesKept kept, int look, Affine2 carried, bool dashed)
+        {
+            PenLook pen = kept.Looks[look - 1];
+            double width = pen.Width(Options, kept.Scale);
+            return LookedPen(
+                Solid(rgb),
+                dashed ? pen : new PenLook(pen.LineWeight, null),
+                width,
+                width / carried.Scale,
+                kept.View.PixelsPerUnit,
+                kept.Scale
+            );
+        }
+
+        /// <summary>A pen of a look: <paramref name="thickness"/> wide as drawn (the geometry may be drawn under a scale), dashed as the pattern is at a zoom, of the on-screen width <paramref name="width"/>.</summary>
+        private static Pen LookedPen(
+            Brush brush,
+            PenLook look,
+            double width,
+            double thickness,
+            double pixelsPerUnit,
+            double scale
+        )
+        {
+            var pen = new Pen(brush, thickness);
+            DashStyle dashes = look.DashStyleFor(pixelsPerUnit, scale, width);
+
+            if (dashes != null)
+            {
+                pen.DashStyle = dashes;
+                pen.DashCap = PenLineCap.Flat;
+            }
+
+            return pen;
+        }
+
         /// <summary>Draws only the figure groups whose transformed box meets <paramref name="visible"/>, in colour and figure order.</summary>
         private void DrawFigures(DrawingContext dc, CopiesKept kept, Affine2 move, DisplayBox visible, Affine2 carried)
         {
@@ -4580,6 +4719,8 @@ namespace OpenCAD2D.Wpf
             bool pushed = false;
             double thickness = 1.0 / carried.Scale;
             int penRgb = -1;
+            int penLook = -1;
+            bool penDashed = false;
             Pen pen = null;
 
             foreach (CopyFigure figure in kept.Figures)
@@ -4611,10 +4752,35 @@ namespace OpenCAD2D.Wpf
                 }
                 else
                 {
-                    if (pen == null || penRgb != figure.Rgb)
+                    // A frame draws about DashesPerFrame dashes at most: the groups that would pass it are drawn solid.
+                    bool dashed = false;
+
+                    if (figure.Dashes > 0.0 && !_dashesFull)
+                    {
+                        // A dash is a fixed length on the screen, so a move that scales the copy by 30 draws 30 times the dashes.
+                        double cost = figure.Dashes * Math.Abs(move.Scale);
+
+                        if (_dashesSpent + cost <= DashesPerFrame)
+                        {
+                            _dashesSpent += cost;
+                            dashed = true;
+                            LastGhostFiguresDashed++;
+                        }
+                        else
+                        {
+                            _dashesFull = true;
+                        }
+                    }
+
+                    if (pen == null || penRgb != figure.Rgb || penLook != figure.Look || penDashed != dashed)
                     {
                         penRgb = figure.Rgb;
-                        pen = new Pen(Solid(penRgb), thickness);
+                        penLook = figure.Look;
+                        penDashed = dashed;
+                        pen =
+                            figure.Look == 0
+                                ? new Pen(Solid(penRgb), thickness)
+                                : LookPen(penRgb, kept, figure.Look, carried, dashed || figure.Dashes <= 0.0);
                         pen.Freeze();
                     }
 
@@ -4941,6 +5107,12 @@ namespace OpenCAD2D.Wpf
                 var letterContexts = new Dictionary<int, StreamGeometryContext>();
                 var viewports = new List<DisplayViewport2>();
 
+                // The lines with a linetype or a line weight, one figure for each colour and look, drawn after the colour's solid lines.
+                var looks = new PenLook.Table();
+                var looked = new List<FigureKey>();
+                var lookedLines = new Dictionary<FigureKey, StreamGeometry>();
+                var lookedContexts = new Dictionary<FigureKey, StreamGeometryContext>();
+
                 foreach (DisplayItem2 item in WithRuns(items))
                 {
                     int rgb = PreviewColor(item.Style?.Rgb ?? 0xFFFFFF, background);
@@ -4957,6 +5129,21 @@ namespace OpenCAD2D.Wpf
                     }
 
                     StreamGeometryContext context = contexts[rgb];
+                    StreamGeometryContext lineContext = context;
+                    int look = looks.IdOf(PenLook.StyleOf(item));
+
+                    if (look != 0)
+                    {
+                        var key = new FigureKey(rgb, look);
+
+                        if (!lookedContexts.TryGetValue(key, out lineContext))
+                        {
+                            looked.Add(key);
+                            lookedLines[key] = new StreamGeometry();
+                            lineContext = lookedLines[key].Open();
+                            lookedContexts[key] = lineContext;
+                        }
+                    }
 
                     switch (item)
                     {
@@ -4965,7 +5152,7 @@ namespace OpenCAD2D.Wpf
 
                             if (xy != null)
                             {
-                                Trace(context, view, scale, xy, Affine2.Identity, false);
+                                Trace(lineContext, view, scale, xy, Affine2.Identity, false);
                             }
 
                             break;
@@ -4973,7 +5160,7 @@ namespace OpenCAD2D.Wpf
                             for (int i = 0; i + 3 < segments.Xy.Count; i += 4)
                             {
                                 Trace(
-                                    context,
+                                    lineContext,
                                     view,
                                     scale,
                                     new[]
@@ -4990,12 +5177,12 @@ namespace OpenCAD2D.Wpf
 
                             break;
                         case DisplayArc2 arc:
-                            Trace(context, view, scale, arc.Flatten(tolerance), Affine2.Identity, false);
+                            Trace(lineContext, view, scale, arc.Flatten(tolerance), Affine2.Identity, false);
                             break;
                         case DisplayRay2 ray:
                             if (ray.TryClip(grown, out double x0, out double y0, out double x1, out double y1))
                             {
-                                Trace(context, view, scale, new[] { x0, y0, x1, y1 }, Affine2.Identity, false);
+                                Trace(lineContext, view, scale, new[] { x0, y0, x1, y1 }, Affine2.Identity, false);
                             }
 
                             break;
@@ -5062,6 +5249,12 @@ namespace OpenCAD2D.Wpf
                     }
                 }
 
+                foreach (FigureKey key in looked)
+                {
+                    lookedContexts[key].Close();
+                    lookedLines[key].Freeze();
+                }
+
                 foreach (int rgb in colours)
                 {
                     contexts[rgb].Close();
@@ -5082,6 +5275,19 @@ namespace OpenCAD2D.Wpf
                         var cover = new Pen(blank, 3.0);
                         cover.Freeze();
                         dc.DrawGeometry(null, cover, lines[rgb]);
+
+                        foreach (FigureKey key in looked)
+                        {
+                            if (key.Rgb == rgb)
+                            {
+                                // A line wider than the cover is blanked out by a pen two units wider than the line.
+                                double wide = looks.Looks[key.Look - 1].Width(Options, scale) + 2.0;
+                                Pen coverLooked = wide > 3.0 ? new Pen(blank, wide) : cover;
+                                coverLooked.Freeze();
+                                dc.DrawGeometry(null, coverLooked, lookedLines[key]);
+                            }
+                        }
+
                         shade = Blend(rgb, background, 1.0 / 3.0);
                     }
 
@@ -5094,6 +5300,18 @@ namespace OpenCAD2D.Wpf
                     var pen = new Pen(brush, 1.0);
                     pen.Freeze();
                     dc.DrawGeometry(null, pen, lines[rgb]);
+
+                    foreach (FigureKey key in looked)
+                    {
+                        if (key.Rgb == rgb)
+                        {
+                            PenLook look = looks.Looks[key.Look - 1];
+                            double width = look.Width(Options, scale);
+                            Pen lookedPen = LookedPen(brush, look, width, width, view.PixelsPerUnit, scale);
+                            lookedPen.Freeze();
+                            dc.DrawGeometry(null, lookedPen, lookedLines[key]);
+                        }
+                    }
                 }
 
                 foreach (DisplayViewport2 viewport in viewports)

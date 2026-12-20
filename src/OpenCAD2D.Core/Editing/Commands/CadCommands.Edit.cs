@@ -2843,14 +2843,16 @@ namespace OpenCAD2D
         /// Asks two points (or a typed angle or positive length directly at "Specify first point:", as AutoCAD 2021 does) and
         /// gives the angle of the line from the first to the second, or its length; the second point previewing the objects
         /// selected moved as <paramref name="moved"/> moves them by the value to the cursor, where given, and with
-        /// <paramref name="fade"/> the objects themselves faded where they stand.
+        /// <paramref name="fade"/> the objects themselves faded where they stand. The objects are those selected, or
+        /// <paramref name="objects"/> where given (a grip edit's).
         /// </summary>
         private static IEnumerable<CadPrompt> TwoPoints(
             CadCommandContext c,
             bool angle,
             Ref<double?> result,
             Func<double, Affine2?> moved = null,
-            bool fade = false
+            bool fade = false,
+            IReadOnlyList<string> objects = null
         )
         {
             CadPrompt first = angle
@@ -2862,7 +2864,7 @@ namespace OpenCAD2D
                 first = first.PreviewingSecondPoint(from =>
                     CadPreview.MovingOne(
                         c,
-                        c.Selected,
+                        objects ?? c.Selected,
                         input =>
                         {
                             GeoVector2 between = input.Point - from;

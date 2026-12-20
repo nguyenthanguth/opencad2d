@@ -1482,10 +1482,7 @@ namespace OpenCAD2D.Wpf
                 return 0f;
             }
 
-            float width = options.ShowLineWeights
-                ? (float)Math.Max(1.0, lineWeight * 96.0 / 25.4 * options.LineweightScale)
-                : 1f;
-            width = Math.Max(width, options.MinimumLineWidth);
+            float width = LineWidth(options, lineWeight);
             return Math.Max(width * 0.5f + 1.5f, options.SelectedLineWidth * 0.5f + 0.5f);
         }
 
@@ -2870,9 +2867,7 @@ namespace OpenCAD2D.Wpf
                 y1 = screen.MaxY;
                 double baseWidth = Math.Max(
                     options.MinimumLineWidth,
-                    options.ShowLineWeights
-                        ? Math.Max(1.0, item.Style.LineWeight * 96.0 / 25.4 * options.LineweightScale)
-                        : 1.0
+                    options.ShowLineWeights ? LineweightPixels(item.Style.LineWeight, options.LineweightScale) : 1.0
                 );
                 double width =
                     hover && options.PlotPreview == null && options.IdOf == null
@@ -3742,8 +3737,7 @@ namespace OpenCAD2D.Wpf
                         (pen.HasLineWeight ? pen.LineWeight : Math.Max(item.Style.LineWeight, 0.0))
                         * _plot.LineweightScale
                     )
-                : options.ShowLineWeights
-                    ? (float)Math.Max(1.0, item.Style.LineWeight * 96.0 / 25.4 * options.LineweightScale)
+                : options.ShowLineWeights ? (float)LineweightPixels(item.Style.LineWeight, options.LineweightScale)
                 : 1f;
 
             if (_plot == null)
@@ -4339,13 +4333,36 @@ namespace OpenCAD2D.Wpf
 
         private static SKPathEffect DashEffect(double[] dashes, double zoom, double phase)
         {
+            float[] intervals = DashIntervals(dashes, zoom, out double total);
+
+            if (intervals == null)
+            {
+                return null;
+            }
+
+            double offset = CadRender.IsFinite(phase) ? phase * zoom % total : 0.0;
+            float shift = CadRender.IsFinite(offset) ? (float)offset : 0f;
+            return SKPathEffect.CreateDash(intervals, shift);
+        }
+
+        /// <summary>
+        /// The on and off lengths, in pixels, a dash pattern is drawn with at a zoom: each length of the pattern times the zoom,
+        /// an on length at least half a pixel and an off length at least one, an odd pattern taken twice; null for a line drawn
+        /// solid, where the zoom or a length is not a finite number or the whole pattern is under 3 pixels.
+        /// </summary>
+        /// <param name="dashes">The pattern in drawing units, as on and off lengths in turn.</param>
+        /// <param name="zoom">The pixels to one drawing unit.</param>
+        /// <param name="total">The sum of the lengths in pixels; nought for a solid line.</param>
+        internal static float[] DashIntervals(double[] dashes, double zoom, out double total)
+        {
+            total = 0.0;
+
             if (!CadRender.IsFinite(zoom) || !(zoom > 0.0))
             {
                 return null;
             }
 
             var intervals = new float[dashes.Length % 2 == 0 ? dashes.Length : dashes.Length * 2];
-            double total = 0.0;
 
             for (int i = 0; i < intervals.Length; i++)
             {
@@ -4353,6 +4370,7 @@ namespace OpenCAD2D.Wpf
 
                 if (!CadRender.IsFinite(length))
                 {
+                    total = 0.0;
                     return null;
                 }
 
@@ -4360,6 +4378,7 @@ namespace OpenCAD2D.Wpf
 
                 if (float.IsNaN(interval) || float.IsInfinity(interval))
                 {
+                    total = 0.0;
                     return null;
                 }
 
@@ -4369,12 +4388,26 @@ namespace OpenCAD2D.Wpf
 
             if (!CadRender.IsFinite(total) || total < 3.0)
             {
+                total = 0.0;
                 return null;
             }
 
-            double offset = CadRender.IsFinite(phase) ? phase * zoom % total : 0.0;
-            float shift = CadRender.IsFinite(offset) ? (float)offset : 0f;
-            return SKPathEffect.CreateDash(intervals, shift);
+            return intervals;
+        }
+
+        /// <summary>The width, in pixels, of a line of a line weight in millimetres as the canvas draws it with line weights shown: 96 pixels to the inch times <paramref name="scale"/>, a pixel at the least.</summary>
+        /// <param name="lineWeight">The line weight in millimetres.</param>
+        /// <param name="scale">The scale of the line weights shown (<see cref="CanvasOptions.LineweightScale"/>).</param>
+        internal static double LineweightPixels(double lineWeight, double scale) =>
+            Math.Max(1.0, lineWeight * 96.0 / 25.4 * scale);
+
+        /// <summary>The width, in pixels, of a line of a line weight as the canvas draws it under some options: its line weight with line weights shown and a pixel with them off, never under the minimum line width.</summary>
+        /// <param name="options">The options the canvas draws with.</param>
+        /// <param name="lineWeight">The line weight in millimetres.</param>
+        internal static float LineWidth(CanvasOptions options, double lineWeight)
+        {
+            float width = options.ShowLineWeights ? (float)LineweightPixels(lineWeight, options.LineweightScale) : 1f;
+            return Math.Max(width, options.MinimumLineWidth);
         }
 
         /// <summary>
