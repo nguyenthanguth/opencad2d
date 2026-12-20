@@ -195,7 +195,9 @@ namespace OpenCAD2D
                     {
                         var amount = new Ref<double?>();
 
-                        foreach (CadPrompt prompt in GripReference(c, mode == 2, basePoint, amount))
+                        foreach (
+                            CadPrompt prompt in GripReference(c, mode == 2, basePoint, GripObjects(c, hot), amount)
+                        )
                         {
                             yield return prompt;
                         }
@@ -517,14 +519,22 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>The objects scaled about the base point by a factor, as <see cref="GripApply"/> scales them; none for a factor it refuses, of nought or below or without end.</summary>
+        private static Affine2? GripScaled(GeoPoint2 basePoint, double factor) =>
+            factor > 0.0 && !double.IsInfinity(factor)
+                ? CadPreview.Flat(GeoTransform3.Scaling(P3(basePoint), factor))
+                : (Affine2?)null;
+
         /// <summary>
         /// ROTATE's or SCALE's Reference: the reference angle or length, typed or given by two points, then the new one; the
-        /// angle turned through or the factor scaled by.
+        /// angle turned through or the factor scaled by. The new angle or length previews the objects turned or scaled as the
+        /// edit then turns or scales them.
         /// </summary>
         private static IEnumerable<CadPrompt> GripReference(
             CadCommandContext c,
             bool angle,
             GeoPoint2 basePoint,
+            IReadOnlyList<string> objects,
             Ref<double?> result
         )
         {
@@ -548,11 +558,24 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return angle
-                ? CadPrompt.ForAngle("Specify new angle", basePoint, new[] { "Points" }, Counted(c, 0.0))
-                : CadPrompt
-                    .ForDistance("Specify new length", basePoint, new[] { "Points" }, Length(c, 1.0))
-                    .PositiveOnly();
+            double from = reference.Value.Value;
+            yield return (
+                angle
+                    ? CadPrompt.ForAngle("Specify new angle", basePoint, new[] { "Points" }, Counted(c, 0.0))
+                    : CadPrompt
+                        .ForDistance("Specify new length", basePoint, new[] { "Points" }, Length(c, 1.0))
+                        .PositiveOnly()
+            ).Previewing(
+                CadPreview.MovingOne(
+                    c,
+                    objects,
+                    input =>
+                        angle
+                            ? CadPreview.Flat(CadEdits.Rotation(basePoint, input.Number - from))
+                            : GripScaled(basePoint, input.Number / from),
+                    true
+                )
+            );
             var target = new Ref<double?>();
 
             if (c.Input.Is("Points"))

@@ -5,40 +5,52 @@ using Xunit;
 namespace OpenCAD2D.Wpf.UnitTest
 {
     /// <summary>
-    /// Ctrl+3 shows or hides the whole ribbon (its tabs and panels) as Ctrl+1 and Ctrl+2 do Properties and the Drawings list;
-    /// RIBBON and RIBBONCLOSE typed show and hide it, as AutoCAD's do; a settings file saved before Ctrl+3 gets it once.
+    /// A key the user gives RIBBON (none at first: AutoCAD's Ctrl+3 is the Tool Palettes) shows or hides the whole ribbon (its
+    /// tabs and panels) as Ctrl+1 does Properties; RIBBON and RIBBONCLOSE typed show and hide it, as AutoCAD's do; a settings file
+    /// saved before AutoCAD's Ctrl+3 takes it once, in place of the RIBBON the old default gave it.
     /// </summary>
     public class RibbonKeyTests
     {
-        [Fact]
-        public void CtrlThree_HidesTheRibbonWhenShown_AndShowsItWhenHidden_LeavingTheOtherPanelsAlone()
+        private const string RibbonKey = "Ctrl+Shift+R";
+
+        private static MainViewModel GivenTheRibbonKey(MainViewModel model)
         {
-            var model = new MainViewModel();
+            GlobalSettingsViewModel dialog = model.CreateGlobalSettings("Shortcuts");
+            dialog.Shortcuts.Single(r => r.Command == "RIBBON").Keys = RibbonKey;
+            Assert.True(dialog.Ok());
+            return model;
+        }
+
+        [Fact]
+        public void AKeyGivenRibbon_HidesTheRibbonWhenShown_AndShowsItWhenHidden_LeavingTheOtherPanelsAlone()
+        {
+            MainViewModel model = GivenTheRibbonKey(new MainViewModel());
             Assert.True(model.IsRibbonShown);
 
-            Assert.True(model.RunKey("Ctrl+3"));
+            Assert.True(model.RunKey(RibbonKey));
             Assert.False(model.IsRibbonShown);
             Assert.True(model.IsPropertiesPanelShown);
             Assert.True(model.IsFileListShown);
 
-            Assert.True(model.RunKey("Ctrl+3"));
+            Assert.True(model.RunKey(RibbonKey));
             Assert.True(model.IsRibbonShown);
 
-            Assert.True(model.RunKey("Ctrl+3"));
+            Assert.True(model.RunKey(RibbonKey));
             Assert.False(model.IsRibbonShown);
         }
 
         [Fact]
-        public void CtrlThree_WorksWithADrawingOpen_AndWithACommandRunning()
+        public void AKeyGivenRibbon_WorksWithADrawingOpen_AndWithACommandRunning()
         {
             using (var folder = new TestFolder())
             {
                 var model = new MainViewModel();
                 Assert.True(model.Open(folder.Write("room.dxf", TestFiles.Room(out _, out _))));
+                GivenTheRibbonKey(model);
                 model.Execute("LINE");
                 Assert.True(model.IsCommandRunning);
 
-                Assert.True(model.RunKey("Ctrl+3"));
+                Assert.True(model.RunKey(RibbonKey));
 
                 Assert.False(model.IsRibbonShown);
                 Assert.True(model.IsCommandRunning);
@@ -76,20 +88,20 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void TheDefaultKeys_GiveCtrlThreeTheRibbon_AndNoOtherCommandHasThatKey()
+        public void TheDefaultKeys_GiveCtrlThreeTheToolPalettes_AndRibbonNoKey()
         {
-            Assert.Equal("RIBBON", CadShortcuts.Default.Keys["Ctrl+3"]);
+            Assert.Equal("TOOLPALETTES", CadShortcuts.Default.Keys["Ctrl+3"]);
             Assert.Equal(
                 1,
                 CadShortcuts.Default.Keys.Count(p =>
                     string.Equals(p.Key, "Ctrl+3", System.StringComparison.OrdinalIgnoreCase)
                 )
             );
-            Assert.Single(CadShortcuts.Default.Keys, p => p.Value == "RIBBON");
+            Assert.DoesNotContain(CadShortcuts.Default.Keys, p => p.Value == "RIBBON");
         }
 
         [Fact]
-        public void AFileSavedBeforeCtrlThree_GetsIt_AndAFileWithTheListAndNoCtrlThreeToo()
+        public void AFileSavedBeforeCtrlThree_GetsAutoCadsCtrlThree_AndAFileWithTheListAndNoCtrlThreeToo()
         {
             using (var folder = new TestFolder())
             {
@@ -99,8 +111,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                         "{ \"shortcuts\": { \"keys\": { \"Ctrl+1\": \"PROPERTIES\", \"Ctrl+2\": \"DRAWINGS\" } } }"
                     )
                 );
-                Assert.Equal("RIBBON", old.Keys["Ctrl+3"]);
-                Assert.Equal("DRAWINGS", old.Keys["Ctrl+2"]);
+                Assert.Equal("TOOLPALETTES", old.Keys["Ctrl+3"]);
+                Assert.Equal("ADCENTER", old.Keys["Ctrl+2"]);
 
                 GlobalSettings listed = GlobalSettings.Load(
                     folder.WriteText(
@@ -108,7 +120,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         "{ \"shortcuts\": { \"keys\": { \"Ctrl+1\": \"PROPERTIES\" }, \"knownDefaultKeys\": [\"Ctrl+1\", \"Ctrl+2\"] } }"
                     )
                 );
-                Assert.Equal("RIBBON", listed.Keys["Ctrl+3"]);
+                Assert.Equal("TOOLPALETTES", listed.Keys["Ctrl+3"]);
                 Assert.False(listed.Keys.ContainsKey("Ctrl+2"));
             }
         }
@@ -130,13 +142,16 @@ namespace OpenCAD2D.Wpf.UnitTest
                     folder.WriteText("given.json", "{ \"shortcuts\": { \"keys\": { \"Ctrl+3\": \"MOVE\" } } }")
                 );
                 Assert.Equal("MOVE", given.Keys["Ctrl+3"]);
-                Assert.DoesNotContain(given.Keys, p => p.Value == "RIBBON");
+                Assert.DoesNotContain(given.Keys, p => p.Value == "TOOLPALETTES");
 
                 GlobalSettings moved = GlobalSettings.Load(
-                    folder.WriteText("moved.json", "{ \"shortcuts\": { \"keys\": { \"Ctrl+Shift+R\": \"RIBBON\" } } }")
+                    folder.WriteText(
+                        "moved.json",
+                        "{ \"shortcuts\": { \"keys\": { \"Ctrl+Shift+T\": \"TOOLPALETTES\" } } }"
+                    )
                 );
                 Assert.False(moved.Keys.ContainsKey("Ctrl+3"));
-                Assert.Equal("RIBBON", moved.Keys["Ctrl+Shift+R"]);
+                Assert.Equal("TOOLPALETTES", moved.Keys["Ctrl+Shift+T"]);
             }
         }
 

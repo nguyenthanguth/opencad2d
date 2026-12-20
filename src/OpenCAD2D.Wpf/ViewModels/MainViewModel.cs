@@ -2607,6 +2607,17 @@ namespace OpenCAD2D.Wpf
         /// <returns>True when the message is to be dropped.</returns>
         internal bool IsStoppedEscape(int timestamp) => _escapePoll.IsQueuedPress(timestamp);
 
+        /// <summary>REINIT in one drawing read acad.pgp into it: the other drawings read it too, as AutoCAD's REINIT does for the session.</summary>
+        private void OnPgpReloaded(object sender, EventArgs e)
+        {
+            foreach (
+                KnownFile file in _files.Values.Where(f => f.Session != null && !ReferenceEquals(f.Session, sender))
+            )
+            {
+                CadCommands.ReloadPgp(file.Session);
+            }
+        }
+
         private void Attach(KnownFile file, CadDocument document)
         {
             file.Document = document;
@@ -2619,6 +2630,8 @@ namespace OpenCAD2D.Wpf
             file.Drafting = ReadDrafting(document);
             file.Session = new CadCommandSession(document, Commands());
             file.Session.InputHistoryModeSource = () => _settings.InputHistoryMode;
+            file.Session.UserPgpPathSource = () => PgpPath;
+            file.Session.PgpReloaded += OnPgpReloaded;
             file.Session.ViewOfSpace = space => file.Views.TryGetValue(space, out ViewState state) ? state.View : null;
             document.FieldVariable = CadCommands.VariableLookup(file.Session);
             file.Session.PromptChanged += OnPromptChanged;
@@ -2654,6 +2667,7 @@ namespace OpenCAD2D.Wpf
             ApplyTextDefaults(file.Session);
             document.Fonts = _settings.ToFonts(SkiaCanvasRenderer.HasFamily);
             document.SupportFolders = _settings.SupportSearchFolders;
+            CadCommands.ReloadPgp(file.Session);
             document.PlotStyleFolder = PlotStyleFolder;
             document.SelectionCycling = _current?.Document?.SelectionCycling ?? _selectionCycling;
             document.FontMissing += OnFontMissing;

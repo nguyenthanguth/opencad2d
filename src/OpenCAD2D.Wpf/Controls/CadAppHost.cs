@@ -286,6 +286,7 @@ namespace OpenCAD2D.Wpf
                     Clipboard = new CadWindowsClipboard(),
                     FilterListsPath = Path.Combine(PluginFolder, "filter.nfl"),
                     SpellDictionaryPath = Path.Combine(Path.GetDirectoryName(GlobalSettings.DefaultPath), "sample.cus"),
+                    PgpPath = Path.Combine(Path.GetDirectoryName(GlobalSettings.DefaultPath), "acad.pgp"),
                 };
                 window = new CadAppWindow(model, AppName);
 

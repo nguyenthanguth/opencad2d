@@ -351,7 +351,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void BoxPreview_CapsAtTwoThousandHandles_FirstByOrdinalOrder()
+        public void BoxPreview_OverTwoThousandFiveHundredLines_HighlightsThemAll()
         {
             OnSta(() =>
             {
@@ -368,7 +368,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 }
 
                 handles.Sort(StringComparer.Ordinal);
-                var expected = handles.Take(CadCanvas.PreviewLimit).ToList();
+                var expected = handles;
 
                 CadDocument doc = CadDocument.From(db, "cap-2500.dxf");
                 var view = new CadView(Width, Height);
@@ -392,7 +392,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, new Point(350, 350));
                     canvas.RenderNow();
 
-                    Assert.Equal(CadCanvas.PreviewLimit, canvas.Options.Preview.Count);
+                    Assert.Equal(2500, canvas.Options.Preview.Count);
                     Assert.Equal(expected, canvas.Options.Preview);
                 }
                 finally

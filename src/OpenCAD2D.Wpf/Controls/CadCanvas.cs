@@ -268,10 +268,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>How long the cursor rests on a point before it is acquired for tracking, Extension or Parallel: half a second.</summary>
         private const int RestMilliseconds = 500;
-        private const double GripHoverDelay = 400.0;
 
-        /// <summary>The most entities highlighted during live selection-box preview, kept first by ordinal handle.</summary>
-        internal const int PreviewLimit = 2000;
+        /// <summary>The most objects a window, crossing or lasso preview highlights: a frame over 300 000 lines took 250 ms, over 100 000 88 ms. Above it the first by the value of the handle.</summary>
+        internal const int PreviewCeiling = 100_000;
+        private const double GripHoverDelay = 400.0;
         private const double UcsIconArm = 44.0;
         private const double UcsIconLetter = 12.0;
         private const double UcsIconMargin = 12.0;
@@ -4899,8 +4899,11 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            // TRIM and EXTEND preview the other's result while Shift is held, as a pick with it gives.
-            preview.Shift = (Modifiers & ModifierKeys.Shift) != 0;
+            // TRIM and EXTEND preview the other's result while Shift is held, as a pick with it gives; a path dragged on nothing
+            // previews what its fence cuts, which takes no Shift.
+            bool dragging = _path != null && _path.Count >= 2;
+            preview.Dragged = dragging ? _path : null;
+            preview.Shift = !dragging && (Modifiers & ModifierKeys.Shift) != 0;
             double tolerance = 0.5 * scale / view.PixelsPerUnit;
             DisplayBox grown = view.VisibleBox.Inflate(4.0 * scale / view.PixelsPerUnit);
             IReadOnlyList<Affine2> moves = preview.Moves(target);
@@ -5886,7 +5889,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Updates <see cref="CanvasOptions.Preview"/> on each render tick while a selection box or lasso is active, reusing
         /// the exact window/crossing/lasso path of <see cref="SelectBox"/>, excluding locked layers and prompt-filtered
-        /// entities, and capping at <see cref="PreviewLimit"/> handles first by ordinal order.
+        /// entities, in the order the box or lasso found them (the ordinal order of their handles). Above <see cref="PreviewCeiling"/>
+        /// objects the list is the first <see cref="PreviewCeiling"/> by the value of the handle: the shorter handles in the ordinal order found, then those of the longest length kept, the same at every frame.
         /// </summary>
         private void UpdateBoxPreview(CadDocument document)
         {
@@ -5952,15 +5956,106 @@ namespace OpenCAD2D.Wpf
 
             if (filter == null && lockedLayers == null && (_previewFilter & 62) == 0)
             {
-                Options.Preview = FirstHandles(candidates, PreviewLimit, StringComparer.Ordinal);
+                Options.Preview = Ceilinged(candidates);
                 return;
             }
 
             HashSet<string> knownLocked = lockedLayers ?? NoLockedLayers;
             HashSet<string> grouped = (_previewFilter & 32) != 0 ? GroupedHandles(document) : null;
-            Options.Preview = FirstHandles(candidates, PreviewLimit, StringComparer.Ordinal, handle =>
-                CanPreviewEntity(document, filter, handle, _previewFilter, knownLocked, grouped)
-            );
+            var accepted = new List<string>(candidates.Count);
+
+            foreach (string handle in candidates)
+            {
+                if (CanPreviewEntity(document, filter, handle, _previewFilter, knownLocked, grouped))
+                {
+                    accepted.Add(handle);
+                }
+            }
+
+            Options.Preview = Ceilinged(accepted);
+        }
+
+        /// <summary>
+        /// The handles a preview highlights: all of them up to <see cref="PreviewCeiling"/>, above it the first
+        /// <see cref="PreviewCeiling"/> by the value of the handle (<see cref="NumericHandleOrder"/>), so that a window over
+        /// 120 000 lines highlights the 100 000 made first, the same ones at every frame.
+        /// </summary>
+        private static IReadOnlyList<string> Ceilinged(IReadOnlyList<string> handles)
+        {
+            if (handles.Count <= PreviewCeiling)
+            {
+                return handles;
+            }
+
+            // By the value of the handle the shorter come first, and of one length the digits decide: every handle shorter than
+            // the length the ceiling falls in is taken, and of that length the first by digits, found without a heap (the pick
+            // index gives them in digit order already, which is checked, and sorted where it is not).
+            // A handle is at most 16 digits; a text longer than 63 is no handle, and the heap of FirstHandles orders such a list.
+            var perLength = new int[64];
+
+            foreach (string handle in handles)
+            {
+                if (handle.Length >= perLength.Length)
+                {
+                    return FirstHandles(handles, PreviewCeiling, NumericHandleOrder.Instance);
+                }
+
+                perLength[handle.Length]++;
+            }
+
+            int whole = 0;
+            int last = 0;
+
+            for (int length = 0; length < perLength.Length; length++)
+            {
+                if (perLength[length] == 0)
+                {
+                    continue;
+                }
+
+                last = length;
+
+                if (whole + perLength[length] > PreviewCeiling)
+                {
+                    break;
+                }
+
+                whole += perLength[length];
+            }
+
+            var taken = new List<string>(PreviewCeiling);
+            var inLast = new List<string>(perLength[last]);
+
+            foreach (string handle in handles)
+            {
+                if (handle.Length < last)
+                {
+                    taken.Add(handle);
+                }
+                else if (handle.Length == last)
+                {
+                    inLast.Add(handle);
+                }
+            }
+
+            bool ordered = true;
+
+            for (int i = 1; i < inLast.Count && ordered; i++)
+            {
+                ordered = NumericHandleOrder.Instance.Compare(inLast[i - 1], inLast[i]) <= 0;
+            }
+
+            if (!ordered)
+            {
+                inLast.Sort(NumericHandleOrder.Instance);
+            }
+
+            for (int i = 0; taken.Count < PreviewCeiling; i++)
+            {
+                taken.Add(inLast[i]);
+            }
+
+            return taken;
         }
 
         private void Click(Point p, bool shift)
@@ -6860,13 +6955,6 @@ namespace OpenCAD2D.Wpf
             IReadOnlyCollection<string> handles,
             int limit = 100,
             IComparer<string> comparer = null
-        ) => FirstHandles(handles, limit, comparer, null);
-
-        private static IReadOnlyList<string> FirstHandles(
-            IReadOnlyCollection<string> handles,
-            int limit,
-            IComparer<string> comparer,
-            Func<string, bool> accept
         )
         {
             if (handles == null || handles.Count == 0 || limit <= 0)
@@ -6876,7 +6964,7 @@ namespace OpenCAD2D.Wpf
 
             comparer = comparer ?? HandleComparer.Instance;
 
-            if (accept == null && handles.Count <= limit)
+            if (handles.Count <= limit)
             {
                 var all = new List<string>(handles);
                 all.Sort(comparer);
@@ -6889,11 +6977,6 @@ namespace OpenCAD2D.Wpf
             foreach (string handle in handles)
             {
                 if (count == limit && comparer.Compare(handle, heap[0]) >= 0)
-                {
-                    continue;
-                }
-
-                if (accept != null && !accept(handle))
                 {
                     continue;
                 }
@@ -6929,6 +7012,29 @@ namespace OpenCAD2D.Wpf
 
             Array.Sort(heap, comparer);
             return heap;
+        }
+
+        /// <summary>
+        /// Orders handles by their value: a handle is hex digits with no leading nought, so a shorter one is the smaller, and of
+        /// one length the digits decide ("FF" before "100", not after it as text puts it); case does not count, and where two
+        /// differ only in case the ordinal order is the full tie-break.
+        /// </summary>
+        private sealed class NumericHandleOrder : IComparer<string>
+        {
+            internal static readonly NumericHandleOrder Instance = new NumericHandleOrder();
+
+            public int Compare(string x, string y)
+            {
+                int cmp = x.Length.CompareTo(y.Length);
+
+                if (cmp != 0)
+                {
+                    return cmp;
+                }
+
+                cmp = StringComparer.OrdinalIgnoreCase.Compare(x, y);
+                return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(x, y);
+            }
         }
 
         private sealed class HandleComparer : IComparer<string>
