@@ -108,11 +108,13 @@ namespace OpenCAD2D
         /// <param name="lines">The lines of the file as they are; empty for a file not there.</param>
         /// <param name="set">The aliases to set, each to a command's name.</param>
         /// <param name="removed">The aliases to take out.</param>
+        /// <param name="notAdded">The aliases of <paramref name="set"/> that are not added where the lines have none (those AutoCAD's own table already gives); null for none.</param>
         /// <returns>The lines of the file.</returns>
         internal static List<string> Edit(
             IReadOnlyList<string> lines,
             IReadOnlyDictionary<string, string> set,
-            ISet<string> removed
+            ISet<string> removed,
+            ISet<string> notAdded = null
         )
         {
             var result = new List<string>(lines.Count + set.Count + 3);
@@ -136,7 +138,7 @@ namespace OpenCAD2D
                     result.Add(
                         string.Equals(command, read[0].Value, StringComparison.OrdinalIgnoreCase)
                             ? line
-                            : Line(alias, command) + CommentOf(line)
+                            : Line(AliasOf(line), command) + CommentOf(line)
                     );
                 }
                 else if (!removed.Contains(alias))
@@ -145,7 +147,9 @@ namespace OpenCAD2D
                 }
             }
 
-            List<KeyValuePair<string, string>> fresh = set.Where(p => !done.Contains(p.Key))
+            List<KeyValuePair<string, string>> fresh = set.Where(p =>
+                    !done.Contains(p.Key) && (notAdded == null || !notAdded.Contains(p.Key))
+                )
                 .OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(p => p.Key, StringComparer.Ordinal)
                 .ToList();
@@ -164,7 +168,7 @@ namespace OpenCAD2D
                     result.Add(Section);
                 }
 
-                result.AddRange(fresh.Select(p => Line(p.Key, p.Value)));
+                result.AddRange(fresh.Select(p => Line(p.Key.ToUpperInvariant(), p.Value)));
             }
 
             return result;
@@ -179,38 +183,46 @@ namespace OpenCAD2D
         /// <param name="path">The acad.pgp.</param>
         /// <param name="set">The aliases to set.</param>
         /// <param name="removed">The aliases to take out.</param>
+        /// <param name="notAdded">The aliases of <paramref name="set"/> that are not added where the file has no line for them; null for none.</param>
         /// <param name="changed">Whether the file was written.</param>
         /// <returns>Null where the file is as asked; else the reason it could not be read or written.</returns>
         internal static string Write(
             string path,
             IReadOnlyDictionary<string, string> set,
             ISet<string> removed,
+            ISet<string> notAdded,
             out bool changed
         )
         {
-            changed = false;
+            bool wrote = false;
 
             try
             {
-                byte[] bytes = File.Exists(path) ? File.ReadAllBytes(path) : Array.Empty<byte>();
-                string text = Decode(bytes, out Encoding encoding);
-                List<string> before = Split(text, out string newline, out bool endsWithNewline);
-                List<string> after = Edit(before, set, removed);
-
-                if (after.SequenceEqual(before))
+                // Read, edit and write under the one lock, so that another copy of the app cannot change the file between.
+                CadSettingsFile.WithLock(path, () =>
                 {
-                    return null;
-                }
+                    byte[] bytes = File.Exists(path) ? File.ReadAllBytes(path) : Array.Empty<byte>();
+                    string text = Decode(bytes, out Encoding encoding);
+                    List<string> before = Split(text, out string newline, out bool endsWithNewline);
+                    List<string> after = Edit(before, set, removed, notAdded);
 
-                string written =
-                    string.Join(newline, after) + (endsWithNewline || bytes.Length == 0 ? newline : string.Empty);
-                CadSettingsFile.WithLock(path, () => CadSettingsFile.Write(path, written, encoding));
-                changed = true;
+                    if (after.SequenceEqual(before))
+                    {
+                        return;
+                    }
+
+                    string written =
+                        string.Join(newline, after) + (endsWithNewline || bytes.Length == 0 ? newline : string.Empty);
+                    CadSettingsFile.Write(path, written, encoding);
+                    wrote = true;
+                });
+                changed = wrote;
                 return null;
             }
             catch (Exception exception) when (IsFileFault(exception))
             {
                 GeometryHelperLog.Debug("CadPgpFile: acad.pgp could not be written: " + exception.Message);
+                changed = false;
                 return exception.Message;
             }
         }
@@ -301,7 +313,32 @@ namespace OpenCAD2D
             || exception is NotSupportedException
             || exception is System.Security.SecurityException;
 
-        private static string Line(string alias, string command) =>
-            alias.ToUpperInvariant() + ", *" + command.ToUpperInvariant();
+        /// <summary>The alias of an alias line as it is written, its letters as they are (a byte above ASCII in a file of one byte to a character must not change).</summary>
+        private static string AliasOf(string line)
+        {
+            int semicolon = line.IndexOf(';');
+            string code = semicolon < 0 ? line : line.Substring(0, semicolon);
+            return code.Split(',')[0].Trim();
+        }
+
+        /// <summary>The aliases of the lines of an acad.pgp; null where it cannot be read.</summary>
+        /// <param name="path">The file.</param>
+        internal static HashSet<string> AliasesOf(string path)
+        {
+            try
+            {
+                return new HashSet<string>(
+                    CadShortcuts.ReadPgp(ReadLines(path), out _).Select(p => p.Key),
+                    StringComparer.OrdinalIgnoreCase
+                );
+            }
+            catch (Exception exception) when (IsFileFault(exception))
+            {
+                GeometryHelperLog.Debug("CadPgpFile: acad.pgp could not be read: " + exception.Message);
+                return null;
+            }
+        }
+
+        private static string Line(string alias, string command) => alias + ", *" + command.ToUpperInvariant();
     }
 }

@@ -246,21 +246,78 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ReadingAgain_DoesNotGiveBackWhatTheFileReplacedWhereItsCommandIsGone()
+        {
+            string pgp = Path.Combine(_folder, "acad.pgp");
+            CadCommandSession session = Session(Blank());
+            session.UserPgpPathSource = () => pgp;
+            var aliases = session.Registry.Shortcuts.Aliases.ToDictionary(p => p.Key, p => p.Value);
+            aliases["QQ"] = "GONECOMMAND";
+            session.Registry.Shortcuts = new CadShortcuts(aliases, session.Registry.Shortcuts.Keys);
+            File.WriteAllText(pgp, "QQ, *LINE\n");
+            CadCommands.ReloadPgp(session);
+            Assert.Equal("LINE", session.Registry.Shortcuts.Aliases["QQ"]);
+
+            File.Delete(pgp);
+            CadCommands.ReloadPgp(session);
+
+            Assert.False(session.Registry.Shortcuts.Aliases.ContainsKey("QQ"));
+        }
+
+        [Fact]
+        public void Edit_KeepsTheAliasOfAChangedLineAsItIs_WhateverItsBytes()
+        {
+            string alias = "\u00e4x";
+            List<string> after = CadPgpFile.Edit(
+                new[] { alias + ", *LINE ; c" },
+                Set(alias.ToUpperInvariant(), "ARC"),
+                Removed()
+            );
+
+            Assert.Equal(new[] { alias + ", *ARC ; c" }, after);
+        }
+
+        [Fact]
+        public void Edit_DoesNotAddTheAliasesItIsToldNotToAdd_ButChangesALineTheyHave()
+        {
+            string[] lines = { "M, *COPY" };
+
+            List<string> after = CadPgpFile.Edit(
+                lines,
+                Set("M", "MOVE", "C", "CIRCLE", "QQ", "ARC"),
+                Removed(),
+                new HashSet<string>(new[] { "M", "C" }, StringComparer.OrdinalIgnoreCase)
+            );
+
+            Assert.Equal("M, *MOVE", after[0]);
+            Assert.DoesNotContain("C, *CIRCLE", after);
+            Assert.Equal("QQ, *ARC", after.Last());
+            Assert.Empty(
+                CadPgpFile.Edit(
+                    Array.Empty<string>(),
+                    Set("C", "CIRCLE"),
+                    Removed(),
+                    new HashSet<string>(new[] { "C" }, StringComparer.OrdinalIgnoreCase)
+                )
+            );
+        }
+
+        [Fact]
         public void Write_MakesTheFile_ChangesItInPlace_AndLeavesItAloneWhereNothingChanges()
         {
             string path = Path.Combine(_folder, "made", "acad.pgp");
 
-            Assert.Null(CadPgpFile.Write(path, Set("QQ", "LINE"), Removed(), out bool changed));
+            Assert.Null(CadPgpFile.Write(path, Set("QQ", "LINE"), Removed(), null, out bool changed));
             Assert.True(changed);
             Assert.Equal("QQ, *LINE", File.ReadAllLines(path).Last());
 
             DateTime stamp = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
             File.SetLastWriteTimeUtc(path, stamp);
-            Assert.Null(CadPgpFile.Write(path, Set("QQ", "LINE"), Removed(), out changed));
+            Assert.Null(CadPgpFile.Write(path, Set("QQ", "LINE"), Removed(), null, out changed));
             Assert.False(changed);
             Assert.Equal(stamp, File.GetLastWriteTimeUtc(path));
 
-            Assert.Null(CadPgpFile.Write(path, Set(), Removed("QQ"), out _));
+            Assert.Null(CadPgpFile.Write(path, Set(), Removed("QQ"), null, out _));
             Assert.DoesNotContain("QQ, *LINE", File.ReadAllLines(path));
         }
 
@@ -273,7 +330,7 @@ namespace OpenCAD2D.UnitTest
             );
             File.WriteAllBytes(path, original);
 
-            Assert.Null(CadPgpFile.Write(path, Set("QQ", "ARC", "WW", "MOVE"), Removed(), out _));
+            Assert.Null(CadPgpFile.Write(path, Set("QQ", "ARC", "WW", "MOVE"), Removed(), null, out _));
 
             byte[] after = File.ReadAllBytes(path);
             byte[] kept = Latin1("; Befehle f\u00fcr M\u00fcller\r\nL, *LINE ; Linie \u00e4\r\nQQ, *ARC ; \u00dfx\r\n");
@@ -295,7 +352,7 @@ namespace OpenCAD2D.UnitTest
                     .ToArray()
             );
 
-            Assert.Null(CadPgpFile.Write(path, Set("QQ", "ARC"), Removed(), out _));
+            Assert.Null(CadPgpFile.Write(path, Set("QQ", "ARC"), Removed(), null, out _));
 
             byte[] after = File.ReadAllBytes(path);
             Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, after.Take(3));
@@ -311,7 +368,7 @@ namespace OpenCAD2D.UnitTest
 
             using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
             {
-                string error = CadPgpFile.Write(path, Set("QQ", "ARC"), Removed(), out bool changed);
+                string error = CadPgpFile.Write(path, Set("QQ", "ARC"), Removed(), null, out bool changed);
                 Assert.False(string.IsNullOrEmpty(error));
                 Assert.False(changed);
             }

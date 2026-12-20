@@ -1210,7 +1210,14 @@ namespace OpenCAD2D
                     && string.Equals(now, applied.Value.Target, StringComparison.OrdinalIgnoreCase)
                 )
                 {
-                    if (applied.Value.Replaced == null)
+                    // What it replaced comes back only where its command is still there (a plugin may be unloaded since).
+                    if (
+                        applied.Value.Replaced == null
+                        || (
+                            registry.FindByName(applied.Value.Replaced) == null
+                            && registry.FindVariableByName(applied.Value.Replaced) == null
+                        )
+                    )
                     {
                         aliases.Remove(applied.Key);
                     }

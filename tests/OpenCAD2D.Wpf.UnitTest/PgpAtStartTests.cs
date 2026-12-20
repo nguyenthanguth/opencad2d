@@ -413,5 +413,56 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("DSETTINGS", second.Shortcuts.Aliases["DS"]);
             Assert.DoesNotContain("DS, *DIST", File.ReadAllLines(Pgp));
         }
+
+        [Fact]
+        public void ClearingAnAliasOfASupportFoldersAcadPgp_SaysItCanOnlyBeRemovedThere()
+        {
+            string support = Path.Combine(_folder.FullPath, "support");
+            Directory.CreateDirectory(support);
+            string theirs = Path.Combine(support, "acad.pgp");
+            File.WriteAllText(theirs, "QQ, *LINE\n");
+            var model = new MainViewModel
+            {
+                SettingsPath = Path.Combine(_folder.FullPath, "settings.json"),
+                PgpPath = Pgp,
+            };
+            model.ApplySettings(new GlobalSettings { SupportSearchFolders = new[] { support } });
+            model.OpenDocument(Drawing("first.dxf"));
+            GlobalSettingsViewModel dialog = model.CreateGlobalSettings("Shortcuts");
+            ShortcutRowViewModel line = dialog.Shortcuts.Single(r => r.Command == "LINE");
+            Assert.Contains("QQ", line.AliasList);
+            line.Aliases = string.Join(", ", line.AliasList.Where(a => a != "QQ"));
+            Assert.True(dialog.Ok());
+
+            Assert.Contains(
+                "The alias QQ comes from " + theirs + " and can only be removed there.",
+                model.Session.History
+            );
+            Assert.Equal("QQ, *LINE\n", File.ReadAllText(theirs));
+            Assert.Equal("LINE", Typed(model, "QQ"));
+        }
+
+        [Fact]
+        public void AResetToAutoCadsAliases_DoesNotPinTheDefaultsInTheFile()
+        {
+            string settingsFile = Path.Combine(_folder.FullPath, "settings.json");
+            var custom = new GlobalSettings();
+            var aliases = custom.Aliases.ToDictionary(p => p.Key, p => p.Value);
+            aliases["M"] = "COPY";
+            custom.SetShortcuts(aliases, custom.Keys);
+            custom.Save(settingsFile);
+            MainViewModel model = Model();
+            model.OpenDocument(Drawing("first.dxf"));
+            Assert.Equal("COPY", model.Settings.Aliases["M"]);
+
+            GlobalSettingsViewModel dialog = model.CreateGlobalSettings("Shortcuts");
+            dialog.ResetShortcutsCommand.Execute(null);
+            Assert.True(dialog.Ok());
+
+            Assert.False(File.Exists(Pgp));
+            Assert.Equal("MOVE", model.Settings.Aliases["M"]);
+
+            Assert.Equal("MOVE", Typed(model, "M"));
+        }
     }
 }

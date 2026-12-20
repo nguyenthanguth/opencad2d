@@ -1775,11 +1775,6 @@ namespace OpenCAD2D.Wpf
             IReadOnlyDictionary<string, string> now
         )
         {
-            if (string.IsNullOrWhiteSpace(PgpPath))
-            {
-                return;
-            }
-
             var set = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var removed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -1804,7 +1799,23 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            string error = CadPgpFile.Write(PgpPath, set, removed, out bool changed);
+            SaySupportAliases(removed);
+
+            if (string.IsNullOrWhiteSpace(PgpPath))
+            {
+                return;
+            }
+
+            // An alias that is AutoCAD's own already is not written new: a reset to AutoCAD's aliases leaves the file clean.
+            var notAdded = new HashSet<string>(
+                set.Where(p =>
+                        CadShortcuts.Default.Aliases.TryGetValue(p.Key, out string own)
+                        && string.Equals(own, p.Value, StringComparison.OrdinalIgnoreCase)
+                    )
+                    .Select(p => p.Key),
+                StringComparer.OrdinalIgnoreCase
+            );
+            string error = CadPgpFile.Write(PgpPath, set, removed, notAdded, out bool changed);
 
             if (error != null)
             {
@@ -1813,6 +1824,40 @@ namespace OpenCAD2D.Wpf
             else if (changed)
             {
                 Say("The command aliases were written to " + PgpPath);
+            }
+        }
+
+        /// <summary>
+        /// Says which of the aliases the user took out come from the acad.pgp of a support folder, which the app only reads: the file the
+        /// app writes cannot take them out, so they can only be removed there.
+        /// </summary>
+        /// <param name="removed">The aliases taken out.</param>
+        private void SaySupportAliases(ISet<string> removed)
+        {
+            string support = CadPgpFile.FilesOf(_settings.SupportSearchFolders, null).FirstOrDefault();
+            HashSet<string> held = support == null ? null : CadPgpFile.AliasesOf(support);
+
+            if (held == null)
+            {
+                return;
+            }
+
+            List<string> stay = removed
+                .Where(held.Contains)
+                .OrderBy(a => a, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(a => a, StringComparer.Ordinal)
+                .ToList();
+
+            if (stay.Count > 0)
+            {
+                Say(
+                    (stay.Count == 1 ? "The alias " : "The aliases ")
+                        + string.Join(", ", stay)
+                        + (stay.Count == 1 ? " comes" : " come")
+                        + " from "
+                        + support
+                        + " and can only be removed there."
+                );
             }
         }
 
