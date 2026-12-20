@@ -958,6 +958,8 @@ The comparisons are for numbers and points: `=` and `/=` compare numbers within 
 `'((0 . "TEXT") (-4 . "/=") (62 . 1))` takes the texts that are not red. Names (groups `0`, `2`, `6`, `7`, `8`, `410`, and `3` of a
 DIMENSION, LEADER or TOLERANCE) ignore the case; the prompt `3` of an ATTDEF and the text `1` and `3` of an MTEXT keep it.
 
+A filter that names only the type, the layer, the colour `62`, the linetype `6`, the lineweight `370`, the thickness `39`, the linetype scale `48`, the visibility `60`, the true colour `420`, the shadow mode `284` or the applications with extended data `-3` is judged on those groups read from the record, not on the whole list `entget` gives; the objects found are the same. A filter that names any other group is judged on the whole list. On 100 000 lines a filter on colour takes 0.12 s, against 0.28 s when the whole list was read and 0.05 s for a filter on the type.
+
 ```text
 Command: (sslength (ssget "X" '((-4 . "<OR") (0 . "TEXT") (0 . "CIRCLE") (-4 . "OR>"))))
 2

@@ -27,7 +27,7 @@ namespace OpenCAD2D.UnitTest
         /// names and the drawing has not; a linetype DASHED2 a layer and a line use, one named LOADME that a line names and the
         /// drawing has not; layers Steel, Iron, Zinc (lines in model space only) and Spare (none on it); a layout named Layout1.
         /// </summary>
-        private static CadDocument Open()
+        internal static CadDocument Open()
         {
             var db = new DxfDatabase("AC1027");
             CadLinetypes.Add(db, CadLinetypeFile.ParsePattern("DASHED2", "Dashed", "A,10,-5"));
@@ -244,7 +244,7 @@ namespace OpenCAD2D.UnitTest
         /// <param name="keepsLists">Whether the display lists of every space stay the very lists they were.</param>
         /// <param name="prepare">What is done to each copy first, and drawn, before the lists are taken; it may write outside the undo list.</param>
         /// <param name="undoes">Whether the edit is undone and redone, each compared; false for an edit that writes into the drawing outside the undo list.</param>
-        private static CadDocument Check(
+        internal static CadDocument Check(
             string step,
             Func<CadDocument, bool> edit,
             bool keepsLists,
@@ -294,7 +294,7 @@ namespace OpenCAD2D.UnitTest
             return patched;
         }
 
-        private static bool Done(CadEditResult result) => result.Succeeded;
+        internal static bool Done(CadEditResult result) => result.Succeeded;
 
         [Fact]
         public void ANewTextStyleNoTextNames_DrawsNothingAgain_AsARegenerationDraws() =>

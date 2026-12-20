@@ -116,30 +116,11 @@ namespace OpenCAD2D
             List<string> linetypes = Names("LTYPE", target.LinetypeTable);
             List<string> blocks = Names("BLOCK", target.BlockTable);
             List<string> dimensionStyles = Names("DIMSTYLE", target.DimStyleTable);
+            BroughtNames before = BroughtNames.Of(target);
             CadTableRecords.Add(target, fragment, styles, linetypes, blocks, dimensionStyles);
 
-            foreach (string name in styles)
-            {
-                scope.Record(new CadEditRecord(CadEditRecordKind.TableChanged, null, "New text style", null, name));
-            }
-
-            foreach (string name in linetypes)
-            {
-                scope.Record(new CadEditRecord(CadEditRecordKind.TableChanged, null, "New linetype", null, name));
-            }
-
-            foreach (string name in blocks)
-            {
-                scope.Record(new CadEditRecord(CadEditRecordKind.TableChanged, null, "New block", null, name));
-            }
-
-            foreach (string name in dimensionStyles)
-            {
-                // Only a leader or a tolerance that already named the style reads it now.
-                var added = new CadEditRecord(CadEditRecordKind.TableChanged, null, "New dimension style", null, name);
-                added.Redrawn = CadDimStyleEditor.ReadersOf(document, name, added.Property);
-                scope.Record(added);
-            }
+            // What the copy brought: the records named, and the layers, styles and blocks that what it copied names.
+            before.Record(document, scope);
         }
     }
 }

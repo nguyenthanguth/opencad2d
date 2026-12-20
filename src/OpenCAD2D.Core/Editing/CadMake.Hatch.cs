@@ -132,7 +132,12 @@ namespace OpenCAD2D
 
                 if (newLayer)
                 {
-                    scope.Record(new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer", null, hatch.Layer));
+                    scope.Record(
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer", null, hatch.Layer)
+                        {
+                            AddsLayer = true,
+                        }
+                    );
                 }
             });
             Check(result);
