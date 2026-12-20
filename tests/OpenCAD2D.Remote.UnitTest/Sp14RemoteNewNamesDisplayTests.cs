@@ -61,7 +61,7 @@ namespace OpenCAD2D.Remote.UnitTest
             return (harness, document, harness.Connect().Documents.Single());
         }
 
-        private static void Draw(CadDocument document)
+        internal static void Draw(CadDocument document)
         {
             foreach (CadSpace space in document.Spaces)
             {
@@ -70,7 +70,7 @@ namespace OpenCAD2D.Remote.UnitTest
             }
         }
 
-        private static string Describe(object value, int depth = 0)
+        internal static string Describe(object value, int depth = 0)
         {
             switch (value)
             {
@@ -103,7 +103,7 @@ namespace OpenCAD2D.Remote.UnitTest
         }
 
         /// <summary>Each space as it is drawn now, item by item.</summary>
-        private static List<string> Snapshot(CadDocument document) =>
+        internal static List<string> Snapshot(CadDocument document) =>
             document
                 .Spaces.Select(s =>
                     s.Name
@@ -115,7 +115,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 .ToList();
 
         /// <summary>Asserts the drawing is drawn as a regeneration draws it: the lists it holds are described, the drawing is regenerated, and they are described again.</summary>
-        private static void AssertAsRegen(CadDocument document, string step)
+        internal static void AssertAsRegen(CadDocument document, string step)
         {
             List<string> patched = Snapshot(document);
             document.Regen();

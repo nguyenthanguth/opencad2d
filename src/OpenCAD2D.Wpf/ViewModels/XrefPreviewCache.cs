@@ -1,20 +1,32 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace OpenCAD2D.Wpf
 {
     /// <summary>
-    /// The pictures the External References palette made of the files it previewed, kept so that selecting a row again does not
-    /// read the file and draw it again: the last 16, each for a file as it was when it was read (its path, the time it was written and
-    /// its size), the kind of picture, its size and the fonts the drawing was drawn in. A file written since is another file to it.
-    /// A picture that could not be made is not kept.
+    /// The pictures the External References palette, DesignCenter and the tool palettes made of the drawing files they previewed,
+    /// kept so that selecting a row again does not read the file and draw it again: the last 16, each for a file as it was when it
+    /// was read (its path, the time it was written and its size), the kind of picture, its size and the fonts the drawing was
+    /// drawn in. A file written since is another file to it. A picture that could not be made is not kept.
     /// </summary>
     internal static class XrefPreviewCache
     {
         private const int Capacity = 16;
         private static readonly List<KeyValuePair<Key, ImageSource>> Kept = new List<KeyValuePair<Key, ImageSource>>();
+
+        // The files being read on another thread, each with the rows told when its picture is made, in the order asked.
+        private static readonly List<Read> Reading = new List<Read>();
+
+        // At most two files are read and drawn at once, the rest wait in a queue that holds no thread: a folder of 100 drawings in
+        // DesignCenter does not read 100 files at the same time.
+        private static readonly TaskScheduler Readers = new ConcurrentExclusiveSchedulerPair(
+            TaskScheduler.Default,
+            2
+        ).ConcurrentScheduler;
 
         /// <summary>
         /// The key of the picture of a file as it is now, taken before the file is read so that a file written while it is read is
@@ -96,6 +108,145 @@ namespace OpenCAD2D.Wpf
             }
 
             return picture;
+        }
+
+        /// <summary>
+        /// The picture of a drawing file for a palette's row or tile: the one kept where the file was read before and has not been
+        /// written since; else, in a window, null at once, the file read and drawn on another thread, and the picture kept and
+        /// given to <paramref name="drawn"/> on the thread of the window when it is made (a null picture, where the file cannot be
+        /// read, as well); else, with no window to hold (no application), the file read and drawn here and the picture given. The
+        /// picture is the one <see cref="ExternalReferencesViewModel.PreviewOf"/> gives. Rows that ask for the same file at the same
+        /// size from the same window while it is read share the one read, each told when it is made. At most two files are read at
+        /// once; a read still waiting for its turn when every row that asked for it has said, through
+        /// <paramref name="wanted"/>, that it no longer wants it, is not made.
+        /// </summary>
+        /// <param name="path">The drawing's full path.</param>
+        /// <param name="fonts">The fonts the drawing is drawn in.</param>
+        /// <param name="width">The width of the picture in pixels.</param>
+        /// <param name="height">The height of the picture in pixels.</param>
+        /// <param name="window">The dispatcher of the window that shows the picture; the application's where null.</param>
+        /// <param name="drawn">Told, on the thread of the window, the picture of a file that had to be read; null to be told nothing.</param>
+        /// <param name="wanted">Whether the row still wants the picture, asked on another thread, so that it reads only a field; null where it always does.</param>
+        internal static ImageSource Drawing(
+            string path,
+            CadFonts fonts,
+            int width,
+            int height,
+            Dispatcher window,
+            Action<ImageSource> drawn,
+            Func<bool> wanted = null
+        )
+        {
+            Key key = KeyOf(path, 0, fonts, width, height);
+            ImageSource kept = Find(key);
+
+            if (kept != null)
+            {
+                return kept;
+            }
+
+            window = window ?? System.Windows.Application.Current?.Dispatcher;
+
+            if (window == null || key == null)
+            {
+                return Add(key, ExternalReferencesViewModel.PreviewOf(path, false, fonts, width, height));
+            }
+
+            Read read;
+
+            lock (Reading)
+            {
+                read = Reading.Find(r => ReferenceEquals(r.Window, window) && r.Key.Equals(key));
+
+                if (read != null)
+                {
+                    read.Waiting.Add(new Waiter(drawn, wanted));
+                    return null;
+                }
+
+                read = new Read(key, window);
+                read.Waiting.Add(new Waiter(drawn, wanted));
+                Reading.Add(read);
+            }
+
+            Task.Factory.StartNew(
+                    () =>
+                    {
+                        lock (Reading)
+                        {
+                            if (!read.Waiting.Exists(w => w.Wants))
+                            {
+                                // Nobody is left to show it: a later ask starts a read of its own.
+                                Reading.Remove(read);
+                                return null;
+                            }
+                        }
+
+                        return ExternalReferencesViewModel.PreviewOf(path, false, fonts, width, height);
+                    },
+                    System.Threading.CancellationToken.None,
+                    TaskCreationOptions.None,
+                    Readers
+                )
+                .ContinueWith(
+                    done =>
+                    {
+                        ImageSource picture = done.Status == TaskStatus.RanToCompletion ? done.Result : null;
+                        window.BeginInvoke(new Action(() => Made(read, picture)));
+                    },
+                    TaskScheduler.Default
+                );
+            return null;
+        }
+
+        /// <summary>Keeps the picture of a file read on another thread and tells the rows that waited for it.</summary>
+        private static void Made(Read read, ImageSource picture)
+        {
+            Add(read.Key, picture);
+            List<Waiter> waiting;
+
+            lock (Reading)
+            {
+                Reading.Remove(read);
+                waiting = new List<Waiter>(read.Waiting);
+            }
+
+            foreach (Waiter waiter in waiting)
+            {
+                waiter.Tell?.Invoke(picture);
+            }
+        }
+
+        /// <summary>A file being read on another thread, for one window, with the rows waiting for its picture.</summary>
+        private sealed class Read
+        {
+            internal Read(Key key, Dispatcher window)
+            {
+                Key = key;
+                Window = window;
+            }
+
+            internal Key Key { get; }
+
+            internal Dispatcher Window { get; }
+
+            internal List<Waiter> Waiting { get; } = new List<Waiter>();
+        }
+
+        /// <summary>A row waiting for a picture: what tells it, and whether it still wants it.</summary>
+        private sealed class Waiter
+        {
+            private readonly Func<bool> _wanted;
+
+            internal Waiter(Action<ImageSource> tell, Func<bool> wanted)
+            {
+                Tell = tell;
+                _wanted = wanted;
+            }
+
+            internal Action<ImageSource> Tell { get; }
+
+            internal bool Wants => _wanted == null || _wanted();
         }
 
         /// <summary>A file as it was when it was read, with the kind and size of the picture made of it and the fonts it was drawn in.</summary>

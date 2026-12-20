@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Windows.Media;
+using System.Windows.Threading;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 
@@ -103,6 +104,7 @@ namespace OpenCAD2D.Wpf
     {
         private readonly ToolPalettesViewModel _owner;
         private ImageSource _picture;
+        private int _pictureRound;
         private bool _pictureMade;
 
         internal ToolItemViewModel(ToolPalettesViewModel owner, CadTool tool)
@@ -205,7 +207,11 @@ namespace OpenCAD2D.Wpf
             : string.IsNullOrWhiteSpace(Tool.Icon) ? "GhIconPluginCommand"
             : "GhIcon" + Tool.Icon.Trim();
 
-        /// <summary>Gets the picture of a block or hatch tool, as large as the palette's icons, made when first asked; null for any other, or where it cannot be drawn.</summary>
+        /// <summary>
+        /// Gets the picture of a block or hatch tool, as large as the palette's icons, made when first asked; null for any other, or
+        /// where it cannot be drawn, and, for a block tool of a whole drawing file in a window, until the file is read and drawn on
+        /// another thread, when <see cref="Picture"/> is raised.
+        /// </summary>
         public ImageSource Picture
         {
             get
@@ -213,7 +219,20 @@ namespace OpenCAD2D.Wpf
                 if (!_pictureMade)
                 {
                     _pictureMade = true;
-                    _picture = _owner.PictureOf(Tool);
+                    int round = _pictureRound;
+                    _picture = _owner.PictureOf(
+                        Tool,
+                        picture =>
+                        {
+                            // A picture of the tool as it was before Refresh is not this tool's.
+                            if (picture != null && round == _pictureRound)
+                            {
+                                _picture = picture;
+                                Raise(nameof(Picture));
+                            }
+                        },
+                        () => round == _pictureRound
+                    );
                 }
 
                 return _picture;
@@ -225,6 +244,7 @@ namespace OpenCAD2D.Wpf
         {
             _pictureMade = false;
             _picture = null;
+            _pictureRound++;
             Raise(string.Empty);
         }
     }
@@ -253,6 +273,9 @@ namespace OpenCAD2D.Wpf
             model.ToolPalettesChanged += OnPalettesChanged;
             model.PropertyChanged += OnModelPropertyChanged;
         }
+
+        /// <summary>Gets or sets the dispatcher of the window that shows the palette, which a drawing is read and drawn off the thread of for its tool's picture; the application's where it is not set, and none (the drawing is read and drawn at once, as there is no window to hold) where there is no application.</summary>
+        internal Dispatcher PreviewDispatcher { get; set; }
 
         /// <summary>Stops following the model, as the window does when it closes, so that the model does not keep the view model alive.</summary>
         public void Detach()
@@ -717,8 +740,13 @@ namespace OpenCAD2D.Wpf
             return count > 0;
         }
 
-        /// <summary>The picture of a block or hatch tool at the palette's icon size; null for any other tool, or one that cannot be drawn.</summary>
-        internal ImageSource PictureOf(CadTool tool)
+        /// <summary>
+        /// The picture of a block or hatch tool at the palette's icon size; null for any other tool, or one that cannot be drawn. The
+        /// picture of a whole drawing file is kept after it is read, and in a window is read and drawn on another thread: null then,
+        /// and the picture is given to <paramref name="drawn"/> on the thread of the window when it is made (see
+        /// <see cref="XrefPreviewCache.Drawing"/>). <paramref name="wanted"/> says whether the tool still wants it.
+        /// </summary>
+        internal ImageSource PictureOf(CadTool tool, Action<ImageSource> drawn = null, Func<bool> wanted = null)
         {
             int size = IconSize;
 
@@ -741,7 +769,7 @@ namespace OpenCAD2D.Wpf
                     {
                         return tool.File == null
                             ? null
-                            : ExternalReferencesViewModel.PreviewOf(tool.File, false, fonts, size, size);
+                            : XrefPreviewCache.Drawing(tool.File, fonts, size, size, PreviewDispatcher, drawn, wanted);
                     }
 
                     return PicturesOf(tool, fonts, size)?.Draw(tool.BlockName);
