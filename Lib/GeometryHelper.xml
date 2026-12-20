@@ -69163,6 +69163,27 @@
             that their sums run past the largest double. On false the normal is (0, 0, 1).
             </summary>
         </member>
+        <member name="F:GeometryHelper.Dxf.DxfCurveTools.AutoCadSlack">
+            <summary>The distance from a plane or a line within which AutoCAD 2021 took the points of a spline to lie in it.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfCurveTools.TryPlane(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint3},GeometryHelper.Geometry.GeoVector3,System.Double,System.Boolean,GeometryHelper.Geometry.GeoVector3@,System.Boolean@)">
+            <summary>
+            As <see cref="M:GeometryHelper.Dxf.DxfCurveTools.TryPlane(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint3},GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoVector3@)"/>, of a slack of its own and, where
+            <paramref name="asAutoCad"/> is set, the way AutoCAD 2021 flags a spline: points on one line within the slack are
+            <paramref name="linear"/> and lie in the plane AutoCAD gives them (the normal preferred where it is square to the
+            line; else (0, 0, 1) for a level line, (1, 0, 0) for a plumb one, and for a sloped one the vertical plane through it,
+            its normal the line's direction turned a quarter turn about Z), and where the sum round the points gives no plane
+            (a zigzag of no net area, as (0, 0), (10, 10), (20, 0), (30, 10) is, in a wall) the plane is taken through the first
+            point, the farthest from it and the farthest from their line. Not set, the points are never <paramref name="linear"/>
+            and the result is that of the three-argument form, to the bit.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfCurveTools.AutoCadLineNormal(GeometryHelper.Geometry.GeoVector3,System.Double)">
+            <summary>
+            The normal AutoCAD 2021 gave points on a line, as measured: (0, 0, 1) for a line level within the slack, (1, 0, 0) for
+            one plumb within it, and for another the line's direction turned a quarter turn about Z, the vertical plane through it.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfCurveTools.Upward(GeometryHelper.Geometry.GeoVector3)">
             <summary>
             A normal turned to the side its largest part is above nought on: (0, 0, 1) rather than (0, 0, -1). Parts as large to
@@ -92772,7 +92793,10 @@
         <member name="P:GeometryHelper.Dxf.DxfMText.FlowDirection">
             <summary>
             Gets or sets which way the lines follow one another (group 72), as AutoCAD's <c>FlowDirection</c>;
-            <see cref="F:GeometryHelper.Dxf.DxfFlowDirection.LeftToRight"/> where the record gives none.
+            <see cref="F:GeometryHelper.Dxf.DxfFlowDirection.ByStyle"/> where the record gives none, as AutoCAD 2021 reads an MTEXT with no group 72
+            (its entget of one from a file or <c>entmake</c> gives 72 5). Setting the direction the record is read as writes
+            nothing; <see cref="F:GeometryHelper.Dxf.DxfFlowDirection.LeftToRight"/> set on a record with no group 72 writes <c>72 1</c>, as AutoCAD
+            writes it on the MTEXT of a LEADER.
             </summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the direction set is not one of AutoCAD's, 0 to 5.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the MTEXT is erased.</exception>
@@ -98090,6 +98114,16 @@
             <exception cref="T:System.ArgumentException">Thrown when a coordinate is not a finite number.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the spline is erased.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.KeepsItsPlane(System.Collections.Generic.List{System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}},System.Int32,GeometryHelper.Geometry.GeoPoint3)">
+            <summary>
+            Whether a spline the record says lies in a plane (flag 8, not 16) by the normal it gives is still flagged as a settling
+            of all its points would flag it with a control point moved to <paramref name="point"/>. The flags were set with every
+            point within <see cref="F:GeometryHelper.Dxf.DxfSpline.FlatSlack"/> of the plane through the first point square to that normal, so a point other than
+            the first moved to within the slack of that plane leaves them so; and it leaves the spline not straight where the point
+            is off the line through the first point and another that stays, so that only the first point and one other are read.
+            A move of the first point, or one that leaves the plane or may make the points one line, is settled from all of them.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfSpline.TakeFitOut">
             <summary>
             Takes the fit data out of a spline that has some, fit points (groups 11) or the flags 1024 or 32 of fit data, whose
@@ -98143,6 +98177,31 @@
             <summary>
             Takes the fit points, their count, the tangents at the ends and the flags 1024, 32, 64, 128 and 256 of fit data out, as
             AutoCAD 2021 saved its cubic of 70 1064 purged 70 8 (its D32 B0-purge); nothing where there are none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.PlaneGroups(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint3},System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
+            <summary>
+            The flags 8 and 16 of group 70 and the normal (210, 220, 230) AutoCAD 2021 writes of the plane the points of a spline lie
+            in, as it writes them each time the points are given: the flag 8 and the normal where they all lie in one plane, within
+            1E-10, and the flag 16 as well where they lie on one line; neither where they do not, the normal taken out. Its SPLINE
+            through (0, -20), (10, -10), (20, -20) and (30, -10) was saved 70 1064 with the normal (0, 0, 1), where the library
+            saved 1056. A normal the record has that the points still lie square to is kept. The flags go in <paramref name="flags"/>,
+            which is returned; the three groups of the normal, or of their going, are added to <paramref name="groups"/> where they
+            differ from the record's.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.WritePlane(System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
+            <summary>Writes the flags of group 70 where they differ from the record's and the groups of the normal as <see cref="M:GeometryHelper.Dxf.DxfSpline.PlaneGroups(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint3},System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})"/> gives them, the normal in one writing.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.SettlePlane(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint3})">
+            <summary>Settles the flags and the normal of a spline whose control points were given, as <see cref="M:GeometryHelper.Dxf.DxfSpline.PlaneGroups(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint3},System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})"/> says.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.TryPlane(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint3},GeometryHelper.Geometry.GeoVector3@)">
+            <summary>
+            Whether the control points lie in a plane, and its normal, for the offsets, the area and the flattening of the spline:
+            its own normal (210) where they lie square to it, else that of the plane they lie in, as
+            <see cref="M:GeometryHelper.Dxf.DxfCurveTools.TryPlane(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint3},GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoVector3@)"/> gives it. A straight spline
+            (flag 16) is given the plane through it nearest the floor, as before the library wrote AutoCAD's vertical one in 210.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpline.KnotPoints">
