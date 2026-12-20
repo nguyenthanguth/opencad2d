@@ -269,9 +269,6 @@ namespace OpenCAD2D.Wpf
         /// <summary>How long the cursor rests on a point before it is acquired for tracking, Extension or Parallel: half a second.</summary>
         private const int RestMilliseconds = 500;
         private const double GripHoverDelay = 400.0;
-
-        /// <summary>The most entities highlighted during live selection-box preview, kept first by ordinal handle.</summary>
-        internal const int PreviewLimit = 2000;
         private const double UcsIconArm = 44.0;
         private const double UcsIconLetter = 12.0;
         private const double UcsIconMargin = 12.0;
@@ -4899,8 +4896,11 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            // TRIM and EXTEND preview the other's result while Shift is held, as a pick with it gives.
-            preview.Shift = (Modifiers & ModifierKeys.Shift) != 0;
+            // TRIM and EXTEND preview the other's result while Shift is held, as a pick with it gives; a path dragged on nothing
+            // previews what its fence cuts, which takes no Shift.
+            bool dragging = _path != null && _path.Count >= 2;
+            preview.Dragged = dragging ? _path : null;
+            preview.Shift = !dragging && (Modifiers & ModifierKeys.Shift) != 0;
             double tolerance = 0.5 * scale / view.PixelsPerUnit;
             DisplayBox grown = view.VisibleBox.Inflate(4.0 * scale / view.PixelsPerUnit);
             IReadOnlyList<Affine2> moves = preview.Moves(target);
@@ -5886,7 +5886,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Updates <see cref="CanvasOptions.Preview"/> on each render tick while a selection box or lasso is active, reusing
         /// the exact window/crossing/lasso path of <see cref="SelectBox"/>, excluding locked layers and prompt-filtered
-        /// entities, and capping at <see cref="PreviewLimit"/> handles first by ordinal order.
+        /// entities, in the order the box or lasso found them (the ordinal order of their handles), with no limit on their number.
         /// </summary>
         private void UpdateBoxPreview(CadDocument document)
         {
@@ -5952,15 +5952,23 @@ namespace OpenCAD2D.Wpf
 
             if (filter == null && lockedLayers == null && (_previewFilter & 62) == 0)
             {
-                Options.Preview = FirstHandles(candidates, PreviewLimit, StringComparer.Ordinal);
+                Options.Preview = candidates;
                 return;
             }
 
             HashSet<string> knownLocked = lockedLayers ?? NoLockedLayers;
             HashSet<string> grouped = (_previewFilter & 32) != 0 ? GroupedHandles(document) : null;
-            Options.Preview = FirstHandles(candidates, PreviewLimit, StringComparer.Ordinal, handle =>
-                CanPreviewEntity(document, filter, handle, _previewFilter, knownLocked, grouped)
-            );
+            var accepted = new List<string>(candidates.Count);
+
+            foreach (string handle in candidates)
+            {
+                if (CanPreviewEntity(document, filter, handle, _previewFilter, knownLocked, grouped))
+                {
+                    accepted.Add(handle);
+                }
+            }
+
+            Options.Preview = accepted;
         }
 
         private void Click(Point p, bool shift)

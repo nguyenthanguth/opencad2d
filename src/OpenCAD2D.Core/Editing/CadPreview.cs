@@ -90,6 +90,14 @@ namespace OpenCAD2D
         public bool Shift { get; set; }
 
         /// <summary>
+        /// Gets or sets the path a press dragged on nothing has drawn so far, which a window sets before it asks for the
+        /// preview where the prompt takes such a path (TRIM and EXTEND in Quick mode): the answer previewed is then that path,
+        /// as it is once the button is let go, so that TRIM previews the pieces a path of 3 crossings takes out. Null, or fewer
+        /// than 2 points, previews the answer of the point at the cursor.
+        /// </summary>
+        public IReadOnlyList<GeoPoint2> Dragged { get; set; }
+
+        /// <summary>
         /// Gets or sets the text typed so far at a prompt for a line of text, which a window sets before it asks for the
         /// preview: the answer previewed is then that text, so that TEXT at "Enter text" previews the words typed where the
         /// line will stand. Null or empty previews nothing there.
@@ -217,6 +225,12 @@ namespace OpenCAD2D
         {
             CadPrompt prompt = Prompt;
             GeoPoint2? from = prompt?.BasePoint;
+
+            // A path dragged on nothing is answered as FeedPath answers it: its first point, the whole path with it.
+            if (prompt != null && prompt.StartsFenceOnMiss && Dragged != null && Dragged.Count >= 2)
+            {
+                return new CadInput(CadInputKind.Point, Dragged[0], 0.0, null, null) { Path = Dragged };
+            }
 
             if (prompt != null && prompt.Kind == CadPromptKind.Entity)
             {
