@@ -936,6 +936,7 @@ namespace OpenCAD2D.UnitTest
             // and fits with 1.058 -> VIEWSIZE 222.18 at (128.5, 97.5).
             var metricUnconfDb = new DxfDatabase("AC1027");
             metricUnconfDb.SetHeader("$MEASUREMENT", new DxfTypedValue(70, "1"));
+            metricUnconfDb.Limmax = new GeoPoint2(420.0, 297.0);
             CadCommandSession metSession = Session(CadDocument.From(metricUnconfDb, "metric-unconf.dxf"));
             Run(metSession, "TILEMODE", "0");
             Assert.Equal(222.18, ViewSize(metSession), 6);

@@ -51,13 +51,27 @@ namespace OpenCAD2D.UnitTest
                 TestDrawings.Line(0, -50, 100, -50, "Locked", handle: "A8")
             );
             database.LayerTable["Locked"].IsLocked = true;
+
+            // The limits of acadiso.dwt, which ZOOM takes: the library reads a header without them as 12 by 9.
+            database.Limmax = new GeoPoint2(420.0, 297.0);
             return database;
         }
 
         public static CadDocument Plan() => CadDocument.From(PlanDatabase(), "plan.dxf");
 
-        /// <summary>A new drawing of R2013 in millimetres, with its text style, dimension styles (ISO-25 current) and two layouts.</summary>
-        public static CadDocument Blank() => CadDocument.From(new DxfDatabase("AC1027"), "blank.dxf");
+        /// <summary>
+        /// A new drawing of R2013 in millimetres, with its text style, dimension styles (ISO-25 current) and two layouts. The header
+        /// holds the values the tests were written with where the library, which reads a header that leaves a variable out as
+        /// AutoCAD reads a DXF without it, has others: a multiline scale of 20, a fillet radius of 10 and limits of 420 by 297.
+        /// </summary>
+        public static CadDocument Blank()
+        {
+            var database = new DxfDatabase("AC1027");
+            database.Cmlscale = 20.0;
+            database.Filletrad = 10.0;
+            database.Limmax = new GeoPoint2(420.0, 297.0);
+            return CadDocument.From(database, "blank.dxf");
+        }
 
         /// <summary>
         /// Makes Standard the current dimension style, as AutoCAD's Set Current does: <c>$DIMSTYLE</c> names it and the header

@@ -354,7 +354,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "RESETBLOCK", new[] { "A1" }, Enter);
             Assert.DoesNotContain("reset", session.History.Last(), StringComparison.Ordinal);
             Assert.Equal(before, document.Database.ToText());
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

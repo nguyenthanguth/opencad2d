@@ -57023,7 +57023,7 @@
             <exception cref="T:System.ArgumentException">Thrown when a coordinate set is not a finite number.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Limmax">
-            <summary>Gets or sets the greatest corner of the drawing's limits in model space (<c>$LIMMAX</c>): (420, 297) where the header gives none.</summary>
+            <summary>Gets or sets the greatest corner of the drawing's limits in model space (<c>$LIMMAX</c>): (12, 9) where the header gives none, as AutoCAD reads a file without it.</summary>
             <exception cref="T:System.ArgumentException">Thrown when a coordinate set is not a finite number.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Insbase">
@@ -58023,7 +58023,7 @@
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Cmlscale">
             <summary>
             Gets or sets the scale of new multilines (<c>$CMLSCALE</c>), as AutoCAD's <c>Cmlscale</c>: a style 1 wide drawn 20 wide
-            at 20, the other way round below nought; 20 where the header gives none.
+            at 20, the other way round below nought; 1 where the header gives none, as AutoCAD reads a file without it.
             </summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the scale set is not a finite number.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when set in a file older than R2000 (AC1015), which has no such variable.</exception>
@@ -58067,7 +58067,7 @@
             <exception cref="T:System.InvalidOperationException">Thrown when set in a file older than R2000 (AC1015), which has no such variable.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Filletrad">
-            <summary>Gets or sets the radius of a fillet (<c>$FILLETRAD</c>), as AutoCAD's <c>Filletrad</c>, in drawing units; 10 where the header gives none.</summary>
+            <summary>Gets or sets the radius of a fillet (<c>$FILLETRAD</c>), as AutoCAD's <c>Filletrad</c>, in drawing units; 0 where the header gives none, as AutoCAD reads a file without it (a sharp corner).</summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the radius set is not a finite number of nought or more.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.FingerprintGuid">
@@ -58149,7 +58149,7 @@
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the width set is not a finite number of nought or more.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Tracewid">
-            <summary>Gets or sets the width new traces are given (<c>$TRACEWID</c>), as AutoCAD's <c>Tracewid</c>, in drawing units; 1 where the header gives none.</summary>
+            <summary>Gets or sets the width new traces are given (<c>$TRACEWID</c>), as AutoCAD's <c>Tracewid</c>, in drawing units; 0.05 where the header gives none, as AutoCAD reads a file without it.</summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the width set is not a finite number of nought or more.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Psltscale">
@@ -58166,7 +58166,7 @@
             <summary>Gets or sets whether the drawing is regenerated as it changes (<c>$REGENMODE</c> of 1), as AutoCAD's <c>Regenmode</c>; true where the header gives none.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Sketchinc">
-            <summary>Gets or sets the length of each piece a sketch is drawn with (<c>$SKETCHINC</c>), as AutoCAD's <c>Sketchinc</c>, in drawing units; 1 where the header gives none.</summary>
+            <summary>Gets or sets the length of each piece a sketch is drawn with (<c>$SKETCHINC</c>), as AutoCAD's <c>Sketchinc</c>, in drawing units; 0.1 where the header gives none, as AutoCAD reads a file without it.</summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the length set is not a finite number above nought.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Skpoly">

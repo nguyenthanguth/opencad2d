@@ -158,6 +158,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("1 found", session.History.Last());
             Run(session, Esc);
 
+            // The two ERASE that Esc ended are steps of no edits (AutoCAD 2021 makes one of every command): two U take them back.
+            Assert.True(document.Undo());
+            Assert.True(document.Undo());
+            Assert.True(document.Database.GroupDictionary.Contains("BOLTS"));
             Assert.True(document.Undo());
             Assert.False(document.Database.GroupDictionary.Contains("BOLTS"));
         }

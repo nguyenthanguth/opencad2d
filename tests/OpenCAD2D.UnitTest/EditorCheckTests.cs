@@ -274,7 +274,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ACheckInsideACommandThatRuns_OpensNoGroupAndWritesNoStep()
+        public void ACheckInsideACommandThatRuns_OpensNoGroupAndWritesNoEdit()
         {
             CadDocument document = Plan();
             CadCommandSession session = Typed(document);
@@ -293,7 +293,7 @@ namespace OpenCAD2D.UnitTest
             // The check made no group for itself and wrote nothing, so the command that ran it has no step.
             Assert.Null(refused);
             Assert.False(grouped);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
             Near(new GeoPoint3(0, 0, 0), line.StartPoint);
         }
 

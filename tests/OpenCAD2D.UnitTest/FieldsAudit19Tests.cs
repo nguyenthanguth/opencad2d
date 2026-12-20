@@ -293,7 +293,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session2 = EditingDrawings.Session(doc2);
             EditingDrawings.Run(session2, "UPDATEFIELD", new[] { plain2.Handle }, EditingDrawings.Enter);
             Assert.Equal("0 field(s) found. 0 field(s) updated.", session2.History.Last());
-            Assert.False(doc2.CanUndo);
+            UndoSteps.AssertNoEdit(doc2);
         }
 
         // #63: Quoted \f inside AcDiesel strips only the \f "..." token and yields $(UPPER,??) as AutoCAD 2021 does

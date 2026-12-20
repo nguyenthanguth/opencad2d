@@ -59,7 +59,7 @@ namespace OpenCAD2D
         {
             Kind = kind;
             Message = message ?? throw new ArgumentNullException(nameof(message));
-            Keywords = keywords ?? Array.Empty<string>();
+            _keywords = keywords ?? Array.Empty<string>();
             Default = defaultValue;
             BasePoint = basePoint;
         }
@@ -70,8 +70,15 @@ namespace OpenCAD2D
         /// <summary>Gets the message before the keywords: "Specify base point".</summary>
         public string Message { get; }
 
-        /// <summary>Gets the keywords offered, written as AutoCAD writes them, the capital letters being what is typed: "Displacement", "mOde".</summary>
-        public IReadOnlyList<string> Keywords { get; }
+        private readonly IReadOnlyList<string> _keywords;
+
+        /// <summary>
+        /// Gets the keywords offered, written as AutoCAD writes them, the capital letters being what is typed: "Displacement", "mOde".
+        /// None while a prompt of <see cref="ThenAsking"/> is asked its following rounds, which AutoCAD does not offer them in.
+        /// </summary>
+        public IReadOnlyList<string> Keywords => Following ? Array.Empty<string>() : _keywords;
+
+        private bool Following => _laterMessage != null && _gathering != null && _gathering();
 
         /// <summary>Gets the default Enter takes, as shown in angle brackets; null for none. A default that is one of the keywords is that keyword.</summary>
         public string Default { get; }
@@ -655,6 +662,14 @@ namespace OpenCAD2D
                     return text.ToString();
                 }
 
+                if (Following)
+                {
+                    return new StringBuilder(_transparent ? ">>" : string.Empty)
+                        .Append(_laterMessage)
+                        .Append(':')
+                        .ToString();
+                }
+
                 if (Keywords.Count > 0)
                 {
                     bool noOr = Kind == CadPromptKind.Keyword || _noOr;
@@ -976,6 +991,42 @@ namespace OpenCAD2D
             IReadOnlyList<string> keywords,
             string defaultValue = null
         ) => new CadPrompt(CadPromptKind.Selection, message, keywords, defaultValue, null);
+
+        // The words a selection prompt is asked with once something is selected, and what tells the prompt that something is.
+        private string _laterMessage;
+        private Func<bool> _gathering;
+
+        /// <summary>
+        /// Gives a selection prompt the words AutoCAD asks it with after the first pick: JOIN's "Select source object or multiple
+        /// objects to join at once:" becomes "Select objects to join:", and TRIM's and EXTEND's "Select objects or [mOde]
+        /// &lt;select all&gt;:" becomes "Select objects:", with no keywords and no default. The prompt is shown so for as long as
+        /// the objects picked so far are gathered, and as before when none is (Undo or Remove took them all back).
+        /// </summary>
+        /// <param name="message">The message of the following rounds, without a colon.</param>
+        /// <returns>The prompt.</returns>
+        internal CadPrompt ThenAsking(string message)
+        {
+            _laterMessage = message;
+            return this;
+        }
+
+        /// <summary>Tells a prompt of <see cref="ThenAsking"/> whether objects are gathered, which the command line it is shown on knows.</summary>
+        /// <param name="any">Whether any object is gathered.</param>
+        internal void WatchGathering(Func<bool> any) => _gathering = any;
+
+        /// <summary>
+        /// Gets whether Esc at the prompt does not end the command but gives it an answer that <see cref="CadInput.IsEscape"/> says is
+        /// one, as AutoCAD's -LAYER takes Esc at any prompt after its option: "*Cancel*" is written and the option prompt asked again.
+        /// </summary>
+        internal bool ReturnsOnEscape { get; private set; }
+
+        /// <summary>Makes Esc at the prompt an answer the command goes on from (<see cref="ReturnsOnEscape"/>).</summary>
+        /// <returns>The prompt.</returns>
+        internal CadPrompt ReturningOnEscape()
+        {
+            ReturnsOnEscape = true;
+            return this;
+        }
 
         /// <summary>Gets whether an entity prompt on a paper-space layout also picks model-space entities seen through viewports (for trans-spatial dimensions).</summary>
         internal bool PicksThroughViewports { get; private set; }
@@ -1598,6 +1649,18 @@ namespace OpenCAD2D
             Array.Empty<string>()
         );
 
+        /// <summary>The answer to a prompt of <see cref="CadPrompt.ReturnsOnEscape"/> that Esc was pressed at (<see cref="IsEscape"/>).</summary>
+        internal static readonly CadInput Escaped = new CadInput(
+            CadInputKind.None,
+            default,
+            0.0,
+            null,
+            Array.Empty<string>()
+        )
+        {
+            IsEscape = true,
+        };
+
         internal CadInput(CadInputKind kind, GeoPoint2 point, double number, string text, IReadOnlyList<string> handles)
         {
             Kind = kind;
@@ -1685,6 +1748,12 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether the answer is Enter with nothing typed.</summary>
         public bool IsNone => Kind == CadInputKind.None;
+
+        /// <summary>
+        /// Gets whether the answer is Esc at a prompt that goes on from it (<see cref="CadPrompt.ReturnsOnEscape"/>); its
+        /// <see cref="Kind"/> is <see cref="CadInputKind.None"/>, so a body asks this first.
+        /// </summary>
+        internal bool IsEscape { get; private set; }
 
         /// <summary>Gets whether the answer is a point.</summary>
         public bool IsPoint => Kind == CadInputKind.Point;

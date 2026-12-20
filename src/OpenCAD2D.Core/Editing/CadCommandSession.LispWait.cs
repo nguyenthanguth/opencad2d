@@ -266,9 +266,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Called as a command ends: the forms typed after it make their changes part of its step, as AutoCAD 2021 does (feed undo G:
-        /// REGEN, entmake, LINE, entmake, then U takes the LINE and the entmake after it, and the second U the entmake before it). A
-        /// command that made a step is the last step the next typed form joins; one that made none (REGEN) leaves the form a step
-        /// of its own, which is its own step in AutoCAD; U, UNDO and REDO leave the step that is last again, so the forms typed
+        /// REGEN, entmake, LINE, entmake, then U takes the LINE and the entmake after it, and the second U the REGEN and the entmake
+        /// after it: measured again, with the step of no edits a REGEN makes). A command that made a step, one of no edits as well, is
+        /// the last step the next typed form joins; one that made none (a command a program typed, or the carrier of a question)
+        /// leaves the form a step of its own; U, UNDO and REDO leave the step that is last again, so the forms typed
         /// after them join it (feed undo, sections B to G: the third U of G took five entities at once). The carrier of a routine's
         /// question is no command of the user's and leaves the chain as it was.
         /// </summary>
@@ -279,22 +280,27 @@ namespace OpenCAD2D
                 return;
             }
 
-            bool undoes =
-                Current.Name == "U" || Current.Name == "UNDO" || Current.Name == "REDO" || Current.Name == "MREDO";
+            bool undoes = IsUndoCommand(Current.Name);
             CadUndoStep last = Document.LastStep;
 
-            // The step a command of a c: routine made is worded as the routine's, whichever words U and UNDO write for it.
-            if (_commandStepRoutine != null)
-            {
-                if (!undoes && last != null && !ReferenceEquals(last, _stepBeforeCommand))
-                {
-                    last.Routine = _commandStepRoutine;
-                }
+            // The step a command of a c: routine made is worded as the routine's, whichever words U and UNDO write for it. One a
+            // typed form's command made and that changed nothing is worded as the form's (AutoCAD 2021: (command "ID" "2,2") typed,
+            // then U, writes "GROUP (Lisp Expression)").
+            bool made = last != null && !ReferenceEquals(last, _stepBeforeCommand);
+            bool empty = made && last.IsEmpty;
+            string routine = _commandStepRoutine
+                ?? (
+                    empty && _lispStarted != null && ReferenceEquals(Current, _lispStarted) ? "(Lisp Expression)" : null
+                );
 
-                _commandStepRoutine = null;
+            if (routine != null && !undoes && made)
+            {
+                last.Routine = routine;
             }
 
-            _lispTypedStep = undoes || !ReferenceEquals(last, _stepBeforeCommand) ? last : null;
+            _commandStepRoutine = null;
+
+            _lispTypedStep = undoes || made ? last : null;
         }
 
         /// <summary>

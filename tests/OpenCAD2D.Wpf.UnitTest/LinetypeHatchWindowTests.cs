@@ -257,6 +257,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                     model.ShowHatchSettings = dialog => false;
                     model.Execute("HE");
                     model.Session.FeedSelection(new[] { hatch.Handle });
+
+                    // The HATCHEDIT that was cancelled is a step of no edits (AutoCAD 2021 makes one of every command), on the HATCH.
+                    Assert.Equal("HATCHEDIT", model.Document.NextUndo.Name);
+                    Assert.True(model.Document.NextUndo.IsEmpty);
+                    Assert.True(model.Document.Undo());
                     Assert.Equal("HATCH", model.Document.NextUndo.Name);
                 }
             });

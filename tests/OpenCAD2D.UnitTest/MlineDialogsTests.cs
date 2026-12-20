@@ -126,7 +126,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Mlstyle_CancelledOrAcceptedWithNoChanges_LeavesNoStyleAndNoUndoStep()
+        public void Mlstyle_CancelledOrAcceptedWithNoChanges_LeavesNoStyleAndAStepOfNoEdits()
         {
             CadDocument document = Blank();
             string start = document.Database.ToText();
@@ -141,8 +141,7 @@ namespace OpenCAD2D.UnitTest
             Ask(session, "MLSTYLE");
 
             Assert.Null(document.Database.MLStyleDictionary);
-            Assert.False(document.CanUndo);
-            Assert.Null(document.NextUndo);
+            UndoSteps.AssertNoEdit(document);
             Assert.Equal(start, document.Database.ToText());
 
             CadDocument accepted = Blank();
@@ -156,7 +155,7 @@ namespace OpenCAD2D.UnitTest
             Ask(second, "MLSTYLE");
 
             Assert.Null(accepted.Database.MLStyleDictionary);
-            Assert.False(accepted.CanUndo);
+            UndoSteps.AssertNoEdit(accepted);
             Assert.Equal(start, accepted.Database.ToText());
         }
 
@@ -247,7 +246,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(File.Exists(file));
             Assert.Null(document.Database.MLStyleDictionary);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
             Assert.Equal(start, document.Database.ToText());
             AssertFileHoldsStandard(file);
         }
@@ -264,7 +263,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(File.Exists(file));
             Assert.Null(document.Database.MLStyleDictionary);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
             Assert.Equal(start, document.Database.ToText());
             AssertFileHoldsStandard(file);
         }

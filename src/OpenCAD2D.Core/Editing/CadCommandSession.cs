@@ -184,6 +184,15 @@ namespace OpenCAD2D
         /// <summary>Gets whether a programmatic caller (Remote/MCP/tool) is currently feeding input.</summary>
         internal bool IsProgramFeeding => _programFeeding;
 
+        /// <summary>
+        /// Gets or sets whether a command typed that changed nothing (DIST, LIST, ID, ZOOM Extents) or that Esc ended before it did
+        /// still makes an undo step of no edits, as every command does in AutoCAD 2021, so that U takes it back and writes its
+        /// name; true. The sessions the engine runs for its own work, and the MCP server's, keep it false: a command run for a
+        /// program leaves nothing for a U to take back but what it changed. A command a Remote client types is run for a program
+        /// too (<see cref="FeedForProgram"/>) and makes none.
+        /// </summary>
+        internal bool StepsEmptyCommands { get; set; } = true;
+
         // MULTIPLE: the command it repeats until Esc, and whether the run of it now going has asked anything (a command that
         // ends without one is not started again).
         private string _repeat;
@@ -598,7 +607,7 @@ namespace OpenCAD2D
 
             try
             {
-                Run(tool == null ? command : CadToolRun.Wrap(command, tool), PreSelectedFor(command));
+                Run(tool == null ? command : CadToolRun.Wrap(command, tool), PreSelectedFor(command), named: true);
             }
             finally
             {
@@ -1069,8 +1078,12 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>Runs a command's body from its first prompt.</summary>
-        private void Run(CadCommand command, IReadOnlyList<string> preSelected)
+        /// <summary>
+        /// Runs a command's body from its first prompt. A command that was named, by the user or by a routine, and not one the host
+        /// started for its own work (a carrier of a routine's question, the implied window, a grip), makes an undo step when it
+        /// ends even if it changed nothing (see <see cref="StepsEmptyCommands"/>), unless a program typed it.
+        /// </summary>
+        private void Run(CadCommand command, IReadOnlyList<string> preSelected, bool named = false)
         {
             _lispText = null;
             _lispPrompt = null;
@@ -1078,7 +1091,12 @@ namespace OpenCAD2D
             _stepBeforeCommand = Document.LastStep;
             Current = command;
             _keepsSelection = _ignoreSelection;
-            _context = new CadCommandContext(this, command, preSelected);
+            _context = new CadCommandContext(this, command, preSelected)
+            {
+                StepsWhenEmpty = named && StepsEmptyCommands && !_programFeeding,
+                BlockEditorAtStart = Document.BlockEditor,
+                RefEditAtStart = Document.RefEdit,
+            };
             ClearGathering();
             LeaveQuiescence();
             RaiseCommandStarts(command);
@@ -2072,6 +2090,26 @@ namespace OpenCAD2D
 
             ForgetGrRead();
             Write(Prompt != null && !Prompt.IsWaiting ? Prompt.Echo("*Cancel*") : "*Cancel*");
+
+            // A prompt that goes on from Esc (-LAYER's, after its option) is answered, not ended: what a selection gathered is
+            // dropped, and so is the option of the selection (Window's corners) that Esc was pressed in, as AutoCAD 2021 goes back
+            // from "Specify first corner:" straight to the option prompt. Not where a routine waits at it with PAUSE, or started
+            // the command with command: Esc cancels the routine then, as before.
+            CadPrompt asking = _option != null ? _asked : Prompt;
+
+            if (asking != null && asking.ReturnsOnEscape && _modifiers.Count == 0 && !RunsForLisp && !IsLispWaiting)
+            {
+                if (asking.Kind == CadPromptKind.Selection)
+                {
+                    ClearGathering();
+                    ResetOptions();
+                }
+
+                _context.Input = CadInput.Escaped;
+                Advance();
+                return;
+            }
+
             Finish(CadCommandOutcome.Cancelled);
         }
 
@@ -2079,9 +2117,10 @@ namespace OpenCAD2D
         /// Esc until no command runs, as AutoCAD's <c>^C^C</c> gets out of a nested state. One Esc ends only the form of AutoLISP
         /// that waits at another command's prompt and puts that command back; the command then gets its own Esc, its
         /// <c>*Cancel*</c> and the close of its undo step, rather than being overwritten by the next one. The loop is bounded: five
-        /// commands of transparent nesting and a form waiting each take one Esc.
+        /// commands of transparent nesting and a form waiting each take one Esc. For a program that cancels what runs, where a
+        /// single <see cref="Escape"/> is not enough: Esc at a nested prompt of -LAYER goes back to its option prompt, as in AutoCAD.
         /// </summary>
-        private void EscapeAll()
+        internal void EscapeAll()
         {
             for (int guard = 0; guard < 16 && (IsRunning || _lispText != null); guard++)
             {
@@ -3363,6 +3402,7 @@ namespace OpenCAD2D
             if (Prompt.Kind == CadPromptKind.Selection)
             {
                 ResetOptions();
+                Prompt.WatchGathering(() => _gathered.Count > 0);
 
                 // ssget with ":S": one pick or one window ends the selection.
                 _single = ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk.Single;
@@ -3421,10 +3461,29 @@ namespace OpenCAD2D
                 );
             }
 
+            // Every command that ends makes a step in AutoCAD 2021, an empty one where it changed nothing, and Esc makes it as well.
+            // Not U, UNDO and REDO, which leave the list as it is; not a command that was refused as it started, which AutoCAD does
+            // not take as run; not one that failed, whose group was taken back; not one that made steps of its own outside its group
+            // (a dialog's, TEXTEDIT's), which are its steps; not one that opened or closed the Block Editor or a reference edit,
+            // whose session's steps are one.
+            string emptyStep = StepWhenEmpty(outcome);
+
             if (_grouped)
             {
-                Document.EndGroup();
+                if (emptyStep != null)
+                {
+                    Document.EndCommandGroup(emptyStep);
+                }
+                else
+                {
+                    Document.EndGroup();
+                }
+
                 _grouped = false;
+            }
+            else if (emptyStep != null)
+            {
+                Document.CommitEmptyStep(emptyStep);
             }
 
             JoinTypedFormsToCommand();
@@ -3436,10 +3495,7 @@ namespace OpenCAD2D
                 && !ReferenceEquals(Current, _lispCommand)
                 // The implied window of the Command prompt is a selection, not a command: it leaves what REDO would bring back.
                 && !ReferenceEquals(Current, _windowCommand)
-                && !string.Equals(Current.Name, "U", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(Current.Name, "UNDO", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(Current.Name, "REDO", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(Current.Name, "MREDO", StringComparison.OrdinalIgnoreCase)
+                && !IsUndoCommand(Current.Name)
             )
             {
                 Document.ForgetRedo();
@@ -3523,6 +3579,36 @@ namespace OpenCAD2D
             RunLispCancel();
             EnterQuiescence();
         }
+
+        /// <summary>
+        /// The name of the empty undo step the command ending now makes where its group made none (<see cref="CadDocument.EndCommandGroup"/>);
+        /// null where it makes none (see <see cref="Finish"/>).
+        /// </summary>
+        private string StepWhenEmpty(CadCommandOutcome outcome)
+        {
+            if (
+                outcome == CadCommandOutcome.Failed
+                || Current == null
+                || _context == null
+                || !_context.StepsWhenEmpty
+                || _startRefused
+                || !ReferenceEquals(Document.LastStep, _stepBeforeCommand)
+                || !ReferenceEquals(Document.BlockEditor, _context.BlockEditorAtStart)
+                || !ReferenceEquals(Document.RefEdit, _context.RefEditAtStart)
+            )
+            {
+                return null;
+            }
+
+            return IsUndoCommand(Current.Name) ? null : Current.Name;
+        }
+
+        /// <summary>Whether a command name is one of U, UNDO, REDO and MREDO, which move along the undo list and leave it as it is: they make no step, and what a typed form does after them is as after the step that is last again.</summary>
+        private static bool IsUndoCommand(string name) =>
+            string.Equals(name, "U", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "UNDO", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "REDO", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "MREDO", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// Makes the command running, MULTIPLE, start the command named again each time that one ends, until it is ended by Esc

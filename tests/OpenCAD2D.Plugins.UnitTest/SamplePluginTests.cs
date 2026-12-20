@@ -112,7 +112,8 @@ namespace OpenCAD2D.Plugins.UnitTest
             Assert.Equal(CadCommandOutcome.Completed, session.LastOutcome);
             Assert.Contains("No circle was selected.", session.History);
             Assert.Empty(PluginFiles.Texts(document));
-            Assert.False(document.CanUndo);
+            // The command ended having changed nothing, so its step, which AutoCAD 2021 makes of every command, holds no edit.
+            Assert.True(!document.CanUndo || document.NextUndo.Records.Count == 0);
 
             session.Feed("NUMCIRCLES");
             session.FeedSelection(new[] { "L1", "C1" });

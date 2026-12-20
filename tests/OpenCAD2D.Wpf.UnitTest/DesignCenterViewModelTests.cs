@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.UnitTest;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -494,7 +495,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.False(second.Database.BlockTable.Has("B1"));
             Assert.False(model.Session.IsRunning);
             Assert.DoesNotContain(model.History.Skip(historyBefore), line => line.Contains("block added"));
-            Assert.False(second.Undo());
+
+            // The command the palette was shown for ended with no change: a step of no edits, as AutoCAD 2021 makes one of every command.
+            UndoSteps.AssertNoEdit(second);
             Assert.NotNull(shown);
             Assert.Equal("Other drawing", shown.Tab);
             Assert.Contains(shown.Tiles, t => t.Name == "B1");
@@ -513,7 +516,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(second.Undo());
             Assert.False(second.Database.BlockTable.Has("B1"));
             Assert.Empty(second.Database.ModelSpace.OfType<DxfBlockReference>());
-            Assert.False(second.Undo());
+            UndoSteps.AssertNoEdit(second);
         }
 
         [Fact]

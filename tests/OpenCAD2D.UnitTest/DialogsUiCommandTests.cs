@@ -160,6 +160,9 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "SCALELISTEDIT");
 
+            // A step of no edits (AutoCAD 2021 makes one of every command), on the step before.
+            Assert.True(document.NextUndo.IsEmpty);
+            Assert.True(document.Undo());
             Assert.Same(undo, document.NextUndo);
         }
 

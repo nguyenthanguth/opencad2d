@@ -71,6 +71,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             DxfTable table = (DxfTable)document.FindEntity(handle);
             Assert.Equal(9.0, table.RowHeight(2), 9);
             Assert.Equal(string.Empty, table.TextString(2, 1));
+
+            // The TABLEDIT that Esc ended is a step of no edits (AutoCAD 2021 makes one of every command), on the step before.
+            Assert.True(document.NextUndo.IsEmpty);
+            Assert.True(document.Undo());
             Assert.Equal(undo, document.NextUndo.Name);
         }
 

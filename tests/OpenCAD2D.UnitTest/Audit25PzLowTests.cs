@@ -12,7 +12,7 @@ namespace OpenCAD2D.UnitTest
     {
         // #116: REVCLOUDPROPERTIES with arc length too large to reshape any cloud must not create an empty undo step or dirty IsModified.
         [Fact]
-        public void RevcloudProperties_TooLargeArcLengthChangingNoCloud_DoesNotCreateEmptyUndoStep()
+        public void RevcloudProperties_TooLargeArcLengthChangingNoCloud_LeavesAStepOfNoEdits()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
@@ -23,14 +23,14 @@ namespace OpenCAD2D.UnitTest
             CadDocument clean = CadDocument.From(DxfDatabase.Parse(document.Database.ToText()), "revcloud-prop.dxf");
             CadCommandSession cleanSession = Session(clean);
             DxfPolyline loaded = Assert.Single(All<DxfPolyline>(clean.ModelSpace));
-            Assert.False(clean.CanUndo);
+            UndoSteps.AssertNoEdit(clean);
             Assert.False(clean.IsModified);
 
             // Arc length 1000 is far larger than the 20x20 perimeter (80), so no cloud changes.
             Run(cleanSession, "REVCLOUDPROPERTIES", new[] { loaded.Handle }, Enter, "A", "1000");
 
             Assert.False(cleanSession.IsRunning);
-            Assert.False(clean.CanUndo);
+            UndoSteps.AssertNoEdit(clean);
             Assert.False(clean.IsModified);
         }
 

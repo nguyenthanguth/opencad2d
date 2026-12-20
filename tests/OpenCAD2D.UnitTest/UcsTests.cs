@@ -798,11 +798,13 @@ namespace OpenCAD2D.UnitTest
                 if (expectedBits != 3)
                 {
                     Run(session, "U");
-                    if (!on && !atOrigin)
+
+                    // The icon off needs the step of the first command taken back too: that of the second, at the origin, changed nothing
+                    // (a step of no edits: AutoCAD 2021 makes one of every command), or was the first command off as well.
+                    if (!on)
                     {
                         Run(session, "U");
                     }
-
                     document.SaveAs(path);
                     CadDocument afterUndo = CadDocument.Open(path);
                     Assert.True(afterUndo.Ucs.IconOn);

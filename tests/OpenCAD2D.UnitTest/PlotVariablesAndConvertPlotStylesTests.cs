@@ -262,7 +262,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains(session.History, l =>
                 l.Contains("does not contain a color mapping table", StringComparison.OrdinalIgnoreCase)
             );
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
 
             // Convert CTB -> STB using the mapped STB.
             Run(session, "CONVERTPSTYLES", mappedStbPath);

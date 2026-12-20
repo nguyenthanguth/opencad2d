@@ -97,6 +97,13 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "HPSPACE", "2.5", 2.5, true };
             yield return new object[] { "HPORIGIN", "10,20", new[] { 10.0, 20.0 }, true };
             yield return new object[] { "HPSEPARATE", "1", 1, true };
+            yield return new object[] { "HPMAXLINES", "5000", 5000, true };
+            yield return new object[] { "HPOBJWARNING", "77", 77, true };
+            yield return new object[] { "HPINHERIT", "1", 1, true };
+            yield return new object[] { "BLOCKEDITLOCK", "1", 1, true };
+            yield return new object[] { "ATTIPE", "1", 1, true };
+            yield return new object[] { "MAXSORT", "123", 123, true };
+            yield return new object[] { "INSNAME", "QQ", "QQ", true };
             yield return new object[] { "HPDRAWORDER", "1", 1, true };
             yield return new object[] { "HPTRANSPARENCY", "50", "50", true };
             yield return new object[] { "HPBACKGROUNDCOLOR", "1", "1", true };
@@ -244,7 +251,10 @@ namespace OpenCAD2D.UnitTest
             }
             else
             {
-                Assert.False(document.CanUndo, name + " should not record an undo step.");
+                // AutoCAD 2021 makes a step of the SETVAR whichever the variable, one of no edits where U does not take the value back.
+                Assert.True(document.CanUndo && document.NextUndo.IsEmpty, name + " should record a step of no edits.");
+                Assert.Equal(after, variable.GetValue(session));
+                Run(session, "U");
                 Assert.Equal(after, variable.GetValue(session));
             }
         }

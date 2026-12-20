@@ -385,6 +385,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Current lineweight: None", session.History);
             Run(session, Enter);
 
+            // The last -LWEIGHT changed nothing and is a step of no edits (AutoCAD 2021 makes one of every command): the first U takes it back.
+            Assert.True(document.Undo());
+            Assert.Equal(DxfLineWeight.LineWeight000, document.Database.Celweight);
             Assert.True(document.Undo());
             Assert.Equal(DxfLineWeight.ByLineWeightDefault, document.Database.Celweight);
         }

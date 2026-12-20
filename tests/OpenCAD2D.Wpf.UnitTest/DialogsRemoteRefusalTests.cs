@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Windows.Threading;
 using GeometryHelper.Dxf;
 using OpenCAD2D.Remote;
+using OpenCAD2D.UnitTest;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -85,7 +86,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 Assert.True(document.Undo());
                 Assert.Equal(before, document.Database.ToText());
-                Assert.False(document.CanUndo);
+                UndoSteps.AssertNoEdit(document);
             });
         }
     }

@@ -453,6 +453,10 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.Undo());
             Assert.True(document.Undo());
             Assert.Equal(1.0, document.Database.Celtscale);
+
+            // The LTSCALE the -1 was refused for and Esc ended is a step of no edits (AutoCAD 2021 makes one of every command).
+            Assert.True(document.Undo());
+            Assert.Equal(2.0, document.Database.Ltscale);
             Assert.True(document.Undo());
             Assert.Equal(1.0, document.Database.Ltscale);
             Assert.Equal(new[] { 6.35, 3.175 }, document.GetDisplay(document.ModelSpace).Items.Single().Style.Dashes);

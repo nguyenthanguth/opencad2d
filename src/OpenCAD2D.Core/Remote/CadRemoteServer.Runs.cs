@@ -645,17 +645,7 @@ namespace OpenCAD2D
         {
             run.Finish(outcome);
 
-            // Another command running inside the run (a transparent ZOOM at a question) or a partial AutoLISP line is ended
-            // so the run's command can resume and leave its body with its intended outcome.
-            for (int guard = 0; guard < 16 && !run.IsEnded; guard++)
-            {
-                if (run.Session.Resume(run.Command) || !run.Session.IsRunning)
-                {
-                    break;
-                }
-
-                run.Session.Escape();
-            }
+            run.ResumeCommand();
 
             // Drop any partial AutoLISP line left open at the run's prompt; does nothing when none is open.
             if (!run.Session.IsRunning)

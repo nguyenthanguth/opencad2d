@@ -93,7 +93,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Contains("Total errors found 1 fixed 0", session.History);
             Assert.False(document.Database.LayerTable.Has("WALLS"));
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
 
             Run(session, "AUDIT", "Yes");
 
@@ -116,9 +116,13 @@ namespace OpenCAD2D.UnitTest
             Assert.DoesNotContain("No errors found.", session.History);
             Assert.Equal("AUDIT", document.NextUndo.Name);
 
+            // The AUDIT that found nothing is a step of no edits (AutoCAD 2021 makes one of every command): the first U takes it back.
+            Assert.True(document.NextUndo.IsEmpty);
+            Assert.True(document.Undo());
+            Assert.True(document.Database.LayerTable.Has("WALLS"));
             Assert.True(document.Undo());
             Assert.False(document.Database.LayerTable.Has("WALLS"));
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
     }
 }

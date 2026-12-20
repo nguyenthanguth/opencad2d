@@ -440,6 +440,9 @@ namespace OpenCAD2D.UnitTest
             Run(session, Enter);
             Assert.Equal(DxfImageQuality.Draft, variables.ImageQuality);
 
+            // The IMAGEQUALITY that kept Draft is a step of no edits (AutoCAD 2021 makes one of every command): the first Undo takes it back.
+            Assert.True(document.Undo());
+            Assert.Equal(DxfImageQuality.Draft, variables.ImageQuality);
             Assert.True(document.Undo());
             Assert.True(
                 document.Database.NamedObjectsDictionary.Contains("ACAD_IMAGE_VARS")

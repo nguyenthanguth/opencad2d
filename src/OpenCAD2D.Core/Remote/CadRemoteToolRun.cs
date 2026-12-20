@@ -75,6 +75,24 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Ends another command running inside the run (a transparent ZOOM at a question) or a partial AutoLISP line, one Esc at a
+        /// time, so that the run's command resumes and leaves its body with the outcome it was finished with. It never presses Esc
+        /// on the run's own command, nor on a command the run is not in.
+        /// </summary>
+        internal void ResumeCommand()
+        {
+            for (int guard = 0; guard < 16 && !IsEnded; guard++)
+            {
+                if (Session.Resume(Command) || !Session.IsRunning)
+                {
+                    break;
+                }
+
+                Session.Escape();
+            }
+        }
+
         internal string Token { get; }
 
         internal CadCommandSession Session { get; }

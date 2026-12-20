@@ -170,6 +170,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Specify middle point of text or [Justify/Style]:", session.PromptText);
             session.Escape();
 
+            // The -TEXT that Esc ended is a step of no edits (AutoCAD 2021 makes one of every command): the first U takes it back.
+            Assert.True(document.Undo());
+            Assert.Equal("\"MC\"", LispEntityTests.Value(session, "(getvar \"TEXTJUSTIFY\")"));
             Assert.True(document.Undo());
             Assert.Equal("\".\"", LispEntityTests.Value(session, "(getvar \"TEXTJUSTIFY\")"));
 

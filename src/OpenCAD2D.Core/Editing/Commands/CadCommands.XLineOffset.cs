@@ -189,7 +189,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> XLineOffset(CadCommandContext c)
         {
-            double distance = c.Remembered("xline.offset", -1.0);
+            double distance = c.Remembered("offset.distance", -1.0);
 
             while (true)
             {
@@ -249,7 +249,7 @@ namespace OpenCAD2D
                 break;
             }
 
-            c.Remember("xline.offset", distance);
+            c.Remember("offset.distance", distance);
             bool through = distance < 0.0;
             var chosen = new LineWayChoice();
 

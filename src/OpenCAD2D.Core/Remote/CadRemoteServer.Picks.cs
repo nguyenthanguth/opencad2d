@@ -91,7 +91,7 @@ namespace OpenCAD2D
                     {
                         abandoned = true;
                         title = document.Title;
-                        session.Escape();
+                        session.EscapeAll();
                         return null;
                     }
 

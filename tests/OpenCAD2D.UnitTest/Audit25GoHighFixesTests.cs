@@ -102,7 +102,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row09_Join_SourceWithNoJoinableOthers_LeavesNoEmptyUndo()
+        public void Row09_Join_SourceWithNoJoinableOthers_LeavesAStepOfNoEdits()
         {
             var db = new DxfDatabase("AC1027");
             var line1 = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
@@ -114,7 +114,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "JOIN", new[] { line1.Handle }, Enter, new[] { line2.Handle }, Enter);
 
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
             Assert.False(document.IsModified);
         }
 

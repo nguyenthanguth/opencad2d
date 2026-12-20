@@ -366,7 +366,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void RedoWhereTheLineHasDrawnNothingYetAfterAnUndo_StillEndsTheLine_AndRedoes()
+        public void RedoWhereTheLineHasDrawnNothingYetAfterAnUndo_StillEndsTheLine_AndFindsNothingToRedo()
         {
             MainViewModel model = Opened();
             AddLine(model);
@@ -375,10 +375,30 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute("LINE");
             Assert.True(model.IsCommandRunning);
             Assert.True(model.RedoCommand.CanExecute(null));
-
-            Assert.True(model.Redo());
-
+            Assert.False(model.Redo());
             Assert.False(model.IsCommandRunning);
+
+            // The LINE that Redo ended is a step of no edits (AutoCAD 2021 makes one of every command, and in its console Esc and
+            // MREDO 1 on one line say "Nothing to redo" after it): the step undone is forgotten.
+            Assert.Equal(objects - 1, model.Document.EntityCount);
+            Assert.Contains("Nothing to redo", model.History);
+        }
+
+        [Fact]
+        public void UndoWhereTheLineHasDrawnNothingYet_EndsTheLine_TakesItsStepBack_AndSaysSo()
+        {
+            MainViewModel model = Opened();
+            AddLine(model);
+            int objects = model.Document.EntityCount;
+            model.Execute("LINE");
+            Assert.True(model.IsCommandRunning);
+
+            // The LINE ended is a step of no edits (AutoCAD 2021 makes one of every command), and the Undo takes that one back: it
+            // took a step, so it says true, though the step on top of the list is the one that was there before.
+            CadUndoStep before = model.Document.NextUndo;
+            Assert.True(model.Undo());
+            Assert.False(model.IsCommandRunning);
+            Assert.Same(before, model.Document.NextUndo);
             Assert.Equal(objects, model.Document.EntityCount);
         }
 

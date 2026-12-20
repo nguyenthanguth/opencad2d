@@ -113,6 +113,9 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(-5, -7.5, 0), after3.StartPoint);
             Near(new GeoPoint3(35, -22.5, 0), after3.EndPoint);
 
+            // The EXTEND the preview was shown for and Enter ended is a step of no edits between the first and the second
+            // (AutoCAD 2021 makes one of every command), so four steps are taken back.
+            Assert.True(document.Undo());
             Assert.True(document.Undo());
             Assert.True(document.Undo());
             Assert.True(document.Undo());

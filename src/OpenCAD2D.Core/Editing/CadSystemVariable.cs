@@ -183,6 +183,15 @@ namespace OpenCAD2D
             return this;
         }
 
+        /// <summary>Sets the words the System Variables window gives the variable's rule where the limits it was made with are wider than what it takes (HPMAXLINES takes 100 to 10000000, a check refusing the rest).</summary>
+        /// <param name="rule">The rule.</param>
+        /// <returns>The variable.</returns>
+        internal CadSystemVariable WithRule(string rule)
+        {
+            _rule = rule;
+            return this;
+        }
+
         /// <summary>Sets where the value is kept where that is not what <see cref="IsInDrawing"/> says.</summary>
         /// <param name="storage">Where it is kept.</param>
         /// <returns>The variable.</returns>

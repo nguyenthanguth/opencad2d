@@ -142,7 +142,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Select a multileader:", session.PromptText);
             Run(session, Enter);
             Assert.False(session.IsRunning);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

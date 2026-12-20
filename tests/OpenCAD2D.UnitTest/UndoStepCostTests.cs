@@ -183,6 +183,43 @@ namespace OpenCAD2D.UnitTest
             Assert.True(allocated < size / 8, allocated + " bytes allocated for a drawing of " + size + " bytes");
         }
 
+        /// <summary>
+        /// A thousand LIST commands that Esc ended, in a drawing of 100 000 entities, are a thousand steps of no edits (AutoCAD 2021
+        /// makes one of every command) that keep no drawing: the state kept and the number of states held stay as they were, and
+        /// the steps allocate less than one copy of the drawing's text between them, counted in bytes so that a busy machine does
+        /// not change it. Measured: 1 000 LIST and Esc in 100 000 lines allocate 1.5 MB (this test, 1.5 KB a step); 1 000 LIST of a
+        /// selected object in 300 000 lines take 0.05 to 0.08 ms each, as without the steps, and 2 to 9 KB each; the first step of the
+        /// session keeps the drawing as it stood once, about 30 MB there, as the first edit does.
+        /// </summary>
+        [Fact]
+        public void AThousandCommandsThatChangedNothing_KeepNoDrawing_AndAllocateLessThanOneCopyOfIt()
+        {
+            CadDocument document = Open(100000);
+            var session = new CadCommandSession(document);
+            Assert.True(AddLine(document, -100).Succeeded);
+            session.Feed("LIST");
+            session.Escape();
+            CadDocument.KeptState kept = document.NewestKept;
+            int held = document.KeptStateCount;
+            int position = document.UndoPosition;
+            int size = kept.Length;
+            GC.Collect();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+
+            for (int i = 0; i < 1000; i++)
+            {
+                session.Feed("LIST");
+                session.Escape();
+            }
+
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            _output.WriteLine("1 000 LIST and Esc in " + size + " bytes of text allocated " + allocated + " bytes");
+            Assert.Equal(position + 1000, document.UndoPosition);
+            Assert.Same(kept, document.NewestKept);
+            Assert.Equal(held, document.KeptStateCount);
+            Assert.True(allocated < size, allocated + " bytes allocated for a drawing of " + size + " bytes");
+        }
+
         private static double TwentyMoves(CadDocument document)
         {
             Assert.True(Move(document, HandleOf(1), 1).Succeeded);

@@ -176,10 +176,10 @@ namespace OpenCAD2D.UnitTest
 
             Run(Session(document), "ATI", P(30, 39), Enter);
             Assert.Equal("BEAM B-12", Value(document, "B2"));
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
 
             Run(Session(document), "ATI", P(30, 39), "BEAM B-12");
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]
@@ -190,12 +190,12 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession onLine = Run(Session(document), "ATI", P(70, 20));
             Assert.Contains("Selected object is not an attribute.", onLine.History);
             Assert.False(onLine.IsRunning);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
 
             CadDocument plan = Plan();
             CadCommandSession text = Run(Session(plan), "ATI", new[] { "A6" });
             Assert.Contains("Selected object is not an attribute.", text.History);
-            Assert.False(plan.CanUndo);
+            UndoSteps.AssertNoEdit(plan);
         }
     }
 }

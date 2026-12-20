@@ -135,6 +135,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { 2, 50, 50, 0 }, asked[1]);
             Assert.Equal((byte)50, Image(document, images[1]).Contrast);
 
+            // The cancelled IMAGEADJUST is a step of no edits (AutoCAD 2021 makes one of every command): the first U takes it back.
+            Assert.True(document.NextUndo.IsEmpty);
+            Assert.True(document.Undo());
+            Assert.Equal((byte)30, Image(document, images[0]).Contrast);
             Assert.True(document.Undo());
             Assert.Equal((byte)50, Image(document, images[0]).Contrast);
             Assert.Equal((byte)70, Image(document, images[0]).Brightness);
@@ -153,12 +157,15 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Enter fade value (0-100) <0>:", session.PromptText);
             Run(session, "40");
 
-            // The next time the values it offers are its own, and Enter keeps them: no step of undo is made.
+            // The next time the values it offers are its own, and Enter keeps them: the step it makes holds no edits.
             Run(session, "IMAGEADJUST", new[] { images[0] }, Enter, "C");
             Assert.Equal("Enter contrast value (0-100) <20>:", session.PromptText);
             Run(session, Enter);
             Assert.Equal((byte)20, Image(document, images[0]).Contrast);
             Assert.Equal((byte)40, Image(document, images[0]).Fade);
+            Assert.Equal("IMAGEADJUST", document.NextUndo.Name);
+            Assert.True(document.NextUndo.IsEmpty);
+            Assert.True(document.Undo());
             Assert.Equal("-IMAGEADJUST", document.NextUndo.Name);
             Assert.True(document.Undo());
             Assert.Equal((byte)0, Image(document, images[0]).Fade);

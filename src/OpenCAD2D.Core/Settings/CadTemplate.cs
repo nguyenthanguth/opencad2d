@@ -55,8 +55,7 @@ namespace OpenCAD2D
             Pin(database, "$PDMODE", 70, "0");
             Pin(database, "$PDSIZE", 40, 0.0);
             Pin(database, "$TEXTSIZE", 40, 2.5);
-            database.SetHeader("$LIMMIN", new DxfTypedValue(10, "0.0"), new DxfTypedValue(20, "0.0"));
-            database.SetHeader("$LIMMAX", new DxfTypedValue(10, "420.0"), new DxfTypedValue(20, "297.0"));
+            PinMetricDefaults(database);
             Pin(database, "$TEXTSTYLE", 7, "Standard");
             Pin(database, "$CELTYPE", 6, "ByLayer");
             Pin(database, "$CLAYER", 8, "0");
@@ -147,6 +146,8 @@ namespace OpenCAD2D
             Pin(database, "$PDMODE", 70, "0");
             Pin(database, "$PDSIZE", 40, 0.0);
             Pin(database, "$TEXTSIZE", 40, 0.2);
+            Pin(database, "$FILLETRAD", 40, 0.0);
+            Pin(database, "$TRACEWID", 40, 0.05);
             database.SetHeader("$LIMMIN", new DxfTypedValue(10, "0.0"), new DxfTypedValue(20, "0.0"));
             database.SetHeader("$LIMMAX", new DxfTypedValue(10, "12.0"), new DxfTypedValue(20, "9.0"));
             CadLimits.SetPrimaryPaperLimits(database, new GeoPoint2(0.0, 0.0), new GeoPoint2(12.0, 9.0));
@@ -232,6 +233,10 @@ namespace OpenCAD2D
             Pin(database, "$PDMODE", 70, "0");
             Pin(database, "$PDSIZE", 40, 0.0);
             Pin(database, "$TEXTSIZE", 40, 2.5);
+            Pin(database, "$FILLETRAD", 40, 0.0);
+            Pin(database, "$CMLSCALE", 40, 20.0);
+            Pin(database, "$SKETCHINC", 40, 1.0);
+            Pin(database, "$TRACEWID", 40, 1.0);
             database.SetHeader("$LIMMIN", new DxfTypedValue(10, "0.0"), new DxfTypedValue(20, "0.0"));
             database.SetHeader("$LIMMAX", new DxfTypedValue(10, "42000.0"), new DxfTypedValue(20, "29700.0"));
             Pin(database, "$TEXTSTYLE", 7, "Standard");
@@ -592,6 +597,22 @@ namespace OpenCAD2D
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// Writes into the header of a drawing the values acadiso.dwt has that the library reads otherwise where the header gives none
+        /// (as AutoCAD reads a DXF without them): FILLETRAD 0, CMLSCALE 20, SKETCHINC 1, TRACEWID 1 and limits of 420 by 297. A drawing
+        /// made in millimetres without the template (the MCP server's new drawing) starts from them too.
+        /// </summary>
+        /// <param name="database">The drawing.</param>
+        internal static void PinMetricDefaults(DxfDatabase database)
+        {
+            Pin(database, "$FILLETRAD", 40, 0.0);
+            Pin(database, "$CMLSCALE", 40, 20.0);
+            Pin(database, "$SKETCHINC", 40, 1.0);
+            Pin(database, "$TRACEWID", 40, 1.0);
+            database.SetHeader("$LIMMIN", new DxfTypedValue(10, "0.0"), new DxfTypedValue(20, "0.0"));
+            database.SetHeader("$LIMMAX", new DxfTypedValue(10, "420.0"), new DxfTypedValue(20, "297.0"));
         }
 
         /// <summary>Writes a variable into the header, whether or not the library reads the same where it gives none.</summary>

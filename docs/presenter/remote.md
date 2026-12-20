@@ -417,7 +417,7 @@ cells of a table filled, a layout's sheet, a layer renamed or deleted, a viewpor
 layer's or a style's being current, the handles of a layout, a hatch of the objects of some handles): one undo step, or part of the one `UNDO Begin` opened. The kind `hatchFromHandles` (announced as the feature `hatchFromHandles`) takes `handles` of closed polylines, circles, whole ellipses, or lines, arcs, open polylines and elliptic arcs that join end to end into a closed outline, and `layout`, `pattern`, `scale`, `angle` (degrees), `layer`, `color` and `linetype`; it reads those objects in the app and nothing else of the drawing, and answers the handle of the hatch, which the MCP server's `add_hatch` gives the same from a file. An app that does not announce it is not asked: the server reads the objects itself. `feedSelection`
 answers the object prompt of the command running in the drawing with objects given by handle, as a pick does, so that a tool
 never has to find them by a point. A line holding only the Esc character sent as part of a `command` request ends the command
-running, as Esc does in the window.
+running, and the commands it was nested in, as `^C^C` does (a single Esc in the window takes -LAYER back from a nested prompt to its option prompt, which a program that cancels does not want).
 
 A command started by typing takes the objects the user has selected (PICKFIRST) as its own before it asks for any: `COPY` with a line
 selected writes `1 found` and waits at the base point. A `command` request with `ignoreSelection: true` starts the command with no
@@ -581,6 +581,10 @@ IReadOnlyList<DxfCurve> through = drawing.Offset(line, new GeoPoint2(50, 30), tr
 `UNDO BE` left `Command: U  REMOTE` lines in the user's history, and its words could be taken as answers to a command the user had
 started.
 
+A command a program types through `SendCommand` leaves an undo step only if it changed the drawing; the same command typed in the window
+always leaves one, a step of no edits where it changed nothing (AutoCAD 2021), so that a program's `Undo()` takes back the last change and
+not an inquiry.
+
 ```csharp
 drawing.BeginUndoGroup();                       // the commits until the end are one step
 drawing.Insert(line1); drawing.CommitChanges();
@@ -731,7 +735,7 @@ belongs to the command:
   command, a command of a tool, an answer the command refuses and a command still asking after the last answer are refused
   with the prompt in the words, the command ended and the run going on.
 - **Esc** at the waiting prompt (or at a question) ends the run and takes back every change it committed: a drawing of 2 lines
-  that had a third committed by a run is a drawing of 2 lines again, with no undo step left. A question open is answered as
+  that had a third committed by a run is a drawing of 2 lines again, with no undo step of edits left (the cancelled tool command is a step of no edits). A question open is answered as
   cancelled (`IsCancelled` true), and every later request of the run is refused the same way.
 - A request of a run that has ended is refused, `The run 7 of STAIRSPY has ended.`, and one of another tool's token
   `belongs to another tool`. `pick` and `command` are refused inside a run: the run asks with `Ask`.

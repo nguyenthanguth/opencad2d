@@ -1053,6 +1053,50 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Closes the group a command opened, as <see cref="EndGroup()"/> does, and where it made no step makes one of no edits
+        /// named <paramref name="name"/> (<see cref="CommitEmptyStep"/>), as AutoCAD 2021 makes a step of every command that ends,
+        /// DIST and LIST as well as LINE, and the one Esc ended: U takes it back and writes its name, and the edits of the command
+        /// before it stay.
+        /// </summary>
+        /// <param name="name">The name of the command, for the step it makes where it made none.</param>
+        internal void EndCommandGroup(string name)
+        {
+            ThrowIfInObjectHandler(nameof(EndGroup));
+
+            if (!EndGroup(false))
+            {
+                CommitEmptyStep(name);
+            }
+        }
+
+        /// <summary>
+        /// Makes a step of no edits, as a command that changed nothing leaves in AutoCAD 2021: it shares the drawing kept before it
+        /// (nothing is saved or packed, as a zoom's step does not), leaves the drawing as modified as it was, and forgets the steps
+        /// undone, as a step made does. Nothing is made while a group of edits is open (its edits are one step, or none), nor on
+        /// the scratch drawing of a preview.
+        /// </summary>
+        /// <param name="name">The name of the step: the command's.</param>
+        internal void CommitEmptyStep(string name)
+        {
+            if (_groupDepth > 0 || IsPreviewScratch)
+            {
+                return;
+            }
+
+            EnsureStart();
+            ForgetRedo();
+            CadUndoStep step = CadUndoStep.OfNoEdits(name);
+            step.GroupId = _undoGroup;
+            _steps.Add(step);
+            _states.Add(_states[_position]);
+            _position++;
+            LimitUndo();
+            _realTimeStep = null;
+            _realTimeViewStep = null;
+            ReadAround();
+        }
+
+        /// <summary>
         /// Closes every open group and takes its edits back, putting the drawing, space views, ZOOM Previous lists and
         /// recorded settings (including session-only variables) back as they stood before the group began, as a command
         /// that fails part way changes nothing. A group that changed only views and recorded settings skips reloading
@@ -1154,6 +1198,12 @@ namespace OpenCAD2D
         public CadEditResult GripDrag(string handle, int gripIndex, GeoPoint2 newPoint) =>
             CadGrips.Drag(this, handle, gripIndex, newPoint);
 
+        /// <summary>Gets how many times <see cref="Undo"/> took steps back: a window tells whether its Undo took one back by it, since the Esc that ends a command first can add a step of no edits that the undo then takes back.</summary>
+        internal int UndoneCount { get; private set; }
+
+        /// <summary>Gets how many times <see cref="Redo"/> put steps again; see <see cref="UndoneCount"/>.</summary>
+        internal int RedoneCount { get; private set; }
+
         /// <summary>Undoes the last step: the drawing is read back as it stood before it (see the remarks of the class).</summary>
         /// <returns>False when there was nothing to undo or a group is open.</returns>
         public bool Undo()
@@ -1167,6 +1217,7 @@ namespace OpenCAD2D
 
             List<CadUndoStep> undone = StepsToUndo(out int position);
             _position = position;
+            UndoneCount++;
 
             if (undone.Any(s => !s.IsInMemoryOnly))
             {
@@ -1196,6 +1247,7 @@ namespace OpenCAD2D
 
             List<CadUndoStep> redone = StepsToRedo(out int position);
             _position = position;
+            RedoneCount++;
 
             if (redone.Any(s => !s.IsInMemoryOnly))
             {
@@ -1314,7 +1366,7 @@ namespace OpenCAD2D
         /// </summary>
         private void Move(List<CadUndoStep> steps, IReadOnlyList<CadEditRecord> records, bool undo)
         {
-            bool shared = steps.TrueForAll(s => SharesState(s.Records));
+            bool shared = steps.TrueForAll(s => SharesState(s));
 
             if (shared)
             {

@@ -165,7 +165,7 @@ def draw_it():
                     },
                     lines.Where(l => !l.StartsWith("Command:", StringComparison.Ordinal) && l != "PYINFO")
                 );
-                Assert.False(scene.App.OnApp(() => scene.Document.CanUndo));
+                Assert.True(scene.App.OnApp(() => !scene.Document.CanUndo || scene.Document.NextUndo.IsEmpty));
                 Assert.Equal(3, scene.Entities);
             }
         }
@@ -183,7 +183,7 @@ def draw_it():
                 List<string> lines = scene.Run("PYHELLOWORLD");
 
                 Assert.Equal(new[] { "Hello, World!" }, lines.Where(l => l == "Hello, World!"));
-                Assert.False(scene.App.OnApp(() => scene.Document.CanUndo));
+                Assert.True(scene.App.OnApp(() => !scene.Document.CanUndo || scene.Document.NextUndo.IsEmpty));
                 Assert.Equal(3, scene.Entities);
             }
         }
@@ -402,7 +402,7 @@ def fine():
 
                 Assert.Contains("BOOM: ValueError: no stairs here", lines);
                 Assert.Equal(3, scene.Entities);
-                Assert.False(scene.App.OnApp(() => scene.Document.CanUndo));
+                Assert.True(scene.App.OnApp(() => !scene.Document.CanUndo || scene.Document.NextUndo.IsEmpty));
                 Assert.Contains(scene.LogLines(), l =>
                     l.IndexOf("ValueError: no stairs here", StringComparison.Ordinal) >= 0
                 );
@@ -446,7 +446,7 @@ def fine():
                 Assert.Contains("LEAVE: the tool Leave ended unexpectedly (exit code 3).", lines);
                 Assert.Contains("about to go", lines);
                 Assert.Equal(3, scene.Entities);
-                Assert.False(scene.App.OnApp(() => scene.Document.CanUndo));
+                Assert.True(scene.App.OnApp(() => !scene.Document.CanUndo || scene.Document.NextUndo.IsEmpty));
                 Assert.False(scene.App.OnApp(() => scene.Document.IsInGroup));
                 scene.WaitUntil(() => !tool.IsRunning, 10, "The tool was still taken for running.");
 
@@ -497,7 +497,7 @@ def fine():
                 Assert.True(took < 5, "the loop took " + took + " s to stop");
                 Assert.Equal(1, tool.Starts);
                 Assert.DoesNotContain(scene.History, l => l.IndexOf("did not stop", StringComparison.Ordinal) >= 0);
-                Assert.False(scene.App.OnApp(() => scene.Document.CanUndo));
+                Assert.True(scene.App.OnApp(() => !scene.Document.CanUndo || scene.Document.NextUndo.IsEmpty));
             }
         }
 
@@ -594,7 +594,7 @@ def line_wait():
                 scene.App.OnApp(() => scene.Session.Escape());
 
                 Assert.Equal(3, scene.Entities);
-                Assert.False(scene.App.OnApp(() => scene.Document.CanUndo));
+                Assert.True(scene.App.OnApp(() => !scene.Document.CanUndo || scene.Document.NextUndo.IsEmpty));
                 Assert.False(scene.App.OnApp(() => scene.Session.IsRunning));
             }
         }

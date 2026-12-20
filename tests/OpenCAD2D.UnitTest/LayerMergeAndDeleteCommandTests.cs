@@ -109,7 +109,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Operation aborted.", session.History.Last());
             Assert.True(document.Database.LayerTable.Has("DOOR"));
             Assert.Equal("DOOR", Layer(document, "A2"));
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

@@ -521,10 +521,10 @@ namespace OpenCAD2D
         /// <summary>What UNDO and REDO write for the next redo, oldest first for a group ("GROUP LINE CIRCLE ARC"); null where there is nothing to redo.</summary>
         internal string NextRedoLabel => CanRedo ? LabelOf(StepsToRedo(out _), true) : null;
 
-        /// <summary>The words for one step: its name, or for a step of a routine's command the routine's word and GROUP, in the order U writes them and the reverse for REDO.</summary>
+        /// <summary>The words for one step: its name, or for a step of a routine's command the routine's word and GROUP, in the order U writes them and the reverse for REDO; GROUP first both ways where the command changed nothing (AutoCAD 2021: a routine's DIST is "GROUP TE" for U and for REDO).</summary>
         private static string RoutineLabel(CadUndoStep step, bool redo) =>
             step.Routine == null ? step.Name
-            : redo ? "GROUP " + step.Routine
+            : redo || step.IsEmpty ? "GROUP " + step.Routine
             : step.Routine + " GROUP";
 
         /// <summary>The label of steps passed in execution order (oldest first): newest first on undo, oldest first on redo.</summary>

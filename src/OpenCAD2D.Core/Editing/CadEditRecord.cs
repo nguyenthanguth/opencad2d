@@ -238,7 +238,25 @@ namespace OpenCAD2D
         /// <summary>Gets the edits of the step in the order they were made.</summary>
         public IReadOnlyList<CadEditRecord> Records { get; }
 
-        /// <summary>Gets whether every record of the step is an in-memory variable change that leaves the drawing unmodified.</summary>
+        private CadUndoStep(string name)
+        {
+            Name = name;
+            Records = Array.Empty<CadEditRecord>();
+            IsEmpty = true;
+            IsInMemoryOnly = true;
+        }
+
+        /// <summary>The step a command that ended having changed nothing makes (DIST, LIST, a command Esc ended), named for the command.</summary>
+        internal static CadUndoStep OfNoEdits(string name) => new CadUndoStep(name);
+
+        /// <summary>
+        /// Gets whether the step is one of a command that changed nothing, as AutoCAD 2021 makes for every command that ends (U takes
+        /// it back and writes its name): it holds no record, shares the drawing kept before it and leaves the drawing as modified as
+        /// it was. A step made by an edit that wrote no record is not one: it changed the drawing and keeps its own.
+        /// </summary>
+        internal bool IsEmpty { get; }
+
+        /// <summary>Gets whether every record of the step is an in-memory variable change that leaves the drawing unmodified, or the step is one of no edits (<see cref="IsEmpty"/>).</summary>
         internal bool IsInMemoryOnly { get; }
 
         private static bool AllInMemory(IReadOnlyList<CadEditRecord> records)

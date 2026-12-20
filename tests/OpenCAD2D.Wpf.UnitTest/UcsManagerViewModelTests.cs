@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.UnitTest;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -147,7 +148,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 });
 
                 Assert.Null(model.Document.Ucs.Current.Name);
-                Assert.Null(model.Document.NextUndo);
+                UndoSteps.AssertNoEdit(model.Document);
             }
         }
 
@@ -361,7 +362,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Null(model.Document.Ucs.Current.Name);
                 Assert.Equal(3, model.Document.Ucs.Named.Count);
                 Assert.True(model.Document.Ucs.IconOn);
-                Assert.Null(model.Document.NextUndo);
+                UndoSteps.AssertNoEdit(model.Document);
             }
         }
 
@@ -691,7 +692,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Contains(model.History, l =>
                     l.StartsWith("UCSMAN is shown by the window", StringComparison.Ordinal)
                 );
-                Assert.Null(model.Document.NextUndo);
+                UndoSteps.AssertNoEdit(model.Document);
             }
         }
 

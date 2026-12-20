@@ -23,6 +23,7 @@
         <Compile Include="..\Shared\TimingTraitTests.cs" Link="TimingTraitTests.cs" />
         <Compile Include="..\Shared\WpfTestTsf.cs" Link="WpfTestTsf.cs" />
         <Compile Include="..\OpenCAD2D.UnitTest\OleObjects.cs" Link="OleObjects.cs" />
+        <Compile Include="..\OpenCAD2D.UnitTest\UndoSteps.cs" Link="UndoSteps.cs" />
     </ItemGroup>
 
     <ItemGroup>

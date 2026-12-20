@@ -483,7 +483,7 @@ cancelled is taken back whole, and what is still queued is dropped, so the drawi
 left open that would make the next `SaveAs` throw.
 
 A tool that draws a circle with `cmd("CIRCLE", (0, 0), 25)` and then divides by zero fails the run: the drawing has 0 objects,
-not 1, and no undo step. A run that only asks and writes makes no step and does not mark the drawing modified. (`opencad2d.undo_group`
+not 1, and no undo step of edits. A run that only asks and writes makes no step that edits and does not mark the drawing modified; a tool command the user types leaves a step of no edits, as any command does (see [Commands that change nothing](editing.md#commands-that-change-nothing)). (`opencad2d.undo_group`
 is for a local `CadDocument` opened as a file, not a tool's `CadRemoteDocument`: a tool run is already wrapped in a single undo
 step by the app.) While the tool works the drawing is busy with the
 command: `STAIRSPY is working... (Esc to stop)`, and no other command runs in it.

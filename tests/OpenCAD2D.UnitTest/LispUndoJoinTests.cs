@@ -306,10 +306,12 @@ namespace OpenCAD2D.UnitTest
         {
             CadCommandSession session = Loaded();
 
-            // ours: D250, a joined step carries the name of the step it joins (as CommitView's), so UNDO names the first form's.
+            // ours: D250, a joined step carries the name of the step it joins (as CommitView's), so UNDO names the first form's; the
+            // forms typed after the REGEN of Loaded join its step, a step of no edits (AutoCAD 2021, feed undo G: U takes the
+            // REGEN and the entmake after it together), and so UNDO names REGEN.
             Put(session, 3);
             Put(session, 4);
-            Assert.Equal("(Lisp Expression)", session.Document.NextUndo.Name);
+            Assert.Equal("REGEN", session.Document.NextUndo.Name);
             Assert.True(session.Document.CanUndo);
         }
 

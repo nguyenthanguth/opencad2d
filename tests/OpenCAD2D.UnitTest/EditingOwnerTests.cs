@@ -175,7 +175,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("The model owner did not take this edit.", session.History.Last());
             Assert.Equal(start, document.Database.ToText());
             Near(new GeoPoint3(0, 10, 0), Entity<DxfLine>(document, h["M"]).StartPoint);
-            Assert.False(document.CanUndo);
+            UndoSteps.AssertNoEdit(document);
         }
 
         [Fact]

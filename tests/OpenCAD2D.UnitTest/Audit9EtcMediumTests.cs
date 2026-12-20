@@ -604,7 +604,7 @@ namespace OpenCAD2D.UnitTest
 
         // #107: ImportLayerStates (invalid file) and RemoveHyperlinks (non-matching index) do not mark modified / empty undo
         [Fact]
-        public void ImportLayerStates_InvalidFile_DoesNotCreateEmptyUndoStepOrMarkModified()
+        public void ImportLayerStates_InvalidFile_LeavesAStepOfNoEditsAndDoesNotMarkModified()
         {
             var db = new DxfDatabase("AC1027");
             CadDocument doc = CadDocument.From(db, "las-invalid.dxf");
@@ -614,7 +614,7 @@ namespace OpenCAD2D.UnitTest
             {
                 CadCommandSession session = Start(doc, "-LAYER", "stAte", "Import", tmp, Enter, Enter);
                 Assert.Contains(session.History, l => l.Contains("is not a layer states file"));
-                Assert.False(doc.CanUndo);
+                UndoSteps.AssertNoEdit(doc);
                 Assert.False(doc.IsModified);
             }
             finally
@@ -627,7 +627,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void RemoveHyperlinks_WithNonMatchingIndex_DoesNotCreateEmptyUndoStepOrMarkModified()
+        public void RemoveHyperlinks_WithNonMatchingIndex_LeavesAStepOfNoEditsAndDoesNotMarkModified()
         {
             var db = new DxfDatabase("AC1027");
             var line = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
@@ -638,7 +638,7 @@ namespace OpenCAD2D.UnitTest
 
             Start(doc, "-HYPERLINK", "Remove", new[] { line.Handle }, Enter, "99");
 
-            Assert.False(doc.CanUndo);
+            UndoSteps.AssertNoEdit(doc);
             Assert.False(doc.IsModified);
         }
 

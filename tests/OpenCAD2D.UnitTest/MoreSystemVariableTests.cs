@@ -126,7 +126,7 @@ namespace OpenCAD2D.UnitTest
                 oldSession.History.Last(),
                 StringComparison.Ordinal
             );
-            Assert.False(old.CanUndo);
+            UndoSteps.AssertNoEdit(old);
         }
 
         [Fact]
@@ -506,10 +506,13 @@ namespace OpenCAD2D.UnitTest
                     "HPDOUBLE",
                     "HPDRAWORDER",
                     "HPGAPTOL",
+                    "HPINHERIT",
                     "HPISLANDDETECTION",
                     "HPISLANDDETECTIONMODE",
                     "HPLAYER",
+                    "HPMAXLINES",
                     "HPNAME",
+                    "HPOBJWARNING",
                     "HPORIGIN",
                     "HPORIGINMODE",
                     "HPSCALE",

@@ -755,16 +755,16 @@ namespace OpenCAD2D.UnitTest
             Run(session, "FILEDIA", "0");
 
             // 1. Even with Model's saved PlotType = Extents, initial -EXPORT offers <Display>; choosing the same
-            //    default Display leaves the drawing unmodified and records no undo step.
+            //    default Display leaves the drawing unmodified and its undo step holds no edits.
             Run(session, "-EXPORT", "P");
             Assert.Equal("Enter plot area [Display/Extents/Window] <Display>:", session.PromptText);
             Run(session, "D", "N", "m0.pdf");
             Assert.False(session.IsRunning);
             Assert.False(document.IsModified);
-            Assert.NotEqual("-EXPORT", document.NextUndo?.Name);
+            UndoSteps.AssertNoEdit(document);
 
             // 2. Cancelled (0,0)-(0,0) Window still updates EXPORTMODELSPACE to 2, marks the drawing modified
-            //    (AutoCAD DBMOD = 4), and is undone by U under -EXPORT (and restored by REDO).
+            //    (AutoCAD DBMOD = 4), and is undone by U under -EXPORT.
             written.Clear();
             Run(session, "-EXPORT", "P", "W", "0,0", "0,0");
             Assert.False(session.IsRunning);
@@ -778,9 +778,12 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Enter plot area [Display/Extents/Window] <Display>:", session.PromptText);
             session.Escape();
 
+            // The -EXPORT that Esc ended is a step of its own that forgets the step undone (AutoCAD 2021 measured: -EXPORT, P, Esc and
+            // then REDO says "Nothing to redo"), so the area is chosen again.
             Run(session, "REDO");
+            Assert.Equal("Nothing to redo", session.History.Last());
+            Run(session, "-EXPORT", "P", "W", "0,0", "0,0");
             Assert.True(document.IsModified);
-
             // 3. Next -EXPORT offers <Window>; pressing Enter picks Window and asks both corners.
             Run(session, "-EXPORT", "P");
             Assert.Equal("Enter plot area [Display/Extents/Window] <Window>:", session.PromptText);
@@ -812,6 +815,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Enter plot area [Current layout/All layouts] <Current Layout>:", session.PromptText);
             session.Escape();
             Run(session, "REDO");
+            Assert.Equal("Nothing to redo", session.History.Last());
+            Run(session, "-EXPORT", "P", "A", "all1.pdf");
 
             document.CurrentSpace = document.Spaces.Single(s => s.Name == "Layout2");
             written.Clear();
@@ -1053,12 +1058,12 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains(listed, l => l.Contains("EXPORTMODELSPACE") && l.Contains("0"));
             Assert.Contains(listed, l => l.Contains("EXPORTPAPERSPACE") && l.Contains("0"));
 
-            // Setting EXPORTMODELSPACE to its existing value 0 keeps drawing unmodified and creates no undo step (the
-            // step left is FILEDIA's own).
+            // Setting EXPORTMODELSPACE to its existing value 0 keeps drawing unmodified, and its undo step holds no edits (the
+            // step before it is FILEDIA's own).
             CadUndoStep fileDiaStep = document.NextUndo;
             Run(session, "SETVAR", "EXPORTMODELSPACE", "0");
             Assert.False(document.IsModified);
-            Assert.Same(fileDiaStep, document.NextUndo);
+            Assert.True(document.NextUndo.IsEmpty);
 
             // Range and invalid text validation on SETVAR EXPORTMODELSPACE, then valid value 2.
             Run(session, "SETVAR", "EXPORTMODELSPACE");
@@ -1082,9 +1087,14 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Enter plot area [Display/Extents/Window] <Window>:", session.PromptText);
             session.Escape();
 
-            // One Undo reverts EXPORTMODELSPACE back to 0.
+            // The -EXPORT that Esc ended is a step of no edits (AutoCAD 2021 makes one of every command): the first Undo takes it back,
+            // the second reverts EXPORTMODELSPACE back to 0, and the third the SETVAR that kept it.
+            Assert.True(document.Undo());
+            Assert.Equal(2, session.Editor.GetVariable("EXPORTMODELSPACE"));
             Assert.True(document.Undo());
             Assert.Equal(0, session.Editor.GetVariable("EXPORTMODELSPACE"));
+            Assert.True(document.NextUndo.IsEmpty);
+            Assert.True(document.Undo());
             Assert.Same(fileDiaStep, document.NextUndo);
 
             // Direct command EXPORTPAPERSPACE validates 0..1 with "Requires 0 or 1 only.", sets 1 in one undo step.
@@ -1104,10 +1114,10 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-EXPORT", "P");
             Assert.Equal("Enter plot area [Current layout/All layouts] <All layouts>:", session.PromptText);
             session.Escape();
-
+            Assert.True(document.Undo());
+            Assert.Equal(1, session.Editor.GetVariable("EXPORTPAPERSPACE"));
             Assert.True(document.Undo());
             Assert.Equal(0, session.Editor.GetVariable("EXPORTPAPERSPACE"));
-
             // AutoLISP getvar/setvar work with integer types and reject out-of-range values.
             Run(session, "(getvar \"EXPORTMODELSPACE\")");
             Assert.Equal("0", session.History.Last());
@@ -1379,7 +1389,7 @@ namespace OpenCAD2D.UnitTest
                 CadPlotJob job = Assert.IsType<CadPlotJob>(Assert.Single(written));
                 Assert.Equal(CadPlotArea.Extents, job.Settings.Area);
                 Assert.False(document.IsModified);
-                Assert.NotEqual("-EXPORT", document.NextUndo?.Name);
+                UndoSteps.AssertNoEdit(document);
 
                 var added = session.History.Skip(historyBefore).ToList();
                 Assert.DoesNotContain(added, line =>

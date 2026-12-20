@@ -1859,6 +1859,34 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> LayerTyped(CadCommandContext c)
         {
+            bool announce = true;
+            bool again = true;
+
+            while (again)
+            {
+                again = false;
+
+                foreach (CadPrompt prompt in LayerAskingOptions(c, announce))
+                {
+                    announce = false;
+
+                    // After its option, every prompt of -LAYER takes Esc back to the option prompt, as AutoCAD 2021 does.
+                    yield return prompt.Message == LayerOptionMessage ? prompt : prompt.ReturningOnEscape();
+
+                    if (c.Input.IsEscape)
+                    {
+                        again = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        private const string LayerOptionMessage = "Enter an option";
+
+        /// <summary>The loop of -LAYER's options, announcing the current layer where <paramref name="announce"/> is true; it asks again when Esc ended it.</summary>
+        private static IEnumerable<CadPrompt> LayerAskingOptions(CadCommandContext c, bool announce)
+        {
             var optionList = new List<string>
             {
                 "?",
@@ -1891,11 +1919,14 @@ namespace OpenCAD2D
             }
 
             string[] options = optionList.ToArray();
-            c.Write("Current layer:  \"" + c.Database.Clayer + "\"");
+            if (announce)
+            {
+                c.Write("Current layer:  \"" + c.Database.Clayer + "\"");
+            }
 
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter an option", options);
+                yield return CadPrompt.ForKeyword(LayerOptionMessage, options);
 
                 if (c.Input.IsNone)
                 {
