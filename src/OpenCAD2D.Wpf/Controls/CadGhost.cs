@@ -23,12 +23,14 @@ namespace OpenCAD2D.Wpf
         private readonly List<double[]> _paths = new List<double[]>();
         private readonly List<int> _pathColours = new List<int>();
         private readonly List<bool> _pathFills = new List<bool>();
+        private readonly List<DisplayStyle> _pathStyles = new List<DisplayStyle>();
         private readonly List<DisplayRay2> _rays = new List<DisplayRay2>();
         private readonly List<KeyValuePair<DisplayViewport2, GeoPoint2>> _viewports =
             new List<KeyValuePair<DisplayViewport2, GeoPoint2>>();
         private readonly List<double[]> _dragPaths = new List<double[]>();
         private readonly List<int> _dragColours = new List<int>();
         private readonly List<bool> _dragFills = new List<bool>();
+        private readonly List<DisplayStyle> _dragStyles = new List<DisplayStyle>();
         private readonly List<DisplayRay2> _dragRays = new List<DisplayRay2>();
         private IReadOnlyList<DisplayItem2> _dragItems;
         private double _dragTolerance;
@@ -39,6 +41,7 @@ namespace OpenCAD2D.Wpf
         private readonly List<double[]> _movedPaths = new List<double[]>();
         private readonly List<int> _movedColours = new List<int>();
         private readonly List<bool> _movedFills = new List<bool>();
+        private readonly List<DisplayStyle> _movedStyles = new List<DisplayStyle>();
         private readonly List<DisplayRay2> _movedRays = new List<DisplayRay2>();
         private readonly List<KeyValuePair<DisplayViewport2, GeoPoint2>> _movedViewports =
             new List<KeyValuePair<DisplayViewport2, GeoPoint2>>();
@@ -205,6 +208,7 @@ namespace OpenCAD2D.Wpf
             _paths.Clear();
             _pathColours.Clear();
             _pathFills.Clear();
+            _pathStyles.Clear();
             _rays.Clear();
             _viewports.Clear();
             _list = list;
@@ -226,6 +230,7 @@ namespace OpenCAD2D.Wpf
                 _paths,
                 _pathColours,
                 _pathFills,
+                _pathStyles,
                 _rays,
                 _viewports,
                 Words(tolerance)
@@ -260,6 +265,7 @@ namespace OpenCAD2D.Wpf
             _movedPaths.Clear();
             _movedColours.Clear();
             _movedFills.Clear();
+            _movedStyles.Clear();
             _movedRays.Clear();
             _movedViewports.Clear();
             _movedHandles = handles;
@@ -275,6 +281,7 @@ namespace OpenCAD2D.Wpf
                 _movedPaths,
                 _movedColours,
                 _movedFills,
+                _movedStyles,
                 _movedRays,
                 _movedViewports,
                 Words(tolerance)
@@ -330,6 +337,17 @@ namespace OpenCAD2D.Wpf
             : (IReadOnlyList<int>)Array.Empty<int>();
 
         /// <summary>
+        /// Gets the style of each outline one of the <c>Paths</c> methods gave whose pen is more than one solid pixel, one for
+        /// each: that of a line, a polyline or an arc with a linetype or a line weight, so that a copy dragged shows its dashes
+        /// and its width; null for any other outline. Empty for a list this ghost did not give.
+        /// </summary>
+        public IReadOnlyList<DisplayStyle> StylesOf(IReadOnlyList<double[]> paths) =>
+            ReferenceEquals(paths, _paths) ? _pathStyles
+            : ReferenceEquals(paths, _movedPaths) ? _movedStyles
+            : ReferenceEquals(paths, _dragPaths) ? _dragStyles
+            : (IReadOnlyList<DisplayStyle>)Array.Empty<DisplayStyle>();
+
+        /// <summary>
         /// Gets a number that changes each time one of the <c>Paths</c> methods makes its list anew, so that what is drawn from a
         /// list is kept while the number stays. Nought for a list this ghost did not give.
         /// </summary>
@@ -364,6 +382,7 @@ namespace OpenCAD2D.Wpf
             List<double[]> paths,
             List<int> colours,
             List<bool> fills,
+            List<DisplayStyle> styles,
             List<DisplayRay2> rays,
             List<KeyValuePair<DisplayViewport2, GeoPoint2>> viewports,
             Lettering words
@@ -409,7 +428,7 @@ namespace OpenCAD2D.Wpf
 
             foreach (DisplayItem2 item in taken)
             {
-                Outline(item, tolerance, paths, colours, fills, rays, words);
+                Outline(item, tolerance, paths, colours, fills, styles, rays, words);
             }
         }
 
@@ -499,6 +518,7 @@ namespace OpenCAD2D.Wpf
             _dragPaths.Clear();
             _dragColours.Clear();
             _dragFills.Clear();
+            _dragStyles.Clear();
             _dragRays.Clear();
             _dragItems = items;
             _dragTolerance = tolerance;
@@ -509,7 +529,7 @@ namespace OpenCAD2D.Wpf
 
             foreach (DisplayItem2 item in items)
             {
-                Outline(item, tolerance, _dragPaths, _dragColours, _dragFills, _dragRays, words);
+                Outline(item, tolerance, _dragPaths, _dragColours, _dragFills, _dragStyles, _dragRays, words);
             }
 
             return _dragPaths;
@@ -531,7 +551,7 @@ namespace OpenCAD2D.Wpf
             List<DisplayRay2> rays
         )
         {
-            Outline(item, tolerance, paths, colours, null, rays, null);
+            Outline(item, tolerance, paths, colours, null, null, rays, null);
         }
 
         /// <summary>
@@ -546,6 +566,7 @@ namespace OpenCAD2D.Wpf
             List<double[]> paths,
             List<int> colours,
             List<bool> fills,
+            List<DisplayStyle> styles,
             List<DisplayRay2> rays,
             Lettering words
         )
@@ -556,7 +577,7 @@ namespace OpenCAD2D.Wpf
                 {
                     foreach (DisplayItem2 part in text.Parts)
                     {
-                        Outline(part, tolerance, paths, colours, fills, rays, words);
+                        Outline(part, tolerance, paths, colours, fills, styles, rays, words);
                     }
 
                     return;
@@ -571,6 +592,7 @@ namespace OpenCAD2D.Wpf
                         paths.Add(run);
                         colours.Add(rgb);
                         fills.Add(runs.IsRing);
+                        styles?.Add(null);
                     }
 
                     return;
@@ -584,6 +606,7 @@ namespace OpenCAD2D.Wpf
             {
                 colours.Add(item.Style?.Rgb ?? 0xFFFFFF);
                 fills?.Add(false);
+                styles?.Add(PenLook.StyleOf(item));
             }
         }
 
@@ -896,6 +919,7 @@ namespace OpenCAD2D.Wpf
             _paths.Clear();
             _pathColours.Clear();
             _pathFills.Clear();
+            _pathStyles.Clear();
             _rays.Clear();
             _viewports.Clear();
             _list = null;
@@ -906,6 +930,7 @@ namespace OpenCAD2D.Wpf
             _movedPaths.Clear();
             _movedColours.Clear();
             _movedFills.Clear();
+            _movedStyles.Clear();
             _movedRays.Clear();
             _movedViewports.Clear();
             _movedHandles = null;
@@ -913,6 +938,7 @@ namespace OpenCAD2D.Wpf
             _dragPaths.Clear();
             _dragColours.Clear();
             _dragFills.Clear();
+            _dragStyles.Clear();
             _dragRays.Clear();
             _dragItems = null;
         }
