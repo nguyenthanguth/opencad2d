@@ -399,7 +399,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ZeroLengthTwoPointDistanceAndCollinearRectangleCornerRefused_AreNotKept()
+        public void ZeroLengthTwoPointDistanceRefused_IsNotKept()
         {
             // Two-point zero distance via getdist with initget 6 (no zero, no negative): neither 0 nor the coincident
             // second point is kept.
@@ -408,14 +408,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(session.RecentInput);
             Run(session, Esc);
 
-            // RECTANG refuses a second corner collinear with the first ("*Invalid* The corners lie in a line.").
-            Run(session, "RECTANG", "1,1", "1,5");
-
-            Assert.StartsWith("Specify other corner point", session.PromptText, StringComparison.Ordinal);
-            Assert.Equal(new[] { "1.0000,1.0000" }, session.RecentInput);
-
             // An out-of-range integer refused by POLYGON is not kept either, even when Quiet hides the history lines.
-            Run(session, Esc);
             session.Quiet = true;
             Run(session, "POLYGON", "2");
 

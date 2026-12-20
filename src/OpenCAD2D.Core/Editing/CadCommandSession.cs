@@ -1570,6 +1570,11 @@ namespace OpenCAD2D
                         }
                     }
 
+                    if (Prompt.Kind == CadPromptKind.Entity && Prompt.EndsOnNumber && TryNumber(typed, out _))
+                    {
+                        return Answer(new CadInput(CadInputKind.Text, default, 0.0, typed, null), echo, null);
+                    }
+
                     return Prompt.Kind == CadPromptKind.Selection ? InvalidSelection(echo) : InvalidObject(echo);
                 case CadPromptKind.Point:
                     if (TryAngleOverride(typed, echo))

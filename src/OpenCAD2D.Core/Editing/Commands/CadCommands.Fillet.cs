@@ -2643,6 +2643,11 @@ namespace OpenCAD2D
                     ) || corner.InvalidAngle
                 )
                 {
+                    if (fillet && corner == null && ArcRunsIntoLine(polyline, k, c.Session.Tolerance))
+                    {
+                        parallel++;
+                    }
+
                     continue;
                 }
 
@@ -3014,6 +3019,42 @@ namespace OpenCAD2D
             }
 
             return a.Y < b.Y - tol.EqualPoint;
+        }
+
+        /// <summary>
+        /// Whether the corner at a vertex is an arc that runs on into a line in the same direction (the arc's end tangent is the
+        /// line's direction), which AutoCAD 2021's FILLET Polyline counts as "parallel" and leaves as it is; a line running
+        /// into an arc, or an arc into an arc, tangent as well, it does not count.
+        /// </summary>
+        private static bool ArcRunsIntoLine(DxfPolyline polyline, int vertex, Tolerance tolerance)
+        {
+            int count = polyline.NumberOfVertices;
+            int before = (vertex - 1 + count) % count;
+            int after = (vertex + 1) % count;
+            double bulge = polyline.GetBulgeAt(before);
+
+            if (bulge == 0.0 || polyline.GetBulgeAt(vertex) != 0.0)
+            {
+                return false;
+            }
+
+            GeoPoint2 p = polyline.GetPoint2dAt(before);
+            GeoPoint2 v = polyline.GetPoint2dAt(vertex);
+            GeoPoint2 n = polyline.GetPoint2dAt(after);
+            double chord = (v - p).Length;
+            double line = (n - v).Length;
+
+            if (!(chord > 0.0) || !(line > 0.0))
+            {
+                return false;
+            }
+
+            // The arc turns through four times the arctangent of its bulge; it leaves the chord at half that on each side.
+            double heading = Math.Atan2(v.Y - p.Y, v.X - p.X) + 2.0 * Math.Atan(bulge);
+            GeoVector2 along = new GeoVector2(Math.Cos(heading), Math.Sin(heading));
+            GeoVector2 onward = (n - v) / line;
+            return Dot(along, onward) > 0.0
+                && Math.Abs(along.X * onward.Y - along.Y * onward.X) <= tolerance.EqualVector;
         }
 
         /// <summary>

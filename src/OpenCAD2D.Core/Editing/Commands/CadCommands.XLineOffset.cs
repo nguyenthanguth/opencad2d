@@ -152,7 +152,10 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select a line object").MissingWith("No usable object selected");
+                yield return CadPrompt
+                    .ForEntity("Select a line object")
+                    .Expecting("Group")
+                    .MissingWith("No usable object selected");
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {

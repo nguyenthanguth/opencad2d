@@ -92,7 +92,8 @@ namespace OpenCAD2D
                         extend
                             ? "Fence/Boundary edges/Crossing/mOde/Project"
                             : "Fence/cuTting edges/Crossing/mOde/Project/Edge"
-                    );
+                    )
+                    .WrappingBeforeKeywords();
 
                 // Quick mode: a click on nothing starts a fence and a path dragged on nothing is one, as AutoCAD 2021's.
                 if (quick)

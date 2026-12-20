@@ -817,7 +817,7 @@ about (200, 0) is one of radius 20 about (400, 0) after `Scale` about (0, 0) by 
 - **Numbers.** A factor that is not above nought or not finite, a distance that is not above the session's `EqualPoint`, an
   angle or a displacement that is not finite throw `ArgumentOutOfRangeException` or `ArgumentException`; a mirror line whose two
   points are not more than `EqualPoint` apart, or so near that the library cannot give the line a direction (about 2E-5 mm),
-  throws `ArgumentException`. The typed MIRROR says the same of the second point: `Invalid point: the mirror line is too short.`
+  throws `ArgumentException`. The typed MIRROR says the same of a second point near the first (`Invalid point: the mirror line is too short.`); with the two points one it copies the objects in place, as AutoCAD does.
   `EqualPoint` is read from the session at the call, never from `Tolerance.Global`.
 - **Angles and points.** Radians, counter-clockwise about the world Z, whatever ANGDIR and ANGBASE say; the angle is taken from
   nought up to a whole turn as ROTATE takes it (-30 degrees is 330, 2 pi is none), which a hatch's pattern lines show.

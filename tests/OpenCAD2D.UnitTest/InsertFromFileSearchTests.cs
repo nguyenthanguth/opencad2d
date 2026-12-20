@@ -130,7 +130,8 @@ namespace OpenCAD2D.UnitTest
 
             CadCommandSession session = Start(document, "-INSERT", "detail2");
 
-            Assert.Contains("Block \"detail2\" not found.", session.History);
+            Assert.Contains("\"detail2.dwg\": Can't find file in search path:", session.History);
+            Assert.Equal("*Invalid*", session.History.Last());
             Assert.False(document.Database.BlockTable.Has("detail2"));
         }
 

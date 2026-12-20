@@ -850,10 +850,15 @@ namespace OpenCAD2D
 
             string priority = c.Remembered("qdim.priority", 0.0) >= 0.5 ? "Intersection" : "Endpoint";
             c.Write("Associative dimension priority = " + priority);
-            yield return CadPrompt.ForSelection("Select geometry to dimension");
+            yield return CadPrompt.ForSelection("Select geometry to dimension").ReturningOnEscape();
 
             if (c.Input.Kind != CadInputKind.Selection)
             {
+                if (c.Input.IsEscape)
+                {
+                    c.Write("No objects found to dimension.");
+                }
+
                 yield break;
             }
 

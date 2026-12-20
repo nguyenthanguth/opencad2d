@@ -250,10 +250,17 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> DivideOrMeasure(CadCommandContext c, bool measure)
         {
-            yield return CadPrompt.ForEntity(measure ? "Select object to measure" : "Select object to divide");
+            yield return CadPrompt
+                .ForEntity(measure ? "Select object to measure" : "Select object to divide")
+                .EndingOnNumber();
 
             if (c.Input.Kind != CadInputKind.Selection)
             {
+                if (c.Input.Kind == CadInputKind.Text)
+                {
+                    c.Write("*Invalid*");
+                }
+
                 yield break;
             }
 

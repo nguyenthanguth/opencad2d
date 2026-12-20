@@ -65,12 +65,12 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(document, "TR");
             Assert.Contains("Current settings: Projection=UCS, Edge=None, Mode=Quick", session.History);
             Assert.Equal(
-                "Select object to trim or shift-select to extend or [cuTting edges/Crossing/mOde/Project/eRase]:",
+                "Select object to trim or shift-select to extend or\n [cuTting edges/Crossing/mOde/Project/eRase]:",
                 session.PromptText
             );
             Run(session, P(50, 0));
             Assert.Equal(
-                "Select object to trim or shift-select to extend or [cuTting edges/Crossing/mOde/Project/eRase/Undo]:",
+                "Select object to trim or shift-select to extend or\n [cuTting edges/Crossing/mOde/Project/eRase/Undo]:",
                 session.PromptText
             );
             Run(session, Enter);
@@ -188,7 +188,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Enter a trim mode option [Quick/Standard] <Quick>:", session.PromptText);
             Run(session, "S");
             Assert.Equal(
-                "Select object to trim or shift-select to extend or [cuTting edges/Fence/Crossing/mOde/Project/Edge/eRase]:",
+                "Select object to trim or shift-select to extend or\n [cuTting edges/Fence/Crossing/mOde/Project/Edge/eRase]:",
                 session.PromptText
             );
             Run(session, "T");
@@ -196,7 +196,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Select objects or <select all>:", session.PromptText);
             Run(session, new[] { near.Handle }, Enter);
             Assert.Equal(
-                "Select object to trim or shift-select to extend or [cuTting edges/Fence/Crossing/mOde/Project/Edge/eRase]:",
+                "Select object to trim or shift-select to extend or\n [cuTting edges/Fence/Crossing/mOde/Project/Edge/eRase]:",
                 session.PromptText
             );
             Run(session, P(90, 0), Enter);
@@ -233,7 +233,7 @@ namespace OpenCAD2D.UnitTest
 
             CadCommandSession session = Start(document, "EX");
             Assert.Equal(
-                "Select object to extend or shift-select to trim or [Boundary edges/Crossing/mOde/Project]:",
+                "Select object to extend or shift-select to trim or\n [Boundary edges/Crossing/mOde/Project]:",
                 session.PromptText
             );
             Run(session, P(35, 0), Enter);
@@ -329,7 +329,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "U");
             NearLine(Entity<DxfLine>(document, h.Handle), 0, 0, 100, 0);
             Assert.Equal(
-                "Select object to trim or shift-select to extend or [cuTting edges/Crossing/mOde/Project/eRase]:",
+                "Select object to trim or shift-select to extend or\n [cuTting edges/Crossing/mOde/Project/eRase]:",
                 session.PromptText
             );
             Run(session, Enter);

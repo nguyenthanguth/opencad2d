@@ -758,9 +758,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Gets the prompt of the command running, empty with none, on one line: a prompt AutoCAD breaks in two ("Specify dimension
         /// line location or" and "[Mtext/Text/Angle/Horizontal/Vertical/Rotated]:") is broken in the history only, where the
-        /// answer is written.
+        /// answer is written; the space a line is wrapped at (TRIM's " [cuTting edges/...]:") joins the two with one space.
         /// </summary>
-        public string Prompt => (Session?.PromptText ?? string.Empty).Replace('\n', ' ');
+        public string Prompt => (Session?.PromptText ?? string.Empty).Replace("\n ", " ").Replace('\n', ' ');
 
         /// <summary>Gets whether a command is running.</summary>
         public bool IsCommandRunning => Session?.IsRunning ?? false;

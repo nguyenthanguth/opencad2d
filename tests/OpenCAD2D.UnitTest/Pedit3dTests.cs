@@ -17,7 +17,7 @@ namespace OpenCAD2D.UnitTest
         private const string ClosedOptions =
             "Enter an option [Open/Join/Edit vertex/Spline curve/Decurve/Reverse/Undo]:";
         private const string VertexOptions =
-            "Enter a vertex editing option [Next/Previous/Break/Insert/Move/Regen/Straighten/eXit] <N>:";
+            "Enter a vertex editing option\n[Next/Previous/Break/Insert/Move/Regen/Straighten/eXit] <N>:";
 
         private static readonly GeoPoint3[] Corners =
         {
