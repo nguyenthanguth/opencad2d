@@ -426,7 +426,7 @@ namespace OpenCAD2D.SheetSets
                     Height(DxfRowType.DataRow),
                     widths[0]
                 );
-                table.SetDatabaseDefaults(s.Database);
+                CadCommands.CurrentIn(s.Database, table);
                 s.Append(targetSpace, table);
                 table.TableStyle = style;
                 table.SetRowHeight(0, Height(DxfRowType.TitleRow));

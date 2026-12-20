@@ -6019,8 +6019,8 @@ circle; the centre, radius and start and end angles of an arc; the contents, sty
 (degrees, -85 to 85) and position of a text. A line also reads Delta X, Y and Z, Length and Angle, a circle its Area and an arc its Total angle, Arc length and
 Area (between the arc and its chord: 28.5398 for radius 10 over 90 degrees), each read only. A value
 that cannot be taken, a row that cannot be set and an entity on a locked layer are refused with the reason: with Steel
-locked, setting the radius gives `Refused: The circle 105 is on a locked layer.` With nothing selected the first six rows set
-the drawing's current settings, which new entities take. Annotation scale is a list of the drawing's
+locked, setting the radius gives `Refused: The circle 105 is on a locked layer.` With nothing selected the first six rows, and Plot style in a drawing of named plot styles (ByLayer, ByBlock, Normal and the
+styles of the layout's plot style table: CPLOTSTYLE), set the drawing's current settings, which new entities take. Annotation scale is a list of the drawing's
 scales and sets CANNOSCALE as the status bar does, one undo step. UCS icon On and UCS icon at origin are Yes or No and set the icon
 as UCSICON does, one undo step through the same record (U restores the icon without undoing earlier edits), and read what the canvas draws, in a layout too. Plot style table, the View rows and
 Visual style are read only.

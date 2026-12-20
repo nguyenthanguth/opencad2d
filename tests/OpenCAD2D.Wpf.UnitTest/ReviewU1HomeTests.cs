@@ -352,7 +352,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void ThePlotStyleBoxTooltip_SaysWhatTheCodeDoes_ItIsGreyedAsNoPlotStyleIsKeptForNewObjects()
+        public void ThePlotStyleBoxTooltip_SaysWhatTheCodeDoes_ItIsGreyedAsByColorInADrawingPlottedByColour()
         {
             OnHome(
                 (model, strip) =>
@@ -366,7 +366,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.False(plotStyle.IsEnabled);
                     string tip = (string)plotStyle.ToolTip;
                     Assert.DoesNotContain("colour-dependent", tip);
-                    Assert.Contains("keeps no plot style for new objects", tip);
+                    Assert.Contains("greyed as ByColor in a drawing plotted by colour", tip);
                 }
             );
         }

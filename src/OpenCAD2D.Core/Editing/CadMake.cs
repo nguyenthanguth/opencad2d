@@ -1291,7 +1291,7 @@ namespace OpenCAD2D
                 {
                     DxfBlockTableRecord live = scope.Document.Database.BlockTable[block.Name];
                     var insert = new DxfBlockReference(point, live);
-                    insert.SetDatabaseDefaults(scope.Document.Database);
+                    CadCommands.CurrentIn(scope.Document.Database, insert);
 
                     if (effectiveLayer != null)
                     {

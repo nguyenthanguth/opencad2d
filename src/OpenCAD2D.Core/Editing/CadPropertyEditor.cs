@@ -116,7 +116,7 @@ namespace OpenCAD2D
             }
 
             string error = Writer(
-                document.Database,
+                document,
                 label,
                 value,
                 vertex,
@@ -134,7 +134,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < entities.Count; i++)
             {
-                if (i > 0 && Writer(document.Database, label, value, vertex, entities[i], out _, out _) != null)
+                if (i > 0 && Writer(document, label, value, vertex, entities[i], out _, out _) != null)
                 {
                     return CadEditResult.Refuse("The selected objects do not all have the property " + label + ".");
                 }
@@ -191,7 +191,7 @@ namespace OpenCAD2D
                 string refused = LockedWords(document, entity);
 
                 string normal = null;
-                refused = refused ?? Writer(document.Database, label, pair.Value, vertex, entity, out _, out normal);
+                refused = refused ?? Writer(document, label, pair.Value, vertex, entity, out _, out normal);
 
                 if (refused != null)
                 {
@@ -259,7 +259,7 @@ namespace OpenCAD2D
             }
 
             DxfEntity entity = s.Document.FindEntity(record.Handle);
-            Writer(s.Database, label, value, vertex, entity, out Action<DxfEntity> each, out _, shares);
+            Writer(s.Document, label, value, vertex, entity, out Action<DxfEntity> each, out _, shares);
 
             // A justified text, or an attribute a row of its tag changes, starts its baseline again where what drives that changed.
             var held = new List<DxfEntity> { entity };
@@ -362,7 +362,7 @@ namespace OpenCAD2D
 
         /// <summary>Works out how a value is written to an entity: null and the writer, or the reason it cannot be.</summary>
         private static string Writer(
-            DxfDatabase db,
+            CadDocument document,
             string label,
             string value,
             int vertex,
@@ -372,6 +372,7 @@ namespace OpenCAD2D
             CadPictureShares shares = null
         )
         {
+            DxfDatabase db = document.Database;
             write = null;
 
             // AutoCAD reads a text override of one space as no text at all, so that one is kept as it is typed; so is a
@@ -461,6 +462,14 @@ namespace OpenCAD2D
                         out string styleType,
                         out string styleHandle
                     );
+
+                    // A style of the layout's table the drawing's dictionary has not yet is added to it as the object takes it, as AutoCAD does.
+                    if (error != null && CadCurrentPlotStyle.Find(document, text, out string listed))
+                    {
+                        normal = listed;
+                        write = e => WritePlotStyle(e, null, CadCurrentPlotStyle.HandleOf(db, listed));
+                        return null;
+                    }
 
                     if (error != null)
                     {
@@ -958,6 +967,8 @@ namespace OpenCAD2D
                     error = ParseTransparency(text, out DxfTransparency transparency);
                     write = d => d.Cetransparency = transparency;
                     break;
+                case "Plot style":
+                    return CadCurrentPlotStyle.Set(document, text);
                 case "Annotation scale":
                 case "UCS icon On":
                 case "UCS icon at origin":
