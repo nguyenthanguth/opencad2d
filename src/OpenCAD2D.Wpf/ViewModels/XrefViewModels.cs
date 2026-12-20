@@ -176,7 +176,6 @@ namespace OpenCAD2D.Wpf
         private bool _isTreeView;
         private bool _isPreview;
         private ImageSource _preview;
-        private XrefPreviewCache.Key _reading;
 
         /// <summary>Makes the palette over the window's view model, listing the drawing shown.</summary>
         /// <param name="model">The window's view model.</param>
@@ -359,15 +358,17 @@ namespace OpenCAD2D.Wpf
                 bool image = _selected.IsImage;
                 bool pdf = _selected.IsPdf;
                 CadFonts fonts = Document?.Fonts;
-                XrefPreviewCache.Key key = XrefPreviewCache.KeyOf(
-                    path,
-                    pdf ? 2
-                        : image ? 1
-                        : 0,
-                    fonts,
-                    420,
-                    240
-                );
+
+                if (!image && !pdf)
+                {
+                    ReferenceRowViewModel row = _selected;
+                    ImageSource drawing = XrefPreviewCache.Drawing(path, fonts, 420, 240, PreviewDispatcher, picture =>
+                        Drawn(row, picture)
+                    );
+                    return drawing == null ? null : (_preview = drawing);
+                }
+
+                XrefPreviewCache.Key key = XrefPreviewCache.KeyOf(path, pdf ? 2 : 1, fonts, 420, 240);
                 ImageSource kept = XrefPreviewCache.Find(key);
 
                 if (kept != null)
@@ -375,42 +376,13 @@ namespace OpenCAD2D.Wpf
                     return _preview = kept;
                 }
 
-                Dispatcher window = PreviewDispatcher ?? System.Windows.Application.Current?.Dispatcher;
-
-                if (window == null || image || pdf || key == null)
-                {
-                    return _preview = XrefPreviewCache.Add(key, PreviewOf(path, image, fonts, 420, 240, pdf));
-                }
-
-                if (!key.Equals(_reading))
-                {
-                    _reading = key;
-                    ReferenceRowViewModel row = _selected;
-                    Task.Run(() => PreviewOf(path, false, fonts, 420, 240))
-                        .ContinueWith(
-                            done =>
-                            {
-                                ImageSource picture = done.Status == TaskStatus.RanToCompletion ? done.Result : null;
-                                window.BeginInvoke(new Action(() => Drawn(row, key, picture)));
-                            },
-                            TaskScheduler.Default
-                        );
-                }
-
-                return null;
+                return _preview = XrefPreviewCache.Add(key, PreviewOf(path, image, fonts, 420, 240, pdf));
             }
         }
 
-        /// <summary>The picture of a drawing read and drawn on another thread, kept, and shown where its row is still the one selected.</summary>
-        private void Drawn(ReferenceRowViewModel row, XrefPreviewCache.Key key, ImageSource picture)
+        /// <summary>The picture of a drawing read and drawn on another thread, shown where its row is still the one selected.</summary>
+        private void Drawn(ReferenceRowViewModel row, ImageSource picture)
         {
-            XrefPreviewCache.Add(key, picture);
-
-            if (key.Equals(_reading))
-            {
-                _reading = null;
-            }
-
             if (picture != null && ReferenceEquals(_selected, row) && _isPreview && _preview == null)
             {
                 _preview = picture;

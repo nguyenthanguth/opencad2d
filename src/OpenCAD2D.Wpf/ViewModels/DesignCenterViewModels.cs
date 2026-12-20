@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows.Media;
+using System.Windows.Threading;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 
@@ -188,7 +189,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>The row of the tree a Folder, Drawing or Section row stands for, which a double click selects.</summary>
         internal DesignCenterNode Node { get; set; }
 
-        /// <summary>Gets the picture of the row, made when it is first asked: a block drawn, a drawing's model space; null for a row with none.</summary>
+        /// <summary>
+        /// Gets the picture of the row, made when it is first asked: a block drawn, a drawing's model space; null for a row with none,
+        /// and, for a drawing that has to be read in a window, until it is: the file is then read and drawn on another thread, so that
+        /// the window is not held, and <see cref="Picture"/> is raised when the picture is made.
+        /// </summary>
         public ImageSource Picture
         {
             get
@@ -196,15 +201,31 @@ namespace OpenCAD2D.Wpf
                 if (!_pictureMade)
                 {
                     _pictureMade = true;
-                    _picture = _owner.PictureOf(this, 72, 54);
+                    _picture = _owner.PictureOf(this, 72, 54, picture =>
+                    {
+                        if (picture != null)
+                        {
+                            _picture = picture;
+                            Raise(nameof(Picture));
+                        }
+                    });
                 }
 
                 return _picture;
             }
         }
 
-        /// <summary>Gets the larger picture the preview pane shows.</summary>
-        public ImageSource Preview => _owner.PictureOf(this, 260, 190);
+        /// <summary>
+        /// Gets the larger picture the preview pane shows; a drawing read in a window is null until its picture is made on another
+        /// thread, and <see cref="Preview"/> is raised then.
+        /// </summary>
+        public ImageSource Preview => _owner.PictureOf(this, 260, 190, picture =>
+            {
+                if (picture != null)
+                {
+                    Raise(nameof(Preview));
+                }
+            });
     }
 
     /// <summary>One thing the right-click menu or a double click can do with the rows selected.</summary>
@@ -317,6 +338,9 @@ namespace OpenCAD2D.Wpf
         private IReadOnlyList<DesignCenterItemViewModel> _selectedItems = Array.Empty<DesignCenterItemViewModel>();
         private bool _walking;
         private string _location = string.Empty;
+
+        /// <summary>Gets or sets the dispatcher of the window that shows the palette, which a drawing is read and drawn off the thread of for its picture; the application's where it is not set, and none (the drawing is read and drawn at once, as there is no window to hold) where there is no application.</summary>
+        internal Dispatcher PreviewDispatcher { get; set; }
 
         /// <summary>Makes the palette over the window's view model, its Folders tab rooted at the desktop, the documents folder and the drives.</summary>
         /// <param name="model">The window's view model.</param>
@@ -747,8 +771,17 @@ namespace OpenCAD2D.Wpf
             RaiseNavigationCommands();
         }
 
-        /// <summary>The picture of a row: a block drawn, a drawing's model space; null for a row with none, or one that cannot be drawn.</summary>
-        internal ImageSource PictureOf(DesignCenterItemViewModel item, int width, int height)
+        /// <summary>
+        /// The picture of a row: a block drawn, a drawing's model space; null for a row with none, or one that cannot be drawn. A
+        /// drawing is kept after it is read, and in a window is read and drawn on another thread: null then, and the picture is
+        /// given to <paramref name="drawn"/> on the thread of the window when it is made (see <see cref="XrefPreviewCache.Drawing"/>).
+        /// </summary>
+        internal ImageSource PictureOf(
+            DesignCenterItemViewModel item,
+            int width,
+            int height,
+            Action<ImageSource> drawn = null
+        )
         {
             try
             {
@@ -756,7 +789,7 @@ namespace OpenCAD2D.Wpf
 
                 if (item.Kind == DesignCenterItemKind.Drawing && item.Path != null)
                 {
-                    return ExternalReferencesViewModel.PreviewOf(item.Path, false, fonts, width, height);
+                    return XrefPreviewCache.Drawing(item.Path, fonts, width, height, PreviewDispatcher, drawn);
                 }
 
                 if (item.Kind == DesignCenterItemKind.Item && item.ContentKind == CadDesignCenterKind.Blocks)

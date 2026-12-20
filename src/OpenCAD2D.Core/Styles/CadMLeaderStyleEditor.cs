@@ -511,24 +511,24 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("This drawing format does not support multileader styles.");
             }
 
-            return document.ApplyEdit(
-                "MLEADERSTYLE",
-                new[]
+            // A multileader points at its style by handle: a style made is read by none, unless it is Standard, which a
+            // multileader of a drawing that has none may name: those that name it are drawn again.
+            bool standard = string.Equals(trimmed, "Standard", StringComparison.OrdinalIgnoreCase);
+            var made = new CadEditRecord(CadEditRecordKind.TableChanged, null, "New multileader style", null, trimmed)
+            {
+                DrawsNothing = !standard,
+            };
+            return document.ApplyEdit("MLEADERSTYLE", new[] { made }, s =>
+            {
+                var style = new DxfMLeaderStyle();
+                Dictionary(s.Database).SetAt(trimmed, style);
+                Write(s.Database, style, settings);
+
+                if (standard)
                 {
-                    // A multileader points at its style by handle: a style made is read by none, unless it is Standard, which a
-                    // multileader of a drawing that has none may name.
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New multileader style", null, trimmed)
-                    {
-                        DrawsNothing = !string.Equals(trimmed, "Standard", StringComparison.OrdinalIgnoreCase),
-                    },
-                },
-                s =>
-                {
-                    var style = new DxfMLeaderStyle();
-                    Dictionary(s.Database).SetAt(trimmed, style);
-                    Write(s.Database, style, settings);
+                    TellReadersOf(s, made);
                 }
-            );
+            });
         }
 
         /// <summary>
@@ -775,19 +775,14 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("This drawing format does not support multileader styles.");
             }
 
-            return document.ApplyEdit(
-                "MLEADERSTYLE",
-                new[]
-                {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New multileader style", null, "Standard"),
-                },
-                s =>
-                {
-                    var style = new DxfMLeaderStyle();
-                    Dictionary(s.Database).SetAt("Standard", style);
-                    Write(s.Database, style, new CadMLeaderStyleSettings());
-                }
-            );
+            CadEditRecord made = NewStandardRecord();
+            return document.ApplyEdit("MLEADERSTYLE", new[] { made }, s =>
+            {
+                var style = new DxfMLeaderStyle();
+                Dictionary(s.Database).SetAt("Standard", style);
+                Write(s.Database, style, new CadMLeaderStyleSettings());
+                TellReadersOf(s, made);
+            });
         }
 
         private static CadMLeaderStyleSettings StandardSettings(DxfDatabase database)
@@ -828,7 +823,63 @@ namespace OpenCAD2D
             database.MLeaderstyle = "Standard";
         }
 
-        /// <summary>The Standard <see cref="MakeStandard"/> adds, made apart from the drawing, as a preview lays out a multileader in it.</summary>
+        /// <summary>
+        /// The record of the style Standard made where the drawing has none (MLEADER's first multileader, the Manager's New,
+        /// MCP's <c>add_mleader</c>). A multileader names its style by handle, so none of the drawing can read a style that was
+        /// not there: the record draws again only the multileaders that name it once it is made (<see cref="TellReadersOf"/>),
+        /// which are none, and no display list is dropped.
+        /// </summary>
+        internal static CadEditRecord NewStandardRecord() =>
+            new CadEditRecord(CadEditRecordKind.TableChanged, null, "New multileader style", null, "Standard");
+
+        /// <summary>
+        /// Sets <see cref="CadEditRecord.Redrawn"/> of the record of the style Standard made, once the edit has made it: the
+        /// multileaders that name it, in a space or in a block, as <see cref="ReadersOf"/> finds them.
+        /// </summary>
+        /// <param name="scope">The edit's scope.</param>
+        /// <param name="made">The record, <see cref="NewStandardRecord"/> or the record of a style of the name Standard.</param>
+        internal static void TellReadersOf(CadEditScope scope, CadEditRecord made) =>
+            made.Redrawn = ReadersOf(scope.Document, "Standard", made.Property);
+
+        /// <summary>
+        /// Makes the multileader style Standard as <see cref="MakeStandard(DxfDatabase)"/> does, in an edit whose record is
+        /// <paramref name="made"/>, and tells the record which multileaders read it.
+        /// </summary>
+        internal static void MakeStandard(CadEditScope scope, CadEditRecord made)
+        {
+            MakeStandard(scope.Database);
+            TellReadersOf(scope, made);
+        }
+
+        /// <summary>
+        /// The multileaders of every space and block that name a style, as the records of <see cref="CadEditRecord.Redrawn"/>: each
+        /// one in a space as itself, each one in a block as the INSERTs that draw the block.
+        /// </summary>
+        /// <param name="document">The document.</param>
+        /// <param name="name">The style's name.</param>
+        /// <param name="label">The words of the edit the records carry.</param>
+        internal static List<CadEditRecord> ReadersOf(CadDocument document, string name, string label)
+        {
+            var reading = new List<KeyValuePair<DxfBlockTableRecord, DxfEntity>>();
+
+            foreach (DxfBlockTableRecord block in document.Database.BlockTable)
+            {
+                foreach (DxfEntity entity in block)
+                {
+                    if (
+                        entity is DxfMLeader mleader
+                        && string.Equals(StyleName(mleader), name, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        reading.Add(new KeyValuePair<DxfBlockTableRecord, DxfEntity>(block, mleader));
+                    }
+                }
+            }
+
+            return CadDimStyleEditor.Redrawn(document, reading, label, false);
+        }
+
+        /// <summary>The Standard <see cref="MakeStandard(DxfDatabase)"/> adds, made apart from the drawing, as a preview lays out a multileader in it.</summary>
         internal static DxfMLeaderStyle StandardApart(DxfDatabase database)
         {
             CadMLeaderStyleSettings settings = StandardSettings(database);

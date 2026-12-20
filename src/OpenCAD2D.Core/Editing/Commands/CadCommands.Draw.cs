@@ -1983,19 +1983,8 @@ namespace OpenCAD2D
             if (!HasMLeaderStyle(c.Database))
             {
                 c.Document.EnsureNamedObjectsDictionary();
-                c.Apply(
-                    new[]
-                    {
-                        new CadEditRecord(
-                            CadEditRecordKind.TableChanged,
-                            null,
-                            "New multileader style",
-                            null,
-                            "Standard"
-                        ),
-                    },
-                    s => CadMLeaderStyleEditor.MakeStandard(s.Database)
-                );
+                CadEditRecord madeStandard = CadMLeaderStyleEditor.NewStandardRecord();
+                c.Apply(new[] { madeStandard }, s => CadMLeaderStyleEditor.MakeStandard(s, madeStandard));
             }
 
             string name = CadMLeaderStyleEditor.Current(c.Database);

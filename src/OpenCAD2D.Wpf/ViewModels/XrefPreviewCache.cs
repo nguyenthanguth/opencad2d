@@ -1,20 +1,26 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace OpenCAD2D.Wpf
 {
     /// <summary>
-    /// The pictures the External References palette made of the files it previewed, kept so that selecting a row again does not
-    /// read the file and draw it again: the last 16, each for a file as it was when it was read (its path, the time it was written and
-    /// its size), the kind of picture, its size and the fonts the drawing was drawn in. A file written since is another file to it.
-    /// A picture that could not be made is not kept.
+    /// The pictures the External References palette, DesignCenter and the tool palettes made of the drawing files they previewed,
+    /// kept so that selecting a row again does not read the file and draw it again: the last 16, each for a file as it was when it
+    /// was read (its path, the time it was written and its size), the kind of picture, its size and the fonts the drawing was
+    /// drawn in. A file written since is another file to it. A picture that could not be made is not kept.
     /// </summary>
     internal static class XrefPreviewCache
     {
         private const int Capacity = 16;
         private static readonly List<KeyValuePair<Key, ImageSource>> Kept = new List<KeyValuePair<Key, ImageSource>>();
+
+        // The files being read on another thread, each with the rows told when its picture is made, in the order asked.
+        private static readonly List<KeyValuePair<Key, List<Action<ImageSource>>>> Reading =
+            new List<KeyValuePair<Key, List<Action<ImageSource>>>>();
 
         /// <summary>
         /// The key of the picture of a file as it is now, taken before the file is read so that a file written while it is read is
@@ -96,6 +102,97 @@ namespace OpenCAD2D.Wpf
             }
 
             return picture;
+        }
+
+        /// <summary>
+        /// The picture of a drawing file for a palette's row or tile: the one kept where the file was read before and has not been
+        /// written since; else, in a window, null at once, the file read and drawn on another thread, and the picture kept and
+        /// given to <paramref name="drawn"/> on the thread of the window when it is made (a null picture, where the file cannot be
+        /// read, as well); else, with no window to hold (no application), the file read and drawn here and the picture given. The
+        /// picture is the one <see cref="ExternalReferencesViewModel.PreviewOf"/> gives. Rows that ask for the same file at the same
+        /// size while it is read share the one read, each told when it is made.
+        /// </summary>
+        /// <param name="path">The drawing's full path.</param>
+        /// <param name="fonts">The fonts the drawing is drawn in.</param>
+        /// <param name="width">The width of the picture in pixels.</param>
+        /// <param name="height">The height of the picture in pixels.</param>
+        /// <param name="window">The dispatcher of the window that shows the picture; the application's where null.</param>
+        /// <param name="drawn">Told, on the thread of the window, the picture of a file that had to be read; null to be told nothing.</param>
+        internal static ImageSource Drawing(
+            string path,
+            CadFonts fonts,
+            int width,
+            int height,
+            Dispatcher window,
+            Action<ImageSource> drawn
+        )
+        {
+            Key key = KeyOf(path, 0, fonts, width, height);
+            ImageSource kept = Find(key);
+
+            if (kept != null)
+            {
+                return kept;
+            }
+
+            window = window ?? System.Windows.Application.Current?.Dispatcher;
+
+            if (window == null || key == null)
+            {
+                return Add(key, ExternalReferencesViewModel.PreviewOf(path, false, fonts, width, height));
+            }
+
+            lock (Reading)
+            {
+                foreach (KeyValuePair<Key, List<Action<ImageSource>>> read in Reading)
+                {
+                    if (read.Key.Equals(key))
+                    {
+                        read.Value.Add(drawn);
+                        return null;
+                    }
+                }
+
+                Reading.Add(
+                    new KeyValuePair<Key, List<Action<ImageSource>>>(key, new List<Action<ImageSource>> { drawn })
+                );
+            }
+
+            Task.Run(() => ExternalReferencesViewModel.PreviewOf(path, false, fonts, width, height))
+                .ContinueWith(
+                    done =>
+                    {
+                        ImageSource picture = done.Status == TaskStatus.RanToCompletion ? done.Result : null;
+                        window.BeginInvoke(new Action(() => Made(key, picture)));
+                    },
+                    TaskScheduler.Default
+                );
+            return null;
+        }
+
+        /// <summary>Keeps the picture of a file read on another thread and tells the rows that waited for it.</summary>
+        private static void Made(Key key, ImageSource picture)
+        {
+            Add(key, picture);
+            List<Action<ImageSource>> waiting = null;
+
+            lock (Reading)
+            {
+                for (int i = 0; i < Reading.Count; i++)
+                {
+                    if (ReferenceEquals(Reading[i].Key, key))
+                    {
+                        waiting = Reading[i].Value;
+                        Reading.RemoveAt(i);
+                        break;
+                    }
+                }
+            }
+
+            foreach (Action<ImageSource> tell in waiting ?? new List<Action<ImageSource>>())
+            {
+                tell?.Invoke(picture);
+            }
         }
 
         /// <summary>A file as it was when it was read, with the kind and size of the picture made of it and the fonts it was drawn in.</summary>
