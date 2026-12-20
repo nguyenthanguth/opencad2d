@@ -346,12 +346,18 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(database));
             }
 
-            var handles = new List<string>();
+            return MLeadersIn(database, name).Select(m => m.Handle).ToList();
+        }
+
+        /// <summary>The multileaders drawn in a style, in the order of the blocks and their entities.</summary>
+        private static List<DxfMLeader> MLeadersIn(DxfDatabase database, string name)
+        {
+            var found = new List<DxfMLeader>();
             string set = Find(database, name)?.Name;
 
             if (set == null)
             {
-                return handles;
+                return found;
             }
 
             foreach (DxfBlockTableRecord block in database.BlockTable)
@@ -363,12 +369,12 @@ namespace OpenCAD2D
                         && string.Equals(StyleName(mleader), set, StringComparison.OrdinalIgnoreCase)
                     )
                     {
-                        handles.Add(mleader.Handle);
+                        found.Add(mleader);
                     }
                 }
             }
 
-            return handles;
+            return found;
         }
 
         /// <summary>
@@ -569,7 +575,7 @@ namespace OpenCAD2D
             }
 
             string set = style.Name;
-            IReadOnlyList<string> uses = Uses(document.Database, set);
+            List<DxfMLeader> uses = MLeadersIn(document.Database, set);
             var planned = new List<CadEditRecord>
             {
                 // The multileaders drawn in the style follow as records of their own: only they are drawn again.
@@ -578,22 +584,14 @@ namespace OpenCAD2D
                     Redrawn = Array.Empty<CadEditRecord>(),
                 },
             };
-            planned.AddRange(
-                uses.Select(handle => new CadEditRecord(
-                    CadEditRecordKind.PropertyChanged,
-                    handle,
-                    "Multileader style",
-                    set,
-                    set
-                ))
-            );
+            PlanReaders(document, uses, "Multileader style", set, planned);
             return document.ApplyEdit("MLEADERSTYLE", planned, s =>
             {
                 Write(s.Database, Find(s.Database, set), settings);
 
-                foreach (string handle in uses)
+                foreach (DxfMLeader mleader in uses)
                 {
-                    if (!s.IsHandled(handle) && s.Document.FindEntity(handle) is DxfMLeader mleader)
+                    if (!s.IsHandled(mleader.Handle))
                     {
                         Restyle(mleader, old);
                     }
@@ -1563,6 +1561,44 @@ namespace OpenCAD2D
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// Plans the entities a style change reaches. One in a space is a record of its own, as the gate and the display read it. One
+        /// in a block definition is in no space to be found by its handle: its block is one record, and only the references to the
+        /// block are drawn again (<see cref="CadEditRecord.RedrawsUsersOfBlock"/>), as AutoCAD shows the change in every INSERT.
+        /// </summary>
+        internal static void PlanReaders(
+            CadDocument document,
+            IEnumerable<DxfEntity> readers,
+            string label,
+            string set,
+            List<CadEditRecord> planned
+        )
+        {
+            var blocks = new List<string>();
+
+            foreach (DxfEntity reader in readers)
+            {
+                if (document.FindEntity(reader.Handle) != null)
+                {
+                    planned.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, reader.Handle, label, set, set));
+                    continue;
+                }
+
+                string block = reader.Item.Space?.Block?.Name;
+
+                if (!string.IsNullOrEmpty(block) && !blocks.Contains(block, StringComparer.OrdinalIgnoreCase))
+                {
+                    blocks.Add(block);
+                    planned.Add(
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, label, null, block)
+                        {
+                            RedrawsUsersOfBlock = true,
+                        }
+                    );
+                }
+            }
         }
 
         /// <summary>Gets or creates a named style dictionary under the named objects dictionary.</summary>

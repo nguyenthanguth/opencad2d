@@ -474,23 +474,15 @@ namespace OpenCAD2D
                     Redrawn = Array.Empty<CadEditRecord>(),
                 },
             };
-            List<string> tables = Tables(document.Database, set);
-            planned.AddRange(
-                tables.Select(handle => new CadEditRecord(
-                    CadEditRecordKind.PropertyChanged,
-                    handle,
-                    "Table style",
-                    set,
-                    set
-                ))
-            );
+            List<DxfTable> tables = Tables(document.Database, set);
+            CadMLeaderStyleEditor.PlanReaders(document, tables, "Table style", set, planned);
             return document.ApplyEdit("TABLESTYLE", planned, s =>
             {
                 Write(Find(s.Database, set), settings);
 
-                foreach (string handle in tables)
+                foreach (DxfTable table in tables)
                 {
-                    if (!s.IsHandled(handle) && s.Document.FindEntity(handle) is DxfTable table)
+                    if (!s.IsHandled(table.Handle))
                     {
                         CadTableEditor.Redraw(table, s.Document);
                     }
@@ -752,14 +744,14 @@ namespace OpenCAD2D
                 "table"
             );
 
-        /// <summary>The handles of the tables written in a style, in the order of the blocks and their entities.</summary>
-        private static List<string> Tables(DxfDatabase database, string name)
+        /// <summary>The tables written in a style, in the order of the blocks and their entities.</summary>
+        private static List<DxfTable> Tables(DxfDatabase database, string name)
         {
-            var handles = new List<string>();
+            var found = new List<DxfTable>();
 
             if (string.IsNullOrEmpty(name))
             {
-                return handles;
+                return found;
             }
 
             foreach (DxfBlockTableRecord block in database.BlockTable)
@@ -772,12 +764,12 @@ namespace OpenCAD2D
                         && string.Equals(table.TableStyleName, name, StringComparison.OrdinalIgnoreCase)
                     )
                     {
-                        handles.Add(table.Handle);
+                        found.Add(table);
                     }
                 }
             }
 
-            return handles;
+            return found;
         }
 
         private static void Write(DxfTableStyle style, CadTableStyleSettings settings)
