@@ -2043,6 +2043,7 @@ namespace OpenCAD2D.Wpf
         {
             CadPrompt prompt = _model.Session?.Prompt;
             _fieldsPlaced = false;
+            GripDimensionList.Visibility = Visibility.Collapsed;
 
             if (!_model.IsDynamicInputDimensional || prompt?.BasePoint == null)
             {
@@ -2057,12 +2058,11 @@ namespace OpenCAD2D.Wpf
             if (band.Length < 1.0)
             {
                 DimensionalInput.Visibility = Visibility.Hidden;
-                GripDimensionList.Visibility = Visibility.Hidden;
                 return;
             }
 
             DimensionalInput.ClearValue(VisibilityProperty);
-            GripDimensionList.ClearValue(VisibilityProperty);
+            GripDimensionList.Visibility = _model.IsGripDimensionInput ? Visibility.Visible : Visibility.Collapsed;
             Vector along = band / band.Length;
             var normal = new Vector(along.Y, -along.X);
             const double Gap = 8.0;

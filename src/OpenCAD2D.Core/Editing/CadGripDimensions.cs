@@ -65,7 +65,7 @@ namespace OpenCAD2D
     /// <remarks>
     /// A line and each segment next to a polyline vertex are one piece: the end kept, the grip, and the arc-length factor of its
     /// bulge (1 for a straight one). The angle is that of the segment as it runs from its start to its end. Typed numbers hold
-    /// the point as AutoCAD's locked fields do (<see cref="Hold"/>).
+    /// the point as AutoCAD's locked fields do (<see cref="TryHold"/>).
     /// </remarks>
     internal sealed class CadGripDimensions
     {
@@ -398,6 +398,12 @@ namespace OpenCAD2D
             return true;
         }
 
+        /// <summary>The refusal for a length or a radius that is nought or below, in AutoCAD's words.</summary>
+        internal const string NotPositive = "Value must be positive and nonzero.";
+
+        /// <summary>The refusal for numbers that name no point, as AutoCAD writes for an input it cannot take.</summary>
+        internal const string Invalid = "*Invalid*";
+
         /// <summary>
         /// The point the numbers typed or locked hold the grip to, as AutoCAD's locked fields do: a length holds the end
         /// that length from the end kept towards the cursor, an angle the segment at that angle at the cursor's distance, a
@@ -407,19 +413,44 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="cursor">The cursor, in world coordinates.</param>
         /// <param name="typed">A number for each field of <see cref="Fields"/>, in the units <see cref="ValueAt"/> gives, or null for a field with none.</param>
-        /// <returns>The point held; the cursor where no number holds it or the numbers name no point.</returns>
-        internal GeoPoint2 Hold(GeoPoint2 cursor, IReadOnlyList<double?> typed)
+        /// <param name="point">The point held; the cursor where no number is given.</param>
+        /// <param name="refusal">Why the numbers name no point: <see cref="NotPositive"/> for a length or a radius of nought or below, else <see cref="Invalid"/>; null where they do.</param>
+        /// <returns>False where numbers are given that name no point (a circle of radius 0, a line of length -50, an arc radius too small to pass through its kept end and its middle, two lengths whose circles do not meet).</returns>
+        internal bool TryHold(GeoPoint2 cursor, IReadOnlyList<double?> typed, out GeoPoint2 point, out string refusal)
         {
-            double least = Tolerance.Default.EqualPoint;
+            point = cursor;
+            refusal = null;
+            Tolerance tolerance = Tolerance.Default;
+
+            foreach (double? number in typed)
+            {
+                if (number.HasValue && !Guard.IsFinite(number.Value))
+                {
+                    refusal = Invalid;
+                    return false;
+                }
+            }
 
             if (_shape == Shape.Circle)
             {
-                return typed[0].HasValue && typed[0].Value > least ? OnCircle(_centre, typed[0].Value, cursor) : cursor;
+                if (!typed[0].HasValue)
+                {
+                    return true;
+                }
+
+                if (!(typed[0].Value > tolerance.EqualPoint))
+                {
+                    refusal = NotPositive;
+                    return false;
+                }
+
+                point = OnCircle(_centre, typed[0].Value, cursor);
+                return true;
             }
 
             if (_shape == Shape.Arc)
             {
-                return HoldArc(cursor, typed);
+                return TryHoldArc(cursor, typed, tolerance, out point, out refusal);
             }
 
             var loci = new List<Locus>();
@@ -434,8 +465,14 @@ namespace OpenCAD2D
                     length = piece.Length0 + change;
                 }
 
-                if (length.HasValue && length.Value / piece.Factor > least)
+                if (length.HasValue)
                 {
+                    if (!(length.Value / piece.Factor > tolerance.EqualPoint))
+                    {
+                        refusal = NotPositive;
+                        return false;
+                    }
+
                     loci.Add(Locus.Circle(piece.Kept, length.Value / piece.Factor));
                 }
 
@@ -452,7 +489,13 @@ namespace OpenCAD2D
                 }
             }
 
-            return Resolve(cursor, loci);
+            if (!Resolve(cursor, loci, tolerance, out point))
+            {
+                refusal = Invalid;
+                return false;
+            }
+
+            return true;
         }
 
         private double? Typed(IReadOnlyList<double?> typed, CadGripDimensionKind kind, int segment)
@@ -468,9 +511,16 @@ namespace OpenCAD2D
             return null;
         }
 
-        private GeoPoint2 HoldArc(GeoPoint2 cursor, IReadOnlyList<double?> typed)
+        private bool TryHoldArc(
+            GeoPoint2 cursor,
+            IReadOnlyList<double?> typed,
+            Tolerance tolerance,
+            out GeoPoint2 point,
+            out string refusal
+        )
         {
-            double least = Tolerance.Default.EqualPoint;
+            point = cursor;
+            refusal = null;
             double? change = Typed(typed, CadGripDimensionKind.LengthChange, 0);
             double? radius = Typed(typed, CadGripDimensionKind.ArcRadius, 0);
 
@@ -480,41 +530,66 @@ namespace OpenCAD2D
                 double sweep0 = CadGrips.Sweep(_startAngle, _endAngle);
                 double sweep = (_arcLength0 + change.Value) / _radius0;
 
-                if (sweep > sweep0 / 2.0 && sweep < 2.0 * Math.PI)
+                if (!(sweep > sweep0 / 2.0 && sweep < 2.0 * Math.PI))
                 {
-                    double angle = _gripIndex == 1 ? _startAngle + sweep : _endAngle - sweep;
-                    return Own(
-                        new GeoPoint2(_centre.X + _radius0 * Math.Cos(angle), _centre.Y + _radius0 * Math.Sin(angle)),
-                        _below
-                    );
+                    refusal = sweep > 0.0 ? Invalid : NotPositive;
+                    return false;
                 }
 
-                return cursor;
+                double angle = _gripIndex == 1 ? _startAngle + sweep : _endAngle - sweep;
+                point = Own(
+                    new GeoPoint2(_centre.X + _radius0 * Math.Cos(angle), _centre.Y + _radius0 * Math.Sin(angle)),
+                    _below
+                );
+                return true;
             }
 
-            if (!radius.HasValue || !(radius.Value > least))
+            if (!radius.HasValue)
             {
-                return cursor;
+                return true;
             }
 
-            // The circles of that radius through the end kept and the middle: two, the one the cursor is nearer to holds it.
-            GeoVector2 chord = _middle - _kept;
-            double apart = chord.Length;
-            double rise = radius.Value * radius.Value - apart * apart / 4.0;
-
-            if (!(apart > least) || rise < 0.0)
+            if (!(radius.Value > tolerance.EqualPoint))
             {
-                return cursor;
+                refusal = NotPositive;
+                return false;
             }
 
-            double height = Math.Sqrt(rise);
-            var half = new GeoPoint2((_kept.X + _middle.X) / 2.0, (_kept.Y + _middle.Y) / 2.0);
-            var across = new GeoVector2(-chord.Y / apart * height, chord.X / apart * height);
-            GeoPoint2 first = half + across;
-            GeoPoint2 second = half - across;
-            double offFirst = Math.Abs((cursor - first).Length - radius.Value);
-            double offSecond = Math.Abs((cursor - second).Length - radius.Value);
-            return OnCircle(offSecond < offFirst ? second : first, radius.Value, cursor);
+            // The circles of that radius through the end kept and the middle are about the two points where circles of that
+            // radius about the end kept and the middle meet: the one the cursor is nearer to holds it.
+            if (!((_middle - _kept).Length > tolerance.EqualPoint))
+            {
+                refusal = Invalid;
+                return false;
+            }
+
+            GeoPoint2[] centres = new GeoCircle2(_kept, radius.Value).GetIntersections(
+                new GeoCircle2(_middle, radius.Value),
+                tolerance
+            );
+
+            if (centres.Length == 0)
+            {
+                refusal = Invalid;
+                return false;
+            }
+
+            GeoPoint2 held = centres[0];
+            double off = double.MaxValue;
+
+            foreach (GeoPoint2 centre in centres)
+            {
+                double away = Math.Abs((cursor - centre).Length - radius.Value);
+
+                if (away < off)
+                {
+                    off = away;
+                    held = centre;
+                }
+            }
+
+            point = OnCircle(held, radius.Value, cursor);
+            return true;
         }
 
         /// <summary>The point of a circle in the way of a point from its centre; the way the grip has now where the point is the centre.</summary>
@@ -534,19 +609,19 @@ namespace OpenCAD2D
         }
 
         /// <summary>The point the loci hold: the cursor with none, the nearest point of the one, the point of the first two nearest the cursor.</summary>
-        private GeoPoint2 Resolve(GeoPoint2 cursor, List<Locus> loci)
+        /// <returns>False where the first two meet nowhere.</returns>
+        private bool Resolve(GeoPoint2 cursor, List<Locus> loci, Tolerance tolerance, out GeoPoint2 point)
         {
+            point = cursor;
+
             if (loci.Count == 0)
             {
-                return cursor;
+                return true;
             }
 
             if (loci.Count >= 2)
             {
-                var found = new List<GeoPoint2>();
-                Intersect(loci[0], loci[1], found);
-                bool any = false;
-                GeoPoint2 best = default;
+                GeoPoint2[] found = Intersect(loci[0], loci[1], tolerance);
                 double nearest = double.MaxValue;
 
                 foreach (GeoPoint2 candidate in found)
@@ -556,110 +631,48 @@ namespace OpenCAD2D
                     if (candidate.IsValid && away < nearest)
                     {
                         nearest = away;
-                        best = candidate;
-                        any = true;
+                        point = candidate;
                     }
                 }
 
-                if (any)
-                {
-                    return best;
-                }
+                return nearest < double.MaxValue;
             }
 
             Locus one = loci[0];
-
-            if (one.IsRay)
-            {
-                return one.Origin + one.Way * (cursor - one.Origin).Length;
-            }
-
-            return OnCircle(one.Origin, one.Radius, cursor);
+            point = one.IsRay
+                ? one.Origin + one.Way * (cursor - one.Origin).Length
+                : OnCircle(one.Origin, one.Radius, cursor);
+            return true;
         }
 
-        private static void Intersect(Locus a, Locus b, List<GeoPoint2> found)
+        /// <summary>Where two loci meet, by the library's circle and ray intersections; a ray is the half line from its origin.</summary>
+        private static GeoPoint2[] Intersect(Locus a, Locus b, Tolerance tolerance)
         {
+            if (a.IsRay && b.IsRay)
+            {
+                return new GeoRay2(a.Origin, a.Way).TryIntersectWith(
+                    new GeoRay2(b.Origin, b.Way),
+                    out GeoPoint2 crossing,
+                    tolerance
+                )
+                    ? new[] { crossing }
+                    : Array.Empty<GeoPoint2>();
+            }
+
             if (!a.IsRay && !b.IsRay)
             {
-                CircleCircle(a, b, found);
-            }
-            else if (a.IsRay && b.IsRay)
-            {
-                RayRay(a, b, found);
-            }
-            else
-            {
-                CircleRay(a.IsRay ? b : a, a.IsRay ? a : b, found);
-            }
-        }
-
-        private static void CircleCircle(Locus a, Locus b, List<GeoPoint2> found)
-        {
-            GeoVector2 between = b.Origin - a.Origin;
-            double d = between.Length;
-
-            if (!(d > Tolerance.Default.EqualPoint))
-            {
-                return;
+                return new GeoCircle2(a.Origin, a.Radius).GetIntersections(
+                    new GeoCircle2(b.Origin, b.Radius),
+                    tolerance
+                );
             }
 
-            double along = (a.Radius * a.Radius - b.Radius * b.Radius + d * d) / (2.0 * d);
-            double rise = a.Radius * a.Radius - along * along;
-
-            if (rise < 0.0)
-            {
-                return;
-            }
-
-            double height = Math.Sqrt(rise);
-            var unit = new GeoVector2(between.X / d, between.Y / d);
-            GeoPoint2 foot = a.Origin + unit * along;
-            var side = new GeoVector2(-unit.Y * height, unit.X * height);
-            found.Add(foot + side);
-            found.Add(foot - side);
-        }
-
-        private static void CircleRay(Locus circle, Locus ray, List<GeoPoint2> found)
-        {
-            GeoVector2 from = ray.Origin - circle.Origin;
-            double b = from.X * ray.Way.X + from.Y * ray.Way.Y;
-            double c = from.X * from.X + from.Y * from.Y - circle.Radius * circle.Radius;
-            double disc = b * b - c;
-
-            if (disc < 0.0)
-            {
-                return;
-            }
-
-            double root = Math.Sqrt(disc);
-
-            foreach (double t in new[] { -b - root, -b + root })
-            {
-                if (t >= -Tolerance.Default.EqualPoint)
-                {
-                    found.Add(ray.Origin + ray.Way * Math.Max(t, 0.0));
-                }
-            }
-        }
-
-        private static void RayRay(Locus a, Locus b, List<GeoPoint2> found)
-        {
-            double cross = a.Way.X * b.Way.Y - a.Way.Y * b.Way.X;
-
-            if (Math.Abs(cross) < 1E-12)
-            {
-                return;
-            }
-
-            GeoVector2 apart = b.Origin - a.Origin;
-            double ta = (apart.X * b.Way.Y - apart.Y * b.Way.X) / cross;
-            double tb = (apart.X * a.Way.Y - apart.Y * a.Way.X) / cross;
-            double least = -Tolerance.Default.EqualPoint;
-
-            if (ta >= least && tb >= least)
-            {
-                found.Add(a.Origin + a.Way * Math.Max(ta, 0.0));
-            }
+            Locus circle = a.IsRay ? b : a;
+            Locus ray = a.IsRay ? a : b;
+            return new GeoRay2(ray.Origin, ray.Way).GetIntersections(
+                new GeoCircle2(circle.Origin, circle.Radius),
+                tolerance
+            );
         }
 
         /// <summary>An angle brought into the range minus pi (not included) to pi.</summary>

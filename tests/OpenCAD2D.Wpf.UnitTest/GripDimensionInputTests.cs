@@ -506,6 +506,203 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void ARadiusOfNought_Enter_IsRefusedInAutoCADsWords_TheCircleKeptAndThePromptWaiting()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Drawing(folder, out Handles h);
+                Stretch(model, h.Circle, 1);
+                Cursor(model, 330, 0);
+
+                model.CommandText = "0";
+
+                // Typed but not held: no lock, and the grip stays with the cursor.
+                Assert.False(model.GripDimensionFields[0].IsLocked);
+                Assert.False(model.HoldDynamicInput(new GeoPoint2(330, 0)).HasValue);
+
+                model.SubmitCommand();
+
+                Assert.True(model.IsCommandRunning);
+                Assert.True(model.Session.IsGripEditing);
+                Assert.StartsWith("Specify stretch point", model.Session.Prompt.Message);
+                Assert.Equal(20.0, ((DxfCircle)model.Document.FindEntity(h.Circle)).Radius, 9);
+                Assert.Equal("Value must be positive and nonzero.", model.Session.History.Last());
+
+                // The prompt still takes a good number.
+                model.CommandText = "25";
+                model.SubmitCommand();
+
+                Assert.False(model.IsCommandRunning);
+                Assert.Equal(25.0, ((DxfCircle)model.Document.FindEntity(h.Circle)).Radius, 9);
+            }
+        }
+
+        [Fact]
+        public void ALengthChangeThatLeavesTheLineNoLength_IsRefused_AndTabDoesNotLockIt()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Drawing(folder, out Handles h);
+                Stretch(model, h.Line, 1);
+                Cursor(model, 160, 0);
+                Assert.True(model.TabDynamicInput());
+
+                // The line is 100 long: -150 would make it -50.
+                model.CommandText = "-150";
+                Assert.False(model.GripDimensionFields[1].IsLocked);
+                Assert.True(model.TabDynamicInput());
+
+                Assert.Equal("-150", model.CommandText);
+                Assert.Equal("Value must be positive and nonzero.", model.Session.History.Last());
+                Assert.True(model.GripDimensionFields[1].IsActive);
+                Assert.False(model.GripDimensionFields[1].IsLocked);
+                Assert.False(model.HoldDynamicInput(new GeoPoint2(160, 0)).HasValue);
+
+                model.SubmitCommand();
+
+                Assert.True(model.IsCommandRunning);
+                Assert.Equal(100.0, LineOf(model, h.Line).EndPoint.X, 9);
+                Assert.Equal("Value must be positive and nonzero.", model.Session.History.Last());
+            }
+        }
+
+        [Fact]
+        public void AValueThatNamesNoPointBesideAGoodOne_LeavesTheGoodOneHoldingTheGrip()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Drawing(folder, out Handles h);
+                Stretch(model, h.Open, 1);
+                Cursor(model, 110, 95);
+
+                // 100 locked for the segment before the vertex; then 0 typed for the one after it, which holds nothing.
+                model.CommandText = "100";
+                Assert.True(model.TabDynamicInput());
+                model.CommandText = "0";
+
+                Assert.True(model.GripDimensionFields[0].IsLocked);
+                Assert.False(model.GripDimensionFields[1].IsLocked);
+                GeoPoint2 held = model.HoldDynamicInput(new GeoPoint2(110, 95)).Value;
+                Assert.Equal(100.0, (held - new GeoPoint2(0, 100)).Length, 6);
+            }
+        }
+
+        [Fact]
+        public void TwoLengthsThatMeetNowhere_AreRefusedOnEnter_AsInvalid()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Drawing(folder, out Handles h);
+                Stretch(model, h.Open, 1);
+                Cursor(model, 110, 95);
+                model.CommandText = "10";
+                Assert.True(model.TabDynamicInput());
+                model.CommandText = "10";
+                model.SubmitCommand();
+
+                Assert.True(model.IsCommandRunning);
+                Assert.Equal("*Invalid*", model.Session.History.Last());
+                Assert.Equal(100.0, ((DxfPolyline)model.Document.FindEntity(h.Open)).GetPoint2dAt(1).X, 9);
+            }
+        }
+
+        [Fact]
+        public void TheAngleFields_CountFromTheUcsAndAngbase_AndTypedValuesAreRead_AsTheDrawingCountsAngles()
+        {
+            using (var folder = new TestFolder())
+            {
+                // A UCS turned 30 degrees: the line's 45 degrees in the world is 15 in it; typed 90 is 120 in the world.
+                MainViewModel model = Drawing(folder, out Handles h);
+                model.Execute("UCS");
+                model.Execute("Z");
+                model.Execute("30");
+                model.Session.Remembered["dyndivis"] = 2;
+                model.Session.Remembered["dyndigrip"] = 12;
+                Stretch(model, h.Line, 1);
+                Cursor(model, 100, 100);
+
+                Assert.Equal(new[] { "Angle 15.0°", "Angle change 45.0°" }, Shown(model));
+
+                model.CommandText = "90";
+                Assert.Equal("Angle 90°", Shown(model)[0]);
+                model.SubmitCommand();
+
+                DxfLine line = LineOf(model, h.Line);
+                Assert.Equal(Math.Sqrt(20000.0) * Math.Cos(120.0 * Math.PI / 180.0), line.EndPoint.X, 6);
+                Assert.Equal(Math.Sqrt(20000.0) * Math.Sin(120.0 * Math.PI / 180.0), line.EndPoint.Y, 6);
+            }
+
+            using (var folder = new TestFolder())
+            {
+                // ANGBASE 90: east is 270 counted, so 315 typed is 45 degrees in the world.
+                MainViewModel model = Drawing(folder, out Handles h);
+                model.Document.Database.Angbase = Math.PI / 2.0;
+                model.Session.Remembered["dyndigrip"] = 4;
+                Stretch(model, h.Line, 1);
+                Cursor(model, 100, 100);
+
+                Assert.Equal(new[] { "Angle 315.0°" }, Shown(model));
+
+                Cursor(model, 100, 0);
+                model.CommandText = "315";
+                model.SubmitCommand();
+
+                DxfLine line = LineOf(model, h.Line);
+                Assert.Equal(100.0 * Math.Cos(Math.PI / 4.0), line.EndPoint.X, 6);
+                Assert.Equal(100.0 * Math.Sin(Math.PI / 4.0), line.EndPoint.Y, 6);
+            }
+
+            using (var folder = new TestFolder())
+            {
+                // ANGDIR 1 counts clockwise: 45 degrees counter-clockwise is 315, and a change of 45 that way reads -45;
+                // typed -30 for the change turns the line 30 degrees counter-clockwise.
+                MainViewModel model = Drawing(folder, out Handles h);
+                model.Document.Database.Angdir = true;
+                model.Session.Remembered["dyndigrip"] = 12;
+                Stretch(model, h.Line, 1);
+                Cursor(model, 100, 100);
+
+                Assert.Equal(new[] { "Angle 315.0°", "Angle change -45.0°" }, Shown(model));
+
+                Cursor(model, 60, 0);
+                Assert.True(model.TabDynamicInput());
+                model.CommandText = "-30";
+                model.SubmitCommand();
+
+                DxfLine line = LineOf(model, h.Line);
+                Assert.Equal(60.0 * Math.Cos(Math.PI / 6.0), line.EndPoint.X, 6);
+                Assert.Equal(60.0 * Math.Sin(Math.PI / 6.0), line.EndPoint.Y, 6);
+            }
+        }
+
+        [Fact]
+        public void TheRowsAreTheSameObjectsWhileTheSameFieldsShow_AndChangeInPlaceAsTheCursorMoves()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Drawing(folder, out Handles h);
+                Stretch(model, h.Line, 1);
+                Cursor(model, 150, 0);
+                IReadOnlyList<DynamicInputDimensionViewModel> rows = model.GripDimensionFields;
+                DynamicInputDimensionViewModel length = rows[0];
+                var changed = new List<string>();
+                length.PropertyChanged += (s, e) => changed.Add(e.PropertyName);
+
+                Cursor(model, 100, 100);
+
+                Assert.Same(rows, model.GripDimensionFields);
+                Assert.Same(length, model.GripDimensionFields[0]);
+                Assert.Equal("141.42", length.Text);
+                Assert.Equal(new[] { "Text" }, changed.ToArray());
+
+                // A different set of fields is a new list.
+                model.Session.Remembered["dyndivis"] = 2;
+                Assert.NotSame(rows, model.GripDimensionFields);
+                Assert.Equal(4, model.GripDimensionFields.Count);
+            }
+        }
+
+        [Fact]
         public void TheCanvasShowsTheListOfFieldsBesideTheBand_NotTheLengthAndAngleFields_AndTheBoxKeepsClearOfIt()
         {
             Exception failure = null;

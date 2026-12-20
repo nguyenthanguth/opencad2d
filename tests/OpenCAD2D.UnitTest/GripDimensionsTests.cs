@@ -129,20 +129,20 @@ namespace OpenCAD2D.UnitTest
             Near(
                 200.0 / Math.Sqrt(2.0),
                 200.0 / Math.Sqrt(2.0),
-                dims.Hold(new GeoPoint2(50, 50), Typed(dims, (CadGripDimensionKind.Resulting, 0, 200.0)))
+                Held(dims, new GeoPoint2(50, 50), Typed(dims, (CadGripDimensionKind.Resulting, 0, 200.0)))
             );
 
             // A change of -20 is 80 long; 30 degrees of change is the line at 30 degrees, at the cursor's distance.
-            Near(0.0, 0.0, dims.Hold(new GeoPoint2(0, 0), Typed(dims)));
+            Near(0.0, 0.0, Held(dims, new GeoPoint2(0, 0), Typed(dims)));
             Near(
                 80.0,
                 0.0,
-                dims.Hold(new GeoPoint2(150, 0), Typed(dims, (CadGripDimensionKind.LengthChange, 0, -20.0)))
+                Held(dims, new GeoPoint2(150, 0), Typed(dims, (CadGripDimensionKind.LengthChange, 0, -20.0)))
             );
             Near(
                 60.0 * Math.Cos(30.0 * Degree),
                 60.0 * Math.Sin(30.0 * Degree),
-                dims.Hold(new GeoPoint2(60, 0), Typed(dims, (CadGripDimensionKind.AngleChange, 0, 30.0 * Degree)))
+                Held(dims, new GeoPoint2(60, 0), Typed(dims, (CadGripDimensionKind.AngleChange, 0, 30.0 * Degree)))
             );
         }
 
@@ -156,8 +156,8 @@ namespace OpenCAD2D.UnitTest
                 (CadGripDimensionKind.AbsoluteAngle, 0, 90.0 * Degree)
             );
 
-            Near(0.0, 150.0, dims.Hold(new GeoPoint2(-500, -20), typed));
-            Near(0.0, 150.0, dims.Hold(new GeoPoint2(30, 400), typed));
+            Near(0.0, 150.0, Held(dims, new GeoPoint2(-500, -20), typed));
+            Near(0.0, 150.0, Held(dims, new GeoPoint2(30, 400), typed));
         }
 
         [Fact]
@@ -169,7 +169,7 @@ namespace OpenCAD2D.UnitTest
             Near(
                 100.0 - away,
                 0.0,
-                dims.Hold(new GeoPoint2(40, 30), Typed(dims, (CadGripDimensionKind.AbsoluteAngle, 0, 0.0)))
+                Held(dims, new GeoPoint2(40, 30), Typed(dims, (CadGripDimensionKind.AbsoluteAngle, 0, 0.0)))
             );
         }
 
@@ -239,7 +239,7 @@ namespace OpenCAD2D.UnitTest
             Near(
                 200.0 / (Math.PI / 2.0),
                 0.0,
-                dims.Hold(new GeoPoint2(300, 0), Typed(dims, (CadGripDimensionKind.Resulting, 0, 200.0)))
+                Held(dims, new GeoPoint2(300, 0), Typed(dims, (CadGripDimensionKind.Resulting, 0, 200.0)))
             );
         }
 
@@ -254,8 +254,8 @@ namespace OpenCAD2D.UnitTest
             );
 
             // 100 from (0, 0) and 50 from (100, 50): they meet at (100, 0) and at (60, 80); the cursor chooses.
-            Near(100.0, 0.0, dims.Hold(new GeoPoint2(110, -5), typed));
-            Near(60.0, 80.0, dims.Hold(new GeoPoint2(70, 90), typed));
+            Near(100.0, 0.0, Held(dims, new GeoPoint2(110, -5), typed));
+            Near(60.0, 80.0, Held(dims, new GeoPoint2(70, 90), typed));
         }
 
         [Fact]
@@ -291,7 +291,7 @@ namespace OpenCAD2D.UnitTest
             CadGripDimensions dims = Of("A1", 1);
 
             // Radius 50 is the circle about the centre the arc has: the end goes to it in the cursor's way.
-            GeoPoint2 held = dims.Hold(new GeoPoint2(-60, 10), Typed(dims, (CadGripDimensionKind.ArcRadius, 0, 50.0)));
+            GeoPoint2 held = Held(dims, new GeoPoint2(-60, 10), Typed(dims, (CadGripDimensionKind.ArcRadius, 0, 50.0)));
             Assert.Equal(50.0, Math.Sqrt(held.X * held.X + held.Y * held.Y), 6);
             Assert.True(held.X < 0.0 && held.Y > 0.0);
 
@@ -299,11 +299,19 @@ namespace OpenCAD2D.UnitTest
             Near(
                 -50.0,
                 0.0,
-                dims.Hold(new GeoPoint2(300, 300), Typed(dims, (CadGripDimensionKind.LengthChange, 0, 25.0 * Math.PI)))
+                Held(dims, new GeoPoint2(300, 300), Typed(dims, (CadGripDimensionKind.LengthChange, 0, 25.0 * Math.PI)))
             );
 
-            // A radius of 10 is too small to pass through the end kept and the middle: the cursor holds the grip.
-            Near(7, 8, dims.Hold(new GeoPoint2(7, 8), Typed(dims, (CadGripDimensionKind.ArcRadius, 0, 10.0))));
+            // A radius of 10 is too small to pass through the end kept and the middle: it names no point.
+            Assert.False(
+                dims.TryHold(
+                    new GeoPoint2(7, 8),
+                    Typed(dims, (CadGripDimensionKind.ArcRadius, 0, 10.0)),
+                    out _,
+                    out string small
+                )
+            );
+            Assert.Equal(CadGripDimensions.Invalid, small);
         }
 
         [Fact]
@@ -315,11 +323,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(30.0, Values(dims, 0, 30)[0], 9);
 
             // 40 typed with the cursor at (0, 5): the quadrant goes to 40 from the centre in the cursor's way.
-            Near(0.0, 40.0, dims.Hold(new GeoPoint2(0, 5), Typed(dims, (CadGripDimensionKind.ArcRadius, 0, 40.0))));
+            Near(0.0, 40.0, Held(dims, new GeoPoint2(0, 5), Typed(dims, (CadGripDimensionKind.ArcRadius, 0, 40.0))));
             Near(
                 28.284271247,
                 28.284271247,
-                dims.Hold(new GeoPoint2(3, 3), Typed(dims, (CadGripDimensionKind.ArcRadius, 0, 40.0)))
+                Held(dims, new GeoPoint2(3, 3), Typed(dims, (CadGripDimensionKind.ArcRadius, 0, 40.0)))
             );
         }
 
@@ -329,6 +337,172 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(Math.PI, CadGripDimensions.Wrap(-Math.PI), 12);
             Assert.Equal(-Math.PI + 0.1, CadGripDimensions.Wrap(Math.PI + 0.1), 12);
             Assert.Equal(0.1, CadGripDimensions.Wrap(2.0 * Math.PI + 0.1), 12);
+        }
+
+        private static GeoPoint2 Held(CadGripDimensions dims, GeoPoint2 cursor, IReadOnlyList<double?> typed)
+        {
+            Assert.True(dims.TryHold(cursor, typed, out GeoPoint2 point, out string refusal), refusal);
+            Assert.Null(refusal);
+            return point;
+        }
+
+        [Fact]
+        public void NumbersThatNameNoPoint_AreRefusedInAutoCADsWords_NotHeldAtTheCursor()
+        {
+            GeoPoint2 cursor = new GeoPoint2(33, 44);
+
+            // A circle of radius 0 or below, a line of length -50 (a change of -150 from 100) or 0.
+            CadGripDimensions circle = Of("C1", 1);
+            CadGripDimensions line = Of("L1", 1);
+
+            foreach (double radius in new[] { 0.0, -5.0 })
+            {
+                Assert.False(
+                    circle.TryHold(
+                        cursor,
+                        Typed(circle, (CadGripDimensionKind.ArcRadius, 0, radius)),
+                        out _,
+                        out string said
+                    )
+                );
+                Assert.Equal("Value must be positive and nonzero.", said);
+            }
+
+            Assert.False(
+                line.TryHold(
+                    cursor,
+                    Typed(line, (CadGripDimensionKind.LengthChange, 0, -150.0)),
+                    out _,
+                    out string back
+                )
+            );
+            Assert.Equal(CadGripDimensions.NotPositive, back);
+            Assert.False(
+                line.TryHold(cursor, Typed(line, (CadGripDimensionKind.Resulting, 0, 0.0)), out _, out string none)
+            );
+            Assert.Equal(CadGripDimensions.NotPositive, none);
+
+            // Not a number the grip could be held by.
+            Assert.False(
+                line.TryHold(
+                    cursor,
+                    Typed(line, (CadGripDimensionKind.Resulting, 0, double.NaN)),
+                    out _,
+                    out string nan
+                )
+            );
+            Assert.Equal(CadGripDimensions.Invalid, nan);
+
+            // An arc's length change past half its sweep (78.54 long, 70 shorter), and two lengths whose circles do not meet.
+            CadGripDimensions arc = Of("A1", 1);
+            Assert.False(
+                arc.TryHold(
+                    cursor,
+                    Typed(arc, (CadGripDimensionKind.LengthChange, 0, -70.0)),
+                    out _,
+                    out string shorter
+                )
+            );
+            Assert.Equal(CadGripDimensions.Invalid, shorter);
+            Assert.False(
+                arc.TryHold(cursor, Typed(arc, (CadGripDimensionKind.ArcRadius, 0, 0.0)), out _, out string flat)
+            );
+            Assert.Equal(CadGripDimensions.NotPositive, flat);
+
+            CadGripDimensions vertex = Of("P1", 1);
+            Assert.False(
+                vertex.TryHold(
+                    cursor,
+                    Typed(vertex, (CadGripDimensionKind.Resulting, 0, 10.0), (CadGripDimensionKind.Resulting, 1, 10.0)),
+                    out _,
+                    out string apart
+                )
+            );
+            Assert.Equal(CadGripDimensions.Invalid, apart);
+        }
+
+        [Fact]
+        public void WithNoNumberGiven_TheCursorHoldsTheGrip()
+        {
+            CadGripDimensions line = Of("L1", 1);
+
+            Assert.True(line.TryHold(new GeoPoint2(33, 44), Typed(line), out GeoPoint2 point, out string refusal));
+            Near(33, 44, point);
+            Assert.Null(refusal);
+        }
+
+        [Fact]
+        public void TheClosingSegmentAtTheLastVertexOfAClosedPolyline_IsMeasuredToTheFirstVertex()
+        {
+            // P2 closed: (0, 0), (100, 0), (100, 50). The last vertex taken to (100, 80): the segment before it runs from
+            // (100, 0), the closing one to (0, 0), as it runs from this vertex to the first.
+            CadGripDimensions dims = Of("P2", 2);
+            double[] at = Values(dims, 100, 80);
+
+            Assert.Equal(80.0, at[0], 9);
+            Assert.Equal(Math.Sqrt(100.0 * 100.0 + 80.0 * 80.0), at[1], 9);
+            Assert.Equal(30.0, at[2], 9);
+            Assert.Equal(Math.Sqrt(100.0 * 100.0 + 80.0 * 80.0) - Math.Sqrt(100.0 * 100.0 + 50.0 * 50.0), at[3], 9);
+            Assert.Equal(Math.PI / 2.0, at[4], 9);
+            Assert.Equal(Math.Atan2(-80.0, -100.0), at[5], 9);
+            Assert.Equal(0.0, at[6], 9);
+            Assert.Equal(CadGripDimensions.Wrap(Math.Atan2(-80.0, -100.0) - Math.Atan2(-50.0, -100.0)), at[7], 9);
+        }
+
+        [Fact]
+        public void AnArcSeenFromBelow_IsMeasuredInItsOwnPlane()
+        {
+            // An arc of radius 50 about (20, 10) with the normal (0, 0, -1), 0 to 90 degrees in its own plane, whose x runs
+            // against the world's: its end grip is at (-20, 60), its start at (-70, 10).
+            CadDocument document = CadDocument.From(
+                TestDrawings.Drawing(
+                    null,
+                    null,
+                    TestDrawings.Entity(
+                        "ARC",
+                        "0",
+                        256,
+                        "B1",
+                        "10",
+                        20.0,
+                        "20",
+                        10.0,
+                        "30",
+                        0.0,
+                        "40",
+                        50.0,
+                        "50",
+                        0.0,
+                        "51",
+                        90.0,
+                        "210",
+                        0.0,
+                        "220",
+                        0.0,
+                        "230",
+                        -1.0
+                    )
+                ),
+                "below.dxf"
+            );
+            string handle = "B1";
+            CadGripDimensions dims = CadGripDimensions.For(document, handle, 1, All);
+
+            // The end taken to (30, 10), the half circle about the same centre: 25 pi longer, the same radius.
+            double[] half = Values(dims, 30, 10);
+            Assert.Equal(25.0 * Math.PI, half[0], 6);
+            Assert.Equal(50.0, half[1], 6);
+
+            // 25 pi longer typed puts the end there whatever the cursor.
+            Near(
+                30.0,
+                10.0,
+                Held(
+                    dims,
+                    new GeoPoint2(-300, 300),
+                    Typed(dims, (CadGripDimensionKind.LengthChange, 0, 25.0 * Math.PI))
+                )
+            );
         }
     }
 }

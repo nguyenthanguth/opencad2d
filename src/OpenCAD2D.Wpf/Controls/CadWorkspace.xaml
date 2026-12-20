@@ -10088,7 +10088,7 @@ widths are those of the content: no panel has a floor of its own.
                                 <ItemsControl
                                     x:Name="GripDimensionList"
                                     ItemsSource="{Binding GripDimensionFields}"
-                                    Visibility="{Binding IsGripDimensionInput, Converter={StaticResource Shown}}"
+                                    Visibility="Collapsed"
                                     Focusable="False"
                                     IsHitTestVisible="False"
                                 >

@@ -9,32 +9,53 @@ namespace OpenCAD2D.Wpf
     /// <summary>
     /// One field of the dimensional input shown while a grip is stretched (<see cref="MainViewModel.GripDimensionFields"/>): its
     /// name, "Length", "Length change", "Angle", "Angle change" or "Radius", and its value, "150.00" or "45.0" with the unit "°".
+    /// The row stays the same object while the fields shown stay the same; its value, active and locked states change in place.
     /// </summary>
-    public sealed class DynamicInputDimensionViewModel
+    public sealed class DynamicInputDimensionViewModel : ObservableObject
     {
-        internal DynamicInputDimensionViewModel(string name, string text, string unit, bool isActive, bool isLocked)
+        private string _text;
+        private bool _isActive;
+        private bool _isLocked;
+
+        internal DynamicInputDimensionViewModel(string name, string unit)
         {
             Name = name;
-            Text = text;
             Unit = unit;
-            IsActive = isActive;
-            IsLocked = isLocked;
         }
 
         /// <summary>Gets what the field measures, "Length", "Length change (after)", "Radius".</summary>
         public string Name { get; }
 
-        /// <summary>Gets the value: what is typed or locked, else what the object has with the grip at the cursor.</summary>
-        public string Text { get; }
-
         /// <summary>Gets the unit written after the value: "°" for an angle, empty for a length.</summary>
         public string Unit { get; }
 
-        /// <summary>Gets whether what is typed goes into this field, drawn framed in the accent.</summary>
-        public bool IsActive { get; }
+        /// <summary>Gets the value: what is typed or locked, else what the object has with the grip at the cursor.</summary>
+        public string Text
+        {
+            get => _text;
+            private set => Set(ref _text, value);
+        }
 
-        /// <summary>Gets whether the field holds a number, typed or locked by Tab, drawn with a lock.</summary>
-        public bool IsLocked { get; }
+        /// <summary>Gets whether what is typed goes into this field, drawn framed in the accent.</summary>
+        public bool IsActive
+        {
+            get => _isActive;
+            private set => Set(ref _isActive, value);
+        }
+
+        /// <summary>Gets whether the field holds a number, typed or locked by Tab, drawn with a lock; a number that names no point is not held.</summary>
+        public bool IsLocked
+        {
+            get => _isLocked;
+            private set => Set(ref _isLocked, value);
+        }
+
+        internal void Update(string text, bool isActive, bool isLocked)
+        {
+            Text = text;
+            IsActive = isActive;
+            IsLocked = isLocked;
+        }
 
         /// <inheritdoc/>
         public override string ToString() => Name + " " + Text + Unit;
@@ -53,6 +74,9 @@ namespace OpenCAD2D.Wpf
         private int _gripDimensionsBits = -1;
         private string[] _gripLocked = Array.Empty<string>();
         private int _gripActive;
+        private List<DynamicInputDimensionViewModel> _gripRows = new List<DynamicInputDimensionViewModel>();
+        private string _gripRowsKey = string.Empty;
+        private CadGripDimensions _gripRowsDims;
 
         /// <summary>
         /// Gets whether the fields are the dimensions of the object while a grip is stretched: a line's end, a vertex of a
@@ -65,10 +89,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Gets the fields of <see cref="IsGripDimensionInput"/> that show, in the order Tab cycles them: DYNDIGRIP names the
         /// fields (1 resulting dimension, 2 length change, 4 absolute angle, 8 angle change, 16 arc radius, 31 all, the start
-        /// value) and DYNDIVIS how many show (0 one, the one Tab has reached; 1 the first two, 2 all). A line from (0, 0) to
-        /// (100, 0) with its end grip at (150, 0) shows "Length 150.00" and "Length change 50.00"; with DYNDIVIS 2 also
-        /// "Angle 0.0°" and "Angle change 0.0°". A number typed goes into the field Tab has reached, and Enter or a click takes the
-        /// point the numbers hold.
+        /// value) and DYNDIVIS how many show (0 one, the first until Tab moves on and then the one it has reached; 1 the first
+        /// two; 2 all). A line from (0, 0) to (100, 0) with its end grip at (150, 0) shows "Length 150.00" and "Length change
+        /// 50.00"; with DYNDIVIS 2 also "Angle 0.0°" and "Angle change 0.0°". A number typed goes into the field Tab has
+        /// reached, "Length" at first, and Enter or a click takes the point the numbers hold. The list is the same object while
+        /// the same fields show; the rows change in place as the cursor moves.
         /// </summary>
         public IReadOnlyList<DynamicInputDimensionViewModel> GripDimensionFields
         {
@@ -82,42 +107,49 @@ namespace OpenCAD2D.Wpf
                 }
 
                 List<int> shown = GripWindow(dims, out int active);
-                GeoPoint2 at = HoldGrip(dims, _bandAt) ?? _bandAt;
                 string typed = Bare(CommandText.Trim());
-                var fields = new List<DynamicInputDimensionViewModel>(shown.Count);
+                GeoPoint2 at = HoldGrip(dims, _bandAt) ?? _bandAt;
 
-                foreach (int i in shown)
+                // The text typed is held only where the numbers it makes with those locked name a point.
+                bool typedHolds =
+                    typed.Length > 0
+                    && HoldWith(dims, _gripLocked, active, typed, _bandAt, out _, out _) == GripHold.Named;
+                string key = string.Join("|", shown);
+
+                if (!ReferenceEquals(_gripRowsDims, dims) || key != _gripRowsKey)
                 {
-                    CadGripDimensionField kind = dims.Fields[i];
-                    string text;
-                    bool locked = true;
+                    _gripRowsDims = dims;
+                    _gripRowsKey = key;
+                    _gripRows = new List<DynamicInputDimensionViewModel>(shown.Count);
 
-                    if (i == active && typed.Length > 0)
+                    foreach (int i in shown)
                     {
-                        text = typed;
+                        _gripRows.Add(
+                            new DynamicInputDimensionViewModel(dims.Fields[i].Name, dims.Fields[i].IsAngle ? "°" : "")
+                        );
+                    }
+                }
+
+                for (int r = 0; r < shown.Count; r++)
+                {
+                    int i = shown[r];
+                    bool isActive = i == active;
+
+                    if (isActive && typed.Length > 0)
+                    {
+                        _gripRows[r].Update(typed, true, typedHolds);
                     }
                     else if (_gripLocked[i] != null)
                     {
-                        text = _gripLocked[i];
+                        _gripRows[r].Update(_gripLocked[i], isActive, true);
                     }
                     else
                     {
-                        text = GripValueText(dims, i, at);
-                        locked = false;
+                        _gripRows[r].Update(GripValueText(dims, i, at), isActive, false);
                     }
-
-                    fields.Add(
-                        new DynamicInputDimensionViewModel(
-                            kind.Name,
-                            text,
-                            kind.IsAngle ? "°" : "",
-                            i == active,
-                            locked
-                        )
-                    );
                 }
 
-                return fields;
+                return _gripRows;
             }
         }
 
@@ -283,12 +315,54 @@ namespace OpenCAD2D.Wpf
             return typed;
         }
 
-        /// <summary>The point the numbers hold the grip to, null while none holds it.</summary>
+        /// <summary>What the numbers of the fields make of the grip: none given, a point named, or given and naming no point.</summary>
+        private enum GripHold
+        {
+            None,
+            Named,
+            Refused,
+        }
+
+        /// <summary>The point the numbers locked and the text typed hold the grip to, with the reason where they hold none.</summary>
+        private GripHold HoldWith(
+            CadGripDimensions dims,
+            string[] locked,
+            int active,
+            string text,
+            GeoPoint2 cursor,
+            out GeoPoint2 point,
+            out string refusal
+        )
+        {
+            double?[] typed = GripTyped(dims, locked, active, text, out bool any);
+            point = cursor;
+            refusal = null;
+
+            if (!any)
+            {
+                return GripHold.None;
+            }
+
+            return dims.TryHold(cursor, typed, out point, out refusal) ? GripHold.Named : GripHold.Refused;
+        }
+
+        /// <summary>The point the numbers hold the grip to, null while none holds it: a number that names no point (a radius of 0) holds nothing and the grip follows the cursor.</summary>
         private GeoPoint2? HoldGrip(CadGripDimensions dims, GeoPoint2 cursor)
         {
             GripWindow(dims, out int active);
-            double?[] typed = GripTyped(dims, _gripLocked, active, Bare(CommandText.Trim()), out bool any);
-            return any ? dims.Hold(cursor, typed) : (GeoPoint2?)null;
+            string text = Bare(CommandText.Trim());
+
+            if (HoldWith(dims, _gripLocked, active, text, cursor, out GeoPoint2 point, out _) == GripHold.Named)
+            {
+                return point;
+            }
+
+            // The text typed names no point: the numbers locked before it still hold.
+            return
+                text.Length > 0
+                && HoldWith(dims, _gripLocked, active, string.Empty, cursor, out point, out _) == GripHold.Named
+                ? point
+                : (GeoPoint2?)null;
         }
 
         /// <summary>Tab at a grip stretch: locks the number typed into the field it was typed into, and moves to the next field.</summary>
@@ -302,6 +376,14 @@ namespace OpenCAD2D.Wpf
                 if (!TryGripValue(dims, active, typed, out _))
                 {
                     // A keyword or a coordinate typed whole is left as the command line takes it.
+                    return true;
+                }
+
+                // A number that names no point is not locked: said, as the command line says it, and left typed to be changed.
+                if (HoldWith(dims, _gripLocked, active, typed, _bandAt, out _, out string refusal) == GripHold.Refused)
+                {
+                    Session.Write(refusal);
+                    SyncHistory();
                     return true;
                 }
 
@@ -320,12 +402,14 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Enter or a number typed at a grip stretch: the point the numbers hold, fed to the prompt as a click is; a keyword,
-        /// or no number typed or locked, is left for the command line.
+        /// or no number typed or locked, is left for the command line. Numbers that name no point are refused in AutoCAD's
+        /// words and the prompt waits, the grip not moved.
         /// </summary>
         private bool TakeGripDimension(CadGripDimensions dims, string typed)
         {
             GripWindow(dims, out int active);
             string[] locked = _gripLocked;
+            int keptActive = _gripActive;
             _gripLocked = new string[locked.Length];
             _gripActive = 0;
             CloseDynamicInputMenu();
@@ -344,14 +428,24 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            double?[] numbers = GripTyped(dims, locked, active, text, out bool any);
+            GripHold made = HoldWith(dims, locked, active, text, _bandAt, out GeoPoint2 point, out string refusal);
 
-            if (!any)
+            if (made == GripHold.None)
             {
                 return false;
             }
 
-            Session.Feed(dims.Hold(_bandAt, numbers));
+            if (made == GripHold.Refused)
+            {
+                _gripLocked = locked;
+                _gripActive = keptActive;
+                Session.Write(refusal);
+                SyncHistory();
+                RaiseDynamicInput();
+                return true;
+            }
+
+            Session.Feed(point);
             SyncHistory();
             RunAfterCommand();
             return true;
