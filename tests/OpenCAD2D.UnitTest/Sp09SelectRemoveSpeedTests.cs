@@ -18,7 +18,6 @@ namespace OpenCAD2D.UnitTest
     /// and what stays keeps its order.
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
-    [Trait("Category", "Timing")]
     public sealed class Sp09SelectRemoveSpeedTests : IDisposable
     {
         private const int Lines = 50000;
@@ -108,6 +107,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        [Trait("Category", "Timing")]
         public void RemoveOfTwentyThousandOutOfFiftyThousand_TakesUnderASecond()
         {
             SpeedGuard.AssertWithin(
@@ -130,6 +130,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        [Trait("Category", "Timing")]
         public void UndoOfTheWindowOfFiftyThousand_TakesUnderASecond()
         {
             SpeedGuard.AssertWithin(

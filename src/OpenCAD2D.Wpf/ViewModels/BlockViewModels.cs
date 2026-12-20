@@ -627,10 +627,26 @@ namespace OpenCAD2D.Wpf
                     return null;
                 }
 
-                const string name = "PREVIEW";
+                // A name the drawing has no block of, for the copies of a block of its own called PREVIEW come along with them.
+                string name = "PREVIEW";
+
+                for (int i = 1; drawing.BlockTable.Has(name); i++)
+                {
+                    name = "PREVIEW" + i.ToString(CultureInfo.InvariantCulture);
+                }
+
                 var record = new DxfBlockTableRecord { Name = name, Origin = Request.BasePoint };
                 copy.BlockTable.Add(record);
-                drawing.WblockCloneObjects(entities, record);
+
+                // Only the copies of the objects selected: an annotation a leader points to, or the boundary of a clipped
+                // viewport, comes along with a copy into another drawing, which BLOCK leaves out.
+                var kept = new HashSet<DxfEntity>(drawing.WblockCloneObjects(entities, record));
+
+                foreach (DxfEntity brought in record.Where(e => !kept.Contains(e)).ToList())
+                {
+                    brought.Erase();
+                }
+
                 _selection = CadStylePreview.Block(copy, name, Request.Document.Fonts, 44, 44);
             }
             catch (Exception exception)

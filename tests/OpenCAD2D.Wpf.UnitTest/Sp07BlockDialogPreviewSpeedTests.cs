@@ -91,10 +91,17 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             DxfDatabase copy = DxfDatabase.Parse(document.Database.ToText());
             var entities = objects.Select(h => (DxfEntity)copy.GetObject(h)).ToList();
-            var record = new DxfBlockTableRecord { Name = "PREVIEW", Origin = basePoint };
+            string name = "PREVIEW";
+
+            for (int i = 1; copy.BlockTable.Has(name); i++)
+            {
+                name = "PREVIEW" + i;
+            }
+
+            var record = new DxfBlockTableRecord { Name = name, Origin = basePoint };
             copy.BlockTable.Add(record);
             copy.WblockCloneObjects(entities, record);
-            return CadStylePreview.Block(copy, "PREVIEW", document.Fonts, 44, 44);
+            return CadStylePreview.Block(copy, name, document.Fonts, 44, 44);
         }
 
         [Fact]
@@ -115,6 +122,62 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(Pixels(FromWholeCopy(document, selected, basePoint)), Pixels(preview));
                 Assert.Equal(before, document.Database.ToText());
                 Assert.False(document.Database.BlockTable.Has("PREVIEW"));
+            });
+        }
+
+        [Fact]
+        public void AnInsertOfABlockCalledPreview_IsDrawnAsAWholeCopyOfTheDrawingDrawsIt()
+        {
+            OnSta(() =>
+            {
+                _ = PackUriHelper.UriSchemePack;
+                CadDocument document = Drawn(20, out _);
+                var inner = new DxfBlockTableRecord { Name = "PREVIEW", Origin = new GeoPoint3(0, 0, 0) };
+                document.Database.BlockTable.Add(inner);
+                inner.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(30, 20, 0)));
+                var insert = new DxfBlockReference(new GeoPoint3(3, 2, 0), inner);
+                document.Database.ModelSpace.AppendEntity(insert);
+                var selected = new List<string> { insert.Handle };
+                var basePoint = new GeoPoint3(0, 0, 0);
+
+                var dialog = new BlockDefinitionViewModel(
+                    new CadBlockDefinitionRequest(document) { Objects = selected, BasePoint = basePoint }
+                );
+                BitmapSource preview = Assert.IsAssignableFrom<BitmapSource>(dialog.Preview);
+
+                Assert.Equal(Pixels(FromWholeCopy(document, selected, basePoint)), Pixels(preview));
+            });
+        }
+
+        [Fact]
+        public void ALeaderSelectedWithoutItsText_IsDrawnWithoutTheText_AsBlockMakesIt()
+        {
+            OnSta(() =>
+            {
+                _ = PackUriHelper.UriSchemePack;
+                CadDocument document = Drawn(20, out _);
+                var mtext = new DxfMText
+                {
+                    Location = new GeoPoint3(40, 20, 0),
+                    TextHeight = 5,
+                    Contents = "Callout",
+                };
+                document.Database.ModelSpace.AppendEntity(mtext);
+                var leader = new DxfLeader();
+                leader.AppendVertex(new GeoPoint3(0, 0, 0));
+                leader.AppendVertex(new GeoPoint3(30, 20, 0));
+                leader.AppendVertex(new GeoPoint3(40, 20, 0));
+                document.Database.ModelSpace.AppendEntity(leader);
+                leader.Annotation = mtext;
+                var selected = new List<string> { leader.Handle };
+                var basePoint = new GeoPoint3(0, 0, 0);
+
+                var dialog = new BlockDefinitionViewModel(
+                    new CadBlockDefinitionRequest(document) { Objects = selected, BasePoint = basePoint }
+                );
+                BitmapSource preview = Assert.IsAssignableFrom<BitmapSource>(dialog.Preview);
+
+                Assert.Equal(Pixels(FromWholeCopy(document, selected, basePoint)), Pixels(preview));
             });
         }
 

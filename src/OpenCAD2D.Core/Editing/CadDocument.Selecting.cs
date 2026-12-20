@@ -315,23 +315,6 @@ namespace OpenCAD2D
             return null;
         }
 
-        /// <summary>One entity of a space for <see cref="HandleOrder"/>: its handle as a number, its place in the making order, and its record.</summary>
-        private readonly struct HandleKey
-        {
-            internal HandleKey(ulong value, int sequence, DxfItem item)
-            {
-                Value = value;
-                Sequence = sequence;
-                Item = item;
-            }
-
-            internal ulong Value { get; }
-
-            internal int Sequence { get; }
-
-            internal DxfItem Item { get; }
-        }
-
         /// <summary>
         /// The entities of a space with a numeric handle, in the order of the handle, the earlier of two equal ones last (the
         /// one <see cref="LastSelectableHandle"/> takes). Entities added to the end of the space are put in as they come, and
@@ -356,7 +339,7 @@ namespace OpenCAD2D
 
             internal int NextSequence { get; set; }
 
-            internal List<HandleKey> Entries { get; set; }
+            internal List<Lisp.LispDrawing.BlockIndex.HandleEntry> Entries { get; set; }
 
             /// <summary>Puts an entity that was made after all the ones in the list in its place.</summary>
             internal void Add(DxfItem item)
@@ -383,7 +366,7 @@ namespace OpenCAD2D
                 {
                     int mid = low + ((high - low) >> 1);
 
-                    if (Entries[mid].Value < value)
+                    if (Entries[mid].Handle < value)
                     {
                         low = mid + 1;
                     }
@@ -393,7 +376,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                Entries.Insert(low, new HandleKey(value, NextSequence++, item));
+                Entries.Insert(low, new Lisp.LispDrawing.BlockIndex.HandleEntry(value, NextSequence++, item));
             }
         }
 
@@ -425,7 +408,10 @@ namespace OpenCAD2D
                 int versions = now.Version - kept.Version;
                 int added = now.Count - kept.Count;
 
-                // Entities only added to the end, so that the one that was last still is where it was.
+                // Entities only added to the end, so that the one that was last still is where it was. The library gives no
+                // signal for entities put back in the middle (DxfSpace.Reinsert puts a batch back for one change of version); one put
+                // back before the last entity moves it, which the check of the tail catches, and a batch of more than one differs
+                // in count from the change of version. A put-back that kept both equal is not known to be possible.
                 if (
                     !kept.HasColumns
                     && versions > 0
@@ -474,7 +460,7 @@ namespace OpenCAD2D
                 HasColumns = hasColumns,
                 File = file,
                 FileEditCount = file?.EditCount ?? 0,
-                Entries = new List<HandleKey>(items.Count),
+                Entries = new List<Lisp.LispDrawing.BlockIndex.HandleEntry>(items.Count),
             };
 
             for (int i = 0; i < items.Count; i++)
@@ -492,7 +478,7 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    made.Entries.Add(new HandleKey(value, i, item));
+                    made.Entries.Add(new Lisp.LispDrawing.BlockIndex.HandleEntry(value, i, item));
                 }
             }
 
@@ -500,8 +486,8 @@ namespace OpenCAD2D
             made.Entries.Sort(
                 (a, b) =>
                 {
-                    int byValue = a.Value.CompareTo(b.Value);
-                    return byValue != 0 ? byValue : b.Sequence.CompareTo(a.Sequence);
+                    int byValue = a.Handle.CompareTo(b.Handle);
+                    return byValue != 0 ? byValue : b.Index.CompareTo(a.Index);
                 }
             );
             HandleOrders.Remove(block);

@@ -16,7 +16,6 @@ namespace OpenCAD2D.UnitTest
     /// for blocks nested three deep). The uses are now counted once for the kinds of a pass.
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
-    [Trait("Category", "Timing")]
     public sealed class Sp12PurgeAllSpeedTests : IDisposable
     {
         public void Dispose() => WaitingRoutines.EndAll();
@@ -150,6 +149,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        [Trait("Category", "Timing")]
         public void PurgeAll_OfFourThousandUsedBlocksAndTwoHundredUnused_TakesUnderOneAndAHalfSeconds()
         {
             SpeedGuard.AssertWithin(

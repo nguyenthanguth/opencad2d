@@ -20,7 +20,6 @@ namespace OpenCAD2D.UnitTest
     /// asked takes the first of them that qualifies.
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
-    [Trait("Category", "Timing")]
     public sealed class Sp10SelectLastSpeedTests : IDisposable
     {
         private const int Lines = 30000;
@@ -208,6 +207,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        [Trait("Category", "Timing")]
         public void TwoHundredLinesEachAskedForByLast_OnADrawingOfThirtyThousandLines_TakeUnderTwoSeconds()
         {
             SpeedGuard.AssertWithin(

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -250,10 +249,7 @@ namespace OpenCAD2D.Wpf
 
             if (drawing.BlockTable.Has(name) && !drawing.BlockTable[name].IsLayout)
             {
-                DxfBlockTableRecord from = drawing.BlockTable[name];
-                var copy = new DxfBlockTableRecord { Name = from.Name, Origin = from.Origin };
-                small.BlockTable.Add(copy);
-                drawing.WblockCloneObjects(new List<DxfEntity>(from), copy);
+                CadMeasure.CopyBlock(drawing, small, drawing.BlockTable[name]);
             }
 
             return small;
