@@ -620,7 +620,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        Replace(document, fragment, old, step);
+                        Replace(document, scope, fragment, old, step);
                     }
                 }
 
@@ -643,14 +643,9 @@ namespace OpenCAD2D
             JsonArray inserted
         )
         {
-            // A layer the drawing lacks is made by the copy; the layer box and the Layer manager are told.
-            List<string> missing = group
-                .Select(e => e.Layer)
-                .Where(l => !string.IsNullOrEmpty(l) && !document.Database.LayerTable.Has(l))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(l => l, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(l => l, StringComparer.Ordinal)
-                .ToList();
+            // A layer, linetype, style or block the drawing lacks is brought by the copy, whether the objects name it or the blocks
+            // they place do; the layer box and the Layer manager are told.
+            BroughtNames before = BroughtNames.Of(document.Database);
             IReadOnlyList<DxfEntity> copies = fragment.WblockCloneObjects(group, space.Block);
 
             foreach (DxfEntity copy in copies)
@@ -673,12 +668,7 @@ namespace OpenCAD2D
                 inserted.Add(copy.Handle);
             }
 
-            foreach (string layer in missing)
-            {
-                scope.Record(
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer", null, layer) { AddsLayer = true }
-                );
-            }
+            before.Record(document, scope);
         }
 
         /// <summary>
@@ -686,9 +676,16 @@ namespace OpenCAD2D
         /// object is copied into the drawing first, so that the layers, styles and blocks it needs are brought, and that copy
         /// is what takes the place. A dimension is drawn again, in the picture block it had.
         /// </summary>
-        private static void Replace(CadDocument document, DxfDatabase fragment, DxfEntity old, Step step)
+        private static void Replace(
+            CadDocument document,
+            CadEditScope scope,
+            DxfDatabase fragment,
+            DxfEntity old,
+            Step step
+        )
         {
             CadSpace space = document.FindSpace(step.Handle);
+            BroughtNames before = BroughtNames.Of(document.Database);
             DxfEntity made = fragment.WblockCloneObjects(new[] { step.Entity }, space.Block)[0];
             DxfEntity fresh = made.Clone();
             made.Erase();
@@ -725,6 +722,8 @@ namespace OpenCAD2D
             {
                 CadCommands.Redraw(drawn);
             }
+
+            before.Record(document, scope);
         }
     }
 }

@@ -56,6 +56,8 @@ namespace OpenCAD2D.Wpf
 
             lock (Kept)
             {
+                Kept.RemoveAll(e => !e.Key.IsLive);
+
                 for (int i = 0; i < Kept.Count; i++)
                 {
                     if (Kept[i].Key.Equals(key))
@@ -84,7 +86,7 @@ namespace OpenCAD2D.Wpf
 
             lock (Kept)
             {
-                Kept.RemoveAll(e => e.Key.Equals(key));
+                Kept.RemoveAll(e => !e.Key.IsLive || e.Key.Equals(key));
                 Kept.Add(new KeyValuePair<Key, ImageSource>(key, picture));
 
                 if (Kept.Count > Capacity)
@@ -103,7 +105,7 @@ namespace OpenCAD2D.Wpf
             private readonly long _written;
             private readonly long _length;
             private readonly int _kind;
-            private readonly object _fonts;
+            private readonly WeakReference _fonts;
             private readonly int _width;
             private readonly int _height;
 
@@ -113,10 +115,25 @@ namespace OpenCAD2D.Wpf
                 _written = written;
                 _length = length;
                 _kind = kind;
-                _fonts = fonts;
+                _fonts = fonts == null ? null : new WeakReference(fonts);
                 _width = width;
                 _height = height;
             }
+
+            /// <summary>Whether the fonts are the same ones, or none in both; the fonts of a drawing closed since are none that any key names, so that a closed drawing's fonts are not held by the picture kept.</summary>
+            private bool SameFonts(Key other)
+            {
+                if (_fonts == null || other._fonts == null)
+                {
+                    return _fonts == null && other._fonts == null;
+                }
+
+                object mine = _fonts.Target;
+                return mine != null && ReferenceEquals(mine, other._fonts.Target);
+            }
+
+            /// <summary>Whether the fonts of the key are in use still, or the key names none.</summary>
+            internal bool IsLive => _fonts == null || _fonts.IsAlive;
 
             /// <inheritdoc />
             public bool Equals(Key other) =>
@@ -125,7 +142,7 @@ namespace OpenCAD2D.Wpf
                 && _written == other._written
                 && _length == other._length
                 && _kind == other._kind
-                && ReferenceEquals(_fonts, other._fonts)
+                && SameFonts(other)
                 && _width == other._width
                 && _height == other._height;
 

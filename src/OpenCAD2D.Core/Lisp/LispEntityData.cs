@@ -449,16 +449,24 @@ namespace OpenCAD2D.Lisp
             return pairs;
         }
 
-        /// <summary>The names of the applications that have extended data on a record, as <see cref="ReadExtended"/> names them, without reading their groups.</summary>
-        internal static List<string> ExtendedApplications(IReadOnlyList<DxfTypedValue> groups)
+        /// <summary>Where the extended data of a record begins: the first group 1001, or the count of the groups where it has none.</summary>
+        private static int ExtendedStart(IReadOnlyList<DxfTypedValue> groups)
         {
-            var applications = new List<string>();
             int start = 0;
 
             while (start < groups.Count && groups[start].TypeCode != 1001)
             {
                 start++;
             }
+
+            return start;
+        }
+
+        /// <summary>The names of the applications that have extended data on a record, as <see cref="ReadExtended"/> names them, without reading their groups.</summary>
+        internal static List<string> ExtendedApplications(IReadOnlyList<DxfTypedValue> groups)
+        {
+            var applications = new List<string>();
+            int start = ExtendedStart(groups);
 
             for (int i = start; i < groups.Count; i++)
             {
@@ -484,12 +492,7 @@ namespace OpenCAD2D.Lisp
         )
         {
             var applications = new List<KeyValuePair<string, List<KeyValuePair<int, object>>>>();
-            int start = 0;
-
-            while (start < groups.Count && groups[start].TypeCode != 1001)
-            {
-                start++;
-            }
+            int start = ExtendedStart(groups);
 
             for (int i = start; i < groups.Count; i++)
             {

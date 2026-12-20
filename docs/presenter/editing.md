@@ -3137,6 +3137,7 @@ quoted). A selection of nested rows alone leaves all three greyed. The palette g
 back quote before every character AutoCAD reads as a wildcard (`# @ . * ? ~ [ ] -` and the back quote), as AutoCAD's own
 palette must: `a#1` unloads only a#1 (typed as `a#1` it matches nothing, "No matching xref names found.", and `a.b` also
 takes `a-b`), and `~t` is the name and not "anything but t". The same back quote works typed (``-XREF Unload a`#1,`~t``).
+With Preview on, the palette shows the drawing a row refers to drawn in a picture of 420 by 240 pixels. In the app the drawing is read and drawn off the window's thread, so that selecting the row of a drawing of 100 000 lines returns at once (0.25 s on the window's thread before) and the picture appears when it is made; the picture of the last 16 files is kept by path, time written and size, so that selecting a row again shows it at once, and a file written since is read again.
 -XREF Unload, Reload and Detach answer "No matching xref names found." for a name that matches no reference, and Unload
 "No matching and loaded xref names found." where every reference it matches is unloaded already (one that is loaded among
 unloaded ones is the only one unloaded and written); -XREF Path and pathType say it too, before asking a path. A reference

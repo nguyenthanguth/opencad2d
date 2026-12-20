@@ -197,5 +197,38 @@ namespace OpenCAD2D.Wpf.UnitTest
                 }
             });
         }
+
+        [Fact]
+        public void ThePictureKept_DoesNotHoldTheFontsOfADrawingThatIsClosed()
+        {
+            OnSta(() =>
+            {
+                using (var folder = new TestFolder())
+                {
+                    string path = folder.WriteText("a.dxf", "0\nEOF\n");
+                    WeakReference fonts = Kept(path);
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+
+                    Assert.False(fonts.IsAlive);
+                    object other = new object();
+                    Assert.Null(XrefPreviewCache.Find(XrefPreviewCache.KeyOf(path, 0, other, 420, 240)));
+                }
+            });
+        }
+
+        /// <summary>Keeps a picture under the fonts of a drawing, which no one holds when this returns.</summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static WeakReference Kept(string path)
+        {
+            var fonts = new object();
+            var picture = new WriteableBitmap(1, 1, 96, 96, PixelFormats.Pbgra32, null);
+            picture.Freeze();
+            XrefPreviewCache.Key key = XrefPreviewCache.KeyOf(path, 0, fonts, 420, 240);
+            XrefPreviewCache.Add(key, picture);
+            Assert.Same(picture, XrefPreviewCache.Find(XrefPreviewCache.KeyOf(path, 0, fonts, 420, 240)));
+            return new WeakReference(fonts);
+        }
     }
 }

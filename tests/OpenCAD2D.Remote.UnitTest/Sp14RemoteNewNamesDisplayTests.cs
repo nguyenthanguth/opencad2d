@@ -259,5 +259,102 @@ namespace OpenCAD2D.Remote.UnitTest
                 AssertUndoAndRedoAsRegen(document, "A text style a text named before");
             }
         }
+
+        /// <summary>A drawing as <see cref="Drawing"/> is, with a line on the layer <paramref name="layer"/> and one in the linetype <paramref name="linetype"/>, whose records the drawing has not: they were drawn as the defaults.</summary>
+        private static CadDocument WithGhosts(string layer, string linetype)
+        {
+            var db = new DxfDatabase("AC1027");
+            CadLinetypes.Add(db, CadLinetypeFile.ParsePattern(linetype, "Zig", "A,10,-5"));
+            db.LayerTable.Add(new DxfLayerTableRecord { Name = layer, ColorIndex = 1 });
+            db.ModelSpace.AppendEntity(
+                new DxfLine(new GeoPoint3(0, 100, 0), new GeoPoint3(50, 100, 0)) { Layer = layer }
+            );
+            db.ModelSpace.AppendEntity(
+                new DxfLine(new GeoPoint3(0, 110, 0), new GeoPoint3(50, 110, 0)) { Linetype = linetype }
+            );
+            string written = db.ToText();
+
+            foreach (
+                string record in new[]
+                {
+                    "LAYER\n(?:(?!  0\n).*\n)*?  2\n" + layer,
+                    "LTYPE\n(?:(?!  0\n).*\n)*?  2\n" + linetype,
+                }
+            )
+            {
+                written = Regex.Replace(written, "  0\n" + record + "\n(?:(?!  0\n).*\n)*", string.Empty);
+            }
+
+            CadDocument source = CadDocument.From(DxfDatabase.Parse(written), "ghosts.dxf");
+            Assert.False(source.Database.LayerTable.Has(layer));
+            Assert.False(source.Database.LinetypeTable.Has(linetype));
+            return source;
+        }
+
+        [Fact]
+        public void ABlockWhoseObjectsAreOnALayerAnObjectDrawnNamedBefore_DrawsThatObjectOnIt_AsARegenerationDraws()
+        {
+            var (harness, document, remote) = Start(WithGhosts("GHOST", "ZIG"));
+            using (harness)
+            {
+                Draw(document);
+                var records = new DxfDatabase("AC1027");
+                records.LayerTable.Add(new DxfLayerTableRecord { Name = "GHOST", ColorIndex = 1 });
+                var bolt = new DxfBlockTableRecord { Name = "BOLT", Origin = new GeoPoint3(0, 0, 0) };
+                records.BlockTable.Add(bolt);
+                bolt.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)) { Layer = "GHOST" });
+
+                remote.AddRecords(records);
+                remote.CommitChanges();
+
+                Assert.True(document.Database.LayerTable.Has("GHOST"));
+                AssertUndoAndRedoAsRegen(document, "A block on a layer named before");
+            }
+        }
+
+        [Fact]
+        public void AnObjectOnANewLayerInALinetypeAnObjectDrawnNamedBefore_DrawsBothInIt_AsARegenerationDraws()
+        {
+            var (harness, document, remote) = Start(WithGhosts("GHOST", "ZIG"));
+            using (harness)
+            {
+                Draw(document);
+                var records = new DxfDatabase("AC1027");
+                CadLinetypes.Add(records, CadLinetypeFile.ParsePattern("ZIG", "Zig", "A,10,-5"));
+                remote.AddRecords(records);
+                remote.Insert(
+                    new DxfLine(new GeoPoint3(0, 5, 0), new GeoPoint3(50, 5, 0)) { Layer = "Fresh", Linetype = "ZIG" }
+                );
+                remote.CommitChanges();
+
+                Assert.True(document.Database.LayerTable.Has("Fresh"));
+                AssertUndoAndRedoAsRegen(document, "An object on a new layer in a linetype named before");
+            }
+        }
+
+        [Fact]
+        public void AnObjectWhoseBlockBringsALayerAndALinetypeAnObjectDrawnNamedBefore_DrawsThemAsARegenerationDraws()
+        {
+            var (harness, document, remote) = Start(WithGhosts("GHOST", "ZIG"));
+            using (harness)
+            {
+                Draw(document);
+                var scratch = new DxfDatabase("AC1027");
+                CadLinetypes.Add(scratch, CadLinetypeFile.ParsePattern("ZIG", "Zig", "A,10,-5"));
+                scratch.LayerTable.Add(new DxfLayerTableRecord { Name = "GHOST", ColorIndex = 1 });
+                var bolt = new DxfBlockTableRecord { Name = "BOLT", Origin = new GeoPoint3(0, 0, 0) };
+                scratch.BlockTable.Add(bolt);
+                bolt.AppendEntity(
+                    new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)) { Layer = "GHOST", Linetype = "ZIG" }
+                );
+
+                remote.Insert(new DxfBlockReference(new GeoPoint3(100, 50, 0), bolt));
+                remote.CommitChanges();
+
+                Assert.True(document.Database.LayerTable.Has("GHOST"));
+                Assert.True(document.Database.LinetypeTable.Has("ZIG"));
+                AssertUndoAndRedoAsRegen(document, "An insert that brings a layer and a linetype named before");
+            }
+        }
     }
 }
