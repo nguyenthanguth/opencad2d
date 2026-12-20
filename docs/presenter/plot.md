@@ -213,7 +213,7 @@ the table has not as AutoCAD does: `"Bogus" is not defined in active plot style 
 The drawing holds it as AutoCAD does: `$CEPSNTYPE` 0 for ByLayer and 1 for ByBlock, and 3 with `$CEPSNID`, the handle of the
 style's entry in `ACAD_PLOTSTYLENAME`, for Normal and every named style (a style of the table the dictionary does not hold yet
 is added to it as an empty placeholder). A new object is given group 380 of 1 for ByBlock or group 390 with that handle for
-a style, whatever command draws it; ByLayer, and a drawing plotted by colour, leave it as it is. A change is one undo step.
+a style, whatever command draws it; ByLayer, and a drawing plotted by colour, leave it as it is. A change is one undo step. In a drawing plotted by colour OpenCAD2D stamps nothing, where AutoCAD 2021 gives the object drawn after a LISP `setvar` of CPLOTSTYLE a group 390 (measured); the colour decides the plot style there, so the drawing plots the same.
 
 **-PLOTSTYLE** says `Current plot style is "ByLayer"` and asks `Enter an option [?/Current]:`. `?` lists `ByLayer`, `ByBlock`,
 `Normal` and the table's styles; `Current` asks `Set current plot style:` until a name is taken (`Unknown plot style.` asks

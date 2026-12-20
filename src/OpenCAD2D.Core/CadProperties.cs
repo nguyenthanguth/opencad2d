@@ -786,11 +786,14 @@ namespace OpenCAD2D
 
             string label =
                 (oneKind ? kind : "All") + " (" + entities.Count.ToString(CultureInfo.InvariantCulture) + ")";
+            IReadOnlyList<string> plotStyles = document.Database.PlotStyleMode
+                ? null
+                : CadCurrentPlotStyle.Names(document);
             List<CadPropertyGroup> merged = null;
 
             foreach (DxfEntity entity in entities)
             {
-                var groups = new List<CadPropertyGroup> { General(entity, document.Database) };
+                var groups = new List<CadPropertyGroup> { General(entity, document.Database, plotStyles) };
 
                 if (oneKind)
                 {
@@ -1094,8 +1097,12 @@ namespace OpenCAD2D
                 true
             );
 
-        /// <summary>The General group of one entity, in AutoCAD 2021's order (Thickness only for kinds with group 39).</summary>
-        private static CadPropertyGroup General(DxfEntity entity, DxfDatabase database)
+        /// <summary>The General group of one entity, in AutoCAD 2021's order (Thickness only for kinds with group 39); the names its Plot style row offers are those given (<see cref="CadCurrentPlotStyle.Names"/>, as the ribbon lists them), the drawing's own where none are.</summary>
+        private static CadPropertyGroup General(
+            DxfEntity entity,
+            DxfDatabase database,
+            IReadOnlyList<string> plotStyles = null
+        )
         {
             bool colorDependent = Read(() => database.PlotStyleMode, true);
             var rows = new List<CadPropertyRow>
@@ -1118,7 +1125,7 @@ namespace OpenCAD2D
                         "Plot style",
                         RowText("Plot style", () => EntityPlotStyleText(database, entity), "ByLayer"),
                         false,
-                        PlotStyleChoices(database)
+                        plotStyles ?? PlotStyleChoices(database)
                     ),
                 new CadPropertyRow(
                     "Lineweight",

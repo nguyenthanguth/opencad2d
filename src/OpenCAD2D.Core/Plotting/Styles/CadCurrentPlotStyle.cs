@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using GeometryHelper.Dxf;
 
@@ -14,6 +15,11 @@ namespace OpenCAD2D
     /// </summary>
     internal static class CadCurrentPlotStyle
     {
+        /// <summary>What was read of each table (a folder and a file name), so that a refresh of the Plot Style box or the palette does not read the file, search the folder or warn of a file that does not read again.</summary>
+        private static readonly Dictionary<string, TableStyles> Tables = new Dictionary<string, TableStyles>(
+            StringComparer.OrdinalIgnoreCase
+        );
+
         /// <summary>The word a drawing plotted by colour gives for its plot style: the colour of an object is its style.</summary>
         internal const string ByColor = "ByColor";
 
@@ -22,6 +28,26 @@ namespace OpenCAD2D
 
         /// <summary>The second of the words every named-style drawing offers, <c>$CEPSNTYPE</c> 1.</summary>
         internal const string ByBlock = "ByBlock";
+
+        /// <summary>The names a table gave when it was read, with the file and the time it was written then.</summary>
+        private sealed class TableStyles
+        {
+            private readonly string _path;
+            private readonly DateTime _stamp;
+
+            internal TableStyles(string path, DateTime stamp, IReadOnlyList<string> styles)
+            {
+                _path = path;
+                _stamp = stamp;
+                Styles = styles;
+            }
+
+            internal IReadOnlyList<string> Styles { get; }
+
+            /// <summary>Whether what was read still stands: the file written at the same time, or, for a table that was no file (a built-in one, or none found), still no file at <paramref name="path"/>.</summary>
+            internal bool IsCurrent(string path) =>
+                _path != null ? File.GetLastWriteTimeUtc(_path) == _stamp : path == null || !File.Exists(path);
+        }
 
         /// <summary>What CPLOTSTYLE reads: ByColor in a drawing plotted by colour, else ByLayer, ByBlock or the name of the style the header points to.</summary>
         /// <param name="database">The drawing.</param>
@@ -67,12 +93,10 @@ namespace OpenCAD2D
 
             names.Add(CadPlotStyleSheet.NormalName);
             string table = TableName(document);
-            CadPlotStyleSheet sheet =
-                table.Length == 0 ? null : CadPlotStyleFolder.Load(document.PlotStyleFolder, table);
             IEnumerable<string> others =
-                table.Length == 0 ? Enumerable.Empty<string>()
-                : sheet != null && sheet.IsNamed ? sheet.Styles.Select(s => CadCommands.StyleDisplayName(s, s.Name))
-                : dictionary.Select(e => e.Key);
+                table.Length == 0
+                    ? Enumerable.Empty<string>()
+                    : StylesOf(document.PlotStyleFolder, table) ?? dictionary.Select(e => e.Key);
 
             foreach (string name in others)
             {
@@ -83,6 +107,41 @@ namespace OpenCAD2D
             }
 
             return names;
+        }
+
+        /// <summary>The styles of a table a document's folder holds, read once for each file and again when it is written to; null where the table cannot be read or is not a named one.</summary>
+        private static IReadOnlyList<string> StylesOf(string folder, string table)
+        {
+            string path = null;
+
+            try
+            {
+                path = string.IsNullOrWhiteSpace(folder) ? null : Path.Combine(folder, table);
+            }
+            catch (Exception exception) when (exception is ArgumentException || exception is NotSupportedException)
+            {
+                // A name with letters no file has: the folder reads none, and says nothing here.
+            }
+
+            string key = (folder ?? string.Empty) + "|" + table;
+
+            lock (Tables)
+            {
+                if (Tables.TryGetValue(key, out TableStyles held) && held.IsCurrent(path))
+                {
+                    return held.Styles;
+                }
+
+                bool exists = path != null && File.Exists(path);
+                DateTime stamp = exists ? File.GetLastWriteTimeUtc(path) : default(DateTime);
+                CadPlotStyleSheet sheet = CadPlotStyleFolder.Load(folder, table);
+                IReadOnlyList<string> styles =
+                    sheet != null && sheet.IsNamed
+                        ? sheet.Styles.Select(s => CadCommands.StyleDisplayName(s, s.Name)).ToList()
+                        : null;
+                Tables[key] = new TableStyles(exists ? path : null, stamp, styles);
+                return styles;
+            }
         }
 
         /// <summary>The file name of the plot style table the current layout names; empty where it names none.</summary>
@@ -127,8 +186,10 @@ namespace OpenCAD2D
                 return;
             }
 
-            database.SetHeader("$CEPSNID", new DxfTypedValue(390, HandleOf(database, name)));
+            // The type first, as AutoCAD writes them: a header that lacks both gets them in that order.
+            string handle = HandleOf(database, name);
             database.SetHeader("$CEPSNTYPE", new DxfTypedValue(380, "3"));
+            database.SetHeader("$CEPSNID", new DxfTypedValue(390, handle));
         }
 
         /// <summary>The handle of the entry of ACAD_PLOTSTYLENAME a style is kept by, the entry made (an empty placeholder, as AutoCAD adds one) where the dictionary has none.</summary>

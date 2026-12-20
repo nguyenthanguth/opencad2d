@@ -217,8 +217,9 @@ namespace OpenCAD2D.Wpf
                     return string.Empty;
                 }
 
+                // A colour drawing reads ByColor even for a selection over PROPOBJLIMIT, which shares nothing.
                 return SelectedGeneral() is CadSharedGeneral shared
-                    ? Shown(shared.PlotStyle)
+                    ? (_current.Document.Database.PlotStyleMode ? CadCurrentPlotStyle.ByColor : Shown(shared.PlotStyle))
                     : CadCurrentPlotStyle.Text(_current.Document.Database);
             }
             set

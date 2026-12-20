@@ -124,7 +124,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void InADrawingPlottedByColor_CplotstyleIsReadOnly_AndSetvarOfItChangesNothing()
+        public void InADrawingPlottedByColor_CplotstyleIsReadOnly_AndSetvarOfItChangesNothingNorStampsTheNextObject()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
@@ -133,7 +133,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Cannot change CPLOTSTYLE while in color-dependent mode.", session.History.Last());
             Assert.False(session.IsRunning);
 
-            // AutoLISP's setvar answers and leaves it as it was, as AutoCAD 2021 does.
+            // AutoLISP's setvar answers and leaves it as it was (AutoCAD 2021 answers so too, but its next object takes the style).
             CadSystemVariable variable = session.Registry.FindVariable("CPLOTSTYLE");
             Assert.True(variable.SetFromLisp(session, "Normal"));
             Assert.Equal("\"ByColor\"", Value(session, "CPLOTSTYLE"));
@@ -268,6 +268,119 @@ namespace OpenCAD2D.UnitTest
             CadDocument again = CadDocument.From(DxfDatabase.Parse(document.Database.ToText()), "again.dxf");
             Assert.Equal("Style 1", CadCurrentPlotStyle.Text(again.Database));
             Assert.Equal("\"Style 1\"", Value(Session(again), "CPLOTSTYLE"));
+        }
+
+        [Theory]
+        [InlineData("1", null)]
+        [InlineData("3", "Normal")]
+        public void ADrawingPlottedByColor_WhoseHeaderHoldsACurrentStyle_StampsNoNewObject(string type, string style)
+        {
+            var db = new DxfDatabase("AC1027");
+            db.SetHeader("$CEPSNTYPE", new DxfTypedValue(380, type));
+
+            if (style != null)
+            {
+                string handle = db
+                    .PlotStyleNameDictionary.Where(e => e.Key == style)
+                    .Select(e => e.Value.Handle)
+                    .Single();
+                db.SetHeader("$CEPSNID", new DxfTypedValue(390, handle));
+            }
+
+            CadDocument document = CadDocument.From(db, "colour-header.dxf");
+            Assert.True(document.Database.PlotStyleMode);
+            DxfEntity line = DrawLine(Session(document));
+            Assert.Null(Group(document, line, 380));
+            Assert.Null(Group(document, line, 390));
+        }
+
+        [Fact]
+        public void Undo_TakesBackCplotstyleAndThePlaceholderItAddedToTheDictionary()
+        {
+            CadDocument document = Named();
+            CadCommandSession session = Session(document);
+            Run(session, "SETVAR", "CPLOTSTYLE", "Style 1");
+            Assert.NotNull(HandleOf(document, "Style 1"));
+
+            Assert.True(document.Undo());
+            Assert.Null(HandleOf(document, "Style 1"));
+            Assert.Equal("\"ByLayer\"", Value(session, "CPLOTSTYLE"));
+        }
+
+        [Fact]
+        public void TheHeaderGetsItsTypeBeforeItsId_AsAutoCadWritesThem()
+        {
+            CadDocument document = Named();
+            Run(Session(document), "SETVAR", "CPLOTSTYLE", "Style 1");
+            string text = document.Database.ToText();
+            int type = text.IndexOf("$CEPSNTYPE", StringComparison.Ordinal);
+            int id = text.IndexOf("$CEPSNID", StringComparison.Ordinal);
+            Assert.True(type >= 0 && id > type);
+        }
+
+        [Fact]
+        public void PropertiesPalette_OffersAnObjectTheSameNamesAsTheRibbonAndNothingSelected()
+        {
+            CadDocument document = Named();
+            DxfEntity line = DrawLine(Session(document));
+            CadPropertyRow row = CadProperties
+                .Describe(document, null, new[] { line.Handle })
+                .Groups.SelectMany(g => g.Rows)
+                .Single(r => r.Label == "Plot style");
+            Assert.Equal(new[] { "ByLayer", "ByBlock", "Normal", "Style 1" }, row.Choices);
+            Assert.Equal(PlotStyleRow(document).Choices, row.Choices);
+        }
+
+        [Fact]
+        public void Entmake_TakesNoCplotstyle_AsAutoCad2021DoesNotInTheNamedDrawing()
+        {
+            // AutoCAD 2021, accoreconsole: with CPLOTSTYLE Normal or ByBlock an entmade LINE has no group 390 and no 380.
+            CadDocument document = Named();
+            CadCommandSession session = Session(document);
+
+            foreach (string style in new[] { "Normal", "ByBlock" })
+            {
+                session.Feed("(setvar \"CPLOTSTYLE\" \"" + style + "\")");
+                session.Feed("(entmake '((0 . \"LINE\") (10 0 0 0) (11 1 1 0)))");
+                DxfEntity made = All<DxfLine>(document.ModelSpace).Last();
+                Assert.Null(Group(document, made, 380));
+                Assert.Null(Group(document, made, 390));
+            }
+        }
+
+        [Fact]
+        public void TheNamesOfATable_AreReadAgainWhenItsFileIsWritten_AndNotBefore()
+        {
+            string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cps-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(folder);
+
+            try
+            {
+                string path = System.IO.Path.Combine(folder, "mine.stb");
+                CadPlotStyleSheet sheet = CadPlotStyleSheet.NewNamed();
+                sheet.AddStyle("Alpha");
+                sheet.Save(path);
+
+                CadDocument document = Named("mine.stb");
+                document.PlotStyleFolder = folder;
+                Assert.Equal(new[] { "ByLayer", "ByBlock", "Normal", "Alpha" }, CadCurrentPlotStyle.Names(document));
+
+                sheet.AddStyle("Beta");
+                sheet.Save(path);
+                System.IO.File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+                Assert.Equal(
+                    new[] { "ByLayer", "ByBlock", "Normal", "Alpha", "Beta" },
+                    CadCurrentPlotStyle.Names(document)
+                );
+
+                // A table whose file is gone is no longer listed from the file: the dictionary names stand in.
+                System.IO.File.Delete(path);
+                Assert.Equal(new[] { "ByLayer", "ByBlock", "Normal" }, CadCurrentPlotStyle.Names(document));
+            }
+            finally
+            {
+                System.IO.Directory.Delete(folder, true);
+            }
         }
 
         [Fact]

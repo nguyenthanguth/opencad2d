@@ -91,6 +91,24 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void PlotStyleBox_ReadsByColorForASelectionOverPropobjlimit_InADrawingPlottedByColor()
+        {
+            var db = new DxfDatabase("AC1027");
+            var first = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0));
+            var second = new DxfLine(new GeoPoint3(0, 20, 0), new GeoPoint3(100, 20, 0));
+            db.ModelSpace.AppendEntity(first);
+            db.ModelSpace.AppendEntity(second);
+            MainViewModel model = Opened(db, "plot-style-box-limit.dxf");
+            model.Execute("PROPOBJLIMIT");
+            model.Execute("1");
+            model.Document.Selection.Set(new[] { first.Handle, second.Handle });
+
+            // Over the limit the boxes share nothing and are blank; the Plot Style box is not, as the drawing has one answer.
+            Assert.Null(model.CurrentLineweight);
+            Assert.Equal("ByColor", model.CurrentPlotStyle);
+        }
+
+        [Fact]
         public void PlotStyleBox_StaysGreyedOnByColor_InADrawingPlottedByColor()
         {
             var db = new DxfDatabase("AC1027");
