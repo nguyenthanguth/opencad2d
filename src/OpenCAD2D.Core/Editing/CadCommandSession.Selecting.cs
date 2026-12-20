@@ -782,6 +782,32 @@ namespace OpenCAD2D
         /// </summary>
         private string LastVisible() => Document.LastSelectableHandle();
 
+        /// <summary>
+        /// Drops handles from everything that remembers how the selection was made (the pick order, the clicks, the windows, the
+        /// crossing polygons and the sets beside them), in one pass over each list, so taking 20 000 objects out of 50 000 does
+        /// not scan the lists 20 000 times. The order of what stays is kept.
+        /// </summary>
+        private void ForgetGathered(List<string> handles)
+        {
+            if (handles.Count == 0)
+            {
+                return;
+            }
+
+            var gone = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
+            _pickOrder.RemoveAll(gone.Contains);
+            _clicks.RemoveAll(p => gone.Contains(p.Key));
+            _windows.RemoveAll(w => gone.Contains(w.Key));
+            _crossingPolygons.RemoveAll(p => gone.Contains(p.Item1));
+
+            foreach (string handle in handles)
+            {
+                _whole.Remove(handle);
+                _unwindowed.Remove(handle);
+                _firstNotCrossing.Remove(handle);
+            }
+        }
+
         /// <summary>Undo at "Select objects:": the last change of the selection taken back.</summary>
         private void UndoStep()
         {
@@ -797,14 +823,9 @@ namespace OpenCAD2D
             foreach (string handle in step.Key)
             {
                 _gathered.Remove(handle);
-                _pickOrder.RemoveAll(h => string.Equals(h, handle, StringComparison.OrdinalIgnoreCase));
-                _whole.Remove(handle);
-                _unwindowed.Remove(handle);
-                _clicks.RemoveAll(p => string.Equals(p.Key, handle, StringComparison.OrdinalIgnoreCase));
-                _windows.RemoveAll(w => string.Equals(w.Key, handle, StringComparison.OrdinalIgnoreCase));
-                _crossingPolygons.RemoveAll(p => string.Equals(p.Item1, handle, StringComparison.OrdinalIgnoreCase));
-                _firstNotCrossing.Remove(handle);
             }
+
+            ForgetGathered(step.Key);
 
             foreach (string handle in step.Value)
             {

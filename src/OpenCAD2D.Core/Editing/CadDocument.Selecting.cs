@@ -258,17 +258,33 @@ namespace OpenCAD2D
         /// <summary>
         /// The handle of the last selectable entity created in the working space (highest hex handle): skips paper viewport 1
         /// and entities on off, frozen or viewport-frozen layers, while keeping entities hidden via HIDEOBJECTS (group 60 = 1),
-        /// matching AutoCAD 2021's <c>SELECT _L</c> and <c>(ssget "_L")</c>. Null when none qualifies.
+        /// matching AutoCAD 2021's <c>SELECT _L</c> and <c>(ssget "_L")</c>. Null when none qualifies. Reads the handles of the
+        /// space in the order of their value, kept from one call to the next, so a drawing of 300 000 lines gives it at once
+        /// after each entity made, where it walked every entity each time.
         /// </summary>
         internal string LastSelectableHandle()
         {
+            HandleOrder order = HandleOrderOf(WorkingSpace.Block);
+
+            if (order == null)
+            {
+                return null;
+            }
+
             DxfLayerTable layers = Database.LayerTable;
             ISet<string> viewportFrozen = CadViewportSnap.FrozenIn(ActiveViewport);
-            string last = null;
-            ulong highest = 0;
 
-            foreach (DxfEntity entity in WorkingSpace.Block)
+            for (int i = order.Entries.Count - 1; i >= 0; i--)
             {
+                DxfItem item = order.Entries[i].Item;
+
+                if (item.IsRemoved)
+                {
+                    continue;
+                }
+
+                DxfEntity entity = DxfEntity.Of(item);
+
                 if (
                     entity.IsErased
                     || string.IsNullOrEmpty(entity.Handle)
@@ -293,26 +309,191 @@ namespace OpenCAD2D
                     }
                 }
 
+                return entity.Handle;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// The entities of a space with a numeric handle, in the order of the handle, the earlier of two equal ones last (the
+        /// one <see cref="LastSelectableHandle"/> takes). Entities added to the end of the space are put in as they come, and
+        /// entities taken out stay in the list and are passed over by the one who reads it, so only a change of another kind
+        /// (an entity put back in the middle, a mix of both) makes it again.
+        /// </summary>
+        private sealed class HandleOrder
+        {
+            internal DxfSpace Space { get; set; }
+
+            internal int Version { get; set; }
+
+            internal int Count { get; set; }
+
+            internal DxfItem Tail { get; set; }
+
+            internal bool HasColumns { get; set; }
+
+            internal DxfFile File { get; set; }
+
+            internal int FileEditCount { get; set; }
+
+            internal int NextSequence { get; set; }
+
+            internal List<Lisp.LispDrawing.BlockIndex.HandleEntry> Entries { get; set; }
+
+            /// <summary>Puts an entity that was made after all the ones in the list in its place.</summary>
+            internal void Add(DxfItem item)
+            {
                 if (
-                    !ulong.TryParse(
-                        entity.Handle,
+                    string.IsNullOrEmpty(item.Handle)
+                    || !ulong.TryParse(
+                        item.Handle,
                         System.Globalization.NumberStyles.HexNumber,
                         System.Globalization.CultureInfo.InvariantCulture,
                         out ulong value
                     )
                 )
                 {
-                    continue;
+                    NextSequence++;
+                    return;
                 }
 
-                if (last == null || value > highest)
+                // Of equal values the later made is placed first, so the earlier is the one read last.
+                int low = 0;
+                int high = Entries.Count;
+
+                while (low < high)
                 {
-                    last = entity.Handle;
-                    highest = value;
+                    int mid = low + ((high - low) >> 1);
+
+                    if (Entries[mid].Handle < value)
+                    {
+                        low = mid + 1;
+                    }
+                    else
+                    {
+                        high = mid;
+                    }
+                }
+
+                Entries.Insert(low, new Lisp.LispDrawing.BlockIndex.HandleEntry(value, NextSequence++, item));
+            }
+        }
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<
+            DxfBlockTableRecord,
+            HandleOrder
+        > HandleOrders = new System.Runtime.CompilerServices.ConditionalWeakTable<DxfBlockTableRecord, HandleOrder>();
+
+        /// <summary>The handles of the entities of a block in the order of their value, kept up to date as entities are added to it or taken out; null where the block is in no file.</summary>
+        private static HandleOrder HandleOrderOf(DxfBlockTableRecord block)
+        {
+            DxfSpace now = block.EntitySpace;
+
+            if (now == null)
+            {
+                return null;
+            }
+
+            if (HandleOrders.TryGetValue(block, out HandleOrder kept) && ReferenceEquals(kept.Space, now))
+            {
+                bool columnsValid =
+                    !kept.HasColumns || (kept.File != null && kept.FileEditCount == kept.File.EditCount);
+
+                if (kept.Version == now.Version && kept.Count == now.Count && columnsValid)
+                {
+                    return kept;
+                }
+
+                int versions = now.Version - kept.Version;
+                int added = now.Count - kept.Count;
+
+                // Entities only added to the end, so that the one that was last still is where it was. The library gives no
+                // signal for entities put back in the middle (DxfSpace.Reinsert puts a batch back for one change of version); one put
+                // back before the last entity moves it, which the check of the tail catches, and a batch of more than one differs
+                // in count from the change of version unless entities were also removed in the same interval (n put back = 2r + 1
+                // with the tail unmoved), which no command is known to do.
+                if (
+                    !kept.HasColumns
+                    && versions > 0
+                    && versions == added
+                    && (kept.Count == 0 || ReferenceEquals(now[kept.Count - 1], kept.Tail))
+                )
+                {
+                    bool plain = true;
+
+                    for (int i = kept.Count; i < now.Count && plain; i++)
+                    {
+                        plain = !(now[i].Type == "MTEXT" && DxfBlockTableRecord.ListsLinkedColumns(now[i]));
+                    }
+
+                    if (plain)
+                    {
+                        for (int i = kept.Count; i < now.Count; i++)
+                        {
+                            kept.Add(now[i]);
+                        }
+
+                        kept.Version = now.Version;
+                        kept.Count = now.Count;
+                        kept.Tail = now.Count > 0 ? now[now.Count - 1] : null;
+                        return kept;
+                    }
+                }
+                else if (!kept.HasColumns && versions > 0 && versions == -added)
+                {
+                    // Entities only taken out: they stay in the list, whoever reads it passes over a removed one.
+                    kept.Version = now.Version;
+                    kept.Count = now.Count;
+                    kept.Tail = now.Count > 0 ? now[now.Count - 1] : null;
+                    return kept;
                 }
             }
 
-            return last;
+            IReadOnlyList<DxfItem> items = block.WalkedItems(out DxfSpace space, out int version, out bool hasColumns);
+            DxfFile file = items.Count > 0 ? items[0].File : null;
+            var made = new HandleOrder
+            {
+                Space = space,
+                Version = version,
+                Count = now.Count,
+                Tail = now.Count > 0 ? now[now.Count - 1] : null,
+                HasColumns = hasColumns,
+                File = file,
+                FileEditCount = file?.EditCount ?? 0,
+                Entries = new List<Lisp.LispDrawing.BlockIndex.HandleEntry>(items.Count),
+            };
+
+            for (int i = 0; i < items.Count; i++)
+            {
+                DxfItem item = items[i];
+                ulong value = 0;
+
+                if (
+                    !string.IsNullOrEmpty(item.Handle)
+                    && ulong.TryParse(
+                        item.Handle,
+                        System.Globalization.NumberStyles.HexNumber,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out value
+                    )
+                )
+                {
+                    made.Entries.Add(new Lisp.LispDrawing.BlockIndex.HandleEntry(value, i, item));
+                }
+            }
+
+            made.NextSequence = items.Count;
+            made.Entries.Sort(
+                (a, b) =>
+                {
+                    int byValue = a.Handle.CompareTo(b.Handle);
+                    return byValue != 0 ? byValue : b.Index.CompareTo(a.Index);
+                }
+            );
+            HandleOrders.Remove(block);
+            HandleOrders.Add(block, made);
+            return made;
         }
 
         /// <summary>The groups of the drawing in the order of their dictionary; none where it has no ACAD_GROUP.</summary>

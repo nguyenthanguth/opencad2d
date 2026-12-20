@@ -85,14 +85,17 @@ namespace OpenCAD2D
             var purgeable = new List<CadPurgeCategory>();
             var inUse = new List<CadPurgeCategory>();
 
-            foreach (KeyValuePair<string, string> kind in PurgeTree)
+            List<List<KeyValuePair<string, DxfDBObject>>> unusedByKind = UnusedOfKinds(
+                c.Database,
+                PurgeTree.Select(k => k.Key).ToList(),
+                "*",
+                false
+            );
+
+            for (int k = 0; k < PurgeTree.Length; k++)
             {
-                List<KeyValuePair<string, DxfDBObject>> unused = Unused(
-                    c,
-                    kind.Key,
-                    "*",
-                    includeAnonymousBlocks: false
-                );
+                KeyValuePair<string, string> kind = PurgeTree[k];
+                List<KeyValuePair<string, DxfDBObject>> unused = unusedByKind[k];
                 purgeable.Add(
                     new CadPurgeCategory(
                         kind.Value,
@@ -209,11 +212,18 @@ namespace OpenCAD2D
                 // What the purge left unused, nested in what was purged: not what was unused before, nor what was kept.
                 pending = new List<KeyValuePair<string[], string>>();
 
-                foreach (string[] kind in PurgeKinds)
+                List<List<KeyValuePair<string, DxfDBObject>>> unusedByKind = UnusedOfKinds(
+                    c.Database,
+                    PurgeKinds.Select(k => k[0]).ToList(),
+                    "*",
+                    false
+                );
+
+                for (int k = 0; k < PurgeKinds.Length; k++)
                 {
-                    foreach (
-                        KeyValuePair<string, DxfDBObject> item in Unused(c, kind[0], "*", includeAnonymousBlocks: false)
-                    )
+                    string[] kind = PurgeKinds[k];
+
+                    foreach (KeyValuePair<string, DxfDBObject> item in unusedByKind[k])
                     {
                         string key = kind[0] + "|" + item.Key;
 
