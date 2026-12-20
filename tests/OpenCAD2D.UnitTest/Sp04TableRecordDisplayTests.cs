@@ -242,11 +242,25 @@ namespace OpenCAD2D.UnitTest
         /// <param name="step">What the edit is, for a failure.</param>
         /// <param name="edit">The edit, made on each copy; true where it made a change.</param>
         /// <param name="keepsLists">Whether the display lists of every space stay the very lists they were.</param>
+        /// <param name="prepare">What is done to each copy first, and drawn, before the lists are taken; it may write outside the undo list.</param>
         /// <param name="undoes">Whether the edit is undone and redone, each compared; false for an edit that writes into the drawing outside the undo list.</param>
-        private static CadDocument Check(string step, Func<CadDocument, bool> edit, bool keepsLists, bool undoes = true)
+        private static CadDocument Check(
+            string step,
+            Func<CadDocument, bool> edit,
+            bool keepsLists,
+            bool undoes = true,
+            Action<CadDocument> prepare = null
+        )
         {
             CadDocument patched = Open();
             CadDocument whole = Open();
+
+            if (prepare != null)
+            {
+                prepare(patched);
+                prepare(whole);
+            }
+
             DisplayList2[] before = patched.Spaces.Select(patched.GetDisplay).ToArray();
             Assert.True(edit(patched), step + ": the edit was refused on the first copy");
             Assert.True(edit(whole), step + ": the edit was refused on the second copy");
@@ -611,6 +625,65 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(before.SequenceEqual(patched.Spaces.Select(patched.GetDisplay), ReferenceComparer.Instance));
             AssertAsRegen(patched, whole, "Multiline styles");
+        }
+
+        /// <summary>A multiline of the style WALL2 drawn while the drawing has no such style (the style taken out), model space drawn.</summary>
+        private static void MlineOfAMissingStyle(CadDocument d)
+        {
+            Run(Session(d), "MLSTYLE", "N", "WALL2", Enter, Enter);
+            Run(Session(d), "MLINE", "ST", "WALL2", P(0, 600), P(100, 600), Enter);
+            d.Database.MLStyleDictionary.Remove("WALL2");
+            d.Regen();
+            Frames(d);
+        }
+
+        [Fact]
+        public void AMultilineStyleMadeThatAMultilineNamed_DrawsTheMultiline_AsARegenerationDraws() =>
+            Check(
+                "MLSTYLE New of a name a multiline has",
+                d => Run(Session(d), "MLSTYLE", "N", "WALL2", Enter, Enter) != null,
+                false,
+                false,
+                MlineOfAMissingStyle
+            );
+
+        [Fact]
+        public void AMultilineStyleRenamedToTheNameAMultilineHas_DrawsTheMultiline_AsARegenerationDraws() =>
+            Check(
+                "MLSTYLE Rename to a name a multiline has",
+                d => Run(Session(d), "MLSTYLE", "R", "WALL3", "WALL2", Enter) != null,
+                false,
+                false,
+                d =>
+                {
+                    Run(Session(d), "MLSTYLE", "N", "WALL3", Enter, Enter);
+                    MlineOfAMissingStyle(d);
+                }
+            );
+
+        [Fact]
+        public void LayersMerged_WhileTheBlockEditorIsOpenOnABlockWithObjectsOnThem_DrawsTheReferences_AsARegenerationDraws() =>
+            Check(
+                "LAYMRG in the Block Editor",
+                d => OpenEditor(d) && Done(CadLayerEditor.Merge(d, new[] { "Iron" }, "Steel")),
+                false,
+                false
+            );
+
+        [Fact]
+        public void LayersDeletedWithTheirObjects_WhileTheBlockEditorIsOpenOnABlockWithObjectsOnThem_DrawsTheReferences_AsARegenerationDraws() =>
+            Check(
+                "LAYDEL in the Block Editor",
+                d => OpenEditor(d) && Done(CadLayerEditor.DeleteWithObjects(d, new[] { "Iron" })),
+                false,
+                false
+            );
+
+        private static bool OpenEditor(CadDocument d)
+        {
+            bool opened = d.OpenBlockEditor("BOX").Succeeded;
+            d.GetDisplay(d.BlockEditor.Space);
+            return opened;
         }
 
         [Fact]

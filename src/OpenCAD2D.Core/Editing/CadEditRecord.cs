@@ -189,12 +189,15 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets or sets whether a <see cref="CadEditRecordKind.TableChanged"/> record is of a layer, text style or linetype made,
-        /// renamed or taken out where no list drawn names the old or the new name (a text style or linetype the builder has read
-        /// no entity through: <see cref="CadDocument.TextStyleRead"/>, <see cref="CadDocument.LinetypeRead"/>; a layer nothing
-        /// is on), and of how the entities that name the record are drawn nothing else: no display list, pick index or handle
-        /// is dropped and no space is drawn again, but the builder is made again, so that it forgets what it kept of the names
-        /// (a font found for a style that is now another's, the dashes of a linetype, the state of a layer taken out). A
-        /// 300 000-line plan keeps its lists when a text style is renamed or a linetype loaded.
+        /// renamed or taken out where nothing drawn is known to name it, and nothing else: no display list, pick index or handle is
+        /// dropped and no space is drawn again, but the builder is made again, so that it forgets what it kept of the names (a font
+        /// found for a style that is now another's, the dashes of a linetype, the state of a layer taken out). What is checked
+        /// differs by record: a text style or linetype made, loaded or renamed to a name no builder has looked up
+        /// (<see cref="CadDocument.TextStyleRead"/>, <see cref="CadDocument.LinetypeRead"/>), and a text style renamed that no
+        /// linetype draws letters in and that is not Standard, check the new name only, the entities that name the old one following
+        /// it through the library; a text style deleted is one no entity names; a layer deleted is one nothing is on; layers merged or
+        /// deleted with their objects set it where every object on them has a record of its own and no Block Editor is open.
+        /// A 300 000-line plan keeps its lists when a text style is renamed or a linetype loaded.
         /// </summary>
         internal bool ForgetsNames { get; set; }
 

@@ -56,7 +56,7 @@ namespace OpenCAD2D
                     c.Database,
                     new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", old, name)
                     {
-                        DrawsNothing = true,
+                        DrawsNothing = !MlineNames(c.Database, name),
                     }
                 ),
                 s =>
@@ -191,7 +191,7 @@ namespace OpenCAD2D
                         c.Database,
                         new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, name)
                         {
-                            DrawsNothing = true,
+                            DrawsNothing = !MlineNames(c.Database, name),
                         }
                     ),
                     s =>
