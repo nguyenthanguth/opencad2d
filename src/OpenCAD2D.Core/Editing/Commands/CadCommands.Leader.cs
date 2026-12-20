@@ -853,9 +853,7 @@ namespace OpenCAD2D
                 TextHeight = c.Database.Dimtxt * LeaderScale(c),
             };
 
-            // AutoCAD 2021 writes 72 of 1 (left to right) on the MTEXT of a leader. The library leaves group 72 out where it is the
-            // default, so the group is written by going through the other value first.
-            text.FlowDirection = DxfFlowDirection.ByStyle;
+            // AutoCAD 2021 writes 72 of 1 (left to right) on the MTEXT of a leader; the library writes the group for it.
             text.FlowDirection = DxfFlowDirection.LeftToRight;
             text.TextStyleName = LeaderTextStyle(c);
             return text;
