@@ -139,7 +139,7 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                SayRefused(CadPropertyEditor.Set(_current.Document, SelectedHandles(), "Lineweight", value));
+                SayRefused(SetOnOpenLayers(SelectedHandles(), "Lineweight", value));
                 RaiseRibbonBoxes();
             }
         }
@@ -188,7 +188,7 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                SayRefused(CadPropertyEditor.Set(_current.Document, SelectedHandles(), "Transparency", value));
+                SayRefused(SetOnOpenLayers(SelectedHandles(), "Transparency", value));
                 RaiseRibbonBoxes();
             }
         }
@@ -229,7 +229,7 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                SayRefused(CadPropertyEditor.Set(_current.Document, SelectedHandles(), "Plot style", value));
+                SayRefused(SetOnOpenLayers(SelectedHandles(), "Plot style", value));
                 RaiseRibbonBoxes();
             }
         }

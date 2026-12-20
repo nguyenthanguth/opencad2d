@@ -402,7 +402,7 @@ namespace OpenCAD2D.Wpf
             }
             else if (StyleHandles(kind) is IReadOnlyList<string> handles && handles.Count > 0)
             {
-                SayRefused(CadPropertyEditor.Set(_current.Document, handles, propertyLabel, value));
+                SayRefused(SetOnOpenLayers(handles, propertyLabel, value));
             }
             else
             {
@@ -471,6 +471,38 @@ namespace OpenCAD2D.Wpf
             {
                 Say(result.Message);
             }
+        }
+
+        /// <summary>
+        /// A row of Properties, or a box of the ribbon, typed into the objects selected: those on a locked layer keep what they
+        /// have and the others change, and the command line says how many were left ("1 was on a locked layer."), as the
+        /// selection of a command says them. A selection locked whole is refused with the words of
+        /// <see cref="CadPropertyEditor.Set"/>, nothing written. The API (MCP, Remote, plugins) keeps that refusal for any
+        /// locked object. How AutoCAD 2021's palette treats a mixed selection is not measured.
+        /// </summary>
+        private CadEditResult SetOnOpenLayers(IReadOnlyCollection<string> handles, string label, string value)
+        {
+            if (handles == null || handles.Count == 0)
+            {
+                return CadPropertyEditor.Set(_current.Document, handles, label, value);
+            }
+
+            var distinct = handles.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            List<string> kept = CadCommandContext.OnOpenLayers(_current.Document, distinct, out int locked);
+
+            if (locked == 0 || kept.Count == 0)
+            {
+                return CadPropertyEditor.Set(_current.Document, handles, label, value);
+            }
+
+            CadEditResult result = CadPropertyEditor.Set(_current.Document, kept, label, value);
+
+            if (result.Succeeded)
+            {
+                Say(CadCommandContext.LockedLine(locked));
+            }
+
+            return result;
         }
 
         private static double SafeTextSize(DxfDatabase database)

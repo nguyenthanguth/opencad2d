@@ -72,10 +72,18 @@ namespace OpenCAD2D.Wpf
 
                 string old = _value;
                 _value = typed;
+                ValueBeforeEdit = old;
 
-                if (!_commit(this, typed))
+                try
                 {
-                    _value = old;
+                    if (!_commit(this, typed))
+                    {
+                        _value = old;
+                    }
+                }
+                finally
+                {
+                    ValueBeforeEdit = null;
                 }
 
                 Raise(nameof(Value));
@@ -84,6 +92,13 @@ namespace OpenCAD2D.Wpf
                 Raise(nameof(SwatchRgb));
             }
         }
+
+        /// <summary>
+        /// Gets the value the row had before the edit being committed, which <see cref="Value"/> has already taken the new text
+        /// over (a colour row chosen as "Select Color..." has that text for a value while the dialog asks for the colour); null
+        /// outside a commit.
+        /// </summary>
+        internal string ValueBeforeEdit { get; private set; }
 
         /// <summary>Gets whether the row holds a colour: the presenter's Color row, or a row of kind <see cref="CadPropertyKind.Color"/> a plugin or an extension gave.</summary>
         public bool IsColor { get; }

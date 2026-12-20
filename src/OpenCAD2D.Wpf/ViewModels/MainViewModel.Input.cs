@@ -407,7 +407,7 @@ namespace OpenCAD2D.Wpf
                 }
                 else
                 {
-                    CadEditResult result = CadPropertyEditor.Set(_current.Document, SelectedHandles(), "Color", value);
+                    CadEditResult result = SetOnOpenLayers(SelectedHandles(), "Color", value);
 
                     if (!result.Succeeded)
                     {
@@ -1020,12 +1020,7 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                CadEditResult result = CadPropertyEditor.Set(
-                    _current.Document,
-                    selected,
-                    "Color",
-                    SelectColorViewModel.Text(dialog.Color)
-                );
+                CadEditResult result = SetOnOpenLayers(selected, "Color", SelectColorViewModel.Text(dialog.Color));
 
                 if (!result.Succeeded)
                 {

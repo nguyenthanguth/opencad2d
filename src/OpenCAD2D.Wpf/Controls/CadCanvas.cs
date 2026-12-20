@@ -554,6 +554,13 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public event EventHandler ShortcutMenuRequested;
 
+        /// <summary>
+        /// Raised by a right-click that is Enter (a command runs and SHORTCUTMENU gives its prompt no menu, or a quick click with
+        /// SHORTCUTMENU's 16): the window answers it as the key Enter does, taking a value typed in the command line and a field
+        /// of dynamic input locked by Tab. With no handler the canvas gives the session an Enter itself.
+        /// </summary>
+        public event EventHandler EnterRequested;
+
         /// <summary>Raised by a double click on an object with no command running: the window edits a text in place, as AutoCAD's double click runs TEXTEDIT.</summary>
         public event EventHandler<CadObjectEventArgs> ObjectDoubleClicked;
 
@@ -2642,7 +2649,16 @@ namespace OpenCAD2D.Wpf
             {
                 // A right click is Enter while a command runs and SHORTCUTMENU gives its prompt no menu, as with AutoCAD's
                 // 11 where it offers no options; with SHORTCUTMENU's 16 a click shorter than ShortcutMenuDuration milliseconds is Enter.
-                Session?.Enter();
+                // The window's handler takes what is typed and the field of dynamic input locked by Tab, as the key Enter does.
+                if (EnterRequested != null)
+                {
+                    EnterRequested(this, EventArgs.Empty);
+                }
+                else
+                {
+                    Session?.Enter();
+                }
+
                 SelectionChanged?.Invoke(this, EventArgs.Empty);
                 e.Handled = true;
             }
