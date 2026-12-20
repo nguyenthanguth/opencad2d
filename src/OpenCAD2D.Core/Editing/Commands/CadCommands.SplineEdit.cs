@@ -54,6 +54,7 @@ namespace OpenCAD2D
 
                 if (!(c.Document.FindEntity(picked) is DxfSpline))
                 {
+                    c.Write("Object selected is not a spline.");
                     continue;
                 }
 
@@ -392,22 +393,24 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                yield return CadPrompt.ForKeyword(
-                    "Enter a fit data option",
-                    new[]
-                    {
-                        "Add",
-                        spline.Closed ? "Open" : "Close",
-                        "Delete",
-                        "Kink",
-                        "Move",
-                        "Purge",
-                        "Tangents",
-                        "toLerance",
-                        "eXit",
-                    },
-                    "eXit"
-                );
+                yield return CadPrompt
+                    .ForKeyword(
+                        "Enter a fit data option",
+                        new[]
+                        {
+                            "Add",
+                            spline.Closed ? "Open" : "Close",
+                            "Delete",
+                            "Kink",
+                            "Move",
+                            "Purge",
+                            "Tangents",
+                            "toLerance",
+                            "eXit",
+                        },
+                        "eXit"
+                    )
+                    .BreakingBeforeKeywords();
 
                 if (c.Input.IsNone || c.Input.Is("eXit"))
                 {

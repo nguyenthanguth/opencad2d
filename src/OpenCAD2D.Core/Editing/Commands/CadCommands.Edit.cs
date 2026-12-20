@@ -543,6 +543,7 @@ namespace OpenCAD2D
             GeoPoint2 first = c.Input.Point;
             GeoPoint2 second;
             GeoTransform3 mirror;
+            bool apart = true;
 
             while (true)
             {
@@ -575,11 +576,15 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write(
-                    (second - first).Length > c.Session.Tolerance.EqualPoint
-                        ? "Invalid point: the mirror line is too short."
-                        : "Invalid point: the mirror line needs two points apart."
-                );
+                // Two points that are one are taken as AutoCAD 2021 takes them: the objects are copied in place.
+                if (!((second - first).Length > c.Session.Tolerance.EqualPoint))
+                {
+                    mirror = GeoTransform3.Identity;
+                    apart = false;
+                    break;
+                }
+
+                c.Write("Invalid point: the mirror line is too short.");
             }
 
             yield return CadPrompt.ForKeyword("Erase source objects?", new[] { "Yes", "No" }, "No");
@@ -595,7 +600,7 @@ namespace OpenCAD2D
                 !c.Input.Is("Yes"),
                 "Mirror",
                 Values(first.X, first.Y, second.X, second.Y),
-                MirrorReadable(c.Session, mirror)
+                apart ? MirrorReadable(c.Session, mirror) : null
             );
         }
 

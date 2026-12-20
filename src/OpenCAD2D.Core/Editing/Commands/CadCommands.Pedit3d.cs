@@ -170,6 +170,7 @@ namespace OpenCAD2D
                 at = Math.Max(0, Math.Min(at, frame.Count - 1));
                 yield return CadPrompt
                     .ForKeyword("Enter a vertex editing option", Pedit3dVertexOptions, way)
+                    .BreakingBeforeKeywords()
                     .Marking(Flat(frame[at]));
 
                 if (c.Input.Is("eXit") || c.Input.Kind != CadInputKind.Keyword)

@@ -1334,7 +1334,15 @@ namespace OpenCAD2D
 
             if (!c.Database.BlockTable.Has(name))
             {
-                c.Write("Block \"" + name + "\" not found.");
+                if (file == null)
+                {
+                    WriteFileNotFound(c, DrawingFileWithDefault(name));
+                }
+                else
+                {
+                    c.Write("Block \"" + name + "\" not found.");
+                }
+
                 yield break;
             }
 
@@ -2718,6 +2726,37 @@ namespace OpenCAD2D
         }
 
         internal static double UnitMillimetres(DxfUnits units) => CadUnitScale.Millimetres(units);
+
+        /// <summary>
+        /// Says a name that is no block of the drawing and no file is not found, as AutoCAD 2021's -INSERT says it: the file
+        /// name, then the folders searched (the drawing's own, marked as the current directory, then the support folders), then
+        /// "*Invalid*".
+        /// </summary>
+        private static void WriteFileNotFound(CadCommandContext c, string file)
+        {
+            c.Write("\"" + file + "\": Can't find file in search path:");
+            string own = c.Document.DrawingFolder;
+
+            if (!string.IsNullOrEmpty(own))
+            {
+                c.Write("  " + WithSeparator(own) + " (current directory)");
+            }
+
+            foreach (string folder in c.Document.SupportFolders)
+            {
+                if (!string.IsNullOrWhiteSpace(folder))
+                {
+                    c.Write("  " + WithSeparator(folder));
+                }
+            }
+
+            c.Write("*Invalid*");
+        }
+
+        private static string WithSeparator(string folder) =>
+            folder.EndsWith("\\", StringComparison.Ordinal) || folder.EndsWith("/", StringComparison.Ordinal)
+                ? folder
+                : folder + Path.DirectorySeparatorChar;
 
         private static string DrawingFileWithDefault(string path) =>
             CadDrawingFile.IsDrawingName(path) ? path : path + ".dwg";

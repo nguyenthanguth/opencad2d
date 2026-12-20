@@ -49,15 +49,24 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ASecondPointOnTheFirst_IsStillRefusedByMirrorAsNeedingTwoPointsApart()
+        public void ASecondPointOnTheFirst_MakesMirrorCopyTheObjectsInPlace_AsAutoCadDoes()
         {
             CadDocument document = Plan();
             CadCommandSession session = Typed(document);
+            int before = document.Database.ModelSpace.Count();
 
             Run(session, "MIRROR", new[] { "A2" }, Enter, P(0, 0), P(5E-10, 0));
 
-            Assert.Contains("Invalid point: the mirror line needs two points apart.", session.History);
-            Assert.True(session.IsRunning);
+            // AutoCAD 2021 (accoreconsole, MIRROR with both points at 20,40) goes on to "Erase source objects?" and, answered N,
+            // leaves a copy on the original.
+            Assert.DoesNotContain("Invalid point: the mirror line needs two points apart.", session.History);
+            Assert.Equal("Erase source objects? [Yes/No] <No>:", session.PromptText);
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+            Assert.Equal(before + 1, document.Database.ModelSpace.Count());
+            DxfLine copy = document.Database.ModelSpace.OfType<DxfLine>().Last(l => !l.IsErased);
+            Near(new GeoPoint3(0, 0, 0), copy.StartPoint);
+            Near(new GeoPoint3(0, 50, 0), copy.EndPoint);
         }
 
         [Fact]

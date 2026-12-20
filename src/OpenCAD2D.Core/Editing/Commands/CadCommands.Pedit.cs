@@ -85,6 +85,7 @@ namespace OpenCAD2D
                         CadPrompt
                             .ForEntity("Select polyline", new[] { "Multiple" })
                             .Expecting("Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Multiple]:")
+                            .MissingQuietly()
                     )
                 )
                 {
@@ -1595,6 +1596,7 @@ namespace OpenCAD2D
                 GeoPoint2 here = PeditWorld(polyline, frame[at].At);
                 yield return CadPrompt
                     .ForKeyword("Enter a vertex editing option", PeditVertexOptions, way)
+                    .BreakingBeforeKeywords()
                     .Marking(here);
 
                 if (c.Input.Is("eXit") || c.Input.Kind != CadInputKind.Keyword)

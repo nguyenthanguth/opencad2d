@@ -159,16 +159,15 @@ namespace OpenCAD2D
                 double sideB = (corners[3] - corners[0]).Length;
                 double shortest = Math.Min(sideA, sideB);
 
-                if (
-                    !(shortest > c.Session.Tolerance.EqualPoint)
-                    || double.IsNaN(shortest)
-                    || double.IsInfinity(shortest)
-                )
+                if (double.IsNaN(shortest) || double.IsInfinity(shortest))
                 {
                     return null;
                 }
 
-                bool fits = back + forward <= shortest + c.Session.Tolerance.EqualPoint;
+                // Sides with no length are drawn as the plain rectangle of eight vertices all the same, as AutoCAD draws them.
+                bool fits =
+                    shortest > c.Session.Tolerance.EqualPoint
+                    && back + forward <= shortest + c.Session.Tolerance.EqualPoint;
                 double turn = (corners[1] - corners[0]).CrossProduct(corners[3] - corners[0]);
                 double bulge = fits && fillet != 0.0 ? (turn > 0.0 ? 1.0 : -1.0) * Math.Tan(Math.PI / 8.0) : 0.0;
                 int at = 0;
@@ -176,25 +175,30 @@ namespace OpenCAD2D
                 for (int i = 0; i < 4; i++)
                 {
                     GeoPoint2 corner = corners[i];
-                    GeoVector2 arr = corner - corners[(i + 3) % 4];
-                    GeoVector2 lvg = corners[(i + 1) % 4] - corner;
-                    double arrLen = arr.Length;
-                    double lvgLen = lvg.Length;
+                    GeoPoint2 start = corner;
+                    GeoPoint2 end = corner;
 
-                    if (
-                        !(arrLen > c.Session.Tolerance.EqualPoint)
-                        || !(lvgLen > c.Session.Tolerance.EqualPoint)
-                        || double.IsInfinity(arrLen)
-                        || double.IsInfinity(lvgLen)
-                    )
+                    if (fits)
                     {
-                        return null;
+                        GeoVector2 arr = corner - corners[(i + 3) % 4];
+                        GeoVector2 lvg = corners[(i + 1) % 4] - corner;
+                        double arrLen = arr.Length;
+                        double lvgLen = lvg.Length;
+
+                        if (
+                            !(arrLen > c.Session.Tolerance.EqualPoint)
+                            || !(lvgLen > c.Session.Tolerance.EqualPoint)
+                            || double.IsInfinity(arrLen)
+                            || double.IsInfinity(lvgLen)
+                        )
+                        {
+                            return null;
+                        }
+
+                        start = corner - arr / arrLen * back;
+                        end = corner + lvg / lvgLen * forward;
                     }
 
-                    GeoVector2 arriving = arr / arrLen;
-                    GeoVector2 leaving = lvg / lvgLen;
-                    GeoPoint2 start = fits ? corner - arriving * back : corner;
-                    GeoPoint2 end = fits ? corner + leaving * forward : corner;
                     GeoPoint2 startWorld = ucs.ToWorld(start);
                     GeoPoint2 endWorld = ucs.ToWorld(end);
 
@@ -384,15 +388,17 @@ namespace OpenCAD2D
             double? length = null;
             double? side = null;
 
-            // The corners of the other corner, as it is previewed and made; none where they lie in a line.
-            GeoPoint2[] Corners(GeoPoint2 other)
+            // The corners of the other corner, as it is previewed and made; none where they lie in a line, unless <flat> is set,
+            // which a rectangle made takes (AutoCAD 2021 makes it all the same, with sides of no length, where a preview draws
+            // nothing).
+            GeoPoint2[] Corners(GeoPoint2 other, bool flat)
             {
                 GeoPoint2 b = ucs.ToUcs(other);
                 double rotation = c.Remembered(RectangleRotationKey, 0.0);
 
                 if (rotation == 0.0 && !length.HasValue)
                 {
-                    return Math.Abs(b.X - a.X) > tolerance && Math.Abs(b.Y - a.Y) > tolerance
+                    return flat || (Math.Abs(b.X - a.X) > tolerance && Math.Abs(b.Y - a.Y) > tolerance)
                         ? new[] { a, new GeoPoint2(b.X, a.Y), b, new GeoPoint2(a.X, b.Y) }
                         : null;
                 }
@@ -406,14 +412,14 @@ namespace OpenCAD2D
                     ly = (ly < 0.0 ? -1.0 : 1.0) * side.Value;
                 }
 
-                return Math.Abs(lx) > tolerance && Math.Abs(ly) > tolerance
+                return flat || (Math.Abs(lx) > tolerance && Math.Abs(ly) > tolerance)
                     ? RectangleCorners(a, rotation, lx, ly)
                     : null;
             }
 
-            DxfPolyline Make(GeoPoint2 other)
+            DxfPolyline Make(GeoPoint2 other, bool flat)
             {
-                GeoPoint2[] corners = Corners(other);
+                GeoPoint2[] corners = Corners(other, flat);
                 return corners == null ? null : BuildRectangle(c, corners, defaultElevation);
             }
 
@@ -423,7 +429,7 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForPoint("Specify other corner point", pick, new[] { "Area", "Dimensions", "Rotation" })
-                    .Previewing(CadPreview.MakingOne(c, input => Make(input.Point)));
+                    .Previewing(CadPreview.MakingOne(c, input => Make(input.Point, false)));
 
                 if (c.Input.Is("Area"))
                 {
@@ -539,19 +545,14 @@ namespace OpenCAD2D
 
                 corner = c.Input.Point;
 
-                if (Corners(corner) != null)
-                {
-                    break;
-                }
-
-                c.Write("*Invalid* The corners lie in a line.");
+                break;
             }
 
-            DxfPolyline made = Make(corner);
+            DxfPolyline made = Make(corner, true);
 
             if (made == null)
             {
-                c.Write("*Invalid* The corners lie in a line.");
+                c.Write("*Invalid*");
                 yield break;
             }
 

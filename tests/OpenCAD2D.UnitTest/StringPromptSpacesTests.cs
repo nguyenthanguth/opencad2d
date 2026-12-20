@@ -342,11 +342,11 @@ namespace OpenCAD2D.UnitTest
             session.FeedLine(string.Empty);
             Assert.True(document.Database.BlockTable.Has("B1"));
 
-            // Typed one-line "-INSERT B1 5,5 1 1 0" asks for block "B1 5,5 1 1 0" and inserts nothing.
+            // Typed one-line "-INSERT B1 5,5 1 1 0" asks for block "B1 5,5 1 1 0", finds no block and no such file, and inserts nothing.
             session.FeedLine("-INSERT B1 5,5 1 1 0");
             Assert.False(session.IsRunning);
             Assert.Empty(All<DxfBlockReference>(document.ModelSpace));
-            Assert.Contains("Block \"B1 5,5 1 1 0\" not found.", session.History);
+            Assert.Contains("\"B1 5,5 1 1 0.dwg\": Can't find file in search path:", session.History);
 
             // Typed "-INSERT My Block" keeps the space and inserts "My Block".
             session.FeedLine("-INSERT My Block");

@@ -364,14 +364,48 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The ? of -HATCH's pattern prompt as AutoCAD 2021 answers it: "Enter pattern(s) to list &lt;*&gt;:", then one line for
+        /// each pattern that matches, SOLID first and the presenter's own set after it, the name padded to 16 characters, a
+        /// dash and the description (<c>ANSI31          -  ANSI Iron, Brick, Stone masonry</c>). The answer is a list of names
+        /// with wildcards, separated by commas, in either case.
+        /// </summary>
+        private static IEnumerable<CadPrompt> HatchPatternsListed(CadCommandContext c)
+        {
+            yield return CadPrompt.ForString("Enter pattern(s) to list", "*");
+            string wanted = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().ToUpperInvariant() : "*";
+
+            if (wanted.Length == 0)
+            {
+                wanted = "*";
+            }
+
+            bool Listed(string name) => Lisp.LispInterpreter.WildcardMatch(name.ToUpperInvariant(), wanted);
+
+            if (Listed("SOLID"))
+            {
+                c.Write("SOLID".PadRight(16) + "-  Solid fill");
+            }
+
+            foreach (CadHatchPattern pattern in CadPatternFile.BuiltIn)
+            {
+                if (Listed(pattern.Name))
+                {
+                    c.Write(pattern.Name.PadRight(16) + "-  " + pattern.Description);
+                }
+            }
+        }
+
+        /// <summary>
         /// The properties of a hatch asked as -HATCH asks them: "Enter a pattern name or [?/Solid/User defined/Gradient]", then
         /// for a pattern its scale and angle, for lines of the user's their angle, spacing and whether double, for a gradient its
-        /// name; ? lists the patterns of the presenter's own set.
+        /// name; ? asks which patterns to list (<see cref="HatchPatternsListed"/>) and, where <paramref name="listEnds"/> is
+        /// set (the Properties option of -HATCH), ends there with the settings as they were, back at the command's own prompt.
         /// </summary>
         private static IEnumerable<CadPrompt> HatchPropertiesTyped(
             CadCommandContext c,
             CadHatchSettings settings,
-            bool[] accepted = null
+            bool[] accepted = null,
+            bool listEnds = false
         )
         {
             string offered =
@@ -391,7 +425,16 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("?"))
                 {
-                    c.Write(string.Join(", ", CadPatternFile.BuiltIn.Select(p => p.Name)) + ".");
+                    foreach (CadPrompt prompt in HatchPatternsListed(c))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (listEnds)
+                    {
+                        yield break;
+                    }
+
                     continue;
                 }
 
