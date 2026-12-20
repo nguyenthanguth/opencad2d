@@ -297,18 +297,19 @@ namespace OpenCAD2D.Wpf
         /// A point prompt that also takes text, as ZOOM's takes a scale 2X, keeps the one box: a number typed there is not an X.
         /// CIRCLE's 3P points are fields all the same, the text they take being _tan alone, never a number.
         /// </remarks>
-        public bool IsDynamicInputFields => IsDynamicInputPolar || (IsPointerInputOn && IsPointPromptFields);
+        public bool IsDynamicInputFields =>
+            !IsGripDimensionInput && (IsDynamicInputPolar || (IsPointerInputOn && IsPointPromptFields));
 
         /// <summary>
         /// Gets whether the two fields are dimensional input, the length and the angle from the base point rather than X and Y:
         /// as AutoCAD's while a second point is asked: at a point with a base point of LINE, PLINE, ARC, CIRCLE, ELLIPSE,
         /// POLYGON, XLINE, RAY, MOVE, COPY, STRETCH and OFFSET, of MIRROR, of ROTATE's and SCALE's Reference, of ALIGN, BREAK,
         /// DIST, AREA, MEASUREGEOM, TEXT's Align and Fit, DIMLINEAR, DIMALIGNED, DIMANGULAR, DIMCONTINUE, DIMBASELINE and
-        /// REVCLOUD's next points, and of a grip edit, where the canvas shows the length in a field beside the middle of the
+        /// REVCLOUD's next points, and of a grip edit (a grip stretched that has dimensions of its own shows those instead, <see cref="IsGripDimensionInput"/>), where the canvas shows the length in a field beside the middle of the
         /// rubber band and the angle in one near the base point, with no dimension line or arc drawn. RECTANG's other corner
         /// keeps X and Y, its two sizes, as do the other corners of a box and a dimension line's location.
         /// </summary>
-        public bool IsDynamicInputPolar => IsDimensionInputOn && IsPolarPromptFields;
+        public bool IsDynamicInputPolar => IsDimensionInputOn && IsPolarPromptFields && !IsGripDimensionInput;
 
         /// <summary>
         /// Gets whether the canvas shows the length in a field beside the middle of the rubber band: with the angle
@@ -317,17 +318,18 @@ namespace OpenCAD2D.Wpf
         /// as the command line does. A scale factor has no field, as in AutoCAD: it is no length of the drawing.
         /// </summary>
         public bool IsDynamicInputLength =>
-            IsDimensionInputOn && (IsPolarPromptFields || Alone(CadPromptKind.Distance));
+            IsDimensionInputOn && ((IsPolarPromptFields && !IsGripDimensionInput) || Alone(CadPromptKind.Distance));
 
         /// <summary>
         /// Gets whether the canvas shows the angle in a field near the base point: with the length
         /// (<see cref="IsDynamicInputPolar"/>), or alone while an angle is asked from a base point, as ROTATE's 30° about its
         /// base point.
         /// </summary>
-        public bool IsDynamicInputAngle => IsDimensionInputOn && (IsPolarPromptFields || Alone(CadPromptKind.Angle));
+        public bool IsDynamicInputAngle =>
+            IsDimensionInputOn && ((IsPolarPromptFields && !IsGripDimensionInput) || Alone(CadPromptKind.Angle));
 
-        /// <summary>Gets whether the canvas shows dimensional input, the length (<see cref="IsDynamicInputLength"/>), the angle (<see cref="IsDynamicInputAngle"/>) or both, and the box at the cursor no value of its own.</summary>
-        public bool IsDynamicInputDimensional => IsDynamicInputLength || IsDynamicInputAngle;
+        /// <summary>Gets whether the canvas shows dimensional input, the length (<see cref="IsDynamicInputLength"/>), the angle (<see cref="IsDynamicInputAngle"/>) or both, or the dimensions of a grip stretched (<see cref="IsGripDimensionInput"/>), and the box at the cursor no value of its own.</summary>
+        public bool IsDynamicInputDimensional => IsDynamicInputLength || IsDynamicInputAngle || IsGripDimensionInput;
 
         /// <summary>
         /// Gets what the first field shows, the distance or the X: what is typed into it, else the value locked by Tab, else the
@@ -556,6 +558,11 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether the fields took the Tab; false while they are not shown, when Tab is the window's.</returns>
         public bool TabDynamicInput()
         {
+            if (GripDimensionSet() is CadGripDimensions grip)
+            {
+                return TabGripDimension(grip);
+            }
+
             if (!IsDynamicInputFields)
             {
                 return false;
@@ -603,6 +610,11 @@ namespace OpenCAD2D.Wpf
         /// <returns>The point held; null while no field holds a number, when the cursor is free.</returns>
         public GeoPoint2? HoldDynamicInput(GeoPoint2 cursor)
         {
+            if (GripDimensionSet() is CadGripDimensions grip)
+            {
+                return HoldGrip(grip, cursor);
+            }
+
             string whole = CommandText.Trim();
             string typed = Bare(whole);
             bool length = Alone(CadPromptKind.Distance);
@@ -739,6 +751,8 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(IsDynamicInputLength));
             Raise(nameof(IsDynamicInputAngle));
             Raise(nameof(IsDynamicInputDimensional));
+            Raise(nameof(IsGripDimensionInput));
+            Raise(nameof(GripDimensionFields));
             Raise(nameof(DynamicInputFirst));
             Raise(nameof(DynamicInputSecond));
             Raise(nameof(IsDynamicInputFirstLocked));
@@ -766,6 +780,11 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether the fields gave the answer.</returns>
         private bool TakeDynamicInput(string typed)
         {
+            if (GripDimensionSet() is CadGripDimensions grip)
+            {
+                return TakeGripDimension(grip, typed);
+            }
+
             bool fields = IsDynamicInputFields;
             bool polar = IsDynamicInputPolar;
             string first = _lockedFirst;
