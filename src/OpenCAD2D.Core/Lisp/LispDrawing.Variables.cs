@@ -47,7 +47,7 @@ namespace OpenCAD2D.Lisp
             throw new LispException("bad argument type: (or stringp symbolp): " + LispInterpreter.Print(value, true));
         }
 
-        private static object GetVar(LispInterpreter lisp, CadCommandSession session, string name) =>
+        internal static object GetVar(LispInterpreter lisp, CadCommandSession session, string name) =>
             lisp.OnOwner(() =>
             {
                 CadSystemVariable variable = Named(session, name);
@@ -76,7 +76,7 @@ namespace OpenCAD2D.Lisp
         /// <c>(getvar "TEXTSIZE")</c> then 3.0). A change of any variable with <see cref="CadSystemVariable.RecordsLispUndo"/> (its SETVAR undo, or a read-only variable AutoLISP may write) opens
         /// the undo step of the evaluation first (leaving <see cref="CadDocument.IsModified"/> false when only in-memory variables change).
         /// </summary>
-        private static object SetVar(
+        internal static object SetVar(
             LispInterpreter lisp,
             CadCommandSession session,
             object rawName,

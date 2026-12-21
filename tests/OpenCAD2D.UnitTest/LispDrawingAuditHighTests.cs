@@ -145,9 +145,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("error: too few arguments", Eval(session, "(ssget \":Q\")"));
             Assert.Equal("error: too few arguments", Eval(session, "(ssget \":\")"));
 
-            // Real AutoCAD modes this presenter does not implement yet still give nil (no regression).
-            Assert.Equal("nil", Eval(session, "(ssget \"_+.:E:S\")"));
-            Assert.Equal("nil", Eval(session, "(ssget \"+.\")"));
+            // "+." now asks like the colon modes (LispOfficeRoutinesTests); "M", "B", "G" and ":?" still give nil.
+            Assert.Equal("error: too few arguments", Eval(session, "(ssget \"+.\")"));
             Assert.Equal("nil", Eval(session, "(ssget \"M\")"));
             Assert.Equal("nil", Eval(session, "(ssget \"B\")"));
             Assert.Equal("nil", Eval(session, "(ssget \"G\")"));

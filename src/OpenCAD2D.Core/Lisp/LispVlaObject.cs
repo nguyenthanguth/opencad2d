@@ -12,7 +12,7 @@ namespace OpenCAD2D.Lisp
         /// <summary>The document of the session.</summary>
         Document,
 
-        /// <summary>A collection: Blocks, Layers, TextStyles, Linetypes, DimStyles, SelectionSets.</summary>
+        /// <summary>A collection: Blocks, Layers, TextStyles, Linetypes, DimStyles, SelectionSets, Layouts.</summary>
         Collection,
 
         /// <summary>A block definition, model space or a layout's paper space.</summary>
@@ -29,6 +29,9 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>A selection set of the SelectionSets collection.</summary>
         SelectionSet,
+
+        /// <summary>A layout of the Layouts collection, Model or a tab: the key is its name.</summary>
+        Layout,
 
         /// <summary>An AcCmColor, a copy of a color.</summary>
         Color,

@@ -108,7 +108,13 @@ namespace OpenCAD2D
         /// </summary>
         private bool StartWindowInSelection(GeoPoint2 corner)
         {
-            if (Prompt == null || Prompt.Kind != CadPromptKind.Selection || _option != null || _multiple != null)
+            if (
+                Prompt == null
+                || Prompt.Kind != CadPromptKind.Selection
+                || _option != null
+                || _multiple != null
+                || PointOnlyAsk
+            )
             {
                 return false;
             }

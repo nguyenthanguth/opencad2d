@@ -176,6 +176,8 @@ namespace OpenCAD2D.Lisp
 
             internal bool Single { get; set; }
 
+            internal bool PointOnly { get; set; }
+
             internal bool Locked { get; set; }
 
             internal GeoPoint2? Point { get; set; }
@@ -207,6 +209,7 @@ namespace OpenCAD2D.Lisp
 
                 LispAsk ask = lisp.NewAsk(LispAskKind.Selection, null);
                 ask.Single = request.Single;
+                ask.PointOnly = request.PointOnly;
 
                 if (request.Locked)
                 {
@@ -474,20 +477,28 @@ namespace OpenCAD2D.Lisp
 
                 if (mode.StartsWith("+.", StringComparison.Ordinal))
                 {
-                    // AutoCAD point-mode combinations such as "+.", "+.:E:S", "+.:E:S:L": real AutoCAD modes this presenter does not implement yet (give nil as before).
+                    // AutoCAD 2021 (fp3 a1, a2): "+." asks and takes a typed pick exactly as the same modes after a colon do
+                    // ("+.:E:S" is ":E:S"); "+." with nothing after it is "too few arguments", as ":" is.
                     string suffix = mode.Substring(2);
 
-                    if (
-                        ValidateColonPointMode(mode, suffix, a)
-                        || suffix.Length == 0
-                        || suffix == ":?"
-                        || IsValidColonMode(suffix)
-                    )
+                    if (ValidateColonPointMode(mode, suffix, a) || suffix == ":?")
                     {
                         return false;
                     }
 
-                    throw new LispException("bad ssget mode string");
+                    if (suffix.Length == 0)
+                    {
+                        throw new LispException("too few arguments");
+                    }
+
+                    if (!IsValidColonMode(suffix))
+                    {
+                        throw new LispException("bad ssget mode string");
+                    }
+
+                    mode = suffix;
+                    request.Mode = mode;
+                    request.PointOnly = true;
                 }
 
                 // AutoCAD 2021 (console, l2p pb): (ssget "_X:L") is "bad ssget mode string"; :L is for the prompt alone.
@@ -520,6 +531,13 @@ namespace OpenCAD2D.Lisp
                     if (!IsValidColonMode(mode))
                     {
                         throw new LispException("bad ssget mode string");
+                    }
+
+                    // AutoCAD 2021 (fp3 a8): a colon or "+." mode takes at most the filter after it. With ":$" only a nil
+                    // second argument is measured to say so (fp3 a7); its prompt pair keeps its own answers.
+                    if (a.Length > 2 && (mode.IndexOf('$') < 0 || a[1] == null))
+                    {
+                        throw new LispException("too many arguments");
                     }
 
                     request.Interactive = true;

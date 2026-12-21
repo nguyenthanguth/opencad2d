@@ -1,15 +1,18 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Lisp
 {
     /// <summary>
-    /// <c>trans</c>, <c>osnap</c>, <c>alert</c>, <c>grtext</c> and <c>redraw</c>: what a routine asks of the session. A point is
+    /// <c>trans</c>, <c>osnap</c>, <c>alert</c>, <c>grtext</c>, <c>redraw</c>, <c>layoutlist</c>, <c>initdia</c> and
+    /// <c>acad_colordlg</c>: what a routine asks of the session. A point is
     /// carried between the coordinate systems AutoLISP names (0 world, 1 the current UCS, 2 the display, 3 the paper's display,
     /// the extrusion of an entity or an extrusion vector), the nearest object snap of a point is found as a snap typed at a prompt
-    /// is, and a message is handed to the window.
+    /// is, a message is handed to the window, the layouts are listed, and the next command is told to show its dialogs or
+    /// the window is asked for the Select Color dialog.
     /// </summary>
     internal static partial class LispDrawing
     {
@@ -36,6 +39,75 @@ namespace OpenCAD2D.Lisp
             lisp.Define("TEXTPAGE", 0, 0, a => Screen(lisp, session, "TEXTSCR"));
             lisp.Define("GRAPHSCR", 0, 0, a => Screen(lisp, session, "GRAPHSCR"));
             lisp.Define("CAL", 0, int.MaxValue, a => Cal(lisp, session, a));
+            lisp.Define("LAYOUTLIST", 0, 0, a => LayoutList(lisp, session));
+            lisp.Define("INITDIA", 0, 1, a => InitDia(lisp, session, a));
+            lisp.Define("ACAD_COLORDLG", 1, 2, a => ColorDialog(lisp, session, a));
+        }
+
+        /// <summary>
+        /// <c>(layoutlist)</c>: the names of the layouts of the drawing but Model, in the order of their tabs; nil where the drawing
+        /// has none. Documented behaviour: accoreconsole has no <c>layoutlist</c> (fp3 probe a3: "no function definition").
+        /// </summary>
+        private static object LayoutList(LispInterpreter lisp, CadCommandSession session) =>
+            lisp.OnOwner(() =>
+            {
+                var names = new List<object>();
+
+                foreach (CadSpace space in session.Document.Spaces)
+                {
+                    if (!space.IsModel)
+                    {
+                        names.Add(space.Name);
+                    }
+                }
+
+                return LispInterpreter.ListOf(names);
+            });
+
+        /// <summary>
+        /// <c>(initdia [flag])</c>: the next command the routine starts shows its dialogs as one typed at the prompt does, for that
+        /// one command; <c>(initdia 0)</c> takes the request back. It gives nil. Documented behaviour: accoreconsole has no
+        /// <c>initdia</c> (fp3 probe a5: "bad function: INITDIA").
+        /// </summary>
+        private static object InitDia(LispInterpreter lisp, CadCommandSession session, object[] a)
+        {
+            bool on = a.Length == 0 || !(a[0] is int flag) || flag != 0;
+
+            lisp.OnOwner(() =>
+            {
+                session.InitDialogs(on);
+                return null;
+            });
+            return null;
+        }
+
+        /// <summary>
+        /// <c>(acad_colordlg colour [flag])</c>: the window's Select Color dialog on an index colour, 0 (ByBlock) to 256
+        /// (ByLayer), offering ByLayer and ByBlock unless the flag is nil. The index chosen is the value; nil where the user gave
+        /// up, the colour is outside 0 to 256, or no window shows the dialog, as the console, which has none, gives for a dialog.
+        /// Documented behaviour: accoreconsole has no <c>acad_colordlg</c> (fp3 probe a5: "bad function: ACAD_COLORDLG").
+        /// </summary>
+        private static object ColorDialog(LispInterpreter lisp, CadCommandSession session, object[] a)
+        {
+            int color = LispInterpreter.Int(a[0]);
+
+            if (color < 0 || color > 256)
+            {
+                return null;
+            }
+
+            var request = new CadColorDialogRequest(color, a.Length < 2 || a[1] != null);
+
+            return lisp.OnOwner(() =>
+            {
+                CadUiRequestEventArgs asked = session.Ask("ACADCOLORDLG", session.Document, request);
+
+                return
+                    asked.Handled
+                    && int.TryParse(asked.Answer, NumberStyles.None, CultureInfo.InvariantCulture, out int chosen)
+                    ? (object)chosen
+                    : null;
+            });
         }
 
         private static object Cal(LispInterpreter lisp, CadCommandSession session, object[] a)

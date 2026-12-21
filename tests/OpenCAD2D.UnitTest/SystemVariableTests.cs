@@ -240,6 +240,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(
                 new[]
                 {
+                    "ACADLSPASDOC",
                     "ACADVER",
                     "ANGBASE",
                     "ANGDIR",

@@ -121,6 +121,7 @@ namespace OpenCAD2D.Lisp
             new[] { "Linetypes", "IAcadLineTypes" },
             new[] { "DimStyles", "IAcadDimStyles" },
             new[] { "SelectionSets", "IAcadSelectionSets" },
+            new[] { "Layouts", "IAcadLayouts" },
         };
 
         private readonly List<LispAxSet> _sets = new List<LispAxSet>();
@@ -188,6 +189,9 @@ namespace OpenCAD2D.Lisp
                     }
 
                     break;
+                case LispVlaKind.Layout:
+                    SpaceOf(target);
+                    break;
             }
         }
 
@@ -205,6 +209,8 @@ namespace OpenCAD2D.Lisp
                     return FindRecordOf(target) == null;
                 case LispVlaKind.SelectionSet:
                     return SetOf(target).Deleted;
+                case LispVlaKind.Layout:
+                    return FindSpace(target.Key) == null;
                 default:
                     return false;
             }
@@ -385,6 +391,13 @@ namespace OpenCAD2D.Lisp
 
             switch (target.Kind)
             {
+                case LispVlaKind.Collection when target.Key == "Layouts":
+                    foreach (CadSpace space in Document.Spaces)
+                    {
+                        items.Add(WrapLayout(space));
+                    }
+
+                    break;
                 case LispVlaKind.Collection when target.Key == "SelectionSets":
                     foreach (LispAxSet set in _sets)
                     {
@@ -432,6 +445,8 @@ namespace OpenCAD2D.Lisp
         {
             switch (target.Kind)
             {
+                case LispVlaKind.Collection when target.Key == "Layouts":
+                    return Document.Spaces.Count;
                 case LispVlaKind.Collection when target.Key == "SelectionSets":
                     return ItemsOfCollection(target).Count;
                 case LispVlaKind.Collection:
@@ -452,6 +467,11 @@ namespace OpenCAD2D.Lisp
         private object CollectionItem(LispVlaObject target, object index)
         {
             object held = index is LispVariant variant ? variant.Value : index;
+
+            if (target.Kind == LispVlaKind.Collection && target.Key == "Layouts")
+            {
+                return LayoutItem(held);
+            }
 
             if (held is string name)
             {
@@ -830,7 +850,8 @@ namespace OpenCAD2D.Lisp
                 LispVlaKind.Record,
                 LispVlaKind.Entity,
                 LispVlaKind.Object,
-                LispVlaKind.SelectionSet
+                LispVlaKind.SelectionSet,
+                LispVlaKind.Layout
             );
 
             Property("Application", everything, o => Application);
@@ -859,6 +880,33 @@ namespace OpenCAD2D.Lisp
             Property("Linetypes", doc, o => Collection("Linetypes"));
             Property("DimStyles", doc, o => Collection("DimStyles"));
             Property("SelectionSets", doc, o => Collection("SelectionSets"));
+            Property("Layouts", doc, o => Collection("Layouts"));
+            Property(
+                "ActiveLayout",
+                doc,
+                o => WrapLayout(Document.CurrentSpace),
+                LispAxType.Object,
+                (o, value) => SetActiveLayout((LispVlaObject)value)
+            );
+            Method("GetVariable", doc, 1, new[] { LispAxType.String }, (o, a) => GetVariable((string)a[0]));
+            Method("SetVariable", doc, 2, new[] { LispAxType.String, LispAxType.Any }, (o, a) =>
+            {
+                SetVariable((string)a[0], a[1]);
+                return null;
+            });
+
+            // The window draws every change as it is made, so a regeneration has nothing left to do (as Update, above).
+            Method("Regen", doc, 1, new[] { LispAxType.Int }, (o, a) => null);
+            Method("ZoomExtents", app, 0, NoParameters, (o, a) =>
+            {
+                Session.Editor.ZoomExtents();
+                return null;
+            });
+            Func<LispVlaObject, bool> layout = OfKinds(LispVlaKind.Layout);
+            Property("Name", layout, o => SpaceOf(o).Name);
+            Property("TabOrder", layout, o => TabOrderOf(SpaceOf(o)));
+            Property("ModelType", layout, o => SpaceOf(o).IsModel);
+            Property("Block", layout, o => WrapRecord(SpaceOf(o).Block));
             Property("ActiveSelectionSet", doc, o => NamedSet("CURRENT", LivePrevious()));
             Property("PickfirstSelectionSet", doc, o => NamedSet("PICKFIRST", LispDrawing.PickFirstHandles(Session)));
             Property("Name", doc, o =>
@@ -895,6 +943,9 @@ namespace OpenCAD2D.Lisp
             );
             Method("Add", OfInterfaces("IAcadLayers"), 1, new[] { LispAxType.String }, (o, a) =>
                 AddLayer((string)a[0])
+            );
+            Method("Add", OfInterfaces("IAcadLayouts"), 1, new[] { LispAxType.String }, (o, a) =>
+                AddLayout((string)a[0])
             );
             Method("Add", OfInterfaces("IAcadBlocks"), 2, new[] { LispAxType.Point, LispAxType.String }, (o, a) =>
                 AddBlock(ToPoint(a[0]), (string)a[1])
@@ -1851,6 +1902,144 @@ namespace OpenCAD2D.Lisp
             )
             {
                 Document.WorkThrough(null, "PSPACE");
+            }
+        }
+
+        private CadSpace FindSpace(string name)
+        {
+            foreach (CadSpace space in Document.Spaces)
+            {
+                if (string.Equals(space.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return space;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>The space a layout value stands for; <c>Automation Error. Object was erased</c> where the layout is gone.</summary>
+        private CadSpace SpaceOf(LispVlaObject target) =>
+            FindSpace(target.Key) ?? throw Automation("Object was erased");
+
+        /// <summary>The place of a layout among the tabs, Model 0, the first layout 1.</summary>
+        private int TabOrderOf(CadSpace space)
+        {
+            for (int i = 0; i < Document.Spaces.Count; i++)
+            {
+                if (ReferenceEquals(Document.Spaces[i], space))
+                {
+                    return i;
+                }
+            }
+
+            return 0;
+        }
+
+        private LispVlaObject WrapLayout(CadSpace space) => Make(LispVlaKind.Layout, "IAcadLayout", space.Name);
+
+        /// <summary>
+        /// <c>Item</c> of the Layouts collection: a name, in any case, or an index from 0 in the order of the tabs with Model at 0.
+        /// A name that is not there is <c>Key not found</c>, an index past the end <c>Description was not provided.</c>.
+        /// </summary>
+        private LispVlaObject LayoutItem(object held)
+        {
+            if (held is string name)
+            {
+                CadSpace named = FindSpace(name);
+                return named != null ? WrapLayout(named) : throw Automation("Key not found");
+            }
+
+            int at = IntOf(held);
+
+            if (at < 0 || at >= Document.Spaces.Count)
+            {
+                throw Automation("Description was not provided.");
+            }
+
+            return WrapLayout(Document.Spaces[at]);
+        }
+
+        /// <summary>A layout made at the end of the tabs, as <c>Layouts.Add</c> makes one; it is not shown.</summary>
+        private LispVlaObject AddLayout(string name)
+        {
+            Session.OpenLispStep();
+            Session.HoldLispStep();
+
+            try
+            {
+                CadLayouts.Add(Document, name, null, true);
+            }
+            catch (ArgumentException exception)
+            {
+                throw Automation(exception.Message);
+            }
+
+            return WrapLayout(FindSpace(name.Trim()));
+        }
+
+        /// <summary>Shows a layout, or Model, as setting CTAB does.</summary>
+        private void SetActiveLayout(LispVlaObject layout)
+        {
+            EnsureLive(layout);
+            CadSystemVariable variable = LispDrawing.Named(Session, "CTAB");
+            Session.OpenLispStep();
+            Session.HoldLispStep();
+
+            if (variable == null || !variable.SetFromLisp(Session, SpaceOf(layout).Name))
+            {
+                throw Automation("Invalid argument");
+            }
+        }
+
+        /// <summary>
+        /// <c>GetVariable</c>: the value of a system variable as a variant: an integer 2 (3 where it does not fit), a real 5, a text
+        /// 8, a point an array of doubles. A name no variable has is <c>Invalid argument</c>.
+        /// </summary>
+        private object GetVariable(string name)
+        {
+            if (LispDrawing.Named(Session, name) == null)
+            {
+                throw Automation("Invalid argument");
+            }
+
+            switch (LispDrawing.GetVar(Session.Lisp, Session, name))
+            {
+                case int whole:
+                    return LispVariantConversion.Scalar(
+                        whole >= short.MinValue && whole <= short.MaxValue ? 2 : 3,
+                        whole
+                    );
+                case double real:
+                    return LispVariantConversion.Scalar(5, real);
+                case string text:
+                    return LispVariantConversion.Scalar(8, text);
+                case LispCons point:
+                    var coordinates = new List<double>();
+
+                    for (object cell = point; cell is LispCons item; cell = item.Cdr)
+                    {
+                        coordinates.Add(Convert.ToDouble(item.Car, CultureInfo.InvariantCulture));
+                    }
+
+                    return LispVariant.OfArray(LispSafeArray.Doubles(coordinates.ToArray()));
+                default:
+                    return LispVariantConversion.Scalar(0, null);
+            }
+        }
+
+        /// <summary><c>SetVariable</c>: a system variable set as <c>setvar</c> sets it, to a number or a text or the variant of one.</summary>
+        private void SetVariable(string name, object value)
+        {
+            object given = value is LispVariant variant ? variant.Value : value;
+
+            try
+            {
+                LispDrawing.SetVar(Session.Lisp, Session, name, name, given);
+            }
+            catch (LispException)
+            {
+                throw Automation("Invalid argument");
             }
         }
 

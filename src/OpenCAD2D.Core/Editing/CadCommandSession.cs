@@ -49,11 +49,14 @@ namespace OpenCAD2D
         /// <summary>Gets what AutoLISP's <c>getfiled</c> asks, the <see cref="Payload"/> of the GETFILED request; null for every other request.</summary>
         public CadGetFileRequest GetFile => Payload as CadGetFileRequest;
 
+        /// <summary>Gets what AutoLISP's <c>acad_colordlg</c> asks, the <see cref="Payload"/> of the ACADCOLORDLG request; null for every other request.</summary>
+        public CadColorDialogRequest ColorDialog => Payload as CadColorDialogRequest;
+
         /// <summary>
         /// Gets what is asked: PROPERTIES, LAYER, OPTIONS, QSAVE, RECOVER, PLOT, PREVIEW, PAGESETUP, -PLOT to write a plot to a
         /// file, PNGOUT, JPGOUT or BMPOUT for the file of an image, IMAGEOUT to draw the image and write it, EXPORT or -EXPORT
         /// for the file of an export, or MATCHPROP for its Property Settings dialog, which sets the session's
-        /// <see cref="CadCommandSession.MatchProperties"/>; or ALERT, a message AutoLISP's <c>alert</c> asks the window to show with an OK button, its text the <see cref="Payload"/>: a window that shows it sets <see cref="Handled"/>, and a command line with no window writes the text as lines; or GETFILED, the file dialog AutoLISP's <c>getfiled</c> asks the window to show, its <see cref="CadGetFileRequest"/> the <see cref="Payload"/> (<see cref="GetFile"/>): a window that shows it sets <see cref="Handled"/> and puts the path chosen in <see cref="Answer"/>.
+        /// <see cref="CadCommandSession.MatchProperties"/>; or ALERT, a message AutoLISP's <c>alert</c> asks the window to show with an OK button, its text the <see cref="Payload"/>: a window that shows it sets <see cref="Handled"/>, and a command line with no window writes the text as lines; or GETFILED, the file dialog AutoLISP's <c>getfiled</c> asks the window to show, its <see cref="CadGetFileRequest"/> the <see cref="Payload"/> (<see cref="GetFile"/>): a window that shows it sets <see cref="Handled"/> and puts the path chosen in <see cref="Answer"/>; or ACADCOLORDLG, the Select Color dialog AutoLISP's <c>acad_colordlg</c> asks the window to show, its <see cref="CadColorDialogRequest"/> the <see cref="Payload"/> (<see cref="ColorDialog"/>): a window that shows it sets <see cref="Handled"/> and puts the index colour chosen in <see cref="Answer"/>.
         /// </summary>
         public string Name { get; }
 
@@ -80,7 +83,7 @@ namespace OpenCAD2D
         /// Gets or sets what the window's dialog answered, for a command that goes on with it: for PASTESPEC the paste chosen,
         /// PASTECLIP, PASTEBLOCK, PASTEORIG or TEXT; for REDEFINE Yes or No; for QSELECT "Select objects" where Quick Select's
         /// button of that name closed it, so that the command asks the objects and shows it again; for GETFILED the path chosen, the
-        /// value <c>getfiled</c> gives; null where it was cancelled or asks nothing.
+        /// value <c>getfiled</c> gives; for ACADCOLORDLG the index colour chosen, 0 to 256, the value <c>acad_colordlg</c> gives; null where it was cancelled or asks nothing.
         /// </summary>
         public string Answer { get; set; }
     }
@@ -1264,6 +1267,13 @@ namespace OpenCAD2D
 
                         WritePick();
 
+                        // "+." with :S gives nil at a pick on nothing (AutoCAD 2021, fp3 a10), the prompt is not asked again.
+                        if (Prompt.Kind == CadPromptKind.Selection && PointOnlyAsk && _single)
+                        {
+                            EndSelection(true);
+                            return true;
+                        }
+
                         // entsel gives nil at once for a pick on nothing: the routine goes on, the prompt is not asked again.
                         if (Prompt.Kind == CadPromptKind.Entity && ReferenceEquals(Prompt, _lispAskPrompt))
                         {
@@ -1504,7 +1514,12 @@ namespace OpenCAD2D
                         CadPrompt options = Prompt.NoGroup ? OptionsWithoutGroup : Options;
                         string option = options.MatchKeyword(typed);
 
-                        if (option != null)
+                        // AutoCAD 2021 (fp3 a10, a11): "+." takes no Window, Last, ALL and the like, and with :S no option at all
+                        // (A, R, U and SI too); those are invalid as any text is.
+                        if (
+                            option != null
+                            && (!PointOnlyAsk || (!_single && Array.IndexOf(PointOnlyOptions, option) >= 0))
+                        )
                         {
                             return SelectOption(option, echo);
                         }
@@ -2305,10 +2320,12 @@ namespace OpenCAD2D
         /// routine of AutoLISP (<c>command</c>, <c>command-s</c>, <c>vl-cmdf</c>), by a script, or by a program (a Remote
         /// client, a Python tool, MCP, a file dropped), as AutoCAD 2021 asks on the command line then: <c>(command "_.SAVEAS"
         /// "2018" "D:/out.dwg")</c> saves the file and opens no dialog with FILEDIA 1. Every command that has a file dialog
-        /// asks this.
+        /// asks this. The one command a routine starts after <c>(initdia)</c> is the way back: it asks the dialog as FILEDIA says,
+        /// as a command typed at the prompt does.
         /// </summary>
         public bool FileDialogs =>
-            FileDialogsOn && !RunsForLisp && !_lispFeeding && !_scriptFeeding && !_programFeeding;
+            FileDialogsOn
+            && (_initDialogsRunning || (!RunsForLisp && !_lispFeeding && !_scriptFeeding && !_programFeeding));
 
         /// <summary>Gets FILEDIA as it was set, 1 unless it was set to 0, which <see cref="FileDialogs"/> goes by except while a routine, a script or a program runs a command.</summary>
         internal bool FileDialogsOn => !(Remembered.TryGetValue("filedia", out double value) && value == 0.0);
@@ -2740,9 +2757,10 @@ namespace OpenCAD2D
                 }
             }
 
-            // The one pick or window of ssget with :S ends the selection, and it writes neither "found" nor the end.
-            bool quiet =
-                !remove && found > 0 && ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk != null && _lispAsk.Single;
+            // The one pick or window of ssget with :S ends the selection, and it writes neither "found" nor the end; an object the
+            // filter refuses, or a window that finds nothing, is the one all the same, and the end is nil (AutoCAD 2021, fp3 a9).
+            bool asksSingle = !remove && ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk != null && _lispAsk.Single;
+            bool quiet = asksSingle;
             int before = _gathered.Count;
             int priorPicks = _gatherPicks;
 
@@ -2902,7 +2920,13 @@ namespace OpenCAD2D
                 Prompt?.AfterFound?.Invoke(deferredFilter ?? handles);
             }
 
-            if (_single && !remove && found > 0 && Prompt != null && Prompt.Kind == CadPromptKind.Selection)
+            if (
+                _single
+                && !remove
+                && (found > 0 || asksSingle)
+                && Prompt != null
+                && Prompt.Kind == CadPromptKind.Selection
+            )
             {
                 EndSelection(quiet);
                 return true;
@@ -3499,6 +3523,7 @@ namespace OpenCAD2D
             if (_lispFeeding || (_lispStarted != null && ReferenceEquals(Current, _lispStarted)))
             {
                 _lispStarted = null;
+                _initDialogsRunning = false;
                 _lispPrefix = CommandEchoOn ? "Command: " : null;
             }
 

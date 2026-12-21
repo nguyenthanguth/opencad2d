@@ -286,6 +286,7 @@ namespace OpenCAD2D.Wpf
         // Registry-stored system variables kept across sessions in GlobalSettings.SavedVariables (AutoCAD 2021 Registry parity).
         private static readonly string[] PersistedAppVariables =
         {
+            "ACADLSPASDOC",
             "ANNOAUTOSCALE",
             "APBOX",
             "ATTDIA",
