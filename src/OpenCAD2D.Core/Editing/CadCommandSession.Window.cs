@@ -114,6 +114,7 @@ namespace OpenCAD2D
                 || _option != null
                 || _multiple != null
                 || PointOnlyAsk
+                || MissEndsAsk
             )
             {
                 return false;
@@ -149,6 +150,8 @@ namespace OpenCAD2D
                 || Prompt.Kind != CadPromptKind.Selection
                 || _option != null
                 || _multiple != null
+                || PointOnlyAsk
+                || MissEndsAsk
                 || Document.GetPickIndex(Document.WorkingSpace).Pick(point.X, point.Y, PickAperture).Count > 0
             )
             {

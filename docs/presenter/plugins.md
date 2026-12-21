@@ -565,7 +565,10 @@ settings file`) and one row for each setting, in the order the plugin declares t
 or a whole number, a check box, a text box, a drop-down of the choices) and, in grey under it, the description and the range,
 `How high the numbers are written. From 0.1 to 1000.` A value the setting refuses is said in red under its row in the
 setting's own words, `The setting Text height lies from 0.1 to 1000.`, the frame of its box turns red, and OK is greyed until every
-row is right. **OK** applies every value at once and writes the settings file once (nothing is written where no value differs);
+row is right. **OK** applies every value at once and writes the settings file once (nothing is written where no value differs); a
+value that the plugin itself refuses when it is written to its property (a setter that throws) sets none of the others: the
+values already given are put back, the dialog stays open, and the row that was refused turns red with the words
+`The setting Text height refused its value: ...`;
 **Cancel**, the close box and Esc change nothing. A box the user has not touched reads the value again when the tool sets it
 meanwhile over its channel. It is not a tab of Options, whose tabs are the app's own, and it is no command: AutoCAD
 has no settings of plugins to take a name from.

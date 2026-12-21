@@ -134,13 +134,16 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.DoesNotContain("Specify opposite corner:", session.History.Select(l => l.Trim()));
             Assert.Equal("nil", Value(session, "!s"));
+            Assert.Single(session.History, l => l.Trim() == "Select objects: -3,-3");
 
-            // without :S the miss says "0 found" and asks again (F3)
+            // without :S the miss says "0 found" and asks again (F3), the point written once
+            int before = session.History.Count;
             Value(session, "(setq s (ssget \"+.:E\"))");
             Run(session, "-3,-3");
 
             Assert.True(session.IsRunning);
             Assert.Equal("0 found", session.History.Last().Trim());
+            Assert.Single(session.History.Skip(before), l => l.Trim() == "Select objects: -3,-3");
         }
 
         [Fact]
@@ -181,6 +184,39 @@ namespace OpenCAD2D.UnitTest
             // the options it keeps work: Remove, then a pick takes the object out again
             Run(session, "5,0", "R", "5,0", Enter);
             Assert.Equal("nil", Value(session, "!s"));
+        }
+
+        [Theory]
+        [InlineData(":E:S")]
+        [InlineData("_:S:E")]
+        public void SsgetEdgeSingle_PickedOnNothing_EndsWithNilAtOnce(string mode)
+        {
+            CadCommandSession session = Q5();
+
+            // AutoCAD 2021 (fp3 a11, G6): where ":S" asks "Specify opposite corner:" (G5), ":E:S" gives nil at a pick on nothing,
+            // the prompt is not asked again and the next line is a command
+            Value(session, "(setq s (ssget \"" + mode + "\"))");
+            Run(session, "-3,-3");
+
+            Assert.False(session.IsRunning);
+            Assert.DoesNotContain("Specify opposite corner:", session.History.Select(l => l.Trim()));
+            Assert.Equal("nil", Value(session, "!s"));
+
+            // the point typed is written once, as AutoCAD 2021 writes it (a11 G6)
+            Assert.Single(session.History, l => l.Trim() == "Select objects: -3,-3");
+
+            // a pick on an object still takes it (fp3 a9, E4)
+            Value(session, "(setq s (ssget \"" + mode + "\"))");
+            Run(session, "5,0");
+
+            Assert.False(session.IsRunning);
+            Assert.Equal("1", Value(session, "(sslength s)"));
+
+            // ":S" alone keeps asking for the opposite corner (fp3 a11, G5)
+            Value(session, "(setq s (ssget \":S\"))");
+            Run(session, "-3,-3");
+
+            Assert.True(session.IsRunning);
         }
 
         [Fact]
