@@ -3407,7 +3407,8 @@ namespace OpenCAD2D
                 _document?.FontFolder,
                 out string report,
                 bold,
-                italic
+                italic,
+                CadFonts.DrawingCodePage(_database)
             );
 
             if (report != null)
