@@ -2048,6 +2048,58 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
+        /// The space <c>entmake</c> puts a new entity in when its list holds group 410 or 67, or the working space where it holds
+        /// neither (AutoCAD 2021, fp3 probes a3 and a4): group 410 names the layout, whatever the case of the name, and
+        /// <c>"Model"</c> is model space; a name no layout has is ignored. Without a usable 410, group 67 chooses: 0 is model
+        /// space, any other whole number the layout last shown (<see cref="CadDocument.DefaultPaperSpace"/>, the one shown now
+        /// on a layout tab). A 410 that is not text is <c>bad DXF group</c>.
+        /// </summary>
+        private static CadSpace SpaceToMake(CadDocument document, List<KeyValuePair<int, object>> given)
+        {
+            int depth = 0;
+            string layout = null;
+            int? flag = null;
+
+            foreach (KeyValuePair<int, object> pair in given)
+            {
+                if (pair.Key == 102)
+                {
+                    depth += LispEntityData.IsOpening(pair) ? 1 : -1;
+                    continue;
+                }
+
+                if (depth != 0)
+                {
+                    continue;
+                }
+
+                if (pair.Key == 410)
+                {
+                    layout = pair.Value as string ?? throw LispEntityData.BadGroup(LispEntityData.ToItem(pair));
+                }
+                else if (pair.Key == 67 && pair.Value is int space)
+                {
+                    flag = space;
+                }
+            }
+
+            foreach (CadSpace space in document.Spaces)
+            {
+                if (layout != null && string.Equals(space.Name, layout, StringComparison.OrdinalIgnoreCase))
+                {
+                    return space;
+                }
+            }
+
+            if (flag == null)
+            {
+                return document.WorkingSpace;
+            }
+
+            return flag == 0 ? document.ModelSpace : document.DefaultPaperSpace() ?? document.WorkingSpace;
+        }
+
+        /// <summary>
         /// Normalizes ELLIPSE end parameter 42 into [41, 41 + 2π] on <c>entmod</c> as AutoCAD 2021 does
         /// (07-edge-cases.txt [ell-after], probe2.txt [r29-*]): rejects zero-span (|42 - 41| &lt; 1e-6),
         /// shifts 42 &lt; 41 upward by whole multiples of 2π, and clamps 42 &gt; 41 + 2π to 41 + 2π.
@@ -2592,6 +2644,7 @@ namespace OpenCAD2D.Lisp
             }
 
             RejectInvalidNegativeGroups(given);
+            CadSpace target = SpaceToMake(session.Document, given);
 
             if (!HasRequiredMarkers(type, given))
             {
@@ -2748,7 +2801,7 @@ namespace OpenCAD2D.Lisp
                 return list;
             }
 
-            CadSpace space = document.WorkingSpace;
+            CadSpace space = target;
             session.OpenLispStep();
             session.HoldLispStep();
             Placement place = Place(session, type, layer, groups);

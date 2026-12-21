@@ -24,9 +24,11 @@ namespace OpenCAD2D.Lisp
                 string type,
                 string layer,
                 List<KeyValuePair<int, object>> head,
-                XdataChange headXdata
+                XdataChange headXdata,
+                CadSpace space
             )
             {
+                Space = space;
                 Type = type;
                 Layer = layer;
                 Head = head;
@@ -34,6 +36,9 @@ namespace OpenCAD2D.Lisp
             }
 
             internal string Type { get; }
+
+            /// <summary>The space the head's groups 410 and 67 name (<see cref="SpaceToMake"/>), where the entity is made.</summary>
+            internal CadSpace Space { get; }
 
             internal string Layer { get; }
 
@@ -171,6 +176,7 @@ namespace OpenCAD2D.Lisp
         {
             CadDocument document = session.Document;
             RejectInvalidNegativeGroups(given);
+            CadSpace space = SpaceToMake(document, given);
 
             if (!TryXdata(lisp, document, given, out XdataChange headXdata))
             {
@@ -209,7 +215,7 @@ namespace OpenCAD2D.Lisp
             int layerAt = groups.FindLastIndex(p => p.Key == 8);
             string layer = layerAt >= 0 ? (string)groups[layerAt].Value : document.Database.Clayer;
             groups.RemoveAll(p => p.Key == 8);
-            pending.Complex = new PendingComplex(type, layer, groups, headXdata);
+            pending.Complex = new PendingComplex(type, layer, groups, headXdata, space);
             return list;
         }
 
@@ -477,7 +483,7 @@ namespace OpenCAD2D.Lisp
             session.OpenLispStep();
             session.HoldLispStep();
 
-            if (!Put(session, session.Document.WorkingSpace, place, out DxfEntity created))
+            if (!Put(session, complex.Space, place, out DxfEntity created))
             {
                 return null;
             }

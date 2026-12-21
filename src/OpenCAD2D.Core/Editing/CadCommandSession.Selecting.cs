@@ -66,6 +66,9 @@ namespace OpenCAD2D
             ExpectsWithoutGroup.Split('/')
         );
 
+        // The options "Select objects:" keeps for an ssget of points only ("+."), as AutoCAD 2021 lists them.
+        private static readonly string[] PointOnlyOptions = { "Add", "Remove", "Undo", "SIngle" };
+
         private readonly List<GeoPoint2> _band = new List<GeoPoint2>();
 
         // The changes of the selection gathered so far, the last last, which Undo takes back one at a time.
@@ -842,11 +845,20 @@ namespace OpenCAD2D
             Changed();
         }
 
+        /// <summary>Whether the <c>ssget</c> asked takes points only (<c>"+."</c>): a miss starts no window, and Add, Remove, Undo and SIngle are its only options.</summary>
+        private bool PointOnlyAsk => ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk != null && _lispAsk.PointOnly;
+
         /// <summary>The invalid answer at "Select objects:", with the options AutoCAD lists.</summary>
         private bool InvalidSelection(string echo, CadPrompt asked = null)
         {
             Echo(echo);
             Write("*Invalid selection*");
+
+            if (PointOnlyAsk)
+            {
+                return Invalid(_single ? "Expects a single object." : "Expects a point or Add/Remove/Undo/SIngle");
+            }
+
             string list = (asked ?? Prompt)?.NoGroup == true ? ExpectsWithoutGroup : Expects;
             return Invalid("Expects a point or " + list);
         }

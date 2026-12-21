@@ -143,6 +143,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "SSMPOLLTIME", "30", 30, true };
             yield return new object[] { "SSMSHEETSTATUS", "0", 0, true };
             yield return new object[] { "LISPINIT", "0", 0, true };
+            yield return new object[] { "ACADLSPASDOC", "1", 1, true };
             yield return new object[] { "PDFOSNAP", "0", 0, true };
             yield return new object[] { "REFPATHTYPE", "2", 2, true };
             yield return new object[] { "IMAGEHLT", "1", 1, true };

@@ -940,6 +940,9 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(KeptWhole("LISPINIT", 0, 1, "lispinit", 1).KeptIn(CadVariableStorage.App));
+
+            // Whether acad.lsp is loaded into every drawing that is opened (1) or into the first one only (0, AutoCAD 2021's start, fp3 a5).
+            registry.AddVariable(KeptWhole("ACADLSPASDOC", 0, 1, "acadlspasdoc", 0).KeptIn(CadVariableStorage.App));
             registry.AddVariable(
                 CadSystemVariable.ReadOnly(
                     "CMDACTIVE",

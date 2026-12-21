@@ -11,7 +11,8 @@ namespace OpenCAD2D.Lisp
     /// function's name, and <c>help</c> gives the file it was asked for and hands it to the window
     /// (<see cref="HelpOpener"/>), which opens it with the program Windows gives its type. <c>acdimenableupdate</c> keeps its
     /// flag and gives the one it had (the dimensions are drawn again at once here whatever it says). <c>fnsplitl</c> gives the
-    /// full path of a file name in three pieces.
+    /// full path of a file name in three pieces. <c>startapp</c> hands the program it is given to the window
+    /// (<see cref="AppStarter"/>), which starts it.
     /// </summary>
     public sealed partial class LispInterpreter
     {
@@ -21,6 +22,13 @@ namespace OpenCAD2D.Lisp
         /// interpreter with no window, where <c>help</c> opens nothing.
         /// </summary>
         internal Action<string> HelpOpener { get; set; }
+
+        /// <summary>
+        /// Gets or sets what starts a program, for <c>startapp</c>: it is given the program and the file or arguments that follow
+        /// it (null for none) and says whether the program started. Null for an interpreter with no window, where
+        /// <c>startapp</c> starts nothing and gives nil.
+        /// </summary>
+        internal Func<string, string, bool> AppStarter { get; set; }
 
         private static readonly string[] HelpExtensions = { ".chm", ".htm", ".html", ".pdf" };
 
@@ -39,6 +47,20 @@ namespace OpenCAD2D.Lisp
             Define("SETFUNHELP", 1, 4, a => StringsThenFirst(a));
             Define("FNSPLITL", 1, 1, a => SplitFileName(Str(a[0])));
             Define("HELP", 0, 3, Help);
+            Define("STARTAPP", 1, 2, StartApp);
+        }
+
+        /// <summary>
+        /// <c>(startapp program [file])</c>: starts a Windows program, with the file after it as its argument, and gives 33 where
+        /// it started and nil where it did not or nobody can start it (AutoLISP reads 0 as true, so a failure cannot be 0). Documented behaviour: accoreconsole has no
+        /// <c>startapp</c> (fp3 probe a5: "bad function: STARTAPP").
+        /// </summary>
+        private object StartApp(object[] a)
+        {
+            string program = Str(a[0]);
+            string file = a.Length > 1 && a[1] != null ? Str(a[1]) : null;
+            bool started = AppStarter != null && (bool)OnOwner(() => AppStarter(program, file));
+            return started ? 33 : (object)null;
         }
 
         /// <summary>
