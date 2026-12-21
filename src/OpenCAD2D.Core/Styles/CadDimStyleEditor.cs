@@ -1081,7 +1081,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether the space is the Block Editor's, which shows a block that INSERTs draw.</summary>
-        private static bool IsEditors(CadDocument document, CadSpace space) =>
+        internal static bool IsEditors(CadDocument document, CadSpace space) =>
             document.BlockEditor != null && ReferenceEquals(document.BlockEditor.Space, space);
 
         /// <summary>

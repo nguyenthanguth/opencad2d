@@ -22,7 +22,7 @@ namespace OpenCAD2D.UnitTest
         /// style; the first pair is made a block named PACK with -BLOCK (so the block definition holds them) and the block is
         /// placed in model space and in a layout.
         /// </summary>
-        private static CadDocument Open(bool inBlock)
+        internal static CadDocument Open(bool inBlock)
         {
             CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "tsb1.dxf");
             CadMake.Run(
@@ -127,7 +127,7 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
-        private static CadEditResult Taller(CadDocument document)
+        internal static CadEditResult Taller(CadDocument document)
         {
             CadTableStyleSettings settings = CadTableStyleSettings.Of(
                 CadTableStyleEditor.Find(document.Database, "SCHED")
@@ -137,7 +137,7 @@ namespace OpenCAD2D.UnitTest
             return CadTableStyleEditor.Apply(document, "SCHED", settings);
         }
 
-        private static CadEditResult Bigger(CadDocument document)
+        internal static CadEditResult Bigger(CadDocument document)
         {
             CadMLeaderStyleSettings settings = CadMLeaderStyleSettings.Of(
                 CadMLeaderStyleEditor.Find(document.Database, "CALLOUT")

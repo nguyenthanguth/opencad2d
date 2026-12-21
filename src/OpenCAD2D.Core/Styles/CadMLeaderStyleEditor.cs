@@ -1617,7 +1617,10 @@ namespace OpenCAD2D
         /// <summary>
         /// Plans the entities a style change reaches. One in a space is a record of its own, as the gate and the display read it. One
         /// in a block definition is in no space to be found by its handle: its block is one record, and only the references to the
-        /// block are drawn again (<see cref="CadEditRecord.RedrawsUsersOfBlock"/>), as AutoCAD shows the change in every INSERT.
+        /// block are drawn again (<see cref="CadEditRecord.RedrawsUsersOfBlock"/>), as AutoCAD shows the change in every INSERT. An
+        /// entity of the block the Block Editor is open on is found by its handle, in the editor's space, and is in a block
+        /// definition all the same: it is a record of its own and its block is a record too, so that the INSERTs are drawn again
+        /// at once.
         /// </summary>
         internal static void PlanReaders(
             CadDocument document,
@@ -1631,9 +1634,22 @@ namespace OpenCAD2D
 
             foreach (DxfEntity reader in readers)
             {
-                if (document.FindEntity(reader.Handle) != null)
+                bool inSpace = document.FindEntity(reader.Handle) != null;
+
+                if (inSpace)
                 {
                     planned.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, reader.Handle, label, set, set));
+                }
+
+                // The block the Block Editor is open on is a space and a block both (<Current Drawing> is model space itself, which
+                // no INSERT draws): what draws it is drawn again too.
+                CadSpace holder = inSpace ? document.FindSpace(reader.Handle) : null;
+
+                if (
+                    inSpace
+                    && !(CadDimStyleEditor.IsEditors(document, holder) && !document.BlockEditor.IsCurrentDrawing)
+                )
+                {
                     continue;
                 }
 
