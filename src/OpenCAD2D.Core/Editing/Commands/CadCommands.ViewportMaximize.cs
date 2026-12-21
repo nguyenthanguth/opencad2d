@@ -70,7 +70,7 @@ namespace OpenCAD2D
                 string handle = c.Input.Handles?.FirstOrDefault();
                 viewport =
                     handle != null
-                    && document.FindEntity(handle) is DxfViewport picked
+                    && CadViewportClips.ViewportOf(document, handle) is DxfViewport picked
                     && CadViewports.CanWorkThrough(picked)
                         ? picked
                         : null;

@@ -287,7 +287,7 @@ namespace OpenCAD2D
                 return "A view needs a centre of finite numbers and a height above nought.";
             }
 
-            return viewport.Locked ? "The viewport's display is locked." : null;
+            return IsViewLocked(viewport) ? "The viewport's display is locked." : null;
         }
 
         /// <summary>The record of a viewport given a view: its centre and height before and after.</summary>

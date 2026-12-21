@@ -582,9 +582,13 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>A state saved from the layers as they stand, an edit of the command's step.</summary>
+        /// <summary>
+        /// A state saved from the layers as they stand, an edit of the command's step; worked through a viewport of a layout, the
+        /// layers as that viewport shows them.
+        /// </summary>
         private static void SaveLayerState(CadCommandContext c, string name, string description, int mask)
         {
+            string through = c.Document.ActiveViewport?.Handle;
             c.OpenUndoStep();
             c.Apply(
                 new[]
@@ -594,7 +598,14 @@ namespace OpenCAD2D
                         IsLayerLook = true,
                     },
                 },
-                s => CadLayerStates.Save(s.Database, name, description, mask)
+                s =>
+                    CadLayerStates.Save(
+                        s.Database,
+                        name,
+                        description,
+                        mask,
+                        through == null ? null : s.Document.FindEntity(through) as DxfViewport
+                    )
             );
         }
 

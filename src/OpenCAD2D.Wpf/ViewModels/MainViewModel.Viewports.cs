@@ -143,10 +143,14 @@ namespace OpenCAD2D.Wpf
                 return through;
             }
 
-            IReadOnlyCollection<string> handles = document.Selection.Handles;
+            // A clipped viewport is selected with its boundary: the two are one object, as AutoCAD takes them.
+            IReadOnlyList<string> handles = CadViewportClips.WithoutPartners(
+                document,
+                document.Selection.Handles.ToList()
+            );
             return
                 handles.Count == 1
-                && document.FindEntity(handles.First()) is DxfViewport selected
+                && CadViewportClips.ViewportOf(document, handles[0]) is DxfViewport selected
                 && selected.Number > 1
                 && selected.Height > 0.0
                 ? selected
