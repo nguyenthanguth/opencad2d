@@ -7,10 +7,9 @@ cancels the pick: the script says so and returns 1.
 
 import sys
 
-from System import TimeSpan
-
 from opencad2d.cad import App, connect
 from OpenCAD2D.Remote import CadRemoteException
+from System import TimeSpan  # a CLR namespace imports only once opencad2d has started .NET, so below it
 
 PICK_TIMEOUT = TimeSpan.FromSeconds(60)  # a pick with no time limit would wait for ever, and Ctrl+C cannot end it
 

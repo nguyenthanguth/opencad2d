@@ -155,7 +155,8 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>
         /// Runs work as one undo step, whatever commands and edits it makes. Where the work fails, a drawing file takes all of it
-        /// back; a drawing of the app keeps what was made before the failure (undo takes it back).
+        /// back; so does a drawing of an app that announces <c>undoGroupCancel</c>, whose step list is left as it was, while one of an
+        /// older version keeps what was made before the failure (undo takes it back).
         /// </summary>
         void Group(Action work);
 

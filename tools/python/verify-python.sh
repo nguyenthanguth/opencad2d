@@ -24,7 +24,8 @@ timeout 300 "$GH_PYTHON" -m venv "$venv"
 timeout 900 "$venv/Scripts/python.exe" -m pip install --quiet --disable-pip-version-check "$wheel[numpy]"
 timeout 900 "$venv/Scripts/python.exe" -m pip install --quiet --disable-pip-version-check -r "$root/tests/python/requirements.txt"
 
-# 5. The tests, once per runtime. A hosted runner is slower and shared, so CI sets OPENCAD2D_SKIP_TIMING=1 and the tests
+# 5. The tests, once per runtime (tests/python/test_fp8_examples_fresh_process.py runs every example of src/python/examples in a
+# fresh interpreter of its own, as python <file> starts one). A hosted runner is slower and shared, so CI sets OPENCAD2D_SKIP_TIMING=1 and the tests
 # marked timing (they assert how fast something ran) are left out; run here, every test runs.
 marks=()
 if [ -n "${OPENCAD2D_SKIP_TIMING:-}" ]; then

@@ -2834,7 +2834,8 @@ namespace OpenCAD2D.Wpf
             /// view, grown by the stroke's reach (half its width, four times over at a mitred corner), the shade of its edge and
             /// a pixel more. A text of one look drawn as a bar (<see cref="CanvasOptions.SmallTextAsBars"/>) is bounded too: the bar
             /// lies in its box. False for an item whose pixels cannot be so bounded: any other text, whose letters may reach past
-            /// its box, a hatch, whose tint fills loops its box of lines may not hold, a ray, a picture, and anything else.
+            /// its box, a hatch, whose tint fills loops its box of lines may not hold, a ray, a picture, a gradient fill when hovered, which
+            /// draws through the renderer's one shader cache and paint (a selected one is drawn as a solid fill, with none), and anything else.
             /// </summary>
             private static bool PixelBox(
                 DisplayItem2 item,
@@ -2853,7 +2854,7 @@ namespace OpenCAD2D.Wpf
                     !(
                         item is DisplayPolyline2
                         || item is DisplayArc2
-                        || item is DisplayFill2
+                        || (item is DisplayFill2 && !(hover && item is DisplayGradient2))
                         || item is DisplayViewport2
                         || IsBar(item, m.Scale, options)
                     )

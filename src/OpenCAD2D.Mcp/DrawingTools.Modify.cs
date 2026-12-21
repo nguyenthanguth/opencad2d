@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -36,7 +37,8 @@ namespace OpenCAD2D.Mcp
             IReadOnlyList<string> given,
             bool mustChange,
             Func<CommandScript> build,
-            Func<string, CommandScript> afterwards = null
+            Func<string, CommandScript> afterwards = null,
+            bool narrowed = false
         )
         {
             IDrawingEditing editing = Editing(drawing);
@@ -49,6 +51,11 @@ namespace OpenCAD2D.Mcp
             var was = new HashSet<string>(before, StringComparer.OrdinalIgnoreCase);
 
             Dictionary<string, string> shapesBefore = Shapes(drawing, given);
+
+            // A watch narrowed to the pick area can miss the object a command changes (an app picks farther at a low zoom, and takes the
+            // one drawn on top): the box of every object is kept as well, a cheap read, to look at when the watch shows nothing.
+            Dictionary<string, string> boxesBefore =
+                narrowed && given.Count < before.Count ? BoxTexts(drawing, before) : null;
             string output = editing.Run(build());
 
             // A second script, where the tool has one for what the command line said: it puts back what the first changed.
@@ -84,6 +91,24 @@ namespace OpenCAD2D.Mcp
                 Output = Tail(output),
             };
 
+            // Nothing in the watch moved, nothing was made or taken away: an object outside it whose box moved is what the command changed.
+            if (boxesBefore != null && changed.Count == 0 && result.Created.Count == 0 && result.Erased.Count == 0)
+            {
+                Dictionary<string, string> boxesAfter = BoxTexts(drawing, after);
+
+                foreach (string handle in before)
+                {
+                    if (
+                        boxesBefore.TryGetValue(handle, out string a)
+                        && boxesAfter.TryGetValue(handle, out string b)
+                        && a != b
+                    )
+                    {
+                        changed.Add(handle);
+                    }
+                }
+            }
+
             if (mustChange && result.Created.Count == 0 && result.Erased.Count == 0 && result.Changed.Count == 0)
             {
                 throw new InvalidOperationException(
@@ -97,6 +122,23 @@ namespace OpenCAD2D.Mcp
         /// <summary>The handles of every object of a layout, in drawing order, of every kind (a viewport too).</summary>
         private static List<string> HandlesOf(IDrawingEditing editing, string layout) =>
             editing.Make("handles", new CadMakeArgs().Set("layout", layout)).ToList();
+
+        /// <summary>The drawn box of each handle as one text, each number to 0.0001 of a millimetre; an object that draws nothing has none.</summary>
+        private static Dictionary<string, string> BoxTexts(IDrawingBackend drawing, IReadOnlyList<string> handles)
+        {
+            BoxRows rows = drawing.BoundsOf(handles);
+            var boxes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < rows.Handles.Length; i++)
+            {
+                boxes[rows.Handles[i]] = string.Join(
+                    ",",
+                    Corners(rows.Boxes, i).Select(v => v.ToString("R", CultureInfo.InvariantCulture))
+                );
+            }
+
+            return boxes;
+        }
 
         /// <summary>
         /// What each given object is now, as one text of its key geometry and its drawn box, each number to 0.0001 of a millimetre: two
@@ -112,16 +154,7 @@ namespace OpenCAD2D.Mcp
             }
 
             var wanted = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
-            BoxRows rows = drawing.BoundsOf(handles);
-            var boxes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-            for (int i = 0; i < rows.Handles.Length; i++)
-            {
-                boxes[rows.Handles[i]] = string.Join(
-                    ",",
-                    Corners(rows.Boxes, i).Select(v => v.ToString("R", CultureInfo.InvariantCulture))
-                );
-            }
+            Dictionary<string, string> boxes = BoxTexts(drawing, handles);
 
             IEnumerable<EntityRef> items = Editing(drawing).Objects(handles);
             foreach (EntityRef item in items)
@@ -134,6 +167,12 @@ namespace OpenCAD2D.Mcp
                         info.Geometry.OrderBy(g => g.Key, StringComparer.Ordinal)
                             .Select(g => g.Key + "=" + Flat(g.Value))
                     );
+
+                    // The description gives the first corners of a polyline and none of its bulges or widths: a change anywhere in it is a change.
+                    if (item.Entity is DxfPolyline polyline)
+                    {
+                        geometry += ";all=" + AllVertices(polyline);
+                    }
 
                     // The words of an MTEXT are described plain; a change of its formatting codes alone is still a change.
                     if (item.Entity is DxfMText formatted)
@@ -151,6 +190,33 @@ namespace OpenCAD2D.Mcp
             }
 
             return shapes;
+        }
+
+        /// <summary>Every vertex of a polyline with its bulge and widths, and its global width, each number to 0.0001 of a millimetre (a bulge to 0.000001).</summary>
+        private static string AllVertices(DxfPolyline polyline)
+        {
+            // Adding 0.0 turns a negative zero, which a number a hair below nought rounds to, into 0.
+            string Number(double value, int digits) =>
+                (Math.Round(value, digits) + 0.0).ToString("R", CultureInfo.InvariantCulture);
+
+            var text = new StringBuilder(Number(polyline.ConstantWidth, 4));
+
+            for (int i = 0; i < polyline.NumberOfVertices; i++)
+            {
+                GeoPoint3 p = polyline.GetPoint3dAt(i);
+                text.Append(';')
+                    .Append(Number(p.X, 4))
+                    .Append(',')
+                    .Append(Number(p.Y, 4))
+                    .Append(',')
+                    .Append(Number(polyline.GetBulgeAt(i), 6))
+                    .Append(',')
+                    .Append(Number(polyline.GetStartWidthAt(i), 4))
+                    .Append(',')
+                    .Append(Number(polyline.GetEndWidthAt(i), 4));
+            }
+
+            return text.ToString();
         }
 
         private static string Flat(object value)
@@ -544,18 +610,24 @@ namespace OpenCAD2D.Mcp
                 List<string> given = edges == null || edges.Length == 0 ? new List<string>() : Handles(edges);
                 List<string> all = Everything(drawing);
                 RequireInLayout(all, given, drawing.CurrentLayout);
-                return Script(drawing, all, true, () =>
-                {
-                    CommandScript script = new CommandScript().Word("TRIM");
-                    EdgesFirst(script, drawing, "T", given);
-
-                    foreach (GeoPoint3 p in picks)
+                return Script(
+                    drawing,
+                    AtPicks(drawing, all, picks),
+                    true,
+                    () =>
                     {
-                        script.Point(p.X, p.Y);
-                    }
+                        CommandScript script = new CommandScript().Word("TRIM");
+                        EdgesFirst(script, drawing, "T", given);
 
-                    return script.Enter();
-                });
+                        foreach (GeoPoint3 p in picks)
+                        {
+                            script.Point(p.X, p.Y);
+                        }
+
+                        return script.Enter();
+                    },
+                    narrowed: true
+                );
             });
 
         [McpServerTool(Name = "extend", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
@@ -573,18 +645,24 @@ namespace OpenCAD2D.Mcp
                     boundaries == null || boundaries.Length == 0 ? new List<string>() : Handles(boundaries);
                 List<string> all = Everything(drawing);
                 RequireInLayout(all, given, drawing.CurrentLayout);
-                return Script(drawing, all, true, () =>
-                {
-                    CommandScript script = new CommandScript().Word("EXTEND");
-                    EdgesFirst(script, drawing, "B", given);
-
-                    foreach (GeoPoint3 p in picks)
+                return Script(
+                    drawing,
+                    AtPicks(drawing, all, picks),
+                    true,
+                    () =>
                     {
-                        script.Point(p.X, p.Y);
-                    }
+                        CommandScript script = new CommandScript().Word("EXTEND");
+                        EdgesFirst(script, drawing, "B", given);
 
-                    return script.Enter();
-                });
+                        foreach (GeoPoint3 p in picks)
+                        {
+                            script.Point(p.X, p.Y);
+                        }
+
+                        return script.Enter();
+                    },
+                    narrowed: true
+                );
             });
 
         /// <summary>
@@ -615,6 +693,44 @@ namespace OpenCAD2D.Mcp
             {
                 script.Word(option).Pick(edges).Enter();
             }
+        }
+
+        /// <summary>How far from a typed pick, in millimetres, an object is taken as the one picked: the pick box a command of a drawing file has.</summary>
+        private const double PickArea = 3.0;
+
+        /// <summary>
+        /// The objects of the layout that TRIM or EXTEND may change given the picks: those within the pick box of a pick, in the
+        /// order of <paramref name="all"/>. Only the object picked changes, so the others are not read in full before and after (a layout of
+        /// thousands is thousands of objects over the pipe, twice); <see cref="Script"/> keeps the boxes of the rest, to find the object
+        /// a wider or higher pick took when the watch shows nothing. Where no object is near a pick (the pick box of an app follows
+        /// its zoom, and may reach farther) every object is watched, as the tool did before.
+        /// </summary>
+        private static IReadOnlyList<string> AtPicks(
+            IDrawingBackend drawing,
+            IReadOnlyList<string> all,
+            IReadOnlyList<GeoPoint3> picks
+        )
+        {
+            var near = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (GeoPoint3 pick in picks)
+            {
+                var corners = new[]
+                {
+                    new GeoPoint2(pick.X - PickArea, pick.Y - PickArea),
+                    new GeoPoint2(pick.X + PickArea, pick.Y + PickArea),
+                };
+
+                foreach (
+                    string handle in Q(drawing)
+                        .HandlesIn(drawing.CurrentLayout, CadAreaSelection.Crossing, corners, Tol.EqualPoint)
+                )
+                {
+                    near.Add(handle);
+                }
+            }
+
+            return near.Count == 0 ? all : all.Where(near.Contains).ToList();
         }
 
         /// <summary>The handles of every object of the current layout: the objects whose box a command may change that the tool cannot name.</summary>

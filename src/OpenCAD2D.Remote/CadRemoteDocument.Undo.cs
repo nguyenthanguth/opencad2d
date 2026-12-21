@@ -51,6 +51,27 @@ namespace OpenCAD2D.Remote
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed or the app does not do the request.</exception>
         public void EndUndoGroup() => Ask(RemoteOps.UndoGroup, r => r.Set("action", "end"));
 
+        /// <summary>
+        /// Ends the group <see cref="BeginUndoGroup"/> began and takes back the steps it made, forgetting them (nothing is left to
+        /// <see cref="Redo"/>): for a program whose work in the group failed part way. A group that made no step takes back nothing
+        /// of what came before it. Needs the feature <c>undoGroupCancel</c>; an app of an older version has the group ended and the steps
+        /// kept, as <see cref="EndUndoGroup"/> does. It is never refused for a command of the user that runs, which then has no step
+        /// taken back.
+        /// </summary>
+        /// <returns>Whether steps were taken back.</returns>
+        /// <exception cref="CadRemoteException">Thrown when the drawing is closed.</exception>
+        internal bool CancelUndoGroup()
+        {
+            if (!AppAnnounces("undoGroupCancel"))
+            {
+                EndUndoGroup();
+                return false;
+            }
+
+            ClearAppHas();
+            return Ask(RemoteOps.UndoGroup, r => r.Set("action", "cancel")).GetBool("taken");
+        }
+
         /// <summary>Begins a dry-run scope on the drawing in the app, refusing every save, export, and plot to a file until <see cref="EndDryRun"/> is called.</summary>
         internal void BeginDryRun() => Ask(RemoteOps.DryRun, r => r.Set("action", "begin"));
 

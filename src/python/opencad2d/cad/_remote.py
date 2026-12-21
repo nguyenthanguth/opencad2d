@@ -100,10 +100,12 @@ class _RemoteBackend:
         self, dxf_type: str | None, layer: str | None, layout: str | None, kind: Any = None
     ) -> list[tuple[str, Any, Any]]:
         try:
-            if layer is None and layout is None and kind is None:
+            if dxf_type is None and layer is None and layout is None and kind is None:
                 return self._pairs(self._document.GetObjects())
             selector = _remote.CadObjectFilter()
             selector.Kind = kind  # the app finds the class and its subclasses, as isinstance does
+            # The app sends the objects of that name alone; an older app sends all, and entities() keeps the name.
+            selector.DxfType = dxf_type
             selector.Layer = layer
             selector.Layout = layout
             return self._pairs(self._document.GetObjects(selector))
@@ -115,6 +117,12 @@ class _RemoteBackend:
     def read_one(self, handle: str) -> tuple[str, Any, Any] | None:
         found = self._document.GetObject(handle)
         return None if found is None else (str(self._document.HandleOf(found)), found, None)
+
+    def read_many(self, handles: list[str]) -> list[tuple[str, Any, Any] | None]:
+        """The objects of the handles in one call to the app (500 a request), in the order asked; None for a handle with none."""
+        objects = self._document.GetObjectsWithBlocks(_net.Array[_net.String](handles))
+        found = {(real := str(self._document.HandleOf(item))).upper(): (real, item, None) for item in objects}
+        return [found.get(handle.upper()) for handle in handles]
 
     def selected(self) -> list[tuple[str, Any, Any]]:
         return self._pairs(self._document.GetSelectedObjects())

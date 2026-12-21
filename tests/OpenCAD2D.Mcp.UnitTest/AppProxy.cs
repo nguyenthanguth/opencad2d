@@ -24,6 +24,7 @@ namespace OpenCAD2D.Mcp.UnitTest
         private readonly Dictionary<string, string> _failing = new Dictionary<string, string>(StringComparer.Ordinal);
         private readonly string _target;
         private readonly bool _strip;
+        private volatile string _without;
         private readonly bool _olderBounds;
         private readonly string _name;
         private readonly CancellationTokenSource _stop = new CancellationTokenSource();
@@ -63,6 +64,10 @@ namespace OpenCAD2D.Mcp.UnitTest
             );
             return new AppProxy(folder, target, name, stripFeatures, olderBounds);
         }
+
+        /// <summary>Takes one word out of the <c>features</c> of the hello answers that follow, as an app of a version before it has none of it.</summary>
+        /// <param name="word">The feature word.</param>
+        public void DropFeature(string word) => _without = word;
 
         /// <summary>Makes the app's answer to an op an error with a message, as an app that could not do it says.</summary>
         /// <param name="op">The op.</param>
@@ -189,10 +194,21 @@ namespace OpenCAD2D.Mcp.UnitTest
                                 answer = Encoding.UTF8.GetBytes(all.ToJsonString());
                             }
 
-                            if (_strip && op == "hello")
+                            if ((_strip || _without != null) && op == "hello")
                             {
                                 JsonObject hello = JsonNode.Parse(answer).AsObject();
-                                hello.Remove("features");
+                                if (_strip)
+                                {
+                                    hello.Remove("features");
+                                }
+                                else if (hello["features"] is JsonArray words)
+                                {
+                                    foreach (JsonNode word in words.Where(w => (string)w == _without).ToList())
+                                    {
+                                        words.Remove(word);
+                                    }
+                                }
+
                                 answer = Encoding.UTF8.GetBytes(hello.ToJsonString());
                             }
                         }

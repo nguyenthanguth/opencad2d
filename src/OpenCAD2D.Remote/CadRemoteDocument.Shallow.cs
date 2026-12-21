@@ -79,7 +79,11 @@ namespace OpenCAD2D.Remote
         /// <returns>Copies of the objects as they are now, in the order the handles were given; a handle the drawing has no object of is left out.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the handles are null.</exception>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed, a handle is the ticket of an object not committed yet or of a commit that made no object (such as an MTEXT inserted into an R12 drawing), or the app does not know the request.</exception>
-        public IReadOnlyList<DxfEntity> GetObjectsByHandle(IEnumerable<string> handles)
+        public IReadOnlyList<DxfEntity> GetObjectsByHandle(IEnumerable<string> handles) =>
+            ReadByHandles(handles, RemoteOps.ObjectsShallow);
+
+        /// <summary>Reads objects by their handles with the request <paramref name="op"/>, <see cref="MostAtATime"/> to a request, in the order asked.</summary>
+        private IReadOnlyList<DxfEntity> ReadByHandles(IEnumerable<string> handles, string op)
         {
             if (handles == null)
             {
@@ -104,7 +108,7 @@ namespace OpenCAD2D.Remote
                     list.Add(wanted[i]);
                 }
 
-                objects.AddRange(Objects(Ask(RemoteOps.ObjectsShallow, request => request.Set("handles", list))));
+                objects.AddRange(Objects(Ask(op, request => request.Set("handles", list))));
             }
 
             return objects;

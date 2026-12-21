@@ -53,7 +53,7 @@ class _ToolBackend(_RemoteBackend):
 
     def pick_objects(self, message: str) -> list[tuple[str, Any, Any]]:
         answer = ask("pick_objects", "Selection", message, None, None, None)
-        chosen = [entity_of(str(handle)) for handle in answer.Handles]
+        chosen = entities_of([str(handle) for handle in answer.Handles])
         return [(e.handle, e.net, None) for e in chosen]
 
 
@@ -201,6 +201,13 @@ def ask(name: str, kind: str, message: str, base: Any, keywords: Sequence[str] |
 def point_of(answer: Any) -> Any:
     """The ``GeoPoint2`` of a point answer."""
     return _geo.GeoPoint2(answer.Point.X, answer.Point.Y)
+
+
+def entities_of(handles: Sequence[str]) -> list[Entity]:
+    """The ``Entity`` objects of the run's drawing with the handles, in the order given, read with one call to the app."""
+    if not handles:
+        return []
+    return active_drawing()._entities_of(handles)  # pyright: ignore[reportPrivateUsage]
 
 
 def entity_of(handle: str) -> Entity:
