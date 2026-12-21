@@ -352,7 +352,11 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         /// <param name="plugin">The name of the plugin or tool, as its row in Load/Unload Applications shows it.</param>
         /// <param name="values">The settings and the values to give them.</param>
-        /// <exception cref="ArgumentException">Thrown, as <see cref="CadPluginSetting.Value"/> throws, when a setting refuses its value; none was set then.</exception>
+        /// <exception cref="PluginSettingRefusedException">
+        /// Thrown, saying which setting, when a setting refuses its value, whether in its range or kind or in the property of the
+        /// plugin it is written to (a setter that throws anything but a fatal error); none is set then, a value set before the
+        /// refusal being put back.
+        /// </exception>
         internal void SetPluginSettings(string plugin, IEnumerable<KeyValuePair<CadPluginSetting, object>> values)
         {
             var changes = new List<KeyValuePair<CadPluginSetting, object>>();
@@ -389,10 +393,27 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                foreach (KeyValuePair<CadPluginSetting, object> pair in changes)
+                // A plugin's property may still refuse a value its setting took (a setter that throws): the values set so far
+                // are put back, so that a refusal sets none. Every Set and every put-back marks the batch dirty, so the settings
+                // file is written again after a refusal, with the same values, an entry put back standing after the others.
+                var before = new List<KeyValuePair<CadPluginSetting, object>>();
+
+                try
                 {
-                    PluginSettingStore.Set(plugin, pair.Key, pair.Value);
-                    anyWritten = true;
+                    foreach (KeyValuePair<CadPluginSetting, object> pair in changes)
+                    {
+                        object was = pair.Key.Value;
+                        PluginSettingStore.Set(plugin, pair.Key, pair.Value);
+                        before.Add(new KeyValuePair<CadPluginSetting, object>(pair.Key, was));
+                        anyWritten = true;
+                    }
+                }
+                catch (Exception exception) when (!CadCrashLog.IsFatal(exception))
+                {
+                    // Nothing is left that differs from before, unless a value would not go back: that one is logged, and the
+                    // file is written with it.
+                    anyWritten = !PutBack(plugin, before);
+                    throw new PluginSettingRefusedException(changes[before.Count].Key, exception);
                 }
             }
             finally
@@ -417,6 +438,34 @@ namespace OpenCAD2D.Wpf
                     SavePluginSettings();
                 }
             }
+        }
+
+        /// <summary>Gives the settings the values they had, last first; false where one would not take its old value back, which is logged.</summary>
+        private bool PutBack(string plugin, List<KeyValuePair<CadPluginSetting, object>> before)
+        {
+            bool all = true;
+
+            for (int i = before.Count - 1; i >= 0; i--)
+            {
+                try
+                {
+                    PluginSettingStore.Set(plugin, before[i].Key, before[i].Value);
+                }
+                catch (Exception exception) when (!CadCrashLog.IsFatal(exception))
+                {
+                    all = false;
+                    GeometryHelperLog.Warn(
+                        "MainViewModel: the setting "
+                            + plugin
+                            + "/"
+                            + before[i].Key.Name
+                            + " would not take its old value back.",
+                        exception
+                    );
+                }
+            }
+
+            return all;
         }
 
         /// <summary>Gets the settings a Python tool loaded declares, in its order; empty where it declares none or is not loaded.</summary>

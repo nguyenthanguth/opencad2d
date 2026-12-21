@@ -1311,6 +1311,35 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void ASingleEdgeSsget_ClickedOnNothing_EndsWithNilAtOnceAndOpensNoRubberBand()
+        {
+            PythonWindowKit.OnWindowThread(() =>
+            {
+                CadWorkspace workspace = Workspace(out MainViewModel model);
+                CadCanvas canvas = workspace.CanvasView;
+                canvas.Measure(new Size(800, 600));
+                canvas.Arrange(new Rect(0, 0, 800, 600));
+                canvas.RenderNow();
+                Point nothing = CanvasMouseTests.At(canvas, 3000, 1900);
+
+                // AutoCAD 2021 (fp3 a11, G6): ":E:S" gives nil at a pick on nothing, where ":S" starts a window (G5)
+                model.Execute("(setq s (ssget \":E:S\"))");
+                Assert.True(model.IsCommandRunning);
+                CanvasMouseTests.Click(canvas, nothing);
+
+                Assert.False(model.IsCommandRunning);
+                Assert.False(model.Session.IsWindowing);
+
+                model.Execute("(setq s (ssget \":S\"))");
+                CanvasMouseTests.Click(canvas, nothing);
+
+                Assert.True(model.IsCommandRunning);
+                Assert.True(model.Session.IsWindowing);
+                model.Escape();
+            });
+        }
+
+        [Fact]
         public void APressAndDragOnNothingDrawsALasso_OnlyWhilePICKDRAGIsTwoAndPICKAUTOsFourIsOn()
         {
             PythonWindowKit.OnWindowThread(() =>

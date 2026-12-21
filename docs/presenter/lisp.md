@@ -945,8 +945,9 @@ is `; error: too few arguments`, as `":"` is. A colon or `"+."` mode takes at mo
 and `(ssget ":S" filter 7)` are `; error: too many arguments`, and `(ssget ":S" '(5 0))` is `; error: bad point argument`. With `":S"`
 a pick that the filter refuses, or a window that finds nothing, also ends the selection with `nil`: `(ssget ":S" '((0 . "CIRCLE")))`
 with a pick of a line gives `nil` and writes nothing, and so does a point on nothing followed by an opposite corner round nothing.
-(AutoCAD's console also gives `nil` at once for `(ssget ":E:S")` at a point on nothing, where a window would start here; not
-taken yet.) The set of such a pick says `0` as its method for `ssnamex` here, where AutoCAD says `1` and
+`(ssget ":E:S")` (or `":S:E"`) gives `nil` at once for a point on nothing, as AutoCAD's console does (the `Select objects: -3,-3`
+line, then nothing, no `Specify opposite corner:`), where `(ssget ":S")` starts a window; a point on an object still ends it with
+that object. (`":E"` alone at a point on nothing is not measured and is unchanged.) The set of such a pick says `0` as its method for `ssnamex` here, where AutoCAD says `1` and
 the point. The prompt mode `":$"` is refused as
 AutoCAD 2021's console refuses it (probe a7): `(ssget ":$" '("Pick lines:" "Remove lines:") filter)` is `; error: bad point argument`,
 the pair of prompts being read as the filter, so a routine cannot give `ssget` its own prompts there either.
