@@ -111,7 +111,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Begins or ends a group of undo steps, as UNDO BEgin and UNDO End do. A begin is refused while a command of the user runs,
         /// whose step it would join; an end is not, so that a group a program opened is always closed. The group a connection begins
-        /// is noted on it, to be closed when the connection goes away (<see cref="ReleaseConnectionHolds"/>).
+        /// is noted on it, to be closed when the connection goes away (<see cref="ReleaseConnectionHolds"/>). A cancel ends the group the
+        /// connection began and takes back the steps it made (<see cref="CadDocument.CancelUndoGroup"/>), and is never refused either.
         /// </summary>
         private JsonObject UndoGroupOf(Connection connection, CadDocument document, JsonObject request)
         {
@@ -145,12 +146,50 @@ namespace OpenCAD2D
                 document.EndUndoGroup();
                 ForgetUndoGroup(connection, document);
             }
+            else if (action == "cancel")
+            {
+                // Only the group this connection began is cancelled; while a command runs nothing is taken back (as the group of an
+                // end, it is closed), since the step of the command would be the one undone.
+                int id = HeldUndoGroup(connection, document);
+                bool taken = false;
+
+                if (id != 0)
+                {
+                    if (BusyWith(document, _host.SessionOf(document), string.Empty) == null)
+                    {
+                        taken = document.CancelUndoGroup(id);
+                    }
+                    else if (document.UndoGroupId == id)
+                    {
+                        document.EndUndoGroup();
+                    }
+                }
+
+                ForgetUndoGroup(connection, document);
+                return new JsonObject().Set("done", true).Set("taken", taken);
+            }
             else
             {
-                throw new Refusal("The action of an undo group is begin or end.");
+                throw new Refusal("The action of an undo group is begin, end or cancel.");
             }
 
             return new JsonObject().Set("done", true);
+        }
+
+        /// <summary>The number of the group of undo steps <paramref name="connection"/> holds on <paramref name="document"/>, 0 where it holds none.</summary>
+        private static int HeldUndoGroup(Connection connection, CadDocument document)
+        {
+            List<KeyValuePair<WeakReference<CadDocument>, int>> groups = connection?.UndoGroups;
+
+            for (int i = (groups?.Count ?? 0) - 1; i >= 0; i--)
+            {
+                if (groups[i].Key.TryGetTarget(out CadDocument held) && ReferenceEquals(held, document))
+                {
+                    return groups[i].Value;
+                }
+            }
+
+            return 0;
         }
 
         /// <summary>

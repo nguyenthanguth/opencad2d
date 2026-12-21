@@ -410,6 +410,30 @@ namespace OpenCAD2D
         /// <summary>UNDO End: closes the group; nothing is said where none is open.</summary>
         internal void EndUndoGroup() => _undoGroup = 0;
 
+        /// <summary>
+        /// Ends the group numbered <paramref name="id"/> (<see cref="UndoGroupId"/>) as UNDO End does, and takes back the steps it made
+        /// as one U would, forgetting them so that no REDO brings them again: for a program whose work in the group failed part way.
+        /// A group of another number that is open is left open, and a group that made no step takes back nothing of what came
+        /// before it.
+        /// </summary>
+        /// <param name="id">The number of the group the caller began.</param>
+        /// <returns>Whether steps were taken back.</returns>
+        internal bool CancelUndoGroup(int id)
+        {
+            if (_undoGroup == id)
+            {
+                EndUndoGroup();
+            }
+
+            if (id == 0 || !CanUndo || _steps[_position - 1].GroupId != id || !Undo())
+            {
+                return false;
+            }
+
+            ForgetRedo();
+            return true;
+        }
+
         private static bool IsCombinedViewStep(CadUndoStep step) =>
             step.Routine == null
             && (

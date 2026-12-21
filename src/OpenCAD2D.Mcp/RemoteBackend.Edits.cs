@@ -292,7 +292,14 @@ namespace OpenCAD2D.Mcp
                 {
                     if (GroupsInApp)
                     {
-                        Document.EndUndoGroup();
+                        if (failed)
+                        {
+                            Document.CancelUndoGroup();
+                        }
+                        else
+                        {
+                            Document.EndUndoGroup();
+                        }
                     }
                     else
                     {
@@ -323,7 +330,7 @@ namespace OpenCAD2D.Mcp
             foreach (
                 EntityRef item in OldApp(() =>
                     Document
-                        .ObjectsOf(handles)
+                        .GetObjectsWithBlocks(handles)
                         .Select(e => new EntityRef(Document.HandleOf(e), e))
                         .Where(e => e.Handle != null)
                         .ToList()

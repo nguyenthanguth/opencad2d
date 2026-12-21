@@ -49,6 +49,14 @@ and `GetSelectedObjects()` ask the app now and return the library's entities mad
 nothing in the app. The `Handle` of a copy is its handle in the copy's own small drawing, so `drawing.HandleOf(entity)` gives
 its handle in the app's drawing.
 
+`CadObjectFilter.DxfType` narrows a read to one DXF name, either case: `GetObjects(new CadObjectFilter { DxfType = "CIRCLE" })` is the
+20 circles of a drawing of 2 000 lines and 20 circles, 20 objects over the pipe and not 2 020 (measured: 1 to 3 ms, against 20 to 59 ms
+to read every object and keep the circles). `Kind` takes a class and its subclasses, `DxfType` exactly the name, and the two together take
+what both let through. An app announces `queryDxfType` when it takes `DxfType`; an app of an older version ignores it and answers every
+object the other members let through, so a client that needs the name alone keeps the objects of that name. `GetObjectsWithBlocks(handles)`
+reads many objects by their handles as `GetObject` reads one (an INSERT comes with its blocks), 500 to a request, in the order asked,
+where a handle with no object is left out: 2 000 handles are four requests, not 2 000 (28 to 47 ms, against 617 to 1 507 ms measured).
+
 A copy can be given any linetype, text style or dimension style the drawing has, whether or not the object uses it:
 `line.Linetype = "DASHED"` on a line read from a drawing that holds DASHED, `text.TextStyleName = "NOTE"` on a text, and
 `dimension.DimensionStyleName = "Plan"` on a dimension (letters of either case) are not refused, and `Modify` then
@@ -612,9 +620,16 @@ CadRemoteUndoResult none = drawing.Redo();      // Done is false: there was noth
   `The app is busy with a command: NAME.`, and where an edit group is open with no command current,
   `The app is busy: the drawing is in the middle of an edit group.`. Nothing is typed, cancelled or changed, and
   the user's command and selection go on as they were. `EndUndoGroup` is never refused, so that a group a program began is always closed. A group a program began is also closed when its connection goes away (the program is killed, or its pipe breaks), so the next edit of the drawing is a step of its own and not one more in the dead program's group; a group begun after it by another program is that program's, and is left open.
-- **The requests.** `undo` (`count`, answers `done` and `name`), `redo` and `undoGroup` (`action` `begin` or `end`), announced as the
-  features `undo`, `redo` and `undoGroup`, still protocol version 1. The MCP server's `undo`, `redo`, `run_plan` and the tools that
+- **The requests.** `undo` (`count`, answers `done` and `name`), `redo` and `undoGroup` (`action` `begin`, `end` or `cancel`), announced as the
+  features `undo`, `redo` and `undoGroup` (and `undoGroupCancel` for the `cancel` action), still protocol version 1. The MCP server's `undo`, `redo`, `run_plan` and the tools that
   group their steps use them when the app announces the words, and type as before for an app that does not.
+- **A group that failed is cancelled.** The `cancel` action of `undoGroup` ends the group the connection began and takes back
+  the steps it made, forgetting them, so that a program whose work failed in the middle leaves the user's undo list as it was:
+  a group of two lines, cancelled, takes both lines away and leaves nothing to `Redo`, and one U then takes back the step before
+  the group. A group that made no step takes back nothing of what came before it, and a connection that began no group cancels
+  nothing. It is never refused for a command of the user, which then has no step taken back. The MCP server uses it when a tool
+  that groups its edits (`create_layout`, `add_viewport`, `define_block`, `offset`) fails after its first edit; on an app that does not announce
+  `undoGroupCancel` the group is only ended, and the steps made before the failure stay as one step of U.
 - **Dry-run file-write guard.** The `dryRun` request (`action` `begin` or `end`, announced as the feature `dryRun`; the MCP
   server sends it for a dry-run plan on an app of this version, and an older app without the feature gets no runtime guard). While a dry run is active on a drawing, the app refuses every save, export, and plot
   to a file—whether via a Remote request (`save`, `saveAs`, `saveCopy`, `plotPdf`, `publishPdf`, `exportSvg`, `export` with a
@@ -884,12 +899,12 @@ every older operation works as it always did. A new app answers an old client's 
 keeps the list for the app it is attached to, so that a tool can use a newer request where the app has it and the earlier ones where
 it has not; where the earlier request cannot do what a large drawing asks, the tool says that the app is older than the server and
 that updating OpenCAD2D lets the tool work on that drawing. The words themselves are named here as each ability is documented;
-the first app to announce one is the one that has the operation. The words so far (25 in all) are `objectsShallow` and `block`, which
+the first app to announce one is the one that has the operation. The words so far (27 in all) are `objectsShallow` and `block`, which
 [Objects and blocks without their blocks](#objects-and-blocks-without-their-blocks) describes, `find`, which [Finding entities in the app](#finding-entities-in-the-app) describes, `hatchFromHandles`, which creates a hatch directly in the app from entity handles, and, for
 [pictures, plots and copies](#pictures-plots-and-copies-the-app-makes), `renderPng`, `plotPdf`, `publishPdf`, `exportSvg`,
 `saveCopy`, `audit`, `timings`, `exportPath` and `plotStyle`, `ignoreSelection`, the flag of a `command` request described under
 [Edits for the MCP server](#edits-for-the-mcp-server), `selectedHandles` for `selected` with `handlesOnly: true`, `refuseLockedDelete` for `delete` operations with `refuseLocked: true`, `dynamicBlocks` for the `set_dynamic_property` and `reset_block` edits of a `make` request (a dynamic block's property set, and put back to the block's own, as the Properties palette and RESETBLOCK do), `makeDynamic` for its `make_dynamic` edit (a plain block made dynamic from a spec of parameters and actions, in one undo step), and, for [undo, redo and groups without typing](#undo-redo-and-groups-without-typing),
-`undo`, `redo`, `undoGroup` and `dryRun`, `offsetThrough` for the `through` and `eraseSource` members of the `offset` edit, `events` for [the log of what happened](#the-log-of-what-happened), and `tableNames` for the request that lists the names of the linetypes, text styles and dimension styles ([reading and writing](#reading-and-writing)).
+`undo`, `redo`, `undoGroup` (with `undoGroupCancel` for its `cancel` action) and `dryRun`, `offsetThrough` for the `through` and `eraseSource` members of the `offset` edit, `events` for [the log of what happened](#the-log-of-what-happened), `tableNames` for the request that lists the names of the linetypes, text styles and dimension styles ([reading and writing](#reading-and-writing)), and `queryDxfType` for the `DxfType` member of the filter of `GetObjects` ([reading and writing](#reading-and-writing)).
 
 ## Errors
 

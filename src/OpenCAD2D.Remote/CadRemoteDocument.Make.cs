@@ -107,13 +107,6 @@ namespace OpenCAD2D.Remote
             );
         }
 
-        /// <summary>Reads objects by their handles in one request: copies as they are now, those the drawing has, in the order asked.</summary>
-        internal IReadOnlyList<DxfEntity> ObjectsOf(IEnumerable<string> handles)
-        {
-            var list = new JsonArray(handles.Select(h => (object)Resolve(h)));
-            return Objects(Ask(RemoteOps.Get, request => request.Set("handles", list)));
-        }
-
         /// <summary>Answers the object prompt of the command running in the app with objects of the drawing, as a pick does.</summary>
         internal CadRemoteFeed FeedSelection(IEnumerable<string> handles)
         {

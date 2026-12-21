@@ -751,6 +751,17 @@ namespace OpenCAD2D.Remote
             return found.Count == 0 ? null : found[0];
         }
 
+        /// <summary>
+        /// Reads many objects by their handles, as <see cref="GetObject"/> reads one (an INSERT comes with the blocks it places), 500
+        /// handles to a request: for 2 000 handles four requests, where a call of <see cref="GetObject"/> for each is 2 000.
+        /// </summary>
+        /// <param name="handles">The handles in the drawing, or the tickets of objects inserted and committed.</param>
+        /// <returns>Copies of the objects as they are now, in the order the handles were given; a handle the drawing has no object of is left out.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the handles are null.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the drawing is closed, or a handle is the ticket of an object not committed yet or of a commit that made no object.</exception>
+        public IReadOnlyList<DxfEntity> GetObjectsWithBlocks(IEnumerable<string> handles) =>
+            ReadByHandles(handles, RemoteOps.Get);
+
         /// <summary>Reads the objects that match a filter, in the order of the drawing: model space first, then each layout, each in the order its objects were made.</summary>
         /// <param name="filter">The filter; null for every object.</param>
         /// <returns>Copies of the objects as they are now.</returns>
@@ -758,7 +769,11 @@ namespace OpenCAD2D.Remote
         public IReadOnlyList<DxfEntity> GetObjects(CadObjectFilter filter = null)
         {
             JsonObject answer = Ask(RemoteOps.Query, request =>
-                request.Set("kind", filter?.Kind?.FullName).Set("layer", filter?.Layer).Set("layout", filter?.Layout)
+                request
+                    .Set("kind", filter?.Kind?.FullName)
+                    .Set("dxfType", filter?.DxfType)
+                    .Set("layer", filter?.Layer)
+                    .Set("layout", filter?.Layout)
             );
             return Objects(answer);
         }

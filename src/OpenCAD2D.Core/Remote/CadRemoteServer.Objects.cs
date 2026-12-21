@@ -42,6 +42,7 @@ namespace OpenCAD2D
                 }
             }
 
+            string dxfType = request.GetString("dxfType");
             string layer = request.GetString("layer");
             string layout = request.GetString("layout");
             IEnumerable<CadSpace> spaces = document.Spaces.Where(s => !s.IsBlockEditor);
@@ -65,6 +66,10 @@ namespace OpenCAD2D
                     if (
                         !entity.IsErased
                         && (kind == null || kind.IsInstanceOfType(entity))
+                        && (
+                            dxfType == null
+                            || string.Equals(entity.DxfName, dxfType, StringComparison.OrdinalIgnoreCase)
+                        )
                         && (layer == null || string.Equals(entity.Layer, layer, StringComparison.OrdinalIgnoreCase))
                     )
                     {
