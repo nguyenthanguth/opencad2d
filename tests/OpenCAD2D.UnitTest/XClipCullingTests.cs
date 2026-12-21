@@ -482,7 +482,7 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(2, frames.Count);
             }
 
-            // 2. Non-uniformly scaled nested INSERT containing text: text height uses m.Scale so must not be falsely culled.
+            // 2. Non-uniformly scaled nested INSERT containing text: the text is 20 * 0.1 = 2 high, as AutoCAD sets it, and must not be falsely culled.
             {
                 var db = new DxfDatabase("AC1027");
                 db.XclipFrame = 0;
@@ -507,8 +507,9 @@ namespace OpenCAD2D.UnitTest
 
                 var top = new DxfBlockReference(new GeoPoint3(0, 0, 0), outer);
                 db.ModelSpace.AppendEntity(top);
-                // Clip at y = 10..25: local text height 20 scaled by sy=0.1 would be y=0..2, but m.Scale=1 gives y=0..20!
-                top.ClipTo(new[] { new GeoPoint2(0, 10), new GeoPoint2(50, 25) }, GeoTransform3.Identity);
+                // Clip at y = 1..25: the text, 2 high on the baseline y = 0, reaches into it (the geometric mean of the scales, 1,
+                // would put it at y = 0..20 and was once used).
+                top.ClipTo(new[] { new GeoPoint2(0, 1), new GeoPoint2(50, 25) }, GeoTransform3.Identity);
 
                 CadDocument doc = CadDocument.From(db, "nonuniform-text.dxf");
                 DisplayText2 shown = Assert.IsType<DisplayText2>(Assert.Single(doc.GetDisplay(doc.ModelSpace).Items));

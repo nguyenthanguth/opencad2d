@@ -853,7 +853,7 @@ frame whose picture is a metafile is drawn as AutoCAD 2021 draws a sheet of Exce
 application left in the object (`\2OlePres000`, which `DxfOle2Frame.GetPresentationData` gives; Excel leaves a metafile of the standard
 form, 16 193 by 503 hundredths of a millimetre, 161.9 by 5.0 mm, for a row of cells), and a static metafile or enhanced metafile the
 same. On Windows the metafile is played through GDI (gdi32, no further package), when the picture is first drawn and not when the drawing is opened, into a bitmap over white, at the size it is
-shown at: the pixels its longer side is drawn across on the screen (or, in a plot, in the output, a PDF's at 300 dots an inch),
+shown at: the pixels its longer side is drawn across on the screen (or, in a plot, in the output, a PDF's at 288 dots an inch),
 rounded up to a power of two of 64 to 2 048, and never beyond 150 dots an inch (that row, shown 300 pixels across, is 512 by 16
 pixels, and at most 956 by 30), the text in the fonts the system picks, Korean included. Zooming in plays it again, larger, once
 the view needs more than one and a half times what the picture holds (the picture held is drawn until the new one is ready);
@@ -1092,7 +1092,9 @@ one that runs clockwise), a circle one arc edge from 0 round; a loop found round
 of each area is flagged 1, a loop inside it 16 and one inside that 0, so three squares 30, 20 and 10 wide one in another
 are 92 1, 16 and 0 (a loop made round a point is flagged as a polyline too, 3, 18 and 2, without the derived bit that
 would make AutoCAD 2021 want the pixel size of group 47). Every loop is stored whatever the island style is; the style,
-group 75, says which areas are filled, and is the value of HPISLANDDETECTION (0 Normal, 1 Outer, 2 Ignore; 1 at the start,
+group 75, says which areas are filled (the display and the plot fill the loops it names: Normal every loop, an island within an
+island left empty; Outer the outermost loop less the islands just inside it, whatever lies deeper left out; Ignore the outermost
+loop alone, a square of 100 with an island of 60 and, inside that, one of 20 filled whole), and is the value of HPISLANDDETECTION (0 Normal, 1 Outer, 2 Ignore; 1 at the start,
 as AutoCAD's, so `Enter hatching style [Ignore/Outer/Normal] <Outer>:`). The seed points, `98`, are the point picked once
 for each loop found round it, and one point at the origin for objects selected. The loops of objects selected are listed in the order the objects were selected, the nesting alone flagging them (a rectangle
 inside a rectangle selected first has its loop first, flagged 16, then the outer, flagged 1), and `ALL` gives the newest

@@ -283,7 +283,7 @@ namespace OpenCAD2D.Wpf
                     return Fetch(
                         own,
                         key,
-                        side => PlayMetafile(key, bytes, side),
+                        side => PlayMetafile(key, bytes, side, true),
                         wait,
                         scene,
                         exactSide,
@@ -407,8 +407,8 @@ namespace OpenCAD2D.Wpf
         // The arrays the two play into, kept for the next: each is 4 MB or more, and one made for each of 600 sheets is 2.4 GB of garbage.
         private static readonly Stack<byte[]> SparePixels = new Stack<byte[]>();
 
-        /// <summary>A metafile played into a bitmap of the pixels GDI drew, its longer side no more than <paramref name="side"/>, with no file made of them between; null, said in the log at Debug, where it is not drawn. The caller holds <see cref="MetafileGate"/>.</summary>
-        private static SKBitmap PlayMetafile(string key, byte[] metafile, int side)
+        /// <summary>A metafile played into a bitmap of the pixels GDI drew, its longer side no more than <paramref name="side"/> (exactly it where <paramref name="beyondNatural"/>, a plot's, whatever the metafile's own size), with no file made of them between; null, said in the log at Debug, where it is not drawn. The caller holds <see cref="MetafileGate"/>.</summary>
+        private static SKBitmap PlayMetafile(string key, byte[] metafile, int side, bool beyondNatural = false)
         {
             byte[] spare;
 
@@ -425,7 +425,8 @@ namespace OpenCAD2D.Wpf
                     out int width,
                     out int height,
                     out string why,
-                    side
+                    side,
+                    beyondNatural
                 );
 
                 if (pixels == null)

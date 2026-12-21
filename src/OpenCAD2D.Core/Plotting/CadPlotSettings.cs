@@ -474,11 +474,28 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether the lines plot at their lineweights; off, every line is the thinnest the plotter draws. On by default.</summary>
         public bool PlotLineweights { get; set; } = true;
 
-        /// <summary>Gets or sets whether the lineweights are scaled with the plot: a line of 0.5 plotted at 1:2 is 0.25 wide, at 2:1 it is 1 wide.</summary>
+        /// <summary>
+        /// Gets or sets whether the lineweights are scaled with the plot: a line of 0.5 plotted at 1:2 is 0.25 wide, at 2:1 it is
+        /// 1 wide, and at 1 inch = 1 unit, or 1 mm = 1 unit, it is 0.5 as it was.
+        /// </summary>
         public bool ScaleLineweights { get; set; }
 
         /// <summary>Gets or sets the paper units stored in group 72 of <c>AcDbPlotSettings</c> (Inches, Millimeters or Pixels).</summary>
         internal DxfPlotPaperUnit PaperUnitsKind { get; set; } = DxfPlotPaperUnit.Millimeters;
+
+        /// <summary>
+        /// Gets the millimetres of the sheet that one unit of the paper side of the scale stands for: 25.4 where the scale is set
+        /// in inches, else 1 (millimetres, or the pixels of a raster sheet). The scale 1 inch = 1 unit is 25.4 millimetres of
+        /// paper to a unit and a ratio of 1 to it: <see cref="Scale"/> over this is the plot scale as the user wrote it.
+        /// </summary>
+        internal double PaperUnitMillimetres
+        {
+            get
+            {
+                bool isPixels = Paper.IsPixels || (IsNoneDevice && NoneMedia != null && NoneMedia.IsPixels);
+                return !isPixels && PaperUnitsKind == DxfPlotPaperUnit.Inches ? 25.4 : 1.0;
+            }
+        }
 
         /// <summary>Gets or sets whether paper space objects plot before model viewports (inverse of flag 512 <c>DrawViewportsFirst</c>).</summary>
         internal bool PlotPaperSpaceFirst { get; set; }
@@ -1523,8 +1540,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            bool isPixels = Paper.IsPixels || (IsNoneDevice && NoneMedia != null && NoneMedia.IsPixels);
-            double unitMm = !isPixels && PaperUnitsKind == DxfPlotPaperUnit.Inches ? 25.4 : 1.0;
+            double unitMm = PaperUnitMillimetres;
 
             if (FitToPaper && Area == CadPlotArea.Layout && !space.IsModel)
             {

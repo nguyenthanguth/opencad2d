@@ -372,12 +372,13 @@ namespace OpenCAD2D.UnitTest
             SKImage held = Held(picture);
             Assert.Equal(256, held.Width);
 
-            // A plot far larger (12 pixels of output to a canvas unit: 1 920 across, played at the picture's own 1 772) and one of a
+            // A plot far larger (12 pixels of output to a canvas unit: 1 920 across, played at the 2 048 of the side it asks for,
+            // past the picture's own 1 772: a plot is not held to the 150 dots an inch of the picture's size) and one of a
             // PDF's size leave the canvas's picture as it was, and in a canvas drawn again.
             Plot(document, 12.0).Dispose();
             Plot(document, 3.0).Dispose();
             Assert.Same(held, Held(picture));
-            Assert.Equal(1772, HeldByPlot(picture, 2048).Width);
+            Assert.Equal(2048, HeldByPlot(picture, 2048).Width);
             Render(document, view);
             Assert.Same(held, Held(picture));
         }
