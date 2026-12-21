@@ -215,7 +215,8 @@
     <sys:Double x:Key="GhSmallFontSize">11</sys:Double>
 
     <!-- A button with no chrome: transparent, lighter under the mouse; disabled, its icon and words are dimmed to 45 per cent
-         and the mouse changes nothing. -->
+         and the mouse changes nothing. It keeps the keyboard as any button does: the styles of the ribbon and the status bar that
+         stand on it do not take it. -->
     <Style x:Key="GhFlatButton" TargetType="ButtonBase">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{StaticResource GhText}" />
@@ -264,8 +265,9 @@
         </Setter>
     </Style>
 
-    <!-- A tab of the ribbon; checked is the tab shown. -->
+    <!-- A tab of the ribbon; checked is the tab shown. A click on it leaves the keyboard where it was. -->
     <Style x:Key="GhRibbonTab" TargetType="ToggleButton" BasedOn="{StaticResource GhFlatButton}">
+        <Setter Property="Focusable" Value="False" />
         <Setter Property="Padding" Value="10,4" />
         <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
         <Setter Property="Template">
@@ -290,8 +292,9 @@
         </Setter>
     </Style>
 
-    <!-- A toggle of the status bar (GRID, SNAP, ...): filled when on. -->
+    <!-- A toggle of the status bar (GRID, SNAP, ...) and of the ribbon: filled when on. A click on it leaves the keyboard where it was. -->
     <Style x:Key="GhStatusToggle" TargetType="ToggleButton" BasedOn="{StaticResource GhFlatButton}">
+        <Setter Property="Focusable" Value="False" />
         <Setter Property="Padding" Value="6,2" />
         <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
         <Setter Property="VerticalAlignment" Value="Center" />

@@ -18,6 +18,10 @@ namespace OpenCAD2D
         internal const string HatchRetainKey = "hatch.retain";
         internal const string HatchSeparateKey = "hatch.separate";
         internal const string HatchOrderKey = "hatch.order";
+        internal const string HatchInheritKey = "hatch.inherit";
+
+        /// <summary>The words of the point prompt of HATCH ("Pick internal point"), which the Hatch Creation tab looks for to know HATCH is back from one of its options.</summary>
+        internal const string HatchPointMessage = "Pick internal point";
 
         /// <summary>The key HPDLGMODE is kept under: 0 the command line alone, 1 the Hatch dialog, 2 the Hatch Creation tab as AutoCAD starts.</summary>
         internal const string HatchDialogModeKey = "hpdlgmode";
