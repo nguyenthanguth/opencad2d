@@ -29,6 +29,12 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether the state freezes the layer.</summary>
         public bool IsFrozen { get; set; }
 
+        /// <summary>The frozen flags (2 and 0x20, frozen in the viewport the state was saved from) the layer had as the state was read.</summary>
+        internal int FrozenFlags { get; set; }
+
+        /// <summary>Whether the layer was frozen as the state was read: <see cref="FrozenFlags"/> kept where <see cref="IsFrozen"/> is as it was.</summary>
+        internal bool WasFrozen { get; set; }
+
         /// <summary>Gets or sets whether the state locks the layer.</summary>
         public bool IsLocked { get; set; }
 
@@ -205,7 +211,9 @@ namespace OpenCAD2D
                 int flags = CadLayerStates.Whole(layer.Groups, 90);
                 flags = flags == int.MinValue ? 8 : flags;
                 layer.IsOn = (flags & 1) == 0;
-                layer.IsFrozen = (flags & 2) != 0;
+                layer.FrozenFlags = flags & CadLayerStates.FrozenFlags;
+                layer.IsFrozen = layer.FrozenFlags != 0;
+                layer.WasFrozen = layer.IsFrozen;
                 layer.IsLocked = (flags & 4) != 0;
                 layer.IsPlotted = (flags & 8) != 0;
                 layer.IsNewViewportFrozen = (flags & 16) != 0;
@@ -258,7 +266,11 @@ namespace OpenCAD2D
 
                 int flags =
                     (layer.IsOn ? 0 : 1)
-                    | (layer.IsFrozen ? 2 : 0)
+                    | (
+                        layer.IsFrozen == layer.WasFrozen ? layer.FrozenFlags
+                        : layer.IsFrozen ? 2
+                        : 0
+                    )
                     | (layer.IsLocked ? 4 : 0)
                     | (layer.IsPlotted ? 8 : 0)
                     | (layer.IsNewViewportFrozen ? 16 : 0);
@@ -266,6 +278,12 @@ namespace OpenCAD2D
                 data.Add(new DxfTypedValue(90, Int(flags)));
                 data.Add(new DxfTypedValue(62, Int(index)));
                 data.Add(new DxfTypedValue(370, Int((int)layer.LineWeight)));
+                int overrides = CadLayerStates.Whole(layer.Groups, 93);
+
+                if (overrides != int.MinValue)
+                {
+                    data.Add(new DxfTypedValue(93, Int(overrides)));
+                }
 
                 if (_database.LinetypeTable.Has(layer.Linetype))
                 {

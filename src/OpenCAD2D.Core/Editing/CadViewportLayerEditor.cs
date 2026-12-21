@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -14,8 +15,9 @@ namespace OpenCAD2D
     {
         /// <summary>
         /// Gets the viewport the VP columns act on, as AutoCAD's Layer manager does in a layout: the one worked through
-        /// (<see cref="CadDocument.ActiveViewport"/>), else the one viewport selected on the paper of the layout shown; null on
-        /// the Model tab, on the paper with no viewport alone selected, and for the sheet's own viewport.
+        /// (<see cref="CadDocument.ActiveViewport"/>), else the one viewport selected on the paper of the layout shown (a clipped
+        /// viewport selected with its clip boundary is one viewport); null on the Model tab, on the paper with no viewport
+        /// alone selected, and for the sheet's own viewport.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <returns>The viewport, or null.</returns>
@@ -37,15 +39,19 @@ namespace OpenCAD2D
                 return document.ActiveViewport;
             }
 
-            IReadOnlyCollection<string> handles = document.Selection.Handles;
+            // A clipped viewport is selected with its boundary: the two are one object, as AutoCAD takes them.
+            IReadOnlyList<string> handles = CadViewportClips.WithoutPartners(
+                document,
+                document.Selection.Handles.ToList()
+            );
 
             foreach (string handle in handles)
             {
                 return
                     handles.Count == 1
-                    && document.FindEntity(handle) is DxfViewport viewport
+                    && CadViewportClips.ViewportOf(document, handle) is DxfViewport viewport
                     && viewport.Number != 1
-                    && ReferenceEquals(document.FindSpace(handle), document.CurrentSpace)
+                    && ReferenceEquals(document.FindSpace(viewport.Handle), document.CurrentSpace)
                     ? viewport
                     : null;
             }

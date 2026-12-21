@@ -537,7 +537,7 @@ namespace OpenCAD2D
             yield return CadPrompt.ForEntity("Select a viewport");
             DxfViewport listed =
                 c.Input.Kind == CadInputKind.Selection
-                    ? c.Document.FindEntity(c.Input.Handles[0]) as DxfViewport
+                    ? CadViewportClips.ViewportOf(c.Document, c.Input.Handles[0])
                     : null;
 
             if (listed == null || listed.Number == 1)

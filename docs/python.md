@@ -1209,7 +1209,7 @@ are `ValueError`s that leave the drawing as it was.
 A viewport shows model space at a scale. `add_viewport(frame, scale, center=None, frozen_layers=())` takes the rectangle on the sheet in
 millimetres (`[x1, y1, x2, y2]`, any two opposite corners), the scale as `"1:10"` or as paper millimetres to a unit (`0.2` is 1:5), the point of
 model space at the middle of the frame (the middle of what model space draws where left out) and the layers to freeze in this viewport
-only. A frame 200 by 100 at 1:10 shows 2 000 by 1 000 units. It gives the handle of the viewport:
+only. A frame 200 by 100 at 1:10 shows 2 000 by 1 000 units. The viewport's annotation scale is the scale asked for where the drawing lists it (`1:10` for `"1:10"`), else CANNOSCALE. It gives the handle of the viewport:
 
 ```python
 main = sheet.add_viewport((20, 120, 220, 280), "1:10", center=(600, 400), frozen_layers=["Notes"])

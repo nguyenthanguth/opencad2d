@@ -523,7 +523,7 @@ namespace OpenCAD2D
             // zoomed (with AutoCAD's space-switch notices) while keeping ActiveViewport so Object/Center still map model picks
             // onto the paper through the locked viewport.
             DxfViewport through = c.Document.ActiveViewport;
-            bool lockedViewport = through != null && through.Locked;
+            bool lockedViewport = through != null && c.Document.IsViewLocked(through);
 
             if (lockedViewport)
             {
@@ -548,7 +548,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> ZoomCore(CadCommandContext c, DxfViewport through)
         {
-            bool intoViewport = through != null && !through.Locked;
+            bool intoViewport = through != null && !c.Document.IsViewLocked(through);
             string viewportHandle = intoViewport ? through.Handle : null;
 
             bool TryViewport(out DxfViewport current)
@@ -1078,7 +1078,7 @@ namespace OpenCAD2D
             CadSpace shown = c.Document.CurrentSpace;
             DisplayBox started = view.VisibleBox;
             DxfViewport through = c.Document.ActiveViewport;
-            string handle = through != null && !through.Locked ? through.Handle : null;
+            string handle = through != null && !c.Document.IsViewLocked(through) ? through.Handle : null;
             GeoPoint2 startedCenter = handle != null ? through.ViewCenter : default;
             double startedHeight = handle != null ? through.ViewHeight : 0.0;
 
@@ -1150,7 +1150,7 @@ namespace OpenCAD2D
         {
             DxfViewport through = c.Document.ActiveViewport;
 
-            if (through != null && !through.Locked)
+            if (through != null && !c.Document.IsViewLocked(through))
             {
                 // Through a viewport its view is panned, one undo step; the paper stays.
                 string handle = through.Handle;
