@@ -31,6 +31,15 @@ namespace OpenCAD2D.Wpf
     {
         private static readonly object Writing = new object();
 
+        /// <summary>
+        /// The dots an inch the pictures of a PDF are made at where the plot makes them itself (an OLE metafile played into a
+        /// bitmap): 288, four times the 72 of a point. A frame 100 millimetres across covers 1 134 pixels at 288 and 283 at 72,
+        /// and its metafile is played at 2 048 pixels across and 512. SkiaSharp's own raster dpi (<see cref="SKDocumentPdfMetadata"/>,
+        /// for what it rasterises itself) stays at its default of 72: a higher one makes it expand each dash of a dashed line at
+        /// that resolution, and a sheet of 3 000 dashed lines wrote twice the file in 1.9 times the time.
+        /// </summary>
+        private const float PictureDpi = 288f;
+
         /// <summary>Writes a plot of a space to a PDF file of one page, replacing a file of the name in one piece: the PDF is written beside it and the file replaced when it is whole, so a write that fails halfway (a full disk) leaves the old PDF as it was.</summary>
         /// <param name="path">The file.</param>
         /// <param name="document">The document.</param>
@@ -503,7 +512,7 @@ namespace OpenCAD2D.Wpf
                                 settings,
                                 SheetToPoints(page),
                                 shxText: settings.PdfShx,
-                                pixelsPerUnit: SKDocumentPdfMetadata.DefaultRasterDpi / 72.0,
+                                pixelsPerUnit: PictureDpi / 72.0,
                                 plotModels: plotModels
                             );
 

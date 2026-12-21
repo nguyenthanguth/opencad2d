@@ -5628,6 +5628,10 @@ namespace OpenCAD2D
                 sb.Append(look.IsLinetypeOverridden ? '1' : '0');
                 sb.Append(',');
                 sb.Append(look.Linetype ?? "Continuous");
+                sb.Append(',');
+                sb.Append(look.IsTransparencyOverridden ? '1' : '0');
+                sb.Append(',');
+                sb.Append(look.Transparency.IsByAlpha ? look.Transparency.Alpha : -1);
             }
 
             return sb.ToString();
@@ -5910,7 +5914,17 @@ namespace OpenCAD2D
                 textRotation -= _viewportTwist;
             }
 
-            double turn = Orient(m, textRotation, read.IsMirroredInX, read.IsMirroredInY, out bool backward);
+            double turn = OrientStretched(
+                m,
+                textRotation,
+                read.IsMirroredInX,
+                read.IsMirroredInY,
+                read.Oblique,
+                out bool backward,
+                out double heightScale,
+                out double widthRatio,
+                out double slant
+            );
             TextFont textStyle = Style(read.TextStyleName);
             CadFontFace face = textStyle.Face;
             DisplayText2 shown = Text(
@@ -5918,15 +5932,15 @@ namespace OpenCAD2D
                 value,
                 m.X(at.X, at.Y),
                 m.Y(at.X, at.Y),
-                textHeight * m.Scale,
+                textHeight * heightScale,
                 turn,
-                widthFactor,
+                widthFactor * widthRatio,
                 horizontal,
                 vertical,
                 style,
                 handle,
                 layerName,
-                read.Oblique,
+                slant,
                 backward,
                 marks,
                 IsVerticalShx(textStyle)
@@ -6932,7 +6946,17 @@ namespace OpenCAD2D
             double twistOffset = ShouldMatchPaperOrientation(cacheKey ?? text, frame) ? _viewportTwist : 0.0;
             double rotation = Math.Atan2(direction.Y, direction.X) - twistOffset;
             Affine2 m = frame.Matrix;
-            double turn = Orient(m, rotation, false, false, out bool backward);
+            double turn = OrientStretched(
+                m,
+                rotation,
+                false,
+                false,
+                ObliqueOf(text.TextStyleName),
+                out bool backward,
+                out double heightScale,
+                out double widthRatio,
+                out double _
+            );
             string contents = text.Contents;
             string styleName = text.TextStyleName;
             ReadMTextCodes(
@@ -6950,9 +6974,9 @@ namespace OpenCAD2D
                 value,
                 m.X(at.X, at.Y),
                 m.Y(at.X, at.Y),
-                text.TextHeight * m.Scale,
+                text.TextHeight * heightScale,
                 turn,
-                widthFactor,
+                widthFactor * widthRatio,
                 horizontal,
                 vertical,
                 style,
@@ -6967,7 +6991,7 @@ namespace OpenCAD2D
                 IsItalic = face.Italic,
             };
             CadMTextLayout layout = LayoutOf(text, cacheKey ?? text, true);
-            whole.SetMeasure(layout.ActualWidth * m.Scale, 0.0);
+            whole.SetMeasure(layout.ActualWidth * (heightScale * widthRatio), 0.0);
             whole.SetParts(MTextParts(text, layout, frame, style, handle, layerName, rotationOffset: -twistOffset));
             whole.IsQuick = _quick;
             list.Add(whole);
@@ -7076,6 +7100,88 @@ namespace OpenCAD2D
             return turn > Math.PI ? turn - 2.0 * Math.PI : turn;
         }
 
+        /// <summary>
+        /// <see cref="Orient(Affine2, double, bool, bool, out bool)"/> for a text that a frame may stretch unevenly (a block
+        /// inserted with X and Y scales that differ), and what it changes of the letters: where the frame turns, mirrors and
+        /// scales alike this is that call, <paramref name="height"/> the frame's scale, <paramref name="widthRatio"/> 1 and
+        /// <paramref name="slant"/> the lean it was given. Where it does not, the letters stand as the block draws them: the
+        /// baseline and the up direction (leaning as the text does) are carried through the frame, the height is that of the up
+        /// direction across the baseline, the width factor takes the stretch along the baseline over it, and the lean carries
+        /// what the frame shears. A block 2 along X and 1 along Y shows a text 2.5 high with a width factor of 1 as 2.5 high
+        /// with a factor of 2; one 1 along X and 2 along Y, as 5 high with a factor of 0.5. These agree with the TEXT AutoCAD
+        /// 2021's EXPLODE writes for such a block (measured in accoreconsole), with two exceptions: for a text with an oblique
+        /// angle EXPLODE gives the same lean but a height and a width factor that carry a factor of the cosine of the angle
+        /// (2.462 and 2.031 for 2.5 and 1 at 10 degrees in X 2, Y 1), which is not reproduced; and for a block turned over
+        /// (X 3, Y -2, a text at 20 degrees) it writes the height 5.171 and width factor 1.403 as here but an oblique angle of
+        /// 0, where this draws the letters backward at 166.4 degrees leaning -15 degrees, the same picture by the frame.
+        /// </summary>
+        /// <param name="m">The frame's transformation.</param>
+        /// <param name="rotation">The text's own angle, in radians.</param>
+        /// <param name="backward">Whether the text is written backwards.</param>
+        /// <param name="upsideDown">Whether the text is written upside down.</param>
+        /// <param name="oblique">The text's own lean, in radians clockwise from upright.</param>
+        /// <param name="drawnBackward">Whether the letters come out backwards.</param>
+        /// <param name="height">What the text's height is multiplied by.</param>
+        /// <param name="widthRatio">What the text's width factor is multiplied by.</param>
+        /// <param name="slant">The lean the letters are drawn with, in radians clockwise from upright.</param>
+        /// <returns>The angle the baseline is drawn at, in radians.</returns>
+        private static double OrientStretched(
+            Affine2 m,
+            double rotation,
+            bool backward,
+            bool upsideDown,
+            double oblique,
+            out bool drawnBackward,
+            out double height,
+            out double widthRatio,
+            out double slant
+        )
+        {
+            height = m.Scale;
+            widthRatio = 1.0;
+            slant = oblique;
+
+            if (m.IsSimilarity)
+            {
+                return Orient(m, rotation, backward, upsideDown, out drawnBackward);
+            }
+
+            // The way the letters run and the way up (leaning as the text does), each turned over as the text says, carried by
+            // the frame.
+            double cos = Math.Cos(rotation);
+            double sin = Math.Sin(rotation);
+            double ax = backward ? -cos : cos;
+            double ay = backward ? -sin : sin;
+            double bx = upsideDown ? sin : -sin;
+            double by = upsideDown ? -cos : cos;
+            double lean = Math.Abs(oblique) <= 1.5 ? Math.Tan(oblique) : 0.0;
+            double runX = m.A * ax + m.C * ay;
+            double runY = m.B * ax + m.D * ay;
+            double upX = m.A * (bx + lean * ax) + m.C * (by + lean * ay);
+            double upY = m.B * (bx + lean * ax) + m.D * (by + lean * ay);
+            double run = Math.Sqrt(runX * runX + runY * runY);
+            double across = (runX * upY - runY * upX) / run;
+
+            if (!(run > 1E-12) || !(Math.Abs(across) > 1E-12))
+            {
+                return Orient(m, rotation, backward, upsideDown, out drawnBackward);
+            }
+
+            double turn = Math.Atan2(runY, runX);
+            drawnBackward = across < 0.0;
+            height = Math.Abs(across);
+            widthRatio = run / height;
+            slant = Math.Atan((upX * runX + upY * runY) / run / height);
+
+            if (!drawnBackward)
+            {
+                return turn;
+            }
+
+            turn += Math.PI;
+            return turn > Math.PI ? turn - 2.0 * Math.PI : turn;
+        }
+
         private void DrawHatch(
             DxfHatch hatch,
             Frame frame,
@@ -7087,6 +7193,7 @@ namespace OpenCAD2D
         )
         {
             var rings = new List<double[]>();
+            var ringTypes = new List<DxfHatchLoopTypes>();
             int loops = hatch.NumberOfLoops;
 
             if (loops > 0)
@@ -7137,6 +7244,17 @@ namespace OpenCAD2D
                 if (chain.Count >= 6)
                 {
                     rings.Add(chain.ToArray());
+                    ringTypes.Add(loop.LoopType);
+                }
+            }
+
+            if (rings.Count > 1)
+            {
+                DxfHatchStyle islands = hatch.HatchStyle;
+
+                if (islands != DxfHatchStyle.Normal)
+                {
+                    rings = RingsOfStyle(rings, ringTypes, islands);
                 }
             }
 
@@ -7310,6 +7428,168 @@ namespace OpenCAD2D
                     Rings = rings,
                 }
             );
+        }
+
+        /// <summary>
+        /// The rings of a hatch that its style fills, as AutoCAD fills them (measured by exploding a hatch of ANSI lines in
+        /// accoreconsole) and as the core cuts a pattern by them: where any loop is flagged as the style takes (external for
+        /// Ignore; external or outermost, which AutoCAD sets on the islands just inside the outermost loop, for Outer) those
+        /// alone; else, for a hatch whose loops carry no such flag, those lying within no other ring (Ignore) or within at most
+        /// one (Outer). A hatch of the Normal style keeps them all, filled by the even-odd rule.
+        /// </summary>
+        private static List<double[]> RingsOfStyle(
+            List<double[]> rings,
+            List<DxfHatchLoopTypes> types,
+            DxfHatchStyle style
+        )
+        {
+            DxfHatchLoopTypes wanted =
+                style == DxfHatchStyle.Outer
+                    ? DxfHatchLoopTypes.External | DxfHatchLoopTypes.Outermost
+                    : DxfHatchLoopTypes.External;
+            int deepest = style == DxfHatchStyle.Outer ? 1 : 0;
+            var kept = new List<double[]>(rings.Count);
+
+            if (types.Exists(t => (t & wanted) != 0))
+            {
+                for (int i = 0; i < rings.Count; i++)
+                {
+                    if ((types[i] & wanted) != 0)
+                    {
+                        kept.Add(rings[i]);
+                    }
+                }
+
+                return kept;
+            }
+
+            // No loop says which it is: by how deep each lies. A ring can only lie within one whose box holds its own, so only
+            // those are looked at, and five thousand loops side by side cost the boxes alone.
+            double tolerance = RingTolerance;
+            var boxes = new double[rings.Count][];
+
+            for (int i = 0; i < rings.Count; i++)
+            {
+                boxes[i] = BoxOfRing(rings[i]);
+            }
+
+            for (int i = 0; i < rings.Count; i++)
+            {
+                int depth = 0;
+
+                for (int j = 0; j < rings.Count && depth <= deepest; j++)
+                {
+                    if (
+                        j != i
+                        && boxes[j][0] <= boxes[i][0] + tolerance
+                        && boxes[j][1] <= boxes[i][1] + tolerance
+                        && boxes[j][2] >= boxes[i][2] - tolerance
+                        && boxes[j][3] >= boxes[i][3] - tolerance
+                        && RingWithin(rings[i], rings[j])
+                        // Two rings each within the other, as one loop given twice, count once: the later within the earlier.
+                        && (j < i || !RingWithin(rings[j], rings[i]))
+                    )
+                    {
+                        depth++;
+                    }
+                }
+
+                if (depth <= deepest)
+                {
+                    kept.Add(rings[i]);
+                }
+            }
+
+            return kept;
+        }
+
+        private static double RingTolerance => GeometryHelper.Tolerance.Default.EqualPoint;
+
+        private static double[] BoxOfRing(double[] ring)
+        {
+            var box = new[] { double.MaxValue, double.MaxValue, double.MinValue, double.MinValue };
+
+            for (int k = 0; k + 1 < ring.Length; k += 2)
+            {
+                box[0] = Math.Min(box[0], ring[k]);
+                box[1] = Math.Min(box[1], ring[k + 1]);
+                box[2] = Math.Max(box[2], ring[k]);
+                box[3] = Math.Max(box[3], ring[k + 1]);
+            }
+
+            return box;
+        }
+
+        /// <summary>
+        /// Whether a ring lies within another, as the core's hatch counts how deep a loop lies: where more of the points it is
+        /// drawn through (up to 32 of its corners) and the middles between them lie inside the other than outside it by the
+        /// even-odd rule, those within the point tolerance of the other's edge not counted; where all of them are on that edge,
+        /// the middle of its corners decides. So an island that shares two edges with the outer loop, a square 50 in the corner
+        /// of one 100, lies within it by the corner that is not on the edge. (The core's own test is private to its hatch; this
+        /// is its rule on the rings drawn.)
+        /// </summary>
+        private static bool RingWithin(double[] inner, double[] outer)
+        {
+            int corners = inner.Length / 2;
+            int step = Math.Max(1, corners / 32);
+            int inside = 0;
+            int outside = 0;
+
+            void Count(double x, double y)
+            {
+                if (DistanceToRing(outer, x, y) <= RingTolerance)
+                {
+                    return;
+                }
+
+                if (DisplayItem2.PointInRing(outer, x, y))
+                {
+                    inside++;
+                }
+                else
+                {
+                    outside++;
+                }
+            }
+
+            for (int k = 0; k < corners; k += step)
+            {
+                int next = (k + 1) % corners;
+                Count(inner[2 * k], inner[2 * k + 1]);
+                Count((inner[2 * k] + inner[2 * next]) / 2.0, (inner[2 * k + 1] + inner[2 * next + 1]) / 2.0);
+            }
+
+            if (inside + outside == 0)
+            {
+                double cx = 0.0;
+                double cy = 0.0;
+
+                for (int k = 0; k < corners; k++)
+                {
+                    cx += inner[2 * k] / corners;
+                    cy += inner[2 * k + 1] / corners;
+                }
+
+                return DisplayItem2.PointInRing(outer, cx, cy);
+            }
+
+            return inside > outside;
+        }
+
+        private static double DistanceToRing(double[] ring, double x, double y)
+        {
+            int corners = ring.Length / 2;
+            double least = double.MaxValue;
+
+            for (int k = 0, p = corners - 1; k < corners; p = k++)
+            {
+                least = Math.Min(
+                    least,
+                    DisplayItem2.SegmentDistance(x, y, ring[2 * p], ring[2 * p + 1], ring[2 * k], ring[2 * k + 1])
+                );
+            }
+
+            return least;
         }
 
         /// <summary>Records the bounding box of a hatch's flattened rings as an extents-only entry on <paramref name="list"/>.</summary>

@@ -121,19 +121,37 @@ namespace OpenCAD2D
             Affine2 m = frame.Matrix;
             double scale = m.Scale;
             GeoVector3 direction = text.Direction;
-            double turn = Orient(
-                m,
-                Math.Atan2(direction.Y, direction.X) + rotationOffset,
-                false,
-                false,
-                out bool backward
-            );
+            double angle = Math.Atan2(direction.Y, direction.X) + rotationOffset;
+            double turn = Orient(m, angle, false, false, out bool backward);
             double cos = Math.Cos(turn);
             double sin = Math.Sin(turn);
             GeoPoint3 at = text.Location;
             double ox = m.X(at.X, at.Y);
             double oy = m.Y(at.X, at.Y);
             double flip = backward ? -scale : scale;
+
+            // Under a frame that stretches X and Y unevenly (a block inserted 2 along X and 1 along Y) a place of the text's own
+            // plane goes through the frame, not through one scale and a turn, and each run is set as OrientStretched says.
+            bool stretched = !m.IsSimilarity;
+            double ownCos = Math.Cos(angle);
+            double ownSin = Math.Sin(angle);
+
+            void Place(double x, double y, out double wx, out double wy)
+            {
+                if (stretched)
+                {
+                    double vx = (x * ownCos) - (y * ownSin);
+                    double vy = (x * ownSin) + (y * ownCos);
+                    wx = ox + (m.A * vx) + (m.C * vy);
+                    wy = oy + (m.B * vx) + (m.D * vy);
+                    return;
+                }
+
+                double px = x * flip;
+                double py = y * scale;
+                wx = ox + (px * cos) - (py * sin);
+                wy = oy + (px * sin) + (py * cos);
+            }
             DisplayStyle plain = PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha);
 
             if (text.BackgroundFill || text.ShowBorders)
@@ -149,21 +167,15 @@ namespace OpenCAD2D
 
                 double[] Ring(double[] box)
                 {
-                    double x0 = (box[0] - grow) * flip;
-                    double x1 = (box[2] + grow) * flip;
-                    double y0 = (box[1] - grow) * scale;
-                    double y1 = (box[3] + grow) * scale;
-                    return new[]
-                    {
-                        ox + (x0 * cos) - (y0 * sin),
-                        oy + (x0 * sin) + (y0 * cos),
-                        ox + (x1 * cos) - (y0 * sin),
-                        oy + (x1 * sin) + (y0 * cos),
-                        ox + (x1 * cos) - (y1 * sin),
-                        oy + (x1 * sin) + (y1 * cos),
-                        ox + (x0 * cos) - (y1 * sin),
-                        oy + (x0 * sin) + (y1 * cos),
-                    };
+                    double x0 = box[0] - grow;
+                    double x1 = box[2] + grow;
+                    double y0 = box[1] - grow;
+                    double y1 = box[3] + grow;
+                    Place(x0, y0, out double ax, out double ay);
+                    Place(x1, y0, out double bx, out double by);
+                    Place(x1, y1, out double cx, out double cy);
+                    Place(x0, y1, out double dx, out double dy);
+                    return new[] { ax, ay, bx, by, cx, cy, dx, dy };
                 }
 
                 if (text.BackgroundFill)
@@ -203,11 +215,32 @@ namespace OpenCAD2D
                     lastStyle = StyleForRun(last, style, plain, layerName, layerRgb);
                 }
 
-                double x = piece.X * flip;
-                double y = piece.Y * scale;
-                double wx = ox + (x * cos) - (y * sin);
-                double wy = oy + (x * sin) + (y * cos);
+                Place(piece.X, piece.Y, out double wx, out double wy);
                 double h = piece.Height * scale;
+                double pieceTurn = turn;
+                bool pieceBackward = backward;
+                double pieceWidthFactor = piece.WidthFactor;
+                double slant = piece.Slant;
+                double advance = scale;
+
+                if (stretched)
+                {
+                    pieceTurn = OrientStretched(
+                        m,
+                        angle,
+                        false,
+                        false,
+                        piece.Slant,
+                        out pieceBackward,
+                        out double stretchedHeight,
+                        out double widthRatio,
+                        out slant
+                    );
+                    h = piece.Height * stretchedHeight;
+                    pieceWidthFactor *= widthRatio;
+                    advance = stretchedHeight * widthRatio;
+                }
+
                 DisplayText2 drawn;
 
                 if (piece.Face.Shx != null)
@@ -218,15 +251,15 @@ namespace OpenCAD2D
                         wx,
                         wy,
                         h,
-                        turn,
-                        piece.WidthFactor,
+                        pieceTurn,
+                        pieceWidthFactor,
                         0,
                         0,
                         lastStyle,
                         handle,
                         layerName,
-                        piece.Slant,
-                        backward
+                        slant,
+                        pieceBackward
                     );
                 }
                 else
@@ -237,16 +270,16 @@ namespace OpenCAD2D
                         wx,
                         wy,
                         h,
-                        turn,
-                        piece.WidthFactor * piece.Ink.DrawFactor,
+                        pieceTurn,
+                        pieceWidthFactor * piece.Ink.DrawFactor,
                         0,
                         0,
                         lastStyle,
                         handle,
                         layerName,
                         piece.Face.Name,
-                        piece.Slant,
-                        backward
+                        slant,
+                        pieceBackward
                     );
                     drawn.IsBold = piece.Bold;
                     drawn.IsItalic = piece.Italic;
@@ -255,7 +288,7 @@ namespace OpenCAD2D
                     // (a face whose file is not read, a .ttc collection as Gulim is): else the run is picked as 0.6 of its height a letter.
                     if (piece.Advance > 0.0)
                     {
-                        drawn.SetMeasure(piece.Advance * scale, 0.0);
+                        drawn.SetMeasure(piece.Advance * advance, 0.0);
                     }
                 }
 
@@ -272,25 +305,9 @@ namespace OpenCAD2D
                     lastStyle = StyleForRun(last, style, plain, layerName, layerRgb);
                 }
 
-                double x0 = stroke.X0 * flip;
-                double y0 = stroke.Y0 * scale;
-                double x1 = stroke.X1 * flip;
-                double y1 = stroke.Y1 * scale;
-                parts.Add(
-                    new DisplayPolyline2(
-                        new[]
-                        {
-                            ox + (x0 * cos) - (y0 * sin),
-                            oy + (x0 * sin) + (y0 * cos),
-                            ox + (x1 * cos) - (y1 * sin),
-                            oy + (x1 * sin) + (y1 * cos),
-                        },
-                        false,
-                        lastStyle,
-                        handle,
-                        layerName
-                    )
-                );
+                Place(stroke.X0, stroke.Y0, out double sx0, out double sy0);
+                Place(stroke.X1, stroke.Y1, out double sx1, out double sy1);
+                parts.Add(new DisplayPolyline2(new[] { sx0, sy0, sx1, sy1 }, false, lastStyle, handle, layerName));
             }
 
             return parts;
