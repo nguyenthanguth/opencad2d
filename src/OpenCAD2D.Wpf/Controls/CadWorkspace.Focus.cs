@@ -20,6 +20,94 @@ namespace OpenCAD2D.Wpf
     {
         private bool _canvasFocusQueued;
         private bool _canvasFocusForDrawing;
+        private bool _ribbonFocusQueued;
+
+        /// <summary>
+        /// A combo box of the ribbon, the first time it holds the keyboard, is set to give the keyboard back to the canvas when its
+        /// list closes.
+        /// </summary>
+        private void OnRibbonGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            DependencyObject element = e.OriginalSource as DependencyObject;
+
+            while (element != null && !(element is ComboBox))
+            {
+                element = VisualTreeHelper.GetParent(element);
+            }
+
+            if (element is ComboBox box)
+            {
+                box.DropDownClosed -= OnRibbonComboClosed;
+                box.DropDownClosed += OnRibbonComboClosed;
+            }
+        }
+
+        private void OnRibbonComboClosed(object sender, EventArgs e)
+        {
+            // Only where the keyboard was in the ribbon as the list closed: a click on the command line closes the list too.
+            if (KeyboardIsInRibbon)
+            {
+                QueueRibbonFocusReturn();
+            }
+        }
+
+        /// <summary>Whether the keyboard is in the ribbon (its list of a combo box included) or has fallen to the workspace itself.</summary>
+        private bool KeyboardIsInRibbon =>
+            RibbonBody.IsKeyboardFocusWithin || ReferenceEquals(Keyboard.FocusedElement, this);
+
+        /// <summary>
+        /// Esc in a combo box of the ribbon (its box or an item of its list) shuts the list and gives the keyboard back to the canvas,
+        /// as the closing of the list does.
+        /// </summary>
+        private void ReturnKeyboardFromRibbonCombo()
+        {
+            ComboBox box =
+                Keyboard.FocusedElement as ComboBox
+                ?? (
+                    Keyboard.FocusedElement is ComboBoxItem item
+                        ? ItemsControl.ItemsControlFromItemContainer(item) as ComboBox
+                        : null
+                );
+
+            if (box != null && RibbonBody.IsAncestorOf(box))
+            {
+                box.IsDropDownOpen = false;
+                QueueRibbonFocusReturn();
+            }
+        }
+
+        /// <summary>
+        /// Gives the keyboard to the canvas once the list of a ribbon combo box has gone, so that the letters typed next reach the
+        /// command line and are not taken by the combo box as a search; not where the keyboard has moved on to another box (the
+        /// command line, a value of Properties) by then, and not while the Text Editor tab is up, where the keyboard is the editor's.
+        /// </summary>
+        private void QueueRibbonFocusReturn()
+        {
+            if (_ribbonFocusQueued)
+            {
+                return;
+            }
+
+            _ribbonFocusQueued = true;
+            Dispatcher.BeginInvoke(
+                new Action(() =>
+                {
+                    _ribbonFocusQueued = false;
+
+                    if (
+                        _model != null
+                        && _model.HasDocument
+                        && _model.TextEditor == null
+                        && CanvasView.IsVisible
+                        && KeyboardIsInRibbon
+                    )
+                    {
+                        Keyboard.Focus(CanvasView);
+                    }
+                }),
+                DispatcherPriority.Background
+            );
+        }
 
         /// <summary>
         /// Says whether the canvas takes the keyboard. Where nothing holds it (no element, or the window itself) the canvas takes

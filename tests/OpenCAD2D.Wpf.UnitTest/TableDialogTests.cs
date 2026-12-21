@@ -210,7 +210,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Layout(workspace, 1600, 960);
                 TableCellRibbon ribbon = Descendants(workspace).OfType<TableCellRibbon>().Single();
                 List<Button> buttons = Descendants(ribbon).OfType<Button>().ToList();
-                string[] greyed = { "Manage Cell Contents", "Link Cell", "Download from Source" };
+                string[] greyed = { "Manage Cell Contents" };
 
                 foreach (string name in greyed)
                 {
@@ -234,6 +234,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                         "Block",
                         "Field",
                         "Formula ▾",
+                        "Link Cell",
+                        "Download from Source",
                     }
                 )
                 {

@@ -76,7 +76,7 @@ namespace OpenCAD2D.Wpf
             SetOriginCommand = new DelegateCommand(_ => OriginOption("S"));
             UseCurrentOriginCommand = new DelegateCommand(_ => OriginOption("U"), _ => IsCreation);
             OriginCornerCommand = new DelegateCommand(corner => OriginCorner(corner as string));
-            MatchPropertiesCommand = new DelegateCommand(_ => _model.StartCommand("MATCHPROP"));
+            MatchPropertiesCommand = new DelegateCommand(how => MatchProperties(how as string));
             CloseCommand = new DelegateCommand(_ => Close());
             SettingsCommand = new DelegateCommand(_ => ShowSettings());
             Refresh();
@@ -905,11 +905,32 @@ namespace OpenCAD2D.Wpf
 
         #region What the buttons run
 
+        /// <summary>
+        /// Leaves the prompt of one of HATCH's own options (Select objects, remove Boundaries) with Enter, as often as it takes, so
+        /// that the point prompt is back; the objects selected so far are kept. At the point prompt, or with no HATCH running, it
+        /// does nothing (an Enter there would end HATCH).
+        /// </summary>
+        private void ReturnToPointPrompt()
+        {
+            for (int left = 3; left > 0; left--)
+            {
+                CadPrompt prompt = Session?.Prompt;
+
+                if (!(Session?.IsRunning ?? false) || prompt == null || prompt.Kind == CadPromptKind.Point)
+                {
+                    return;
+                }
+
+                _model.Execute(string.Empty);
+            }
+        }
+
         private void PickPoints()
         {
             if (IsCreation)
             {
-                // HATCH asks for a point already; a prompt of one of its options is left by Esc first, which keeps what was picked.
+                // HATCH asks for a point already, once the prompt of one of its options is left.
+                ReturnToPointPrompt();
                 return;
             }
 
@@ -920,6 +941,7 @@ namespace OpenCAD2D.Wpf
         {
             if (IsCreation)
             {
+                ReturnToPointPrompt();
                 _model.Execute("S");
             }
             else
@@ -932,6 +954,7 @@ namespace OpenCAD2D.Wpf
         {
             if (IsCreation)
             {
+                ReturnToPointPrompt();
                 _model.Execute("B");
             }
             else
@@ -976,6 +999,26 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>
+        /// Match Properties: HATCH's Inherit Properties for the Hatch Creation tab, which asks "Select hatch object:" and takes its
+        /// pattern, scale and angle for the hatches made next, its origin too for "Source" (HPINHERIT 1) and the origin set for
+        /// "Current" (0); in the Hatch Editor, MATCHPROP.
+        /// </summary>
+        /// <param name="how">"Current" for Use Current Origin, "Source" for Use Source Hatch Origin.</param>
+        private void MatchProperties(string how)
+        {
+            if (IsCreation)
+            {
+                ReturnToPointPrompt();
+                Keep(CadCommands.HatchInheritKey, string.Equals(how, "Source", StringComparison.Ordinal) ? 1.0 : 0.0);
+                _model.Execute("Inherit properties");
+            }
+            else
+            {
+                _model.StartCommand("MATCHPROP");
+            }
+        }
+
         private void DisplayBoundary()
         {
             if (_hatch == null || Document == null)
@@ -992,7 +1035,8 @@ namespace OpenCAD2D.Wpf
         {
             if (IsCreation)
             {
-                // Enter at the point prompt makes the hatch of the areas picked; Esc at another prompt ends HATCH first.
+                // Enter at the point prompt makes the hatch of the areas picked; at the prompt of an option it is left first.
+                ReturnToPointPrompt();
                 _model.Execute(string.Empty);
             }
             else

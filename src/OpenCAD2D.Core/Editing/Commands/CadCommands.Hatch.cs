@@ -218,10 +218,10 @@ namespace OpenCAD2D
                     gradient
                         ? CadPrompt
                             .ForPoint("Pick internal point", null, new[] { "Select objects", "remove Boundaries" })
-                            .Hiding("Undo", "seTtings", "Origin")
+                            .Hiding("Undo", "seTtings", "Origin", "Inherit properties")
                         : CadPrompt
                             .ForPoint("Pick internal point", null, new[] { "Select objects", "Undo", "seTtings" })
-                            .Hiding("remove Boundaries", "Origin")
+                            .Hiding("remove Boundaries", "Origin", "Inherit properties")
                 ).Previewing(CadPreview.Making(c, Previewed));
 
                 if (c.Input.IsPoint)
@@ -262,6 +262,14 @@ namespace OpenCAD2D
                 {
                     // The Origin panel of the Hatch Creation tab: -HATCH's Origin, kept in the settings the hatch is made with.
                     foreach (CadPrompt prompt in HatchOrigin(c, c.Document.HatchSettings, run))
+                    {
+                        yield return prompt;
+                    }
+                }
+                else if (c.Input.Is("Inherit properties"))
+                {
+                    // The Match Properties of the Hatch Creation tab: the pattern, scale and angle of a hatch, and with HPINHERIT 1 its origin.
+                    foreach (CadPrompt prompt in HatchInherit(c, run))
                     {
                         yield return prompt;
                     }
@@ -322,6 +330,79 @@ namespace OpenCAD2D
                     run
                 );
             }
+        }
+
+        /// <summary>
+        /// Inherit Properties, as the Hatch dialog's button and the tab's Match Properties run it: "Select hatch object:", the
+        /// pattern, scale and angle of the hatch picked (as <see cref="CadHatchSettings.Of"/> reads them) taken for the hatches
+        /// made next, told as AutoCAD tells it ("Inherited Properties: Name &lt;ANSI37&gt;, Scale &lt;2&gt;, Angle &lt;45&gt;"), and
+        /// where HPINHERIT is 1 the origin of the hatch picked taken for this run's hatches, where 0 the origin set. What is not
+        /// a hatch is refused, and HATCH asks for a point again.
+        /// </summary>
+        private static IEnumerable<CadPrompt> HatchInherit(CadCommandContext c, HatchRun run)
+        {
+            foreach (
+                CadPrompt first in c.SelectOneFirst(
+                    CadPrompt
+                        .ForEntity("Select hatch object")
+                        .Expecting("Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon"),
+                    e => e is DxfHatch
+                )
+            )
+            {
+                yield return first;
+            }
+
+            string handle = c.Input.Handles.FirstOrDefault();
+
+            if (handle == null)
+            {
+                yield break;
+            }
+
+            if (!(c.Document.FindEntity(handle) is DxfHatch source))
+            {
+                c.Write("Selected object must be a hatch object.");
+                yield break;
+            }
+
+            CadHatchSettings read = HatchSettingsOf(source, c.Document);
+            CadHatchSettings settings = c.Document.HatchSettings.Clone();
+            settings.Type = read.Type;
+            settings.PatternName = read.PatternName;
+            settings.SolidPatternName = read.SolidPatternName;
+            settings.UserPatternName = read.UserPatternName;
+            settings.Scale = read.Scale;
+            settings.Angle = read.Angle;
+            settings.Spacing = read.Spacing;
+            settings.Double = read.Double;
+            settings.GradientName = read.GradientName;
+            settings.GradientAngle = read.GradientAngle;
+            settings.GradientCentered = read.GradientCentered;
+            settings.GradientOneColor = read.GradientOneColor;
+            settings.GradientTint = read.GradientTint;
+            settings.GradientColor1 = read.GradientColor1;
+            settings.GradientColor2 = read.GradientColor2;
+            c.Document.HatchSettings = settings;
+
+            if (c.Remembered(HatchInheritKey, 0.0) != 0.0)
+            {
+                run.OriginOnce = new GeoPoint2(read.OriginX, read.OriginY);
+            }
+
+            string Text(double value) => value.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+
+            c.Write(
+                read.Type == CadHatchType.Pattern
+                    ? "Inherited Properties: Name <"
+                        + read.PatternName
+                        + ">, Scale <"
+                        + Text(read.Scale)
+                        + ">, Angle <"
+                        + Text(read.Angle)
+                        + ">"
+                    : "Inherited Properties: Angle <" + Text(read.Angle) + ">"
+            );
         }
 
         /// <summary>

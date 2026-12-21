@@ -2017,6 +2017,7 @@
                                     Style="{StaticResource SmallButton}"
                                     Tag="{StaticResource IconField.Color}"
                                     Content="Mask"
+                                    IsEnabled="True"
                                     Command="{Binding MaskCommand}"
                                     ToolTip="Background Mask: a filled box behind the words"
                                 />
@@ -2348,6 +2349,7 @@
                                 Tag="{StaticResource IconField.Color}"
                                 Content="Field"
                                 Focusable="False"
+                                IsEnabled="True"
                                 Command="{Binding FieldCommand}"
                                 ToolTip="Insert Field (Ctrl+F): the date, a property of an object, a document property or a system variable that updates"
                             />
@@ -2375,6 +2377,7 @@
                                 Tag="{StaticResource IconDictionary.Color}"
                                 Content="Edit Dictionaries"
                                 Margin="0"
+                                IsEnabled="True"
                                 Command="{Binding EditDictionariesCommand}"
                                 Focusable="False"
                                 ToolTip="The custom dictionary: add words and delete them"
@@ -2394,6 +2397,7 @@
                                 Style="{StaticResource BigButton}"
                                 Tag="{StaticResource IconFind.Color}"
                                 Content="Find &amp; Replace"
+                                IsEnabled="True"
                                 Command="{Binding FindReplaceCommand}"
                                 Focusable="False"
                                 ToolTip="Find and replace in the words  Ctrl+H"
@@ -2402,6 +2406,7 @@
                                 Style="{StaticResource BigButton}"
                                 Tag="{StaticResource IconImport.Color}"
                                 Content="Import Text"
+                                IsEnabled="True"
                                 Command="{Binding ImportTextCommand}"
                                 Focusable="False"
                                 ToolTip="Put the words of a .txt or .rtf file in at the caret (32 KB at most)"
@@ -6410,7 +6415,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                         </ContentControl.ContentTemplate>
                     </ContentControl>
                 </StackPanel>
-                <Border Padding="12,6">
+                <Border x:Name="RibbonBody" Padding="12,6">
                     <Border.Style>
                         <Style TargetType="Border">
                             <Setter Property="BorderBrush" Value="{StaticResource GhBorder}" />

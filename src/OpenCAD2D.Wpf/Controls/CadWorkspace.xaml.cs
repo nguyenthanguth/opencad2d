@@ -128,6 +128,11 @@ namespace OpenCAD2D.Wpf
         {
             InitializeComponent();
             AllowDrop = true;
+            RibbonBody.AddHandler(
+                Keyboard.GotKeyboardFocusEvent,
+                new KeyboardFocusChangedEventHandler(OnRibbonGotKeyboardFocus),
+                true
+            );
             DockedLayerManagerPanel.EscapeRequested += (s, e) => CanvasView.Focus();
             StartHistory();
             DataContextChanged += OnDataContextChanged;
@@ -628,6 +633,7 @@ namespace OpenCAD2D.Wpf
                     _model.Escape();
                 }
 
+                ReturnKeyboardFromRibbonCombo();
                 e.Handled = true;
             }
             else if (

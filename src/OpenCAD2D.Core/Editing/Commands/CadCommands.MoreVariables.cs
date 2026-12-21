@@ -531,7 +531,7 @@ namespace OpenCAD2D
                     .RefusingRange("Requires an integer value.")
                     .WithRule("A whole number from 1 to 2147483647.")
             );
-            registry.AddVariable(KeptWhole("HPINHERIT", 0, 1, "hatch.inherit", 0));
+            registry.AddVariable(KeptWhole("HPINHERIT", 0, 1, HatchInheritKey, 0));
             registry.AddVariable(KeptWhole("BLOCKEDITLOCK", 0, 1, "blockeditlock", 0));
             registry.AddVariable(
                 CadSystemVariable

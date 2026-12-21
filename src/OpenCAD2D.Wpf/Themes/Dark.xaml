@@ -215,7 +215,7 @@
     <sys:Double x:Key="GhSmallFontSize">11</sys:Double>
 
     <!-- A button with no chrome: transparent, lighter under the mouse; disabled, its icon and words are dimmed to 45 per cent
-         and the mouse changes nothing. -->
+         and the mouse changes nothing. It never takes the keyboard, so a click on it leaves Space and the letters to the canvas. -->
     <Style x:Key="GhFlatButton" TargetType="ButtonBase">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{StaticResource GhText}" />
@@ -225,6 +225,7 @@
         <Setter Property="FontSize" Value="{StaticResource GhSmallFontSize}" />
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="Cursor" Value="Arrow" />
+        <Setter Property="Focusable" Value="False" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
         <Setter Property="Template">
