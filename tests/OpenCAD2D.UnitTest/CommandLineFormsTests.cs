@@ -1121,7 +1121,7 @@ namespace OpenCAD2D.UnitTest
         #region SAVE
 
         [Fact]
-        public void Save_AsksTheFileAndSaysThatAFileThereIsReplacedOnlyOnYes_TheDrawingKnownByTheNewName()
+        public void Save_AsksTheFileAndSaysThatAFileThereIsReplacedOnlyOnYes_TheDrawingStillKnownByItsOwnName()
         {
             string path = Path.Combine(_folder, "plans", "first.dxf");
             DxfDatabase database = CadTemplate.CreateMetric();
@@ -1136,19 +1136,21 @@ namespace OpenCAD2D.UnitTest
 
             Assert.False(session.IsRunning);
             Assert.True(File.Exists(other + ".dxf"));
-            Assert.Equal(other + ".dxf", document.FileName);
 
-            // The file is there now: AutoCAD asks before it is written over, and No leaves it.
+            // A drawing that has a file keeps it: the file typed is a copy (AutoCAD 2021 keeps DWGNAME).
+            Assert.Equal(path, document.FileName);
+
+            // Its own file is there: AutoCAD asks before it is written over, and No leaves it.
             Run(session, "SAVE", Enter);
             Assert.Contains("A drawing with this name already exists.", session.History);
             Assert.Equal("Do you want to replace it? <N>", session.PromptText);
-            File.WriteAllText(other + ".dxf", "kept");
+            File.WriteAllText(path, "kept");
             Run(session, Enter);
             Assert.False(session.IsRunning);
-            Assert.Equal("kept", File.ReadAllText(other + ".dxf"));
+            Assert.Equal("kept", File.ReadAllText(path));
 
             Run(session, "SAVE", Enter, "Y");
-            Assert.NotEqual("kept", File.ReadAllText(other + ".dxf"));
+            Assert.NotEqual("kept", File.ReadAllText(path));
             Assert.False(document.IsModified);
         }
 
@@ -1161,7 +1163,7 @@ namespace OpenCAD2D.UnitTest
 
             Start(document, "SAVE", Path.Combine(_folder, "plans", "copy.dwg"));
             Assert.True(File.Exists(Path.Combine(_folder, "plans", "copy.dwg")));
-            Assert.True(CadDrawingFile.IsDwgName(document.FileName));
+            Assert.True(CadDrawingFile.IsDwg(Path.Combine(_folder, "plans", "copy.dwg")));
 
             document = CadDocument.Open(path);
             Start(document, "SAVE", Path.Combine(_folder, "plans", "plain"));

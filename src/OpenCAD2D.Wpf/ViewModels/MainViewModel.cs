@@ -2373,10 +2373,7 @@ namespace OpenCAD2D.Wpf
             string file = folder == null ? name : System.IO.Path.Combine(folder, name);
             string type =
                 offered != null ? offered
-                : dwg
-                    ? CadExportJob.DwgTypeOfVersion(
-                        CadDrawingFile.IsDwgVersion(document.SaveVersion) ? document.SaveVersion : "AC1032"
-                    )
+                : dwg ? CadExportJob.DwgTypeOfVersion(document.DwgVersionToSave() ?? "AC1032")
                 : dxf;
 
             if (listTemplate && (isTemplate || _saveAsTemplate))
@@ -2682,6 +2679,7 @@ namespace OpenCAD2D.Wpf
             file.Session.SheetSetOptions = SheetSetOptions;
             file.Session.Progress = Progress;
             ApplyTextDefaults(file.Session);
+            document.DefaultSaveType = () => _settings.DefaultSaveFormat;
             document.Fonts = _settings.ToFonts(SkiaCanvasRenderer.HasFamily);
             document.SupportFolders = _settings.SupportSearchFolders;
             CadCommands.ReloadPgp(file.Session);
