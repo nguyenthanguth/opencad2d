@@ -674,6 +674,13 @@ namespace OpenCAD2D
         private static string OpenInBlockEditorRefusal(string name) =>
             "\"" + name + "\" is open in the Block Editor. It cannot be redefined.";
 
+        /// <summary>The name of the block the Block Editor has open; null where none is open or where it holds the current drawing.</summary>
+        private static string EditedBlockName(CadCommandContext c)
+        {
+            CadBlockEditor editor = c.Document.BlockEditor;
+            return editor != null && !editor.IsCurrentDrawing ? editor.Name : null;
+        }
+
         /// <summary>
         /// Gets whether the Block Editor has the block of the name open: the block cannot be made anew from objects while its
         /// definition is the space being edited (the objects to copy are then in the very block they would replace).
@@ -2630,10 +2637,7 @@ namespace OpenCAD2D
                     (d, i) =>
                         ok
                             ? d.IsMTextAttributeDefinition
-                                ? (request.Rows[i].Value ?? string.Empty)
-                                    .Replace("\r\n", "\\P")
-                                    .Replace("\n", "\\P")
-                                    .Replace("\r", "\\P")
+                                ? ContentsOfLines(request.Rows[i].Value)
                                 : (request.Rows[i].Value ?? string.Empty).Replace("\r", string.Empty).Replace("\n", " ")
                             : DefaultOf(d)
                 )
@@ -2649,6 +2653,20 @@ namespace OpenCAD2D
             definition.IsMTextAttributeDefinition
                 ? definition.MTextAttributeDefinition?.Contents ?? string.Empty
                 : definition.TextString;
+
+        /// <summary>
+        /// The value an attribute shows: the contents of a multiline attribute's MTEXT, its lines apart by <c>\P</c> as INSERT
+        /// offers them (<see cref="DefaultOf"/>), else its text. The text of a multiline attribute is its lines joined by spaces,
+        /// which has lost where they broke. An attribute that holds a field shows its text, as it did.
+        /// </summary>
+        internal static string AttributeValueOf(DxfAttributeReference attribute) =>
+            attribute.IsMTextAttribute && !CadFields.Has(attribute)
+                ? attribute.MTextAttribute?.Contents ?? attribute.TextString ?? string.Empty
+                : attribute.TextString ?? string.Empty;
+
+        /// <summary>The contents of a multiline attribute's MTEXT for words typed in a box: each line break is a <c>\P</c>.</summary>
+        private static string ContentsOfLines(string typed) =>
+            (typed ?? string.Empty).Replace("\r\n", "\\P").Replace("\n", "\\P").Replace("\r", "\\P");
 
         private static string PromptOf(DxfAttributeDefinition definition) =>
             string.IsNullOrEmpty(definition.Prompt) ? definition.Tag : definition.Prompt;
@@ -4115,7 +4133,7 @@ namespace OpenCAD2D
                         Handle = attribute.Handle,
                         Tag = attribute.Tag,
                         Prompt = definition?.Prompt ?? string.Empty,
-                        Value = attribute.TextString ?? string.Empty,
+                        Value = AttributeValueOf(attribute),
                         TextStyle = attribute.TextStyleName,
                         Justification = attribute.Justify,
                         Height = attribute.Height,
@@ -4272,7 +4290,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Gives an attribute, or an attribute definition, the words typed: a field in them, as the Insert Field button of the
         /// attribute dialogs puts it (<c>%&lt;\AcVar Date \f "dd/MM/yyyy"&gt;%</c>), becomes a field of the text, and the words of a
-        /// text that held a field, with none now, take it away. Plain words are written as they are, in one line.
+        /// text that held a field, with none now, take it away. Plain words are written as they are, in one line; those of a
+        /// multiline attribute with no field keep their lines, each break a <c>\P</c> of its MTEXT.
         /// </summary>
         private static void SetValue(DxfDBText attribute, string value, CadFieldContext context)
         {
@@ -4281,6 +4300,12 @@ namespace OpenCAD2D
             if (context != null && (words.IndexOf("%<", StringComparison.Ordinal) >= 0 || CadFields.Has(attribute)))
             {
                 CadFields.Set(attribute, words, context);
+            }
+            else if (attribute is DxfAttributeReference several && several.IsMTextAttribute)
+            {
+                DxfMText mtext = several.MTextAttribute;
+                mtext.Contents = ContentsOfLines(value);
+                several.MTextAttribute = mtext;
             }
             else
             {
@@ -5094,6 +5119,30 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gives an attribute set again from its definition the value it had: the lines of a multiline one
+        /// (<paramref name="contents"/>, where the attribute was multiline) as the MTEXT's contents, else its text. Written only
+        /// where it differs.
+        /// </summary>
+        private static void KeepValue(DxfAttributeReference attribute, string text, string contents)
+        {
+            if (attribute.IsMTextAttribute)
+            {
+                DxfMText mtext = attribute.MTextAttribute;
+                string words = contents ?? text;
+
+                if (!string.Equals(mtext.Contents, words, StringComparison.Ordinal))
+                {
+                    mtext.Contents = words;
+                    attribute.MTextAttribute = mtext;
+                }
+            }
+            else if (attribute.TextString != text)
+            {
+                attribute.TextString = text;
+            }
+        }
+
+        /// <summary>
         /// Brings the attributes of one INSERT in line with the definitions of its block, in their order: an attribute of a
         /// tag the INSERT has (the first of it not yet taken) is placed and styled again from its definition, its value kept,
         /// where it stands in order; one out of order, or of a tag it has not, is made anew after the others, a definition on
@@ -5131,6 +5180,10 @@ namespace OpenCAD2D
 
                 string value = at >= 0 ? old[at].TextString : null;
 
+                // The lines of a multiline attribute are read before the attribute is set from its definition, which gives it the
+                // definition's; the text alone has lost where they broke.
+                string contents = at >= 0 && old[at].IsMTextAttribute ? AttributeValueOf(old[at]) : null;
+
                 if (at >= 0)
                 {
                     taken[at] = true;
@@ -5153,9 +5206,9 @@ namespace OpenCAD2D
                     attribute.SetAttributeFromBlock(definition, transform);
                 }
 
-                if (value != null && attribute.TextString != value)
+                if (value != null)
                 {
-                    attribute.TextString = value;
+                    KeepValue(attribute, value, contents);
                 }
 
                 if (string.Equals(definition.Layer, "0", StringComparison.Ordinal) && attribute.Layer != insert.Layer)

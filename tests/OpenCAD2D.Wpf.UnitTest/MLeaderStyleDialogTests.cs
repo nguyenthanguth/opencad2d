@@ -29,7 +29,13 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void TheManager_GivesADrawingOfNoStyleAMetricStandard_AsOneUndoStep()
         {
-            MainViewModel model = Opened(out CadDocument document);
+            // A drawing of no style: the library's new one in millimetres, not the template, which has the Standard styles (and AutoCAD's
+            // no-style Standard, landing 0.36).
+            var database = new DxfDatabase("AC1027");
+            database.SetHeader("$MEASUREMENT", new DxfTypedValue(70, "1"));
+            var model = new MainViewModel();
+            CadDocument document = CadDocument.From(database, "plan-level2.dxf");
+            model.OpenDocument(document);
             Assert.Null(document.Database.MLeaderStyleDictionary);
 
             MLeaderStyleManagerViewModel manager = model.CreateMLeaderStyleManager();
@@ -40,7 +46,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("Multileader style manager · plan-level2.dxf", manager.Title);
             Assert.Equal("1 style · double-click a style to make it current", manager.Footer);
             Assert.Equal(
-                "Standard · straight leader, closed filled arrow 2.5 · landing 8 · MTEXT 2.5 in Standard, attached at the middle of top line · Used by 0 multileaders.",
+                "Standard · straight leader, closed filled arrow 4 · landing 0.36 · MTEXT 4 in Standard, attached at the middle of top line · Used by 0 multileaders.",
                 manager.Description
             );
             Assert.False(manager.CanDelete);

@@ -10,7 +10,7 @@ namespace OpenCAD2D
     /// ATTIPEDIT (ATI), as AutoCAD 2021's: "Select an attribute:", the attribute clicked (the one of the INSERT clicked that is
     /// drawn nearest the click, as -ATTEDIT takes it; the INSERT's first where it was given by its handle), its value edited in
     /// place in the box over it on the canvas (<see cref="CadPrompt.InPlace"/>, as TEXTEDIT edits a TEXT), written as one undo
-    /// step. An attribute of several lines is not edited here.
+    /// step. An attribute of several lines is edited as INSERT offers its value, the lines apart by <c>\P</c>, and keeps them.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -70,7 +70,7 @@ namespace OpenCAD2D
                 attribute.Justify == DxfAttachmentPoint.BaseLeft ? attribute.Position : attribute.AlignmentPoint;
             string insertHandle = handle;
             string attributeHandle = attribute.Handle;
-            string was = attribute.TextString ?? string.Empty;
+            string was = AttributeValueOf(attribute);
             yield return CadPrompt.ForInPlaceEdit(
                 "Edit attribute text",
                 new CadInPlaceEdit(

@@ -89,7 +89,8 @@ namespace OpenCAD2D
                 c.Database,
                 PurgeTree.Select(k => k.Key).ToList(),
                 "*",
-                false
+                false,
+                EditedBlockName(c)
             );
 
             for (int k = 0; k < PurgeTree.Length; k++)
@@ -216,7 +217,8 @@ namespace OpenCAD2D
                     c.Database,
                     PurgeKinds.Select(k => k[0]).ToList(),
                     "*",
-                    false
+                    false,
+                    EditedBlockName(c)
                 );
 
                 for (int k = 0; k < PurgeKinds.Length; k++)
@@ -562,6 +564,11 @@ namespace OpenCAD2D
                 {
                     reasons.Add("Referenced by block " + holder + ".");
                 }
+            }
+
+            if (kind == "Blocks" && string.Equals(EditedBlockName(c), name, StringComparison.OrdinalIgnoreCase))
+            {
+                reasons.Add(label + " is open in the Block Editor.");
             }
 
             if (kind == "Groups")

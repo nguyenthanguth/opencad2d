@@ -626,7 +626,10 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   millimetres, and its Model plots what the view shows fitted to that sheet, with lineweights and plot styles, as the Model of AutoCAD's acadiso.dwt does (the library's own new drawing
   has the paper in inches and no sheet, which reads as 25.4 millimetres to the unit: a room 4000 by 3000 plotted at 16 by 11 units
   across); the imperial template's layouts stay in inches. Python's `new_file()` makes its
-  layout the same way. The current layer is 0, and a drawing opened from a file is left as it is. A new
+  layout the same way. The current layer is 0, and a drawing opened from a file is left as it is. A new drawing has the
+  multileader style Standard (current) and the table style Standard, as AutoCAD's acad.dwt has them, so that
+  `CMLEADERSTYLE Standard` and `CTABLESTYLE Standard` in a script find them; set in a drawing that has none (one read from
+  a file without them; AutoCAD gives it Standard on opening) they make the style first, in the same undo step. A new
   drawing of a template file has what the template has instead (see [Drawing templates](#drawing-templates)).
 
 ### Drawing templates
@@ -688,7 +691,7 @@ AutoCAD's `.dwt` is a DWG with that extension; a `.dwg` or a `.dxf` is as good a
   (height 0, width factor 0.8) and Arial in `arial.ttf`; no font of Autodesk is named. Its dimension styles are OpenCAD2D, the
   current one (arrowheads closed and filled 2.5, text 2.5 in Standard above the line, extension lines offset 1.5 and
   extended 1.5, no decimals, DIMLUNIT 2, every colour and lineweight by layer), OpenCAD2D-Annotative (OpenCAD2D made annotative) and
-  Standard, given the look of OpenCAD2D so that none is in inches. Its multileader style OpenCAD2D (text and arrowheads 2.5) is current,
+  Standard, given the look of OpenCAD2D so that none is in inches. Its multileader style OpenCAD2D (text and arrowheads 2.5) is current, with the multileader and table styles Standard beside it (as every new drawing has them),
   and its layouts are Model and A3, a sheet of 420 by 297 millimetres on its side. The file is written by the library, not by
   hand: `CadTemplate.CreateSample()` makes the drawing and `SaveAsTemplate` writes it, and a test keeps the shipped file equal
   to it in every layer, style, layout and variable (handles and times are not compared). To write it again, set the
