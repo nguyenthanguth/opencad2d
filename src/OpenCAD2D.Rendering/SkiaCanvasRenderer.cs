@@ -490,7 +490,7 @@ namespace OpenCAD2D.Wpf
         /// </param>
         /// <param name="pixelsPerUnit">
         /// How many pixels of the output a unit of the canvas is, which an OLE picture is played at: 1 where the canvas is a bitmap or
-        /// a preview, and 300 / 72 on a PDF page, whose unit is a point and whose pictures are kept at 300 dots an inch.
+        /// a preview, and 288 / 72 (4) on a PDF page, whose unit is a point and whose pictures are kept at 288 dots an inch.
         /// </param>
         /// <param name="plotModels">
         /// The lists of model space made for the pages of one PDF so far, which a page drawn from a list made for plotting takes
@@ -553,7 +553,9 @@ namespace OpenCAD2D.Wpf
             double perMillimetre = lineweightScale > 0.0 ? lineweightScale : sheetToCanvas.Scale;
             _plot = new PlotRules(
                 CadPlotStyleResolver.Create(document, settings),
-                settings.PlotLineweights ? perMillimetre * (settings.ScaleLineweights ? page.Scale : 1.0) : 0.0,
+                settings.PlotLineweights
+                    ? perMillimetre * (settings.ScaleLineweights ? page.Scale / settings.PaperUnitMillimetres : 1.0)
+                    : 0.0,
                 perMillimetre,
                 shxText,
                 settings.EffectivePlotTransparency
@@ -713,7 +715,7 @@ namespace OpenCAD2D.Wpf
                 using (var stroke = NewStroke())
                 using (var fill = NewFill())
                 using (var dots = new Dots(new ClipRun(canvas, m, options.IdOf == null)))
-                using (var dashes = new DashCache(stroke))
+                using (var dashes = new DashCache(stroke, _plot?.PerMillimetre ?? 0.0))
                 {
                     DirectHighlightDots(canvas, pixels, dots);
 
@@ -914,7 +916,7 @@ namespace OpenCAD2D.Wpf
                 using (var blank = SKColorFilter.CreateBlendMode(Color(background, 255), SKBlendMode.SrcIn))
                 using (var stroke = NewStroke())
                 using (var fill = NewFill())
-                using (var dashes = new DashCache(stroke))
+                using (var dashes = new DashCache(stroke, _plot?.PerMillimetre ?? 0.0))
                 {
                     // Faded viewports are blanked by filling their clip area (plus frame/boundary pad) with the
                     // colour under them (paper on a layout, canvas background off paper or in model space), then
@@ -1306,7 +1308,7 @@ namespace OpenCAD2D.Wpf
                                     {
                                         using (var stroke = NewStroke())
                                         using (var fill = NewFill())
-                                        using (var dashes = new DashCache(stroke))
+                                        using (var dashes = new DashCache(stroke, _plot?.PerMillimetre ?? 0.0))
                                         {
                                             DrawFadedLayer(
                                                 canvas,
@@ -1342,7 +1344,7 @@ namespace OpenCAD2D.Wpf
                             {
                                 using (var stroke = NewStroke())
                                 using (var fill = NewFill())
-                                using (var dashes = new DashCache(stroke))
+                                using (var dashes = new DashCache(stroke, _plot?.PerMillimetre ?? 0.0))
                                 {
                                     RedrawUnfadedOverViewports(
                                         canvas,
@@ -2063,7 +2065,7 @@ namespace OpenCAD2D.Wpf
             {
                 using (var stroke = NewStroke())
                 using (var fill = NewFill())
-                using (var dashes = new DashCache(stroke))
+                using (var dashes = new DashCache(stroke, _plot?.PerMillimetre ?? 0.0))
                 {
                     var clip = new ClipRun(canvas, m, options.IdOf == null);
 
@@ -2649,7 +2651,7 @@ namespace OpenCAD2D.Wpf
                                 using (SKPaint stroke = NewStroke())
                                 using (SKPaint fill = NewFill())
                                 using (var dots = new Dots(new ClipRun(surface.Canvas, m, options.IdOf == null)))
-                                using (var dashes = new DashCache(stroke))
+                                using (var dashes = new DashCache(stroke, 0.0))
                                 {
                                     // The tile draws only items whose pixels lie in its own, or all threads wait at it: a dot
                                     // written here touches no pixel another thread draws.
@@ -3249,7 +3251,7 @@ namespace OpenCAD2D.Wpf
                 )
                 using (var fill = new SKPaint { IsStroke = false, IsAntialias = smooth })
                 using (var dots = new Dots(new ClipRun(canvas, m, smooth)))
-                using (var dashes = new DashCache(stroke))
+                using (var dashes = new DashCache(stroke, _plot?.PerMillimetre ?? 0.0))
                 {
                     WriteDotsDirectly(canvas, dots);
                     bool canAtlasGradient =
@@ -3761,7 +3763,8 @@ namespace OpenCAD2D.Wpf
             {
                 // What the plot style of the item sets: its own linetype, in millimetres of the sheet, kept outside the
                 // per-render dash cache and disposed after this item.
-                ownedEffect = pen.Dashes == null ? null : DashEffect(pen.Dashes, _plot.PerMillimetre, 0.0);
+                ownedEffect =
+                    pen.Dashes == null ? null : DashEffect(pen.Dashes, _plot.PerMillimetre, 0.0, _plot.PerMillimetre);
                 dashCache.Bind(ownedEffect);
             }
             else
@@ -3777,7 +3780,11 @@ namespace OpenCAD2D.Wpf
                 extendStart = laid.ExtendStart;
                 extendEnd = laid.ExtendEnd;
 
-                if (dashes != null && dashes.Length > 0)
+                if (_plot != null && pen != null && PenHidesDashes(dashes, dashZoom, stroke.StrokeWidth, pen.LineEnd))
+                {
+                    dashCache.Clear();
+                }
+                else if (dashes != null && dashes.Length > 0)
                 {
                     dashCache.Apply(laid.Shared ? style : null, dashes, dashZoom, phase, out ownedEffect);
                     entityDashes = extendStart > 0.0 || extendEnd > 0.0;
@@ -3808,7 +3815,7 @@ namespace OpenCAD2D.Wpf
                 switch (item)
                 {
                     case DisplayPolyline2 chain:
-                        DrawChain(canvas, chain, m, stroke, fill, color);
+                        DrawChain(canvas, chain, m, stroke, fill, color, _plot != null);
 
                         if (entityDashes)
                         {
@@ -4331,9 +4338,43 @@ namespace OpenCAD2D.Wpf
             );
         }
 
-        private static SKPathEffect DashEffect(double[] dashes, double zoom, double phase)
+        /// <summary>The smallest dash or gap a plot keeps, in millimetres of the sheet: a dot of a plotter at 600 dots an inch.</summary>
+        private const double PlotLeastDashMillimetres = 25.4 / 600.0;
+
+        /// <summary>
+        /// Whether a pen of this width cannot show the gaps of a pattern in a plot, so that the line is drawn solid: its widest gap
+        /// (every length of an odd pattern, which is taken twice, is a gap in turn) is narrower than the pen and the pen's ends are
+        /// round or square, which reach half a width into the gap from each side. A pen of 1 mm over dashes and gaps of 0.4 mm shows
+        /// none; dots 0.5 mm apart under a pen of 0.35 mm, or dashes of 0.1 with gaps of 1.0 under a pen of 0.6, keep theirs, and so
+        /// does any pen with butt ends.
+        /// </summary>
+        /// <param name="dashes">The pattern in drawing units, as on and off lengths in turn.</param>
+        /// <param name="zoom">The units of the canvas to one drawing unit.</param>
+        /// <param name="width">The pen's width in units of the canvas.</param>
+        /// <param name="end">How the pen's ends are cut.</param>
+        internal static bool PenHidesDashes(double[] dashes, double zoom, double width, CadPlotLineEnd end)
         {
-            float[] intervals = DashIntervals(dashes, zoom, out double total);
+            if (dashes == null || dashes.Length == 0 || !(width > 0.0) || end == CadPlotLineEnd.Butt)
+            {
+                return false;
+            }
+
+            double widest = 0.0;
+
+            for (int i = 0; i < dashes.Length; i++)
+            {
+                if (dashes.Length % 2 != 0 || i % 2 == 1)
+                {
+                    widest = Math.Max(widest, Math.Abs(dashes[i]) * zoom);
+                }
+            }
+
+            return widest < width;
+        }
+
+        private static SKPathEffect DashEffect(double[] dashes, double zoom, double phase, double perMillimetre = 0.0)
+        {
+            float[] intervals = DashIntervals(dashes, zoom, out double total, perMillimetre);
 
             if (intervals == null)
             {
@@ -4348,12 +4389,21 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// The on and off lengths, in pixels, a dash pattern is drawn with at a zoom: each length of the pattern times the zoom,
         /// an on length at least half a pixel and an off length at least one, an odd pattern taken twice; null for a line drawn
-        /// solid, where the zoom or a length is not a finite number or the whole pattern is under 3 pixels.
+        /// solid, where the zoom or a length is not a finite number or the whole pattern is under 3 pixels. In a plot
+        /// (<paramref name="perMillimetre"/> above nought) the lengths are those on the sheet: a dash or gap is kept down to a
+        /// 600th of an inch (0.042 mm, 0.12 point on a PDF) and the pattern is solid only where its lengths, added before any is
+        /// raised, come to under twice that, so that dashes of 0.4 mm with gaps of 0.4 mm are dashes and not one stroke.
         /// </summary>
         /// <param name="dashes">The pattern in drawing units, as on and off lengths in turn.</param>
         /// <param name="zoom">The pixels to one drawing unit.</param>
         /// <param name="total">The sum of the lengths in pixels; nought for a solid line.</param>
-        internal static float[] DashIntervals(double[] dashes, double zoom, out double total)
+        /// <param name="perMillimetre">The units of the canvas a millimetre of the sheet is, for a plot; nought for the screen.</param>
+        internal static float[] DashIntervals(
+            double[] dashes,
+            double zoom,
+            out double total,
+            double perMillimetre = 0.0
+        )
         {
             total = 0.0;
 
@@ -4362,7 +4412,11 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
+            bool plot = CadRender.IsFinite(perMillimetre) && perMillimetre > 0.0;
+            double leastDash = plot ? PlotLeastDashMillimetres * perMillimetre : 0.5;
+            double leastGap = plot ? PlotLeastDashMillimetres * perMillimetre : 1.0;
             var intervals = new float[dashes.Length % 2 == 0 ? dashes.Length : dashes.Length * 2];
+            double plotted = 0.0;
 
             for (int i = 0; i < intervals.Length; i++)
             {
@@ -4374,7 +4428,7 @@ namespace OpenCAD2D.Wpf
                     return null;
                 }
 
-                float interval = (float)Math.Max(length, i % 2 == 0 ? 0.5 : 1.0);
+                float interval = (float)Math.Max(length, i % 2 == 0 ? leastDash : leastGap);
 
                 if (float.IsNaN(interval) || float.IsInfinity(interval))
                 {
@@ -4384,9 +4438,10 @@ namespace OpenCAD2D.Wpf
 
                 intervals[i] = interval;
                 total += interval;
+                plotted += length;
             }
 
-            if (!CadRender.IsFinite(total) || total < 3.0)
+            if (!CadRender.IsFinite(total) || (plot ? plotted < 2.0 * leastDash : total < 3.0))
             {
                 total = 0.0;
                 return null;
@@ -4420,6 +4475,7 @@ namespace OpenCAD2D.Wpf
             private const int MaxEntries = 16384;
 
             private readonly SKPaint _stroke;
+            private readonly double _perMillimetre;
             private Dictionary<DashKey, SKPathEffect> _map;
             private double[] _lastDashes;
             private long _lastZoomBits;
@@ -4428,7 +4484,11 @@ namespace OpenCAD2D.Wpf
             private SKPathEffect _bound;
             private bool _hasLast;
 
-            public DashCache(SKPaint stroke) => _stroke = stroke;
+            public DashCache(SKPaint stroke, double perMillimetre)
+            {
+                _stroke = stroke;
+                _perMillimetre = perMillimetre;
+            }
 
             /// <summary>
             /// Binds the effect of an item's style, found by the style itself where it has been asked for before: the items of a
@@ -4571,7 +4631,7 @@ namespace OpenCAD2D.Wpf
                     _lastDashes = dashes;
                     _lastZoomBits = zoomBits;
                     _lastPhaseBits = phaseBits;
-                    _lastEffect = effect = DashEffect(dashes, zoom, phase);
+                    _lastEffect = effect = DashEffect(dashes, zoom, phase, _perMillimetre);
                     _hasLast = true;
                 }
                 else
@@ -4593,13 +4653,13 @@ namespace OpenCAD2D.Wpf
                     }
                     else if (_map.Count >= MaxEntries)
                     {
-                        ownedEffect = DashEffect(dashes, zoom, phase);
+                        ownedEffect = DashEffect(dashes, zoom, phase, _perMillimetre);
                         Bind(ownedEffect);
                         return;
                     }
                     else
                     {
-                        effect = DashEffect(dashes, zoom, phase);
+                        effect = DashEffect(dashes, zoom, phase, _perMillimetre);
                         _map[key] = effect;
                         _lastDashes = dashes;
                         _lastZoomBits = zoomBits;
@@ -4725,13 +4785,19 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>
+        /// Draws a chain: a line of two vertices straight, a chain of one (a POINT of PDMODE 0) as a disc 3 pixels across on
+        /// the screen and, in a plot, as a dot of the pen (a stroke of no length, as wide as the pen and ended as it is), so a
+        /// point of a pen of 0.25 millimetre is a dot of 0.25 and not of 1.06 on a PDF.
+        /// </summary>
         private static void DrawChain(
             SKCanvas canvas,
             DisplayPolyline2 chain,
             Affine2 m,
             SKPaint stroke,
             SKPaint fill,
-            SKColor color
+            SKColor color,
+            bool plot
         )
         {
             int n = chain.Count;
@@ -4751,8 +4817,17 @@ namespace OpenCAD2D.Wpf
 
             if (n == 1)
             {
+                float px = (float)m.X(xy[0], xy[1]);
+                float py = (float)m.Y(xy[0], xy[1]);
+
+                if (plot)
+                {
+                    canvas.DrawLine(px, py, px + PlottedDotLength, py, stroke);
+                    return;
+                }
+
                 fill.Color = color;
-                canvas.DrawCircle((float)m.X(xy[0], xy[1]), (float)m.Y(xy[0], xy[1]), 1.5f, fill);
+                canvas.DrawCircle(px, py, 1.5f, fill);
                 return;
             }
 
@@ -4935,7 +5010,8 @@ namespace OpenCAD2D.Wpf
         /// SkiaSharp over a 5 by 5 subpixel grid, one stroked dot covers 3.01 square pixels at width 1 (Skia's thin-stroke
         /// path, scaled as <c>3 * w</c> up to 1) and <c>(1 + w)^2</c> above 1 (6.21 against 6.25 at 1.5, 8.96 against 9.00
         /// at 2, 15.98 against 16.00 at 3), so DOTS at 1.9 pixels apart fills at about 83 per cent (76 per cent at 1.99
-        /// pixels against the 69 per cent its drawn dots cover at 2.01). A plot draws every line and dot.
+        /// pixels against the 69 per cent its drawn dots cover at 2.01). A plot draws every line, and each dot as a disc as wide as the
+        /// pen.
         /// </summary>
         private static void DrawSegments(
             SKCanvas canvas,
@@ -4998,9 +5074,18 @@ namespace OpenCAD2D.Wpf
                         float x1 = (float)m.X(xy[i + 2], xy[i + 3]);
                         float y1 = (float)m.Y(xy[i + 2], xy[i + 3]);
 
-                        if (Math.Abs(x1 - x0) < 0.5f && Math.Abs(y1 - y0) < 0.5f)
+                        if (plot ? IsPlottedDot(x0, y0, x1, y1) : IsScreenDot(x0, y0, x1, y1))
                         {
-                            builder.AddRect(new SKRect(x0 - 0.5f, y0 - 0.5f, x0 + 0.5f, y0 + 0.5f));
+                            if (plot)
+                            {
+                                builder.MoveTo(x0, y0);
+                                builder.LineTo(x0 + PlottedDotLength, y0);
+                            }
+                            else
+                            {
+                                builder.AddRect(new SKRect(x0 - 0.5f, y0 - 0.5f, x0 + 0.5f, y0 + 0.5f));
+                            }
+
                             continue;
                         }
 
@@ -5028,10 +5113,20 @@ namespace OpenCAD2D.Wpf
                 float x1 = (float)m.X(xy[i + 2], xy[i + 3]);
                 float y1 = (float)m.Y(xy[i + 2], xy[i + 3]);
 
-                if (Math.Abs(x1 - x0) < 0.5f && Math.Abs(y1 - y0) < 0.5f)
+                if (plot ? IsPlottedDot(x0, y0, x1, y1) : IsScreenDot(x0, y0, x1, y1))
                 {
-                    // A dot of the pattern, a segment of no length, is drawn as a pixel.
-                    path.AddRect(new SKRect(x0 - 0.5f, y0 - 0.5f, x0 + 0.5f, y0 + 0.5f));
+                    if (plot)
+                    {
+                        // A dot of the pattern, a segment of no length, is a dot as wide as the pen on the sheet.
+                        path.MoveTo(x0, y0);
+                        path.LineTo(x0 + PlottedDotLength, y0);
+                    }
+                    else
+                    {
+                        // On the screen it is drawn as a pixel.
+                        path.AddRect(new SKRect(x0 - 0.5f, y0 - 0.5f, x0 + 0.5f, y0 + 0.5f));
+                    }
+
                     continue;
                 }
 
@@ -5042,6 +5137,21 @@ namespace OpenCAD2D.Wpf
 
             canvas.DrawPath(path, stroke);
         }
+
+        /// <summary>Whether a segment of a hatch's pattern is a dot on the screen: under half a pixel along both axes.</summary>
+        private static bool IsScreenDot(float x0, float y0, float x1, float y1) =>
+            Math.Abs(x1 - x0) < 0.5f && Math.Abs(y1 - y0) < 0.5f;
+
+        /// <summary>Whether a segment of a hatch's pattern is a dot in a plot: of no length (under a thousandth of a unit of the canvas); a short dash keeps its length.</summary>
+        private static bool IsPlottedDot(float x0, float y0, float x1, float y1) =>
+            Math.Abs(x1 - x0) < 1E-3f && Math.Abs(y1 - y0) < 1E-3f;
+
+        /// <summary>
+        /// The length a dot is stroked over in a plot, in units of the canvas: a hundredth of a point on a PDF page. The pen's
+        /// ends make it a dot as wide as the pen, a disc where they are round, as a plot style sets them by default, and the
+        /// path of it is one more segment, not the four curves of a circle.
+        /// </summary>
+        private const float PlottedDotLength = 0.01f;
 
         private static void DrawArc(
             SKCanvas canvas,

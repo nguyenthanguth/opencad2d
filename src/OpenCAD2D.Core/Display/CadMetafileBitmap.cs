@@ -41,6 +41,10 @@ namespace OpenCAD2D
         /// <param name="longestSide">The most pixels the longer side may have, at most <see cref="LongestSide"/> as well: a caller that
         /// shows the picture 300 pixels across asks for 300, and gets 300 where the picture at <see cref="DotsPerInch"/> is larger, or the
         /// picture's own size where it is smaller.</param>
+        /// <param name="beyondNatural">True for a plot, which asks for the pixels the sheet will hold: the picture is drawn at
+        /// <paramref name="longestSide"/> whatever its own size at <see cref="DotsPerInch"/> is, so that a metafile of 40 millimetres
+        /// plotted 40 millimetres across at 288 dots an inch is 453 pixels, not its 236; still at most <see cref="LongestSide"/>
+        /// (2 048 pixels, 16 MB, a frame of 180 millimetres at 288 dots an inch). False draws it no larger than its own size.</param>
         /// <returns>The array of the pixels, blue, green, red and 255 each, the top row first, the first <c>width * height * 4</c> bytes of it; null
         /// where the platform is not Windows or GDI refuses the metafile.</returns>
         internal static byte[] ToPixels(
@@ -49,7 +53,8 @@ namespace OpenCAD2D
             out int width,
             out int height,
             out string why,
-            int longestSide = LongestSide
+            int longestSide = LongestSide,
+            bool beyondNatural = false
         )
         {
             why = null;
@@ -64,7 +69,7 @@ namespace OpenCAD2D
 
             try
             {
-                return Draw(metafile, reuse, longestSide, out width, out height, out why);
+                return Draw(metafile, reuse, longestSide, beyondNatural, out width, out height, out why);
             }
             catch (Exception exception)
                 when (exception is DllNotFoundException
@@ -82,6 +87,7 @@ namespace OpenCAD2D
             byte[] metafile,
             byte[] reuse,
             int longestSide,
+            bool beyondNatural,
             out int across,
             out int up,
             out string why
@@ -159,11 +165,10 @@ namespace OpenCAD2D
                     return null;
                 }
 
-                double scale = Math.Min(
-                    1.0,
+                double fitted =
                     Math.Min(LongestSide, Math.Max(1, longestSide))
-                        / (Math.Max(width, height) / HimetricPerInch * DotsPerInch)
-                );
+                    / (Math.Max(width, height) / HimetricPerInch * DotsPerInch);
+                double scale = beyondNatural ? fitted : Math.Min(1.0, fitted);
                 across = Math.Max(1, (int)Math.Round(width / HimetricPerInch * DotsPerInch * scale));
                 up = Math.Max(1, (int)Math.Round(height / HimetricPerInch * DotsPerInch * scale));
                 var info = new BitmapInfoHeader

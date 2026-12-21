@@ -231,7 +231,19 @@ greyed and read `ByColor`. The box has no *Select Plot Style...* item yet.
 in vectors, from the display list the canvas draws, as a plotter draws rather than as the screen does: every item whatever
 its size, every text however small, every line of a hatch, arcs flattened to a twentieth of a point, colours through the
 table, and each line at its lineweight on the sheet, 0.5 mm as 1.417 points (scaled with the plot where Scale lineweights
-is ticked), the thinnest line the reader draws where Plot object lineweights is off. The plot is clipped to the printable
+is ticked: by the scale as it is written, so 0.5 mm is 0.25 at 1:2 and 1 at 2:1, and stays 0.5 at 1 inch = 1 unit, not 12.7),
+the thinnest line the reader draws where Plot object lineweights is off. A linetype is drawn at its plotted size: a dash or
+a gap is kept down to a 600th of an inch (0.042 mm, 0.12 point) and a pattern is solid only where it adds up to less than
+twice that, so dashes of 0.4 mm with gaps of 0.4 mm (a period of 2.3 points) are dashes, not one stroke; a dot of a hatch
+pattern and a POINT of PDMODE 0 are dots as wide as the pen (0.7 point for 0.25 mm). A pattern whose widest gap is narrower
+than the pen is drawn solid where the pen's ends are round or square (they reach half a width into the gap from each side):
+dashes and gaps of 0.4 mm under a pen of 1 mm are one stroke, as they look, while dots 0.5 mm apart under a pen of 0.35 mm, or
+dashes of 0.1 with gaps of 1.0 under 0.6, keep their gaps; with butt ends they stay dashes. The pictures the plot makes itself, an OLE object such as an Excel table, are made at 288 dots an inch (four times the 72
+of a point): a frame 100 mm across is played at 2 048 pixels across (the next power of two over the 1 134 it covers), where 72
+dots an inch gave 512 (over 283), whatever the metafile's own size (on the screen it is held to 150 dots an inch of that size: an
+Excel table 40 mm across gets 236 pixels, in a plot 512 across a 40 mm frame); a side of 2 048 pixels is the most, a frame of
+180 mm at 288 dots an inch. SkiaSharp's own raster dpi stays at 72, as a higher one made it expand every dash of a dashed
+line at that resolution. The plot is clipped to the printable
 area and to the area plotted. Solids and hatches are filled. A layer whose Plot is off draws nothing, as AutoCAD 2021's plot leaves it (probed with -PLOT to a PDF): an INSERT on one plots
 nothing of its block, whatever layers the block's entities are on, and an entity on one in a block inserted on a plottable
 layer is left out; Defpoints never plots whatever its flag says (AutoCAD refuses a drawing that gives it a Plot of on); a layer of
