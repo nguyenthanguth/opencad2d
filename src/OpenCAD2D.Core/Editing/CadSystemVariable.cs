@@ -521,7 +521,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// A real number, shown to four places or, for an angle, to as few as it needs; a value the check refuses is written
-        /// off with the reason it gives and not asked again, as AutoCAD's "Cannot set MLEADERSCALE to that value.".
+        /// off with the reason it gives and not asked again, as AutoCAD's "Cannot set MLEADERSCALE to that value.". The session check is the same where the reason depends on the drawing.
         /// </summary>
         internal static CadSystemVariable Number(
             string name,
@@ -533,17 +533,27 @@ namespace OpenCAD2D
             string record = null,
             double most = double.PositiveInfinity,
             Func<double, string> check = null,
-            bool reprompt = false
+            bool reprompt = false,
+            Func<CadCommandSession, double, string> sessionCheck = null
         )
         {
             var variable = new CadSystemVariable(name, CadVariableKind.Real, inDrawing, s => Show(get(s), plain));
             variable._edit = s => RoundTrip(get(s));
-            variable._ask = c => AskReal(c, variable, bound, plain, most, get, set, record, check, reprompt);
+            variable._ask = c =>
+                AskReal(c, variable, bound, plain, most, get, set, record, Checking(check, sessionCheck, c), reprompt);
             variable._numbers = s => new[] { get(s) };
-            variable._setFromLisp = (c, v) => SetReal(c, variable, bound, most, get, set, record, check, v);
+            variable._setFromLisp = (c, v) =>
+                SetReal(c, variable, bound, most, get, set, record, Checking(check, sessionCheck, c), v);
             variable._rule = RealRule(bound, most);
             return variable;
         }
+
+        /// <summary>The check of a number joined with the one that needs the drawing (the session of <paramref name="c"/>): the first reason given wins.</summary>
+        private static Func<double, string> Checking(
+            Func<double, string> check,
+            Func<CadCommandSession, double, string> sessionCheck,
+            CadCommandContext c
+        ) => sessionCheck == null ? check : v => check?.Invoke(v) ?? sessionCheck(c.Session, v);
 
         /// <summary>A text: the take sets a text typed and gives null, or gives why it refused it.</summary>
         internal static CadSystemVariable Text(

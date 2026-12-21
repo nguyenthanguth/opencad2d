@@ -87,7 +87,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             var style = (DxfMLeaderStyle)document.Database.MLeaderStyleDictionary["Detail notes"];
             Assert.Equal(3.5, style.TextHeight);
             Assert.Equal(3.0, style.ArrowSize);
-            Assert.Equal(new[] { "Detail notes", "Standard" }, manager.Styles.Select(s => s.Name));
+            Assert.Equal(new[] { "Annotative", "Detail notes", "Standard" }, manager.Styles.Select(s => s.Name));
             Assert.Equal("Detail notes", manager.SelectedStyle.Name);
             Assert.True(manager.CanDelete);
 
@@ -102,7 +102,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(manager.SetCurrent());
             manager.SelectedStyle = manager.Styles.Single(s => s.Name == "Detail notes");
             Assert.True(manager.Delete());
-            Assert.Equal(new[] { "Standard" }, manager.Styles.Select(s => s.Name));
+            Assert.Equal(new[] { "Annotative", "Standard" }, manager.Styles.Select(s => s.Name));
         }
 
         [Fact]
@@ -233,8 +233,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             string asked = null;
             model.StyleDialogRequested += (sender, name) => asked = name;
 
-            // A drawing with no multileader style lists Standard, as AutoCAD's blank drawing shows it (P8), then the manager's item.
-            Assert.Equal(new[] { "Standard", "Multileader style…" }, model.MLeaderStyleItems.Select(i => i.Name));
+            // A new template drawing lists its two multileader styles, Annotative and Standard, as AutoCAD's blank drawing shows them (P8), then the manager's item.
+            Assert.Equal(
+                new[] { "Annotative", "Standard", "Multileader style…" },
+                model.MLeaderStyleItems.Select(i => i.Name)
+            );
             Assert.True(model.MLeaderStyleItems.Last().IsDialog);
 
             model.CurrentMLeaderStyle = MainViewModel.ManageMLeaderStyles;

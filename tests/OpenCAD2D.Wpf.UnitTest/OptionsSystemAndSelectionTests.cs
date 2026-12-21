@@ -1340,6 +1340,34 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void AnEdgeSsget_ClickedOnNothing_SaysZeroFoundAndAsksAgain_AndOpensNoRubberBand()
+        {
+            PythonWindowKit.OnWindowThread(() =>
+            {
+                CadWorkspace workspace = Workspace(out MainViewModel model);
+                CadCanvas canvas = workspace.CanvasView;
+                canvas.Measure(new Size(800, 600));
+                canvas.Arrange(new Rect(0, 0, 800, 600));
+                canvas.RenderNow();
+                Point nothing = CanvasMouseTests.At(canvas, 3000, 1900);
+
+                // AutoCAD 2021 (ms1 m2, m2d): ":E" at a pick on nothing says "0 found" and asks again, with no window
+                model.Execute("(setq s (ssget \":E\"))");
+                Assert.True(model.IsCommandRunning);
+                CanvasMouseTests.Click(canvas, nothing);
+
+                Assert.True(model.IsCommandRunning);
+                Assert.False(model.Session.IsWindowing);
+                Assert.Equal("0 found", model.Session.History.Last().Trim());
+
+                CanvasMouseTests.Click(canvas, nothing);
+                Assert.True(model.IsCommandRunning);
+                Assert.False(model.Session.IsWindowing);
+                model.Escape();
+            });
+        }
+
+        [Fact]
         public void APressAndDragOnNothingDrawsALasso_OnlyWhilePICKDRAGIsTwoAndPICKAUTOsFourIsOn()
         {
             PythonWindowKit.OnWindowThread(() =>

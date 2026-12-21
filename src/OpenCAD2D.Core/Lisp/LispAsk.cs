@@ -121,6 +121,12 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         internal bool MissEnds { get; set; }
 
+        /// <summary>
+        /// Gets or sets whether a pick on nothing starts no window, as <c>(ssget ":E")</c> does in AutoCAD 2021: it says <c>0 found</c>
+        /// and asks again, with every option still typed (<c>"+."</c> takes none of them).
+        /// </summary>
+        internal bool Edge { get; set; }
+
         /// <summary>Gets or sets what a selection keeps: whether an object, by its handle, matches the filter of <c>ssget</c>; null for every object.</summary>
         internal Func<string, bool> Accepts { get; set; }
 

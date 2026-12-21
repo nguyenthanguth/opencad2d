@@ -115,7 +115,8 @@ namespace OpenCAD2D
                     .KeptIn(CadVariableStorage.Drawing)
             );
 
-            // The multileader style new multileaders take, and their scale: the style's until set, nought for one annotative.
+            // The multileader style new multileaders take, and their scale: the style's until set, read as nought while that style is
+            // annotative, which takes nought only (AutoCAD 2021, ms1 m3g and m3h).
             registry.AddVariable(
                 CadSystemVariable.Text(
                     "CMLEADERSTYLE",
@@ -130,9 +131,13 @@ namespace OpenCAD2D
                     true,
                     CadSystemVariable.RealBound.Finite,
                     false,
-                    s => s.Document.Database.MLeaderscale,
-                    (c, v) => c.Database.MLeaderscale = v,
-                    check: v => v < 0.0 ? "Cannot set MLEADERSCALE to that value.\n*Invalid*" : null
+                    s => CadMLeaderStyleEditor.ScaleVariable(s.Document.Database),
+                    SetMLeaderScale,
+                    check: v => v < 0.0 ? "Cannot set MLEADERSCALE to that value.\n*Invalid*" : null,
+                    sessionCheck: (s, v) =>
+                        v != 0.0 && CadMLeaderStyleEditor.CurrentIsAnnotative(s.Document.Database)
+                            ? "Cannot set MLEADERSCALE to that value.\n*Invalid*"
+                            : null
                 )
             );
             registry.AddVariable(
@@ -1423,6 +1428,18 @@ namespace OpenCAD2D
         /// <summary>Whether a typed style name is Standard, which AutoCAD's drawing always has: CMLEADERSTYLE and CTABLESTYLE make it where a drawing has none.</summary>
         private static bool IsStandardStyleName(string typed) =>
             string.Equals((typed ?? string.Empty).Trim(), "Standard", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Sets MLEADERSCALE; while the current multileader style is annotative nothing is set (the variable takes nought only
+        /// then and holds the value it had, which the session check of the variable leaves at 0).
+        /// </summary>
+        private static void SetMLeaderScale(CadCommandContext c, double value)
+        {
+            if (!CadMLeaderStyleEditor.CurrentIsAnnotative(c.Database))
+            {
+                c.Database.MLeaderscale = value;
+            }
+        }
 
         /// <summary>
         /// CMLEADERSTYLE: a multileader style of the drawing made current, letters of either case alike, as Set Current makes it,
