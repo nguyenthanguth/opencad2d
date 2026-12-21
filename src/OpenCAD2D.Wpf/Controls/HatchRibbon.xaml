@@ -472,7 +472,7 @@
                             Padding="6,2"
                             HorizontalAlignment="Left"
                             Click="OnMenu"
-                            ToolTip="Inherit Properties: pick a hatch, and the hatches made next take its pattern, scale and angle (in the Hatch Editor, MATCHPROP)"
+                            ToolTip="Inherit Properties: pick a hatch, and the hatches made next take its pattern, scale and angle (in the Hatch Editor, the hatches being edited take them)"
                         >
                             <Button.ContextMenu>
                                 <ContextMenu

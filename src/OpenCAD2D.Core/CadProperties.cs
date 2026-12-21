@@ -2074,7 +2074,7 @@ namespace OpenCAD2D
             return true;
         }
 
-        private static DxfAnnotationScale DefaultContextScale(DxfEntity entity)
+        internal static DxfAnnotationScale DefaultContextScale(DxfEntity entity)
         {
             IReadOnlyList<DxfObjectContext> contexts = Read(
                 () => entity.GetContexts(),
