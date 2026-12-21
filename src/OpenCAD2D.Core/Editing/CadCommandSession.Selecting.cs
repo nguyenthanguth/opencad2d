@@ -857,6 +857,9 @@ namespace OpenCAD2D
         /// <summary>Whether the <c>ssget</c> asked ends a single selection with nil at a pick on nothing (<c>":E:S"</c>), with no window started.</summary>
         private bool MissEndsAsk => ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk != null && _lispAsk.MissEnds;
 
+        /// <summary>Whether the <c>ssget</c> asked starts no window at a pick on nothing (<c>":E"</c>): it says "0 found" and asks again, its options all typed.</summary>
+        private bool EdgeAsk => ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk != null && _lispAsk.Edge;
+
         /// <summary>The invalid answer at "Select objects:", with the options AutoCAD lists.</summary>
         private bool InvalidSelection(string echo, CadPrompt asked = null)
         {

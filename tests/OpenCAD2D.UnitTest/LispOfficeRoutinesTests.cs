@@ -219,6 +219,60 @@ namespace OpenCAD2D.UnitTest
             Assert.True(session.IsRunning);
         }
 
+        [Theory]
+        [InlineData(":E")]
+        [InlineData(":E:L")]
+        [InlineData("_:L:E")]
+        public void SsgetEdge_PickedOnNothing_SaysZeroFoundAndAsksAgain_AndStartsNoWindow(string mode)
+        {
+            CadCommandSession session = Q5();
+
+            // AutoCAD 2021 (ms1 m2, m2d): ":E" at a point on no object says "0 found" and asks again, the next point on nothing
+            // too, with no "Specify opposite corner:"; Enter ends with nil. ":S" and ":L" alone start a window (G5, K4).
+            Value(session, "(setq s (ssget \"" + mode + "\"))");
+            Run(session, "-3,-3");
+
+            Assert.True(session.IsRunning);
+            Assert.Equal("0 found", session.History.Last().Trim());
+            Assert.DoesNotContain("Specify opposite corner:", session.History.Select(l => l.Trim()));
+            Assert.Single(session.History, l => l.Trim() == "Select objects: -3,-3");
+
+            Run(session, "12,8");
+            Assert.True(session.IsRunning);
+            Assert.Equal("0 found", session.History.Last().Trim());
+            Assert.DoesNotContain("Specify opposite corner:", session.History.Select(l => l.Trim()));
+
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+            Assert.Equal("nil", Value(session, "!s"));
+        }
+
+        [Fact]
+        public void SsgetEdge_KeepsItsOptions_AWindowTypedStillWorksAfterAMiss()
+        {
+            CadCommandSession session = Q5();
+
+            // AutoCAD 2021 (ms1 m2c K1, K7): unlike "+.:E", ":E" takes W, C, ALL, L, A and SI typed.
+            Value(session, "(setq s (ssget \":E\"))");
+            Run(session, "-3,-3", "W", "-3,-3", "12,3");
+
+            Assert.Equal("1 found", session.History.Last().Trim());
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+            Assert.Equal("1", Value(session, "(sslength s)"));
+
+            // the edge mode with a pick on an object takes it, and ":L" alone still starts a window
+            Value(session, "(setq s (ssget \":E\"))");
+            Run(session, "5,0", Enter);
+            Assert.Equal("1", Value(session, "(sslength s)"));
+
+            Value(session, "(setq s (ssget \":L\"))");
+            Run(session, "-3,-3");
+            Assert.True(session.IsRunning);
+            Assert.True(session.IsWindowing);
+            Run(session, Esc);
+        }
+
         [Fact]
         public void SsgetSingle_WithAWindowThatFindsNothing_EndsWithNil()
         {

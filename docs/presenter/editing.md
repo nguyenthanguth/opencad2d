@@ -294,7 +294,10 @@ SELECT asks `Select objects:` with every one of these ways, and Last, Previous, 
 the Previous set (`(ssget "_P")`, or `P` at the next command's prompt); an Enter with nothing picked leaves the Previous set of the
 command before. Typed with `PICKADD` 2 (the default), it leaves the objects it took selected as the implied set the next command takes at once, and the next typed
 SELECT takes them with `1 found` and no prompt; with `PICKADD` 0, 1 or 3, or when run by a routine `(command "_.SELECT" ss "")`, it leaves nothing selected
-(AutoCAD 2021, console).
+(AutoCAD 2021, console). With the Multiple option the points are only gathered, unlit, until Enter: two points on nothing are two
+misses and no window (`SELECT`, `M`, `-4,-4`, `12,8`, Enter says `0 found` and asks `Select objects:` again, though the box between
+them holds two lines), and with one point on an object among them it says `3 selected, 1 found`, the count of points shown only
+where something was found.
 
 The commands that ask the corners themselves draw the same band. STRETCH uses `Select objects:` with the standard
 selection options except `Group` (`Window`, `Last`, `Crossing`, `BOX`, `ALL`, `Fence`, `WPolygon`, `CPolygon`, `Add`,
@@ -2841,8 +2844,9 @@ template (ezdxf's) writes others: the flow of the words by the style (172 of 5),
 of 0, no automatic column height (295 of 0), the overrides of the content type and of 14 and 18 alone (90 of 279552, no override of the
 text colour), and in an annotative multileader the scale in its context alone (40 of 50 at 1:50) with the record's own scale the
 style's (45 of 1, its override clear). Each change is one undo step. In a drawing
-of R2007 or later with no style to draw in, MLEADER first makes Standard current, as AutoCAD 2021 gives a drawing it reads with none (measured): in a metric drawing (MEASUREMENT 1) text and arrows 4, a gap of 2, a landing of 0.36 and a break of 0.125, in an imperial one (MEASUREMENT 0) text and arrows 0.18, a gap of 0.09, a landing of 0.36 and a break of 0.125, and in both right attachment `AttachmentBottomOfTopLine` (group 178 = 6). A new drawing of the presenter's own template has the Standard of AutoCAD's templates instead: acadiso.dwt's in millimetres (text and arrows 4, a landing of 8, a gap of 2, a break of 3.75) and acad.dwt's in inches (0.18, 0.36, 0.09, 0.125), `AttachmentMiddleOfTop` on both sides,
-in the same undo step. A style of no content draws the leader alone, asking no text, its dogleg from the landing away from
+of R2007 or later with no style to draw in, MLEADER first makes Standard current, as AutoCAD 2021 gives a drawing it reads with none (measured): in a metric drawing (MEASUREMENT 1) text and arrows 4, a gap of 2, a landing of 0.36 and a break of 0.125, in an imperial one (MEASUREMENT 0) text and arrows 0.18, a gap of 0.09, a landing of 0.36 and a break of 0.125, and in both right attachment `AttachmentBottomOfTopLine` (group 178 = 6). A new drawing of the presenter's own template has the Standard of AutoCAD's templates instead: acadiso.dwt's in millimetres (text and arrows 4, a landing of 8, a gap of 2, a break of 3.75) and acad.dwt's in inches (0.18, 0.36, 0.09, 0.125), `AttachmentMiddleOfTop` on both sides. That drawing also holds the multileader style Annotative beside Standard, as
+both templates do: Standard with the same values, made annotative (scale 1); PURGE deletes it (`Deleting multileader style "Annotative".`) and keeps Standard.
+A style of no content draws the leader alone, asking no text, its dogleg from the landing away from
 the arrow, as AutoCAD 2021 draws it. A style of block content (Type Block on the Content tab: Source block, one of the
 drawing's own blocks, Attachment Center extents or Insertion point, Color and Scale) asks "Enter attribute values" and
 each attribute's prompt with its default, "Enter tag number <TAGNUMBER>:", and places the block past the end of the
@@ -2855,8 +2859,11 @@ Hexagon, Triangle) are not offered. Scale multileaders to layout and Specify sca
 MLEADERSCALE is the scale of the multileaders drawn next, as in AutoCAD 2021: making a style current, by Set Current or
 `CMLEADERSTYLE`, gives it the style's scale (nought for an annotative style), even for the style already current; set by
 itself it leaves the style alone, so that with a style of scale 5 current, MLEADERSCALE 2 draws words 4 high at 8 while
-the style keeps 5; a new scale of the current style in the Manager's Modify (or Annotative ticked) gives it to MLEADERSCALE in
-the same undo step, while Modify of another style, or of another value of the current one, leaves MLEADERSCALE as it is.
+the style keeps 5; a new scale of the current style in the Manager's Modify leaves MLEADERSCALE as it is (AutoCAD 2021
+changes the style's scale through `entmod` or the .NET API the same way; the Modify dialog itself cannot be run in accoreconsole), and the next MLEADER is drawn at MLEADERSCALE until the style is made current again. While the current style
+is annotative (made so in the Modify, or made current) MLEADERSCALE reads 0 and takes 0 only (`Cannot set MLEADERSCALE to that value.` and `*Invalid*` for any other number); the value it held is kept, and
+comes back when the style is no longer annotative (set to 2.5 with Five current, Five made annotative and then not: 2.5, not Five's scale 5), as the drawing file keeps it too. Making an annotative style
+current keeps the style's own scale, which Annotative ticked off gives.
 Nought draws at 1, or through a viewport of 1:10 at 10; a value below nought says `Cannot set
 MLEADERSCALE to that value.` followed by `*Invalid*`, and a name of no style at CMLEADERSTYLE `Cannot set CMLEADERSTYLE to that value.` followed by `*Invalid*`. A scale
 other than the style's is the multileader's own, as AutoCAD writes it. The variable is kept in the drawing's
