@@ -705,7 +705,7 @@ namespace OpenCAD2D.Wpf
                 }
 
                 CadEditResult result = SelectedHandles() is List<string> selected
-                    ? CadPropertyEditor.Set(_current.Document, selected, "Layer", value.Name)
+                    ? SetOnOpenLayers(selected, "Layer", value.Name)
                     : CadLayerEditor.SetCurrent(_current.Document, value.Name);
 
                 if (!result.Succeeded)
@@ -1404,6 +1404,23 @@ namespace OpenCAD2D.Wpf
             if (!TakeDynamicInput(string.Empty))
             {
                 Execute(string.Empty);
+            }
+        }
+
+        /// <summary>
+        /// Enter by the pointer, a right-click that is Enter: what is typed in the command line is run as the key Enter in the
+        /// command line runs it (a "500" typed at the radius gives 500, not the default), a field of dynamic input locked by Tab
+        /// gives the point, and with nothing typed it is <see cref="Enter"/>.
+        /// </summary>
+        public void EnterByClick()
+        {
+            if (CommandText.Trim().Length > 0)
+            {
+                SubmitCommand();
+            }
+            else
+            {
+                Enter();
             }
         }
 
@@ -4118,7 +4135,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            CadEditResult result = CadPropertyEditor.Set(_current.Document, handles, label, text);
+            CadEditResult result = SetOnOpenLayers(handles, label, text);
 
             if (!result.Succeeded)
             {
@@ -4175,7 +4192,10 @@ namespace OpenCAD2D.Wpf
         private bool PickPropertyColor(IReadOnlyCollection<string> handles, string label)
         {
             PropertyRowViewModel row = PropertyGroups.SelectMany(g => g.Rows).FirstOrDefault(r => r.Label == label);
-            SelectColorViewModel.TryParse(row?.Value, out DxfColor old);
+
+            // The row already holds "Select Color..." while it is committed: the dialog starts from the colour the row had before,
+            // which is the selection's, and OK with that colour unchanged writes nothing.
+            SelectColorViewModel.TryParse(row?.ValueBeforeEdit ?? row?.Value, out DxfColor old);
             var dialog = new SelectColorViewModel(old ?? DxfColor.ByLayer, true);
 
             if (PickColor == null)
@@ -4184,12 +4204,7 @@ namespace OpenCAD2D.Wpf
             }
             else if (PickColor(dialog) && (old == null || !dialog.Color.Equals(old)))
             {
-                CadEditResult result = CadPropertyEditor.Set(
-                    _current.Document,
-                    handles,
-                    label,
-                    dialog.Color.ToString()
-                );
+                CadEditResult result = SetOnOpenLayers(handles, label, dialog.Color.ToString());
 
                 if (!result.Succeeded)
                 {

@@ -638,7 +638,7 @@ namespace OpenCAD2D.Wpf
                         return;
                     }
 
-                    CadEditResult result = CadPropertyEditor.Set(_current.Document, handles.ToList(), label, value);
+                    CadEditResult result = SetOnOpenLayers(handles.ToList(), label, value);
 
                     if (!result.Succeeded)
                     {

@@ -5993,6 +5993,13 @@ For the circle: General (Color ByLayer, Layer Steel, Linetype ByLayer, Linetype 
 show `*VARIES*`; with nothing selected the panel shows the drawing's current colour, layer, linetype, linetype scale,
 lineweight and transparency, the plot style and the view.
 
+**Objects on a locked layer.** In the window, a value typed into a row of the palette, or chosen in a box of the ribbon, reaches
+every object selected that is not on a locked layer; the ones that are keep what they had, and the command line says how many
+(`1 was on a locked layer.`, `3 were on a locked layer.`), the change itself one undo step. Only a selection locked whole is
+refused (`The line 2F is on a locked layer.`), nothing written. Whether AutoCAD 2021's palette says the count is not measured; the
+words are the ones its selection says. The API ([`CadPropertyEditor.Set`](xref:OpenCAD2D.CadPropertyEditor),
+MCP and Remote) refuses the whole as soon as one object is on a locked layer, as AutoCAD's API does.
+
 **The selection box.** With objects of several kinds selected the box reads `All (7)` and shows only the General rows, the
 values that differ as `*VARIES*`. It is a list, as AutoCAD 2021's is: `All (7)` first, then one row for each kind with its
 count, in the order of the kinds' names, so that five MTEXTs and two OLE frames give `All (7)`, `MText (5)` and `OLE Object (2)`
