@@ -37,6 +37,15 @@ namespace OpenCAD2D.Remote
             }
         }
 
+        /// <summary>
+        /// Gets or sets the DXF name of the objects (<c>CIRCLE</c>, <c>LWPOLYLINE</c>), compared without regard to case: exactly that name,
+        /// where <see cref="Kind"/> takes a class and its subclasses. Null, the default, is every name. An app of an older version
+        /// ignores it (it does not announce <c>queryDxfType</c> in <see cref="CadApplication.Features"/>) and answers every object the
+        /// other members let through, so a client that needs the name alone keeps the
+        /// objects of that name.
+        /// </summary>
+        public string DxfType { get; set; }
+
         /// <summary>Gets or sets the name of the layer the objects are on, compared without regard to case; null for every layer.</summary>
         public string Layer { get; set; }
 

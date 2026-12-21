@@ -264,7 +264,7 @@ The three run as they are in the repository, in tests that type the commands in 
 | `get_string(message, default, spaces)` | a text; with `spaces` false it ends at the first space |
 | `get_keyword(message, keywords, default)` | one of the keywords |
 | `get_entity(message, keywords)` | one object, as an `Entity` of the run's drawing, or `None` on Enter |
-| `get_selection()` | the objects selected at "Select objects:", until Enter, as a list of `Entity` |
+| `get_selection()` | the objects selected at "Select objects:", until Enter, as a list of `Entity`, read from the app 500 to a request (a selection of 2 000 objects is four requests, not 4 000 calls) |
 | `write(text)` | writes one line or more on the command line |
 | `Cancelled` | the exception of Esc at a prompt |
 
@@ -319,7 +319,7 @@ handles = drawing.commit()          # the handles of the circle and the line, in
 | Member | What it does |
 |---|---|
 | `name`, `path`, `is_active`, `is_modified` | what the tab shows; `path` is `None` for a drawing never saved |
-| `entities(type, layer, layout)`, `entity(handle)`, `selection()`, `select(items)` | read objects as `Entity` copies; `type` is the DXF name, `"LINE"`, ignoring case, or a class: `entities(DxfCircle)` gives the circles and the classes under it, as `Entity[DxfCircle]` |
+| `entities(type, layer, layout)`, `entity(handle)`, `selection()`, `select(items)` | read objects as `Entity` copies; `type` is the DXF name, `"LINE"`, ignoring case, or a class: `entities(DxfCircle)` gives the circles and the classes under it, as `Entity[DxfCircle]`. From outside the app the app does the filtering: `entities("CIRCLE")` is sent the circles alone, not the whole drawing to be sorted in Python (an app of an older version sends every object, and the list is the same) |
 | `add(dxf_entity, layout)` | queue a copy of any `GeometryHelper.Dxf` entity; gives an `Entity` of its class |
 | `add_line`, `add_circle`, `add_arc`, `add_polyline`, `add_text`, `add_mtext` | queue the common objects; angles are **radians**; `**props` takes `layer`, `color`, `linetype`; `add_text` takes `text_style` and keyword-only `justify` (`"left"`, `"center"`, `"right"`, `"middle"` or `"TL"`..`"BR"`), and `add_mtext` takes `text_style` and keyword-only `rotation` (radians) and `justify` (`"TL"`..`"BR"`); each gives an `Entity` of its class (`Entity[DxfLine]`...); a justified text of a drawing file is saved with the start of its baseline as its first point, as the app saves it, so that AutoCAD draws it where the app does |
 | `add_linear_dim`, `add_aligned_dim`, `add_radial_dim`, `add_diameter_dim`, `add_angular_dim` | queue a dimension as the DIM commands make it, in `dim_style` or the current one; the app draws its picture when `commit()` adds it |
