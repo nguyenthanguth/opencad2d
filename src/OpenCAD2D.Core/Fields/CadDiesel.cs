@@ -25,9 +25,13 @@ namespace OpenCAD2D
         private readonly DateTime _now;
         private readonly CultureInfo _culture;
         private int _depth;
+        private int _calls;
 
         /// <summary>How deep expressions may nest, an <c>eval</c> of a text that evaluates itself again counting each time; beyond it the text is empty.</summary>
         private const int MaxDepth = 256;
+
+        /// <summary>How many calls one expression may make in all, each <c>eval</c> that evaluates a text with two calls in it counting twice over; beyond it each call is empty, so a text that doubles itself ends at once.</summary>
+        private const int MaxCalls = 100000;
 
         /// <summary>Makes an evaluator.</summary>
         /// <param name="variable">Gives the value of a system variable as text, null where there is no such variable (the call then gives the error text).</param>
@@ -54,6 +58,11 @@ namespace OpenCAD2D
             {
                 ok = true;
                 return string.Empty;
+            }
+
+            if (_depth == 0)
+            {
+                _calls = 0;
             }
 
             _depth++;
@@ -254,6 +263,11 @@ namespace OpenCAD2D
 
         private string Call(string call)
         {
+            if (++_calls > MaxCalls)
+            {
+                return string.Empty;
+            }
+
             List<string> parts = Split(call);
 
             // The name is taken as it stands, spaces and all: AutoCAD does not know " strlen" or "strlen ".
