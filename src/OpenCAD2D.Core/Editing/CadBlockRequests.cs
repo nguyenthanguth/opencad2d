@@ -341,7 +341,7 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether the scale is asked on the command line.</summary>
         public bool SpecifyScaleOnScreen { get; set; }
 
-        /// <summary>Gets or sets the scale along X, Y and Z where it is not asked; 1, 1, 1 until set.</summary>
+        /// <summary>Gets or sets the scale along X, Y and Z where it is not asked; 1, 1, 1 until set. A block that scales only uniformly takes X on all three axes.</summary>
         public GeoVector3 Scale { get; set; } = new GeoVector3(1.0, 1.0, 1.0);
 
         /// <summary>Gets or sets whether the rotation is asked on the command line.</summary>

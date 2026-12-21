@@ -695,6 +695,10 @@ namespace OpenCAD2D.Wpf
         private string _otherFile;
         private CadDesignCenterDrawing _otherSource;
         private string _scale = "1";
+        private string _scaleKind = "Uniform Scale";
+        private string _scaleX = "1";
+        private string _scaleY = "1";
+        private string _scaleZ = "1";
         private string _rotation = "0";
 
         /// <summary>Makes the palette over a request.</summary>
@@ -900,6 +904,52 @@ namespace OpenCAD2D.Wpf
             set => Set(ref _scale, value ?? string.Empty);
         }
 
+        /// <summary>Gets the kinds of scale, as AutoCAD 2021's Blocks palette lists them: Uniform Scale, one box, and Scale, a box each for X, Y and Z.</summary>
+        public IReadOnlyList<string> ScaleKinds { get; } = new[] { "Uniform Scale", "Scale" };
+
+        /// <summary>Gets or sets the kind of scale; Uniform Scale until set. An unknown name is taken as Uniform Scale.</summary>
+        public string ScaleKind
+        {
+            get => _scaleKind;
+            set
+            {
+                string kind = value == ScaleKinds[1] ? ScaleKinds[1] : ScaleKinds[0];
+
+                if (Set(ref _scaleKind, kind))
+                {
+                    Raise(nameof(IsScaleSeparate));
+                    Raise(nameof(IsScaleUniform));
+                }
+            }
+        }
+
+        /// <summary>Gets whether the scale is given as three boxes, X, Y and Z (the kind Scale).</summary>
+        public bool IsScaleSeparate => _scaleKind == ScaleKinds[1];
+
+        /// <summary>Gets whether the scale is given as one box (the kind Uniform Scale).</summary>
+        public bool IsScaleUniform => !IsScaleSeparate;
+
+        /// <summary>Gets or sets the scale along X, as typed, where the kind is Scale.</summary>
+        public string ScaleX
+        {
+            get => _scaleX;
+            set => Set(ref _scaleX, value ?? string.Empty);
+        }
+
+        /// <summary>Gets or sets the scale along Y, as typed, where the kind is Scale.</summary>
+        public string ScaleY
+        {
+            get => _scaleY;
+            set => Set(ref _scaleY, value ?? string.Empty);
+        }
+
+        /// <summary>Gets or sets the scale along Z, as typed, where the kind is Scale.</summary>
+        public string ScaleZ
+        {
+            get => _scaleZ;
+            set => Set(ref _scaleZ, value ?? string.Empty);
+        }
+
         /// <summary>Gets or sets whether the rotation is asked on the command line.</summary>
         public bool SpecifyRotationOnScreen
         {
@@ -940,19 +990,51 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Chooses a tile: the request given its block, the scale and rotation typed, and OK; false where a number does not read or is nought.</summary>
+        /// <summary>
+        /// Chooses a tile: the request given its block, the scale (the one box, or X, Y and Z, by the kind) and rotation typed, and
+        /// OK; false where a number does not read or a scale is nought, a scale asked on the command line excepted (its
+        /// boxes are not used, the request then holding 1, 1, 1 where they do not read).
+        /// </summary>
         /// <param name="tile">The tile.</param>
         /// <returns>Whether the palette closes.</returns>
         public bool Choose(BlockTileViewModel tile)
         {
-            if (
-                tile == null
-                || !BlockNumbers.TryRead(_scale, out double scale)
-                || scale == 0.0
-                || !BlockNumbers.TryRead(_rotation, out double degrees)
-            )
+            double x = 1.0;
+            double y = 1.0;
+            double z = 1.0;
+
+            if (tile == null || !BlockNumbers.TryRead(_rotation, out double degrees))
             {
                 return false;
+            }
+
+            bool read;
+
+            if (IsScaleSeparate)
+            {
+                read =
+                    BlockNumbers.TryRead(_scaleX, out x)
+                    && BlockNumbers.TryRead(_scaleY, out y)
+                    && BlockNumbers.TryRead(_scaleZ, out z)
+                    && x != 0.0
+                    && y != 0.0
+                    && z != 0.0;
+            }
+            else
+            {
+                read = BlockNumbers.TryRead(_scale, out x) && x != 0.0;
+                y = z = x;
+            }
+
+            // Where the scale is asked on the command line the boxes are not used, so a word or a nought in them is no fault.
+            if (!read)
+            {
+                if (!Request.SpecifyScaleOnScreen)
+                {
+                    return false;
+                }
+
+                x = y = z = 1.0;
             }
 
             foreach (BlockTileViewModel other in Tiles)
@@ -963,7 +1045,7 @@ namespace OpenCAD2D.Wpf
             Request.Name = tile.Name;
             Request.FileName = IsOtherDrawing ? _otherFile : null;
             Request.Source = IsOtherDrawing ? _otherSource : null;
-            Request.Scale = new GeoVector3(scale, scale, scale);
+            Request.Scale = new GeoVector3(x, y, z);
             Request.Rotation = degrees * Math.PI / 180.0;
             Request.Action = CadDialogAction.Ok;
             return true;
