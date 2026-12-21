@@ -270,7 +270,7 @@ def get_selection() -> list[Entity]:
     """
     _need("get_selection")
     answer = _tool.ask("get_selection", "Selection", "Select objects", None, None, None)
-    return [_tool.entity_of(str(handle)) for handle in answer.Handles]
+    return _tool.entities_of([str(handle) for handle in answer.Handles])
 
 
 def _number_text(value: float) -> str:

@@ -5,7 +5,11 @@ using System.Linq;
 
 namespace OpenCAD2D
 {
-    /// <summary>Writes a copy of a drawing as a DXF or a DWG and leaves the drawing as it is, for the MCP server's <c>save_as</c> and the Remote request that does the same in the app.</summary>
+    /// <summary>
+    /// Writes a plain copy of a drawing as a DXF or a DWG and leaves the drawing as it is, for the MCP server's <c>save_as</c> and the
+    /// Remote request that does the same in the app: a copy as DXFOUT writes it, with no save event, no fields worked out for a save
+    /// and no .bak. SAVE to another name is a save in those respects and uses <see cref="CadDocument.SaveCopyAsSave"/> instead.
+    /// </summary>
     internal static class CadCopyWriter
     {
         /// <summary>
@@ -28,7 +32,7 @@ namespace OpenCAD2D
 
             string temporary = Path.Combine(
                 Path.GetTempPath(),
-                "opencad2d-mcp-" + Guid.NewGuid().ToString("N") + ".dxf"
+                "opencad2d-copy-" + Guid.NewGuid().ToString("N") + ".dxf"
             );
 
             try

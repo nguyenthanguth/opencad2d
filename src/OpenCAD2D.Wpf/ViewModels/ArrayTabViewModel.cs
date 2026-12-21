@@ -96,8 +96,7 @@ namespace OpenCAD2D.Wpf
                 : IsRectangular ? _array.ColumnSpacing
                 : IsPolar ? _array.Between * 180.0 / Math.PI
                 : _array.Spacing;
-            set =>
-                Apply(a =>
+            set => Apply(value, a =>
                 {
                     if (a.Kind == CadArrayKind.Rectangular)
                     {
@@ -125,8 +124,7 @@ namespace OpenCAD2D.Wpf
                 : IsRectangular ? _array.ColumnSpacing * Math.Max(0, _array.Columns - 1)
                 : IsPolar ? _array.Fill * 180.0 / Math.PI
                 : _array.Spacing * Math.Max(0, _array.Items - 1);
-            set =>
-                Apply(a =>
+            set => Apply(value, a =>
                 {
                     if (a.Kind == CadArrayKind.Polar)
                     {
@@ -163,21 +161,21 @@ namespace OpenCAD2D.Wpf
         public double RowBetween
         {
             get => _array?.RowSpacing ?? 0.0;
-            set => Apply(a => a.RowSpacing = value);
+            set => Apply(value, a => a.RowSpacing = value);
         }
 
         /// <summary>Gets or sets the distance from the first row to the last.</summary>
         public double RowTotal
         {
             get => _array == null ? 0.0 : _array.RowSpacing * Math.Max(0, _array.Rows - 1);
-            set => Apply(a => a.RowSpacing = a.Rows > 1 ? value / (a.Rows - 1) : value);
+            set => Apply(value, a => a.RowSpacing = a.Rows > 1 ? value / (a.Rows - 1) : value);
         }
 
         /// <summary>Gets or sets how much higher each row is than the one before.</summary>
         public double RowElevation
         {
             get => _array?.RowElevation ?? 0.0;
-            set => Apply(a => a.RowElevation = value);
+            set => Apply(value, a => a.RowElevation = value);
         }
 
         /// <summary>Gets or sets the number of levels.</summary>
@@ -191,14 +189,14 @@ namespace OpenCAD2D.Wpf
         public double LevelBetween
         {
             get => _array?.LevelSpacing ?? 0.0;
-            set => Apply(a => a.LevelSpacing = value);
+            set => Apply(value, a => a.LevelSpacing = value);
         }
 
         /// <summary>Gets or sets the distance from the first level to the last.</summary>
         public double LevelTotal
         {
             get => _array == null ? 0.0 : _array.LevelSpacing * Math.Max(0, _array.Levels - 1);
-            set => Apply(a => a.LevelSpacing = a.Levels > 1 ? value / (a.Levels - 1) : value);
+            set => Apply(value, a => a.LevelSpacing = a.Levels > 1 ? value / (a.Levels - 1) : value);
         }
 
         /// <summary>Gets or sets whether the items of a polar array are turned with it (Rotate Items).</summary>
@@ -257,6 +255,18 @@ namespace OpenCAD2D.Wpf
         {
             bool whole = Math.Abs(Math.Abs(fill) - 2.0 * Math.PI) <= 1E-9;
             return whole || items < 2 ? fill / Math.Max(1, items) : fill / (items - 1);
+        }
+
+        /// <summary>Changes the parameters by a distance or an angle as <see cref="Apply(Action{CadAssocArray}, bool)"/> does, a value that is not a finite number (NaN, infinity) refused, the array left as it was.</summary>
+        private void Apply(double value, Action<CadAssocArray> change)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value))
+            {
+                Refresh();
+                return;
+            }
+
+            Apply(change);
         }
 
         /// <summary>Changes the parameters and writes the array again, one undo step; a refusal is said on the command line.</summary>

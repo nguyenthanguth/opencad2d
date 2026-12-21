@@ -97,15 +97,19 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void ANewStyle_IsMetric_AndEachEditIsOneUndoStep()
         {
-            CadDocument document = Metric();
+            // A metric drawing of no multileader style (the template has the Standard one already), given the Standard AutoCAD gives
+            // a drawing it reads with none.
+            var seed = new DxfDatabase("AC1027");
+            seed.SetHeader("$MEASUREMENT", new DxfTypedValue(70, "1"));
+            CadDocument document = CadDocument.From(seed, "metric.dxf");
             string start = document.Database.ToText();
 
             Assert.True(CadMLeaderStyleEditor.AddStandard(document).Succeeded);
             DxfMLeaderStyle standard = Style(document, "Standard");
-            Assert.Equal(2.5, standard.ArrowSize);
-            Assert.Equal(3.75, standard.BreakSize);
-            Assert.Equal(8.0, standard.DoglegLength);
-            Assert.Equal(2.5, standard.TextHeight);
+            Assert.Equal(4.0, standard.ArrowSize);
+            Assert.Equal(0.125, standard.BreakSize);
+            Assert.Equal(0.36, standard.DoglegLength);
+            Assert.Equal(4.0, standard.TextHeight);
             Assert.Equal(2.0, standard.LandingGap);
             Assert.Equal("Standard", standard.TextStyle.Name);
             Assert.Equal("ByBlock", standard.LeaderLineLinetype.Name);

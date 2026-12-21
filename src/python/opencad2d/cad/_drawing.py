@@ -213,6 +213,7 @@ class Backend(Protocol):
         self, dxf_type: str | None, layer: str | None, layout: str | None, kind: Any = None
     ) -> list[tuple[str, Any, Any]]: ...
     def read_one(self, handle: str) -> tuple[str, Any, Any] | None: ...
+    def read_many(self, handles: list[str]) -> list[tuple[str, Any, Any] | None]: ...
     def selected(self) -> list[tuple[str, Any, Any]]: ...
     def select(self, handles: list[str]) -> None: ...
     def commit(self, ops: list[Op]) -> list[str | None]: ...
@@ -1453,6 +1454,19 @@ class Drawing:
         if found is None:
             raise KeyError(f"The drawing {self.name} has no object {handle!r}.")
         return Entity(self, found[0], found[1], found[2])
+
+    def _entities_of(self, handles: Sequence[str]) -> list[Entity]:
+        """The objects of the handles in the order given, read in one call to the app; ``KeyError`` as ``entity`` raises it."""
+        asked = list(handles)
+        for handle in asked:
+            if handle.startswith("~"):
+                raise KeyError(f"The drawing {self.name} has no object {handle!r}.")
+        entities: list[Entity] = []
+        for handle, found in zip(asked, self._backend.read_many(asked)):
+            if found is None:
+                raise KeyError(f"The drawing {self.name} has no object {handle!r}.")
+            entities.append(Entity(self, found[0], found[1], found[2]))
+        return entities
 
     def selection(self) -> list[Entity]:
         """The objects selected now, in the order they were made.

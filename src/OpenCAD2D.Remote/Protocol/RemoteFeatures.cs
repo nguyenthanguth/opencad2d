@@ -39,6 +39,8 @@ namespace OpenCAD2D.Remote
             "makeDynamic",
             "events",
             "tableNames",
+            "undoGroupCancel",
+            "queryDxfType",
         };
     }
 }

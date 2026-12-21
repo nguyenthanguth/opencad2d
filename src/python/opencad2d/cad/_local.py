@@ -192,6 +192,9 @@ class _LocalBackend:
         packed = self._pack([entity])
         return packed[0] if packed else None
 
+    def read_many(self, handles: list[str]) -> list[tuple[str, Any, Any] | None]:
+        return [self.read_one(handle) for handle in handles]
+
     def selected(self) -> list[tuple[str, Any, Any]]:
         entities: list[Any] = []
         for handle in sorted((str(h) for h in self.document.Selection.Handles), key=_handle_key):

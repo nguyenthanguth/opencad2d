@@ -234,7 +234,7 @@ namespace OpenCAD2D.UnitTest
 
             // UCS rotated 90 deg, Corner (2,3) in UCS -> ScaleFactors = (2, 3, 2) (measured in AutoCAD 2021)
             Run(session, "UCS", "Z", "90");
-            Run(session, "-XREF", "A", "grid", "0,0", "Corner", "2,3", "0");
+            Run(session, "-XREF", "A", "grid.dxf", "0,0", "Corner", "2,3", "0");
             DxfBlockReference corner = All<DxfBlockReference>(doc.ModelSpace).Last();
             Assert.Equal(2.0, corner.ScaleFactors.X, 6);
             Assert.Equal(3.0, corner.ScaleFactors.Y, 6);
@@ -270,7 +270,7 @@ namespace OpenCAD2D.UnitTest
 
             // -XREF Attach: Scale option 0 refused with "Value must be nonzero.", then 4 accepted
             int beforeS = session.History.Count;
-            Run(session, "-XREF", "A", "grid", "Scale", "0", "4", "10,0", "0");
+            Run(session, "-XREF", "A", "grid.dxf", "Scale", "0", "4", "10,0", "0");
             string[] sOut = session.History.Skip(beforeS).ToArray();
             Assert.Contains("Value must be nonzero.", sOut);
             DxfBlockReference insS = All<DxfBlockReference>(doc.ModelSpace).Last();
@@ -413,7 +413,7 @@ namespace OpenCAD2D.UnitTest
 
             // Corner option with zero X span prints "Value must be nonzero." and re-prompts.
             int beforeCorner = session.History.Count;
-            Run(session, "-XREF", "A", "grid", "10,0", "C", "10,5", "15,8", "0");
+            Run(session, "-XREF", "A", "grid.dxf", "10,0", "C", "10,5", "15,8", "0");
             string[] cornerOut = session.History.Skip(beforeCorner).ToArray();
             Assert.Contains("Value must be nonzero.", cornerOut);
             DxfBlockReference second = All<DxfBlockReference>(doc.ModelSpace).Last();
@@ -423,7 +423,7 @@ namespace OpenCAD2D.UnitTest
 
             // Non-numeric text and direct zero-width corner re-prompt, then negative X scale is accepted (Z = |X|).
             int beforeBad = session.History.Count;
-            Run(session, "-XREF", "A", "grid", "20,0", "abc", "20,5", "-2", "3", "0");
+            Run(session, "-XREF", "A", "grid.dxf", "20,0", "abc", "20,5", "-2", "3", "0");
             string[] badOut = session.History.Skip(beforeBad).ToArray();
             Assert.Contains("X2D corner point, or option keyword.", badOut);
             Assert.Contains("Value must be nonzero.", badOut);

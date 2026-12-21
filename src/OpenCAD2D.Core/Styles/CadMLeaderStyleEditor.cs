@@ -534,7 +534,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Writes the settings into a style, as OK of the Modify Multileader Style dialog, and gives every multileader of the
         /// style its values, those it has of its own kept (a value that differed from the style's before). Nothing is written,
-        /// and nothing refused, where they are the style's already.
+        /// and nothing refused, where they are the style's already. A new scale of the current style (or making it annotative)
+        /// gives MLEADERSCALE that scale (nought for an annotative one) in the same undo step, as making the style current does.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="name">The style's name.</param>
@@ -585,9 +586,37 @@ namespace OpenCAD2D
                 },
             };
             PlanReaders(document, uses, "Multileader style", set, planned);
+
+            // The scale of the current style is MLEADERSCALE, as Set Current makes it (nought for an annotative style): a new scale
+            // of the style gives it again. Another value of the style, or another style, leaves MLEADERSCALE as the user set it.
+            double scale = settings.Annotative ? 0.0 : settings.Scale;
+            double oldScale = document.Database.MLeaderscale;
+            bool followsScale =
+                string.Equals(Current(document.Database), set, StringComparison.OrdinalIgnoreCase)
+                && !scale.Equals(old.Annotative ? 0.0 : old.Scale)
+                && !scale.Equals(oldScale);
+
+            if (followsScale)
+            {
+                planned.Add(
+                    new CadEditRecord(
+                        CadEditRecordKind.SettingChanged,
+                        null,
+                        "MLEADERSCALE",
+                        oldScale.ToString("R", CultureInfo.InvariantCulture),
+                        scale.ToString("R", CultureInfo.InvariantCulture)
+                    )
+                );
+            }
+
             return document.ApplyEdit("MLEADERSTYLE", planned, s =>
             {
                 Write(s.Database, Find(s.Database, set), settings);
+
+                if (followsScale)
+                {
+                    s.Database.MLeaderscale = scale;
+                }
 
                 foreach (DxfMLeader mleader in uses)
                 {
@@ -750,8 +779,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Adds the presenter's metric Standard where the drawing has no multileader style of that name, as AutoCAD's drawing
-        /// always has it; one undo step, nothing where it has one.
+        /// Adds the Standard of the drawing's units (<see cref="MakeStandard(DxfDatabase, bool)"/>) where the drawing has no
+        /// multileader style of that name, as AutoCAD's drawing always has it; one undo step, nothing where it has one. The
+        /// current style stays as it is where it names a style the drawing has, else Standard is made current.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <returns>What came of it.</returns>
@@ -778,24 +808,47 @@ namespace OpenCAD2D
             CadEditRecord made = NewStandardRecord();
             return document.ApplyEdit("MLEADERSTYLE", new[] { made }, s =>
             {
-                var style = new DxfMLeaderStyle();
-                Dictionary(s.Database).SetAt("Standard", style);
-                Write(s.Database, style, new CadMLeaderStyleSettings());
+                string previous = RawCurrent(s.Database);
+                MakeStandard(s.Database);
+
+                // The current style stays where it names a style the drawing has; Standard is current only where it names none.
+                if (!string.IsNullOrEmpty(previous) && Find(s.Database, previous) != null)
+                {
+                    s.Database.MLeaderstyle = previous;
+                }
+
                 TellReadersOf(s, made);
             });
         }
 
-        private static CadMLeaderStyleSettings StandardSettings(DxfDatabase database)
+        private static CadMLeaderStyleSettings StandardSettings(DxfDatabase database, bool template = false)
         {
             var settings = new CadMLeaderStyleSettings();
 
-            if (database.Measurement == DxfMeasurementValue.English)
+            if (database.Measurement != DxfMeasurementValue.English)
+            {
+                // acadiso.dwt's Standard keeps the landing 8 and the break 3.75 of the settings; a drawing read with no style is
+                // given AutoCAD's no-style Standard, whose landing and break are the imperial ones even in millimetres.
+                settings.ArrowSize = 4.0;
+                settings.TextHeight = 4.0;
+
+                if (!template)
+                {
+                    settings.LandingDistance = 0.36;
+                    settings.BreakSize = 0.125;
+                }
+            }
+            else
             {
                 settings.ArrowSize = 0.18;
                 settings.BreakSize = 0.125;
                 settings.LandingDistance = 0.36;
                 settings.TextHeight = 0.18;
                 settings.LandingGap = 0.09;
+            }
+
+            if (!template)
+            {
                 settings.RightAttachment = DxfTextAttachmentType.AttachmentBottomOfTopLine;
             }
 
@@ -805,12 +858,17 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Makes the multileader style Standard and makes it current, for MLEADER in a drawing with no style to draw in, as
-        /// AutoCAD 2021's drawing always has one: the presenter's metric Standard in a metric drawing (MEASUREMENT 1, keeping
-        /// AutoCAD's template right attachment 178 = 1), and in an imperial one AutoCAD's no-style Standard, text and arrows
-        /// 0.18, landing 0.36, gap 0.09, break 0.125 and right attachment 178 = 6 (underline top line), as AutoCAD 2021 gives
-        /// a drawing read with no style.
+        /// AutoCAD 2021's drawing always has one. A drawing made with no template (<paramref name="template"/> false) is given
+        /// the Standard AutoCAD gives a drawing it reads with no style, as measured in accoreconsole: text and arrows 4 in
+        /// millimetres (MEASUREMENT 1) or 0.18 in inches, a landing of 0.36 and a break of 0.125 in both, a gap of 2 or 0.09, and the
+        /// right attachment 178 = 6 (underline top line). A new drawing of the presenter's template (<paramref name="template"/>
+        /// true) is given AutoCAD's templates' Standard: acadiso.dwt's in millimetres (text and arrows 4, landing 8, gap 2,
+        /// break 3.75), acad.dwt's in inches (text and arrows 0.18, landing 0.36, gap 0.09, break 0.125), both with the right
+        /// attachment 178 = 1 (middle of the top line).
         /// </summary>
-        internal static void MakeStandard(DxfDatabase database)
+        /// <param name="database">The drawing.</param>
+        /// <param name="template">Whether it is a new drawing of the presenter's own template, which takes the template's Standard.</param>
+        internal static void MakeStandard(DxfDatabase database, bool template = false)
         {
             if (database.NamedObjectsDictionary == null)
             {
@@ -819,7 +877,7 @@ namespace OpenCAD2D
 
             var style = new DxfMLeaderStyle();
             Dictionary(database).SetAt("Standard", style);
-            Write(database, style, StandardSettings(database));
+            Write(database, style, StandardSettings(database, template));
             database.MLeaderstyle = "Standard";
         }
 
@@ -842,7 +900,7 @@ namespace OpenCAD2D
             made.Redrawn = ReadersOf(scope.Document, "Standard", made.Property);
 
         /// <summary>
-        /// Makes the multileader style Standard as <see cref="MakeStandard(DxfDatabase)"/> does, in an edit whose record is
+        /// Makes the multileader style Standard as <see cref="MakeStandard(DxfDatabase, bool)"/> does, in an edit whose record is
         /// <paramref name="made"/>, and tells the record which multileaders read it.
         /// </summary>
         internal static void MakeStandard(CadEditScope scope, CadEditRecord made)
@@ -879,7 +937,7 @@ namespace OpenCAD2D
             return CadDimStyleEditor.Redrawn(document, reading, label, false);
         }
 
-        /// <summary>The Standard <see cref="MakeStandard(DxfDatabase)"/> adds, made apart from the drawing, as a preview lays out a multileader in it.</summary>
+        /// <summary>The Standard <see cref="MakeStandard(DxfDatabase, bool)"/> adds, made apart from the drawing, as a preview lays out a multileader in it.</summary>
         internal static DxfMLeaderStyle StandardApart(DxfDatabase database)
         {
             CadMLeaderStyleSettings settings = StandardSettings(database);

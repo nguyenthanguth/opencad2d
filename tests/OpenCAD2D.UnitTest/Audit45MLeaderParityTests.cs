@@ -498,19 +498,21 @@ namespace OpenCAD2D.UnitTest
         {
             // AutoCAD 2021 templates (acadiso.dwt / acad.dwt) keep Standard 178 = 1 (AttachmentMiddleOfTop).
             Assert.Equal(DxfTextAttachmentType.AttachmentMiddleOfTop, new CadMLeaderStyleSettings().RightAttachment);
+            // A metric drawing read with no multileader style gets the same no-style Standard (measured in accoreconsole on a DXF with
+            // MEASUREMENT 1: text and arrows 4, gap 2, landing 0.36, break 0.125, right attachment 178 = 6).
 
             CadDocument metricBlank = Blank();
             Run(Session(metricBlank), "MLEADER", P(50, 0), P(30, 20), "B-12");
             DxfMLeaderStyle metricStandard = CadMLeaderStyleEditor.Find(metricBlank.Database, "Standard");
             Assert.Equal(
-                DxfTextAttachmentType.AttachmentMiddleOfTop,
+                DxfTextAttachmentType.AttachmentBottomOfTopLine,
                 metricStandard.GetTextAttachmentType(DxfLeaderDirectionType.RightLeader)
             );
             DxfMLeader metricLeft = Assert.Single(All<DxfMLeader>(metricBlank.ModelSpace));
             Near(
                 new GeoPoint3(
                     30.0 - metricStandard.DoglegLength - metricStandard.LandingGap,
-                    20.0 + (metricStandard.TextHeight / 2.0),
+                    20.0 + metricStandard.TextHeight + (metricStandard.TextHeight / 5.0),
                     0.0
                 ),
                 metricLeft.MText.Location,

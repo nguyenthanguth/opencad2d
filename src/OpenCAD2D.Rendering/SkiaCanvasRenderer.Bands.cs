@@ -346,7 +346,9 @@ namespace OpenCAD2D.Wpf
         )
         {
             options = options ?? new CanvasOptions();
-            int bands = BandsFor(document, space, view, info.Height);
+
+            // A plot preview shares one style resolver, which keeps what it looks up and is not safe to use from two threads.
+            int bands = options.PlotPreview != null ? 1 : BandsFor(document, space, view, info.Height);
 
             // The renderers of the bands this frame does not use have no frame of their own: their pictures' passes go on, so that
             // none holds the pictures of an earlier frame pinned past the cache's cap.

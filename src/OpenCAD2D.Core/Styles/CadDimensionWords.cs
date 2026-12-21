@@ -111,8 +111,11 @@ namespace OpenCAD2D
             CadDocument document = database == null ? null : CadDocument.Showing(database);
             CadFonts fonts = document?.Fonts ?? Off;
             string folder = document?.FontFolder;
+            string codePage = CadFonts.DrawingCodePage(database);
             string key =
                 (folder ?? string.Empty)
+                + "|"
+                + (codePage ?? string.Empty)
                 + "|"
                 + file
                 + "|"
@@ -155,6 +158,7 @@ namespace OpenCAD2D
                 Measure(
                     fonts,
                     folder,
+                    codePage,
                     file,
                     bigFile,
                     font.TypeFace,
@@ -216,6 +220,7 @@ namespace OpenCAD2D
         private static void Measure(
             CadFonts fonts,
             string folder,
+            string codePage,
             string file,
             string bigFile,
             string typeface,
@@ -240,7 +245,7 @@ namespace OpenCAD2D
 
             try
             {
-                CadFontFace face = fonts.FaceOf(file, bigFile, typeface, folder, fontBold, fontItalic);
+                CadFontFace face = fonts.FaceOf(file, bigFile, typeface, folder, fontBold, fontItalic, codePage);
 
                 // A face whose letters are not read (an SHX font not found, though another is drawn for it, a TrueType font with no
                 // file) is left to the estimate.

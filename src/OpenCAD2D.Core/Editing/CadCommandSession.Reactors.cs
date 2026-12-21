@@ -39,6 +39,7 @@ namespace OpenCAD2D
                 _addedReactors = new List<LispReactor>();
                 Document.Changed += OnDocumentChangedForReactors;
                 Document.Saving += OnDocumentSavingForReactors;
+                Document.SaveComplete += OnDocumentSaveCompleteForReactors;
             }
 
             if (reactor.Kind == LispReactorKind.DocManager && _hookedDocuments == null)
@@ -95,6 +96,7 @@ namespace OpenCAD2D
 
             Document.Changed -= OnDocumentChangedForReactors;
             Document.Saving -= OnDocumentSavingForReactors;
+            Document.SaveComplete -= OnDocumentSaveCompleteForReactors;
             _addedReactors = null;
             SyncObjectObservation();
 
@@ -629,14 +631,12 @@ namespace OpenCAD2D
 
         private void OnDocumentSavingForReactors(object sender, string path) => RaiseReaction("vlr-beginSave", path);
 
+        // Told once by each save that writes a file, a copy (SAVE to another name) too, with the path written.
+        private void OnDocumentSaveCompleteForReactors(object sender, CadSaveEventArgs e) =>
+            RaiseReaction("vlr-saveComplete", e.FileName);
+
         private void OnDocumentChangedForReactors(object sender, CadDocumentChangedEventArgs e)
         {
-            if (e.Kind == CadChangeKind.Saved)
-            {
-                RaiseReaction("vlr-saveComplete", Document.FileName);
-                return;
-            }
-
             if (
                 e.ObjectItems == null
                 || !_addedReactors.Exists(r => r.Kind == LispReactorKind.Acdb || r.Kind == LispReactorKind.Object)

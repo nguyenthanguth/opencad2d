@@ -13,7 +13,7 @@ namespace OpenCAD2D
     /// that a block holding the only INSERT of another takes that one with it; or the curves (LINE, ARC, CIRCLE, ELLIPSE,
     /// LWPOLYLINE, heavy 2D/3D POLYLINE, SPLINE) of no length and the texts of no content. What AutoCAD keeps is never
     /// purged: layer 0, the linetypes ByLayer, ByBlock and Continuous, the styles Standard and the current ones, the blocks
-    /// of the spaces and layouts, the plot style Normal and every visual style. A group is purged when it holds nothing,
+    /// of the spaces and layouts and the one the Block Editor has open, the plot style Normal and every visual style. A group is purged when it holds nothing,
     /// named or not: one never given a member, or whose members were all erased.
     /// </summary>
     internal static partial class CadCommands
@@ -140,7 +140,8 @@ namespace OpenCAD2D
                     c.Database,
                     kinds.Select(kind => kind[0]).ToList(),
                     pattern,
-                    true
+                    true,
+                    EditedBlockName(c)
                 );
 
                 for (int k = 0; k < kinds.Count; k++)
@@ -196,7 +197,8 @@ namespace OpenCAD2D
                     c.Database,
                     kinds.Select(kind => kind[0]).ToList(),
                     pattern,
-                    true
+                    true,
+                    EditedBlockName(c)
                 );
 
                 for (int k = 0; k < kinds.Count; k++)
@@ -373,13 +375,14 @@ namespace OpenCAD2D
         /// <summary>
         /// What <see cref="Unused(DxfDatabase,string,string,bool)"/> gives for each of the kinds, in their order, the uses of the drawing
         /// counted once for all of them: counting is a walk of every record of the file, and one pass of -PURGE All asks about
-        /// eleven kinds.
+        /// eleven kinds. The block the Block Editor has open (<paramref name="editedBlock"/>) is never one of the blocks.
         /// </summary>
         private static List<List<KeyValuePair<string, DxfDBObject>>> UnusedOfKinds(
             DxfDatabase db,
             IReadOnlyList<string> kinds,
             string pattern,
-            bool includeAnonymousBlocks
+            bool includeAnonymousBlocks,
+            string editedBlock = null
         )
         {
             var candidatesOfKind = new List<List<KeyValuePair<string, DxfDBObject>>>(kinds.Count);
@@ -388,7 +391,7 @@ namespace OpenCAD2D
             foreach (string kind in kinds)
             {
                 List<KeyValuePair<string, DxfDBObject>> candidates =
-                    kind == "Regapps" ? null : CandidatesOf(db, kind, includeAnonymousBlocks);
+                    kind == "Regapps" ? null : CandidatesOf(db, kind, includeAnonymousBlocks, editedBlock);
                 candidatesOfKind.Add(candidates);
 
                 // A group is used by nothing; it is purged for holding nothing.
@@ -416,11 +419,15 @@ namespace OpenCAD2D
             return unusedOfKind;
         }
 
-        /// <summary>The objects of a kind that could be purged, each with its name: those the drawing keeps by name (the current layer, the current text style) left out, whatever uses them.</summary>
+        /// <summary>
+        /// The objects of a kind that could be purged, each with its name: those the drawing keeps by name (the current layer, the
+        /// current text style, the block the Block Editor has open, <paramref name="editedBlock"/>) left out, whatever uses them.
+        /// </summary>
         private static List<KeyValuePair<string, DxfDBObject>> CandidatesOf(
             DxfDatabase db,
             string kind,
-            bool includeAnonymousBlocks
+            bool includeAnonymousBlocks,
+            string editedBlock
         )
         {
             var candidates = new List<KeyValuePair<string, DxfDBObject>>();
@@ -449,6 +456,7 @@ namespace OpenCAD2D
                         if (
                             !block.IsLayout
                             && (includeAnonymousBlocks || !block.Name.StartsWith("*", StringComparison.Ordinal))
+                            && !string.Equals(block.Name, editedBlock, StringComparison.OrdinalIgnoreCase)
                         )
                         {
                             candidates.Add(new KeyValuePair<string, DxfDBObject>(block.Name, block));

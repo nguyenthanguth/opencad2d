@@ -1104,9 +1104,12 @@ namespace OpenCAD2D
 
         /// <summary>
         /// SAVE: the window's Save Drawing As dialog; with FILEDIA 0 or no window, "Save drawing as &lt;file&gt;:" and, where the
-        /// file is there already, "Do you want to replace it? &lt;N&gt;", as AutoCAD 2021 asks them. The drawing is known by
-        /// the new name afterwards, as after SAVEAS: a name ending in .dwg is saved as a DWG of the version the drawing was last
-        /// saved as where that is one the DWG writer writes, else of AutoCAD 2018, any other as a DXF of the drawing's own version.
+        /// file is there already, "Do you want to replace it? &lt;N&gt;", as AutoCAD 2021 asks them. A name ending in .dwg is saved
+        /// as a DWG of the version the drawing was last saved as where that is one the DWG writer writes, else the one of Options'
+        /// "Save as" (<see cref="CadDocument.DwgVersionToSave"/>), else of AutoCAD 2018; any other as a DXF of the drawing's own
+        /// version. A drawing that has a file keeps it: the file typed is a copy and the drawing is still known by its own name, so
+        /// that the next QSAVE writes its own file, as AutoCAD 2021 does (DWGNAME stays); a drawing with no file is known by the
+        /// name afterwards, as after SAVEAS. The window's dialog saves as SAVEAS does.
         /// </summary>
         private static IEnumerable<CadPrompt> Save(CadCommandContext c)
         {
@@ -1149,10 +1152,15 @@ namespace OpenCAD2D
             }
 
             string own = c.Document.SaveVersion ?? c.Document.Database.Version;
-            string version =
-                dxf ? (wasDwg ? "AC1032" : DxfDefault(own))
-                : CadDrawingFile.IsDwgVersion(c.Document.SaveVersion) ? c.Document.SaveVersion
-                : null;
+            string version = dxf ? (wasDwg ? "AC1032" : DxfDefault(own)) : c.Document.DwgVersionToSave();
+
+            // A drawing with a file stays known by it: another name is a copy, as AutoCAD 2021 writes it.
+            if (c.Document.HasFile && CadPaths.CompareFiles(c.Document.FileName, file) != CadFileComparison.Same)
+            {
+                WriteSaveCopy(c, file, version);
+                yield break;
+            }
+
             var job = new CadExportJob(
                 "Save Drawing As",
                 CadExportJob.DwgSaveTypes.Concat(CadExportJob.DxfSaveTypes).ToList(),
@@ -1184,6 +1192,48 @@ namespace OpenCAD2D
 
             c.Write("Saved " + c.Document.FileName + ".");
             SayLeftOut(c);
+        }
+
+        /// <summary>Writes the copy SAVE makes of a drawing that has a file, which stays the drawing's file, or says why not.</summary>
+        private static void WriteSaveCopy(CadCommandContext c, string file, string version)
+        {
+            if (c.Document.RefuseIfDryRun(out string dryRun))
+            {
+                c.Write(dryRun);
+                return;
+            }
+
+            string full = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(file));
+            (string LeftOutOfDwg, IReadOnlyList<string> LeftOutOfDxf) left = (string.Empty, Array.Empty<string>());
+
+            try
+            {
+                c.Document.SavingInGroup(() =>
+                    left = c.Document.SaveCopyAsSave(full, version, KeepsBackup(c), VariableLookup(c.Session))
+                );
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                )
+            {
+                c.Write("Cannot save " + file + ": " + exception.Message);
+                return;
+            }
+
+            c.Write("Saved " + full + ".");
+
+            if (left.LeftOutOfDwg.Length > 0)
+            {
+                c.Write("Left out of the DWG, not written yet: " + left.LeftOutOfDwg + ".");
+            }
+
+            foreach (string sentence in left.LeftOutOfDxf)
+            {
+                c.Write(sentence);
+            }
         }
 
         #endregion

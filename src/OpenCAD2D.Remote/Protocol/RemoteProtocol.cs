@@ -38,7 +38,7 @@ namespace OpenCAD2D.Remote
         /// <summary>Reads objects by handle.</summary>
         public const string Get = "get";
 
-        /// <summary>Reads the objects that match a filter.</summary>
+        /// <summary>Reads the objects that match a filter (<c>kind</c>, <c>dxfType</c>, <c>layer</c>, <c>layout</c>); an app that announces the feature <c>queryDxfType</c> takes <c>dxfType</c>, an older one ignores it.</summary>
         public const string Query = "query";
 
         /// <summary>The handles of the objects selected.</summary>
@@ -322,9 +322,11 @@ namespace OpenCAD2D.Remote
         public const string Redo = "redo";
 
         /// <summary>
-        /// Begins or ends a group of undo steps (<c>action</c> <c>begin</c> or <c>end</c>), as UNDO BEgin and UNDO End do, and writes
+        /// Begins, ends or cancels a group of undo steps (<c>action</c> <c>begin</c>, <c>end</c> or <c>cancel</c>), as UNDO BEgin and UNDO End do, and writes
         /// nothing on the command line: the steps made from the begin to the end are taken back and put again as one. A begin is
-        /// refused while a command of the user runs; an end never is, so that a group is always closed. Announced as the feature
+        /// refused while a command of the user runs; an end never is, so that a group is always closed. A <c>cancel</c> ends the group
+        /// the connection began and takes back the steps it made, forgetting them (answers <c>taken</c>: whether any were); an app that
+        /// announces the feature <c>undoGroupCancel</c> does it, an older one refuses the action. Announced as the feature
         /// <c>undoGroup</c>.
         /// </summary>
         public const string UndoGroup = "undoGroup";
