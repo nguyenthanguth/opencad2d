@@ -222,6 +222,7 @@
             the colour icon (a RibbonIcon) drawn 32 wide, its Content the label under it in at most two lines, broken between words only.
             -->
             <Style x:Key="BigButton" TargetType="Button" BasedOn="{StaticResource GhFlatButton}">
+                <Setter Property="Focusable" Value="False" />
                 <Setter Property="MinWidth" Value="38" />
                 <Setter Property="Height" Value="72" />
                 <Setter Property="Padding" Value="3,3" />
@@ -255,6 +256,7 @@
 
             <!-- A small button of the ribbon: 22 high, a 16 pixel icon, 4, then its label; in a medium panel the icon alone, 24 wide. -->
             <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource GhFlatButton}">
+                <Setter Property="Focusable" Value="False" />
                 <Setter Property="Height" Value="22" />
                 <Setter Property="Padding" Value="4,0,5,0" />
                 <Setter Property="Margin" Value="0,0,0,2" />
@@ -304,6 +306,7 @@
             command's name is the Content, which screen readers read, and the ToolTip. Rows of tiles stand 24 apart.
             -->
             <Style x:Key="TileButton" TargetType="Button" BasedOn="{StaticResource GhFlatButton}">
+                <Setter Property="Focusable" Value="False" />
                 <Setter Property="Width" Value="24" />
                 <Setter Property="Height" Value="22" />
                 <Setter Property="Padding" Value="0" />
@@ -439,6 +442,7 @@
 
             <!-- The arrow of a split button of the ribbon: a click drops its menu (OnRibbonMenu), as AutoCAD's does. -->
             <Style x:Key="SplitArrow" TargetType="Button" BasedOn="{StaticResource GhFlatButton}">
+                <Setter Property="Focusable" Value="False" />
                 <Setter Property="Width" Value="13" />
                 <Setter Property="Height" Value="22" />
                 <Setter Property="VerticalAlignment" Value="Top" />
@@ -784,6 +788,7 @@
 
             <!-- The top of a big split button: the icon of the command picked last, which it runs. -->
             <Style x:Key="BigSplitTop" TargetType="Button" BasedOn="{StaticResource GhFlatButton}">
+                <Setter Property="Focusable" Value="False" />
                 <Setter Property="MinWidth" Value="38" />
                 <Setter Property="Height" Value="35" />
                 <Setter Property="Padding" Value="3,3,3,0" />
@@ -808,6 +813,7 @@
 
             <!-- The bottom of a big split button: the name of the command picked last and ▾, which drops the others (OnRibbonMenu). -->
             <Style x:Key="BigSplitArrow" TargetType="Button" BasedOn="{StaticResource GhFlatButton}">
+                <Setter Property="Focusable" Value="False" />
                 <Setter Property="Padding" Value="3,0" />
                 <Setter Property="Height" Value="37" />
                 <Setter Property="VerticalContentAlignment" Value="Top" />
@@ -830,6 +836,7 @@
 
             <!-- A line of the gallery under its tiles: the name, the command it starts on the right. -->
             <Style x:Key="GalleryLine" TargetType="Button" BasedOn="{StaticResource GhFlatButton}">
+                <Setter Property="Focusable" Value="False" />
                 <Setter Property="Padding" Value="10,4" />
                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                 <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
@@ -897,6 +904,7 @@
                                     <DataTemplate DataType="{x:Type local:BlockTileViewModel}">
                                         <Button
                                             Style="{StaticResource GhFlatButton}"
+                                            Focusable="False"
                                             Margin="0,0,6,6"
                                             Padding="2,4"
                                             BorderBrush="{StaticResource GhBorder}"
@@ -1056,6 +1064,7 @@
             on the right as typed.
             -->
             <Style x:Key="SlideOutItem" TargetType="Button" BasedOn="{StaticResource GhFlatButton}">
+                <Setter Property="Focusable" Value="False" />
                 <Setter Property="Padding" Value="4,3" />
                 <Setter Property="Margin" Value="0,0,0,2" />
                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -2017,6 +2026,7 @@
                                     Style="{StaticResource SmallButton}"
                                     Tag="{StaticResource IconField.Color}"
                                     Content="Mask"
+                                    IsEnabled="True"
                                     Command="{Binding MaskCommand}"
                                     ToolTip="Background Mask: a filled box behind the words"
                                 />
@@ -2348,6 +2358,7 @@
                                 Tag="{StaticResource IconField.Color}"
                                 Content="Field"
                                 Focusable="False"
+                                IsEnabled="True"
                                 Command="{Binding FieldCommand}"
                                 ToolTip="Insert Field (Ctrl+F): the date, a property of an object, a document property or a system variable that updates"
                             />
@@ -2375,6 +2386,7 @@
                                 Tag="{StaticResource IconDictionary.Color}"
                                 Content="Edit Dictionaries"
                                 Margin="0"
+                                IsEnabled="True"
                                 Command="{Binding EditDictionariesCommand}"
                                 Focusable="False"
                                 ToolTip="The custom dictionary: add words and delete them"
@@ -2394,6 +2406,7 @@
                                 Style="{StaticResource BigButton}"
                                 Tag="{StaticResource IconFind.Color}"
                                 Content="Find &amp; Replace"
+                                IsEnabled="True"
                                 Command="{Binding FindReplaceCommand}"
                                 Focusable="False"
                                 ToolTip="Find and replace in the words  Ctrl+H"
@@ -2402,6 +2415,7 @@
                                 Style="{StaticResource BigButton}"
                                 Tag="{StaticResource IconImport.Color}"
                                 Content="Import Text"
+                                IsEnabled="True"
                                 Command="{Binding ImportTextCommand}"
                                 Focusable="False"
                                 ToolTip="Put the words of a .txt or .rtf file in at the caret (32 KB at most)"
@@ -5981,6 +5995,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
 
         <!-- Ribbon: the tabs, then the panels of Home; Ctrl+3 and RIBBONCLOSE hide it, RIBBON shows it. -->
         <Border
+            x:Name="RibbonArea"
             Grid.Row="1"
             Visibility="{Binding IsRibbonShown, Converter={StaticResource Shown}}"
             Background="{StaticResource GhPanel}"
@@ -6410,7 +6425,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                         </ContentControl.ContentTemplate>
                     </ContentControl>
                 </StackPanel>
-                <Border Padding="12,6">
+                <Border x:Name="RibbonBody" Padding="12,6">
                     <Border.Style>
                         <Style TargetType="Border">
                             <Setter Property="BorderBrush" Value="{StaticResource GhBorder}" />
@@ -8470,6 +8485,7 @@ widths are those of the content: no panel has a floor of its own.
                                         <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
                                             <Button
                                                 Style="{StaticResource GhFlatButton}"
+                                                Focusable="False"
                                                 Width="20"
                                                 Height="22"
                                                 Padding="0"

@@ -522,6 +522,7 @@
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconLink.Color}"
                         Content="Link Cell"
+                        IsEnabled="True"
                         Command="{Binding LinkCellCommand}"
                         ToolTip="Link the cells to a data link (Excel workbook or CSV file): its data is put in from the cell"
                     />
@@ -529,6 +530,7 @@
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconDownload.Color}"
                         Content="Download from Source"
+                        IsEnabled="True"
                         Command="{Binding DownloadCommand}"
                         ToolTip="Update the table's data links from their sources (DATALINKUPDATE)"
                     />
@@ -536,6 +538,7 @@
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconUpload.Color}"
                         Content="Upload to Source"
+                        IsEnabled="True"
                         Command="{Binding UploadCommand}"
                         ToolTip="Write the table's cells back to the source files of the data links that allow it"
                         Margin="0"

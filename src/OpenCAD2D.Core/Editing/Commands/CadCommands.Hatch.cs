@@ -217,11 +217,11 @@ namespace OpenCAD2D
                 yield return (
                     gradient
                         ? CadPrompt
-                            .ForPoint("Pick internal point", null, new[] { "Select objects", "remove Boundaries" })
-                            .Hiding("Undo", "seTtings", "Origin")
+                            .ForPoint(HatchPointMessage, null, new[] { "Select objects", "remove Boundaries" })
+                            .Hiding("Undo", "seTtings", "Origin", "Inherit properties")
                         : CadPrompt
-                            .ForPoint("Pick internal point", null, new[] { "Select objects", "Undo", "seTtings" })
-                            .Hiding("remove Boundaries", "Origin")
+                            .ForPoint(HatchPointMessage, null, new[] { "Select objects", "Undo", "seTtings" })
+                            .Hiding("remove Boundaries", "Origin", "Inherit properties")
                 ).Previewing(CadPreview.Making(c, Previewed));
 
                 if (c.Input.IsPoint)
@@ -262,6 +262,14 @@ namespace OpenCAD2D
                 {
                     // The Origin panel of the Hatch Creation tab: -HATCH's Origin, kept in the settings the hatch is made with.
                     foreach (CadPrompt prompt in HatchOrigin(c, c.Document.HatchSettings, run))
+                    {
+                        yield return prompt;
+                    }
+                }
+                else if (c.Input.Is("Inherit properties"))
+                {
+                    // The Match Properties of the Hatch Creation tab: the pattern, scale and angle of a hatch, and with HPINHERIT 1 its origin.
+                    foreach (CadPrompt prompt in HatchInherit(c, run))
                     {
                         yield return prompt;
                     }
@@ -322,6 +330,131 @@ namespace OpenCAD2D
                     run
                 );
             }
+        }
+
+        /// <summary>
+        /// "Select hatch object:" for a command that works on one hatch: the one object picked (a hatch selected before the command
+        /// is taken instead, by <see cref="CadCommandContext.SelectOneFirst"/>), given to <paramref name="picked"/>; what is no
+        /// hatch is refused in the words of the command, <paramref name="notAHatch"/>, and nothing is given.
+        /// </summary>
+        private static IEnumerable<CadPrompt> PickHatch(CadCommandContext c, string notAHatch, Action<DxfHatch> picked)
+        {
+            foreach (
+                CadPrompt first in c.SelectOneFirst(
+                    CadPrompt
+                        .ForEntity("Select hatch object")
+                        .Expecting("Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon"),
+                    e => e is DxfHatch
+                )
+            )
+            {
+                yield return first;
+            }
+
+            string handle = c.Input.Handles.FirstOrDefault();
+
+            if (handle == null)
+            {
+                yield break;
+            }
+
+            if (c.Document.FindEntity(handle) is DxfHatch hatch)
+            {
+                picked(hatch);
+            }
+            else
+            {
+                c.Write(notAHatch);
+            }
+        }
+
+        /// <summary>
+        /// Inherit Properties, as the Hatch dialog's button and the tab's Match Properties run it: "Select hatch object:", then what
+        /// the hatch picked is filled with taken for the hatches made next: its pattern, scale and angle, its lines' angle and
+        /// spacing where the user made them, its gradient and the gradient's angle, or the solid fill alone, as
+        /// <see cref="CadHatchSettings.Of"/> reads them (a pattern is taken from the presenter's own set or the support path, never
+        /// from the file an earlier choice named, and a setting the kind of the hatch has no use for is left as it was). Told as
+        /// AutoCAD tells it ("Inherited Properties: Name &lt;ANSI37&gt;, Scale &lt;2.0000&gt;, Angle &lt;45&gt;", the scale to 4 places as
+        /// -HATCH's own scale prompt writes it, a factor and no length, the angle as AUPREC and AUNITS do). Where HPINHERIT is 1 the origin of the hatch picked is taken for this
+        /// run's hatches; where 0 the origin an earlier inherit took is dropped (one the Origin option set stays) and the origin set is used. What is not a hatch is
+        /// refused, and HATCH asks for a point again.
+        /// </summary>
+        private static IEnumerable<CadPrompt> HatchInherit(CadCommandContext c, HatchRun run)
+        {
+            DxfHatch source = null;
+
+            foreach (
+                CadPrompt prompt in PickHatch(
+                    c,
+                    "Selected object must be a hatch object or associative hatch block.",
+                    hatch => source = hatch
+                )
+            )
+            {
+                yield return prompt;
+            }
+
+            if (source == null)
+            {
+                yield break;
+            }
+
+            CadHatchSettings read = HatchSettingsOf(source, c.Document);
+            CadHatchSettings settings = c.Document.HatchSettings.Clone();
+            settings.Type = read.Type;
+            double angle = read.Angle;
+
+            switch (read.Type)
+            {
+                case CadHatchType.Gradient:
+                    settings.GradientName = read.GradientName;
+                    settings.GradientAngle = read.GradientAngle;
+                    settings.GradientCentered = read.GradientCentered;
+                    settings.GradientOneColor = read.GradientOneColor;
+                    settings.GradientTint = read.GradientTint;
+                    settings.GradientColor1 = read.GradientColor1;
+                    settings.GradientColor2 = read.GradientColor2;
+                    angle = read.GradientAngle;
+                    break;
+                case CadHatchType.Solid:
+                    settings.SolidPatternName = read.SolidPatternName;
+                    break;
+                case CadHatchType.UserDefined:
+                    settings.UserPatternName = read.UserPatternName;
+                    settings.Angle = read.Angle;
+                    settings.Spacing = read.Spacing;
+                    settings.Double = read.Double;
+                    break;
+                default:
+                    settings.PatternName = read.PatternName;
+                    settings.PatternFile = null;
+                    settings.Scale = read.Scale;
+                    settings.Angle = read.Angle;
+                    break;
+            }
+
+            c.Document.HatchSettings = settings;
+
+            if (c.Remembered(HatchInheritKey, 0.0) != 0.0)
+            {
+                run.InheritOrigin(new GeoPoint2(read.OriginX, read.OriginY));
+            }
+            else if (run.OriginInherited)
+            {
+                // Only the origin an earlier inherit took is dropped; one the Origin option set stays.
+                run.OriginOnce = null;
+            }
+
+            string told = "Angle <" + Counted(c, angle * Math.PI / 180.0) + ">";
+
+            c.Write(
+                "Inherited Properties: "
+                    + (
+                        read.Type == CadHatchType.Pattern
+                            ? "Name <" + read.PatternName + ">, Scale <" + Length(read.Scale) + ">, " + told
+                            : told
+                    )
+            );
         }
 
         /// <summary>
@@ -979,30 +1112,19 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> HatchEdit(CadCommandContext c)
         {
-            foreach (
-                CadPrompt first in c.SelectOneFirst(
-                    CadPrompt
-                        .ForEntity("Select hatch object")
-                        .Expecting("Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon"),
-                    e => e is DxfHatch
-                )
-            )
+            DxfHatch hatch = null;
+
+            foreach (CadPrompt first in PickHatch(c, "Selected object is not a hatch.", picked => hatch = picked))
             {
                 yield return first;
             }
 
-            string handle = c.Input.Handles.FirstOrDefault();
-
-            if (handle == null)
+            if (hatch == null)
             {
                 yield break;
             }
 
-            if (!(c.Document.FindEntity(handle) is DxfHatch hatch))
-            {
-                c.Write("Selected object is not a hatch.");
-                yield break;
-            }
+            string handle = hatch.Handle;
 
             if (CadLayerEditor.IsLocked(c.Database, hatch.Layer))
             {

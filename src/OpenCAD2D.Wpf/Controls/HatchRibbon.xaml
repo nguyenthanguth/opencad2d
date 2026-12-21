@@ -164,6 +164,7 @@
                             />
                             <Button
                                 Style="{DynamicResource GhFlatButton}"
+                                Focusable="False"
                                 Content="{Binding ColorText}"
                                 Padding="6,2"
                                 MinWidth="110"
@@ -208,6 +209,7 @@
                             />
                             <Button
                                 Style="{DynamicResource GhFlatButton}"
+                                Focusable="False"
                                 Content="{Binding BackgroundText}"
                                 Padding="6,2"
                                 MinWidth="110"
@@ -370,6 +372,7 @@
                     <StackPanel VerticalAlignment="Top" Margin="0,2,0,0">
                         <Button
                             Style="{DynamicResource GhFlatButton}"
+                            Focusable="False"
                             Content="Origin corner ▾"
                             Padding="6,2"
                             Margin="0,0,0,4"
@@ -417,6 +420,7 @@
                         </Button>
                         <Button
                             Style="{DynamicResource GhFlatButton}"
+                            Focusable="False"
                             Content="Use current origin"
                             Padding="6,2"
                             Margin="0,0,0,4"
@@ -463,11 +467,12 @@
                         />
                         <Button
                             Style="{DynamicResource GhFlatButton}"
+                            Focusable="False"
                             Content="Match Properties ▾"
                             Padding="6,2"
                             HorizontalAlignment="Left"
                             Click="OnMenu"
-                            ToolTip="MATCHPROP: the source hatch, then the hatches that take its properties"
+                            ToolTip="Inherit Properties: pick a hatch, and the hatches made next take its pattern, scale and angle (in the Hatch Editor, MATCHPROP)"
                         >
                             <Button.ContextMenu>
                                 <ContextMenu
@@ -478,11 +483,13 @@
                                         Style="{DynamicResource GhMenuItem}"
                                         Header="Use Current Origin"
                                         Command="{Binding MatchPropertiesCommand}"
+                                        CommandParameter="Current"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
                                         Header="Use Source Hatch Origin"
                                         Command="{Binding MatchPropertiesCommand}"
+                                        CommandParameter="Source"
                                     />
                                 </ContextMenu>
                             </Button.ContextMenu>
@@ -539,6 +546,7 @@
                         />
                         <Button
                             Style="{DynamicResource GhFlatButton}"
+                            Focusable="False"
                             Content="Hatch Settings…"
                             Padding="6,2"
                             HorizontalAlignment="Left"
