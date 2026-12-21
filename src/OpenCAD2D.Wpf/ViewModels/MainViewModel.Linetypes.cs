@@ -50,12 +50,7 @@ namespace OpenCAD2D.Wpf
                 }
                 else
                 {
-                    CadEditResult result = CadPropertyEditor.Set(
-                        _current.Document,
-                        SelectedHandles(),
-                        "Linetype",
-                        value
-                    );
+                    CadEditResult result = SetOnOpenLayers(SelectedHandles(), "Linetype", value);
 
                     if (!result.Succeeded)
                     {

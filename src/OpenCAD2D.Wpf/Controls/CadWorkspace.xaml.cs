@@ -166,6 +166,7 @@ namespace OpenCAD2D.Wpf
             CanvasView.HistoryWritten += (s, e) => _model?.RefreshHistory();
             CanvasView.SelectionChanged += (s, e) => _model?.RefreshHistory();
             CanvasView.SnapMenuRequested += (s, e) => ShowMenu(_model?.SnapOverrideMenu(), CanvasView);
+            CanvasView.EnterRequested += (s, e) => _model?.EnterByClick();
 
             // Dynamic blocks: a flip grip clicked flips, a visibility or lookup grip shows its list at the grip. A right-click shows
             // AutoCAD's Default, Edit, Command or Grips menu, the Edit menu offering Reset Block for a dynamic block; with no
@@ -178,7 +179,7 @@ namespace OpenCAD2D.Wpf
 
                 if (items == null)
                 {
-                    _model?.Enter();
+                    _model?.EnterByClick();
                 }
                 else
                 {
@@ -557,7 +558,16 @@ namespace OpenCAD2D.Wpf
             ModifierKeys modifiers = Modifiers;
             bool inEditor =
                 (Keyboard.FocusedElement is TextBoxBase box && box != CommandBox)
-                || Keyboard.FocusedElement is CadMTextEditBox;
+                || Keyboard.FocusedElement is CadMTextEditBox
+                || CommandBoxKeepsKey(
+                    key,
+                    modifiers,
+                    ReferenceEquals(Keyboard.FocusedElement, CommandBox),
+                    CommandBox.Text,
+                    CommandBox.SelectionLength,
+                    _model.IsCommandRunning,
+                    _model.ClipboardText
+                );
 
             if (!inEditor && GrReadKey(key, modifiers))
             {
@@ -720,6 +730,50 @@ namespace OpenCAD2D.Wpf
                 // hides the command line, and the canvas then takes the keys typed.
                 FocusCanvasIfCommandLineHidden();
                 e.Handled = true;
+            }
+        }
+
+        /// <summary>
+        /// Whether the command line's box keeps a Ctrl key as its own text key and the drawing's SELECTALL, COPYCLIP, CUTCLIP and
+        /// PASTECLIP are not run, while the box has the keyboard: Ctrl+A when it holds text; Ctrl+C and Ctrl+X when some of it
+        /// is selected (otherwise Ctrl+C and Ctrl+X stay the drawing's, which cancel a command and copy or cut the objects);
+        /// Ctrl+V when it holds text, or a command waits at a prompt and the clipboard holds text (a point "1250,800" is pasted,
+        /// the command not cancelled). How AutoCAD 2021's own command line takes these keys is unmeasured; this follows how its
+        /// command line is a text box that has the focus.
+        /// </summary>
+        /// <param name="key">The key.</param>
+        /// <param name="modifiers">The modifier keys held.</param>
+        /// <param name="boxHasKeyboard">Whether the box has the keyboard.</param>
+        /// <param name="boxText">What the box holds.</param>
+        /// <param name="selectionLength">How many characters of it are selected.</param>
+        /// <param name="commandRunning">Whether a command waits at a prompt.</param>
+        /// <param name="clipboardText">Gives the clipboard's text, asked only for Ctrl+V while a command waits and the box is empty.</param>
+        internal static bool CommandBoxKeepsKey(
+            Key key,
+            ModifierKeys modifiers,
+            bool boxHasKeyboard,
+            string boxText,
+            int selectionLength,
+            bool commandRunning,
+            Func<string> clipboardText
+        )
+        {
+            if (!boxHasKeyboard || modifiers != ModifierKeys.Control)
+            {
+                return false;
+            }
+
+            switch (key)
+            {
+                case Key.A:
+                    return boxText.Length > 0;
+                case Key.C:
+                case Key.X:
+                    return selectionLength > 0;
+                case Key.V:
+                    return boxText.Length > 0 || (commandRunning && !string.IsNullOrEmpty(clipboardText()));
+                default:
+                    return false;
             }
         }
 

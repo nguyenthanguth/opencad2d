@@ -806,7 +806,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Paste: the first line of the text added to what is typed. Paste To CmdLine: each line of the text run in turn, as
+        /// Paste: the first line of the text added to what is typed. Paste To CmdLine: each line of the text run in turn (a blank one is Enter), as
         /// lines pasted into AutoCAD's command line are.
         /// </summary>
         private void PasteToCommandLine(string text, bool run)
@@ -821,10 +821,17 @@ namespace OpenCAD2D.Wpf
 
             CloseSuggestions();
 
-            foreach (string line in lines.Where(l => l.Trim().Length > 0))
+            // A blank line is Enter, as in a script (SCRIPT); the end of the last line is not one more, so that text copied with
+            // its closing line break runs as many lines as it shows. AutoCAD's own wording for a pasted blank line is unmeasured.
+            int count =
+                lines.Length == 1 && lines[0].Length == 0 ? 0
+                : lines[lines.Length - 1].Length == 0 ? lines.Length - 1
+                : lines.Length;
+
+            for (int i = 0; i < count; i++)
             {
                 CommandText = string.Empty;
-                Execute(line);
+                Execute(lines[i].Trim().Length == 0 ? string.Empty : lines[i]);
             }
         }
 
