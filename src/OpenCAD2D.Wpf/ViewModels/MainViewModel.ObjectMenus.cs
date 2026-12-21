@@ -158,7 +158,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// The kind of an object by the name of its object menu in AutoCAD's menu file: DIMENSION, TEXT, MTEXT, ATTDEF, HATCH,
         /// LWPOLYLINE, POLYLINE (2D), 3DPOLYLINE, POLYGONMESH, SPLINE, LEADER, MULTILEADER, BLOCKREF, ATTBLOCKREF (with
-        /// attributes), XREF, VIEWPORT, and TABLE and IMAGE of AutoCAD's table and image modules; null for one with no menu.
+        /// attributes), XREF, ARRAY (an associative array's INSERT), CENTERMARK (a center mark's or a centerline's INSERT),
+        /// VIEWPORT, and TABLE and IMAGE of AutoCAD's table and image modules; null for one with no menu. The double click
+        /// (<see cref="DoubleClickEditAt"/>) takes its kinds from here too, so that the menu and it agree.
         /// </summary>
         private static string ObjectKind(CadDocument document, DxfEntity entity)
         {
@@ -193,11 +195,7 @@ namespace OpenCAD2D.Wpf
                 case DxfMInsertBlock _:
                     return null;
                 case DxfBlockReference insert:
-                    DxfBlockTableRecord block = document.Database.BlockTable[insert.Name];
-
-                    return block != null && block.IsFromExternalReference ? "XREF"
-                        : insert.AttributeCollection.Count > 0 ? "ATTBLOCKREF"
-                        : "BLOCKREF";
+                    return BlockKind(document, insert);
                 case DxfViewport _:
                     return "VIEWPORT";
                 case DxfTable _:
@@ -209,6 +207,22 @@ namespace OpenCAD2D.Wpf
                 default:
                     return null;
             }
+        }
+
+        /// <summary>
+        /// The kind of an INSERT: XREF for an external reference, ARRAY for an associative array's and CENTERMARK for a center
+        /// mark's or centerline's (both INSERTs of an anonymous *U block, which are no blocks to edit), ATTBLOCKREF with
+        /// attributes, else BLOCKREF. A MINSERT too, which <see cref="ObjectKind"/> leaves without a menu.
+        /// </summary>
+        private static string BlockKind(CadDocument document, DxfBlockReference insert)
+        {
+            DxfBlockTableRecord block = document.Database.BlockTable[insert.Name];
+
+            return block != null && block.IsFromExternalReference ? "XREF"
+                : CadArrays.Find(document.Database, insert, false) != null ? "ARRAY"
+                : CadCenterMarks.IsMarkOrLine(document.Database, insert) ? "CENTERMARK"
+                : insert.AttributeCollection.Count > 0 ? "ATTBLOCKREF"
+                : "BLOCKREF";
         }
 
         /// <summary>

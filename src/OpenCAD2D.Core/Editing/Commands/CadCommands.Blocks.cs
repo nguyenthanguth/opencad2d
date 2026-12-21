@@ -1894,6 +1894,13 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            // A scale that was given, not asked (as by a palette), is X on all three axes for a record placed that scales only
+            // uniformly, before the drag shows it; an exploded INSERT keeps its three, as AutoCAD 2021's -INSERT asks X and Y (pd2).
+            if (!askScale && record.BlockScaling == DxfBlockScaling.Uniform)
+            {
+                placing.Scale = new GeoVector3(placing.Scale.X, placing.Scale.X, placing.Scale.X);
+            }
+
             if (askPoint && placing.StarExplode)
             {
                 yield return CadPrompt

@@ -554,7 +554,7 @@ namespace OpenCAD2D
             ["XDWGFADECTL"] =
                 "How much all of an external reference is faded, 0 to 90 percent; a negative value keeps the fade off and the size of it for when it is turned on. 50 by default, as AutoCAD 2021.",
             ["DBLCLKEDIT"] =
-                "1, the default, edits an object that is double-clicked (text in its editor, a block's attributes, a hatch in its dialog); 0 does nothing on a double-click.",
+                "1, the default, runs the editing command of an object that is double-clicked (a polyline PEDIT, a block BEDIT, a hatch its Editor tab, a line Quick Properties); 0 does nothing on a double-click.",
             ["HYPERLINKOPTIONS"] =
                 "1, the default, shows the hyperlink tip over an object that has one, follows it with Ctrl+click and offers the Hyperlink menu; 0 shows none of them.",
             ["APBOX"] =

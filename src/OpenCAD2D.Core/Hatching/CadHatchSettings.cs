@@ -571,12 +571,16 @@ namespace OpenCAD2D
 
             if (pattern == null)
             {
-                return "The pattern " + name + " is in no pattern file found: AutoCAD draws it from its own.";
+                return PatternNotFound(name);
             }
 
             hatch.SetPatternDefinitions(pattern.Place(Angle, Scale, OriginX, OriginY));
             return null;
         }
+
+        /// <summary>What <see cref="ApplyTo"/> says of a pattern that is in no pattern file: it is drawn by its name alone.</summary>
+        internal static string PatternNotFound(string name) =>
+            "The pattern " + name + " is in no pattern file found: AutoCAD draws it from its own.";
 
         /// <summary>
         /// Sets a hatch's pattern, handling AutoCAD's <c>_SOLID</c> alias (which GeometryHelper's

@@ -307,7 +307,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ACustomPatternOnlyTheSourceHolds_KeepsItsNameButNotItsLines_AndHatchSaysSo()
+        public void ACustomPatternOnlyTheSourceHolds_HasItsLinesCarriedToTheNewHatch()
         {
             string folder = Path.Combine(Path.GetTempPath(), "gh-fp7-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
@@ -326,14 +326,109 @@ namespace OpenCAD2D.UnitTest
                 CadCommandSession session = HatchInheriting(document, source, 0);
                 Run(session, P(250, 30), Enter);
 
-                // The lines of such a pattern are the source hatch's alone, which the settings cannot hold: the name is taken, the
-                // lines are not, and HATCH says so as it does for any pattern it cannot find.
+                // The lines of such a pattern are in no file the presenter reads: the hatch picked holds them, and they go to the
+                // new hatch with its name, no fault said.
                 DxfHatch made = Second(document, source);
                 Assert.Equal("MYPAT", made.PatternName);
-                Assert.Equal(0, made.NumberOfPatternDefinitions);
-                Assert.Contains(session.History, line =>
-                    line.StartsWith("The pattern MYPAT is in no pattern file found", StringComparison.Ordinal)
+                Assert.Equal(DxfHatchPatternType.CustomDefined, made.PatternType);
+                Assert.Equal(2, made.NumberOfPatternDefinitions);
+
+                for (int i = 0; i < 2; i++)
+                {
+                    Assert.Equal(source.GetPatternDefinitionAt(i).Angle, made.GetPatternDefinitionAt(i).Angle, 9);
+                    Assert.Equal(source.GetPatternDefinitionAt(i).OffsetY, made.GetPatternDefinitionAt(i).OffsetY, 9);
+                }
+
+                Assert.DoesNotContain(session.History, line => line.Contains("in no pattern file found"));
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
+        public void ASourcePatternWithNoLinesAnywhere_IsRefused_AndHatchKeepsItsSettings()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-fp7-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                string file = Path.Combine(folder, "MYPAT.pat");
+                File.WriteAllText(file, "*MYPAT,Mine\n0, 0,0, 0,5\n");
+                CadDocument document = Squares(
+                    new CadHatchSettings { PatternName = "MYPAT", PatternFile = file },
+                    new CadHatchSettings { PatternName = "ANSI37" },
+                    out DxfHatch source
                 );
+                source.SetHatchPattern(DxfHatchPatternType.CustomDefined, "GONE");
+                CadCommandSession session = HatchInheriting(document, source, 0);
+
+                Assert.Contains(session.History, line => line.Contains("GONE") && line.Contains("no lines"));
+                Assert.DoesNotContain(session.History, line =>
+                    line.StartsWith("Inherited Properties", StringComparison.Ordinal)
+                );
+                Assert.Equal("ANSI37", document.HatchSettings.PatternName);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
+        public void AnAnnotativeSourceWhosePatternIsInNoFile_GivesPlainLines_SoTheNewAnnotativeHatchIsNotScaledTwice()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-fp7-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                string file = Path.Combine(folder, "MYPAT.pat");
+                File.WriteAllText(file, "*MYPAT,Mine\n0, 0,0, 0,5\n45, 0,0, 0,7\n");
+                var database = new DxfDatabase("AC1027");
+
+                foreach (double x in new[] { 0.0, 200.0 })
+                {
+                    GeoPoint3[] corners =
+                    {
+                        new GeoPoint3(x, 0, 0),
+                        new GeoPoint3(x + 100, 0, 0),
+                        new GeoPoint3(x + 100, 60, 0),
+                        new GeoPoint3(x, 60, 0),
+                    };
+
+                    for (int i = 0; i < 4; i++)
+                    {
+                        database.ModelSpace.AppendEntity(new DxfLine(corners[i], corners[(i + 1) % 4]));
+                    }
+                }
+
+                CadDocument document = CadDocument.From(database, "inherit.dxf");
+                HatchEditorInheritTests.At1To50(document);
+                document.HatchSettings = new CadHatchSettings
+                {
+                    PatternName = "MYPAT",
+                    PatternFile = file,
+                    Annotative = true,
+                };
+                CadCommandSession first = Session(document);
+                first.Tolerance = Tolerance.Default;
+                Run(first, "HATCH", P(5, 5), Enter);
+                DxfHatch source = Assert.Single(document.ModelSpace.Block.OfType<DxfHatch>());
+
+                // Annotative at 1:50 the lines are 50 times the 5 of the file.
+                Assert.Equal(DxfAnnotativeStates.True, source.Annotative);
+                Assert.Equal(250.0, source.GetPatternDefinitionAt(0).OffsetY, 6);
+
+                document.HatchSettings = new CadHatchSettings { Annotative = true };
+                CadCommandSession session = HatchInheriting(document, source, 0);
+                Run(session, P(250, 30), Enter);
+
+                DxfHatch made = Second(document, source);
+                Assert.Equal(DxfAnnotativeStates.True, made.Annotative);
+                Assert.Equal(250.0, made.GetPatternDefinitionAt(0).OffsetY, 6);
             }
             finally
             {
