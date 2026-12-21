@@ -21,6 +21,9 @@ namespace OpenCAD2D
         /// <summary>What one run of -HATCH holds that no variable keeps: the candidate set, an origin for this hatch alone, the boundaries drawn.</summary>
         private sealed class HatchRun
         {
+            /// <summary>The pattern an Inherit Properties took as the lines of a hatch, for a pattern that is in no file; null where it took none.</summary>
+            public CarriedPattern Carried;
+
             /// <summary>The handles Boundary set is limited to; null for every object of the space.</summary>
             public List<string> Candidates;
 

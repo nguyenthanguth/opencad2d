@@ -369,7 +369,9 @@ namespace OpenCAD2D
                 hatches.Add(hatch);
             }
 
-            yield return CadPrompt.ForKeyword("Enter hatch option", HatchEditOptions, "Properties");
+            yield return CadPrompt
+                .ForKeyword("Enter hatch option", HatchEditOptions, "Properties")
+                .Hiding("Inherit properties");
             IEnumerable<CadPrompt> option;
 
             if (c.Input.Is("DIsassociate"))
@@ -424,6 +426,10 @@ namespace OpenCAD2D
             {
                 option = HatchEditTransparency(c, hatches);
             }
+            else if (c.Input.Is("Inherit properties"))
+            {
+                option = HatchEditInherit(c, hatches, batch != null && batch.Count > 0);
+            }
             else if (c.Input.Kind == CadInputKind.None || c.Input.Is("Properties"))
             {
                 option = HatchEditProperties(c, hatches);
@@ -440,7 +446,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>One edit of hatches by an option of -HATCHEDIT, one undo step: the change given each, found again in the drawing.</summary>
-        private static void HatchEditApply(
+        private static bool HatchEditApply(
             CadCommandContext c,
             List<DxfHatch> hatches,
             Action<CadEditScope, DxfHatch> change
@@ -461,6 +467,8 @@ namespace OpenCAD2D
             {
                 c.Write(result.Message);
             }
+
+            return result.Succeeded;
         }
 
         private static IEnumerable<CadPrompt> HatchDisassociate(CadCommandContext c, List<DxfHatch> hatches)
@@ -518,6 +526,85 @@ namespace OpenCAD2D
                 own.Annotative = h.Annotative == DxfAnnotativeStates.True;
                 fault = ApplyEditedSettings(s, h.Handle, own) ?? fault;
             });
+
+            if (fault != null)
+            {
+                c.Write(fault);
+            }
+        }
+
+        /// <summary>
+        /// Inherit properties (the Match Properties of the Hatch Editor tab; AutoCAD's Inherit Properties button of its Hatch Edit
+        /// dialog, which has no option of -HATCHEDIT): "Select hatch object:", then what the hatch picked is filled with, laid on
+        /// each hatch edited as HATCH's Inherit Properties takes it (<see cref="InheritedBy"/>: a pattern's name, scale and angle,
+        /// the lines the user made, a gradient, or the solid fill, whatever kind the edited hatch was), one undo step. Each hatch
+        /// keeps its boundaries, its association, its island style and its annotation, and its own origin where HPINHERIT is 0; where
+        /// it is 1 the origin of the hatch picked is laid on each. An object that is no hatch is refused, and the hatch asked
+        /// again; Esc or Enter leaves every hatch as it was.
+        /// </summary>
+        /// <param name="c">The command's context.</param>
+        /// <param name="hatches">The hatches edited.</param>
+        /// <param name="fromTab">Whether the hatches are the tab's, selected before the command and none of them the source asked here.</param>
+        private static IEnumerable<CadPrompt> HatchEditInherit(
+            CadCommandContext c,
+            List<DxfHatch> hatches,
+            bool fromTab
+        )
+        {
+            if (fromTab)
+            {
+                // The hatches selected are the ones to edit: a single one must not be taken for the source.
+                c.TakePreSelection(null, false);
+            }
+
+            DxfHatch source = null;
+
+            while (source == null)
+            {
+                foreach (CadPrompt prompt in PickHatch(c, NotAHatch, picked => source = picked))
+                {
+                    yield return prompt;
+                }
+
+                if (source == null && !c.Input.Handles.Any())
+                {
+                    yield break;
+                }
+            }
+
+            CadHatchSettings read = HatchSettingsOf(source, c.Document);
+            CarriedPattern carried = CarriedOf(source, read);
+
+            if (carried != null && carried.IsEmpty)
+            {
+                c.Write(NoLinesToCarry(read.PatternName));
+                yield break;
+            }
+
+            bool sourceOrigin = c.Remembered(HatchInheritKey, 0.0) != 0.0;
+            string fault = null;
+            bool applied = HatchEditApply(c, hatches, (s, h) =>
+            {
+                CadHatchSettings own = InheritedBy(HatchSettingsOf(h, s.Document), read);
+
+                if (sourceOrigin)
+                {
+                    own.OriginX = read.OriginX;
+                    own.OriginY = read.OriginY;
+                }
+
+                fault = ApplyEditedSettings(
+                    s,
+                    h.Handle,
+                    own,
+                    carried == null ? (Action<DxfHatch>)null : lines => carried.LayOn(lines, own.OriginX, own.OriginY)
+                ) ?? fault;
+            });
+
+            if (applied)
+            {
+                InheritedTold(c, read);
+            }
 
             if (fault != null)
             {

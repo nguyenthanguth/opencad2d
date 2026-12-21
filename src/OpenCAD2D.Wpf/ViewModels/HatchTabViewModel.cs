@@ -1028,25 +1028,27 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Match Properties: HATCH's Inherit Properties for the Hatch Creation tab, which asks "Select hatch object:" and takes its
         /// pattern, scale and angle for the hatches made next, its origin too for "Source" (HPINHERIT 1) and the origin set for
-        /// "Current" (0); in the Hatch Editor, MATCHPROP.
+        /// "Current" (0); in the Hatch Editor the same step of -HATCHEDIT, which asks the same and lays the properties of the hatch
+        /// picked on the hatches being edited, each keeping its own origin for "Current" and taking the origin of the source for
+        /// "Source".
         /// </summary>
         /// <param name="how">"Current" for Use Current Origin, "Source" for Use Source Hatch Origin.</param>
         private void MatchProperties(string how)
         {
+            double inheritOrigin = string.Equals(how, "Source", StringComparison.Ordinal) ? 1.0 : 0.0;
+
             if (IsCreation)
             {
                 if (ReturnToPointPrompt())
                 {
-                    Keep(
-                        CadCommands.HatchInheritKey,
-                        string.Equals(how, "Source", StringComparison.Ordinal) ? 1.0 : 0.0
-                    );
+                    Keep(CadCommands.HatchInheritKey, inheritOrigin);
                     _model.Execute("Inherit properties");
                 }
             }
             else
             {
-                _model.StartCommand("MATCHPROP");
+                Keep(CadCommands.HatchInheritKey, inheritOrigin);
+                Run("Inherit properties");
             }
         }
 

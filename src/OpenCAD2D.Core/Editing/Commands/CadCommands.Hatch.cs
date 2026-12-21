@@ -189,6 +189,13 @@ namespace OpenCAD2D
                 try
                 {
                     settings.ApplyTo(hatch, c.Database, c.Document);
+
+                    if (run.Carried != null && run.Carried.Matches(settings))
+                    {
+                        // From the origin the hatch made will be laid from.
+                        CadHatchSettings laid = WithOrigin(settings, region, run.OriginOnce);
+                        run.Carried.LayOn(hatch, laid.OriginX, laid.OriginY);
+                    }
                 }
                 finally
                 {
@@ -368,6 +375,9 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>What Inherit Properties says of an object picked that is no hatch.</summary>
+        private const string NotAHatch = "Selected object must be a hatch object or associative hatch block.";
+
         /// <summary>
         /// Inherit Properties, as the Hatch dialog's button and the tab's Match Properties run it: "Select hatch object:", then what
         /// the hatch picked is filled with taken for the hatches made next: its pattern, scale and angle, its lines' angle and
@@ -383,13 +393,7 @@ namespace OpenCAD2D
         {
             DxfHatch source = null;
 
-            foreach (
-                CadPrompt prompt in PickHatch(
-                    c,
-                    "Selected object must be a hatch object or associative hatch block.",
-                    hatch => source = hatch
-                )
-            )
+            foreach (CadPrompt prompt in PickHatch(c, NotAHatch, hatch => source = hatch))
             {
                 yield return prompt;
             }
@@ -400,9 +404,142 @@ namespace OpenCAD2D
             }
 
             CadHatchSettings read = HatchSettingsOf(source, c.Document);
-            CadHatchSettings settings = c.Document.HatchSettings.Clone();
+            CarriedPattern carried = CarriedOf(source, read);
+
+            if (carried != null && carried.IsEmpty)
+            {
+                c.Write(NoLinesToCarry(read.PatternName));
+                yield break;
+            }
+
+            c.Document.HatchSettings = InheritedBy(c.Document.HatchSettings, read);
+            run.Carried = carried;
+
+            if (c.Remembered(HatchInheritKey, 0.0) != 0.0)
+            {
+                run.InheritOrigin(new GeoPoint2(read.OriginX, read.OriginY));
+            }
+            else if (run.OriginInherited)
+            {
+                // Only the origin an earlier inherit took is dropped; one the Origin option set stays.
+                run.OriginOnce = null;
+            }
+
+            InheritedTold(c, read);
+        }
+
+        /// <summary>
+        /// The pattern of a hatch picked for Inherit Properties that the presenter cannot lay from a file: a pattern that is not
+        /// one of its own set (a custom pattern the drawing came with, or one of a file outside the support folders) is held by
+        /// the lines of the hatch alone. Null where the pattern is laid by its name, as a built-in one is, or the hatch is no
+        /// pattern; <see cref="CarriedPattern.IsEmpty"/> where the hatch holds no lines either.
+        /// </summary>
+        private static CarriedPattern CarriedOf(DxfHatch source, CadHatchSettings read)
+        {
+            string name = (read.PatternName ?? string.Empty).Trim();
+
+            if (read.Type != CadHatchType.Pattern || CadPatternFile.FindBuiltIn(name) != null)
+            {
+                return null;
+            }
+
+            return new CarriedPattern(source, read);
+        }
+
+        /// <summary>What Inherit Properties says of a pattern it can neither find nor copy: nothing is taken.</summary>
+        private static string NoLinesToCarry(string name) =>
+            "The pattern "
+            + name
+            + " is in no pattern file and the hatch picked has no lines of it: no properties were inherited.";
+
+        /// <summary>
+        /// The lines of a hatch that hold a pattern the presenter has no file of, taken from it by Inherit Properties and laid on
+        /// the hatches that take the pattern: the lines are kept as the source has them (its angle and scale), moved by what the
+        /// origin of the hatch laid moves from the source's.
+        /// </summary>
+        private sealed class CarriedPattern
+        {
+            private readonly List<DxfPatternDefinition> _lines = new List<DxfPatternDefinition>();
+            private readonly DxfHatchPatternType _type;
+            private readonly string _name;
+            private readonly double _angle;
+            private readonly double _scale;
+            private readonly double _originX;
+            private readonly double _originY;
+
+            public CarriedPattern(DxfHatch source, CadHatchSettings read)
+            {
+                // The lines of an annotative hatch are multiplied by 1 over the scale it was made at (its default context's):
+                // taken back to the plain lines, they are multiplied again by whichever scale the hatch they go to is made at.
+                double plain =
+                    source.Annotative == DxfAnnotativeStates.True
+                    && CadProperties.DefaultContextScale(source) is DxfAnnotationScale scale
+                    && scale.Scale > 0.0
+                        ? scale.Scale
+                        : 1.0;
+
+                for (int i = 0; i < source.NumberOfPatternDefinitions; i++)
+                {
+                    DxfPatternDefinition line = source.GetPatternDefinitionAt(i);
+                    _lines.Add(
+                        plain == 1.0
+                            ? line
+                            : new DxfPatternDefinition(
+                                line.Angle,
+                                line.BaseX * plain,
+                                line.BaseY * plain,
+                                line.OffsetX * plain,
+                                line.OffsetY * plain,
+                                line.GetDashes().Select(d => d * plain).ToArray()
+                            )
+                    );
+                }
+
+                _type = source.PatternType;
+                _name = read.PatternName;
+                _angle = read.Angle;
+                _scale = read.Scale;
+                _originX = read.OriginX;
+                _originY = read.OriginY;
+            }
+
+            /// <summary>Gets whether the hatch the pattern is taken from holds no lines of it.</summary>
+            public bool IsEmpty => _lines.Count == 0;
+
+            /// <summary>
+            /// Whether settings ask for this pattern as it was taken: of this name, angle and scale, which the lines kept are laid
+            /// at; a pattern named again or turned or scaled since is laid by its name alone.
+            /// </summary>
+            public bool Matches(CadHatchSettings settings)
+            {
+                var tolerance = new Tolerance(1E-9, 1E-9, 1E-9);
+                return settings.Type == CadHatchType.Pattern
+                    && string.Equals(settings.PatternName, _name, StringComparison.OrdinalIgnoreCase)
+                    && Math.Abs(settings.Angle - _angle) <= tolerance.EqualAngleRad * 180.0 / Math.PI
+                    && Math.Abs(settings.Scale - _scale) <= tolerance.EqualPoint;
+            }
+
+            /// <summary>Gives a hatch the pattern's name and lines, laid from the origin (<paramref name="originX"/>, <paramref name="originY"/>).</summary>
+            public void LayOn(DxfHatch hatch, double originX, double originY)
+            {
+                hatch.SetHatchPattern(_type, _name.ToUpperInvariant());
+                hatch.PatternAngle = _angle * Math.PI / 180.0;
+                hatch.PatternScale = _scale;
+                hatch.SetPatternDefinitions(_lines);
+                CadHatchOrigin.ShiftLines(hatch, originX - _originX, originY - _originY);
+            }
+        }
+
+        /// <summary>
+        /// What Inherit Properties makes of <paramref name="basis"/> given the settings of the hatch picked: the copy of the basis
+        /// with the type of the source and what that kind of hatch holds taken from it (a pattern's name, scale and angle, the
+        /// lines a user made, a gradient with its angle, or the solid fill alone), a setting the kind has no use for left as it
+        /// was; the origin is not touched. The pattern file an earlier choice named is dropped, for the pattern is the source's.
+        /// </summary>
+        private static CadHatchSettings InheritedBy(CadHatchSettings basis, CadHatchSettings read)
+        {
+            CadHatchSettings settings = basis.Clone();
             settings.Type = read.Type;
-            double angle = read.Angle;
 
             switch (read.Type)
             {
@@ -414,7 +551,6 @@ namespace OpenCAD2D
                     settings.GradientTint = read.GradientTint;
                     settings.GradientColor1 = read.GradientColor1;
                     settings.GradientColor2 = read.GradientColor2;
-                    angle = read.GradientAngle;
                     break;
                 case CadHatchType.Solid:
                     settings.SolidPatternName = read.SolidPatternName;
@@ -433,18 +569,16 @@ namespace OpenCAD2D
                     break;
             }
 
-            c.Document.HatchSettings = settings;
+            return settings;
+        }
 
-            if (c.Remembered(HatchInheritKey, 0.0) != 0.0)
-            {
-                run.InheritOrigin(new GeoPoint2(read.OriginX, read.OriginY));
-            }
-            else if (run.OriginInherited)
-            {
-                // Only the origin an earlier inherit took is dropped; one the Origin option set stays.
-                run.OriginOnce = null;
-            }
-
+        /// <summary>
+        /// Tells what Inherit Properties took as AutoCAD tells it: "Inherited Properties: Name &lt;ANSI37&gt;, Scale &lt;2.0000&gt;,
+        /// Angle &lt;45&gt;" for a pattern, the angle alone for any other kind.
+        /// </summary>
+        private static void InheritedTold(CadCommandContext c, CadHatchSettings read)
+        {
+            double angle = read.Type == CadHatchType.Gradient ? read.GradientAngle : read.Angle;
             string told = "Angle <" + Counted(c, angle * Math.PI / 180.0) + ">";
 
             c.Write(
@@ -826,7 +960,16 @@ namespace OpenCAD2D
         )
         {
             DxfHatch hatch = s.Append(c.Space, Current(c, new DxfHatch()));
-            fault = WithOrigin(settings, loops, onceOrigin).ApplyTo(hatch, s.Database, s.Document);
+            CadHatchSettings laid = WithOrigin(settings, loops, onceOrigin);
+            fault = laid.ApplyTo(hatch, s.Database, s.Document);
+
+            if (run?.Carried != null && run.Carried.Matches(laid))
+            {
+                // The lines an Inherit Properties took from a hatch whose pattern is in no file; the fault says it has none.
+                run.Carried.LayOn(hatch, laid.OriginX, laid.OriginY);
+                fault = null;
+            }
+
             AppendLoops(hatch, loops, run);
             AppendSeeds(hatch, loops);
 
@@ -1195,13 +1338,22 @@ namespace OpenCAD2D
         /// Gives a hatch of the drawing the settings an edit of it ends with, inside the edit: an annotative hatch whose pattern is
         /// laid again is made plain first and annotative again after, at the scale of its space, its other scales given back, as
         /// the lines of its contexts are those of the pattern it had; a hatch that no longer follows its objects is let go of
-        /// them. Gives the fault of the pattern where it is in no file.
+        /// them. Gives the fault of the pattern where it is in no file. A caller that holds the lines of a pattern that is in no
+        /// file passes <paramref name="layLines"/>, which lays them on the hatch as the pattern is laid, before the hatch is made
+        /// annotative again so that its lines are scaled as the rest are; the pattern is then no fault.
         /// </summary>
-        internal static string ApplyEditedSettings(CadEditScope s, string handle, CadHatchSettings settings)
+        internal static string ApplyEditedSettings(
+            CadEditScope s,
+            string handle,
+            CadHatchSettings settings,
+            Action<DxfHatch> layLines = null
+        )
         {
             var edited = (DxfHatch)s.Document.FindEntity(handle);
             bool annotative = edited.Annotative == DxfAnnotativeStates.True;
-            bool patternChanged = !SamePattern(CadHatchSettings.Of(edited), settings, new Tolerance(1E-9, 1E-9, 1E-9));
+            bool patternChanged =
+                layLines != null
+                || !SamePattern(CadHatchSettings.Of(edited), settings, new Tolerance(1E-9, 1E-9, 1E-9));
 
             List<DxfAnnotationScale> held =
                 annotative && patternChanged && settings.Annotative
@@ -1214,6 +1366,15 @@ namespace OpenCAD2D
             }
 
             string fault = settings.ApplyTo(edited, s.Database, s.Document);
+
+            if (layLines != null)
+            {
+                layLines(edited);
+                fault =
+                    fault == CadHatchSettings.PatternNotFound((settings.PatternName ?? string.Empty).Trim())
+                        ? null
+                        : fault;
+            }
 
             if (settings.Annotative && edited.Annotative != DxfAnnotativeStates.True)
             {
