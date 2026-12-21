@@ -216,6 +216,9 @@ namespace OpenCAD2D
         /// <summary>Maximum nesting depth for field parsing, code expansion, preservation, option checks, and evaluation.</summary>
         private const int MaxFieldDepth = 32;
 
+        /// <summary>The most FIELD records read for one text, so that a crafted drawing cannot keep one update reading for good; a text of a few dozen fields reads a few dozen.</summary>
+        private const int MaxTreeReads = 4096;
+
         /// <summary>The code of a field draft: a text field as its words with its fields in their markers, any other field as its code in its markers.</summary>
         private static string Codes(DxfFieldDraft draft, bool top, int depth = 0)
         {
@@ -927,13 +930,24 @@ namespace OpenCAD2D
             }
 
             var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var path = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             if (field.Item.Handle != null)
             {
                 visited.Add(field.Item.Handle);
+                path.Add(field.Item.Handle);
             }
 
-            return ReadFieldItem(field.Item.File, field.Item, null, visited, 0, ref recordReads);
+            return ReadFieldItem(
+                field.Item.File,
+                field.Item,
+                null,
+                visited,
+                path,
+                0,
+                ref recordReads,
+                recordReads + MaxTreeReads
+            );
         }
 
         private static FieldNode ReadFieldItem(
@@ -941,11 +955,13 @@ namespace OpenCAD2D
             DxfItem item,
             string expectedOwner,
             HashSet<string> visited,
+            HashSet<string> path,
             int depth,
-            ref int recordReads
+            ref int recordReads,
+            int readLimit
         )
         {
-            if (item == null || item.IsRemoved || depth > MaxFieldDepth)
+            if (item == null || item.IsRemoved || depth > MaxFieldDepth || recordReads >= readLimit)
             {
                 return null;
             }
@@ -1068,14 +1084,26 @@ namespace OpenCAD2D
                         canUpdateInPlace = false;
                     }
 
+                    // A FIELD that is one of its own ancestors is not read again, as a crafted drawing whose FIELDs point at
+                    // one another would be read down to the depth limit along every link; a child two references share is
+                    // read for each, and the read limit bounds a chain of them.
+                    if (!path.Add(key))
+                    {
+                        canUpdateInPlace = false;
+                        continue;
+                    }
+
                     FieldNode childNode = ReadFieldItem(
                         file,
                         childItem,
                         item.Handle,
                         visited,
+                        path,
                         depth + 1,
-                        ref recordReads
+                        ref recordReads,
+                        readLimit
                     );
+                    path.Remove(key);
 
                     if (childNode != null)
                     {
