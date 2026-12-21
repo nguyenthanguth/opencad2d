@@ -45,6 +45,13 @@ namespace OpenCAD2D
         // The command a routine started with command, whose end gives the Command prompt to the routine's next text.
         private CadCommand _lispStarted;
 
+        // (initdia) was called and no command has started since: the next command the routine starts shows its dialogs. The routine
+        // ending without one takes it back.
+        private bool _initDialogsPending;
+
+        // The command a routine started after (initdia) is running: it shows its dialogs as one typed at the prompt does.
+        private bool _initDialogsRunning;
+
         // The PAUSE the routine waits at: the command whose prompt the user answers, and what to call when the routine is done.
         private bool _lispPause;
         private bool _pauseUntilEnd;
@@ -54,6 +61,14 @@ namespace OpenCAD2D
 
         /// <summary>Whether CMDECHO is on, as it is until a routine or the user sets it to 0.</summary>
         private bool CommandEchoOn => !(Remembered.TryGetValue("cmdecho", out double echo) && echo == 0.0);
+
+        /// <summary>
+        /// Asks that the next command a routine starts shows its dialogs, as <c>(initdia)</c> does: FILEDIA alone then decides
+        /// whether it asks for its file in a dialog, as for a command typed at the prompt. It lasts for that one command; false
+        /// takes the request back, as <c>(initdia 0)</c>.
+        /// </summary>
+        /// <param name="on">Whether the next command shows its dialogs.</param>
+        internal void InitDialogs(bool on) => _initDialogsPending = on;
 
         /// <summary>
         /// Whether the command running is one a routine started with <c>command</c>: TEXT takes the one line it is given and
@@ -489,6 +504,8 @@ namespace OpenCAD2D
             // A command of its own is a step of its own: the changes the routine made outside a command are closed first.
             CloseLispStep();
             _lispStarted = command;
+            _initDialogsRunning = _initDialogsPending;
+            _initDialogsPending = false;
             _commandStepRoutine =
                 _routineName == null ? null
                 : _routineCommands++ == 0 ? _routineName

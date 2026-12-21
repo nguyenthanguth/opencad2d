@@ -486,8 +486,8 @@ refused with the line that says how to make it a tool.
 Each drawing that opens runs, in this order:
 
 1. `acad.lsp`, the first one found along the search path (the support folders, then the Lisps folder), once for the run of
-   the program, and not again for the drawings opened after the first (set
-   [`LispStartup.AcadLspAsDoc`](xref:OpenCAD2D.Lisp.LispStartup.AcadLspAsDoc) to `true` to load it into every drawing instead);
+   the program, and not again for the drawings opened after the first (set `ACADLSPASDOC` to 1, or
+   [`LispStartup.AcadLspAsDoc`](xref:OpenCAD2D.Lisp.LispStartup.AcadLspAsDoc) to `true`, to load it into every drawing instead);
 2. `acaddoc.lsp`, the first one found along the search path, for every drawing;
 3. each `.lsp` file in [the Lisps folder](#the-lisps-folder) and its subfolders, in the order of the walk;
 4. each file of the Startup Suite, in order;
@@ -923,6 +923,7 @@ ends. The first argument gives it a mode:
 | `"L"`, `"P"` | the last selectable object (skipping off/frozen/viewport-frozen layers and paper viewport 1, keeping hidden objects), the previous selection |
 | `"I"` | the objects selected before the command (PICKFIRST), which stay selected |
 | `":S"` | one pick or one window ends the selection |
+| `"+."`, as `"+.:E:S"` | points only: asks like the same modes after a colon, but a pick on nothing starts no window, and the options of a window are refused |
 | `":L"` | leaves out the objects on a locked layer, and says how many |
 | a point alone | picks at it: `(ssget '(0 0))` |
 
@@ -933,6 +934,22 @@ selection, and the objects are no longer selected, so a second `(ssget)` asks. W
 and asks `Select objects:` as before, the selection gone either way. With PICKFIRST 0, or with nothing selected, it asks. A mode
 of `"X"`, `"W"` and the rest never takes them. So a routine `(defun c:C1 () (ssget) (command "change" "p" "" "p" "la" "ColLayout"
 ""))` changes the layer of a line gripped before it is typed, with no question, and asks for objects when nothing is gripped.
+
+`"+."` is the mode of the common single-pick idiom `(ssget "_+.:E:S" '((0 . "LINE")))`. It asks `Select objects:` and takes a pick,
+as the same letters after a colon do (`"+.:E:S"` asks as `":E:S"`, `"+.:S:L"` as `":S:L"`), with two differences that AutoCAD 2021's
+console shows. A point that lies on no object is not the first corner of a window: with `:S` the answer is `nil` at once (the
+`Select objects: -3,-3` line, then nothing), and without it `0 found` is written and the prompt is asked again. `W`, `C`, `ALL`,
+`L`, `P`, `F`, `WP` and `CP` are `*Invalid selection*` with `Expects a single object.` (`:S`) or `Expects a point or
+Add/Remove/Undo/SIngle`; those four options (Add, Remove, Undo and SIngle) are the ones it keeps without `:S`, and with `:S` none is kept (`A`, `R`, `U` and `SI` are `Expects a single object.` too). `"+."` alone, with no letters,
+is `; error: too few arguments`, as `":"` is. A colon or `"+."` mode takes at most the filter after it: `(ssget ":E:S" '(5 0) filter)`
+and `(ssget ":S" filter 7)` are `; error: too many arguments`, and `(ssget ":S" '(5 0))` is `; error: bad point argument`. With `":S"`
+a pick that the filter refuses, or a window that finds nothing, also ends the selection with `nil`: `(ssget ":S" '((0 . "CIRCLE")))`
+with a pick of a line gives `nil` and writes nothing, and so does a point on nothing followed by an opposite corner round nothing.
+(AutoCAD's console also gives `nil` at once for `(ssget ":E:S")` at a point on nothing, where a window would start here; not
+taken yet.) The set of such a pick says `0` as its method for `ssnamex` here, where AutoCAD says `1` and
+the point. The prompt mode `":$"` is refused as
+AutoCAD 2021's console refuses it (probe a7): `(ssget ":$" '("Pick lines:" "Remove lines:") filter)` is `; error: bad point argument`,
+the pair of prompts being read as the filter, so a routine cannot give `ssget` its own prompts there either.
 
 `":L"` and `":S"` combine as `":S:L"` and `":L:S"`. With `":L"` the objects on a locked layer are found, counted and left out of
 the set, as AutoCAD 2021 does: in a drawing of three objects, one on a locked layer, `ALL` at `Select objects:` says `3 found`
@@ -1066,7 +1083,7 @@ the group `0`, is `nil`. This is what a routine needs that picks an attribute wi
 `(entmake list)` gives the list, or `nil` for a type the presenter cannot make or a required group that is missing:
 `(entmake '((0 . "LINE") (10 0.0 0.0)))` is `nil`, a LINE with no end. The defaults are AutoCAD's (a TEXT is made with
 rotation 0, width factor 1, style Standard, justification left, and the normal `(0 0 1)`), a layer that is missing is
-made, the entity goes into the current space, and `(entlast)` is it. A list with no group `6` takes the drawing's CELTYPE, so a LINE made on a blank drawing has `(6 . "Continuous")`, and
+made, the entity goes into the current space (or into the layout group `410` names, see below), and `(entlast)` is it. A list with no group `6` takes the drawing's CELTYPE, so a LINE made on a blank drawing has `(6 . "Continuous")`, and
 none where CELTYPE is ByLayer, and a list with no group `62` takes CECOLOR, `(62 . 1)` for colour 1 and `(62 . 0)` for
 ByBlock, listed before the `6` (AutoCAD 2021, console, probe ph); a `(6 . "ByLayer")` or `(62 . 256)` the list gives is
 dropped, as AutoCAD drops it, and the entity lists neither; a true colour `(420 . rgb)` always writes its nearest ACI
@@ -1085,6 +1102,17 @@ followed by their subclass marker in exact case, a `DIMENSION` supplying any `10
 markers, and `SOLID`, `TRACE` and `3DFACE` require all four corner points (`10`–`13`). On an `ARC`, `entmake` and `entmod` wrap
 start and end angles (`50` and `51`) into `[0, 2π)` (`[0, 360)` degrees in DXF), as AutoCAD 2021 does. An ELLIPSE whose `41` or `42` is
 outside 0 to 2 pi is `nil`, as AutoCAD gives it (`41 5.0`, `42 8.0` and `41 -1.0`, `42 1.0` are both `nil`).
+
+The space of an entity `entmake` and `entmakex` make follows groups `410` and `67` of the list, as AutoCAD 2021 does (probes a3 and a4
+of the fp3 package), whichever tab is shown: `(entmakex '((0 . "LINE") (67 . 1) (410 . "Layout1") (10 0.0 0.0 0.0) (11 100.0 0.0
+0.0)))` on the Model tab makes the line on Layout1, and `(cdr (assoc 410 (entget e)))` is `"Layout1"` where it was `"Model"`. Group
+`410` names the layout, in any case, and `"Model"` is model space; it wins over `67`. A name no layout has is passed over, and the
+entity goes where `67` or the current space says. Without `410`, `67` 0 is model space and any other whole number the layout last
+shown: the one shown now on a layout tab, else the last one shown (Layout1 in a drawing that never showed another), so `(67 . 1)`
+alone on the Model tab is the layout of the tab before it. A `410` that is not a string is `; error: bad DXF group: (410 . 5)`.
+A POLYLINE with its VERTEX and SEQEND, and a block reference with its ATTRIB entities, go where the groups of the first record
+(the POLYLINE or the INSERT) say. An entity made while a block is pending (between `BLOCK` and `ENDBLK`) belongs to the block and takes neither group. `entmod`
+still ignores both groups.
 
 A POLYLINE is begun by `(entmake '((0 . "POLYLINE") (66 . 1) (10 0.0 0.0 0.0) (70 . 0)))`, which gives its list and makes
 nothing, then one `VERTEX` for each corner (`(42 . 0.5)` is the bulge, `40` and `41` the widths of that vertex), then
@@ -1340,6 +1368,7 @@ Variables added for routines:
 | `CMDNAMES` | read-only: the name of the command running, `""` for none |
 | `UCSXDIR`, `UCSYDIR` | read-only: the axes of the UCS |
 | `LISPINIT` | `0` or `1`, 1 at first, undone by `U`, persisted in settings |
+| `ACADLSPASDOC` | `0` or `1`, 0 at first (AutoCAD 2021: `(setvar "ACADLSPASDOC" 2)` is rejected), persisted in settings: 1 loads `acad.lsp` into every drawing that opens, 0 into the first only |
 | `BLIPMODE`, `MENUECHO` | kept and without effect |
 | `NOMUTT` | 0 or 1, kept for the session, 0 at first; with 1 and CMDECHO on, a routine's `command` writes [one line](#nomutt) and no prompts |
 | every dimension variable | `DIMASZ`, `DIMTXSTY`, `DIMSAH`, `DIMBLK1` and the rest, as system variables of the drawing's header, typed alone or set with SETVAR with AutoCAD's prompts (`Enter new value for DIMSAH <OFF>:` takes ON or OFF); the name of an arrowhead (`DIMBLK`, `DIMBLK1`, `DIMBLK2`, `DIMLDRBLK`) is read without its underscore, `"_None"` as `"None"` and `"_DOT"` as `"Dot"`, a period is the default, `""` is refused and an unknown block writes `Block "nosuch" not defined` before the refusal |
@@ -1424,6 +1453,26 @@ point `bad argument type: 2D/3D point: 1.5` (in `grdraw`, a colour or highlight 
 `bad argument type: fixnump: 1.5`; a `grvecs` matrix containing `NaN` or `Infinity` returns `nil` and draws nothing)
 (AutoCAD 2021, probe g1; its console draws nothing and says `nil`, so the drawing of the canvas is the presenter's own,
 tested against its colours).
+
+### Layouts, dialogs and other programs
+
+`(layoutlist)` gives the names of the layouts of the drawing but Model, in the order of their tabs: `("Layout1" "Second")` in a
+drawing with those two tabs (the order is the documented one; the console has no `layoutlist` to measure it). `(initdia)` makes
+the next command the routine starts show its file dialog as one typed at the prompt does: a command a
+routine starts with `command` asks for its file on the command line even with FILEDIA 1 (see
+[Commands: command and vl-cmdf](#commands-command-and-vl-cmdf)), so `(initdia) (command "_.SAVEAS")` is the way to the Save
+As dialog; FILEDIA 0 still keeps it on the command line, `(initdia 0)` takes the request back, it lasts for one command only,
+and a routine that ends without running a command takes it back. Only the file dialogs follow it: the dialogs of HATCH, TEXT, MTEXT
+and the like stay on the command line for a routine, which is open. It gives `nil`. `(acad_colordlg colour [flag])` shows the window's Select Color dialog on an index colour, 0 (ByBlock) to 256
+(ByLayer), without the ByLayer and ByBlock buttons when the flag is `nil`, and gives the index chosen, or `nil` when the user
+gives up, when no window shows the dialog (as AutoCAD's console, which has no dialogs) and for a colour outside 0 to 256; a true
+colour picked in the dialog is not an index and gives `nil`. A host that draws its own dialog handles the request
+`"ACADCOLORDLG"` of [`CadCommandSession.UiRequested`](xref:OpenCAD2D.CadCommandSession), whose
+[`CadUiRequestEventArgs.ColorDialog`](xref:OpenCAD2D.CadUiRequestEventArgs.ColorDialog) is a
+[`CadColorDialogRequest`](xref:OpenCAD2D.CadColorDialogRequest), and puts the index in `Answer`. `(startapp program [file])`
+starts a Windows program, with the file (or the arguments) after its name, and gives 33 where it started and `nil` where it did not
+or where no window starts programs. AutoCAD 2021's console has none of these four functions (`; error: bad function:
+INITDIA`), so what they give follows AutoCAD's reference and is not measured; the same holds for the values written here.
 
 ### grread
 
@@ -2230,9 +2279,10 @@ older `vlax-get-property`, `vlax-put-property` and `vlax-invoke-method`, and the
 
 | Object | Properties | Methods |
 |---|---|---|
-| application | `ActiveDocument`, `Application` | `Update` |
-| document | `Application`, `ActiveSpace` (writable), `ActiveLayer` (writable), `ModelSpace`, `PaperSpace`, `Blocks`, `Layers`, `TextStyles`, `Linetypes`, `DimStyles`, `SelectionSets`, `ActiveSelectionSet`, `PickfirstSelectionSet`, `Name`, `FullName`, `Path` | `StartUndoMark`, `EndUndoMark` |
-| a collection | `Count`, `Application`, `ObjectName` and `Handle` of a table | `Item`; `Add` of `SelectionSets`, `Layers`, `Blocks` (`Origin`, `Name`), `TextStyles`, `Linetypes` and `DimStyles` |
+| application | `ActiveDocument`, `Application` | `Update`, `ZoomExtents` |
+| document | `Application`, `ActiveSpace` (writable), `ActiveLayer` (writable), `ModelSpace`, `PaperSpace`, `Blocks`, `Layers`, `TextStyles`, `Linetypes`, `DimStyles`, `SelectionSets`, `ActiveSelectionSet`, `PickfirstSelectionSet`, `Layouts`, `ActiveLayout` (writable), `Name`, `FullName`, `Path` | `StartUndoMark`, `EndUndoMark`, `GetVariable`, `SetVariable`, `Regen` |
+| a collection | `Count`, `Application`, `ObjectName` and `Handle` of a table | `Item`; `Add` of `SelectionSets`, `Layers`, `Blocks` (`Origin`, `Name`), `TextStyles`, `Linetypes`, `DimStyles` and `Layouts` |
+| a layout | `Name`, `TabOrder`, `ModelType`, `Block`, `Application` | |
 | a selection set | `Name`, `Count`, `Application` | `Item`, `Clear`, `Delete`, `AddItems`, `RemoveItems`, `Select`, `SelectAtPoint`, `Highlight`, `Update` |
 | a block, model space, a layout | `Name` (writable on non-layout blocks), `Count`, `IsLayout`, `IsXRef`, `IsDynamicBlock`, `Origin` (writable), and what every object has | `Item`, `AddLine`, `AddCircle`, `AddArc`, `AddLightWeightPolyline`, `AddText`, `AddMText`, `AddPoint`, `InsertBlock` |
 | every record, block and entity | `Application`, `Document`, `Handle`, `ObjectName`, `ObjectID`, `OwnerID` | |
@@ -2694,6 +2744,24 @@ Command: (vla-get-Name (vla-get-PickfirstSelectionSet doc))
 "PICKFIRST"
 ```
 
+#### Layouts, variables and the view
+
+`Layouts` of the document is a collection of the tabs, Model first at index 0, then the layouts in the order of their tabs:
+`(vla-get-Count (vla-get-Layouts doc))` is 3 in a drawing with the layouts Layout1 and Second (Model, Layout1, Second), `Item` takes a name in any case or an index
+(`Key not found` and `Description was not provided.` as for the other collections), and `Add` with a name makes a layout at the end,
+the sheet `ISO A3` on its side as `-LAYOUT New` makes it, and does not show it; a name in use is an `Automation Error.` with the
+words of the refusal. A layout has `Name`, `TabOrder` (Model 0), `ModelType` (`:vlax-true` for Model) and `Block`, the block of its
+sheet. `ActiveLayout` is the layout of the tab shown; put with a layout it shows that tab, as setting CTAB does.
+
+`(vla-GetVariable doc "LTSCALE")` is a variant of the type the variable has: 2 for a whole number (3 where it is beyond 16 bits), 5 for a
+real, 8 for a text, an array of doubles for a point; a name no variable has is `Automation Error. Invalid argument`.
+`(vla-SetVariable doc "LTSCALE" 2.5)` takes a number, a text or a variant of one and sets the variable as `setvar` does, the same
+refusals being the same `Automation Error. Invalid argument`. `(vla-Regen doc acAllViewports)` gives `nil` and does nothing: the
+window draws every change as it is made. `(vla-ZoomExtents app)` shows the drawing as ZOOM Extents does, one step of undo.
+
+AutoCAD 2021's console has no object model, so these members follow AutoCAD's reference and the probes of the other members;
+the words of the errors above are the presenter's, not measured.
+
 #### The current layer and the undo marks
 
 `ActiveLayer` put with a layer's object sets CLAYER. `StartUndoMark` and `EndUndoMark` are UNDO Begin and End: the steps
@@ -2814,8 +2882,8 @@ an error (`LispException`) is skipped. A value that is no object is `bad argumen
 The `vlr-` functions, with `vl-load-reactors` and `vlax-queueexpr`, are [built](#reactors). The `vlax-ldata-` functions are
 [built](#data-kept-in-the-drawing). These are not defined, and a call is `; error: no function definition: NAME`: the others
 listed here.
-`vlax-add-cmd`, `vlax-remove-cmd` and the product keys are [defined and refused](#functions-of-autocad-alone). The `Layouts` and `Documents`
-collections, `GetXData` and `SetXData`,
+`vlax-add-cmd`, `vlax-remove-cmd` and the product keys are [defined and refused](#functions-of-autocad-alone). The `Documents`
+collection, `GetXData` and `SetXData`,
 `SelectOnScreen`, a selection by fence or polygon, `Utility` and `Preferences` are not there either: a `vla-` function of
 one of them is not defined, or where its name is defined for another object, it is `unknown name`.
 

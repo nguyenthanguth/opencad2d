@@ -64,7 +64,7 @@ namespace OpenCAD2D
         {
             DxfViewport through = Document.ActiveViewport;
 
-            if (through != null && !through.Locked)
+            if (through != null && !Document.IsViewLocked(through))
             {
                 GeoPoint2 center = through.ViewCenter;
                 double height = through.ViewHeight;
@@ -102,7 +102,7 @@ namespace OpenCAD2D
             Guard.Argument(IsFinite(second), nameof(second), "A corner of the window is not a finite point.");
             DxfViewport through = Document.ActiveViewport;
 
-            if (through != null && !through.Locked)
+            if (through != null && !Document.IsViewLocked(through))
             {
                 DisplayBox box = CadZoom.Window(first, second);
                 Guard.Argument(!CadZoom.IsFlat(box), nameof(second), WindowHasNoSize);
@@ -192,7 +192,7 @@ namespace OpenCAD2D
             Guard.Positive(factor, nameof(factor), "A scale factor is a finite number above nought.");
             DxfViewport through = Document.ActiveViewport;
 
-            if (through != null && !through.Locked)
+            if (through != null && !Document.IsViewLocked(through))
             {
                 GeoPoint2 center = through.ViewCenter;
                 double height = through.ViewHeight;
@@ -226,7 +226,7 @@ namespace OpenCAD2D
         {
             DxfViewport through = Document.ActiveViewport;
 
-            if (through != null && !through.Locked)
+            if (through != null && !Document.IsViewLocked(through))
             {
                 bool took = InStep("ZOOM", () => CadZoom.PreviousOfViewport(_session, "ZOOM", through.Handle));
 
@@ -266,7 +266,7 @@ namespace OpenCAD2D
             );
             DxfViewport through = Document.ActiveViewport;
 
-            if (through != null && !through.Locked)
+            if (through != null && !Document.IsViewLocked(through))
             {
                 MoveViewport(through, "PAN", CadZoom.PannedCenter(through, displacement), through.ViewHeight);
                 return;
@@ -552,7 +552,7 @@ namespace OpenCAD2D
         {
             DxfViewport through = Document.ActiveViewport;
 
-            if (through != null && !through.Locked)
+            if (through != null && !Document.IsViewLocked(through))
             {
                 throw new InvalidOperationException(
                     "ZOOM "

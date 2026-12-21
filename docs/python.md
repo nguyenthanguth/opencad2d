@@ -1209,7 +1209,7 @@ are `ValueError`s that leave the drawing as it was.
 A viewport shows model space at a scale. `add_viewport(frame, scale, center=None, frozen_layers=())` takes the rectangle on the sheet in
 millimetres (`[x1, y1, x2, y2]`, any two opposite corners), the scale as `"1:10"` or as paper millimetres to a unit (`0.2` is 1:5), the point of
 model space at the middle of the frame (the middle of what model space draws where left out) and the layers to freeze in this viewport
-only. A frame 200 by 100 at 1:10 shows 2 000 by 1 000 units. It gives the handle of the viewport:
+only. A frame 200 by 100 at 1:10 shows 2 000 by 1 000 units. The viewport's annotation scale is the scale asked for where the drawing lists it (`1:10` for `"1:10"`), else CANNOSCALE. It gives the handle of the viewport:
 
 ```python
 main = sheet.add_viewport((20, 120, 220, 280), "1:10", center=(600, 400), frozen_layers=["Notes"])
@@ -1711,7 +1711,7 @@ not installed there, as the app brings its own copy of the package. [Python comm
 The wheel carries the stubs of the library, so an editor completes the .NET names and checks a script that uses them. They
 are a PEP 561 stub package per top-level namespace, `GeometryHelper-stubs` and `OpenCAD2D-stubs` (an `__init__.pyi` for each
 of the 19 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
-`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 982 types and 19 996 members (a member is one stub
+`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 983 types and 19 999 members (a member is one stub
 entry, each overload once), and the summary of each type and member as its docstring, so hovering `GeoPoint3(` in Pylance
 shows its overloads and what each does. A class written in several files shows all its summaries joined in the hover.
 The same text is on the docs site as the [Python API](../docfx/python-api/index.md), a page for each type with

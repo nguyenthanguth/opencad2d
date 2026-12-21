@@ -88,6 +88,13 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Gets whether the view of a viewport is locked: its display is locked and VPMAX has not maximized it. AutoCAD 2021 lets
+        /// the view of a locked viewport be panned and zoomed while it is maximized (the view it had comes back at VPMIN), so a
+        /// locked viewport of 1:50 maximized takes ZOOM Extents in model space, with no switch to Paper space.
+        /// </summary>
+        internal bool IsViewLocked(DxfViewport viewport) => viewport.Locked && !IsMaximizedViewport(viewport.Handle);
+
         /// <summary>Gets whether the viewport of the handle is the one VPMAX has maximized in its layout and VPMIN has not yet taken back.</summary>
         internal bool IsMaximizedViewport(string handle) =>
             handle != null

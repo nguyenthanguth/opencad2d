@@ -963,7 +963,9 @@ namespace OpenCAD2D
         /// Adds a viewport to a layout that shows model space at a scale, as MVIEW with two corners and the scale of ZOOM nXP:
         /// the frame is the viewport's rectangle on the sheet, the view is centred on a point of model space and shows
         /// <paramref name="scale"/> paper millimetres to the unit, and the layers named are frozen in this viewport only. A frame
-        /// 200 wide and 100 high at 1:50 shows 10 000 by 5 000 units. One undo step.
+        /// 200 wide and 100 high at 1:50 shows 10 000 by 5 000 units. The viewport's annotation scale is the scale asked for where
+        /// the drawing lists it, so annotative text of 1:50 shows in a viewport of 1:50 whatever CANNOSCALE is; for a scale the
+        /// drawing does not list it is CANNOSCALE. One undo step.
         /// </summary>
         /// <param name="document">The drawing.</param>
         /// <param name="layout">The layout, not Model.</param>
@@ -1074,7 +1076,13 @@ namespace OpenCAD2D
                     viewport.ViewCenter = viewCenter;
                     viewport.ViewHeight = viewHeight;
                     viewport.On = true;
-                    DxfAnnotationScale initialScale = CadCommands.ScaleNamed(s.Database, s.Database.Cannoscale);
+
+                    // The annotation scale is the scale asked for where the drawing lists it (1:50 for a viewport of 1:50, so that
+                    // the annotative text of 1:50 shows in it), else CANNOSCALE as MVIEW stamps it.
+                    DxfAnnotationScale initialScale = CadCommands.ScaleNamed(
+                        s.Database,
+                        CadAnnotationScale.MatchScaleName(s.Database, sheet / units)
+                    ) ?? CadCommands.ScaleNamed(s.Database, s.Database.Cannoscale);
 
                     if (initialScale != null)
                     {

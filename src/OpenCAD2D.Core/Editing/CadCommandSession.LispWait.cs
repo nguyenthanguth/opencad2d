@@ -358,6 +358,9 @@ namespace OpenCAD2D
 
             _lispTyped = false;
 
+            // An (initdia) is for the next command of the routine that asked it: a routine that ends without one takes it back.
+            _initDialogsPending = false;
+
             // The routine returns with a command it started still waiting and wrote nothing after the prompt it asked: AutoCAD writes
             // that prompt again (EE's UCS E, D1451), so the line is there for the answer or Esc to go on (the text of a routine
             // that follows the prompt is the line already).

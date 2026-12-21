@@ -109,6 +109,12 @@ namespace OpenCAD2D.Lisp
         /// <summary>Gets or sets whether one pick or one window ends the selection, as <c>(ssget ":S")</c> does.</summary>
         internal bool Single { get; set; }
 
+        /// <summary>
+        /// Gets or sets whether the selection takes points only, as <c>(ssget "+.:S")</c> does: a pick on nothing does not start a
+        /// window, and no option but Add, Remove, Undo and SIngle is taken.
+        /// </summary>
+        internal bool PointOnly { get; set; }
+
         /// <summary>Gets or sets what a selection keeps: whether an object, by its handle, matches the filter of <c>ssget</c>; null for every object.</summary>
         internal Func<string, bool> Accepts { get; set; }
 

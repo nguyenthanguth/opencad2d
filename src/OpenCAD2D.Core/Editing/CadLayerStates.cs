@@ -40,9 +40,10 @@ namespace OpenCAD2D
     /// The layer states of a drawing kept as AutoCAD 2021 keeps them: an XRECORD for each state in the dictionary
     /// ACAD_LAYERSTATES of the layer table's extension dictionary, its mask of the properties it restores (91), its
     /// description (301), a flag (290), the current layer (302), then for each layer, last of the table first, its handle
-    /// (330), its flags (90: 1 off, 2 frozen, 4 locked, 8 plotted, 16 frozen in new viewports), its colour (62, with the true
-    /// colour in 92 after the rest), lineweight (370), linetype (331), plot style (1) and transparency (440). A state saved
-    /// of a drawing of the layers 0 and A, A red, reads 91 2047, then A with 62 1, then 0 with 62 7.
+    /// (330), its flags (90: 1 off, 2 frozen, 4 locked, 8 plotted, 16 frozen in new viewports, 32 frozen in the viewport the
+    /// state was saved from), its colour (62, with the true colour in 92 after the rest), lineweight (370), linetype (331),
+    /// plot style (1) and transparency (440). A state saved of a drawing of the layers 0 and A, A red, reads 91 2047, then A
+    /// with 62 1, then 0 with 62 7.
     /// </summary>
     /// <remarks>
     /// The mask's flags are AutoCAD's: 1 on or off, 2 frozen, 4 locked, 8 plot, 0x10 frozen in new viewports, 0x20 colour,
@@ -67,6 +68,15 @@ namespace OpenCAD2D
         internal const int All = 0x7FF;
         internal const int Hidden = 0x8000;
         internal const int LastRestored = 0x10000;
+
+        /// <summary>
+        /// The flag of a layer in a state (group 90) AutoCAD 2021 sets for a layer frozen in the viewport the state was saved
+        /// from. Restored, the layer is frozen in the drawing (in the viewport, where it is restored as viewport overrides).
+        /// </summary>
+        internal const int FrozenInViewport = 0x20;
+
+        /// <summary>The flags of a layer in a state (group 90) that say it is frozen: 2, and <see cref="FrozenInViewport"/>.</summary>
+        internal const int FrozenFlags = 2 | FrozenInViewport;
 
         /// <summary>The prefix of the hidden state AutoCAD keeps as the layer snapshot of a named view.</summary>
         internal const string ViewPrefix = "ACAD_VIEWS_";
@@ -182,12 +192,19 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Saves the layers of the drawing as they stand into a state of a name, made or written anew: the dictionary
-        /// ACAD_LAYERSTATES made where the drawing has none, as AutoCAD makes it at the first state saved.
+        /// ACAD_LAYERSTATES made where the drawing has none, as AutoCAD makes it at the first state saved. Saved from a viewport
+        /// of a layout worked through, the layers are as that viewport shows them (<see cref="Snapshot"/>).
         /// </summary>
-        internal static void Save(DxfDatabase database, string name, string description, int mask)
+        internal static void Save(
+            DxfDatabase database,
+            string name,
+            string description,
+            int mask,
+            DxfViewport viewport = null
+        )
         {
             DxfXrecord record = Find(database, name);
-            List<DxfTypedValue> data = Snapshot(database, mask, description);
+            List<DxfTypedValue> data = Snapshot(database, mask, description, viewport);
 
             if (record != null)
             {
@@ -208,8 +225,20 @@ namespace OpenCAD2D
             states.SetAt(name, new DxfXrecord { Data = data });
         }
 
-        /// <summary>The data of a state of the layers as they stand: the mask, description, flag and current layer, then each layer, last first.</summary>
-        internal static List<DxfTypedValue> Snapshot(DxfDatabase database, int mask, string description)
+        /// <summary>
+        /// The data of a state of the layers as they stand: the mask, description, flag and current layer, then each layer, last
+        /// first, those of external references among them (with their group 93, as AutoCAD 2021 saves them). With a viewport, as
+        /// AutoCAD saves a state from a viewport worked through, each layer is as that viewport shows it: a layer frozen in the
+        /// viewport carries flag 0x20, and the colour, linetype, lineweight and transparency are the viewport's overrides where
+        /// there are any (measured in AutoCAD 2021); the plot style of a drawing of named plot styles is too, which was not
+        /// measured.
+        /// </summary>
+        internal static List<DxfTypedValue> Snapshot(
+            DxfDatabase database,
+            int mask,
+            string description,
+            DxfViewport viewport = null
+        )
         {
             var data = new List<DxfTypedValue>
             {
@@ -221,38 +250,55 @@ namespace OpenCAD2D
 
             foreach (DxfLayerTableRecord layer in database.LayerTable.Reverse())
             {
-                if (layer.Handle == null || layer.IsDependent)
+                if (layer.Handle == null)
                 {
                     continue;
                 }
 
                 data.Add(new DxfTypedValue(330, layer.Handle));
-                AddLayer(data, database, layer.Name, layer);
+                AddLayer(data, database, layer.Name, layer, viewport);
             }
 
             return data;
         }
 
-        /// <summary>A layer's properties after its handle or name: 90, 62, 370, 331, 1, 440 and, of a true colour, 92.</summary>
+        /// <summary>
+        /// A layer's properties after its handle or name: 90, 62, 370, 93 (of a layer of an external reference), 331, 1, 440 and,
+        /// of a true colour, 92; as the viewport shows the layer where there is one, but for the plot style of a drawing plotted
+        /// by colour, which is "Color_" and the layer's own colour as AutoCAD 2021 writes it.
+        /// </summary>
         private static void AddLayer(
             List<DxfTypedValue> data,
             DxfDatabase database,
             string name,
-            DxfLayerTableRecord layer
+            DxfLayerTableRecord layer,
+            DxfViewport viewport
         )
         {
+            DxfLayerViewportProperties there = viewport != null ? layer.GetViewportOverrides(viewport) : null;
             int flags =
                 (layer.IsOff ? 1 : 0)
                 | (layer.IsFrozen ? 2 : 0)
                 | (layer.IsLocked ? 4 : 0)
                 | (layer.IsPlottable ? 8 : 0)
-                | (layer.ViewportVisibilityDefault ? 16 : 0);
-            int index = Math.Abs(layer.ColorIndex);
+                | (layer.ViewportVisibilityDefault ? 16 : 0)
+                | (viewport != null && viewport.IsLayerFrozenInViewport(layer) ? FrozenInViewport : 0);
+            bool colorOverridden = there != null && there.IsColorOverridden;
+            int index = Math.Abs(colorOverridden ? there.Color.ColorIndex : layer.ColorIndex);
+            DxfLineWeight weight = there != null && there.IsLineWeightOverridden ? there.LineWeight : layer.LineWeight;
             data.Add(new DxfTypedValue(90, Int(flags)));
             data.Add(new DxfTypedValue(62, Int(index)));
-            data.Add(new DxfTypedValue(370, Int((int)layer.LineWeight)));
-            string linetype = database.LinetypeTable.Has(layer.LinetypeName)
-                ? database.LinetypeTable[layer.LinetypeName].Handle
+            data.Add(new DxfTypedValue(370, Int((int)weight)));
+
+            // A layer of an external reference carries the bits of what the drawing changed of it, 0 where it changed nothing.
+            if (layer.IsDependent)
+            {
+                data.Add(new DxfTypedValue(93, Int(CadXrefLayers.Overrides(layer) ?? 0)));
+            }
+
+            string linetypeName = there != null && there.IsLinetypeOverridden ? there.Linetype : layer.LinetypeName;
+            string linetype = database.LinetypeTable.Has(linetypeName)
+                ? database.LinetypeTable[linetypeName].Handle
                 : null;
 
             if (linetype != null)
@@ -260,17 +306,32 @@ namespace OpenCAD2D
                 data.Add(new DxfTypedValue(331, linetype));
             }
 
+            string layerPlotStyle =
+                there != null && there.IsPlotStyleOverridden ? there.PlotStyleName : layer.PlotStyleName;
             string plotStyle =
-                !database.PlotStyleMode && !string.IsNullOrEmpty(layer.PlotStyleName)
-                    ? layer.PlotStyleName
-                    : "Color_" + Int(index);
+                !database.PlotStyleMode && !string.IsNullOrEmpty(layerPlotStyle)
+                    ? layerPlotStyle
+                    : "Color_" + Int(Math.Abs(layer.ColorIndex));
             data.Add(new DxfTypedValue(1, plotStyle));
-            data.Add(new DxfTypedValue(440, Int(TransparencyValue(layer.Transparency))));
+            data.Add(
+                new DxfTypedValue(
+                    440,
+                    Int(
+                        TransparencyValue(
+                            there != null && there.IsTransparencyOverridden ? there.Transparency : layer.Transparency
+                        )
+                    )
+                )
+            );
 
-            if (layer.TrueColor.HasValue)
+            int? trueColor = colorOverridden
+                ? (there.Color.IsByColor ? there.Color.ColorValue : (int?)null)
+                : layer.TrueColor;
+
+            if (trueColor.HasValue)
             {
                 data.Add(
-                    new DxfTypedValue(92, Int(unchecked((int)(0xC2000000u | (uint)(layer.TrueColor.Value & 0xFFFFFF)))))
+                    new DxfTypedValue(92, Int(unchecked((int)(0xC2000000u | (uint)(trueColor.Value & 0xFFFFFF)))))
                 );
             }
         }
@@ -354,7 +415,7 @@ namespace OpenCAD2D
             string plotStyle = PlotStyleOf(database, groups);
 
             return ((mask & On) != 0 && layer.IsOff != ((flags & 1) != 0))
-                || ((mask & Frozen) != 0 && layer.IsFrozen != ((flags & 2) != 0))
+                || ((mask & Frozen) != 0 && layer.IsFrozen != ((flags & FrozenFlags) != 0))
                 || ((mask & Locked) != 0 && layer.IsLocked != ((flags & 4) != 0))
                 || ((mask & Plot) != 0 && layer.IsPlottable != ((flags & 8) != 0))
                 || ((mask & NewViewportFrozen) != 0 && layer.ViewportVisibilityDefault != ((flags & 16) != 0))
@@ -476,7 +537,7 @@ namespace OpenCAD2D
                 int flags = its == null ? 0 : Whole(its, 90);
                 bool frozen =
                     its != null && (mask & Frozen) != 0
-                        ? flags != int.MinValue && (flags & 2) != 0
+                        ? flags != int.MinValue && (flags & FrozenFlags) != 0
                         : database.LayerTable[current].IsFrozen;
 
                 if (
@@ -680,7 +741,8 @@ namespace OpenCAD2D
                 {
                     int flags = Whole(groups, 90);
                     flags = flags == int.MinValue ? 8 : flags;
-                    bool hidden = ((mask & On) != 0 && (flags & 1) != 0) || ((mask & Frozen) != 0 && (flags & 2) != 0);
+                    bool hidden =
+                        ((mask & On) != 0 && (flags & 1) != 0) || ((mask & Frozen) != 0 && (flags & FrozenFlags) != 0);
 
                     if (hidden != viewport.IsLayerFrozenInViewport(layer))
                     {
@@ -765,9 +827,9 @@ namespace OpenCAD2D
                 layer.IsOff = (flags & 1) != 0;
             }
 
-            if ((mask & Frozen) != 0 && !(current && (flags & 2) != 0))
+            if ((mask & Frozen) != 0 && !(current && (flags & FrozenFlags) != 0))
             {
-                layer.IsFrozen = (flags & 2) != 0;
+                layer.IsFrozen = (flags & FrozenFlags) != 0;
             }
 
             if ((mask & Locked) != 0)

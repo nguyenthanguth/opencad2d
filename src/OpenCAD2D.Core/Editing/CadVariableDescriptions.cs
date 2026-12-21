@@ -25,6 +25,8 @@ namespace OpenCAD2D
                 "What runs now, as a sum: 1 a command, 2 a transparent command inside it, 4 a script. 0 when the command line is idle.",
             ["CMDNAMES"] =
                 "The names of the commands that run now, the one inside another after a slash, as LINE'ZOOM. Empty when none runs.",
+            ["ACADLSPASDOC"] =
+                "Whether acad.lsp is loaded into every drawing that is opened (1) or into the first one only (0).",
             ["LISPINIT"] =
                 "Whether AutoLISP starts clean for each drawing (1) or keeps its functions from one drawing to the next (0).",
             ["ERRNO"] =

@@ -6604,8 +6604,11 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Whether the wheel and the middle button change the view of the viewport worked through: one is, its display not locked.</summary>
-        private bool MovesThrough => Through is DxfViewport through && !through.Locked;
+        /// <summary>
+        /// Whether the wheel and the middle button change the view of the viewport worked through: one is, its display not locked
+        /// (one VPMAX has maximized counts as not locked).
+        /// </summary>
+        private bool MovesThrough => Through is DxfViewport through && !Document.IsViewLocked(through);
 
         /// <summary>The space picks, snaps and grips work in: model space through a viewport, else the space shown.</summary>
         private CadSpace WorkSpace => Through != null ? Document.ModelSpace : Space;

@@ -2668,6 +2668,7 @@ namespace OpenCAD2D.Wpf
             file.Session.LoadSecurity = _loadSecurity;
             file.Session.LispEnvironment = _lispEnvironment;
             file.Session.Lisp.HelpOpener = PlotHelp.Open;
+            file.Session.Lisp.AppStarter = LispApps.Start;
             file.Session.Lisp.InterruptPoll = _escapePoll.Pressed;
             file.Session.Lisp.InterruptPollEnded = _escapePoll.Ended;
             SeedRevcloudLengths(file.Session);
@@ -2712,6 +2713,8 @@ namespace OpenCAD2D.Wpf
                 "lisp-registry.txt"
             );
 
+            _lispStartup.AcadLspAsDoc =
+                file.Session.Remembered.TryGetValue("acadlspasdoc", out double asDoc) && asDoc != 0.0;
             _lispStartup.OnDocumentOpened(file.Session);
             RunPythonStartup(file.Session);
         }
@@ -2973,6 +2976,31 @@ namespace OpenCAD2D.Wpf
                     if (PickColor != null)
                     {
                         _afterCommand = PickCurrentColor;
+                        e.Handled = true;
+                    }
+
+                    break;
+                case "ACADCOLORDLG":
+                    // acad_colordlg: Select Color on the index the routine gave; the index chosen is the answer, none for Cancel
+                    // and for a true colour, which only an index can stand for.
+                    if (PickColor != null && e.ColorDialog != null)
+                    {
+                        CadColorDialogRequest request = e.ColorDialog;
+                        DxfColor start =
+                            request.ColorNumber == 256 ? DxfColor.ByLayer
+                            : request.ColorNumber == 0 ? DxfColor.ByBlock
+                            : DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)request.ColorNumber);
+                        var dialog = new SelectColorViewModel(start, request.OffersByLayerAndByBlock);
+
+                        if (PickColor(dialog) && !dialog.Color.IsByColor)
+                        {
+                            e.Answer = (
+                                dialog.Color.IsByLayer ? 256
+                                : dialog.Color.IsByBlock ? 0
+                                : dialog.Color.ColorIndex
+                            ).ToString(CultureInfo.InvariantCulture);
+                        }
+
                         e.Handled = true;
                     }
 

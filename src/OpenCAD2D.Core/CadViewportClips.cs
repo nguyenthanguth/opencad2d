@@ -374,6 +374,48 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gets the viewport a handle names for a command that asks for a viewport: the viewport itself, or the viewport a clip
+        /// boundary clips, as AutoCAD 2021's VPCLIP, VPMAX and VPLAYER ? take a click on the edge of a clipped viewport for the
+        /// viewport. Null for any other object, and for a handle the drawing does not have.
+        /// </summary>
+        /// <param name="document">The document.</param>
+        /// <param name="handle">The handle picked.</param>
+        /// <returns>The viewport, or null.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
+        internal static DxfViewport ViewportOf(CadDocument document, string handle)
+        {
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
+
+            if (string.IsNullOrWhiteSpace(handle))
+            {
+                return null;
+            }
+
+            DxfEntity picked = document.FindEntity(handle.Trim());
+
+            if (picked is DxfViewport viewport)
+            {
+                return viewport;
+            }
+
+            if (picked != null && Partners(document).TryGetValue(handle.Trim(), out List<string> linked))
+            {
+                foreach (string partner in linked)
+                {
+                    if (document.FindEntity(partner) is DxfViewport clipped)
+                    {
+                        return clipped;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
         /// Gets the handles given with, for each viewport clipped by an entity among them, that entity, and for each entity that
         /// clips a viewport among them, that viewport, as AutoCAD takes the two for one object when either is picked ("2 found"):
         /// those given, then the partners in ordinal order of their handles, each once.
