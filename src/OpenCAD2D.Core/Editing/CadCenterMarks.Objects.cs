@@ -417,6 +417,18 @@ namespace OpenCAD2D
             g.G(90, 0);
         }
 
+        /// <summary>
+        /// Whether an INSERT is a center mark or a centerline: one of the actions it is tied to (<see cref="ActionsOf(DxfFile, DxfEntity)"/>)
+        /// has a center mark's or a centerline's body and names the INSERT, the way an array's INSERT is told (<see cref="CadArrays.Find"/>).
+        /// </summary>
+        /// <param name="database">The drawing.</param>
+        /// <param name="entity">The entity; anything but an INSERT is not one.</param>
+        internal static bool IsMarkOrLine(DxfDatabase database, DxfEntity entity) =>
+            entity is DxfBlockReference
+            && Holds(database)
+            && ActionsOf(database.File, entity)
+                .Exists(t => string.Equals(t.InsertHandle, entity.Handle, StringComparison.OrdinalIgnoreCase));
+
         /// <summary>The handles a network lists, in order.</summary>
         internal static List<string> ActionsOf(DxfItem network)
         {
