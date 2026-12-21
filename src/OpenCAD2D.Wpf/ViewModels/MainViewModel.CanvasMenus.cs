@@ -26,7 +26,7 @@ namespace OpenCAD2D.Wpf
         /// Paste, Paste as Block, Paste to Original Coordinates), Isolate, Undo, Redo, Pan, Zoom, SteeringWheels,
         /// Convert PS to MS (Convert MS to PS on the paper; grey, its SPACETRANS is not built), Quick Select..., QuickCalc, Find... and Options.... The Edit menu: Repeat, the items of
         /// the object menu AutoCAD merges in for the objects selected (Edit... for one text, Polyline for one polyline, Size
-        /// Columns Equally and the rest for one table, Display Locked for viewports; none for objects of more than one kind),
+        /// Columns Equally and the rest for one table, Display Locked for viewports, Array for one associative array; none for objects of more than one kind),
         /// Clipboard, Isolate, Erase, Move, Copy Selection, Scale, Rotate, Draw Order, Group, Add Selected, Select Similar,
         /// Deselect All, Quick Select..., QuickCalc, Find..., Properties and Quick Properties. The Command menu: Enter, Cancel,
         /// Recent Input (the answers given at prompts of the kind asked, <see cref="CadCommandSession.RecentInput"/>, where there
@@ -225,11 +225,11 @@ namespace OpenCAD2D.Wpf
                     true,
                     new[]
                     {
-                        DrawOrderItem("Bring to Front", "F", 'F'),
-                        DrawOrderItem("Send to Back", "B", 'B'),
+                        OptionItem("Bring to Front", "DRAWORDER F", 'F'),
+                        OptionItem("Send to Back", "DRAWORDER B", 'B'),
                         CadMenuItemViewModel.Separator(),
-                        DrawOrderItem("Bring Above Objects", "A", 'A'),
-                        DrawOrderItem("Send Under Objects", "U", 'U'),
+                        OptionItem("Bring Above Objects", "DRAWORDER A", 'A'),
+                        OptionItem("Send Under Objects", "DRAWORDER U", 'U'),
                     },
                     'w'
                 )
@@ -241,8 +241,8 @@ namespace OpenCAD2D.Wpf
                     {
                         MenuCommand("Group", "GROUP"),
                         MenuCommand("Ungroup", "UNGROUP"),
-                        GroupEditItem("Add to Group", "Add"),
-                        GroupEditItem("Remove from Group", "Remove"),
+                        OptionItem("Add to Group", "GROUPEDIT Add"),
+                        OptionItem("Remove from Group", "GROUPEDIT Remove"),
                     }
                 )
             );
@@ -473,17 +473,16 @@ namespace OpenCAD2D.Wpf
                 'I'
             );
 
-        /// <summary>An item of Draw Order: DRAWORDER with its option, the selection ordered, as AutoCAD's ai_draworder.</summary>
-        private CadMenuItemViewModel DrawOrderItem(string header, string option, char key) =>
-            HasCommand("DRAWORDER")
-                ? new CadMenuItemViewModel(header, () => StartCommandWithOption("DRAWORDER " + option), accessKey: key)
+        /// <summary>
+        /// An item that starts the command of a line with its options kept for the prompts that offer them
+        /// (<see cref="StartCommandWithOption"/>), as "DRAWORDER F" (the selection ordered, as AutoCAD's ai_draworder), "GROUPEDIT Add"
+        /// (the group is picked, then Add objects asks its objects) or "ARRAYEDIT Method Divide" (the array selected is the pickfirst
+        /// set); grey where the drawing has no such command.
+        /// </summary>
+        private CadMenuItemViewModel OptionItem(string header, string line, char key = '\0') =>
+            HasCommand(line.Split(' ')[0])
+                ? new CadMenuItemViewModel(header, () => StartCommandWithOption(line), accessKey: key)
                 : NotBuilt(header, key);
-
-        /// <summary>An item of Group that starts GROUPEDIT with an option ready for its "Enter an option" prompt: the group is picked, then Add objects or Remove objects asks its objects.</summary>
-        private CadMenuItemViewModel GroupEditItem(string header, string option) =>
-            HasCommand("GROUPEDIT")
-                ? new CadMenuItemViewModel(header, () => StartCommandWithOption("GROUPEDIT " + option))
-                : NotBuilt(header);
 
         /// <summary>An item that starts a command of the drawing shown; grey where it has no such command.</summary>
         private CadMenuItemViewModel MenuCommand(string header, string command, char key = '\0') =>
