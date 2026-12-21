@@ -215,18 +215,59 @@
                                 <ComboBox
                                     Style="{StaticResource GhComboBox}"
                                     Width="120"
-                                    SelectedIndex="0"
-                                    IsEnabled="False"
-                                >
-                                    <ComboBoxItem Content="Uniform Scale" />
-                                </ComboBox>
+                                    ItemsSource="{Binding ScaleKinds}"
+                                    SelectedItem="{Binding ScaleKind, Mode=TwoWay}"
+                                    AutomationProperties.Name="Scale kind"
+                                />
                                 <TextBox
                                     Style="{StaticResource BlockNumber}"
                                     Width="70"
                                     Margin="6,0,0,0"
                                     Text="{Binding Scale, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    Visibility="{Binding IsScaleUniform, Converter={StaticResource Shown}}"
                                     AutomationProperties.Name="Uniform scale"
                                 />
+                                <StackPanel
+                                    Orientation="Horizontal"
+                                    Visibility="{Binding IsScaleSeparate, Converter={StaticResource Shown}}"
+                                >
+                                    <TextBlock
+                                        Text="X"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                        Margin="6,0,3,0"
+                                        VerticalAlignment="Center"
+                                    />
+                                    <TextBox
+                                        Style="{StaticResource BlockNumber}"
+                                        Width="52"
+                                        Text="{Binding ScaleX, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        AutomationProperties.Name="X scale"
+                                    />
+                                    <TextBlock
+                                        Text="Y"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                        Margin="6,0,3,0"
+                                        VerticalAlignment="Center"
+                                    />
+                                    <TextBox
+                                        Style="{StaticResource BlockNumber}"
+                                        Width="52"
+                                        Text="{Binding ScaleY, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        AutomationProperties.Name="Y scale"
+                                    />
+                                    <TextBlock
+                                        Text="Z"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                        Margin="6,0,3,0"
+                                        VerticalAlignment="Center"
+                                    />
+                                    <TextBox
+                                        Style="{StaticResource BlockNumber}"
+                                        Width="52"
+                                        Text="{Binding ScaleZ, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        AutomationProperties.Name="Z scale"
+                                    />
+                                </StackPanel>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                 <CheckBox
