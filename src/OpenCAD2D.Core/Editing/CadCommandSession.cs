@@ -1267,8 +1267,8 @@ namespace OpenCAD2D
 
                         WritePick();
 
-                        // "+." with :S gives nil at a pick on nothing (AutoCAD 2021, fp3 a10), the prompt is not asked again.
-                        if (Prompt.Kind == CadPromptKind.Selection && PointOnlyAsk && _single)
+                        // "+." with :S, and ":E:S", give nil at a pick on nothing (AutoCAD 2021, fp3 a10, a11 G6), the prompt is not asked again.
+                        if (Prompt.Kind == CadPromptKind.Selection && (PointOnlyAsk || MissEndsAsk) && _single)
                         {
                             EndSelection(true);
                             return true;

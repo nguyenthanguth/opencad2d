@@ -137,6 +137,9 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>Says the plugin refused the value in the box when it was written, as a value the setting itself refuses is said.</summary>
+        internal void Refuse(string words) => Error = words;
+
         /// <summary>Puts what the setting holds in the box.</summary>
         private void Read()
         {
@@ -228,7 +231,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// OK: gives every setting the value in its row, all at once, and writes the settings file once. Nothing is set, and
-        /// false given, where a row is refused.
+        /// false given, where a row is refused, whether the setting refuses its value or the plugin refuses it when it is
+        /// written: that row is then marked in red with the plugin's words, and no value of the other rows is kept.
         /// </summary>
         /// <returns>Whether the values were applied.</returns>
         public bool Apply()
@@ -238,10 +242,19 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            _model.SetPluginSettings(
-                _plugin,
-                Rows.Select(r => new KeyValuePair<CadPluginSetting, object>(r.Setting, r.Entered))
-            );
+            try
+            {
+                _model.SetPluginSettings(
+                    _plugin,
+                    Rows.Select(r => new KeyValuePair<CadPluginSetting, object>(r.Setting, r.Entered))
+                );
+            }
+            catch (PluginSettingRefusedException refusal)
+            {
+                Rows.First(r => ReferenceEquals(r.Setting, refusal.Setting)).Refuse(refusal.Message);
+                return false;
+            }
+
             return true;
         }
 

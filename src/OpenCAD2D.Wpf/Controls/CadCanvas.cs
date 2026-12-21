@@ -2618,13 +2618,21 @@ namespace OpenCAD2D.Wpf
                         _boxCorner = overridden;
                     }
 
-                    Session?.StartWindow(corner);
-                    _boxOpen = true;
-                    _boxing = true;
-                    _boxTo = at;
-                    Options.Hover = null;
-                    RequestRender();
-                    InvalidateVisual();
+                    // A "Select objects:" that takes no window (ssget ":E:S") answers a click on nothing itself, nil at once.
+                    if (Session != null && !Session.StartWindow(corner))
+                    {
+                        CancelGesture();
+                        Click(at, shift);
+                    }
+                    else
+                    {
+                        _boxOpen = true;
+                        _boxing = true;
+                        _boxTo = at;
+                        Options.Hover = null;
+                        RequestRender();
+                        InvalidateVisual();
+                    }
                 }
 
                 e.Handled = true;

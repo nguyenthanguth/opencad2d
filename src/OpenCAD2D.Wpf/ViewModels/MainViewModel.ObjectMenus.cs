@@ -118,6 +118,15 @@ namespace OpenCAD2D.Wpf
 
                     items.Add(AnnotativeScaleMenu());
                     break;
+                case "ARRAY" when one:
+                    CadMenuItemViewModel array = ArrayMenu(document, handles[0]);
+
+                    if (array != null)
+                    {
+                        items.Add(array);
+                    }
+
+                    break;
                 case "XREF":
                     if (one)
                     {
@@ -223,6 +232,75 @@ namespace OpenCAD2D.Wpf
                 : CadCenterMarks.IsMarkOrLine(document.Database, insert) ? "CENTERMARK"
                 : insert.AttributeCollection.Count > 0 ? "ATTBLOCKREF"
                 : "BLOCKREF";
+        }
+
+        /// <summary>
+        /// Array of the array menus (OBJECT_ARRAY, OBJECT_PATHARRAY and OBJECT_POLARARRAY of AutoCAD 2021's menu file), for the one
+        /// associative array selected: each item runs ARRAYEDIT on it with the option its macro gives (_arrayedit _columns), the
+        /// array's own parameters changed as ARRAYEDIT changes them. A rectangular array's has Edit Array, Reset, Edit Source Objects
+        /// In-place, Replace Item, Base Point, Columns, Rows and Levels; a polar one's Angle Between Items, Fill Angle, Items,
+        /// Rows, Levels and Rotate Items in place of Columns; a path one's Method (Divide or Measure), Items, Rows, Levels, Align
+        /// Items and Z Direction. The menu file gives these no access keys. Null where the array's parameters cannot be read.
+        /// </summary>
+        private CadMenuItemViewModel ArrayMenu(CadDocument document, string handle)
+        {
+            CadAssocArray array = CadArrays.TryRead(document, handle);
+
+            if (array == null)
+            {
+                return null;
+            }
+
+            var items = new List<CadMenuItemViewModel>
+            {
+                OptionItem("Edit Array", "ARRAYEDIT"),
+                CadMenuItemViewModel.Separator(),
+                OptionItem("Reset", "ARRAYEDIT RESet"),
+                OptionItem("Edit Source Objects In-place", "ARRAYEDIT Source"),
+                OptionItem("Replace Item", "ARRAYEDIT REPlace"),
+                CadMenuItemViewModel.Separator(),
+            };
+
+            switch (array.Kind)
+            {
+                case CadArrayKind.Polar:
+                    items.Add(OptionItem("Angle Between Items", "ARRAYEDIT Angle"));
+                    items.Add(OptionItem("Fill Angle", "ARRAYEDIT Fill"));
+                    items.Add(CadMenuItemViewModel.Separator());
+                    items.Add(OptionItem("Base Point", "ARRAYEDIT Base"));
+                    items.Add(OptionItem("Items", "ARRAYEDIT Items"));
+                    items.Add(OptionItem("Rows", "ARRAYEDIT Rows"));
+                    items.Add(OptionItem("Levels", "ARRAYEDIT Levels"));
+                    items.Add(OptionItem("Rotate Items", "ARRAYEDIT ROTate"));
+                    break;
+                case CadArrayKind.Path:
+                    items.Add(
+                        Submenu(
+                            "Method",
+                            new[]
+                            {
+                                OptionItem("Divide", "ARRAYEDIT Method Divide"),
+                                OptionItem("Measure", "ARRAYEDIT Method Measure"),
+                            }
+                        )
+                    );
+                    items.Add(CadMenuItemViewModel.Separator());
+                    items.Add(OptionItem("Base Point", "ARRAYEDIT Base"));
+                    items.Add(OptionItem("Items", "ARRAYEDIT Items"));
+                    items.Add(OptionItem("Rows", "ARRAYEDIT Rows"));
+                    items.Add(OptionItem("Levels", "ARRAYEDIT Levels"));
+                    items.Add(OptionItem("Align Items", "ARRAYEDIT Align"));
+                    items.Add(OptionItem("Z Direction", "ARRAYEDIT Z"));
+                    break;
+                default:
+                    items.Add(OptionItem("Base Point", "ARRAYEDIT Base"));
+                    items.Add(OptionItem("Columns", "ARRAYEDIT Columns"));
+                    items.Add(OptionItem("Rows", "ARRAYEDIT Rows"));
+                    items.Add(OptionItem("Levels", "ARRAYEDIT Levels"));
+                    break;
+            }
+
+            return Submenu("Array", items);
         }
 
         /// <summary>

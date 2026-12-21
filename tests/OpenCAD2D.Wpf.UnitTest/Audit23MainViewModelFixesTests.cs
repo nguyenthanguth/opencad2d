@@ -481,7 +481,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         // ---- Row 46: MainViewModel.PluginSettings multithreaded races ----
 
         [Fact]
-        public void Row46_SetPluginSettings_WhenSecondSettingThrows_StillNotifiesAndSavesFirst()
+        public void Row46_SetPluginSettings_WhenSecondSettingThrows_SetsNoneAndSaysWhich()
         {
             string settingsPath = Path.Combine(_folder.FullPath, "settings.json");
             var model = new MainViewModel { SettingsPath = settingsPath };
@@ -489,10 +489,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             CadPluginSetting first = MakePropertySetting(target, nameof(ThrowingSecondSettingTarget.First));
             CadPluginSetting second = MakePropertySetting(target, nameof(ThrowingSecondSettingTarget.Second));
 
-            int notifications = 0;
-            model.PluginSettingsChanged += (s, e) => notifications++;
-
-            Assert.Throws<ArgumentException>(() =>
+            // lo1 (the partial apply this test pinned until then): the first value is put back when the second is refused
+            PluginSettingRefusedException refusal = Assert.Throws<PluginSettingRefusedException>(() =>
                 model.SetPluginSettings(
                     "Demo",
                     new[]
@@ -503,10 +501,115 @@ namespace OpenCAD2D.Wpf.UnitTest
                 )
             );
 
-            Assert.True(notifications >= 1);
-            Assert.Contains("Demo/First=updated", model.Settings.PluginSettings);
-            GlobalSettings saved = GlobalSettings.Load(settingsPath);
-            Assert.Contains("Demo/First=updated", saved.PluginSettings);
+            Assert.Same(second, refusal.Setting);
+            Assert.Equal("The setting Second refused its value: refused on write", refusal.Message);
+            Assert.Equal("initial", target.First);
+            Assert.Equal("ok", target.Second);
+            Assert.DoesNotContain("Demo/First=updated", model.Settings.PluginSettings);
+            Assert.DoesNotContain("Demo/First=updated", GlobalSettings.Load(settingsPath).PluginSettings);
+        }
+
+        [Fact]
+        public void Row46_SetPluginSettings_WhenALaterSettingThrows_PutsBackWhatTheSettingsHeldBefore()
+        {
+            string settingsPath = Path.Combine(_folder.FullPath, "settings.json");
+            var model = new MainViewModel { SettingsPath = settingsPath };
+            var target = new ThrowingSecondSettingTarget();
+            CadPluginSetting first = MakePropertySetting(target, nameof(ThrowingSecondSettingTarget.First));
+            CadPluginSetting second = MakePropertySetting(target, nameof(ThrowingSecondSettingTarget.Second));
+            model.SetPluginSettings(
+                "Demo",
+                new[]
+                {
+                    new KeyValuePair<CadPluginSetting, object>(first, "kept"),
+                    new KeyValuePair<CadPluginSetting, object>(second, "fine"),
+                }
+            );
+
+            Assert.Throws<PluginSettingRefusedException>(() =>
+                model.SetPluginSettings(
+                    "Demo",
+                    new[]
+                    {
+                        new KeyValuePair<CadPluginSetting, object>(first, "changed"),
+                        new KeyValuePair<CadPluginSetting, object>(second, "boom"),
+                    }
+                )
+            );
+
+            Assert.Equal("kept", target.First);
+            Assert.Equal("fine", target.Second);
+            Assert.Contains("Demo/First=kept", model.Settings.PluginSettings);
+            Assert.DoesNotContain("Demo/First=changed", model.Settings.PluginSettings);
+            Assert.Contains("Demo/First=kept", GlobalSettings.Load(settingsPath).PluginSettings);
+        }
+
+        [Fact]
+        public void Row46_SetPluginSettings_WhenASetterThrowsAnythingButAFatalError_IsARefusalToo()
+        {
+            string settingsPath = Path.Combine(_folder.FullPath, "settings.json");
+            var model = new MainViewModel { SettingsPath = settingsPath };
+            var target = new InvalidSecondSettingTarget();
+            CadPluginSetting first = MakePropertySetting(target, nameof(InvalidSecondSettingTarget.First));
+            CadPluginSetting second = MakePropertySetting(target, nameof(InvalidSecondSettingTarget.Second));
+
+            // an exception that is no ArgumentException is the same refusal, in its own words, and sets none
+            PluginSettingRefusedException refusal = Assert.Throws<PluginSettingRefusedException>(() =>
+                model.SetPluginSettings(
+                    "Demo",
+                    new[]
+                    {
+                        new KeyValuePair<CadPluginSetting, object>(first, "updated"),
+                        new KeyValuePair<CadPluginSetting, object>(second, "boom"),
+                    }
+                )
+            );
+
+            Assert.Same(second, refusal.Setting);
+            Assert.Equal("The setting Second refused its value: the plugin is busy", refusal.Message);
+            Assert.Equal("initial", target.First);
+            Assert.DoesNotContain("Demo/First=updated", model.Settings.PluginSettings);
+
+            // and OK in the dialog shows it on its row, never throwing
+            using (var dialog = new PluginSettingsViewModel(model, "Demo", "A test plugin", new[] { first, second }))
+            {
+                dialog.Rows[0].Text = "updated";
+                dialog.Rows[1].Text = "boom";
+
+                Assert.False(dialog.Apply());
+                Assert.Equal("The setting Second refused its value: the plugin is busy", dialog.Rows[1].Error);
+            }
+        }
+
+        [Fact]
+        public void Row46_PluginSettingsOk_WhenAPluginRefusesAValue_ShowsItOnItsRowAndKeepsTheDialogOpen()
+        {
+            string settingsPath = Path.Combine(_folder.FullPath, "settings.json");
+            var model = new MainViewModel { SettingsPath = settingsPath };
+            var target = new ThrowingSecondSettingTarget();
+            CadPluginSetting first = MakePropertySetting(target, nameof(ThrowingSecondSettingTarget.First));
+            CadPluginSetting second = MakePropertySetting(target, nameof(ThrowingSecondSettingTarget.Second));
+
+            using (var dialog = new PluginSettingsViewModel(model, "Demo", "A test plugin", new[] { first, second }))
+            {
+                dialog.Rows[0].Text = "updated";
+                dialog.Rows[1].Text = "boom";
+                Assert.True(dialog.CanApply);
+
+                Assert.False(dialog.Apply());
+
+                Assert.False(dialog.CanApply);
+                Assert.Equal(string.Empty, dialog.Rows[0].Error);
+                Assert.Equal("The setting Second refused its value: refused on write", dialog.Rows[1].Error);
+                Assert.Equal("initial", target.First);
+
+                // a value the plugin takes clears it, and OK applies both
+                dialog.Rows[1].Text = "fine";
+                Assert.True(dialog.CanApply);
+                Assert.True(dialog.Apply());
+                Assert.Equal("updated", target.First);
+                Assert.Equal("fine", target.Second);
+            }
         }
 
         [Fact]
@@ -618,6 +721,29 @@ namespace OpenCAD2D.Wpf.UnitTest
                     if (value == "boom")
                     {
                         throw new ArgumentException("refused on write");
+                    }
+
+                    _second = value;
+                }
+            }
+        }
+
+        private sealed class InvalidSecondSettingTarget
+        {
+            private string _second = "ok";
+
+            [CadSetting("First")]
+            public string First { get; set; } = "initial";
+
+            [CadSetting("Second")]
+            public string Second
+            {
+                get => _second;
+                set
+                {
+                    if (value == "boom")
+                    {
+                        throw new InvalidOperationException("the plugin is busy");
                     }
 
                     _second = value;
