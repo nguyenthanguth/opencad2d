@@ -906,23 +906,45 @@ namespace OpenCAD2D.Wpf
         #region What the buttons run
 
         /// <summary>
-        /// Leaves the prompt of one of HATCH's own options (Select objects, remove Boundaries) with Enter, as often as it takes, so
-        /// that the point prompt is back; the objects selected so far are kept. At the point prompt, or with no HATCH running, it
-        /// does nothing (an Enter there would end HATCH).
+        /// Leaves the prompt of one of HATCH's own options (Select objects, remove Boundaries, the corner of a window, the point of
+        /// the origin) with Enter, as often as it takes, so that "Pick internal point" is back; the objects selected so far are
+        /// kept. (Esc would end HATCH at the origin's point and lose the areas picked.) At "Pick internal point", or with no HATCH
+        /// running, it does nothing (an Enter there would end HATCH).
         /// </summary>
-        private void ReturnToPointPrompt()
+        /// <returns>
+        /// False where HATCH has ended or asks the corner of a window (which only a corner or Esc answers), so that a button has
+        /// nothing to act on and HATCH is left asking.
+        /// </returns>
+        private bool ReturnToPointPrompt()
         {
             for (int left = 3; left > 0; left--)
             {
                 CadPrompt prompt = Session?.Prompt;
 
-                if (!(Session?.IsRunning ?? false) || prompt == null || prompt.Kind == CadPromptKind.Point)
+                if (
+                    !(Session?.IsRunning ?? false)
+                    || prompt == null
+                    || string.Equals(prompt.Message, CadCommands.HatchPointMessage, StringComparison.Ordinal)
+                )
                 {
-                    return;
+                    return true;
+                }
+
+                // Enter is refused at the corner of a window, which only a corner or Esc answers: a button leaves it alone.
+                if (Session.AsksWindowCorner)
+                {
+                    return false;
                 }
 
                 _model.Execute(string.Empty);
+
+                if (!Session.IsRunning)
+                {
+                    return false;
+                }
             }
+
+            return string.Equals(Session?.Prompt?.Message, CadCommands.HatchPointMessage, StringComparison.Ordinal);
         }
 
         private void PickPoints()
@@ -941,8 +963,10 @@ namespace OpenCAD2D.Wpf
         {
             if (IsCreation)
             {
-                ReturnToPointPrompt();
-                _model.Execute("S");
+                if (ReturnToPointPrompt())
+                {
+                    _model.Execute("S");
+                }
             }
             else
             {
@@ -954,8 +978,10 @@ namespace OpenCAD2D.Wpf
         {
             if (IsCreation)
             {
-                ReturnToPointPrompt();
-                _model.Execute("B");
+                if (ReturnToPointPrompt())
+                {
+                    _model.Execute("B");
+                }
             }
             else
             {
@@ -1009,9 +1035,14 @@ namespace OpenCAD2D.Wpf
         {
             if (IsCreation)
             {
-                ReturnToPointPrompt();
-                Keep(CadCommands.HatchInheritKey, string.Equals(how, "Source", StringComparison.Ordinal) ? 1.0 : 0.0);
-                _model.Execute("Inherit properties");
+                if (ReturnToPointPrompt())
+                {
+                    Keep(
+                        CadCommands.HatchInheritKey,
+                        string.Equals(how, "Source", StringComparison.Ordinal) ? 1.0 : 0.0
+                    );
+                    _model.Execute("Inherit properties");
+                }
             }
             else
             {
@@ -1036,8 +1067,10 @@ namespace OpenCAD2D.Wpf
             if (IsCreation)
             {
                 // Enter at the point prompt makes the hatch of the areas picked; at the prompt of an option it is left first.
-                ReturnToPointPrompt();
-                _model.Execute(string.Empty);
+                if (ReturnToPointPrompt())
+                {
+                    _model.Execute(string.Empty);
+                }
             }
             else
             {

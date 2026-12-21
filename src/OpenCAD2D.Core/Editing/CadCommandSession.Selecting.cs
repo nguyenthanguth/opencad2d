@@ -86,6 +86,12 @@ namespace OpenCAD2D
         internal IReadOnlyList<string> PickFirstOrder { get; set; } = Array.Empty<string>();
         private CadPrompt _asked;
         private string _option;
+
+        /// <summary>
+        /// Gets whether the prompt asks for a corner of a window, a crossing or a box of a selection: a point or Esc answers it, and
+        /// Enter is refused with "Invalid window specification."
+        /// </summary>
+        internal bool AsksWindowCorner => _option == "Window" || _option == "Crossing" || _option == "BOX";
         private bool _removing;
         private bool _single;
         private List<GeoPoint2> _multiple;

@@ -24,8 +24,29 @@ namespace OpenCAD2D
             /// <summary>The handles Boundary set is limited to; null for every object of the space.</summary>
             public List<string> Candidates;
 
+            private GeoPoint2? _originOnce;
+
             /// <summary>The origin of "Set new origin" answered No: this run's hatches alone are laid from it.</summary>
-            public GeoPoint2? OriginOnce;
+            public GeoPoint2? OriginOnce
+            {
+                get => _originOnce;
+                set
+                {
+                    _originOnce = value;
+                    OriginInherited = false;
+                }
+            }
+
+            /// <summary>Whether <see cref="OriginOnce"/> is the origin of the hatch an Inherit Properties took (HPINHERIT 1), not one the Origin option set.</summary>
+            public bool OriginInherited { get; private set; }
+
+            /// <summary>Takes the origin of a hatch picked for Inherit Properties as this run's origin.</summary>
+            /// <param name="origin">The origin of the hatch.</param>
+            public void InheritOrigin(GeoPoint2 origin)
+            {
+                _originOnce = origin;
+                OriginInherited = true;
+            }
 
             /// <summary>The loops draW boundary drew, in the order they were drawn, which no object makes.</summary>
             public readonly List<CadBoundaryLoop> Drawn = new List<CadBoundaryLoop>();

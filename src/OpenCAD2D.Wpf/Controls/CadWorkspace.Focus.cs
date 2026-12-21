@@ -42,6 +42,24 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>
+        /// A button of the ribbon takes no keyboard, so a box of the ribbon the keyboard is in never loses it to the click, and its
+        /// text (bound to be set on losing the keyboard) would be left unset as the button acts: the text is set first, but only
+        /// where it was changed, and not by a click inside the box itself (a click for the caret leaves a half-typed number alone).
+        /// </summary>
+        private void OnRibbonMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (
+                Keyboard.FocusedElement is TextBox box
+                && RibbonArea.IsAncestorOf(box)
+                && !(e.OriginalSource is Visual clicked && (ReferenceEquals(clicked, box) || box.IsAncestorOf(clicked)))
+                && box.GetBindingExpression(TextBox.TextProperty)?.IsDirty == true
+            )
+            {
+                CommitOnEnter.FlushFocusedText();
+            }
+        }
+
         private void OnRibbonComboClosed(object sender, EventArgs e)
         {
             // Only where the keyboard was in the ribbon as the list closed: a click on the command line closes the list too.

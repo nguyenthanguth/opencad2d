@@ -133,6 +133,11 @@ namespace OpenCAD2D.Wpf
                 new KeyboardFocusChangedEventHandler(OnRibbonGotKeyboardFocus),
                 true
             );
+            RibbonArea.AddHandler(
+                UIElement.PreviewMouseLeftButtonDownEvent,
+                new MouseButtonEventHandler(OnRibbonMouseDown),
+                true
+            );
             DockedLayerManagerPanel.EscapeRequested += (s, e) => CanvasView.Focus();
             StartHistory();
             DataContextChanged += OnDataContextChanged;

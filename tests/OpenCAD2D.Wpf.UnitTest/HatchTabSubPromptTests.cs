@@ -150,5 +150,46 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(how == "Source" ? 10.0 : 0.0, made.GetPatternDefinitionAt(0).BaseX, 9);
             }
         }
+
+        [Fact]
+        public void WhileTheSecondCornerOfAWindowIsAsked_NoButtonActs_AndHatchIsLeftAskingWithItsAreas()
+        {
+            MainViewModel model = Plates();
+            model.Execute("HATCH");
+            HatchTabViewModel tab = model.HatchTab;
+            model.Execute("5,5");
+
+            tab.SelectCommand.Execute(null);
+            model.Execute("500,500");
+            string asked = model.Prompt;
+            Assert.StartsWith("Specify opposite corner", asked, StringComparison.Ordinal);
+
+            // None of them feeds its answer ("S", "B", Enter) to the corner, nor ends HATCH.
+            tab.PickPointsCommand.Execute(null);
+            tab.SelectCommand.Execute(null);
+            tab.RemoveCommand.Execute(null);
+            tab.CloseCommand.Execute(null);
+
+            Assert.True(model.Session.IsRunning);
+            Assert.Equal(asked, model.Prompt);
+            Assert.Empty(model.Document.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.DoesNotContain(model.History, l => l.Contains("Invalid"));
+        }
+
+        [Fact]
+        public void Close_WhileThePointOfTheOriginIsAsked_LeavesTheOrigin_AndMakesTheHatchOfTheAreasPicked()
+        {
+            MainViewModel model = Plates();
+            model.Execute("HATCH");
+            HatchTabViewModel tab = model.HatchTab;
+            model.Execute("5,5");
+            tab.SetOriginCommand.Execute(null);
+            Assert.Equal("Select point:", model.Prompt);
+
+            tab.CloseCommand.Execute(null);
+
+            Assert.False(model.Session.IsRunning);
+            Assert.Single(model.Document.ModelSpace.Block.OfType<DxfHatch>());
+        }
     }
 }

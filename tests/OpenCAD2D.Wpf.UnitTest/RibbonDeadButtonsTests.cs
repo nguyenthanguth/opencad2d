@@ -14,8 +14,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 {
     /// <summary>
     /// The buttons of the Text Editor tab and the Table Cell tab that were greyed for good, because the style of a ribbon
-    /// button set IsEnabled to false and that outranks the state of the command: each is enabled as its command says, and
-    /// each starts its command.
+    /// button set IsEnabled to false and that outranks the state of the command: each is enabled as its command says.
     /// </summary>
     public sealed class RibbonDeadButtonsTests
     {
