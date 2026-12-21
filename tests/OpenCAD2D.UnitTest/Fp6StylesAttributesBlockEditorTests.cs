@@ -9,7 +9,7 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// Package fp6: PURGE and the block the Block Editor has open, the Standard multileader and table styles every drawing
-    /// has, MLEADERSCALE following a modified current style, a dimension style renamed with its children, TEXTEDIT on a
+    /// has, MLEADERSCALE and a modified current style, a dimension style renamed with its children, TEXTEDIT on a
     /// locked layer, and the multiline attribute through ATTSYNC, ATTREDEF, the Enhanced Attribute Editor and ATTIPEDIT.
     /// </summary>
     public sealed class Fp6StylesAttributesBlockEditorTests : IDisposable
@@ -195,8 +195,10 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ModifyingTheScaleOfTheCurrentMultileaderStyle_GivesMLeaderscaleTheNewScale_InTheSameUndoStep()
+        public void ModifyingTheScaleOfTheCurrentMultileaderStyle_LeavesMLeaderscaleAsItWas()
         {
+            // AutoCAD 2021 (ms1 m3b V1, m3e A1): a new scale of the current style leaves MLEADERSCALE alone; the earlier
+            // "follows" of this test was unmeasured. Setting the style current again gives the scale (MLeaderScaleTests).
             CadDocument document = WithStyleOfFive();
             Run(Session(document), "CMLEADERSTYLE", "Five");
             Assert.Equal(5.0, document.Database.MLeaderscale);
@@ -204,7 +206,8 @@ namespace OpenCAD2D.UnitTest
             var settings = CadMLeaderStyleSettings.Of(CadMLeaderStyleEditor.Find(document.Database, "Five"));
             settings.Scale = 3.0;
             Assert.True(CadMLeaderStyleEditor.Apply(document, "Five", settings).Succeeded);
-            Assert.Equal(3.0, document.Database.MLeaderscale);
+            Assert.Equal(5.0, document.Database.MLeaderscale);
+            Assert.Equal(3.0, CadMLeaderStyleEditor.Find(document.Database, "Five").Scale);
 
             Assert.True(document.Undo());
             Assert.Equal(5.0, document.Database.MLeaderscale);
@@ -212,14 +215,15 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void MakingTheCurrentMultileaderStyleAnnotative_GivesMLeaderscaleNought()
+        public void MakingTheCurrentMultileaderStyleAnnotative_MakesMLeaderscaleReadNought_AndKeepsItsValue()
         {
             CadDocument document = WithStyleOfFive();
             Run(Session(document), "CMLEADERSTYLE", "Five");
             var settings = CadMLeaderStyleSettings.Of(CadMLeaderStyleEditor.Find(document.Database, "Five"));
             settings.Annotative = true;
             Assert.True(CadMLeaderStyleEditor.Apply(document, "Five", settings).Succeeded);
-            Assert.Equal(0.0, document.Database.MLeaderscale);
+            Assert.Equal(0.0, CadMLeaderStyleEditor.ScaleVariable(document.Database));
+            Assert.Equal(5.0, document.Database.MLeaderscale);
         }
 
         [Fact]

@@ -617,8 +617,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gives a new drawing the multileader style Standard (current) and the table style Standard, as AutoCAD's acad.dwt has
-        /// them, in the units of the drawing (<see cref="CadMLeaderStyleEditor.MakeStandard(DxfDatabase, bool)"/> and
+        /// Gives a new drawing the multileader styles Standard (current) and Annotative (Standard made annotative) and the table
+        /// style Standard, as AutoCAD's acad.dwt and acadiso.dwt have them, in the units of the drawing (<see cref="CadMLeaderStyleEditor.MakeStandard(DxfDatabase, bool)"/> and
         /// <see cref="CadTableStyleEditor.EnsureStandard"/>); call it once the drawing's MEASUREMENT is set. MakeStandard replaces a style
         /// and makes it current while EnsureStandard only adds one where there is none; the drawing is new, so they act alike.
         /// </summary>

@@ -2812,9 +2812,11 @@ namespace OpenCAD2D
                 );
             }
 
+            // Multiple says how many points it took only where they found something: two points on nothing are "0 found"
+            // (AutoCAD 2021, ms1 m1b), three points of which one is on an object "3 selected, 1 found" (m1b, case 4).
             string foundText =
                 (
-                    selectedPrefix > 0
+                    selectedPrefix > 0 && found > 0
                         ? selectedPrefix.ToString(CultureInfo.InvariantCulture) + " selected, "
                         : string.Empty
                 )

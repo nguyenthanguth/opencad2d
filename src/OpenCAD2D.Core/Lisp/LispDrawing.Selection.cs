@@ -180,6 +180,8 @@ namespace OpenCAD2D.Lisp
 
             internal bool MissEnds { get; set; }
 
+            internal bool Edge { get; set; }
+
             internal bool Locked { get; set; }
 
             internal GeoPoint2? Point { get; set; }
@@ -213,6 +215,7 @@ namespace OpenCAD2D.Lisp
                 ask.Single = request.Single;
                 ask.PointOnly = request.PointOnly;
                 ask.MissEnds = request.MissEnds;
+                ask.Edge = request.Edge;
 
                 if (request.Locked)
                 {
@@ -547,8 +550,9 @@ namespace OpenCAD2D.Lisp
                     request.Single = mode.IndexOf('S') > 0;
 
                     // AutoCAD 2021 (fp3 a11, G6): ":E:S" gives nil at a pick on nothing; ":S" alone asks for a window (G5), and
-                    // ":E" alone is not measured.
-                    request.MissEnds = request.Single && mode.IndexOf('E') > 0;
+                    // ":E" (also ":E:L") says "0 found" and asks again, with no window (ms1 m2, m2c, m2d).
+                    request.Edge = mode.IndexOf('E') > 0;
+                    request.MissEnds = request.Single && request.Edge;
                     request.Locked = mode.IndexOf('L') > 0;
                     filter = a.Length > 1 ? a[1] : null;
 

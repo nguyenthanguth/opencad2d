@@ -2618,7 +2618,7 @@ namespace OpenCAD2D.Wpf
                         _boxCorner = overridden;
                     }
 
-                    // A "Select objects:" that takes no window (ssget ":E:S") answers a click on nothing itself, nil at once.
+                    // A "Select objects:" that takes no window (ssget ":E", ":E:S") answers a click on nothing itself: nil at once for ":E:S", "0 found" for ":E".
                     if (Session != null && !Session.StartWindow(corner))
                     {
                         CancelGesture();

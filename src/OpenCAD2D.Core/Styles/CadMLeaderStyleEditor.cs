@@ -378,9 +378,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Makes a style current (CMLEADERSTYLE), as Set Current does, and gives MLEADERSCALE the style's scale, nought for an
-        /// annotative style, as AutoCAD 2021 does each time the variable is set, to the style already current too: with
-        /// MLEADERSCALE set to 2, a style of scale 5 made current gives 5 again. Refused where the drawing has no such style, or
+        /// Makes a style current (CMLEADERSTYLE), as Set Current does, and gives MLEADERSCALE the style's scale, as AutoCAD 2021
+        /// does each time the variable is set, to the style already current too: with MLEADERSCALE set to 2, a style of scale 5
+        /// made current gives 5 again. An annotative style gives its scale too, which the variable reads as nought while the style
+        /// is annotative (<see cref="ScaleVariable"/>). Refused where the drawing has no such style, or
         /// cannot hold the variables: a drawing with no CLASSES section to list DICTIONARYVAR in.
         /// </summary>
         /// <param name="document">The document.</param>
@@ -404,7 +405,7 @@ namespace OpenCAD2D
             string set = style.Name;
             string raw = RawCurrent(document.Database);
             string old = Current(document.Database);
-            double scale = ScaleOf(style);
+            double scale = style.Scale;
             double oldScale = document.Database.MLeaderscale;
             var planned = new List<CadEditRecord>();
 
@@ -534,8 +535,9 @@ namespace OpenCAD2D
         /// <summary>
         /// Writes the settings into a style, as OK of the Modify Multileader Style dialog, and gives every multileader of the
         /// style its values, those it has of its own kept (a value that differed from the style's before). Nothing is written,
-        /// and nothing refused, where they are the style's already. A new scale of the current style (or making it annotative)
-        /// gives MLEADERSCALE that scale (nought for an annotative one) in the same undo step, as making the style current does.
+        /// and nothing refused, where they are the style's already. MLEADERSCALE is left as it is, as AutoCAD 2021 leaves it
+        /// for a new scale of the current style (measured in accoreconsole): a style that becomes annotative makes it read
+        /// nought, and read what it held before once the style is not annotative (<see cref="ScaleVariable"/>).
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="name">The style's name.</param>
@@ -587,36 +589,9 @@ namespace OpenCAD2D
             };
             PlanReaders(document, uses, "Multileader style", set, planned);
 
-            // The scale of the current style is MLEADERSCALE, as Set Current makes it (nought for an annotative style): a new scale
-            // of the style gives it again. Another value of the style, or another style, leaves MLEADERSCALE as the user set it.
-            double scale = settings.Annotative ? 0.0 : settings.Scale;
-            double oldScale = document.Database.MLeaderscale;
-            bool followsScale =
-                string.Equals(Current(document.Database), set, StringComparison.OrdinalIgnoreCase)
-                && !scale.Equals(old.Annotative ? 0.0 : old.Scale)
-                && !scale.Equals(oldScale);
-
-            if (followsScale)
-            {
-                planned.Add(
-                    new CadEditRecord(
-                        CadEditRecordKind.SettingChanged,
-                        null,
-                        "MLEADERSCALE",
-                        oldScale.ToString("R", CultureInfo.InvariantCulture),
-                        scale.ToString("R", CultureInfo.InvariantCulture)
-                    )
-                );
-            }
-
             return document.ApplyEdit("MLEADERSTYLE", planned, s =>
             {
                 Write(s.Database, Find(s.Database, set), settings);
-
-                if (followsScale)
-                {
-                    s.Database.MLeaderscale = scale;
-                }
 
                 foreach (DxfMLeader mleader in uses)
                 {
@@ -864,10 +839,11 @@ namespace OpenCAD2D
         /// right attachment 178 = 6 (underline top line). A new drawing of the presenter's template (<paramref name="template"/>
         /// true) is given AutoCAD's templates' Standard: acadiso.dwt's in millimetres (text and arrows 4, landing 8, gap 2,
         /// break 3.75), acad.dwt's in inches (text and arrows 0.18, landing 0.36, gap 0.09, break 0.125), both with the right
-        /// attachment 178 = 1 (middle of the top line).
+        /// attachment 178 = 1 (middle of the top line). The template's drawing also holds the style Annotative, as AutoCAD's two
+        /// templates do (measured in accoreconsole): Standard of the same values, made annotative.
         /// </summary>
         /// <param name="database">The drawing.</param>
-        /// <param name="template">Whether it is a new drawing of the presenter's own template, which takes the template's Standard.</param>
+        /// <param name="template">Whether it is a new drawing of the presenter's own template, which takes the template's Standard and Annotative.</param>
         internal static void MakeStandard(DxfDatabase database, bool template = false)
         {
             if (database.NamedObjectsDictionary == null)
@@ -878,6 +854,16 @@ namespace OpenCAD2D
             var style = new DxfMLeaderStyle();
             Dictionary(database).SetAt("Standard", style);
             Write(database, style, StandardSettings(database, template));
+
+            if (template)
+            {
+                CadMLeaderStyleSettings annotative = StandardSettings(database, true);
+                annotative.Annotative = true;
+                var made = new DxfMLeaderStyle();
+                Dictionary(database).SetAt("Annotative", made);
+                Write(database, made, annotative);
+            }
+
             database.MLeaderstyle = "Standard";
         }
 
@@ -962,6 +948,21 @@ namespace OpenCAD2D
             style.Annotative == DxfAnnotativeStates.True ? 0.0 : style.Scale;
 
         /// <summary>
+        /// MLEADERSCALE as AutoCAD 2021 reads it: the value the drawing keeps (<see cref="DxfDatabase.MLeaderscale"/>, set by the
+        /// variable and by Set Current), nought while the current style is annotative. The kept value is not lost then: ticking
+        /// Annotative off gives it back, and a file keeps it (measured in accoreconsole: with 4 set and the current style
+        /// annotative, <c>getvar</c> says 0 and the saved DICTIONARYVAR says 4).
+        /// </summary>
+        /// <param name="database">The drawing.</param>
+        internal static double ScaleVariable(DxfDatabase database) =>
+            CurrentIsAnnotative(database) ? 0.0 : database.MLeaderscale;
+
+        /// <summary>Whether the current multileader style (CMLEADERSTYLE) is annotative: the one MLEADERSCALE then reads as nought.</summary>
+        /// <param name="database">The drawing.</param>
+        internal static bool CurrentIsAnnotative(DxfDatabase database) =>
+            Find(database, RawCurrent(database))?.Annotative == DxfAnnotativeStates.True;
+
+        /// <summary>
         /// The scale MLEADER gives a new multileader, as AutoCAD 2021 gives it: MLEADERSCALE where it is above nought, whatever
         /// the style's scale; with nought, one over the scale of the viewport it is drawn through where its style is not
         /// annotative (2 through a viewport of 1:2), else 1.
@@ -971,7 +972,7 @@ namespace OpenCAD2D
         /// <param name="through">The viewport model space is worked through; null for none.</param>
         internal static double NewScale(DxfDatabase database, DxfMLeaderStyle style, DxfViewport through)
         {
-            double set = database.MLeaderscale;
+            double set = ScaleVariable(database);
 
             if (set > 0.0 && !double.IsInfinity(set))
             {
