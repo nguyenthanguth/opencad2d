@@ -121,12 +121,14 @@ namespace OpenCAD2D
             foreach (DxfBlockReference old in olds)
             {
                 var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                var lines = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
                 foreach (DxfAttributeReference attribute in old.AttributeCollection)
                 {
                     if (!values.ContainsKey(attribute.Tag))
                     {
                         values[attribute.Tag] = attribute.TextString;
+                        lines[attribute.Tag] = AttributeValueOf(attribute);
                     }
                 }
 
@@ -145,6 +147,7 @@ namespace OpenCAD2D
                         RowSpacing = array != null ? array.RowSpacing : 0.0,
                         ColumnSpacing = array != null ? array.ColumnSpacing : 0.0,
                         Values = values,
+                        Lines = lines,
                     }
                 );
             }
@@ -187,7 +190,10 @@ namespace OpenCAD2D
 
                     foreach (DxfAttributeDefinition definition in definitions)
                     {
-                        values.Add(old.Values.TryGetValue(definition.Tag, out string kept) ? kept : null);
+                        Dictionary<string, string> kept = definition.IsMTextAttributeDefinition
+                            ? old.Lines
+                            : old.Values;
+                        values.Add(kept.TryGetValue(definition.Tag, out string value) ? value : null);
                     }
 
                     DxfBlockReference insert = old.IsArray
@@ -225,6 +231,7 @@ namespace OpenCAD2D
             public double RowSpacing;
             public double ColumnSpacing;
             public Dictionary<string, string> Values;
+            public Dictionary<string, string> Lines;
         }
     }
 }

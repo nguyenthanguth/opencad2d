@@ -89,7 +89,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             string plain = await Note(bench, 400.0);
 
             Assert.Equal(25.0, WordsHeight(bench, styled), 6);
-            Assert.Equal(2.5, WordsHeight(bench, plain), 6);
+            Assert.Equal(4.0, WordsHeight(bench, plain), 6);
             JsonNode after = await bench.Call("list_multileader_styles");
             Assert.False((bool)Row(after, "PLAN-NOTE")["current"]);
             Assert.Equal("Standard", (string)after.AsArray().Single(r => (bool)r["current"])["name"]);
@@ -120,7 +120,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             string plain = await Note(bench, 200.0);
 
             Assert.Equal(25.0, WordsHeight(bench, styled), 6);
-            Assert.Equal(2.5, WordsHeight(bench, plain), 6);
+            Assert.Equal(4.0, WordsHeight(bench, plain), 6);
             JsonNode after = await bench.Call("list_multileader_styles");
             Assert.Equal("Standard", (string)after.AsArray().Single(r => (bool)r["current"])["name"]);
             Assert.Equal(1.0, Convert.ToDouble(bench.Harness.Session.Backend.Variable("MLEADERSCALE")), 6);

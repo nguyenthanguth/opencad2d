@@ -26,8 +26,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("B-12", mleader.MText.Text);
             Assert.Equal("Standard", mleader.MLeaderStyle);
             DxfMLeaderStyle standard = CadMLeaderStyleEditor.Find(document.Database, "Standard");
-            Assert.Equal(2.5, standard.TextHeight);
-            Assert.Equal(2.5, standard.ArrowSize);
+            Assert.Equal(4.0, standard.TextHeight);
+            Assert.Equal(4.0, standard.ArrowSize);
             Assert.Equal("Standard", document.Database.MLeaderstyle);
             AssertReopens(document);
 

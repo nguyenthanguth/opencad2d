@@ -673,10 +673,11 @@ namespace OpenCAD2D.UnitTest
         public void AuditCountsObjectsInHundreds_FromTheDrawingsObjectCount()
         {
             // AutoCAD 2021 (console, l2p pb2): 150 lines more gave "Pass 1 200", 450 more "Pass 1 500": the count rounded up to a
-            // hundred (ours: from the presenter's own object count, which is not AutoCAD's).
+            // hundred (ours: from the presenter's own object count, which is not AutoCAD's). The metric template holds the Standard
+            // multileader and table styles, so 400 lines on it reach the count 450 lines reached before them.
             DxfDatabase database = CadTemplate.CreateMetric();
 
-            for (int i = 0; i < 450; i++)
+            for (int i = 0; i < 400; i++)
             {
                 database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1, 1, 0)));
             }

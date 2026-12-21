@@ -2828,8 +2828,7 @@ template (ezdxf's) writes others: the flow of the words by the style (172 of 5),
 of 0, no automatic column height (295 of 0), the overrides of the content type and of 14 and 18 alone (90 of 279552, no override of the
 text colour), and in an annotative multileader the scale in its context alone (40 of 50 at 1:50) with the record's own scale the
 style's (45 of 1, its override clear). Each change is one undo step. In a drawing
-of R2007 or later with no style to draw in, MLEADER first makes Standard current, metric as above (keeping template `AttachmentMiddleOfTop` on both sides), or in an imperial
-drawing (MEASUREMENT 0) AutoCAD 2021's no-style Standard: text and arrows 0.18, a landing of 0.36, a gap of 0.09, a break of 0.125 and right attachment `AttachmentBottomOfTopLine` (group 178 = 6),
+of R2007 or later with no style to draw in, MLEADER first makes Standard current, as AutoCAD 2021 gives a drawing it reads with none (measured): in a metric drawing (MEASUREMENT 1) text and arrows 4, a gap of 2, a landing of 0.36 and a break of 0.125, in an imperial one (MEASUREMENT 0) text and arrows 0.18, a gap of 0.09, a landing of 0.36 and a break of 0.125, and in both right attachment `AttachmentBottomOfTopLine` (group 178 = 6). A new drawing of the presenter's own template has the Standard of AutoCAD's templates instead: acadiso.dwt's in millimetres (text and arrows 4, a landing of 8, a gap of 2, a break of 3.75) and acad.dwt's in inches (0.18, 0.36, 0.09, 0.125), `AttachmentMiddleOfTop` on both sides,
 in the same undo step. A style of no content draws the leader alone, asking no text, its dogleg from the landing away from
 the arrow, as AutoCAD 2021 draws it. A style of block content (Type Block on the Content tab: Source block, one of the
 drawing's own blocks, Attachment Center extents or Insertion point, Color and Scale) asks "Enter attribute values" and
@@ -2843,7 +2842,9 @@ Hexagon, Triangle) are not offered. Scale multileaders to layout and Specify sca
 MLEADERSCALE is the scale of the multileaders drawn next, as in AutoCAD 2021: making a style current, by Set Current or
 `CMLEADERSTYLE`, gives it the style's scale (nought for an annotative style), even for the style already current; set by
 itself it leaves the style alone, so that with a style of scale 5 current, MLEADERSCALE 2 draws words 4 high at 8 while
-the style keeps 5. Nought draws at 1, or through a viewport of 1:10 at 10; a value below nought says `Cannot set
+the style keeps 5; a new scale of the current style in the Manager's Modify (or Annotative ticked) gives it to MLEADERSCALE in
+the same undo step, while Modify of another style, or of another value of the current one, leaves MLEADERSCALE as it is.
+Nought draws at 1, or through a viewport of 1:10 at 10; a value below nought says `Cannot set
 MLEADERSCALE to that value.` followed by `*Invalid*`, and a name of no style at CMLEADERSTYLE `Cannot set CMLEADERSTYLE to that value.` followed by `*Invalid*`. A scale
 other than the style's is the multileader's own, as AutoCAD writes it. The variable is kept in the drawing's
 DICTIONARYVAR MLEADERSCALE, which AutoCAD 2021 reads (a `$MLEADERSCALE` of the header it ignores), and reads 1 in a drawing
@@ -2962,6 +2963,10 @@ typed as an override of its style, as a dimension's rows are written. A frame on
 width of its widest row, and the leader holds that width and the height of all its rows (groups 40 and 41), as AutoCAD
 2021 writes them.
 
+TEXTEDIT and MTEDIT refuse a TEXT, an MTEXT or a dimension's text on a locked layer before the editor opens, `The object is on a
+locked layer.`, and ask for the next object, as AutoCAD 2021 does for a TEXT and an MTEXT (measured in accoreconsole; a dimension
+is refused the same way, unmeasured). Nothing is written and no undo step is made.
+
 QSELECT and FIND show the window's Quick Select and Find and Replace dialogs, whose logic is
 [`CadQuickSelect`](xref:OpenCAD2D.CadQuickSelect) and [`CadFind`](xref:OpenCAD2D.CadFind).
 Quick Select compares the rows of the Properties panel over selectable objects (skipping hidden group 60 entities and frozen
@@ -2989,7 +2994,7 @@ writes `No objects found.` when nothing matches. GROUP makes a GROUP of the
 ACAD_GROUP dictionary, named with Name, unnamed (`*A1`) without; with PICKSTYLE bit 1 set (1 or 3; 1 is the default), a pick of one member
 takes the whole of a selectable group (skipping frozen/viewport-frozen and other-space members), and with bit 2 set (2 or 3) selecting an associative hatch also selects its boundary objects; Ctrl+Shift+A switches bit 1 off and on (`<Group off>`). -PURGE never deletes
 what AutoCAD keeps: layer 0, the linetypes ByLayer, ByBlock and Continuous, the styles Standard and the
-current ones (including `CMLSTYLE` for multiline styles), the blocks of the spaces, the plot style Normal and every visual style; unreferenced anonymous blocks (`*D0`, `*U1`) and unreferenced layer `Defpoints` are purged as AutoCAD 2021 purges them, and a group is deleted when the group
+current ones (including `CMLSTYLE` for multiline styles), the blocks of the spaces and the block the Block Editor has open (the PURGE dialog lists it among the objects in use, `Block DOOR_900 is open in the Block Editor.`, so that BCLOSE does not find it gone), the plot style Normal and every visual style; unreferenced anonymous blocks (`*D0`, `*U1`) and unreferenced layer `Defpoints` are purged as AutoCAD 2021 purges them, and a group is deleted when the group
 holds nothing, named or unnamed (`Deleting group "*A1".`), whether it was never given a member or its members were all
 erased. `-PURGE Zero-length geometry` removes degenerate `LINE`, `ARC`, `CIRCLE`, `ELLIPSE`, `LWPOLYLINE`, heavy 2D `POLYLINE`, 3D `POLYLINE` and `SPLINE` curves on unlocked layers (skipping locked layers, silent when none are found, as `-PURGE Empty text objects` is), and `-PURGE All` runs zero-length geometry and empty text cleanup before asking for names and verification. With "Verify each name to be purged?" Yes (`[Yes/No] <Y>:`, refusing invalid answers with `Yes or No, please.`) it asks `Purge layer "EMPTY1"? <N>` (also refusing invalid answers with `Yes or No, please.`) in a single pass over objects unreferenced at the start, writing `No unreferenced ... found.` inline per kind and omitting `Deleting ...` and `N ... deleted.` lines, matching AutoCAD 2021. -PURGE says `Nested items = Off    Orphaned data = Off` first, as AutoCAD 2021 does, and in `Verify = No` purges pass after pass until nothing more is
 unused, so that a block OUTER inserted nowhere, holding the only INSERT of INNER, takes INNER with it, and the layer only
@@ -4606,8 +4611,9 @@ one undo step.
 
 ATTIPEDIT (ATI) asks "Select an attribute:" and edits the one clicked (that of the block drawn nearest the click, as -ATTEDIT
 takes it; the first of a block given by its handle) in place, in the box over it on the canvas, writing its value as one undo
-step; a click on the block's own lines says `Selected object is not an attribute.` An attribute of several lines is not edited
-here. SPELL (SP) shows the window's Check Spelling dialog, as AutoCAD 2021's: Where to check (Entire drawing, every space;
+step; a click on the block's own lines says `Selected object is not an attribute.` An attribute of several lines is edited as INSERT offers it,
+its lines apart by `\P` (`Alpha\PBeta`), and keeps them; the Enhanced Attribute Editor, ATTSYNC and ATTREDEF keep the lines of such an attribute
+too. SPELL (SP) shows the window's Check Spelling dialog, as AutoCAD 2021's: Where to check (Entire drawing, every space;
 Current space/layout; Selected objects, whose button closes the dialog for `Select objects:` and shows it again), Start, Not in
 dictionary, Suggestions with the replacement typed above them, Ignore, Ignore All, Change, Change All (the word changed
 wherever it comes again), Add to Dictionary, the main dictionary (the built-in English dictionary) and a custom dictionary file.

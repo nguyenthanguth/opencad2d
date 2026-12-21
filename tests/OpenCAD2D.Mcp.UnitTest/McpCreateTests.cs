@@ -567,7 +567,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             );
 
             Assert.Equal("NOTE", Entity<DxfMLeader>(bench, note).MText.Contents);
-            Near(10.0 * 2.5, Entity<DxfMLeader>(bench, note).MText.TextHeight);
+            Near(10.0 * 4.0, Entity<DxfMLeader>(bench, note).MText.TextHeight);
             Near(scaleBefore, Convert.ToDouble(bench.Harness.Session.Backend.Variable("MLEADERSCALE")));
             DxfTable made = Entity<DxfTable>(bench, table);
             Assert.Equal(4, made.NumRows);
