@@ -4,6 +4,10 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+## 4.1.0 (2026-12-21)
+
+A minor version: new features and fixes, nothing removed or renamed. Needs GeometryHelper 14.1.0.
+
 - **FIXED.** `(ssget ":E")` at a point that lies on no object says `0 found` and asks again, as AutoCAD 2021 does (measured), where it asked for the opposite corner of a window and took the next point as part of it; a second point on nothing says it again, Enter ends with `nil`, and a window typed with `W` still works. The same for `":E:L"`; a click on nothing says `0 found` the same way, with no rubber band.
 - **FIXED.** A new drawing has the multileader style Annotative beside Standard, as acadiso.dwt and acad.dwt have it: Standard's values (text and arrows 4 in millimetres, 0.18 in inches) made annotative. PURGE deletes it as AutoCAD does (`Deleting multileader style "Annotative".`) and keeps Standard.
 - **FIXED.** SELECT with Multiple and two points on nothing says `0 found` and asks `Select objects:` again, as AutoCAD 2021 does (measured), where it said `2 selected, 0 found`; the points are two misses and never a window, also with two lines between them. With a point on an object among them it still says `3 selected, 1 found`.
