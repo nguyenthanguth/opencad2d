@@ -379,7 +379,8 @@ namespace OpenCAD2D
             string drawingFolder,
             out string report,
             bool bold = false,
-            bool italic = false
+            bool italic = false,
+            string drawingCodePage = null
         )
         {
             CadFontFace face = Face(
@@ -390,7 +391,8 @@ namespace OpenCAD2D
                 out CadMissingFont missing,
                 out CadMissingFont missingBig,
                 bold,
-                italic
+                italic,
+                drawingCodePage
             );
             report = null;
 
@@ -577,6 +579,14 @@ namespace OpenCAD2D
                 .ToList();
         }
 
+        /// <summary>The code page a drawing's header names (<c>$DWGCODEPAGE</c>, as <c>ANSI_949</c>), which a big font of no known name is read in; null where there is no drawing or it names none.</summary>
+        /// <param name="database">The drawing; null for none.</param>
+        internal static string DrawingCodePage(DxfDatabase database)
+        {
+            IReadOnlyList<DxfTypedValue> page = database?.GetHeader("$DWGCODEPAGE");
+            return page != null && page.Count > 0 ? page[0].Value as string : null;
+        }
+
         /// <summary>The face a text style is drawn in, found as <see cref="Resolve"/> finds it, a font not found left unsaid.</summary>
         internal CadFontFace FaceOf(
             string fileName,
@@ -584,8 +594,9 @@ namespace OpenCAD2D
             string typeface,
             string drawingFolder,
             bool bold = false,
-            bool italic = false
-        ) => Face(fileName, bigFontFileName, typeface, drawingFolder, out _, out _, bold, italic);
+            bool italic = false,
+            string drawingCodePage = null
+        ) => Face(fileName, bigFontFileName, typeface, drawingFolder, out _, out _, bold, italic, drawingCodePage);
 
         /// <summary>
         /// The face a text style is drawn in, and its font and big font where they are not found: a font not found drawn in
@@ -601,7 +612,8 @@ namespace OpenCAD2D
             out CadMissingFont missing,
             out CadMissingFont missingBig,
             bool bold = false,
-            bool italic = false
+            bool italic = false,
+            string drawingCodePage = null
         )
         {
             missing = null;
@@ -690,7 +702,7 @@ namespace OpenCAD2D
                 }
             }
 
-            return new CadFontFace(face.Name, face.Shx, bigFont, PageOf(used));
+            return new CadFontFace(face.Name, face.Shx, bigFont, PageOf(used, drawingCodePage));
         }
 
         /// <summary>The big font of a name, found as a font is; null where none is found or the file is no big font.</summary>
@@ -929,16 +941,38 @@ namespace OpenCAD2D
             return null;
         }
 
-        /// <summary>The code page AutoCAD reads a big font's letters in, by its bare name; null for a name it knows not, one written with its folder, or a page the runtime has not.</summary>
-        private static Encoding PageOf(string name)
-        {
-            string bare = name.EndsWith(".shx", StringComparison.OrdinalIgnoreCase)
-                ? name.Substring(0, name.Length - 4)
-                : name;
+        // The double-byte pages: Shift-JIS, GBK, Wansung (Korean), Big5 and Johab. A big font's letters are two bytes of one of them.
+        private static readonly int[] DoubleBytePages = { 932, 936, 949, 950, 1361 };
 
-            if (name.IndexOfAny(new[] { '\\', '/', ':' }) >= 0 || !BigPages.TryGetValue(bare, out int number))
+        /// <summary>
+        /// The code page AutoCAD reads a big font's letters in: by its name with any folder before it taken off, for a name it
+        /// knows (gbcbig, whgtxt, ...); else the page of the drawing, <c>$DWGCODEPAGE</c> as <c>ANSI_949</c>, where that is a
+        /// double-byte page (a Korean drawing's ghs.shx is read as 949); null for any other, or a page the runtime has not.
+        /// </summary>
+        private static Encoding PageOf(string name, string drawingCodePage)
+        {
+            int cut = name.LastIndexOfAny(new[] { '\\', '/', ':' });
+            string file = name.Substring(cut + 1);
+            string bare = file.EndsWith(".shx", StringComparison.OrdinalIgnoreCase)
+                ? file.Substring(0, file.Length - 4)
+                : file;
+
+            if (!BigPages.TryGetValue(bare, out int number))
             {
-                return null;
+                if (
+                    drawingCodePage == null
+                    || !drawingCodePage.StartsWith("ANSI_", StringComparison.OrdinalIgnoreCase)
+                    || !int.TryParse(
+                        drawingCodePage.Substring(5),
+                        System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out number
+                    )
+                    || Array.IndexOf(DoubleBytePages, number) < 0
+                )
+                {
+                    return null;
+                }
             }
 
             try

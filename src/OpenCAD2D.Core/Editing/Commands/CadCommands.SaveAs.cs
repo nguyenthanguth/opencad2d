@@ -151,7 +151,7 @@ namespace OpenCAD2D
             string own = c.Document.SaveVersion ?? c.Document.Database.Version;
 
             // The version of a DWG: the one the drawing was last saved as where that is written, else AutoCAD 2018.
-            string dwgVersion = wasDwg && CadDrawingFile.IsDwgVersion(c.Document.SaveVersion) ? own : "AC1032";
+            string dwgVersion = wasDwg ? c.Document.DwgVersionToSave() ?? "AC1032" : "AC1032";
             Format dwgNow = DwgChoices.First(d => DwgVersionOf(d) == dwgVersion);
             string current =
                 wasTemplate ? "AutoCAD Drawing Template (*.dwt)"

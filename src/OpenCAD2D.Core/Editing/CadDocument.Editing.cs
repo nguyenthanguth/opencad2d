@@ -1556,7 +1556,14 @@ namespace OpenCAD2D
                 throw new InvalidOperationException("The drawing has no file yet: save it with SaveAs.");
             }
 
-            SaveAs(FileName, SaveVersionFor(FileName), null, keepBackup, fieldVariable);
+            SaveAs(
+                FileName,
+                SaveVersionFor(FileName, out bool fromOptions),
+                null,
+                keepBackup,
+                fieldVariable,
+                keepSaveVersion: fromOptions
+            );
         }
 
         /// <summary>
@@ -1613,7 +1620,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Saves the drawing to a file, which it is then known by: a DWG where its name ends in .dwg, of the version the drawing
-        /// was last saved as (<see cref="SaveVersion"/>) where the DWG writer writes it, else of AutoCAD 2018, what the DWG writer
+        /// was last saved as (<see cref="SaveVersion"/>) where the DWG writer writes it, else of the DWG type of the window's Options, File Save "Save as" (AutoCAD 2018 with none), what the DWG writer
         /// does not write yet left out and said in <see cref="LeftOutOfDwg"/>; else a DXF, in the version the drawing was last
         /// saved as, its own where it was not.
         /// The file is written to a temporary file beside it and put in the place of the one there only when whole, so that a save
@@ -1645,12 +1652,34 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
-            SaveAs(path, SaveVersionFor(path), progress, keepBackup);
+            SaveAs(
+                path,
+                SaveVersionFor(path, out bool fromOptions),
+                progress,
+                keepBackup,
+                keepSaveVersion: fromOptions
+            );
         }
 
-        /// <summary>The version a save to a name is written as: the one the drawing was last saved as, where the name is no DWG's or the DWG writer writes it; else null, AutoCAD 2018.</summary>
-        private string SaveVersionFor(string path) =>
-            CadDrawingFile.IsDwgName(path) && !CadDrawingFile.IsDwgVersion(SaveVersion) ? null : SaveVersion;
+        /// <summary>
+        /// The version a save to a name is written as: the one the drawing was last saved as, where the name is no DWG's or the DWG
+        /// writer writes it; else that of Options' "Save as" (<see cref="DwgVersionToSave"/>), null for AutoCAD 2018.
+        /// <paramref name="fromOptions"/> tells that it came from Options, which a save does not keep in <see cref="SaveVersion"/>:
+        /// only a version chosen for a save is kept, so that a later change of Options is followed.
+        /// </summary>
+        private string SaveVersionFor(string path, out bool fromOptions)
+        {
+            fromOptions = false;
+
+            if (CadDrawingFile.IsDwgName(path) && !CadDrawingFile.IsDwgVersion(SaveVersion))
+            {
+                string version = DwgVersionToSave();
+                fromOptions = version != null;
+                return version;
+            }
+
+            return SaveVersion;
+        }
 
         /// <summary>
         /// Saves the drawing to a file in a version of AutoCAD, as AutoCAD 2021's Save Drawing As does with the type chosen: a DWG
@@ -1679,7 +1708,9 @@ namespace OpenCAD2D
             IProgress<double> progress,
             bool keepBackup,
             Func<string, string> fieldVariable = null,
-            CadDxfSaveOptions dxfOptions = null
+            CadDxfSaveOptions dxfOptions = null,
+            Action<string, IReadOnlyList<string>> copyResult = null,
+            bool keepSaveVersion = false
         )
         {
             if (path == null)
@@ -1714,6 +1745,7 @@ namespace OpenCAD2D
                 StampSaved(Database);
                 Times.StampSaved();
                 var said = new List<string>();
+                string leftOut = null;
                 List<DxfEntity> hidden = ShowIsolated();
                 UpdateFields(
                     CadFieldContexts.Save,
@@ -1726,7 +1758,7 @@ namespace OpenCAD2D
                     // A viewport VPMAX has maximized is written as it was before: the maximizing is a view and not saved.
                     using (MinimizedForOutput())
                     {
-                        LeftOutOfDwg = CadDrawingFile.Save(
+                        leftOut = CadDrawingFile.Save(
                             Database,
                             full,
                             version,
@@ -1758,19 +1790,43 @@ namespace OpenCAD2D
                     }
                 }
 
-                LeftOutOfDxf = said.AsReadOnly();
-                SaveVersion = version;
-                _ucs?.Saved();
-                FileName = full;
+                if (copyResult != null)
+                {
+                    // A copy is a save of the file and no more: the stamps and the fields worked out are in the copy, and the drawing
+                    // goes on as it was, with its file, its version, its changes not saved and its save times.
+                    RestoreSaveHeaders(Database, headerSnapshot);
+                    Times.RestoreSnapshot(timeSnapshot);
 
-                // The drawing is written through a stream (to a temporary file swapped in when whole), which leaves the Filename
-                // of the database as it was: set it to the file saved, as a save to the path does, since it is where a relative
-                // path of an external reference is looked for from.
-                Database.Filename = full;
-                _hasPath = true;
-                _savedPosition = _position;
-                _modifiedSinceSave = false;
-                GeometryHelperLog.Info("CadDocument: saved " + full + ".");
+                    for (int i = fieldUndo.Count - 1; i >= 0; i--)
+                    {
+                        fieldUndo[i]();
+                    }
+
+                    copyResult(leftOut, said.AsReadOnly());
+                    GeometryHelperLog.Info("CadDocument: saved a copy " + full + ".");
+                }
+                else
+                {
+                    LeftOutOfDwg = leftOut;
+                    LeftOutOfDxf = said.AsReadOnly();
+
+                    if (!keepSaveVersion)
+                    {
+                        SaveVersion = version;
+                    }
+
+                    _ucs?.Saved();
+                    FileName = full;
+
+                    // The drawing is written through a stream (to a temporary file swapped in when whole), which leaves the Filename
+                    // of the database as it was: set it to the file saved, as a save to the path does, since it is where a relative
+                    // path of an external reference is looked for from.
+                    Database.Filename = full;
+                    _hasPath = true;
+                    _savedPosition = _position;
+                    _modifiedSinceSave = false;
+                    GeometryHelperLog.Info("CadDocument: saved " + full + ".");
+                }
             }
             catch
             {
@@ -1783,6 +1839,14 @@ namespace OpenCAD2D
             RunSaveHandlers(SaveComplete, nameof(SaveComplete), handler =>
                 ((EventHandler<CadSaveEventArgs>)handler)(this, new CadSaveEventArgs(full))
             );
+
+            // A copy leaves the drawing as it was: nothing was saved of it, so no Saved change is told (which the window takes for
+            // the drawing's own file written, and clears its autosave copies).
+            if (copyResult != null)
+            {
+                return;
+            }
+
             RaiseChanged(
                 new CadDocumentChangedEventArgs(
                     CadChangeKind.Saved,
@@ -1792,6 +1856,33 @@ namespace OpenCAD2D
                     false
                 )
             );
+        }
+
+        /// <summary>
+        /// Writes a copy of the drawing as a save writes it, as AutoCAD 2021's SAVE does to another name: the handlers of
+        /// <see cref="BeginSave"/> and <see cref="SaveComplete"/> (<see cref="AbortSave"/> where it fails) and the reactors of
+        /// vlr-beginSave and vlr-saveComplete are told, the fields that update on a save are worked out in the copy, the copy is stamped with the save
+        /// time and the file it replaces is kept as the .bak where <paramref name="keepBackup"/> is set. The drawing goes on as it
+        /// was: its file, <see cref="SaveVersion"/>, changes not saved, save times and fields are not touched, and no change of kind
+        /// <see cref="CadChangeKind.Saved"/> is told.
+        /// </summary>
+        /// <param name="path">The path of the copy: a DWG where the name ends in .dwg, else a DXF.</param>
+        /// <param name="version">The version, as AC1024; null for the DWG writer's default (AutoCAD 2018), and for a DXF the drawing's own.</param>
+        /// <param name="keepBackup">Whether the file replaced is kept as the .bak beside it.</param>
+        /// <param name="fieldVariable">What a system variable holds for the session that saves; null as <see cref="SaveAs(string, string, IProgress{double})"/>.</param>
+        /// <returns>What the DWG left out, as <see cref="LeftOutOfDwg"/> says it, and what the DXF could not hold, a sentence each.</returns>
+        internal (string LeftOutOfDwg, IReadOnlyList<string> LeftOutOfDxf) SaveCopyAsSave(
+            string path,
+            string version,
+            bool keepBackup,
+            Func<string, string> fieldVariable = null
+        )
+        {
+            (string, IReadOnlyList<string>) result = (string.Empty, Array.Empty<string>());
+            SaveAs(path, version, null, keepBackup, fieldVariable, copyResult: (leftOutOfDwg, leftOutOfDxf) =>
+                result = (leftOutOfDwg, leftOutOfDxf)
+            );
+            return result;
         }
 
         /// <summary>Calls the handlers of a save event in the order they were added, over a copy of the list; one that throws is written to the log and the next is called, and the save goes on.</summary>
@@ -1963,8 +2054,35 @@ namespace OpenCAD2D
         /// Gets the version the drawing was last saved as by <see cref="SaveAs(string, string, IProgress{double})"/> and is saved
         /// as again: AC1032 for AutoCAD 2018, and so on; null where it was not saved so, its own version then, which a DWG is
         /// written as AutoCAD 2018 whatever it holds. For a DWG it is the version the DWG writer wrote: AC1027 for AutoCAD 2013.
+        /// Only a version chosen for a save sets it (a SAVEAS of a type, <see cref="SaveAs(string, string, IProgress{double})"/>);
+        /// the version Options' "Save as" gave a QSAVE is not kept, so a later change of Options is followed, and a copy (SAVE to
+        /// another name) leaves it as it was.
         /// </summary>
         public string SaveVersion { get; private set; }
+
+        /// <summary>
+        /// Gets or sets what the window's Options, File Save "Save as" holds for this drawing, one of the types of
+        /// <see cref="CadExportJob.DwgSaveTypes"/> or <see cref="CadExportJob.DxfSaveTypes"/>; null for no window, which leaves a DWG
+        /// that was not saved as another version to AutoCAD 2018.
+        /// </summary>
+        internal Func<string> DefaultSaveType { get; set; }
+
+        /// <summary>
+        /// The version a save of the drawing as a DWG is written as where the name says none, as QSAVE and the version SAVEAS offers:
+        /// the one it was last saved as (<see cref="SaveVersion"/>) where that is a DWG's, else the DWG type of Options' "Save as",
+        /// as AutoCAD 2021 does (QSAVE of a 2018 drawing writes a 2010 file with "Save as" at AutoCAD
+        /// 2010). Null for AutoCAD 2018, which is what the DWG writer writes where none is given, and what a DXF type of "Save as" leaves.
+        /// </summary>
+        internal string DwgVersionToSave()
+        {
+            if (CadDrawingFile.IsDwgVersion(SaveVersion))
+            {
+                return SaveVersion;
+            }
+
+            string version = CadExportJob.DwgVersionOfType(DefaultSaveType?.Invoke());
+            return version == "AC1032" ? null : version;
+        }
 
         /// <summary>
         /// Gets what the last save as a DXF of another version could not write, a sentence each: the kinds of record left out and

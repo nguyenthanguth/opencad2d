@@ -1420,19 +1420,33 @@ namespace OpenCAD2D
             return null;
         }
 
+        /// <summary>Whether a typed style name is Standard, which AutoCAD's drawing always has: CMLEADERSTYLE and CTABLESTYLE make it where a drawing has none.</summary>
+        private static bool IsStandardStyleName(string typed) =>
+            string.Equals((typed ?? string.Empty).Trim(), "Standard", StringComparison.OrdinalIgnoreCase);
+
         /// <summary>
         /// CMLEADERSTYLE: a multileader style of the drawing made current, letters of either case alike, as Set Current makes it,
         /// one undo step; MLEADERSCALE then the style's scale. A name the drawing has no style of is refused as AutoCAD 2021
-        /// refuses it.
+        /// refuses it, except Standard, which AutoCAD's drawing always has (a drawing read with none is given it on opening) and
+        /// which is made here in the same undo step with the values AutoCAD gives it on opening a drawing with no style
+        /// (<see cref="CadMLeaderStyleEditor.MakeStandard(DxfDatabase, bool)"/>); the current style is then the one typed.
         /// </summary>
         private static string CurrentMLeaderStyle(CadCommandContext c, string typed)
         {
-            if (CadMLeaderStyleEditor.Find(c.Database, typed) == null)
+            bool missing = CadMLeaderStyleEditor.Find(c.Database, typed) == null;
+
+            if (missing && !IsStandardStyleName(typed))
             {
                 return RefuseInvalidValue(c, "CMLEADERSTYLE");
             }
 
             c.OpenUndoStep();
+
+            if (missing && !CadMLeaderStyleEditor.AddStandard(c.Document).Succeeded)
+            {
+                return RefuseInvalidValue(c, "CMLEADERSTYLE");
+            }
+
             CadEditResult result = CadMLeaderStyleEditor.SetCurrent(c.Document, typed);
             return result.Succeeded ? null : result.Message;
         }

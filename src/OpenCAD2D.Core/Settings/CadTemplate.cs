@@ -25,9 +25,9 @@ namespace OpenCAD2D
     /// <para>
     /// The tables are layer 0, the linetypes ByBlock, ByLayer and Continuous, the text styles Standard (arial.ttf, as
     /// acadiso.dwt of AutoCAD 2021 has it) and Annotative (arial.ttf too), and the dimension styles Standard and
-    /// ISO-25. AutoCAD adds Defpoints with the first dimension, and the multileader and table styles Standard when it opens
-    /// the drawing; the library reads those styles but does not write them, so MLEADER has none to draw in until a drawing of
-    /// AutoCAD's gives it one.
+    /// ISO-25. AutoCAD adds Defpoints with the first dimension. The multileader and table styles Standard, which AutoCAD adds
+    /// when it opens a drawing and acad.dwt holds, are made here (the multileader one current), so that CMLEADERSTYLE and
+    /// CTABLESTYLE can be set to Standard in a new drawing and a LISP routine finds them in the drawing's dictionaries.
     /// </para>
     /// </remarks>
     public static class CadTemplate
@@ -74,7 +74,7 @@ namespace OpenCAD2D
             database.CenterExe = 3.5;
             UseMillimetreSheet(database);
             CadAnnotationScale.EnsureList(database);
-            return database;
+            return WithStandardStyles(database);
         }
 
         /// <summary>
@@ -178,7 +178,7 @@ namespace OpenCAD2D
             }
 
             CadAnnotationScale.EnsureList(database);
-            return database;
+            return WithStandardStyles(database);
         }
 
         /// <summary>
@@ -209,7 +209,7 @@ namespace OpenCAD2D
         /// 0, width factor 0.8; Arial in arial.ttf. The dimension style OpenCAD2D, current, has arrowheads closed and filled 2.5 long,
         /// text 2.5 in Standard above the line and aligned with it, extension lines 1.5 off the object and 1.5 past the line,
         /// no decimal places, millimetres (DIMLUNIT 2) and every colour and lineweight by layer; OpenCAD2D-Annotative is OpenCAD2D
-        /// made annotative. The multileader style OpenCAD2D, current, has text and arrowheads 2.5 and Standard beside it. The layouts are
+        /// made annotative. The multileader style OpenCAD2D, current, has text and arrowheads 2.5 and Standard beside it, and the table style Standard is there. The layouts are
         /// Model and A3, both set up by <see cref="UseMillimetreSheet"/>: a sheet of 420 by 297 on its side in millimetres with 5 mm
         /// side and 17 mm top/bottom margins and no plotter, with Model plotting the display scaled to fit with lineweights and plot styles.
         /// </para>
@@ -249,7 +249,8 @@ namespace OpenCAD2D
             AddSampleMultileaderStyles(database);
             SetUpSampleLayout(database);
             CadAnnotationScale.EnsureList(database);
-            return database;
+            CadTableStyleEditor.EnsureStandard(database);
+            return ReadBack(database);
         }
 
         private static void AddSampleTextStyles(DxfDatabase database)
@@ -613,6 +614,43 @@ namespace OpenCAD2D
             Pin(database, "$TRACEWID", 40, 1.0);
             database.SetHeader("$LIMMIN", new DxfTypedValue(10, "0.0"), new DxfTypedValue(20, "0.0"));
             database.SetHeader("$LIMMAX", new DxfTypedValue(10, "420.0"), new DxfTypedValue(20, "297.0"));
+        }
+
+        /// <summary>
+        /// Gives a new drawing the multileader style Standard (current) and the table style Standard, as AutoCAD's acad.dwt has
+        /// them, in the units of the drawing (<see cref="CadMLeaderStyleEditor.MakeStandard(DxfDatabase, bool)"/> and
+        /// <see cref="CadTableStyleEditor.EnsureStandard"/>); call it once the drawing's MEASUREMENT is set. MakeStandard replaces a style
+        /// and makes it current while EnsureStandard only adds one where there is none; the drawing is new, so they act alike.
+        /// </summary>
+        /// <param name="database">The drawing, a new one.</param>
+        /// <returns>The drawing read back (<see cref="ReadBack"/>), with the styles.</returns>
+        private static DxfDatabase WithStandardStyles(DxfDatabase database)
+        {
+            CadMLeaderStyleEditor.MakeStandard(database, true);
+            CadTableStyleEditor.EnsureStandard(database);
+            return ReadBack(database);
+        }
+
+        /// <summary>
+        /// The drawing written and read back as a file is, so that the styles hold at once what the library writes for them (a
+        /// table style's cell style map, with the handles it takes), not at the saved state of the first edit, which would
+        /// differ from the drawing's text as it was before that edit.
+        /// </summary>
+        /// <remarks>
+        /// A workaround for a GeometryHelper gap: the library makes the table style's cell style map (an extension dictionary with
+        /// ACAD_ROUNDTRIP_2008_TABLESTYLE_CELLSTYLEMAP, a CELLSTYLEMAP, the class and the ACDB_RECOMPOSE_DATA entry) only on a
+        /// copy it saves (<c>DxfDatabase.Save</c> completes a copy through the internal <c>DxfTableStyle.MakeCellStyleMap</c>),
+        /// so the drawing in memory never holds it. Once GeometryHelper makes that public (a public <c>MakeCellStyleMap</c> or a
+        /// completing method of the drawing), call it here instead of the round trip.
+        /// </remarks>
+        private static DxfDatabase ReadBack(DxfDatabase database)
+        {
+            using (var written = new MemoryStream())
+            {
+                database.Save(written);
+                written.Position = 0;
+                return DxfDatabase.Open(written);
+            }
         }
 
         /// <summary>Writes a variable into the header, whether or not the library reads the same where it gives none.</summary>

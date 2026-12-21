@@ -712,7 +712,15 @@ namespace OpenCAD2D
                 database.File.ReadDrawingAhead(cancellationToken);
             }
 
-            return new CadDocument(WithHandles(database), fileName, hasPath);
+            var document = new CadDocument(WithHandles(database), fileName, hasPath);
+
+            // A template opened to be edited keeps its description: QSAVE writes it again, and Save As shows it.
+            if (isDwg && CadDrawingFile.IsTemplateName(fileName))
+            {
+                document.TemplateDescription = CadTemplate.DescriptionOf(path);
+            }
+
+            return document;
         }
 
         /// <summary>Opens a DXF from a stream, reading the header values it leaves out as <see cref="Open(string)"/> does.</summary>

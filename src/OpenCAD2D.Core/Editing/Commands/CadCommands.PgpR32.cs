@@ -36,16 +36,26 @@ namespace OpenCAD2D
         /// <summary>
         /// CTABLESTYLE: a table style of the drawing made current, letters of either case alike, as Set Current makes it, one
         /// undo step; a name the drawing has no style of is refused as AutoCAD 2021 refuses it: "Cannot set CTABLESTYLE to
-        /// that value." followed by "*Invalid*".
+        /// that value." followed by "*Invalid*". Standard is no such name: AutoCAD's drawing always has it (one read with none
+        /// is given it on opening), and it is made here in the same undo step where the drawing has none, as AutoCAD's
+        /// Standard of the drawing's units.
         /// </summary>
         private static string CurrentTableStyle(CadCommandContext c, string typed)
         {
-            if (CadTableStyleEditor.Find(c.Database, typed) == null)
+            bool missing = CadTableStyleEditor.Find(c.Database, typed) == null;
+
+            if (missing && !IsStandardStyleName(typed))
             {
                 return RefuseInvalidValue(c, "CTABLESTYLE");
             }
 
             c.OpenUndoStep();
+
+            if (missing && !CadTableStyleEditor.AddStandard(c.Document).Succeeded)
+            {
+                return RefuseInvalidValue(c, "CTABLESTYLE");
+            }
+
             CadEditResult result = CadTableStyleEditor.SetCurrent(c.Document, typed);
             return result.Succeeded ? null : result.Message;
         }

@@ -199,7 +199,7 @@ namespace OpenCAD2D
                 }
 
                 string name = NameBefore(ref typed);
-                request.FileName = FileOf(c, typed, xref ? ".dxf" : ".png");
+                request.FileName = FileOf(c, typed, xref ? ".dwg" : ".png");
 
                 if (name != null)
                 {
@@ -1560,7 +1560,7 @@ namespace OpenCAD2D
                 UniformScale = false,
             };
             string name = NameBefore(ref typed);
-            request.FileName = FileOf(c, typed, ".dxf");
+            request.FileName = FileOf(c, typed, ".dwg");
 
             if (name != null)
             {

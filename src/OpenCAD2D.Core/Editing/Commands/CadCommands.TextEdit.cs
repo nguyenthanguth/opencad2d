@@ -10,7 +10,8 @@ namespace OpenCAD2D
     /// TEXTEDIT (ED, DDEDIT; a double click on a text) and MTEDIT, as AutoCAD 2021's: a TEXT or a dimension's text edited in
     /// a box over it on the canvas, an MTEXT in the MTEXT editor, each through a prompt the window answers from its editor
     /// (<see cref="CadPrompt.InPlace"/>), a TOLERANCE in the Geometric Tolerance dialog filled from its words. TEXTEDIT asks for the next object until Enter on nothing, unless its Mode is Single;
-    /// each text changed is one undo step, which its Undo takes back. The attributes of a block, and an attribute definition,
+    /// each text changed is one undo step, which its Undo takes back; a text on a locked layer is refused, "The object is on
+    /// a locked layer.", and the next asked for. The attributes of a block, and an attribute definition,
     /// are edited in Properties.
     /// </summary>
     internal static partial class CadCommands
@@ -136,6 +137,14 @@ namespace OpenCAD2D
                         yield break;
                     }
 
+                    continue;
+                }
+
+                // A text on a locked layer is refused before its editor opens, and the next one asked for (AutoCAD 2021, measured:
+                // "The object is on a locked layer." for a TEXT and an MTEXT).
+                if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
+                {
+                    c.Write("The object is on a locked layer.");
                     continue;
                 }
 
