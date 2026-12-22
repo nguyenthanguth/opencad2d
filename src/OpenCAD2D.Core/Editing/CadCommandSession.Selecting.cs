@@ -97,6 +97,40 @@ namespace OpenCAD2D
         /// <summary>Gets the objects the last selection took, the Previous selection that <c>(ssget "P")</c> gives again.</summary>
         internal IReadOnlyList<string> PreviousSelection => _previous;
 
+        /// <summary>Gets how the objects of <see cref="PreviousSelection"/> were taken; null where all are method 0.</summary>
+        internal Dictionary<string, CadSelectionHow> PreviousHow { get; private set; }
+
+        private static Dictionary<string, CadSelectionHow> NewHow() =>
+            new Dictionary<string, CadSelectionHow>(StringComparer.OrdinalIgnoreCase);
+
+        private static CadSelectionHow HowOf(IReadOnlyDictionary<string, CadSelectionHow> record, string handle) =>
+            record != null && record.TryGetValue(handle, out CadSelectionHow how) ? how : null;
+
+        private void RecordHow(string handle, CadSelectionHow how)
+        {
+            if (how == null)
+            {
+                _how.Remove(handle);
+            }
+            else
+            {
+                _how[handle] = how;
+            }
+        }
+
+        // The record of the selection that ends, handed over whole: nothing writes to it again.
+        private Dictionary<string, CadSelectionHow> TakeHow()
+        {
+            if (_how.Count == 0)
+            {
+                return null;
+            }
+
+            Dictionary<string, CadSelectionHow> taken = _how;
+            _how = NewHow();
+            return taken;
+        }
+
         /// <summary>
         /// The order of the set <c>sssetfirst</c> made the selection of the document from, which <c>ssgetfirst</c> gives it back in
         /// while the selection is still those objects (the document's selection is a set and keeps no order of its own).
@@ -114,6 +148,9 @@ namespace OpenCAD2D
         private bool _single;
         private List<GeoPoint2> _multiple;
 
+        // AUto was taken: the next point of command that lies on nothing starts its window at once (AutoCAD 2021, ss4).
+        private bool _auto;
+
         /// <summary>Forgets the options of a "Select objects:" a command asks anew.</summary>
         private void ResetOptions()
         {
@@ -123,17 +160,22 @@ namespace OpenCAD2D
             _option = null;
             _removing = false;
             _single = false;
+            _auto = false;
             _multiple = null;
             _windowWritten = false;
             EndWindowInSelection();
         }
 
-        /// <summary>Keeps a selection a command took, for Previous to give again (AutoCAD's previous selection set).</summary>
-        internal void RememberSelection(IReadOnlyList<string> handles)
+        /// <summary>
+        /// Keeps a selection a command took, for Previous to give again (AutoCAD's previous selection set), with how its
+        /// objects were taken where that is known.
+        /// </summary>
+        internal void RememberSelection(IReadOnlyList<string> handles, Dictionary<string, CadSelectionHow> how = null)
         {
             if (handles.Count > 0)
             {
                 _previous = new List<string>(handles);
+                PreviousHow = how;
             }
         }
 
@@ -290,7 +332,8 @@ namespace OpenCAD2D
                         }
                     }
 
-                    return Gather(previous, _removing);
+                    Dictionary<string, CadSelectionHow> earlier = PreviousHow;
+                    return Gather(previous, _removing, how: h => HowOf(earlier, h));
                 case "Remove":
                     _asked = _asked ?? Prompt;
                     _removing = true;
@@ -313,6 +356,9 @@ namespace OpenCAD2D
                     Changed();
                     return true;
                 case "AUto":
+                    _auto = true;
+                    Changed();
+                    return true;
                 case "SUbobject":
                 case "Object":
                     Changed();
@@ -617,7 +663,8 @@ namespace OpenCAD2D
                 GatherWhole(
                     _lispAsk != null && _lispAsk.Kind == LispAskKind.Selection
                         ? new List<string>(index.FenceAlong(points))
-                        : TakenByWindow(index.Fence(points), false)
+                        : TakenByWindow(index.Fence(points), false),
+                    how: handle => new CadSelectionHow(4, index.FenceCrossings(handle, points))
                 );
             }
             else if ((option == "WPolygon" || option == "CPolygon") && points.Count >= 3)
@@ -628,7 +675,8 @@ namespace OpenCAD2D
                         windowPolygon ? index.WindowPolygon(points) : index.CrossingPolygon(points),
                         windowPolygon
                     ),
-                    polygon: windowPolygon ? null : points
+                    polygon: windowPolygon ? null : points,
+                    how: Always(CadSelectionHow.Polygon(points, !windowPolygon))
                 );
             }
             else
@@ -636,6 +684,8 @@ namespace OpenCAD2D
                 Changed();
             }
         }
+
+        private static Func<string, CadSelectionHow> Always(CadSelectionHow how) => _ => how;
 
         /// <summary>Enter at "Select objects:" while Multiple gathers points: picks at each point, expands groups per pick, and reports "N selected, M found (D duplicate)".</summary>
         private void MultipleEnter(bool silent = false)
@@ -656,6 +706,7 @@ namespace OpenCAD2D
             PickIndex index = Document.GetPickIndex(Document.WorkingSpace);
             var expanded = new List<string>();
             var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, CadSelectionHow> picked = NewHow();
 
             foreach (GeoPoint2 point in points)
             {
@@ -677,10 +728,20 @@ namespace OpenCAD2D
                     }
                 }
 
-                expanded.AddRange(Document.WithGroups(new[] { chosen ?? hits[0] }));
+                var at = CadSelectionHow.Pick(point);
+
+                foreach (string handle in Document.WithGroups(new[] { chosen ?? hits[0] }))
+                {
+                    expanded.Add(handle);
+
+                    if (!picked.ContainsKey(handle))
+                    {
+                        picked.Add(handle, at);
+                    }
+                }
             }
 
-            GatherWhole(expanded, expandGroups: false, selectedPrefix: points.Count);
+            GatherWhole(expanded, expandGroups: false, selectedPrefix: points.Count, how: h => HowOf(picked, h));
         }
 
         // With PICKADD 0, the handles cleared by ReplaceWithPickAdd0 so the next Gather step can record them for Undo.
@@ -694,7 +755,11 @@ namespace OpenCAD2D
                 List<string> prior = _pickOrder.Count > 0 ? new List<string>(_pickOrder) : null;
                 int picks = _gatherPicks;
                 bool pointPicked = _pointPicked;
+                Dictionary<string, CadSelectionHow> how = TakeHow();
                 ClearGathering();
+
+                // Kept for what Undo brings back.
+                _how = how ?? _how;
                 _pickAdd0Replaced = prior;
 
                 // A pick that replaces the set still says the total (AutoCAD 2021, ss2: "1 found, 1 total").
@@ -726,7 +791,8 @@ namespace OpenCAD2D
             bool crossing = false,
             IReadOnlyList<GeoPoint2> polygon = null,
             bool expandGroups = true,
-            int selectedPrefix = 0
+            int selectedPrefix = 0,
+            Func<string, CadSelectionHow> how = null
         )
         {
             int groupCount = 0;
@@ -740,6 +806,9 @@ namespace OpenCAD2D
                 if (window.HasValue)
                 {
                     var windowBox = new SelectionBox(window.Value, crossing);
+                    DisplayBox corners = window.Value;
+                    var boxed = CadSelectionHow.Box(corners.MinX, corners.MinY, corners.MaxX, corners.MaxY, crossing);
+                    how = _ => boxed;
                     _windows.AddRange(grouped.Select(h => new KeyValuePair<string, SelectionBox>(h, windowBox)));
 
                     if (!crossing)
@@ -770,7 +839,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                return Gather(grouped, false, groupCount, selectedPrefix);
+                return Gather(grouped, false, groupCount, selectedPrefix, how);
             }
 
             return Gather(grouped, true, groupCount, selectedPrefix);
@@ -922,8 +991,6 @@ namespace OpenCAD2D
         /// </summary>
         private bool? TypedOption(string typed, string echo)
         {
-            bool noGroup = Prompt.NoGroup;
-            bool noSubobject = noGroup || !OffersSubobject();
             string option = Options.MatchKeyword(typed, out IReadOnlyList<string> several);
 
             // Only S starts two options. Where SUbobject is offered it asks which, but not in a routine's command, where AutoCAD
@@ -935,7 +1002,7 @@ namespace OpenCAD2D
                     return null;
                 }
 
-                if (noSubobject)
+                if (Prompt.NoGroup || !OffersSubobject())
                 {
                     Echo(echo);
                     Changed();
@@ -945,19 +1012,35 @@ namespace OpenCAD2D
                 return _lispFeeding ? (bool?)null : StartClarify(several, echo);
             }
 
-            // AutoCAD 2021 (fp3 a10, a11): "+." takes no Window, Last, ALL and the like, and with :S no option at all
-            // (A, R, U and SI too); those are invalid as any text is.
-            if (
-                option == null
-                || (noGroup && option == "Group")
-                || (noSubobject && (option == "SUbobject" || option == "Object"))
-                || (PointOnlyAsk && (_single || Array.IndexOf(PointOnlyOptions, option) < 0))
-            )
+            if (!TakesOption(option))
             {
                 return null;
             }
 
             return SelectOption(option, echo);
+        }
+
+        /// <summary>Whether the "Select objects:" asked takes the option a word named; null takes none.</summary>
+        private bool TakesOption(string option) =>
+            // AutoCAD 2021 (fp3 a10, a11): "+." takes no Window, Last, ALL and the like, and with :S no option at all
+            // (A, R, U and SI too); those are invalid as any text is.
+            option != null
+            && !(Prompt.NoGroup && option == "Group")
+            && !((Prompt.NoGroup || !OffersSubobject()) && (option == "SUbobject" || option == "Object"))
+            && !(PointOnlyAsk && (_single || Array.IndexOf(PointOnlyOptions, option) < 0));
+
+        /// <summary>Whether a word names an option that <paramref name="asked"/>, a "Select objects:", takes.</summary>
+        private bool IsSelectionWord(CadPrompt asked, string typed)
+        {
+            CadPrompt waiting = Prompt;
+            Prompt = asked;
+            string option = (SingleAsk ? SingleOptions : Options).MatchKeyword(
+                typed,
+                out IReadOnlyList<string> several
+            );
+            bool word = several != null || TakesOption(option);
+            Prompt = waiting;
+            return word;
         }
 
         /// <summary>Whether the <c>ssget</c> asked ends a single selection with nil at a pick on nothing (<c>":E:S"</c>), with no window started.</summary>

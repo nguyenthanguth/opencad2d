@@ -371,6 +371,7 @@ namespace OpenCAD2D
 
             finished?.Invoke(result);
             CloseLispStep();
+            OpenPendingWindow();
 
             if (Current == null && Prompt == null)
             {

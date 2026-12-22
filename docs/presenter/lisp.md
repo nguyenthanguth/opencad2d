@@ -714,6 +714,15 @@ asking for more of the same, TEXT's next line or COPY's next second point, takes
 the routine's next command for an answer: `(command "TEXT" '(0 0) 2.5 0 "Hello")` ends with `Enter text: Hello` and then
 `Command: nil`.
 
+**Points at "Select objects:".** A point of `command` that lies on no object is not yet the first corner of a window, as in
+AutoCAD 2021. It waits: the next argument of `command`, in the same call or a later one, makes it `0 found`, so
+`(command "_.ERASE" "-3,-3" "12,8" "")` says `0 found` twice and erases nothing, and so do `(command "_.ERASE" "-3,-3")`
+followed by `(command "12,8" "")`, a `PAUSE` and `(command)`. Where the routine ends, or fails, with the point still
+waiting, the window starts: `Specify opposite corner:` is the user's to answer, or a later `command`'s. `getpoint`,
+`getstring`, `ssget` and `entsel` in between start no window. Write `"_W"` or `"_C"` before the corners, or `"_AU"`, which
+starts the window of the one point after it: `(command "_.SELECT" "_AU" "-3,-3" "12,8" "")` takes what the window holds, and
+a point that picks uses `AUto` up.
+
 **PAUSE.** `(defun c:ghp () (command "LINE" '(0 40) pause pause "") (princ))` typed as `GHP` stops at `Specify next point or
 [Undo]:` for the user, who types `3,45`; LINE asks again, the user types `5,45`, and the routine goes on with `""`. Esc at a
 PAUSE cancels the command and gives the routine `Function cancelled`, which a routine that defines `*error*` sees like any
@@ -960,8 +969,7 @@ An option typed ends such a selection the same way: `ALL`, `L`, `P` or `W` with 
 and writes no `found` line.
 `(ssget ":E:S")` (or `":S:E"`) gives `nil` at once for a point on nothing, as AutoCAD's console does (the `Select objects: -3,-3`
 line, then nothing, no `Specify opposite corner:`), where `(ssget ":S")` starts a window; a point on an object still ends it with
-that object. `(ssget ":E")` (with or without `:L` or a filter) at a point on nothing says `0 found` and asks again, as AutoCAD's console does, where a window would start here: a second point on nothing says it again, Enter ends with `nil`, and every option typed (`W`, `C`, `ALL`, `L`, `A`, `SI`) still works, which `"+.:E"` refuses. The set of such a pick says `0` as its method for `ssnamex` here, where AutoCAD says `1` and
-the point. The prompt mode `":$"` is refused as
+that object. `(ssget ":E")` (with or without `:L` or a filter) at a point on nothing says `0 found` and asks again, as AutoCAD's console does, where a window would start here: a second point on nothing says it again, Enter ends with `nil`, and every option typed (`W`, `C`, `ALL`, `L`, `A`, `SI`) still works, which `"+.:E"` refuses. The set of such a pick says `1` and the point for `ssnamex`. The prompt mode `":$"` is refused as
 AutoCAD 2021's console refuses it (probe a7): `(ssget ":$" '("Pick lines:" "Remove lines:") filter)` is `; error: bad point argument`,
 the pair of prompts being read as the filter, so a routine cannot give `ssget` its own prompts there either.
 
@@ -1016,14 +1024,27 @@ set, `(ssadd e)` a new set with `e`, `(ssadd e ss)` adds to `ss` in place and gi
 
 `(ssnamex ss [index])` says how each entity of a set was selected: a list with one item for each, `(method name 0)`, or for the
 one of the index (a real is cut to a whole number, `nil` or a negative index gives all of them, an index past the last `nil`);
-`nil` for a set with no entity. The method is 0 for a set made by a program, `"X"`, Last or Previous, 1 for a pick, 2 for a
-window and 3 for a crossing (a polygon the same), and 4 for a fence. A pick adds the point, `(1 name 0 (0 (5.0 0.0 0.0)))`;
-a window or crossing adds `-1` to each item and the corners as a last item of the list, from the top left round,
-`(-1 (0 (-1.0 6.0 0.0)) (0 (11.0 6.0 0.0)) (0 (11.0 -1.0 0.0)) (0 (-1.0 -1.0 0.0)))`, the points of a polygon from the last back to
-the first. An entity added to a set takes the method of the set. Where the presenter differs from AutoCAD 2021's console
-(probes e1 and e2): its corners are those typed, where the console's are a hundredth wider by its own view; and the items of a
-fence have no points, where AutoCAD gives the points the fence crosses the entity at. `(ssnamex nil)` is `bad argument type:
-lselsetp nil`.
+`nil` for a set with no entity. Each entity keeps its own method, so one set may hold several, and it keeps it through
+`Remove`, `ssdel`, Previous and a command the set is handed to. The third item is `0`; for a pick or a fence on a polyline
+AutoCAD 2021 gives the number of the segment there, which the presenter does not. The method is:
+
+| Method | Taken by | What follows the `0` of the item |
+|---|---|---|
+| 0 | `ALL`, `L`, `"X"`, `"A"`, `"L"`, `ssadd`; also implied, `"I"`, groups by `G`, and an entity of a set handed to a command with no record of how it was taken, where AutoCAD 2021 says 6 or 9 | nothing |
+| 1 | a pick, typed or clicked, `Multiple`, `(ssget point)` | the point, `(0 (5.0 0.0 0.0))` |
+| 2 | a window, `BOX` left to right, `WP` | `-1`, the number of its window or polygon |
+| 3 | a crossing, `BOX` right to left, `CP` | `-1`, the same |
+| 4 | a fence | each place the fence crosses the entity, in order along the fence |
+
+The windows and polygons follow the entities: `(-1 (0 (-1.0 6.0 0.0)) (0 (11.0 6.0 0.0)) (0 (11.0 -1.0 0.0)) (0 (-1.0 -1.0 0.0)))`,
+a window's corners from the top left round, a polygon's points from the last back to the first. Two windows are numbered
+`-1` and `-2` in the order of the entities listed and written the other way round, `(-2 ...) (-1 ...)`; asked for one entity,
+its window is `-1`. A line picked and another taken by a crossing give
+`((1 <name> 0 (0 (5.0 5.0 0.0))) (3 <name> 0 -1) (-1 ...))`. Points of an interactive selection are world points, as
+AutoCAD's; those of a program's `ssget` are as the routine gave them, where AutoCAD 2021 gives world points under a UCS.
+Where the presenter differs from AutoCAD 2021's console besides: its corners are those given, where the console's are a
+hundredth wider by its own view; a fence through a circle gives each place once, where the console gives some twice; and a
+program's `(ssget "F" ...)` has no crossing points. `(ssnamex nil)` is `bad argument type: lselsetp nil`.
 
 ## Entities and tables
 

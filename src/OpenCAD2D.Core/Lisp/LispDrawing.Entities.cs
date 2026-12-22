@@ -28,9 +28,6 @@ namespace OpenCAD2D.Lisp
                 StringComparer.OrdinalIgnoreCase
             );
 
-            /// <summary>The set <c>ssget</c> gave last, which the Previous set takes how it was selected from.</summary>
-            internal LispSelectionSet LastSet { get; set; }
-
             /// <summary>Maps localized <c>initget</c> keywords to their global counterparts (separated by <c>_</c>) for the next input wait.</summary>
             internal Dictionary<string, string> KeywordMap { get; set; }
 
