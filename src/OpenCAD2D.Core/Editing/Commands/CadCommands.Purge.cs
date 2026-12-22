@@ -12,7 +12,9 @@ namespace OpenCAD2D
     /// about where the names are to be verified, then deleted in one undo step, again and again until nothing more is, so
     /// that a block holding the only INSERT of another takes that one with it; or the curves (LINE, ARC, CIRCLE, ELLIPSE,
     /// LWPOLYLINE, heavy 2D/3D POLYLINE, SPLINE) of no length and the texts of no content. What AutoCAD keeps is never
-    /// purged: layer 0, the linetypes ByLayer, ByBlock and Continuous, the styles Standard and the current ones, the blocks
+    /// purged: layer 0, the linetypes ByLayer, ByBlock and Continuous, the styles Standard (but for the dimension style
+    /// Standard, which goes where nothing uses it and it is not current) and the current ones, a dimension style while one
+    /// kept for a kind of dimension of it is used, the blocks
     /// of the spaces and layouts and the one the Block Editor has open, the plot style Normal and every visual style. A group is purged when it holds nothing,
     /// named or not: one never given a member, or whose members were all erased.
     /// </summary>
@@ -243,7 +245,7 @@ namespace OpenCAD2D
                     null
                 );
 
-                // DxfDimStyleTableRecord.Erase refuses a style any dimension, leader or tolerance names, so no entity reads a style
+                // No dimension, leader or tolerance is drawn in a dimension style that is purged, so no entity reads one
                 // that is purged: nothing is drawn again and no list is dropped (as CadDimStyleEditor.Delete).
                 if (pair.Key[0] == "Dimstyles")
                 {
@@ -465,9 +467,12 @@ namespace OpenCAD2D
 
                     break;
                 case "Dimstyles":
+                    // The style the drawing draws by, where $DIMSTYLE names one it has not too: the last is never purged.
+                    string drawnBy = CadDimStyleEditor.Current(db);
+
                     foreach (DxfDimStyleTableRecord style in db.DimStyleTable)
                     {
-                        if (!string.Equals(style.Name, db.Dimstyle, StringComparison.OrdinalIgnoreCase))
+                        if (!string.Equals(style.Name, drawnBy, StringComparison.OrdinalIgnoreCase))
                         {
                             candidates.Add(new KeyValuePair<string, DxfDBObject>(style.Name, style));
                         }
@@ -557,6 +562,11 @@ namespace OpenCAD2D
 
             bool empty = kind == "Groups";
 
+            if (kind == "Dimstyles")
+            {
+                FreeDimensionStyles(db, candidates, pattern, free);
+            }
+
             if (kind == "LAyers")
             {
                 foreach (KeyValuePair<string, DxfDBObject> candidate in candidates)
@@ -589,6 +599,69 @@ namespace OpenCAD2D
                 }
             );
             return unused;
+        }
+
+        /// <summary>
+        /// Which dimension styles nothing uses, of what the library found free, as AutoCAD 2021's -PURGE takes a style with
+        /// those it keeps for a kind of dimension of it (FOO$0 of FOO), measured in accoreconsole: a parent stays while it or
+        /// a child is drawn in (or a child is current); a child stays while it or its parent is drawn in, so that a current
+        /// parent nothing is drawn in loses its children. Standard, which the library keeps as AutoCAD's Purge method does,
+        /// goes too where nothing uses it (a new drawing of acadiso.dwt: Deleting dimension style "Standard".). A dimension,
+        /// leader or tolerance that names no style is drawn in Standard, which the library does not count. The entities are
+        /// read only where a name matching the pattern is Standard or of such a family: of any other style the library says.
+        /// </summary>
+        private static void FreeDimensionStyles(
+            DxfDatabase db,
+            List<KeyValuePair<string, DxfDBObject>> candidates,
+            string pattern,
+            HashSet<DxfDBObject> free
+        )
+        {
+            List<string> names = db.DimStyleTable.Select(s => s.Name).ToList();
+            List<KeyValuePair<string, DxfDBObject>> asked = candidates
+                .Where(c =>
+                    CadWildcard.IsMatch(c.Key, pattern, true)
+                    && (
+                        string.Equals(c.Key, "Standard", StringComparison.OrdinalIgnoreCase)
+                        || CadDimStyleEditor.ParentStyleName(c.Key) != null
+                        || names.Any(n => n.Length > c.Key.Length && CadDimStyleEditor.IsStyleOrChild(n, c.Key))
+                    )
+                )
+                .ToList();
+
+            if (asked.Count == 0)
+            {
+                return;
+            }
+
+            HashSet<string> drawn = CadDimStyleEditor.NamesDrawn(db);
+            string current = CadDimStyleEditor.Current(db);
+
+            foreach (KeyValuePair<string, DxfDBObject> candidate in asked)
+            {
+                string name = candidate.Key;
+                string parent = CadDimStyleEditor.ParentStyleName(name);
+                bool used =
+                    parent != null
+                        ? drawn.Contains(name) || drawn.Contains(parent)
+                        : CadDimStyleEditor.IsStyleOrChild(current, name)
+                            || drawn.Any(n => CadDimStyleEditor.IsStyleOrChild(n, name));
+
+                if (used)
+                {
+                    free.Remove(candidate.Value);
+                }
+                else if (string.Equals(name, "Standard", StringComparison.OrdinalIgnoreCase))
+                {
+                    var uses = new int[1];
+                    db.CountHardReferences(new[] { candidate.Value }, uses);
+
+                    if (uses[0] == 0)
+                    {
+                        free.Add(candidate.Value);
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -653,6 +726,14 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Takes a dimension style's record out of its table, its handle out of the table's list.</summary>
+        private static void RemoveDimensionStyle(DxfDatabase db, DxfDimStyleTableRecord style)
+        {
+            string handle = style.Handle;
+            db.File.RemoveTableRecord(style.Item, "DIMSTYLE");
+            DxfDimStyleTable.ListHandle(db.File, handle, false);
+        }
+
         /// <summary>Erases a named object of a kind, found again by its name in the drawing as it stands.</summary>
         private static void EraseNamed(DxfDatabase db, string kind, string name)
         {
@@ -662,7 +743,18 @@ namespace OpenCAD2D
                     db.BlockTable[name].Erase();
                     break;
                 case "Dimstyles":
-                    db.DimStyleTable[name].Erase();
+                    DxfDimStyleTableRecord style = db.DimStyleTable[name];
+
+                    if (string.Equals(style.Name, "Standard", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Its Erase refuses Standard, so the record is taken out as Erase takes out any other.
+                        RemoveDimensionStyle(db, style);
+                    }
+                    else
+                    {
+                        style.Erase();
+                    }
+
                     break;
                 case "LAyers":
                     DxfLayerTableRecord layer = db.LayerTable[name];

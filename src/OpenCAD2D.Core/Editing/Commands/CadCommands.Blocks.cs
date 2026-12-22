@@ -3173,6 +3173,7 @@ namespace OpenCAD2D
                     else
                     {
                         target.Insunits = units;
+                        TakeDrawingRecords(target, c.Database, StylesNamed.Of(entities));
 
                         if (entities.Count > 0)
                         {
@@ -3196,6 +3197,7 @@ namespace OpenCAD2D
                             }
                         }
 
+                        TakeDrawingStyles(target, c.Database);
                         writtenCount = entities.Count;
                     }
 

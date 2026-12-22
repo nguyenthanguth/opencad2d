@@ -92,8 +92,9 @@ namespace OpenCAD2D.UnitTest
             );
             CadDocument document = CadDocument.From(db, "cmd9-block.dxf");
 
-            CadCommandSession session = Run(Session(document), "-PURGE", "A", "*", "Y", "Y");
+            CadCommandSession session = Run(Session(document), "-PURGE", "A", "*", "Y", "Y", "N");
 
+            // the last N answers Purge dimension style "Standard"?, offered as ISO-25 is current in this drawing
             Assert.False(session.IsRunning);
             Assert.False(db.BlockTable.Has("BB"));
             Assert.True(db.LayerTable.Has("LX"));

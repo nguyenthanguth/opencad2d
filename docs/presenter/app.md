@@ -631,8 +631,11 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   has the paper in inches and no sheet, which reads as 25.4 millimetres to the unit: a room 4000 by 3000 plotted at 16 by 11 units
   across); the imperial template's layouts stay in inches. Python's `new_file()` makes its
   layout the same way. The current layer is 0, and a drawing opened from a file is left as it is. A new drawing has the
-  multileader style Standard (current) and the table style Standard, as AutoCAD's acad.dwt has them, so that
-  `CMLEADERSTYLE Standard` and `CTABLESTYLE Standard` in a script find them; set in a drawing that has none (one read from
+  styles of AutoCAD's acadiso.dwt (metric) or acad.dwt (imperial): the text styles Standard and Annotative (Arial); the
+  dimension styles Standard, ISO-25 (current) and Annotative in millimetres, Standard (current) and Annotative in inches, where
+  Annotative is the current style with DIMSCALE 0, made annotative; the multileader styles Standard (current) and Annotative;
+  and the table style Standard. PURGE on a new drawing deletes what AutoCAD 2021 deletes: the three Annotative styles and, in
+  millimetres, the dimension style Standard. So `CMLEADERSTYLE Standard` and `CTABLESTYLE Standard` in a script find them; set in a drawing that has none (one read from
   a file without them; AutoCAD gives it Standard on opening) they make the style first, in the same undo step. A new
   drawing of a template file has what the template has instead (see [Drawing templates](#drawing-templates)).
 

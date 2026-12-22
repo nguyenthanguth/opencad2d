@@ -935,6 +935,14 @@ and asks `Select objects:` as before, the selection gone either way. With PICKFI
 of `"X"`, `"W"` and the rest never takes them. So a routine `(defun c:C1 () (ssget) (command "change" "p" "" "p" "la" "ColLayout"
 ""))` changes the layer of a line gripped before it is typed, with no question, and asks for objects when nothing is gripped.
 
+The `Select objects:` of a mode with `S` (`":S"`, `":S:E"`, `":E:S"`, `":S:L"`, with or without a filter) has fewer options
+than that of `(ssget)`, as in AutoCAD 2021: `Window`, `Last`, `Crossing`, `BOX`, `ALL`, `Fence`, `WPolygon`, `CPolygon`,
+`Group`, `Previous` and `AUto`. `SI`, `M`, `R`, `U`, `ADD`, `REMOVE` and any other text are `*Invalid selection*`, then
+`Expects a point or Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Previous/AUto`, and the prompt is asked again.
+An option is also taken by any start of its name that fits it alone (`B` for BOX, `AL` for ALL, `WPO` for WPolygon). `A`
+fits two, so it asks `ALL or AUto?`: an option typed there is taken (`ALL`, but `L` too), `A` or Enter asks again (Enter
+with `Invalid option keyword.`), and anything else, a typed point included, is `*Invalid selection*` and back to `Select objects:`.
+
 `"+."` is the mode of the common single-pick idiom `(ssget "_+.:E:S" '((0 . "LINE")))`. It asks `Select objects:` and takes a pick,
 as the same letters after a colon do (`"+.:E:S"` asks as `":E:S"`, `"+.:S:L"` as `":S:L"`), with two differences that AutoCAD 2021's
 console shows. A point that lies on no object is not the first corner of a window: with `:S` the answer is `nil` at once (the
@@ -945,6 +953,8 @@ is `; error: too few arguments`, as `":"` is. A colon or `"+."` mode takes at mo
 and `(ssget ":S" filter 7)` are `; error: too many arguments`, and `(ssget ":S" '(5 0))` is `; error: bad point argument`. With `":S"`
 a pick that the filter refuses, or a window that finds nothing, also ends the selection with `nil`: `(ssget ":S" '((0 . "CIRCLE")))`
 with a pick of a line gives `nil` and writes nothing, and so does a point on nothing followed by an opposite corner round nothing.
+An option typed ends such a selection the same way: `ALL`, `L`, `P` or `W` with its corners gives the set of what it took (or `nil`)
+and writes no `found` line.
 `(ssget ":E:S")` (or `":S:E"`) gives `nil` at once for a point on nothing, as AutoCAD's console does (the `Select objects: -3,-3`
 line, then nothing, no `Specify opposite corner:`), where `(ssget ":S")` starts a window; a point on an object still ends it with
 that object. `(ssget ":E")` (with or without `:L` or a filter) at a point on nothing says `0 found` and asks again, as AutoCAD's console does, where a window would start here: a second point on nothing says it again, Enter ends with `nil`, and every option typed (`W`, `C`, `ALL`, `L`, `A`, `SI`) still works, which `"+.:E"` refuses. The set of such a pick says `0` as its method for `ssnamex` here, where AutoCAD says `1` and

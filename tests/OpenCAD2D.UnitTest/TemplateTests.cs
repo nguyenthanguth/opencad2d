@@ -135,7 +135,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(DxfAnnotativeStates.False, database.TextStyleTable["Standard"].Annotative);
             Assert.Equal(DxfAnnotativeStates.True, database.TextStyleTable["Annotative"].Annotative);
             Assert.Equal(
-                new[] { "Standard", "ISO-25" },
+                new[] { "Standard", "ISO-25", "Annotative" },
                 database.DimStyleTable.Cast<DxfDimStyleTableRecord>().Select(s => s.Name)
             );
             Assert.Empty(database.ModelSpace);

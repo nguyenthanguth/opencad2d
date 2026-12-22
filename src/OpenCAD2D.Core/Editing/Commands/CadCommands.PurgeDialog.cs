@@ -41,7 +41,6 @@ namespace OpenCAD2D
             ["LTypes"] = new[] { "ByLayer", "ByBlock", "Continuous" },
             ["Mlinestyles"] = new[] { "Standard" },
             ["textSTyles"] = new[] { "Standard" },
-            ["Dimstyles"] = new[] { "Standard" },
             ["MUltileaderstyles"] = new[] { "Standard" },
             ["Tablestyles"] = new[] { "Standard" },
             ["Plotstyles"] = new[] { "Normal" },
@@ -517,7 +516,7 @@ namespace OpenCAD2D
                 : kind == "LTypes" ? db.Celtype
                 : kind == "Mlinestyles" ? CurrentMlineStyleName(db)
                 : kind == "textSTyles" ? db.Textstyle
-                : kind == "Dimstyles" ? db.Dimstyle
+                : kind == "Dimstyles" ? CadDimStyleEditor.Current(db)
                 : kind == "MUltileaderstyles" ? db.MLeaderstyle
                 : kind == "Tablestyles" ? db.Tablestyle
                 : null;

@@ -136,14 +136,13 @@ namespace OpenCAD2D
             new List<Tuple<string, IReadOnlyList<GeoPoint2>>>();
         private readonly SortedSet<string> _firstNotCrossing = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        // Whether an earlier pick of this selection found objects on a locked layer (ssget with :L), which AutoCAD counts in the
-        // "total" of the next "N found" though it did not select them.
-        private bool _lockedSeen;
-
-        // Whether an earlier pick of this selection had objects dropped by FilterFound (such as EXPLODE rejecting a
-        // non-explodable primitive), so a subsequent pick still prints ", N total" as AutoCAD 2021 does ("1 found, 0 total").
-        private bool _rejectedSeen;
+        // How many picks and options of this selection have found something, filtered or locked or not: once one has, the next
+        // that does says ", N total", even where the set is empty again (AutoCAD 2021, ss2: "5,0" "U" "5,5" says
+        // "1 found, 1 total").
         private int _gatherPicks;
+
+        // Set where "N found" is written: what answers a "Select objects:" so, "0 found" too, is taken and not refused.
+        private bool _saidFound;
         private IEnumerator<CadPrompt> _body;
         private CadCommandContext _context;
 
@@ -1282,6 +1281,7 @@ namespace OpenCAD2D
 
                         if (!Prompt.QuietMiss)
                         {
+                            _saidFound = Prompt.MissText == null;
                             Write(
                                 Prompt.MissText
                                     ?? (Prompt.Kind == CadPromptKind.Entity ? "Nothing selected." : "0 found")
@@ -1509,7 +1509,21 @@ namespace OpenCAD2D
                     return Invalid(Prompt.Refusal ?? "Invalid option keyword.", echo);
                 case CadPromptKind.Selection:
                 case CadPromptKind.Entity:
-                    if (Prompt.Kind == CadPromptKind.Selection)
+                    if (SingleAsk)
+                    {
+                        string option = SingleOptions.MatchKeyword(typed, out IReadOnlyList<string> several);
+
+                        if (option != null)
+                        {
+                            return SelectOption(option, echo);
+                        }
+
+                        if (several != null)
+                        {
+                            return StartClarify(several, echo);
+                        }
+                    }
+                    else if (Prompt.Kind == CadPromptKind.Selection)
                     {
                         CadPrompt options = Prompt.NoGroup ? OptionsWithoutGroup : Options;
                         string option = options.MatchKeyword(typed);
@@ -2618,8 +2632,6 @@ namespace OpenCAD2D
             _unwindowed.Clear();
             _crossingPolygons.Clear();
             _firstNotCrossing.Clear();
-            _lockedSeen = false;
-            _rejectedSeen = false;
             _gatherPicks = 0;
             _pickAdd0Replaced = null;
         }
@@ -2704,6 +2716,8 @@ namespace OpenCAD2D
         /// </summary>
         private bool Gather(List<string> handles, bool remove, int groupCount = 0, int selectedPrefix = 0)
         {
+            bool hit = handles.Count > 0;
+
             // An interactive ssget with a filter counts only the objects that match it; a command selection prompt with
             // FiltersSelection (such as DIMBREAK Multiple's "Select dimensions:") likewise drops unlocked non-matching
             // objects before "N found", keeping locked-layer objects for AfterFound ("1 was on a locked layer.") as
@@ -2732,15 +2746,12 @@ namespace OpenCAD2D
             // With :L the objects on a locked layer are found, and said to be, but not taken: AutoCAD 2021 (console, l2p pb).
             int found = handles.Count;
             int locked = 0;
-            bool lockedBefore = _lockedSeen;
-            bool rejectedBefore = _rejectedSeen;
 
             if (!remove && _lispAsk?.Locked != null)
             {
                 List<string> open = handles.FindAll(h => !_lispAsk.Locked(h));
                 locked = handles.Count - open.Count;
                 handles = open;
-                _lockedSeen |= locked > 0;
             }
 
             List<string> beforeFilter = !remove && Prompt?.FilterFound != null ? new List<string>(handles) : null;
@@ -2750,21 +2761,15 @@ namespace OpenCAD2D
             {
                 deferredFilter = handles;
                 handles = Prompt.FilterFound(new List<string>(handles));
-
-                if (handles.Count < found)
-                {
-                    _rejectedSeen = true;
-                }
             }
 
             // The one pick or window of ssget with :S ends the selection, and it writes neither "found" nor the end; an object the
             // filter refuses, or a window that finds nothing, is the one all the same, and the end is nil (AutoCAD 2021, fp3 a9).
             bool asksSingle = !remove && ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk != null && _lispAsk.Single;
             bool quiet = asksSingle;
-            int before = _gathered.Count;
-            int priorPicks = _gatherPicks;
+            bool totalled = hit && _gatherPicks > 0;
 
-            if (found > 0)
+            if (hit)
             {
                 _gatherPicks++;
             }
@@ -2832,7 +2837,7 @@ namespace OpenCAD2D
                             ? ", " + changed.Count.ToString(CultureInfo.InvariantCulture) + " removed"
                             : ", unable to remove";
 
-                    if (priorPicks > 0 && Prompt.GroupMembers != null)
+                    if (totalled && Prompt.GroupMembers != null)
                     {
                         int remaining = Math.Max(0, Prompt.GroupMembers.Count - _gathered.Count);
                         foundText += ", " + remaining.ToString(CultureInfo.InvariantCulture) + " total";
@@ -2854,7 +2859,7 @@ namespace OpenCAD2D
                         + (groupCount == 1 ? " group" : " groups");
                 }
 
-                if (priorPicks > 0)
+                if (totalled)
                 {
                     int total = Prompt.GroupMembers.Count + _gathered.Count;
                     foundText += ", " + total.ToString(CultureInfo.InvariantCulture) + " total";
@@ -2875,7 +2880,7 @@ namespace OpenCAD2D
                         + (groupCount == 1 ? " group" : " groups");
                 }
 
-                if (changed.Count > 0 || before > 0)
+                if (totalled)
                 {
                     foundText += ", " + _gathered.Count.ToString(CultureInfo.InvariantCulture) + " total";
                 }
@@ -2895,7 +2900,7 @@ namespace OpenCAD2D
                         + (groupCount == 1 ? " group" : " groups");
                 }
 
-                if (before > 0 || (duplicates > 0 && selectedPrefix == 0) || lockedBefore || rejectedBefore)
+                if (totalled)
                 {
                     foundText += ", " + _gathered.Count.ToString(CultureInfo.InvariantCulture) + " total";
                 }
@@ -2903,6 +2908,7 @@ namespace OpenCAD2D
 
             if (!quiet)
             {
+                _saidFound = true;
                 Write(foundText);
             }
 
@@ -3271,6 +3277,12 @@ namespace OpenCAD2D
         {
             string echo = _refeeding ? null : Prompt.Echo(typed);
             CadPrompt outer = _clarifyFor;
+
+            if (outer.Kind == CadPromptKind.Selection)
+            {
+                return ClarifySelection(typed, echo);
+            }
+
             string keyword = outer.MatchKeyword(typed, out IReadOnlyList<string> ambiguous);
 
             if (keyword != null)
@@ -3292,6 +3304,24 @@ namespace OpenCAD2D
             _clarifyFor = null;
             Prompt = outer;
             return Invalid("Invalid option keyword.", echo);
+        }
+
+        /// <summary>
+        /// The answer to "ALL or AUto?" of <c>(ssget ":S")</c>: any of its options is taken, one that starts two asks again,
+        /// and anything else, a point too, is an invalid selection back at "Select objects:" (AutoCAD 2021, ss1 c1 to c22).
+        /// </summary>
+        private bool ClarifySelection(string typed, string echo)
+        {
+            string option = SingleOptions.MatchKeyword(typed, out IReadOnlyList<string> several);
+
+            if (several != null)
+            {
+                return StartClarify(several, echo);
+            }
+
+            Prompt = _clarifyFor;
+            _clarifyFor = null;
+            return option != null ? SelectOption(option, echo) : InvalidSelection(echo);
         }
 
         /// <summary>The words a prompt for a point says to what is no point: its own, "Point or option keyword required." where it has options, else "Invalid point.".</summary>
@@ -3420,6 +3450,13 @@ namespace OpenCAD2D
             {
                 ResetOptions();
                 Prompt.WatchGathering(() => _gathered.Count > 0);
+
+                // A selection asked anew with nothing gathered counts afresh: GROUP, a pick, U, N and a name, and the next
+                // pick says "1 found" alone (AutoCAD 2021, ss2 z grp).
+                if (_gathered.Count == 0)
+                {
+                    _gatherPicks = 0;
+                }
 
                 // ssget with ":S": one pick or one window ends the selection.
                 _single = ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk.Single;

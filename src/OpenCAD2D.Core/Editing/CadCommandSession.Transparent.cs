@@ -474,6 +474,7 @@ namespace OpenCAD2D
         {
             _band.Clear();
             _asked = null;
+            _clarifyFor = null;
             _option = null;
             _removing = false;
             _single = false;
@@ -499,6 +500,7 @@ namespace OpenCAD2D
             private readonly CadPrompt _prompt;
             private readonly List<GeoPoint2> _band;
             private readonly CadPrompt _asked;
+            private readonly CadPrompt _clarifyFor;
             private readonly string _option;
             private readonly bool _removing;
             private readonly bool _single;
@@ -526,8 +528,7 @@ namespace OpenCAD2D
             private readonly List<string> _unwindowed;
             private readonly List<Tuple<string, IReadOnlyList<GeoPoint2>>> _crossingPolygons;
             private readonly List<string> _firstNotCrossing;
-            private readonly bool _lockedSeen;
-            private readonly bool _rejectedSeen;
+            private readonly int _gatherPicks;
             private readonly List<KeyValuePair<List<string>, List<string>>> _steps;
             private readonly CadCommand _lispStarted;
             private bool _outerGatheringCleared;
@@ -546,6 +547,7 @@ namespace OpenCAD2D
                 _prompt = session.Prompt;
                 _band = new List<GeoPoint2>(session._band);
                 _asked = session._asked;
+                _clarifyFor = session._clarifyFor;
                 _option = session._option;
                 _removing = session._removing;
                 _single = session._single;
@@ -578,8 +580,7 @@ namespace OpenCAD2D
                     _unwindowed = new List<string>(session._unwindowed);
                     _crossingPolygons = new List<Tuple<string, IReadOnlyList<GeoPoint2>>>(session._crossingPolygons);
                     _firstNotCrossing = new List<string>(session._firstNotCrossing);
-                    _lockedSeen = session._lockedSeen;
-                    _rejectedSeen = session._rejectedSeen;
+                    _gatherPicks = session._gatherPicks;
                     _steps = new List<KeyValuePair<List<string>, List<string>>>(session._steps);
                 }
             }
@@ -627,6 +628,7 @@ namespace OpenCAD2D
                 session._band.Clear();
                 session._band.AddRange(_band);
                 session._asked = _asked;
+                session._clarifyFor = _clarifyFor;
                 session._option = _option;
                 session._removing = _removing;
                 session._single = _single;
@@ -664,8 +666,7 @@ namespace OpenCAD2D
                     session._unwindowed.UnionWith(_unwindowed);
                     session._crossingPolygons.AddRange(_crossingPolygons);
                     session._firstNotCrossing.UnionWith(_firstNotCrossing);
-                    session._lockedSeen = _lockedSeen;
-                    session._rejectedSeen = _rejectedSeen;
+                    session._gatherPicks = _gatherPicks;
                     session._steps.Clear();
                     session._steps.AddRange(_steps);
                 }
