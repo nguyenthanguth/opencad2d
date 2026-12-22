@@ -4526,7 +4526,11 @@ A drawing of R12 is dimensioned as any other (DIMLINEAR under a restored style d
 dimensions are tied to no object (DIMREASSOCIATE says so), and DIMARC, DIMJOGGED, LEADER and multileaders are refused,
 the format having none of them. A drawing older than R2000 that leaves MEASUREMENT out, or a file with no header, reads it
 as 0, as AutoCAD 2021 reads it: CENTER loaded into one has dashes of 1.25, not 31.75, and a hatch pattern is the inch one.
-Nothing is written into its header.
+MEASUREMENT is not written into its header. The dimension variables the header of a drawing older than R2000 leaves out
+are AutoCAD 2021's own (measured): an R12 file of LINEs alone reads DIMTXT and DIMASZ 0.18, DIMZIN 0 and the style
+Standard, and those that differ from the metric ones are written into its header. A DXF of R12, or one with no version,
+written without the HEADER or BLOCKS section, the LTYPE, LAYER, STYLE, APPID or DIMSTYLE table, or the dimension style
+Standard is given them when it is opened, recovered or taken as a template.
 
 The Override of the Dimension Style Manager sets overrides of the current style, as AutoCAD's does: with no dimension selected, OK writes
 the variables that were changed into the drawing's dimension variables (what typing DIMTXT 7 does), and the dimensions drawn next take

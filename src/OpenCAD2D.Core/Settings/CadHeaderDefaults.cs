@@ -15,7 +15,9 @@ namespace OpenCAD2D
     /// <remarks>
     /// The library reads a header variable that is left out as the metric drawing of ezdxf has it, which its own drawings
     /// rely on (<see cref="CadTemplate"/> writes what differs), so the values are written into the header of a file read: each
-    /// variable it already has is left as it is, as is a drawing older than R2000, whose header has none of them.
+    /// variable it already has is left as it is, and only a value that differs from the library's is written (DIMDEC is 4 in
+    /// both for a file of R12). A drawing older than R2000 (R12, R13, R14) is given the dimension variables its version has
+    /// and the current dimension style too, and no MEASUREMENT or CELTYPE: an R12 file of LINEs alone reads DIMTXT 0.18.
     /// </remarks>
     internal static class CadHeaderDefaults
     {
@@ -55,27 +57,38 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Writes into the header of a drawing read from a DXF the MEASUREMENT, the dimension variables, the current dimension
-        /// style and the current linetype it leaves out, with the values of AutoCAD's own drawing.
+        /// style and the current linetype it leaves out, with the values of AutoCAD's own drawing; into one older than R2000
+        /// the dimension variables and the current dimension style alone.
         /// </summary>
         /// <param name="database">The drawing just read.</param>
         internal static void Apply(DxfDatabase database)
         {
-            if (!database.File.Supports(1015))
+            // A file of R2000 or later without a HEADER section has nowhere to write them.
+            if (!database.File.HasHeader)
             {
                 return;
             }
 
-            if (database.GetHeader("$MEASUREMENT") == null)
+            // In the order a file of R2000 or later is saved in: MEASUREMENT, then the variables.
+            bool later = database.File.Supports(1015);
+
+            if (later && database.GetHeader("$MEASUREMENT") == null)
             {
                 database.Measurement = DxfMeasurementValue.English;
                 LeftOut.Add(database, null);
             }
 
+            // Only the variables the file's version has are written.
             database.TakeLeftOutDimensions(new DxfDimStyleTableRecord());
 
             if (database.GetHeader("$DIMSTYLE") == null && database.DimStyleTable.Has("Standard"))
             {
                 database.Dimstyle = "Standard";
+            }
+
+            if (!later)
+            {
+                return;
             }
 
             if (database.GetHeader("$CELTYPE") == null && database.LinetypeTable.Has("Continuous"))

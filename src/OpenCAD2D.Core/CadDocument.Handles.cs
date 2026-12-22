@@ -209,7 +209,11 @@ namespace OpenCAD2D
                 }
             }
 
-            return DxfDatabase.Open(new MemoryStream(latin.GetBytes(made.ToString())));
+            DxfDatabase read = DxfDatabase.Open(new MemoryStream(latin.GetBytes(made.ToString())));
+
+            // The drawing is of the file it was read from: an external reference beside it is looked for there.
+            read.Filename = database.Filename;
+            return read;
         }
 
         private static ulong[] AllocateHandles(int count, ulong top, HashSet<ulong> used, out ulong nextHandle)
