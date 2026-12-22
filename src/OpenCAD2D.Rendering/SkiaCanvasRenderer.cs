@@ -323,6 +323,14 @@ namespace OpenCAD2D.Wpf
         private static readonly ConditionalWeakTable<SKTypeface, StrongBox<double>> Ems =
             new ConditionalWeakTable<SKTypeface, StrongBox<double>>();
 
+        // The face this thread asked for last and its em: the table above locks on .NET Framework, and the bands ask it for
+        // every text they draw, all at once.
+        [ThreadStatic]
+        private static SKTypeface _lastFace;
+
+        [ThreadStatic]
+        private static double _lastEm;
+
         private static readonly ConditionalWeakTable<SKTypeface, object> FromFamilyFiles =
             new ConditionalWeakTable<SKTypeface, object>();
 
@@ -6723,10 +6731,21 @@ namespace OpenCAD2D.Wpf
         /// for). Under an SHX font's name the canvas's face keeps <see cref="CadTextInk.UnreadEmPerHeight"/>, as does a
         /// face with no TrueType outlines.
         /// </summary>
-        internal static double EmPerHeightOf(SKTypeface face, string name) =>
-            name != null && name.EndsWith(".shx", StringComparison.OrdinalIgnoreCase)
-                ? CadTextInk.UnreadEmPerHeight
-                : Ems.GetValue(face, ReadEm).Value;
+        internal static double EmPerHeightOf(SKTypeface face, string name)
+        {
+            if (name != null && name.EndsWith(".shx", StringComparison.OrdinalIgnoreCase))
+            {
+                return CadTextInk.UnreadEmPerHeight;
+            }
+
+            if (!ReferenceEquals(face, _lastFace))
+            {
+                _lastEm = Ems.GetValue(face, ReadEm).Value;
+                _lastFace = face;
+            }
+
+            return _lastEm;
+        }
 
         /// <summary>The em of a face: its units per em over the <c>yMax</c> of its glyph of A (a symbol font's A at
         /// U+F041).</summary>
