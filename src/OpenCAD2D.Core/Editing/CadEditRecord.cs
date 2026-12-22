@@ -147,6 +147,13 @@ namespace OpenCAD2D
         internal bool RedrawsUsersOfBlock { get; set; }
 
         /// <summary>
+        /// Gets or sets whether a <see cref="CadEditRecordKind.TableChanged"/> record is of a block that was there and is given
+        /// other objects or other text (BLOCK or INSERT redefining it, BSAVE, FIND replacing in it, BATTMAN), so that a picture
+        /// of it, or of a block that places it, is drawn again. It says nothing of what the spaces draw again.
+        /// </summary>
+        internal bool RedefinesBlock { get; set; }
+
+        /// <summary>
         /// Gets the handles of the entities of the space named by <see cref="Space"/> that the edit erased without a record of
         /// their own, which a <see cref="RedrawsUsersOfBlock"/> record names so that they are drawn again: the copies of a
         /// working set that REFCLOSE erases, saved or discarded. Empty where there are none.

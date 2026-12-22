@@ -46,15 +46,30 @@ namespace OpenCAD2D.Wpf
         /// <param name="owner">The window it is shown over; null for none.</param>
         /// <param name="mainModel">The window's view model, whose drawings it lists.</param>
         /// <param name="model">The view model.</param>
-        public static void ShowPalette(Window owner, MainViewModel mainModel, DesignCenterViewModel model)
+        public static void ShowPalette(Window owner, MainViewModel mainModel, DesignCenterViewModel model) =>
+            Open(owner, mainModel, model, w => w.Show());
+
+        /// <summary>The palette of <see cref="ShowPalette"/>, with the showing of a new window left to <paramref name="show"/>.</summary>
+        internal static DesignCenterWindow Open(
+            Window owner,
+            MainViewModel mainModel,
+            DesignCenterViewModel model,
+            Action<DesignCenterWindow> show
+        )
         {
             if (_open != null)
             {
                 _open.Activate();
-                return;
+                return _open;
             }
 
             var window = new DesignCenterWindow(model) { Owner = owner };
+            CadWindowPlacer.Remember(
+                window,
+                mainModel,
+                s => s.DesignCenterWindow,
+                (s, placement) => s.DesignCenterWindow = placement
+            );
             window._main = mainModel;
             _open = window;
             mainModel.PropertyChanged += window.OnMainChanged;
@@ -66,7 +81,8 @@ namespace OpenCAD2D.Wpf
             };
             window.Activated += (s, e) => model.RefreshOpenDrawings();
             mainModel.NoteDesignCenterShown(true);
-            window.Show();
+            show(window);
+            return window;
         }
 
         /// <summary>Closes the palette that is open, as ADCCLOSE does; nothing where none is.</summary>

@@ -1,6 +1,7 @@
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
 >
     <!-- The parts the block dialogs share (Block Definition, Blocks palette, Write Block, Attribute Definition, the Enhanced
          Attribute Editor), on top of Dark.xaml and StyleDialogs.xaml. -->
@@ -8,6 +9,11 @@
         <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/Dark.xaml" />
         <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/StyleDialogs.xaml" />
     </ResourceDictionary.MergedDictionaries>
+
+    <!-- A scroll bar at the edge of a resized palette takes the mouse there, not the edge. -->
+    <Style TargetType="ScrollBar" BasedOn="{StaticResource GhScrollBar}">
+        <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+    </Style>
 
     <!-- A group of the board's: a frame with its legend set in its top edge. -->
     <Style x:Key="BlockGroup" TargetType="HeaderedContentControl">

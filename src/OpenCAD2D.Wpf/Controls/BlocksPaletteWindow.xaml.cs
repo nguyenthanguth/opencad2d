@@ -1,17 +1,28 @@
 using System;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace OpenCAD2D.Wpf
 {
     /// <summary>
-    /// AutoCAD's Blocks palette, which INSERT (I) shows: the tabs Current drawing, Recent and Other drawing, the tiles of the
-    /// blocks filtered, and the insertion options; a tile clicked closes it for INSERT to place the block. Its logic is
-    /// <see cref="BlocksPaletteViewModel"/>.
+    /// AutoCAD's Blocks palette, which INSERT (I) and BLOCKSPALETTE show beside the window and leave open until
+    /// BLOCKSPALETTECLOSE: the tabs Current drawing, Recent and Other drawing, the tiles of the blocks filtered, and the
+    /// insertion options. A tile clicked starts an INSERT of its block on the drawing shown, and the palette stays. It follows
+    /// the drawing shown and its blocks, and closes with the last drawing. Its logic is <see cref="BlocksPaletteViewModel"/>.
     /// </summary>
     public partial class BlocksPaletteWindow : Window
     {
+        private static BlocksPaletteWindow _open;
+        private MainViewModel _main;
+        private CadDocument _document;
+
+        // What the drawing changed since the tiles were listed, which the queued Refresh takes up.
+        private bool _behind;
+        private bool _redefined;
+
         /// <summary>Makes the palette over its view model, opened on the model's tab: Recent where Insert's gallery asks for it.</summary>
         /// <param name="model">The view model.</param>
         /// <exception cref="ArgumentNullException">Thrown when the model is null.</exception>
@@ -21,28 +32,63 @@ namespace OpenCAD2D.Wpf
             string tab = model.Tab;
             InitializeComponent();
             DataContext = model;
-
-            // The first tab is checked as the window is made, which sets the model's tab; the tab asked for is checked after it.
-            RecentTab.IsChecked = tab == "Recent";
-            OtherTab.IsChecked = tab == "Other drawing";
-            model.Tab = tab;
+            ShowTab(tab);
         }
 
         /// <summary>Gets the view model.</summary>
-        public BlocksPaletteViewModel Model { get; }
+        public BlocksPaletteViewModel Model { get; private set; }
 
         /// <summary>Gets the palette's content, so that a screenshot can draw it with no window shown.</summary>
         public FrameworkElement Body => Root;
 
-        /// <summary>Shows the palette over a window; the block chosen, if any, is in the request.</summary>
+        /// <summary>
+        /// Shows the palette over a window, left open beside it: the one open already is brought to the front and given the
+        /// view model, keeping its filter and insertion options.
+        /// </summary>
         /// <param name="owner">The window it is shown over; null for none.</param>
+        /// <param name="mainModel">The window's view model, whose drawing shown it inserts into.</param>
         /// <param name="model">The view model.</param>
-        /// <returns>True: the request is answered, Cancel among the answers.</returns>
-        public static bool Show(Window owner, BlocksPaletteViewModel model)
+        public static void ShowPalette(Window owner, MainViewModel mainModel, BlocksPaletteViewModel model) =>
+            Open(owner, mainModel, model, w => w.Show());
+
+        /// <summary>The palette of <see cref="ShowPalette"/>, with the showing of a new window left to <paramref name="show"/>.</summary>
+        internal static BlocksPaletteWindow Open(
+            Window owner,
+            MainViewModel mainModel,
+            BlocksPaletteViewModel model,
+            Action<BlocksPaletteWindow> show
+        )
         {
-            new BlocksPaletteWindow(model) { Owner = owner }.ShowDialog();
-            return true;
+            if (_open != null)
+            {
+                _open.Adopt(model);
+                _open.Activate();
+                return _open;
+            }
+
+            var window = new BlocksPaletteWindow(model) { Owner = owner };
+            CadWindowPlacer.Remember(
+                window,
+                mainModel,
+                s => s.BlocksPaletteWindow,
+                (s, placement) => s.BlocksPaletteWindow = placement
+            );
+            window._main = mainModel;
+            window.Watch(mainModel.Document);
+            mainModel.PropertyChanged += window.OnMainChanged;
+            window.Closed += (s, e) =>
+            {
+                mainModel.PropertyChanged -= window.OnMainChanged;
+                window.Watch(null);
+                _open = null;
+            };
+            _open = window;
+            show(window);
+            return window;
         }
+
+        /// <summary>Closes the palette that is open, as BLOCKSPALETTECLOSE does; nothing where none is.</summary>
+        public static void ClosePalette() => _open?.Close();
 
         /// <summary>Stops the pictures of the tiles not yet drawn.</summary>
         /// <param name="e">The event data.</param>
@@ -50,6 +96,97 @@ namespace OpenCAD2D.Wpf
         {
             Model.StopDrawing();
             base.OnClosed(e);
+        }
+
+        private void Adopt(BlocksPaletteViewModel model)
+        {
+            ForgetChanges();
+            model.TakeOver(Model);
+            Model.StopDrawing();
+            Model = model;
+            string tab = model.Tab;
+            DataContext = model;
+            ShowTab(tab);
+        }
+
+        // Checking a tab's button sets the model's tab; the first is checked as the window is made, so the one asked for is
+        // checked after it.
+        private void ShowTab(string tab)
+        {
+            CurrentTab.IsChecked = tab == "Current drawing";
+            RecentTab.IsChecked = tab == "Recent";
+            OtherTab.IsChecked = tab == "Other drawing";
+            Model.Tab = tab;
+        }
+
+        private void Watch(CadDocument document)
+        {
+            if (_document != null)
+            {
+                _document.Changed -= OnDocumentChanged;
+            }
+
+            _document = document;
+
+            if (_document != null)
+            {
+                _document.Changed += OnDocumentChanged;
+            }
+        }
+
+        private void OnMainChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(MainViewModel.Document) || ReferenceEquals(_document, _main.Document))
+            {
+                return;
+            }
+
+            if (_main.Document == null)
+            {
+                Close();
+                return;
+            }
+
+            Watch(_main.Document);
+            Adopt(_main.NewBlocksPalette());
+        }
+
+        // The tiles are listed again once the changes of a command or a script are done, not after each of them.
+        private void OnDocumentChanged(object sender, CadDocumentChangedEventArgs e)
+        {
+            if (!ReferenceEquals(_document, _main.Document) || !BlocksPaletteViewModel.Touches(e))
+            {
+                return;
+            }
+
+            if (e.Records != null)
+            {
+                foreach (CadEditRecord record in e.Records)
+                {
+                    _redefined |= record.RedrawsUsersOfBlock || record.RedefinesBlock;
+                }
+            }
+
+            if (!_behind)
+            {
+                _behind = true;
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Refresh));
+            }
+        }
+
+        private void Refresh()
+        {
+            if (_behind && _document != null)
+            {
+                Model.Refresh(_redefined);
+                ForgetChanges();
+            }
+        }
+
+        private void ForgetChanges()
+        {
+            _behind = false;
+            _redefined = false;
         }
 
         private void OnHeaderDown(object sender, MouseButtonEventArgs e)
@@ -70,11 +207,11 @@ namespace OpenCAD2D.Wpf
 
         private void OnBrowse(object sender, RoutedEventArgs e)
         {
-            // FILEDIA 0: the palette closes for INSERT to ask the drawing on the command line, and opens again with it.
-            if (Model.BrowsesOnCommandLine)
+            // FILEDIA 0: INSERT asks the drawing on the command line and shows the palette with it.
+            if (_main?.Session?.FileDialogsOn == false)
             {
-                Model.Request.Action = CadDialogAction.Browse;
-                DialogResult = false;
+                _main.BrowseForPalette();
+                Owner?.Activate();
                 return;
             }
 
@@ -102,14 +239,14 @@ namespace OpenCAD2D.Wpf
         {
             if (((FrameworkElement)sender).DataContext is BlockTileViewModel tile && Model.Choose(tile))
             {
-                DialogResult = true;
+                _main?.InsertFromPalette(Model.Request);
+                Model.RefreshRecent();
+
+                // The command goes on at the drawing: the window's command line and the canvas take what is typed next.
+                Owner?.Activate();
             }
         }
 
-        private void OnCancel(object sender, RoutedEventArgs e)
-        {
-            Model.Request.Action = CadDialogAction.Cancel;
-            DialogResult = false;
-        }
+        private void OnClose(object sender, RoutedEventArgs e) => Close();
     }
 }

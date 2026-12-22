@@ -537,7 +537,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void BlocksAppLoadAndTheGdtPickers_HaveACancelButtonSoEscClosesThem()
+        public void AppLoadAndTheGdtPickers_HaveACancelButtonSoEscClosesThem()
         {
             OnSta(() =>
             {
@@ -546,14 +546,6 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 try
                 {
-                    windows.Add(
-                        new BlocksPaletteWindow(
-                            new BlocksPaletteViewModel(
-                                new CadInsertRequest(CadDocument.From(new DxfDatabase("AC1027"), "a.dxf")),
-                                null
-                            )
-                        )
-                    );
                     windows.Add(new AppLoadWindow(new AppLoadViewModel(model)));
                     windows.Add(new GdtSymbolWindow('j'));
                     windows.Add(new GdtMaterialWindow(CadMaterialCondition.Least));

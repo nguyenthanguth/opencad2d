@@ -370,6 +370,10 @@ namespace OpenCAD2D.Wpf
             window.MaxWidth = workArea.Width;
             window.MaxHeight = workArea.Height;
 
+            // A smallest size wins over the greatest in WPF: a palette whose smallest is past the work area gives way.
+            window.MinWidth = Math.Min(window.MinWidth, workArea.Width);
+            window.MinHeight = Math.Min(window.MinHeight, workArea.Height);
+
             double designWidth = !double.IsNaN(window.Width) && window.Width > 0.0 ? window.Width : window.ActualWidth;
             double designHeight =
                 !double.IsNaN(window.Height) && window.Height > 0.0 ? window.Height : window.ActualHeight;

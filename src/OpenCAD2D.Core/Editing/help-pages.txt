@@ -84,6 +84,8 @@ BCLOSE editing.html#the-commands
 BEDIT editing.html#the-commands
 BLEND editing.html#the-commands
 BLOCK editing.html#the-commands
+BLOCKSPALETTE editing.html#the-commands
+BLOCKSPALETTECLOSE editing.html#the-commands
 BMPOUT editing.html#the-commands
 BOUNDARY editing.html#the-commands
 BPARAMETER editing.html#the-commands

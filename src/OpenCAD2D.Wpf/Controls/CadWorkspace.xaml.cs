@@ -1175,7 +1175,13 @@ namespace OpenCAD2D.Wpf
                 _model.TableCellChanged += OnTableCellChanged;
                 _model.CellGripDragRequested = grip => CanvasView.DragCellGrip(grip);
                 _model.CommitPendingView = () => CanvasView.CommitView();
-                _model.ShowBlocksPalette = dialog => BlocksPaletteWindow.Show(Window.GetWindow(this), dialog);
+                MainViewModel inserter = _model;
+                _model.ShowBlocksPalette = palette =>
+                {
+                    BlocksPaletteWindow.ShowPalette(Window.GetWindow(this), inserter, palette);
+                    return true;
+                };
+                _model.CloseBlocksPalette = BlocksPaletteWindow.ClosePalette;
                 _model.ShowWriteBlock = dialog => WriteBlockWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowAttributeDefinition = dialog =>
                     AttributeDefinitionWindow.Show(Window.GetWindow(this), dialog);

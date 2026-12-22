@@ -61046,8 +61046,9 @@
             <para>
             A style made in code holds AutoCAD's own values until it is given others, and is written whole, every variable its
             file's version has, when it is added to a <see cref="T:GeometryHelper.Dxf.DxfDimStyleTable"/>; its handle written as group 105, as AutoCAD
-            writes a DIMSTYLE's. Renamed, the dimensions, leaders and tolerances drawn in it, the styles AutoCAD keeps for each kind
-            of dimension of it (<c>GH$0</c>, <c>GH$2</c> of GH) and the header's <c>$DIMSTYLE</c> follow.
+            writes a DIMSTYLE's. Renamed, the dimensions, leaders and tolerances drawn in it and the header's <c>$DIMSTYLE</c>
+            follow; the styles AutoCAD keeps for each kind of dimension of it (<c>GH$0</c>, <c>GH$2</c> of GH) keep their names and
+            their dimensions, as AutoCAD 2021 leaves them.
             </para>
             </remarks>
         </member>
@@ -61429,9 +61430,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimStyleTableRecord.Rename(System.String)">
             <summary>
-            Renames the style with every reference to it: its DIMSTYLE record's 2; the 2 of each style AutoCAD keeps for a kind of
-            dimension of it, <c>GH$0</c> becoming <c>NEW$0</c>; each group 3 of the dimensions, leaders and tolerances of model
-            space, paper space and the blocks drawn in any of them; and <c>$DIMSTYLE</c>.
+            Renames the style with every reference to it: its DIMSTYLE record's 2; each group 3 of the dimensions, leaders and
+            tolerances of model space, paper space and the blocks drawn in it; and <c>$DIMSTYLE</c>. A style AutoCAD keeps for a
+            kind of dimension of it (<c>GH$0</c> of GH) is a record of its own and stays as it is, as AutoCAD 2021's RENAME leaves it.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimStyleTableRecord.Rename(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfDimStyleTableRecord},System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
@@ -61446,9 +61447,6 @@
             <param name="styles">The styles to rename: each one of the file, not from an external reference.</param>
             <param name="renamed">The new name of each style by its old name, letters of either case the same; a style whose name is
             not in it is left as it is.</param>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfDimStyleTableRecord.IsChild(System.String,System.String)">
-            <summary>Whether a style's name is that of a style AutoCAD keeps for one kind of dimension of another: GH$0 of GH.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimStyleTableRecord.Of(GeometryHelper.Dxf.DxfItem)">
             <summary>The object of a DIMSTYLE record, made once.</summary>
@@ -61777,13 +61775,15 @@
             <summary>
             The text with the codes of a field in place: the code of a text field, of one field that code in its markers, each
             child's placeholder <c>%&lt;\_FldIdx n&gt;%</c> standing as the child in its markers, at every depth; a placeholder of
-            no child kept as written, and one of a field among those it stands inside, as in a file whose fields own each other, too.
+            no child kept as written, and one of a field among those it stands inside, as in a file whose fields own each other,
+            too. Once the text is 1 000 000 characters long the placeholders that follow are kept as written.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfField.WithCodes(GeometryHelper.Dxf.DxfField,System.Collections.Generic.HashSet{System.String},System.Collections.Generic.Dictionary{System.String,System.String},System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfField.Down``1(``0,System.Func{``0,System.Collections.Generic.IEnumerable{``0}})">
             <summary>
-            <see cref="M:GeometryHelper.Dxf.DxfField.WithCodes(GeometryHelper.Dxf.DxfField)"/> with the handles of the fields it stands inside, and the text of each field of the
-            file worked out so far, so that a field two others name is worked out once.
+            Walks down from a field, or from what stands for one, without recursion, so that a chain of fields 10 000 deep
+            does not overflow the stack: <paramref name="below"/> is the work at one of them, giving back each one under it
+            where that is to be walked, and going on once it has been.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfField.Write(GeometryHelper.Dxf.DxfDBDictionary,System.String,GeometryHelper.Dxf.DxfField,System.String)">
@@ -61878,15 +61878,12 @@
             <summary>
             The field as a draft to be evaluated and written again: its evaluator, code, format, children and the handles of the
             objects it reads, and when it is evaluated; none of the values it kept. A child that names no FIELD is left out,
-            and so is one that is the field itself or a field it stands in (a ring of fields is cut where it closes).
+            and so is one that is the field itself or a field it stands in (a ring of fields is cut where it closes). A field two
+            others name is drafted under each; after 100 000 fields the rest are left out.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfField.ToDraft(System.Collections.Generic.HashSet{System.String})">
-            <summary>
-            The draft of the field, its children read through <paramref name="inside"/>, the handles of the fields it stands in: a
-            child that is one of them, a field that names itself or one that stands inside it, is left out, so that a ring of
-            fields ends.
-            </summary>
+        <member name="M:GeometryHelper.Dxf.DxfField.OwnDraft">
+            <summary>The draft of the field alone, without its children.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfField.ShownText">
             <summary>The words the field shows (301), as it last showed them; empty for one made in code and not evaluated.</summary>
@@ -61956,6 +61953,9 @@
             the count of children (90) made to agree and the placeholders of the code numbered anew, the children kept counting
             from nought in their order and the placeholder of one left out standing past them, for no child.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfField.CopyOne(GeometryHelper.Dxf.DxfField,GeometryHelper.Dxf.DxfField.Node,System.Collections.Generic.HashSet{System.String})">
+            <summary><see cref="M:GeometryHelper.Dxf.DxfField.Copied(GeometryHelper.Dxf.DxfField,System.Collections.Generic.HashSet{System.String})"/> at one field: its groups into its node, stopping at each child for it to be copied.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfField.Renumbered(System.String,System.Collections.Generic.List{System.Int32},System.Int32)">
             <summary>
@@ -83087,7 +83087,8 @@
             Gets the words of the text with the codes of its fields in their places, as AutoCAD's <c>getTextWithFieldCodes</c>:
             the code of its field (<see cref="M:GeometryHelper.Dxf.DxfDBObject.GetField"/>), each field it holds standing as its code in its markers,
             at every depth. The TEXT that reads Drawn 27/10/2026, the date a field, gives
-            <c>Drawn %&lt;\AcVar Date \f "dd/MM/yyyy"&gt;%</c>; one with no field gives its <see cref="P:GeometryHelper.Dxf.DxfDBText.TextString"/>.
+            <c>Drawn %&lt;\AcVar Date \f "dd/MM/yyyy"&gt;%</c>; one with no field gives its <see cref="P:GeometryHelper.Dxf.DxfDBText.TextString"/>. Once the
+            words are 1 000 000 characters long, the placeholders that follow are kept as written.
             </summary>
             <returns>The words with the codes of their fields.</returns>
         </member>
@@ -92578,7 +92579,8 @@
             the code of its field (<see cref="M:GeometryHelper.Dxf.DxfDBObject.GetField"/>), its formatting codes with it, each field it holds standing
             as its code in its markers, at every depth. The MTEXT <c>{\H1.5x;Length} 2400 mm</c>, the length a field, gives
             <c>{\H1.5x;Length} %&lt;\AcObjProp Object(%&lt;\_ObjIdx 0&gt;%).Length \f "%lu2"&gt;% mm</c>, the object named by its index
-            among the field's objects (331) as the file holds it; one with no field gives its <see cref="P:GeometryHelper.Dxf.DxfMText.Contents"/>.
+            among the field's objects (331) as the file holds it; one with no field gives its <see cref="P:GeometryHelper.Dxf.DxfMText.Contents"/>. Once the
+            words are 1 000 000 characters long, the placeholders that follow are kept as written.
             </summary>
             <returns>The words with their formatting and the codes of their fields.</returns>
         </member>

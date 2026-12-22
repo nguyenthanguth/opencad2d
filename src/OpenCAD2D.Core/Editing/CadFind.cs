@@ -487,6 +487,9 @@ namespace OpenCAD2D
                             result.Text,
                             result.Target
                         )
+                        {
+                            RedefinesBlock = true,
+                        }
                 );
             }
 
