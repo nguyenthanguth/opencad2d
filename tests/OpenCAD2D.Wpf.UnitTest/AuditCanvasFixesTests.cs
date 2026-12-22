@@ -999,7 +999,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             doc.Regen();
 
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

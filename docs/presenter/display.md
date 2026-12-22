@@ -496,6 +496,13 @@ the font, so that the A of a TEXT 10 high is 10 high in Arial, Times New Roman a
 changed), at that font's size. A font with no TrueType outlines, or with no letter A, is set as if its capital were 0.72
 of the em. PSOUT writes its text in Helvetica, Times or Courier, and sizes it by the capital of that font.
 
+A TCVN font (`.VnTimeH`, `.VnArialH`, Hatien) holds its letters at the TCVN codes, so a Vietnamese word typed in it is
+stored as other letters: "Mã" is M and the middle dot U+00B7. These fonts have no U+00B7 and keep the glyph of that code
+at U+2219, the bullet operator. The canvas, PDF and image plots, SVG and the two text editors in place draw U+00B7 by
+U+2219 where the font has that and no U+00B7; a metafile keeps the code and Windows draws it. A font that has U+00B7, as
+Arial, is drawn as it is. A later face of a TrueType collection (MS PGothic, the third face of msgothic.ttc) is measured,
+boxed and picked by its own glyphs.
+
 An entity that is not visible, or lies on a layer that is off or frozen, is left out. ByLayer and ByBlock colour, line weight
 and linetype are resolved here, a line weight left at the default being 0.25 mm, and dashes are the linetype's pattern
 (adjacent on-segments and adjacent gaps merged so complex linetypes such as `GAS_LINE` keep their on/off polarity)

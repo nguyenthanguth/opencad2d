@@ -9917,33 +9917,15 @@ widths are those of the content: no panel has a floor of its own.
                     </Thumb>
                 </Grid>
 
-                <!-- PROPERTIES of the selection; hidden with no drawing open, PROPERTIESCLOSE and View › Palettes hide it, PROPERTIES shows it. -->
-                <Grid
-                    x:Name="PropertiesDock"
-                    DockPanel.Dock="Right"
-                    Visibility="{Binding IsPropertiesPanelVisible, Converter={StaticResource Shown}}"
-                >
-                    <Border
-                        x:Name="PropertiesPanel"
-                        Width="312"
-                        Background="{StaticResource GhPanel}"
-                        BorderBrush="{StaticResource GhBorder}"
-                        BorderThickness="1,0,0,0"
-                    >
+                <!-- The palettes docked left and right of the canvas, one under another (CadWorkspace.Palettes.cs). -->
+                <local:CadPaletteColumn x:Name="LeftPalettes" DockPanel.Dock="Left" />
+                <local:CadPaletteColumn x:Name="RightPalettes" DockPanel.Dock="Right" />
+
+                <!-- PROPERTIES of the selection; hidden with no drawing open, PROPERTIESCLOSE and View › Palettes hide it,
+                     PROPERTIES shows it. The frame is taken from here into a column or into a floating window. -->
+                <Decorator x:Name="PropertiesHolder" Visibility="Collapsed">
+                    <local:CadPaletteFrame x:Name="PropertiesDock">
                         <DockPanel>
-                            <Border
-                                DockPanel.Dock="Top"
-                                Background="{StaticResource GhHeader}"
-                                Padding="12,8"
-                                ToolTip="Drag to dock PROPERTIES on the other side"
-                                MouseLeftButtonDown="OnPanelTitleDown"
-                                MouseMove="OnPanelTitleMove"
-                                MouseLeftButtonUp="OnPanelTitleUp"
-                                LostMouseCapture="OnPanelTitleLost"
-                                Tag="Properties"
-                            >
-                                <TextBlock Style="{StaticResource PanelTitle}" Text="PROPERTIES" />
-                            </Border>
                             <!-- The selection box: a list of All and one row for each kind of object selected with its count; a kind
                          chosen shows and edits its objects alone. Beside it, Toggle value of PICKADD, Select Objects and Quick Select. -->
                             <DockPanel
@@ -10287,24 +10269,8 @@ widths are those of the content: no panel has a floor of its own.
                                 </ItemsControl>
                             </ScrollViewer>
                         </DockPanel>
-                    </Border>
-                    <!-- The inner edge of PROPERTIES, dragged to make the panel wider or narrower. -->
-                    <Thumb
-                        x:Name="PropertiesEdge"
-                        Width="5"
-                        HorizontalAlignment="Left"
-                        Cursor="SizeWE"
-                        DragDelta="OnPanelEdgeDrag"
-                        DragCompleted="OnPanelEdgeDone"
-                        Tag="Properties"
-                    >
-                        <Thumb.Template>
-                            <ControlTemplate TargetType="Thumb">
-                                <Border Background="Transparent" />
-                            </ControlTemplate>
-                        </Thumb.Template>
-                    </Thumb>
-                </Grid>
+                    </local:CadPaletteFrame>
+                </Decorator>
 
                 <!-- LAYER PROPERTIES MANAGER docked left or right of the canvas; hidden when floating, closed, or with no drawing open. -->
                 <Grid

@@ -18,7 +18,7 @@ namespace OpenCAD2D
         private bool? _allVisibleOverride;
 
         /// <summary>Per-scale position, alignment and rotation read from an annotative text's context object.</summary>
-        private struct TextContextOverride
+        internal struct TextContextOverride
         {
             public bool HasPosition;
             public GeoPoint3 Position;
@@ -280,7 +280,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Reads per-scale position, alignment point, rotation and horizontal mode for an annotative TEXT/ATTDEF/ATTRIB.</summary>
-        private static bool TryReadTextContext(
+        internal static bool TryReadTextContext(
             DxfDBText text,
             DxfAnnotationScale at,
             bool allVisible,
@@ -468,7 +468,7 @@ namespace OpenCAD2D
         /// Builds a cloned <see cref="DxfMText"/> positioned, oriented, wrapped and sized according to the target annotation
         /// scale's <c>ACDB_MTEXTOBJECTCONTEXTDATA_CLASS</c> context (or scalar <paramref name="factor"/> fallback).
         /// </summary>
-        private static DxfMText MTextAtScale(DxfMText original, DxfAnnotationScale at, bool allVisible, double factor)
+        internal static DxfMText MTextAtScale(DxfMText original, DxfAnnotationScale at, bool allVisible, double factor)
         {
             bool hasCtx = TryResolveScaleContext(
                 original,

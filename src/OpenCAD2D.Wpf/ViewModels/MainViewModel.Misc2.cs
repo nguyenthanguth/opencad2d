@@ -15,6 +15,7 @@ namespace OpenCAD2D.Wpf
     {
         // Which of the ribbon, Properties and the Drawings list were shown when the clean screen hid them; null while it is off.
         private bool[] _cleanScreenFrom;
+        private bool _cleanScreenLeftProperties;
 
         /// <summary>Gets or sets how the workspace shows Drawing Properties; the action it closed with is in its request.</summary>
         public Func<DrawingPropertiesViewModel, bool> ShowDrawingProperties { get; set; }
@@ -73,12 +74,20 @@ namespace OpenCAD2D.Wpf
 
             _cleanScreenFrom = new[] { IsRibbonShown, IsPropertiesPanelShown, IsFileListShown };
             IsRibbonShown = false;
-            IsPropertiesPanelShown = false;
+
+            // A floating Properties stays, as every floating palette does.
+            _cleanScreenLeftProperties = IsPropertiesFloating;
+
+            if (!_cleanScreenLeftProperties)
+            {
+                IsPropertiesPanelShown = false;
+            }
+
             IsFileListShown = false;
             Raise(nameof(IsCleanScreen));
         }
 
-        /// <summary>CLEANSCREENOFF: what CLEANSCREENON hid shown again, each as it was; nothing where none was hidden by it.</summary>
+        /// <summary>CLEANSCREENOFF: what CLEANSCREENON hid shown again, and what was opened since left open.</summary>
         private void CleanScreenOff()
         {
             bool[] was = _cleanScreenFrom;
@@ -89,9 +98,14 @@ namespace OpenCAD2D.Wpf
             }
 
             _cleanScreenFrom = null;
-            IsRibbonShown = was[0];
-            IsPropertiesPanelShown = was[1];
-            IsFileListShown = was[2];
+            IsRibbonShown = was[0] || IsRibbonShown;
+
+            if (!_cleanScreenLeftProperties)
+            {
+                IsPropertiesPanelShown = was[1] || IsPropertiesPanelShown;
+            }
+
+            IsFileListShown = was[2] || IsFileListShown;
             Raise(nameof(IsCleanScreen));
         }
 

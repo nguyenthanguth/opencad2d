@@ -56,6 +56,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the palette's content, so that a screenshot can draw it with no window shown.</summary>
         public FrameworkElement Body => Root;
 
+        // The window a dialog of the palette is shown over: its own while it floats, the main one while it is docked.
+        private Window Host => CadPaletteFrame.HostOf(Root, this);
+
         /// <summary>
         /// Shows the palette over a window, left open beside it: the one open already is brought to the front. The model is told it
         /// is open, so that SSMSTATE follows it, and the palette looks at its sheets again each time it is activated.
@@ -76,7 +79,12 @@ namespace OpenCAD2D.Wpf
         {
             if (_open != null)
             {
-                _open.Activate();
+                // A docked palette's window is hidden, or was never shown: there is nothing to bring to the front.
+                if (_open.IsVisible)
+                {
+                    _open.Activate();
+                }
+
                 return _open;
             }
 
@@ -109,16 +117,16 @@ namespace OpenCAD2D.Wpf
                 Filter = "Sheet set data (*.dst)|*.dst|All files (*.*)|*.*",
                 Title = "Open Sheet Set",
             };
-            return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+            return dialog.ShowDialog(Host) == true ? dialog.FileName : null;
         }
 
         /// <summary>Asks for the folder of Add New Location.</summary>
-        private string AskLocationFolder() => CadFolderDialog.Pick(this, "Add New Location");
+        private string AskLocationFolder() => CadFolderDialog.Pick(Host, "Add New Location");
 
-        private bool ShowViewCategory(ViewCategoryDialogViewModel dialog) => ViewCategoryWindow.Show(this, dialog);
+        private bool ShowViewCategory(ViewCategoryDialogViewModel dialog) => ViewCategoryWindow.Show(Host, dialog);
 
         private bool ShowRenameRenumberView(RenameRenumberViewDialogViewModel dialog) =>
-            RenameRenumberViewWindow.Show(this, dialog);
+            RenameRenumberViewWindow.Show(Host, dialog);
 
         /// <inheritdoc/>
         protected override void OnClosed(EventArgs e)
@@ -202,7 +210,7 @@ namespace OpenCAD2D.Wpf
         }
 
         private bool ConfirmRemove(string question) =>
-            MessageBox.Show(this, question, "Sheet Set Manager", MessageBoxButton.YesNo, MessageBoxImage.Question)
+            MessageBox.Show(Host, question, "Sheet Set Manager", MessageBoxButton.YesNo, MessageBoxImage.Question)
             == MessageBoxResult.Yes;
 
         private void OnHeaderDown(object sender, MouseButtonEventArgs e)

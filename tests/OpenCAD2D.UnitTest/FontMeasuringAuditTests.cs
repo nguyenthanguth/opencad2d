@@ -123,7 +123,7 @@ namespace OpenCAD2D.UnitTest
                 Assert.Contains("MS PGothic", CadTrueTypeFonts.Families, StringComparer.OrdinalIgnoreCase);
                 Assert.Equal("MS PGothic.ttf", CadTrueTypeFonts.FileOf("MS PGothic"), ignoreCase: true);
                 Assert.Null(CadTrueTypeFonts.PathOf("MS PGothic", false, false));
-                Assert.False(CadTextInk.Of(new CadFontFace("MS PGothic", null, null, null), false, false).IsRead);
+                Assert.True(CadTextInk.Of(new CadFontFace("MS PGothic", null, null, null), false, false).IsRead);
 
                 // Face 0 of the same collection still resolves to msgothic.ttc.
                 string face0Path = CadTrueTypeFonts.PathOf("MS Gothic", false, false);
@@ -152,8 +152,10 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal("Cambria Math.ttf", CadTrueTypeFonts.FileOf("Cambria Math"), ignoreCase: true);
                 Assert.Null(CadTrueTypeFonts.PathOf("Cambria Math", false, false));
 
-                // WMF import of Cambria Math falls back to the base Arial metrics (ascent 362 for em 400 -> Height 0.362),
-                // rather than reading face 0 (Cambria, ascent 380 -> Height 0.380).
+                // WMF import takes the metrics of the face named, the second of cambria.ttc (ascent 1247 for em 400), as
+                // AutoCAD 2021 does: measured through its console, WMFIN of "Hi" in a font 400 units high makes a text
+                // 9.1948 high in Arial, 9.6520 in Cambria, 31.6738 in Cambria Math (3.4447 times Arial) and 8.7376 in
+                // MS PGothic. Here Arial's is 0.362 and Cambria Math's 1.247.
                 CadDocument document = Blank();
                 document.Database.Insunits = DxfUnits.Millimeters;
                 string wmfPath = new WmfBytes()
@@ -170,8 +172,8 @@ namespace OpenCAD2D.UnitTest
                 DxfDBText text = document.Database.BlockTable["WMF0"].OfType<DxfDBText>().Single();
                 DxfTextStyleTableRecord wmfStyle = document.Database.TextStyleTable[text.TextStyleName];
                 Assert.Equal("Cambria Math.ttf", wmfStyle.FileName);
-                Assert.Equal(0.8 * 362.0 * 0.00125, text.Height, 6);
-                Assert.Equal(-1.25 - (362.0 * 0.00125), text.Position.Y, 6);
+                Assert.Equal(1.247, text.Height, 6);
+                Assert.Equal(-1.25 - (1247.0 * 0.00125), text.Position.Y, 6);
             }
         }
 

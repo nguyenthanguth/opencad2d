@@ -474,6 +474,7 @@ namespace OpenCAD2D
 
             string style = text.TextStyleName;
             string effectiveStyle = style;
+            bool styled = false;
             yield return CadPrompt.ForString("Enter new text style", style);
 
             if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0)
@@ -484,7 +485,8 @@ namespace OpenCAD2D
                 {
                     string chosen = c.Database.TextStyleTable[typed].Name;
                     effectiveStyle = chosen;
-                    changes.Add(e => ((DxfDBText)e).TextStyleName = chosen);
+                    changes.Add(e => CadPropertyEditor.GiveStyle(c.Document, (DxfDBText)e, chosen));
+                    styled = true;
                 }
                 else
                 {
@@ -503,7 +505,8 @@ namespace OpenCAD2D
             {
                 if (fixedHeight > 0.0)
                 {
-                    if (Math.Abs(text.Height - fixedHeight) > 1E-12)
+                    // A style just given has set the height, an annotative one at the scale.
+                    if (!styled && Math.Abs(text.Height - fixedHeight) > 1E-12)
                     {
                         double styleHeight = fixedHeight;
                         changes.Add(e => ((DxfDBText)e).Height = styleHeight);
@@ -618,7 +621,7 @@ namespace OpenCAD2D
                         // changed; a text only moved keeps its first point.
                         if (twoPoints)
                         {
-                            RealignDbText(s.Document, updated);
+                            RefitSpanned(s.Document, updated);
                         }
                         else
                         {

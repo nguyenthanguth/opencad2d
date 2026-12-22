@@ -50,7 +50,9 @@ namespace OpenCAD2D.Wpf.UnitTest
         internal SaveDialogAnswerer(string file)
         {
             _file = file;
-            _thread = new Thread(Run) { IsBackground = true, Name = "Save dialog answerer" };
+            _thread = WpfTestSync.NewThread(Run);
+            _thread.IsBackground = true;
+            _thread.Name = "Save dialog answerer";
             _thread.SetApartmentState(ApartmentState.MTA);
             _thread.Start();
         }
@@ -176,7 +178,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 using (var answerer = new SaveDialogAnswerer(file))
                 {
-                    var thread = new Thread(() =>
+                    var thread = WpfTestSync.NewThread(() =>
                     {
                         try
                         {

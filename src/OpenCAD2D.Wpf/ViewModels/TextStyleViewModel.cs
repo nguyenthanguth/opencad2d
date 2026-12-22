@@ -945,7 +945,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>The installed family the system matches a name to where the name is not its own (a localized name); null for none.</summary>
         private FontItemViewModel Alias(string name)
         {
-            if (string.IsNullOrWhiteSpace(name) || CadTrueTypeFonts.SafeExtension(name).Length > 0)
+            if (string.IsNullOrWhiteSpace(name) || CadTrueTypeFonts.IsFontFileName(name))
             {
                 return null;
             }
@@ -970,10 +970,9 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            string bare =
-                CadTrueTypeFonts.SafeExtension(name).Length > 0
-                    ? CadTrueTypeFonts.SafeFileNameWithoutExtension(name)
-                    : name;
+            string bare = CadTrueTypeFonts.IsFontFileName(name)
+                ? CadTrueTypeFonts.SafeFileNameWithoutExtension(name)
+                : name;
             return trueType
                 && (
                     SkiaCanvasRenderer.MatchedFamily(bare) != null
@@ -981,11 +980,8 @@ namespace OpenCAD2D.Wpf
                 );
         }
 
-        /// <summary>Gets whether a name is a font file, which only TrueType has: a name with an extension other than .shx.</summary>
-        private static bool IsFontFile(string name) =>
-            name != null
-            && !name.EndsWith(".shx", StringComparison.OrdinalIgnoreCase)
-            && CadTrueTypeFonts.SafeExtension(name).Length > 0;
+        /// <summary>Gets whether a name is a TrueType font's file: one that ends in .ttf, .ttc or .otf.</summary>
+        private static bool IsFontFile(string name) => CadTrueTypeFonts.IsTrueTypePath(name);
 
         /// <summary>A setting changed: Apply enabled where it differs from the style's, the preview drawn again.</summary>
         private void Changed()
@@ -1048,11 +1044,9 @@ namespace OpenCAD2D.Wpf
 
             if (IsTrueType)
             {
-                string family =
-                    CadTrueTypeFonts.SafeExtension(_fontName).Length > 0
-                        ? CadTrueTypeFonts.FamilyOf(_fontName)
-                            ?? CadTrueTypeFonts.SafeFileNameWithoutExtension(_fontName)
-                        : _fontName;
+                string family = CadTrueTypeFonts.IsFontFileName(_fontName)
+                    ? CadTrueTypeFonts.FamilyOf(_fontName) ?? CadTrueTypeFonts.SafeFileNameWithoutExtension(_fontName)
+                    : _fontName;
                 bool bold = _fontStyle.StartsWith("Bold", StringComparison.Ordinal);
                 bool italic = _fontStyle.EndsWith("Italic", StringComparison.Ordinal);
 

@@ -119,7 +119,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 string room = folder.Write("room.dxf", TestFiles.Room(out _, out _));
                 Exception failure = null;
 
-                var thread = new Thread(() =>
+                var thread = WpfTestSync.NewThread(() =>
                 {
                     try
                     {

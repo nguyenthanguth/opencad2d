@@ -14,8 +14,8 @@ namespace OpenCAD2D
     /// the middle, TL to BR on the corners of the box), to a new height, to the height of a text picked or by a scale
     /// factor: "HELLO" 5 high at (10, 10), 23.33 wide, taken to a height of 10 about Center stands at (-1.67, 10), its centre
     /// still on (21.67, 10). JUSTIFYTEXT changes the justification of each and keeps it where it stands: the same "HELLO"
-    /// justified Right is held by (33.33, 10), the end of its baseline, and drawn where it was. The box of a TEXT is the one
-    /// the display draws it in; that of an MTEXT is its actual width and height laid out at its attachment point.
+    /// justified Right is held by (33.33, 10), the end of its baseline, and drawn where it was; JUSTIFYTEXT takes a TEXT's
+    /// width from the fonts as AutoCAD does. SCALETEXT's box of a TEXT is the one the display draws it in; that of an MTEXT is its actual width and height laid out at its attachment point.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -273,55 +273,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gives a <see cref="DxfDBText"/> a new justification while keeping its letters where they stand: its alignment point
-        /// moves to the matching corner of its drawn box (and its first point moves to the start of its baseline for Left, Align
-        /// and Fit), shared by JUSTIFYTEXT and the Properties Justify row.
-        /// </summary>
-        private static void ApplyDbTextJustify(
-            DxfDBText dbText,
-            DxfAttachmentPoint target,
-            TextFrame frame,
-            int across,
-            int level
-        )
-        {
-            if (frame == null)
-            {
-                GeoPoint3 anchor = dbText.IsDefaultAlignment ? dbText.Position : dbText.AlignmentPoint;
-                dbText.Justify = target;
-
-                if (target == DxfAttachmentPoint.BaseLeft)
-                {
-                    dbText.Position = anchor;
-                    dbText.AlignmentPoint = GeoPoint3.Origin;
-                }
-                else
-                {
-                    dbText.AlignmentPoint = anchor;
-                }
-
-                return;
-            }
-
-            GeoPoint2 held = frame.At(across, level);
-            GeoPoint2 start = frame.At(0, 0);
-            double z = dbText.Position.Z;
-            dbText.Justify = target;
-            dbText.Position = new GeoPoint3(start.X, start.Y, z);
-            dbText.AlignmentPoint =
-                target == DxfAttachmentPoint.BaseLeft ? GeoPoint3.Origin : new GeoPoint3(held.X, held.Y, z);
-        }
-
-        /// <summary>
         /// Reads a Properties Justify choice of a <see cref="DxfDBText"/> ("Left" through "Bottom right", AutoCAD 2021's 15
-        /// justifications) into its attachment point and box anchor; false where the text is none of them.
+        /// justifications) into its attachment point; false where the text is none of them.
         /// </summary>
-        internal static bool TryParseTextJustify(
-            string text,
-            out DxfAttachmentPoint target,
-            out int across,
-            out int level
-        )
+        internal static bool TryParseTextJustify(string text, out DxfAttachmentPoint target)
         {
             int index = Array.FindIndex(CadProperties.TextJustifyChoices, c =>
                 string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
@@ -330,8 +285,6 @@ namespace OpenCAD2D
             if (index < 0)
             {
                 target = DxfAttachmentPoint.BaseLeft;
-                across = 0;
-                level = 0;
                 return false;
             }
 
@@ -344,26 +297,197 @@ namespace OpenCAD2D
                 : index == 5 ? 2
                 : index
             ];
-            TextHold(option, out across, out level);
             target = TextPoints[Array.IndexOf(DTextJustifications, option)];
             return true;
         }
 
-        /// <summary>Changes a <see cref="DxfDBText"/>'s justification in place using its drawn frame from <paramref name="document"/>.</summary>
-        internal static void RejustifyDbText(
-            CadDocument document,
-            DxfDBText dbText,
-            DxfAttachmentPoint target,
-            int across,
-            int level
-        )
+        /// <summary>Whether a text is held by two points, the ends of its baseline: justified Aligned or Fit.</summary>
+        internal static bool IsSpanned(DxfDBText text) =>
+            text.HorizontalMode == DxfTextHorizontalMode.TextAlign
+            || text.HorizontalMode == DxfTextHorizontalMode.TextFit;
+
+        /// <summary>
+        /// Whether a justification is one a text cannot take: AutoCAD 2021 makes no annotative text Aligned or Fit (neither
+        /// setpropertyvalue nor JUSTIFYTEXT), and no Aligned or Fit text annotative.
+        /// </summary>
+        internal static bool CannotSpan(DxfDBText text, DxfAttachmentPoint target) =>
+            text.Annotative == DxfAnnotativeStates.True
+            && (target == DxfAttachmentPoint.BaseAlign || target == DxfAttachmentPoint.BaseFit);
+
+        /// <summary>
+        /// Changes a <see cref="DxfDBText"/>'s justification and keeps its words where they stand, as AutoCAD 2021's JUSTIFYTEXT:
+        /// the start of its baseline stays, and the alignment point goes where the new justification holds the words from
+        /// there, "Plate 10" 5 high in arial.ttf justified Right from (0, 100) to (25.631, 100).
+        /// </summary>
+        internal static void RejustifyDbText(CadDocument document, DxfDBText dbText, DxfAttachmentPoint target)
+        {
+            if (dbText.Justify == target || CannotSpan(dbText, target))
+            {
+                return;
+            }
+
+            TextFrame drawn = UnmeasuredFrame(document, dbText);
+            GeoPoint3 start;
+
+            if (drawn != null)
+            {
+                GeoPoint2 first = drawn.At(0, 0);
+                start = new GeoPoint3(first.X, first.Y, dbText.Position.Z);
+            }
+            else
+            {
+                // A justified text's first point is worked out anew, for a program may have written it at the point it is held by.
+                if (!dbText.IsDefaultAlignment && !IsSpanned(dbText))
+                {
+                    RealignDbText(document, dbText);
+                }
+
+                start = dbText.Position;
+            }
+
+            HoldDbText(document, dbText, target, start, drawn, 0.0);
+
+            if (target != DxfAttachmentPoint.BaseLeft && !IsSpanned(dbText))
+            {
+                dbText.AlignmentPoint = dbText.AlignmentPoint + (start - dbText.Position);
+                dbText.Position = start;
+            }
+        }
+
+        /// <summary>
+        /// Changes a <see cref="DxfDBText"/>'s justification as the Justify row of AutoCAD 2021's Properties does: the point the
+        /// text is held by stays and the words move about it, "Plate 10" left at (0, 100) justified Right being held at
+        /// (0, 100) and starting at (-25.631, 100). An aligned or fitted text keeps its baseline, and one made so runs from that
+        /// point as far as its words are wide.
+        /// </summary>
+        internal static void MoveDbTextJustify(CadDocument document, DxfDBText dbText, DxfAttachmentPoint target)
         {
             if (dbText.Justify == target)
             {
                 return;
             }
 
-            ApplyDbTextJustify(dbText, target, FrameOf(document, dbText), across, level);
+            GeoPoint3 held = dbText.IsDefaultAlignment || IsSpanned(dbText) ? dbText.Position : dbText.AlignmentPoint;
+
+            // AutoCAD's row sets a fitted text's width factor back to 1 as it leaves Fit, and levels a turned text made Aligned or
+            // Fit. The box a fitted text was drawn in is as wide as its stretch, so it is not measured by.
+            bool fitted = dbText.HorizontalMode == DxfTextHorizontalMode.TextFit;
+            TextFrame drawn = fitted ? null : UnmeasuredFrame(document, dbText);
+            double turned = 0.0;
+
+            if (fitted)
+            {
+                dbText.WidthFactor = 1.0;
+            }
+
+            if (!IsSpanned(dbText) && (target == DxfAttachmentPoint.BaseAlign || target == DxfAttachmentPoint.BaseFit))
+            {
+                turned = dbText.Rotation;
+                dbText.Rotation = 0.0;
+            }
+
+            HoldDbText(document, dbText, target, held, drawn, turned);
+
+            if (fitted && target == DxfAttachmentPoint.BaseAlign && document != null)
+            {
+                RefitSpanned(document, dbText);
+            }
+        }
+
+        /// <summary>
+        /// The box a text is drawn in where the document's fonts are off, for its words are then drawn in no font that is
+        /// measured; null where the fonts measure it.
+        /// </summary>
+        private static TextFrame UnmeasuredFrame(CadDocument document, DxfDBText dbText) =>
+            document != null && document.Fonts.IsOff ? FrameOf(document, dbText) : null;
+
+        /// <summary>
+        /// Works out the first point of a justified text from its alignment point: from the fonts as AutoCAD measures them, or
+        /// from the box it was drawn in (<paramref name="drawn"/>) where they are off.
+        /// </summary>
+        private static void PlaceDbText(CadDocument document, DxfDBText dbText, TextFrame drawn)
+        {
+            if (drawn == null)
+            {
+                if (document != null)
+                {
+                    RealignDbText(document, dbText);
+                }
+
+                return;
+            }
+
+            TextHold(DTextJustifications[Array.IndexOf(TextPoints, dbText.Justify)], out int across, out int level);
+            GeoPoint2 point = drawn.At(across, level);
+            GeoPoint2 first = drawn.At(0, 0);
+            GeoPoint3 held = dbText.AlignmentPoint;
+            dbText.Position = new GeoPoint3(held.X - (point.X - first.X), held.Y - (point.Y - first.Y), held.Z);
+        }
+
+        /// <summary>
+        /// Justifies a text to be held by a point: its start for Left, the first end of its baseline for Aligned and Fit, its
+        /// alignment point for any other, the first point then worked out from it. <paramref name="turned"/> is the turn taken
+        /// off the text since <paramref name="drawn"/> was drawn.
+        /// </summary>
+        private static void HoldDbText(
+            CadDocument document,
+            DxfDBText dbText,
+            DxfAttachmentPoint target,
+            GeoPoint3 held,
+            TextFrame drawn,
+            double turned
+        )
+        {
+            if (target == DxfAttachmentPoint.BaseLeft)
+            {
+                dbText.Justify = target;
+                dbText.Position = held;
+                dbText.AlignmentPoint = GeoPoint3.Origin;
+                return;
+            }
+
+            if (target != DxfAttachmentPoint.BaseAlign && target != DxfAttachmentPoint.BaseFit)
+            {
+                dbText.Justify = target;
+                dbText.AlignmentPoint = held;
+                PlaceDbText(document, dbText, drawn);
+                return;
+            }
+
+            if (!IsSpanned(dbText) && drawn != null)
+            {
+                GeoPoint2 first = drawn.At(0, 0);
+                GeoPoint2 last = drawn.At(2, 0);
+                double cos = Math.Cos(turned);
+                double sin = Math.Sin(turned);
+                double x = (last.X - first.X) * cos + (last.Y - first.Y) * sin;
+                double y = (last.Y - first.Y) * cos - (last.X - first.X) * sin;
+                dbText.Position = held;
+                dbText.AlignmentPoint = new GeoPoint3(held.X + x, held.Y + y, held.Z);
+            }
+            else if (!IsSpanned(dbText))
+            {
+                // How wide the words are is how far the start of a right-justified text stands from its end.
+                dbText.Justify = DxfAttachmentPoint.BaseRight;
+                dbText.AlignmentPoint = held;
+                PlaceDbText(document, dbText, drawn);
+                double width = dbText.Position.DistanceTo(dbText.AlignmentPoint);
+
+                // The column of a vertical SHX text runs down, a quarter turn from its rotation.
+                double turn =
+                    dbText.Rotation
+                    - (document != null && document.IsVerticalShxText(dbText) ? Math.PI / 2.0 : 0.0)
+                    + (dbText.IsMirroredInX ? Math.PI : 0.0);
+                GeoVector3 normal = dbText.Normal;
+                GeoPoint3 from = DxfEntity.WorldToOcs(normal, held);
+                dbText.AlignmentPoint = DxfEntity.OcsToWorld(
+                    normal,
+                    new GeoPoint3(from.X + width * Math.Cos(turn), from.Y + width * Math.Sin(turn), from.Z)
+                );
+                dbText.Position = held;
+            }
+
+            dbText.Justify = target;
         }
     }
 }

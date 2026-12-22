@@ -132,7 +132,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void EachArrowhead_HasAPicture_AndTheDialogIsMadeWithTheBlocksAsked()
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

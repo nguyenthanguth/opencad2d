@@ -7,8 +7,9 @@ using System.Windows.Input;
 namespace OpenCAD2D.Wpf
 {
     /// <summary>
-    /// The panels beside the canvas: DRAWINGS (with an extension's panel on its canvas side) and PROPERTIES, each docked left
-    /// or right and as wide as the settings say. Dragging a panel's title to the other half of the window docks it there;
+    /// The panels beside the canvas: DRAWINGS (with an extension's panel on its canvas side), docked left or right and as wide
+    /// as the settings say, and the palettes of <c>CadWorkspace.Palettes.cs</c>. Dragging DRAWINGS by its title to the other
+    /// half of the window docks it there;
     /// dragging its inner edge makes it wider or narrower, the canvas kept 400 pixels wide at least. Both are kept in the
     /// settings, which the window saves, so the panels come back where they were left.
     /// </summary>
@@ -16,7 +17,6 @@ namespace OpenCAD2D.Wpf
     {
         private const double CanvasMinWidth = 400.0;
         private const double TitleDragDistance = 8.0;
-        private const double DockEdgeZone = 40.0;
         private FrameworkElement _titleHeld;
         private Point _titleFrom;
         private bool _titleDragging;
@@ -31,7 +31,6 @@ namespace OpenCAD2D.Wpf
 
             GlobalSettings settings = _model.Settings;
             FileListPanel.Width = settings.FileListWidth;
-            PropertiesPanel.Width = settings.PropertiesWidth;
             SidePanel.Width = settings.SidePanelWidth;
             LayerManagerPanelBorder.Width = settings.LayerManagerWidth;
 
@@ -39,12 +38,11 @@ namespace OpenCAD2D.Wpf
             bool layerOnRight = string.Equals(settings.LayerManagerDock, "Right", StringComparison.OrdinalIgnoreCase);
             DockPanel.SetDock(FileListDock, files);
             DockPanel.SetDock(SidePanelDock, files);
-            DockPanel.SetDock(PropertiesDock, settings.PropertiesOnLeft ? Dock.Left : Dock.Right);
             DockPanel.SetDock(LayerManagerDock, layerOnRight ? Dock.Right : Dock.Left);
             Face(FileListPanel, FileListEdge, !settings.FileListOnRight);
             Face(SidePanel, SidePanelEdge, !settings.FileListOnRight);
-            Face(PropertiesPanel, PropertiesEdge, settings.PropertiesOnLeft);
             Face(LayerManagerPanelBorder, LayerManagerEdge, !layerOnRight);
+            ArrangePalettes();
         }
 
         /// <summary>A panel docked left has its border and its edge on its right, toward the canvas; one docked right on its left.</summary>
@@ -64,13 +62,15 @@ namespace OpenCAD2D.Wpf
                     return SidePanel;
                 case "LayerManager":
                     return LayerManagerPanelBorder;
+                case "Left":
+                    return LeftPalettes.Panel;
                 default:
-                    return PropertiesPanel;
+                    return RightPalettes.Panel;
             }
         }
 
         /// <summary>
-        /// An inner edge dragged: the panel is made wider or narrower, DRAWINGS and PROPERTIES between 180 and 600 pixels,
+        /// An inner edge dragged: the panel is made wider or narrower, DRAWINGS and the palettes between 180 and 600 pixels,
         /// an extension's panel between 160 and 1 200, and the docked Layer Properties Manager between 360 and 1 200, none
         /// growing past what leaves the canvas 400.
         /// </summary>
@@ -95,7 +95,11 @@ namespace OpenCAD2D.Wpf
         }
 
         private double DockedWidth() =>
-            Shown(FileListDock) + Shown(SidePanelDock) + Shown(PropertiesDock) + Shown(LayerManagerDock);
+            Shown(FileListDock)
+            + Shown(SidePanelDock)
+            + Shown(LeftPalettes)
+            + Shown(RightPalettes)
+            + Shown(LayerManagerDock);
 
         private static double Shown(FrameworkElement dock) =>
             dock.Visibility == Visibility.Visible ? dock.ActualWidth : 0.0;
@@ -114,16 +118,22 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            KeepPanelLayout(_model.Settings.FileListOnRight, _model.Settings.PropertiesOnLeft);
+            if (sender is FrameworkElement side && (Equals(side.Tag, "Left") || Equals(side.Tag, "Right")))
+            {
+                _model.KeepPaletteWidth(Equals(side.Tag, "Right"), PanelOf(side.Tag).Width);
+                return;
+            }
+
+            KeepPanelLayout(_model.Settings.FileListOnRight);
         }
 
-        private void KeepPanelLayout(bool fileListOnRight, bool propertiesOnLeft) =>
+        private void KeepPanelLayout(bool fileListOnRight) =>
             _model.KeepPanelLayout(
                 FileListPanel.Width,
-                PropertiesPanel.Width,
+                _model.Settings.PropertiesWidth,
                 SidePanel.Width,
                 fileListOnRight,
-                propertiesOnLeft
+                _model.Settings.PropertiesOnLeft
             );
 
         /// <summary>A panel's title pressed: held, to be dragged to a side (or dragged away to float the Layer Properties Manager).</summary>
@@ -204,16 +214,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            GlobalSettings settings = _model.Settings;
-
-            if (Equals(title.Tag, "FileList"))
-            {
-                KeepPanelLayout(right, settings.PropertiesOnLeft);
-            }
-            else
-            {
-                KeepPanelLayout(settings.FileListOnRight, !right);
-            }
+            KeepPanelLayout(right);
         }
 
         private void OnLayerManagerCloseClick(object sender, RoutedEventArgs e) => CloseLayerManager();
@@ -287,15 +288,19 @@ namespace OpenCAD2D.Wpf
 
         private void ShowLayerManagerDockHint(Point at)
         {
-            string side = DockSideAt(at);
+            ShowDockHint(DockSideAt(at), LayerManagerPanelBorder.Width);
+        }
 
+        /// <summary>Shows the room a panel let go now would take at a side; none for no side.</summary>
+        private void ShowDockHint(string side, double width)
+        {
             if (side == null)
             {
                 DockHint.Visibility = Visibility.Collapsed;
                 return;
             }
 
-            DockHint.Width = LayerManagerPanelBorder.Width;
+            DockHint.Width = width;
             DockHint.HorizontalAlignment = side == "Left" ? HorizontalAlignment.Left : HorizontalAlignment.Right;
             DockHint.Visibility = Visibility.Visible;
         }
@@ -307,22 +312,14 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal string DockSideAt(Point at)
         {
-            if (_model == null || !_model.LayerManagerAllowDocking || at.Y < 0.0 || at.Y > DockArea.ActualHeight)
-            {
-                return null;
-            }
-
-            if (at.X >= -20.0 && at.X <= DockEdgeZone)
-            {
-                return "Left";
-            }
-
-            if (at.X >= DockArea.ActualWidth - DockEdgeZone && at.X <= DockArea.ActualWidth + 20.0)
-            {
-                return "Right";
-            }
-
-            return null;
+            return _model == null
+                ? null
+                : CadPaletteLayout.SideAt(
+                    at,
+                    new Size(DockArea.ActualWidth, DockArea.ActualHeight),
+                    _model.LayerManagerAllowDocking,
+                    ctrlHeld: false
+                );
         }
 
         private bool TryDockAreaPoint(Point screenDip, out Point at)

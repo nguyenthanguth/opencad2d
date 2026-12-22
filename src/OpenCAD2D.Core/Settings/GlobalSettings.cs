@@ -1500,6 +1500,7 @@ namespace OpenCAD2D
             copy._lispEnvironment = Copy(_lispEnvironment);
             copy._systemVariables = Copy(_systemVariables);
             CopyOptionsTo(copy);
+            CopyPalettesTo(copy);
             copy._aliases = Copy(_aliases);
             copy._keys = Copy(_keys);
             CopyRecordsInto(copy);
@@ -2170,7 +2171,9 @@ namespace OpenCAD2D
             w.Value("layerManagerDock", _layerManagerDock);
             w.Value("layerManagerWidth", _layerManagerWidth);
             w.Value("layerManagerOpen", LayerManagerOpen);
+            w.Value("paletteColumnWidth", _paletteColumnWidth);
             w.Close();
+            WritePalettes(w);
             WriteMainWindow(w);
             WriteInputAndRecords(w);
             w.Close();
@@ -2426,6 +2429,8 @@ namespace OpenCAD2D
                 ReadSystemVariablesWindow();
                 ReadLayerManagerBounds();
                 ReadPaletteWindows();
+                Number("panels", "paletteColumnWidth", v => _s.PaletteColumnWidth = v);
+                ReadPalettes();
                 Flag("input", "autoComplete", v => _s.AutoComplete = v);
                 Flag("input", "autoCorrect", v => _s.AutoCorrect = v);
                 Flag("input", "searchSystemVariables", v => _s.SearchSystemVariables = v);
@@ -2631,6 +2636,33 @@ namespace OpenCAD2D
                     set(Pairs(obj, group + "." + name));
                 });
 
+            // Each value of a palette's group is taken over the state it would have without it; PropertiesOnLeft is read first.
+            private void ReadPalettes()
+            {
+                foreach (string name in PaletteNames)
+                {
+                    string group = "palette" + name;
+
+                    if (!_root.ContainsKey(group))
+                    {
+                        continue;
+                    }
+
+                    CadPaletteState was = _s.PaletteState(name);
+                    string dock = was.Dock;
+                    string side = was.Side;
+                    int order = was.Order;
+                    double share = was.Share;
+                    bool allow = was.AllowDocking;
+                    Text(group, "dock", v => dock = v);
+                    Text(group, "side", v => side = v);
+                    Number(group, "order", v => order = Whole(v));
+                    Number(group, "share", v => share = v);
+                    Flag(group, "allowDocking", v => allow = v);
+                    _s.KeepPaletteState(name, new CadPaletteState(dock, side, order, share, allow));
+                }
+            }
+
             // The group of the main window is read whole: a file with a value of it missing or not valid keeps no placement.
             internal void ReadMainWindow() => _s.MainWindow = ReadPlacement("mainWindow") ?? _s.MainWindow;
 
@@ -2650,6 +2682,8 @@ namespace OpenCAD2D
                 _s.QuickCalcWindow = ReadPlacement("quickCalcWindow") ?? _s.QuickCalcWindow;
                 _s.SheetSetWindow = ReadPlacement("sheetSetWindow") ?? _s.SheetSetWindow;
                 _s.BlocksPaletteWindow = ReadPlacement("blocksPaletteWindow") ?? _s.BlocksPaletteWindow;
+                _s.PropertiesPaletteWindow = ReadPlacement("propertiesPaletteWindow") ?? _s.PropertiesPaletteWindow;
+                _s.ToolPalettesWindow = ReadPlacement("toolPalettesWindow") ?? _s.ToolPalettesWindow;
             }
 
             private CadWindowPlacement ReadPlacement(string name)

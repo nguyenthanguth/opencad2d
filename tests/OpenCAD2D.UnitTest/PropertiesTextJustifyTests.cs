@@ -8,8 +8,9 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// The Justify row of a TEXT and of an MTEXT in Properties: AutoCAD 2021's choices, keeping a TEXT in place by moving its
-    /// alignment point (and position for Left, Aligned and Fit), setting an MTEXT's attachment, *VARIES* across a multi-selection
+    /// The Justify row of a TEXT and of an MTEXT in Properties: AutoCAD 2021's choices, a TEXT held by the point it was held
+    /// by and its words moved about it (measured with setpropertyvalue: "Plate 10" 5 high left at (0, 100), justified Right,
+    /// has 11 = (0, 100) and 10 = (-33.333, 100) in txt.shx), setting an MTEXT's attachment, *VARIES* across a multi-selection
     /// and one undo step per edit.
     /// </summary>
     public sealed class PropertiesTextJustifyTests
@@ -32,6 +33,28 @@ namespace OpenCAD2D.UnitTest
             Assert.True(Math.Abs(expected.MinY - actual.MinY) < 1E-6, label + " MinY");
             Assert.True(Math.Abs(expected.MaxX - actual.MaxX) < 1E-6, label + " MaxX");
             Assert.True(Math.Abs(expected.MaxY - actual.MaxY) < 1E-6, label + " MaxY");
+        }
+
+        /// <summary>
+        /// The box <paramref name="box"/> of <paramref name="text"/> moved back by the way JUSTIFYTEXT, which keeps the words,
+        /// sets the alignment point from the start: what stays in place when the point the text is held by stays instead.
+        /// </summary>
+        private static DisplayBox Held(DisplayBox box, DxfDBText text, string option)
+        {
+            CadDocument document = Blank();
+            var copy = new DxfDBText
+            {
+                Position = text.Position,
+                Height = text.Height,
+                Rotation = text.Rotation,
+                TextString = text.TextString,
+            };
+            document.Database.ModelSpace.AppendEntity(copy);
+            Run(Session(document), "JUSTIFYTEXT", new[] { copy.Handle }, Enter, option);
+
+            double x = copy.Position.X - copy.AlignmentPoint.X;
+            double y = copy.Position.Y - copy.AlignmentPoint.Y;
+            return DisplayBox.Empty.Add(box.MinX + x, box.MinY + y).Add(box.MaxX + x, box.MaxY + y);
         }
 
         [Fact]
@@ -73,14 +96,15 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
-        [InlineData("Center", DxfAttachmentPoint.BaseCenter)]
-        [InlineData("Right", DxfAttachmentPoint.BaseRight)]
-        [InlineData("Middle", DxfAttachmentPoint.BaseMid)]
-        [InlineData("Top left", DxfAttachmentPoint.TopLeft)]
-        [InlineData("Middle center", DxfAttachmentPoint.MiddleCenter)]
-        [InlineData("Bottom right", DxfAttachmentPoint.BottomRight)]
-        public void ChangingTextJustifyKeepsTextInPlaceEvenWhenRotated_AndUndoesInOneStep(
+        [InlineData("Center", "C", DxfAttachmentPoint.BaseCenter)]
+        [InlineData("Right", "R", DxfAttachmentPoint.BaseRight)]
+        [InlineData("Middle", "M", DxfAttachmentPoint.BaseMid)]
+        [InlineData("Top left", "TL", DxfAttachmentPoint.TopLeft)]
+        [InlineData("Middle center", "MC", DxfAttachmentPoint.MiddleCenter)]
+        [InlineData("Bottom right", "BR", DxfAttachmentPoint.BottomRight)]
+        public void ChangingTextJustifyHoldsTheTextWhereItWasHeld_AndUndoesInOneStep(
             string choice,
+            string option,
             DxfAttachmentPoint expected
         )
         {
@@ -95,6 +119,7 @@ namespace OpenCAD2D.UnitTest
             document.Database.ModelSpace.AppendEntity(text);
             string handle = text.Handle;
             DisplayBox before = Box(document, handle);
+            DisplayBox held = Held(before, text, option);
 
             CadEditResult result = CadPropertyEditor.Set(document, new[] { handle }, "Justify", choice);
             Assert.True(result.Succeeded, result.Message);
@@ -102,9 +127,10 @@ namespace OpenCAD2D.UnitTest
             DxfDBText after = Entity<DxfDBText>(document, handle);
             Assert.Equal(expected, after.Justify);
             Assert.Equal(choice, Row(document, new[] { handle }, "Justify").Value);
-            SameBox(before, Box(document, handle), choice);
+            Near(new GeoPoint3(10, 10, 0), after.AlignmentPoint);
+            SameBox(held, Box(document, handle), choice);
 
-            // Returning to Left keeps the text in place too.
+            // Returning to Left starts the words at that point again.
             Assert.True(CadPropertyEditor.Set(document, new[] { handle }, "Justify", "Left").Succeeded);
             Assert.Equal(DxfAttachmentPoint.BaseLeft, Entity<DxfDBText>(document, handle).Justify);
             SameBox(before, Box(document, handle), "Back to Left from " + choice);
@@ -163,13 +189,13 @@ namespace OpenCAD2D.UnitTest
             document.Database.ModelSpace.AppendEntity(text);
             string handle = text.Handle;
             DisplayBox before = Box(document, handle);
+            DisplayBox held = Held(before, text, "MC");
 
             Assert.True(CadPropertyEditor.Set(document, new[] { handle }, "Justify", "Middle center").Succeeded);
             DxfDBText moved = Entity<DxfDBText>(document, handle);
             Assert.Equal(DxfAttachmentPoint.MiddleCenter, moved.Justify);
-            Assert.Equal((before.MinX + before.MaxX) / 2.0, moved.AlignmentPoint.X, 6);
-            Assert.Equal(32.5, moved.AlignmentPoint.Y, 6);
-            SameBox(before, Box(document, handle), "Middle center");
+            Near(new GeoPoint3(10, 30, 0), moved.AlignmentPoint);
+            SameBox(held, Box(document, handle), "Middle center");
 
             CadEditResult refused = CadPropertyEditor.Set(document, new[] { handle }, "Justify", "Sideways");
             Assert.True(refused.Refused);
@@ -196,15 +222,15 @@ namespace OpenCAD2D.UnitTest
             document.Database.ModelSpace.AppendEntity(first);
             document.Database.ModelSpace.AppendEntity(second);
             string[] both = { first.Handle, second.Handle };
-
-            DisplayBox firstBefore = Box(document, first.Handle);
-            DisplayBox secondBefore = Box(document, second.Handle);
+            double secondBottom = Box(document, second.Handle).MinY;
 
             Assert.Equal("*VARIES*", Row(document, both, "Justify").Value);
             Assert.True(CadPropertyEditor.Set(document, both, "Justify", "Top center").Succeeded);
             Assert.Equal("Top center", Row(document, both, "Justify").Value);
-            SameBox(firstBefore, Box(document, first.Handle), "first Top center");
-            SameBox(secondBefore, Box(document, second.Handle), "second Top center");
+            Near(new GeoPoint3(0, 0, 0), first.AlignmentPoint);
+            Near(new GeoPoint3(20, 20, 0), second.AlignmentPoint);
+            Assert.Equal(-5.0, Box(document, first.Handle).MinY, 6);
+            Assert.Equal(secondBottom - 5.0, Box(document, second.Handle).MinY, 6);
 
             Assert.True(document.Undo());
             Assert.Equal("*VARIES*", Row(document, both, "Justify").Value);

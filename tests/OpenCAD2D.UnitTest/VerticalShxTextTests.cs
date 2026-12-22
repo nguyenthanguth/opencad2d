@@ -919,7 +919,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void PropertiesJustify_AndRotatedOrAsymmetricVerticalText_KeepLettersInPlace()
+        public void PropertiesJustifyHoldsVerticalTextByItsPoint_AndJustifyTextKeepsTurnedAndAsymmetricInPlace()
         {
             CadDocument document = MakeDocument();
             DxfDBText text = AddText(document, "SV_TXT", "AB1");
@@ -942,24 +942,26 @@ namespace OpenCAD2D.UnitTest
                 .Single(i => i.Handle == rom1.Handle)
                 .Bounds;
 
-            // Properties Justify row: Center -> Middle center -> Top left -> Bottom right -> Right, keeping 72/73 and never moving letters.
+            // Properties Justify row: Center -> Middle center -> Top left -> Bottom right -> Right. The point the text is held by
+            // stays (setpropertyvalue Justify in AutoCAD 2021: Center leaves 11 = (0, 0)) and 10 is 20 up the column, (0, 20),
+            // as AutoCAD writes it.
             Assert.True(CadPropertyEditor.Set(document, new[] { text.Handle }, "Justify", "Center").Succeeded);
             Assert.Equal(DxfAttachmentPoint.BaseCenter, text.Justify);
             Assert.Equal(DxfTextHorizontalMode.TextCenter, text.HorizontalMode);
             Assert.Equal(DxfTextVerticalMode.TextBase, text.VerticalMode);
             Assert.Equal(0.0, text.Position.X, 5);
-            Assert.Equal(0.0, text.Position.Y, 5);
+            Assert.Equal(20.0, text.Position.Y, 5);
             Assert.Equal(0.0, text.AlignmentPoint.X, 5);
-            Assert.Equal(-20.0, text.AlignmentPoint.Y, 5);
+            Assert.Equal(0.0, text.AlignmentPoint.Y, 5);
 
             Assert.True(CadPropertyEditor.Set(document, new[] { text.Handle }, "Justify", "Middle center").Succeeded);
             Assert.Equal(DxfAttachmentPoint.MiddleCenter, text.Justify);
             Assert.Equal(DxfTextHorizontalMode.TextCenter, text.HorizontalMode);
             Assert.Equal(DxfTextVerticalMode.TextVerticalMid, text.VerticalMode);
             Assert.Equal(0.0, text.Position.X, 5);
-            Assert.Equal(0.0, text.Position.Y, 5);
+            Assert.Equal(20.0, text.Position.Y, 5);
             Assert.Equal(0.0, text.AlignmentPoint.X, 5);
-            Assert.Equal(-20.0, text.AlignmentPoint.Y, 5);
+            Assert.Equal(0.0, text.AlignmentPoint.Y, 5);
 
             Assert.True(CadPropertyEditor.Set(document, new[] { text.Handle }, "Justify", "Top left").Succeeded);
             Assert.Equal(DxfAttachmentPoint.TopLeft, text.Justify);
@@ -975,18 +977,18 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(DxfTextHorizontalMode.TextRight, text.HorizontalMode);
             Assert.Equal(DxfTextVerticalMode.TextBottom, text.VerticalMode);
             Assert.Equal(0.0, text.Position.X, 5);
-            Assert.Equal(0.0, text.Position.Y, 5);
+            Assert.Equal(40.0, text.Position.Y, 5);
             Assert.Equal(0.0, text.AlignmentPoint.X, 5);
-            Assert.Equal(-40.0, text.AlignmentPoint.Y, 5);
+            Assert.Equal(0.0, text.AlignmentPoint.Y, 5);
 
             Assert.True(CadPropertyEditor.Set(document, new[] { text.Handle }, "Justify", "Right").Succeeded);
             Assert.Equal(DxfAttachmentPoint.BaseRight, text.Justify);
             Assert.Equal(DxfTextHorizontalMode.TextRight, text.HorizontalMode);
             Assert.Equal(DxfTextVerticalMode.TextBase, text.VerticalMode);
             Assert.Equal(0.0, text.Position.X, 5);
-            Assert.Equal(0.0, text.Position.Y, 5);
+            Assert.Equal(40.0, text.Position.Y, 5);
             Assert.Equal(0.0, text.AlignmentPoint.X, 5);
-            Assert.Equal(-40.0, text.AlignmentPoint.Y, 5);
+            Assert.Equal(0.0, text.AlignmentPoint.Y, 5);
 
             // Rotated 30 deg Center: 11 = (10, -17.320508) (AutoCAD JT_ROT30_Center).
             CadCommandSession session = Session(document);
@@ -1009,9 +1011,9 @@ namespace OpenCAD2D.UnitTest
             AssertBox(
                 after.Items.OfType<DisplayText2>().Single(i => i.Handle == text.Handle).Bounds,
                 beforeText.MinX,
-                beforeText.MinY,
+                beforeText.MinY + 40.0,
                 beforeText.MaxX,
-                beforeText.MaxY
+                beforeText.MaxY + 40.0
             );
             AssertBox(
                 after.Items.OfType<DisplayText2>().Single(i => i.Handle == rot30.Handle).Bounds,
@@ -1027,6 +1029,21 @@ namespace OpenCAD2D.UnitTest
                 beforeRom.MaxX,
                 beforeRom.MaxY
             );
+        }
+
+        [Theory]
+        [InlineData("Aligned")]
+        [InlineData("Fit")]
+        public void PropertiesJustifyLevelsTurnedVerticalTextMadeAlignedOrFitted(string choice)
+        {
+            CadDocument document = MakeDocument();
+            DxfDBText text = AddText(document, "SV_TXT", "AB1", rotation: 3.0 * Math.PI / 2.0);
+
+            Assert.True(CadPropertyEditor.Set(document, new[] { text.Handle }, "Justify", choice).Succeeded);
+
+            Assert.Equal(0.0, text.Rotation, 9);
+            Assert.Equal(0.0, text.AlignmentPoint.X, 5);
+            Assert.Equal(-40.0, text.AlignmentPoint.Y, 5);
         }
 
         [Theory]

@@ -72,7 +72,22 @@ namespace OpenCAD2D
         /// <param name="path">The file.</param>
         /// <param name="family">The optional family name to pick within a .ttc collection.</param>
         /// <returns>The metrics, or null.</returns>
-        internal static CadFontMetrics Of(string path, string family)
+        internal static CadFontMetrics Of(string path, string family) => Of(path, family, 0);
+
+        /// <summary>
+        /// Gets the metrics of one face of a font file, counted from 0 in the order of a TrueType collection (.ttc): msgothic.ttc
+        /// holds MS Gothic at 0 and MS PGothic at 2.
+        /// </summary>
+        /// <param name="path">The file.</param>
+        /// <param name="face">The place of the face in the file.</param>
+        /// <returns>The metrics, or null.</returns>
+        internal static CadFontMetrics OfFace(string path, int face) => Of(path, null, face);
+
+        /// <summary>Gets whether the font has a glyph of a code point.</summary>
+        /// <param name="code">The code point.</param>
+        internal bool Maps(int code) => Glyph(code) != 0;
+
+        private static CadFontMetrics Of(string path, string family, int face)
         {
             if (string.IsNullOrEmpty(path))
             {
@@ -80,13 +95,16 @@ namespace OpenCAD2D
             }
 
             string wanted = string.IsNullOrWhiteSpace(family) ? null : family.Trim();
-            string key = wanted == null ? path : path + "|" + wanted;
+            string key =
+                wanted != null ? path + "|" + wanted
+                : face != 0 ? path + "|#" + face
+                : path;
 
             lock (Cache)
             {
                 if (!Cache.TryGetValue(key, out CadFontMetrics metrics))
                 {
-                    metrics = Read(path, wanted, out bool readFailed);
+                    metrics = Read(path, wanted, face, out bool readFailed);
 
                     if (!readFailed)
                     {
@@ -154,7 +172,7 @@ namespace OpenCAD2D
             return 0;
         }
 
-        private static CadFontMetrics Read(string path, string family, out bool readFailed)
+        private static CadFontMetrics Read(string path, string family, int face, out bool readFailed)
         {
             readFailed = false;
 
@@ -165,7 +183,7 @@ namespace OpenCAD2D
                 {
                     long[] faceOffsets = CadTrueTypeFonts.ReadSfntFaceOffsets(stream, reader);
 
-                    if (faceOffsets.Length == 0)
+                    if (face >= faceOffsets.Length)
                     {
                         return null;
                     }
@@ -206,7 +224,7 @@ namespace OpenCAD2D
                         }
                     }
 
-                    offsets = offsets ?? CadTrueTypeFonts.ReadSfntTables(stream, reader, faceOffsets[0]);
+                    offsets = offsets ?? CadTrueTypeFonts.ReadSfntTables(stream, reader, faceOffsets[face]);
 
                     if (
                         !offsets.TryGetValue("head", out long[] head)

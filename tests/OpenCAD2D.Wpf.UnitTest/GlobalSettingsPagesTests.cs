@@ -140,7 +140,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             ComboBox font = null;
             int items = 0;
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

@@ -14,7 +14,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void TheHatchDialog_OffersEveryOwnPatternFirst_AndAnAcadisoPatAddsOnlyWhatTheOwnSetHasNot()
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

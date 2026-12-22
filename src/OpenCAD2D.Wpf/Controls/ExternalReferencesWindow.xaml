@@ -172,6 +172,7 @@
     >
         <DockPanel>
             <Border
+                x:Name="Header"
                 DockPanel.Dock="Top"
                 Background="{StaticResource GhHeader}"
                 Padding="12,8"

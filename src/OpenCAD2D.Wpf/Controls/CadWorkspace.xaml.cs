@@ -140,6 +140,7 @@ namespace OpenCAD2D.Wpf
             );
             DockedLayerManagerPanel.EscapeRequested += (s, e) => CanvasView.Focus();
             StartHistory();
+            StartPalettes();
             DataContextChanged += OnDataContextChanged;
             CanvasView.CursorMoved += (s, e) =>
             {
@@ -362,6 +363,12 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            if (_model.IsLayerManagerHidden)
+            {
+                CloseFloatingLayerManager();
+                return;
+            }
+
             if (_model.IsLayerManagerDocked)
             {
                 CloseFloatingLayerManager();
@@ -396,7 +403,7 @@ namespace OpenCAD2D.Wpf
             bool fromRibbon = _model.LayerManagerOpenedFromRibbon;
             LayerManagerWindow palette = CreateFloatingLayerManager(Window.GetWindow(this), fromRibbon);
             palette.Place(_model.Settings.LayerManagerBounds, CanvasTopLeftOnScreen());
-            palette.Show();
+            ShowFloating(palette);
 
             if (fromRibbon)
             {
@@ -457,7 +464,9 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            _hostClosing = true;
             CloseFloatingLayerManager();
+            CloseFloatingProperties();
         }
 
         /// <summary>Closes the modeless Layer Properties Manager palette (floating or docked).</summary>
@@ -545,6 +554,12 @@ namespace OpenCAD2D.Wpf
         private void KeyOfTheWindow(KeyEventArgs e)
         {
             Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+            // Delete, Enter, the arrows and Ctrl+X, C and V of a palette's list are the list's.
+            if (IsPaletteListKey(key, Modifiers))
+            {
+                return;
+            }
 
             if (key == Key.LeftShift || key == Key.RightShift)
             {
@@ -865,15 +880,30 @@ namespace OpenCAD2D.Wpf
                 && _model != null
             )
             {
-                _model.CommandText += e.Text;
+                TypeText(e.Text);
+                e.Handled = true;
+            }
+        }
 
-                if (_model.IsCommandLineShown)
+        /// <summary>Puts text typed elsewhere in the window into the command line; <c>grread</c> takes it while it waits.</summary>
+        private void TypeText(string text)
+        {
+            if (ReadsKeys)
+            {
+                foreach (char c in text.Where(c => !char.IsControl(c)))
                 {
-                    CommandBox.Focus();
-                    CommandBox.CaretIndex = CommandBox.Text.Length;
+                    _model.Session.FeedKey(c);
                 }
 
-                e.Handled = true;
+                return;
+            }
+
+            _model.CommandText += text;
+
+            if (_model.IsCommandLineShown)
+            {
+                CommandBox.Focus();
+                CommandBox.CaretIndex = CommandBox.Text.Length;
             }
         }
 
@@ -904,7 +934,12 @@ namespace OpenCAD2D.Wpf
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
+            TakeUnhandledKey(e);
+        }
 
+        /// <summary>Backspace, Space and Enter that nothing took, from the window or from a floating palette.</summary>
+        private void TakeUnhandledKey(KeyEventArgs e)
+        {
             if (
                 _model == null
                 || Keyboard.FocusedElement is TextBoxBase
@@ -1035,9 +1070,12 @@ namespace OpenCAD2D.Wpf
         {
             base.OnDragOver(e);
             e.Effects =
-                e.Data.GetDataPresent(DesignCenterDrag.Format)
-                || e.Data.GetDataPresent(ToolPaletteDrag.Format)
-                || e.Data.GetDataPresent(SheetSetModelViewDrag.Format)
+                !IsOverPalette(e.OriginalSource)
+                && (
+                    e.Data.GetDataPresent(DesignCenterDrag.Format)
+                    || e.Data.GetDataPresent(ToolPaletteDrag.Format)
+                    || e.Data.GetDataPresent(SheetSetModelViewDrag.Format)
+                )
                     ? DragDropEffects.Copy
                     : DragDropEffects.None;
             e.Handled = true;
@@ -1047,6 +1085,12 @@ namespace OpenCAD2D.Wpf
         protected override void OnDrop(DragEventArgs e)
         {
             base.OnDrop(e);
+
+            // A docked palette is in the window: what is let go over it is not placed in the drawing.
+            if (IsOverPalette(e.OriginalSource))
+            {
+                return;
+            }
 
             // A block, layer, style or drawing dragged out of DesignCenter is placed or copied in where it is dropped.
             if (_model != null && e.Data.GetData(DesignCenterDrag.Format) is string dragged)
@@ -1128,6 +1172,7 @@ namespace OpenCAD2D.Wpf
                 _model.PropertyChanged -= OnModelPropertyChanged;
                 _model.SpaceTabs.CollectionChanged -= OnSpaceTabsChanged;
                 DetachViewUtility(_model);
+                DetachPalettes();
                 ForgetHistory();
             }
 
@@ -1178,7 +1223,10 @@ namespace OpenCAD2D.Wpf
                 MainViewModel inserter = _model;
                 _model.ShowBlocksPalette = palette =>
                 {
-                    BlocksPaletteWindow.ShowPalette(Window.GetWindow(this), inserter, palette);
+                    PresentPalette(
+                        "Blocks",
+                        BlocksPaletteWindow.Open(Window.GetWindow(this), inserter, palette, w => { })
+                    );
                     return true;
                 };
                 _model.CloseBlocksPalette = BlocksPaletteWindow.ClosePalette;
@@ -1287,18 +1335,31 @@ namespace OpenCAD2D.Wpf
                 AttachNewSheetSet();
                 MainViewModel shown = _model;
                 _model.ShowExternalReferences = palette =>
-                    ExternalReferencesWindow.ShowPalette(Window.GetWindow(this), shown, palette);
+                    PresentPalette(
+                        "ExternalReferences",
+                        ExternalReferencesWindow.Open(Window.GetWindow(this), shown, palette, w => { })
+                    );
                 _model.CloseExternalReferences = ExternalReferencesWindow.ClosePalette;
                 _model.ShowAttachReference = dialog => AttachReferenceWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowLayerWalk = dialog => LayerWalkWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowLayerTranslator = dialog => LayerTranslatorWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowDesignCenter = palette =>
-                    DesignCenterWindow.ShowPalette(Window.GetWindow(this), shown, palette);
+                {
+                    DesignCenterWindow window = DesignCenterWindow.Open(Window.GetWindow(this), shown, palette, w =>
+                    { });
+                    PresentPalette("DesignCenter", window, window.Model.RefreshOpenDrawings);
+                };
                 _model.CloseDesignCenter = DesignCenterWindow.ClosePalette;
                 _model.ShowSheetSetManager = palette =>
                 {
                     SheetSetPaletteDialogs.Attach(palette, () => Window.GetWindow(this));
-                    SheetSetManagerWindow.ShowPalette(Window.GetWindow(this), shown, palette);
+                    SheetSetManagerWindow window = SheetSetManagerWindow.Open(
+                        Window.GetWindow(this),
+                        shown,
+                        palette,
+                        w => { }
+                    );
+                    PresentPalette("SheetSetManager", window, window.Model.Refresh);
                 };
                 _model.CloseSheetSetManager = SheetSetManagerWindow.ClosePalette;
                 _model.ShowSheetListTable = dialog =>
@@ -1307,7 +1368,7 @@ namespace OpenCAD2D.Wpf
                     );
                 _model.ShowPdfLayers = dialog => PdfLayersWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowToolPalettes = palettes =>
-                    ToolPalettesWindow.ShowPalette(Window.GetWindow(this), shown, palettes);
+                    PresentPalette("ToolPalettes", ToolPalettesWindow.Open(Window.GetWindow(this), shown, palettes));
                 _model.CloseToolPalettes = ToolPalettesWindow.ClosePalette;
                 _model.ShowXrefBind = dialog => XrefBindWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowXrefBindRefused = box => XrefBindRefusedWindow.Show(Window.GetWindow(this), box);
@@ -2492,6 +2553,8 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            FollowPalettes(e.PropertyName);
+
             switch (e.PropertyName)
             {
                 case nameof(MainViewModel.IsDynamicInputShown):
@@ -2678,6 +2741,17 @@ namespace OpenCAD2D.Wpf
         /// <summary>A box of the Text Editor tab (height, oblique, tracking, width) after Enter set its value or Esc put it back (<see cref="CommitOnEnter"/>): the keyboard goes back to the words.</summary>
         private void OnEditorBoxFinished(object sender, RoutedEventArgs e) => MTextEditorBox.Focus();
 
+        // What leaves the edit box, by Copy, Cut or a drag, is the text's own code.
+        private void OnInPlaceCopying(object sender, DataObjectCopyingEventArgs e)
+        {
+            if (_inPlaceDots && e.DataObject.GetData(DataFormats.UnicodeText) is string words)
+            {
+                words = words.Replace('\u2219', '\u00B7');
+                e.DataObject.SetData(DataFormats.UnicodeText, words);
+                e.DataObject.SetData(DataFormats.Text, words);
+            }
+        }
+
         /// <summary>The edit box of a single-line text: Enter ends the edit with its words, Esc cancels it, as AutoCAD 2021's TEXTEDIT.</summary>
         private void OnInPlaceKey(object sender, KeyEventArgs e)
         {
@@ -2686,10 +2760,14 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            if (e.Key == Key.Enter)
+            if (e.Key == Key.Insert && Modifiers == ModifierKeys.None)
+            {
+                _inPlaceOvertype = !_inPlaceOvertype;
+            }
+            else if (e.Key == Key.Enter)
             {
                 e.Handled = true;
-                _model.CommitInPlace(InPlaceTextBox.Text);
+                _model.CommitInPlace(InPlaceWords);
             }
             else if (e.Key == Key.Escape)
             {
@@ -2722,6 +2800,52 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        // Whether the edit box shows U+00B7 as the U+2219 its font has in its place, and reads it back.
+        private bool _inPlaceDots;
+
+        /// <summary>The words of the edit box as the text keeps them.</summary>
+        private string InPlaceWords =>
+            _inPlaceDots ? InPlaceTextBox.Text.Replace('\u2219', '\u00B7') : InPlaceTextBox.Text;
+
+        // Whether Insert has set the edit box to overtype: the box keeps that to itself, and the box is the same one for
+        // every text.
+        private bool _inPlaceOvertype;
+
+        // The U+2219 the font has goes in where U+00B7 is typed or pasted in the edit box of a TCVN font, before the letter
+        // is in the box: the box's words are not rewritten, so its undo and caret are as for any letter.
+        private void OnInPlaceTyped(object sender, TextCompositionEventArgs e)
+        {
+            if (!_inPlaceDots || e.Text.IndexOf('\u00B7') < 0)
+            {
+                return;
+            }
+
+            e.Handled = true;
+            int start = InPlaceTextBox.SelectionStart;
+            string words = e.Text.Replace('\u00B7', '\u2219');
+
+            if (_inPlaceOvertype && InPlaceTextBox.SelectionLength == 0 && start < InPlaceTextBox.Text.Length)
+            {
+                InPlaceTextBox.Select(start, 1);
+            }
+
+            InPlaceTextBox.SelectedText = words;
+            InPlaceTextBox.Select(start + words.Length, 0);
+        }
+
+        private void OnInPlacePasting(object sender, DataObjectPastingEventArgs e)
+        {
+            if (
+                _inPlaceDots
+                && e.DataObject.GetData(DataFormats.UnicodeText) is string words
+                && words.IndexOf('\u00B7') >= 0
+            )
+            {
+                e.DataObject = new DataObject(DataFormats.UnicodeText, words.Replace('\u00B7', '\u2219'));
+                e.FormatToApply = DataFormats.UnicodeText;
+            }
+        }
+
         // Whether the Field dialog is open over the edit box: the box losing the keyboard to it does not end the edit.
         private bool _fieldDialogShown;
 
@@ -2737,7 +2861,7 @@ namespace OpenCAD2D.Wpf
                 && e.NewFocus is UIElement
             )
             {
-                _model.CommitInPlace(InPlaceTextBox.Text);
+                _model.CommitInPlace(InPlaceWords);
             }
         }
 
@@ -2759,7 +2883,7 @@ namespace OpenCAD2D.Wpf
 
             if (_model.IsTextEditShown)
             {
-                _model.CommitInPlace(InPlaceTextBox.Text);
+                _model.CommitInPlace(InPlaceWords);
                 e.Handled = true;
             }
             else if (_model.IsMTextEditorShown)
@@ -2852,7 +2976,19 @@ namespace OpenCAD2D.Wpf
 
                 if (opened)
                 {
-                    InPlaceTextBox.Text = edit.Value;
+                    // A text that holds U+2219 itself is left as it is: U+00B7 could not be told from it.
+                    _inPlaceDots =
+                        (edit.Value ?? string.Empty).IndexOf('\u2219') < 0
+                        && CadMTextEditBox.DotsByBullet(
+                            new System.Windows.Media.Typeface(InPlaceTextBox.FontFamily.Source)
+                        );
+                    InPlaceTextBox.PreviewTextInput -= OnInPlaceTyped;
+                    InPlaceTextBox.PreviewTextInput += OnInPlaceTyped;
+                    DataObject.RemovePastingHandler(InPlaceTextBox, OnInPlacePasting);
+                    DataObject.AddPastingHandler(InPlaceTextBox, OnInPlacePasting);
+                    DataObject.RemoveCopyingHandler(InPlaceTextBox, OnInPlaceCopying);
+                    DataObject.AddCopyingHandler(InPlaceTextBox, OnInPlaceCopying);
+                    InPlaceTextBox.Text = _inPlaceDots ? edit.Value?.Replace('\u00B7', '\u2219') : edit.Value;
                     InPlaceTextBox.UpdateLayout();
                     InPlaceTextBox.Focus();
                     InPlaceTextBox.SelectAll();

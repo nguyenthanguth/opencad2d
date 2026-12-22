@@ -61,7 +61,12 @@ namespace OpenCAD2D
             _bold = bold;
             _italic = italic;
             _measure = face.Shx == null ? measure : null;
-            _file = face.Shx == null ? FileOf(CadTrueTypeFonts.PathOf(face.Name, bold, italic), out _readFailed) : null;
+
+            if (face.Shx == null)
+            {
+                string path = CadTrueTypeFonts.FaceFileOf(face.Name, bold, italic, out int index);
+                _file = FileOf(path, index, out _readFailed);
+            }
         }
 
         /// <summary>Whether the face is an SHX font.</summary>
@@ -141,8 +146,9 @@ namespace OpenCAD2D
         /// The size every TrueType letter is set at, as AutoCAD 2021 sets it: the em, in heights of the text, that puts
         /// the top of the capital A of the face's file at the height. 2048 / 1466 = 1.397 for Arial, 2048 / 1387 =
         /// 1.477 for Times New Roman. A family or TrueType file the machine has not is drawn in Arial, and takes
-        /// Arial's. Where the file is not read here (a later face of a collection, a font of the symbol encoding as
-        /// .VnTimeH) it is the canvas's (<see cref="CanvasEm"/>), which reads the face it draws, and
+        /// Arial's. A later face of a collection (MS PGothic in msgothic.ttc) is read at its place in the file, and a font
+        /// of the symbol encoding (.VnTimeH) by its own codes. Where the file is not read here (a font of PostScript
+        /// outlines, an .otf) it is the canvas's (<see cref="CanvasEm"/>), which reads the face it draws, and
         /// <see cref="UnreadEmPerHeight"/> with no canvas. Read once for a face. The vector pictures and the text
         /// editors take it from here; the canvas, the plot and the stamp read the same from the face they draw
         /// (<c>SkiaCanvasRenderer.EmPerHeightOf</c>).
@@ -161,9 +167,10 @@ namespace OpenCAD2D
                 return kept;
             }
 
-            string path = CadTrueTypeFonts.PathOf(name, bold, italic) ?? PathOfSubstitute(name, bold, italic);
-            DxfTrueTypeFont file = FileOf(path, out bool readFailed);
-            CadFontMetrics metrics = file == null ? null : CadFontMetrics.Of(path);
+            string path = CadTrueTypeFonts.FaceFileOf(name, bold, italic, out int index)
+                ?? PathOfSubstitute(name, bold, italic);
+            DxfTrueTypeFont file = FileOf(path, index, out bool readFailed);
+            CadFontMetrics metrics = file == null ? null : CadFontMetrics.OfFace(path, index);
             double em =
                 metrics != null ? metrics.UnitsPerEm / file.Above
                 : canvas != null ? canvas(name, bold, italic)
@@ -201,6 +208,17 @@ namespace OpenCAD2D
 
             return CadTrueTypeFonts.PathOf(family, bold, italic);
         }
+
+        /// <summary>
+        /// Some letters as a font draws them: the middle dot U+00B7 as the font's bullet operator U+2219, where the font has
+        /// no U+00B7 and has U+2219. The TCVN fonts (.VnTimeH, .VnArialH) keep the glyph of the code B7, their ã, at U+2219
+        /// alone, so "Mã" typed in them is M and U+00B7. A font that has U+00B7, or neither, keeps the letters. The result
+        /// is as long as what was given, so that places in it stay.
+        /// </summary>
+        /// <param name="text">The letters.</param>
+        /// <param name="has">Whether the font has a glyph of a code point.</param>
+        internal static string DrawnDot(string text, Func<int, bool> has) =>
+            has(0x00B7) || !has(0x2219) ? text : text.Replace('\u00B7', '\u2219');
 
         /// <summary>Reads the Unicode code point at <paramref name="index"/>, combining a valid UTF-16 surrogate pair into one code point (<paramref name="units"/> = 2).</summary>
         internal static int CodePointAt(string text, int index, out int units)
@@ -452,7 +470,7 @@ namespace OpenCAD2D
         /// font). A file that cannot be read at all (an <see cref="IOException"/>, as one held open by another program gives, or
         /// a refused access) is null too, <paramref name="readFailed"/> set, and not kept: it is read again the next time.
         /// </summary>
-        private static DxfTrueTypeFont FileOf(string path, out bool readFailed)
+        private static DxfTrueTypeFont FileOf(string path, int index, out bool readFailed)
         {
             readFailed = false;
 
@@ -489,7 +507,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            string key = path + "|" + length + "|" + ticks;
+            string key = path + "|" + length + "|" + ticks + "|" + index;
 
             lock (Files)
             {
@@ -497,7 +515,7 @@ namespace OpenCAD2D
                 {
                     try
                     {
-                        font = DxfTrueTypeFont.Read(File.ReadAllBytes(path));
+                        font = DxfTrueTypeFont.Read(File.ReadAllBytes(path), index);
                     }
                     catch (Exception exception)
                         when (exception is IOException || exception is UnauthorizedAccessException)

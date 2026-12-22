@@ -22,6 +22,9 @@ namespace OpenCAD2D.Wpf
             DataContext = model;
         }
 
+        /// <summary>Gets the palette open, or null.</summary>
+        internal static QuickCalcWindow Current => _open;
+
         /// <summary>Gets the view model.</summary>
         public QuickCalcViewModel Model { get; }
 
@@ -47,6 +50,12 @@ namespace OpenCAD2D.Wpf
         {
             if (_open != null)
             {
+                // One hidden by HIDEPALETTES is shown again.
+                if (_open.Visibility == Visibility.Hidden)
+                {
+                    show(_open);
+                }
+
                 _open.Activate();
                 return _open;
             }

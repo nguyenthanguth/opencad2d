@@ -315,7 +315,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void TheOtherTiles_AfterASlowPass_WaitForTheEditsToSettle_AndThenAreDrawnOnce()
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

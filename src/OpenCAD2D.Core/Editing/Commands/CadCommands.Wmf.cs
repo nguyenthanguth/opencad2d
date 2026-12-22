@@ -312,7 +312,8 @@ namespace OpenCAD2D
         /// </summary>
         private static DxfDBText WmfText(DxfDatabase database, CadWmfShape shape, WmfLayout layout)
         {
-            CadFontMetrics metrics = CadFontMetrics.Of(CadTrueTypeFonts.PathOf(shape.Face, shape.Bold, shape.Italic));
+            string path = CadTrueTypeFonts.FaceFileOf(shape.Face, shape.Bold, shape.Italic, out int face);
+            CadFontMetrics metrics = CadFontMetrics.OfFace(path, face);
             double ascent = metrics != null ? metrics.Ascent : ArialAscent;
             double descent = metrics != null ? metrics.Descent : ArialDescent;
             double cap = metrics != null && metrics.CapHeight > 0.0 ? metrics.CapHeight : ArialCapHeight;

@@ -230,6 +230,7 @@
 
             <!-- The title bar: the name, and the cross that closes it (SHEETSETHIDE). -->
             <Border
+                x:Name="Header"
                 Grid.Row="0"
                 Background="{StaticResource GhHeader}"
                 Padding="12,8"

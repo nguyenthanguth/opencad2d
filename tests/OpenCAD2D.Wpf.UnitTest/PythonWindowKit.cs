@@ -21,7 +21,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public static void OnWindowThread(Action test)
         {
             ExceptionDispatchInfo failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

@@ -432,6 +432,9 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.False(model.Settings.AccessOnlineContent);
             Assert.False(HelpSite.Current.OnlineAccess());
+
+            // The site holds the model weakly.
+            GC.KeepAlive(model);
         }
     }
 }

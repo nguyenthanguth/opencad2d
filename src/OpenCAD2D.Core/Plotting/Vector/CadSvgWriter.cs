@@ -375,8 +375,21 @@ namespace OpenCAD2D
                 .Append("\" fill=\"")
                 .Append(Colour(text.Rgb))
                 .Append("\" xml:space=\"preserve\">")
-                .Append(Escape(text.Text))
+                .Append(Escape(Drawn(text)))
                 .Append("</text>\n");
+        }
+
+        // The letters as the face draws them (CadTextInk.DrawnDot): a viewer draws U+00B7 of a TCVN font from another font.
+        private static string Drawn(CadVectorText text)
+        {
+            if (text.Text.IndexOf('\u00B7') < 0)
+            {
+                return text.Text;
+            }
+
+            string path = CadTrueTypeFonts.FaceFileOf(text.Face, text.Bold, text.Italic, out int face);
+            CadFontMetrics metrics = CadFontMetrics.OfFace(path, face);
+            return metrics == null ? text.Text : CadTextInk.DrawnDot(text.Text, metrics.Maps);
         }
     }
 }

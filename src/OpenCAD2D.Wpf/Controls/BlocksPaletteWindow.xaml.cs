@@ -41,6 +41,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the palette's content, so that a screenshot can draw it with no window shown.</summary>
         public FrameworkElement Body => Root;
 
+        // The window a dialog of the palette is shown over: its own while it floats, the main one while it is docked.
+        private Window Host => CadPaletteFrame.HostOf(Root, this);
+
         /// <summary>
         /// Shows the palette over a window, left open beside it: the one open already is brought to the front and given the
         /// view model, keeping its filter and insertion options.
@@ -62,7 +65,12 @@ namespace OpenCAD2D.Wpf
             if (_open != null)
             {
                 _open.Adopt(model);
-                _open.Activate();
+                // A docked palette's window is hidden, or was never shown: there is nothing to bring to the front.
+                if (_open.IsVisible)
+                {
+                    _open.Activate();
+                }
+
                 return _open;
             }
 
@@ -212,6 +220,7 @@ namespace OpenCAD2D.Wpf
             {
                 _main.BrowseForPalette();
                 Owner?.Activate();
+                CadPaletteFrame.Of(Root)?.ReturnKeyboard?.Invoke();
                 return;
             }
 
@@ -221,10 +230,10 @@ namespace OpenCAD2D.Wpf
                 Title = "Select Drawing File",
             };
 
-            if (dialog.ShowDialog(this) == true && !Model.OpenOther(dialog.FileName))
+            if (dialog.ShowDialog(Host) == true && !Model.OpenOther(dialog.FileName))
             {
                 MessageBox.Show(
-                    this,
+                    Host,
                     "The drawing " + dialog.FileName + " cannot be read.",
                     "Blocks",
                     MessageBoxButton.OK,
@@ -244,6 +253,7 @@ namespace OpenCAD2D.Wpf
 
                 // The command goes on at the drawing: the window's command line and the canvas take what is typed next.
                 Owner?.Activate();
+                CadPaletteFrame.Of(Root)?.ReturnKeyboard?.Invoke();
             }
         }
 

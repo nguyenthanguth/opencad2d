@@ -181,7 +181,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             int before = -1;
             int after = -1;
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

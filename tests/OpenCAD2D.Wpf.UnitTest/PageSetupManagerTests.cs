@@ -404,7 +404,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void TheManagerTheNameBoxTheImportListAndThePlotDialogOnAPrinter_LayOutOffscreen()
         {
             System.Exception failure = null;
-            var thread = new System.Threading.Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

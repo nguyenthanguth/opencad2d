@@ -218,7 +218,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.InRange(pixels, 1.0, CadPrintWriter.MaxPixels * 1.01);
 
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {
@@ -323,7 +323,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             using (var entered = new ManualResetEventSlim(false))
             {
                 Exception failure = null;
-                var caller = new Thread(() =>
+                var caller = WpfTestSync.NewThread(() =>
                 {
                     try
                     {
@@ -334,10 +334,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                     {
                         failure = ex;
                     }
-                })
-                {
-                    IsBackground = true,
-                };
+                });
+                caller.IsBackground = true;
                 caller.Start();
                 Assert.True(entered.Wait(WpfTestSync.GenerousTimeout), "Caller thread did not start.");
 

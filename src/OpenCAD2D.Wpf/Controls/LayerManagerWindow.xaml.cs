@@ -36,8 +36,8 @@ namespace OpenCAD2D.Wpf
         private const int WmSysCommand = 0x0112;
         private const int WmEnterSizeMove = 0x0231;
         private const int WmExitSizeMove = 0x0232;
-        private const int ScMove = 0xF010;
-        private const int ScSize = 0xF000;
+        internal const int ScMove = 0xF010;
+        internal const int ScSize = 0xF000;
 
         private readonly DispatcherTimer _boundsSaveTimer;
         private HwndSource _hwndSource;
@@ -264,19 +264,7 @@ namespace OpenCAD2D.Wpf
                 bool enabled = true,
                 bool checkable = false,
                 bool isChecked = false
-            )
-            {
-                var item = new MenuItem
-                {
-                    Header = header,
-                    Style = itemStyle,
-                    IsEnabled = enabled,
-                    IsCheckable = checkable,
-                    IsChecked = isChecked,
-                };
-                item.Click += (s, e) => click?.Invoke();
-                return item;
-            }
+            ) => PaletteMenuItem(itemStyle, header, click, enabled, checkable, isChecked);
 
             menu.Items.Add(Item("Move", onMove, enabled: !isDocked && onMove != null));
             menu.Items.Add(Item("Size", onSize, enabled: !isDocked && onSize != null));
@@ -320,6 +308,28 @@ namespace OpenCAD2D.Wpf
                 )
             );
             return menu;
+        }
+
+        /// <summary>An item of a palette's title-bar menu.</summary>
+        internal static MenuItem PaletteMenuItem(
+            Style style,
+            string header,
+            Action click,
+            bool enabled,
+            bool checkable,
+            bool isChecked
+        )
+        {
+            var item = new MenuItem
+            {
+                Header = header,
+                Style = style,
+                IsEnabled = enabled,
+                IsCheckable = checkable,
+                IsChecked = isChecked,
+            };
+            item.Click += (s, e) => click?.Invoke();
+            return item;
         }
 
         private void OnClose(object sender, RoutedEventArgs e) => Close();
@@ -528,8 +538,8 @@ namespace OpenCAD2D.Wpf
                 currentDock: "Float",
                 allowDocking: _allowDocking,
                 rememberPosition: _rememberPosition,
-                onMove: () => SendSysCommand(ScMove),
-                onSize: () => SendSysCommand(ScSize),
+                onMove: () => SendSysCommand(this, ScMove),
+                onSize: () => SendSysCommand(this, ScSize),
                 onClose: Close,
                 onAllowDocking: allow =>
                 {
@@ -551,9 +561,10 @@ namespace OpenCAD2D.Wpf
             menu.IsOpen = true;
         }
 
-        private void SendSysCommand(int command)
+        /// <summary>Starts the system's Move or Size of a borderless palette window.</summary>
+        internal static void SendSysCommand(Window window, int command)
         {
-            IntPtr handle = new WindowInteropHelper(this).Handle;
+            IntPtr handle = new WindowInteropHelper(window).Handle;
 
             if (handle != IntPtr.Zero)
             {

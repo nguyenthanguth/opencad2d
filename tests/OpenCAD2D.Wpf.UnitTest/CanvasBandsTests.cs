@@ -147,7 +147,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static void OnCanvas(CadDocument document, Action<CadCanvas, CadView> test, string layout = null)
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

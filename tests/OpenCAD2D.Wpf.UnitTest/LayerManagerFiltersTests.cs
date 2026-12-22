@@ -601,7 +601,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void TheLayerManagerWindow_ShowsTheFilterTreeWithEveryNodeADropTarget_AndTheNewColumnsInEveryRow()
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

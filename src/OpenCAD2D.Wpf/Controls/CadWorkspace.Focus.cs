@@ -281,6 +281,10 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>The window was activated again, after a dialog closed or the user came back from another program.</summary>
-        private void OnWindowActivated(object sender, EventArgs e) => QueueCanvasFocus(false);
+        private void OnWindowActivated(object sender, EventArgs e)
+        {
+            QueueCanvasFocus(false);
+            RefreshDockedPalettes();
+        }
     }
 }
