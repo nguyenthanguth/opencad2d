@@ -327,6 +327,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Purge layer \"L_OTHER\"? <N>", session.PromptText);
             Run(session, "N");
 
+            // ISO-25 is current in this drawing, so the unused dimension style Standard is offered too (AutoCAD 2021, ms2).
+            Assert.Equal("Purge dimension style \"Standard\"? <N>", session.PromptText);
+            Run(session, "N");
+
             Assert.False(session.IsRunning);
             Assert.False(db.BlockTable.Has("B_OUT"));
             Assert.True(db.BlockTable.Has("B_IN"));

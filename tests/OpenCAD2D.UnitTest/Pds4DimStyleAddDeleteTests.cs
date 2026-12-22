@@ -324,7 +324,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Purge_OfAParentStyle_LeavesItsChildStyleAndTheEntitiesDrawnInItAlone()
+        public void Purge_OfAParentStyleWhoseChildIsUsed_KeepsBoth_AsAutoCAD2021Does()
         {
             Check(
                 "-PURGE Par",
@@ -334,10 +334,11 @@ namespace OpenCAD2D.UnitTest
                     CadCommandSession session = Session(d);
                     Run(session, "-PURGE", "D", "Par", "N");
                     Assert.False(session.IsRunning);
-                    Assert.False(d.Database.DimStyleTable.Has("Par"));
+                    Assert.True(d.Database.DimStyleTable.Has("Par"));
                     Assert.True(d.Database.DimStyleTable.Has("Par$0"));
                 },
-                true
+                true,
+                changesText: false
             );
         }
 

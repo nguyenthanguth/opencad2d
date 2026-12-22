@@ -314,18 +314,7 @@ namespace OpenCAD2D
 
             var block = new DxfBlockTableRecord { Name = "*D" };
             s.Database.BlockTable.Add(block);
-            DxfDimStyleTableRecord resolved = named;
-
-            if (resolved == null)
-            {
-                string current = s.Database.Dimstyle;
-                resolved =
-                    !string.IsNullOrEmpty(current) && s.Database.DimStyleTable.Has(current)
-                        ? s.Database.DimStyleTable[current]
-                        : s.Database.DimStyleTable["Standard"];
-            }
-
-            made.DimensionStyle = resolved;
+            made.DimensionStyle = named ?? s.Database.DimStyleTable[CadDimStyleEditor.Current(s.Database)];
             made.DimBlock = block;
             made.Layer = s.Database.Clayer;
             space.Block.AppendEntity(made);

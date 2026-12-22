@@ -4,6 +4,15 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **CHANGED.** A new drawing has the styles of AutoCAD 2021's acadiso.dwt and acad.dwt. It gains the dimension style Annotative (the current style with DIMSCALE 0, made annotative), Arial set as the TrueType font of the text styles Standard and Annotative, and the description "Standard" on the multileader and table styles; a new imperial drawing no longer has the dimension style ISO-25, which acad.dwt does not have (a script that restores ISO-25 in a new imperial drawing no longer finds it). Template files you saved and the sample template OpenCAD2D-mm.dwt are as they were.
+- **FIXED.** PURGE and -PURGE delete the dimension style Standard where it is not current and nothing is drawn in it, as AutoCAD 2021 does (measured: `Deleting dimension style "Standard".` on a new metric drawing), where they kept it.
+- **FIXED.** PURGE and -PURGE keep a dimension style while a style of one of its kinds of dimension is used (FOO while a dimension is drawn in FOO$0), where they deleted FOO; keep the current style where `$DIMSTYLE` names one the drawing has not, where they could empty the table and DIMLINEAR then did not run; and copying a dimensional constraint in a drawing without Standard makes its dimension.
+- **FIXED.** WBLOCK of objects or of a block writes the drawing's own layer 0, current layer, text style Standard, dimension styles (ISO-25, Annotative, the current one and, where used or current, Standard), dimension variables with their overrides, and table and multiline style Standard, where it wrote those of a new drawing: an imperial drawing whose Annotative style has DIMTXT 7 gave a file where it was 2.5. A drawing of R12 keeps its dimension variables; its dimension styles are not written yet.
+- **FIXED.** WBLOCK writes the drawing's multileader styles Standard and Annotative of the multileaders it writes, where it wrote those of a new drawing (text 4 high for one of 7.4), and no multileader style Annotative where none is written.
+- **FIXED.** A DXF file WBLOCK writes with a multiline opens in AutoCAD 2021, which refused it (`Invalid or incomplete DXF input`): the multiline named no style.
+- **FIXED.** WBLOCK keeps the multiline, multileader and table styles of the user's own names that the written objects are drawn in, those of nested blocks included, where a multiline, a multileader or a table lost its style.
+- **FIXED.** PURGE and -PURGE take a style as one of a dimension style's kinds only where its name ends in $ and a digit 0 to 7: X$0$FOO, bound from an external reference, is kept while X$0$FOO$0 is used, and an unused X$0$BAR no longer stays because X is used.
+
 ## 4.1.0 (2026-12-21)
 
 A minor version: new features and fixes, nothing removed or renamed. Needs GeometryHelper 14.1.0.

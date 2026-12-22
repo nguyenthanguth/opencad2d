@@ -543,7 +543,7 @@ namespace OpenCAD2D.Mcp
 
         [McpServerTool(Name = "purge", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
         [Description(
-            "Purges what nothing uses, as -PURGE does: unused blocks, layers, linetypes, text styles, dimension styles, groups, multileader styles, table styles, plot styles and shapes, repeatedly so that a block holding the only reference to another takes that one with it, and with zero_length the lines, arcs and polylines of no length and with empty_text the texts of no content. What AutoCAD keeps is kept (layer 0, the current layer and styles, Standard). It types fixed -PURGE input into the command session (the kind, *, no questions), never free text. Each call is the undo steps of the command. Refused with --read-only, and in an app that has a command running."
+            "Purges what nothing uses, as -PURGE does: unused blocks, layers, linetypes, text styles, dimension styles, groups, multileader styles, table styles, plot styles and shapes, repeatedly so that a block holding the only reference to another takes that one with it, and with zero_length the lines, arcs and polylines of no length and with empty_text the texts of no content. What AutoCAD keeps is kept (layer 0, the current layer and styles, Standard, but for the dimension style Standard, which goes where nothing is drawn in it or in a style of its kinds, as Standard$0, and it is not current). It types fixed -PURGE input into the command session (the kind, *, no questions), never free text. Each call is the undo steps of the command. Refused with --read-only, and in an app that has a command running."
         )]
         public PurgeResult Purge(
             [Description(
