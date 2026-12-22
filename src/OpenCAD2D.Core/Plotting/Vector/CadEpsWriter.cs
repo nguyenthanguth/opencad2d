@@ -262,12 +262,13 @@ namespace OpenCAD2D
 
         private static void WriteText(StringBuilder eps, CadVectorText text, double s, double ox, double oy)
         {
-            double em = text.Em * s;
+            // The letters are the base font's, not the face's, so its capital is what is the text's height.
+            string font = FontOf(text.Face, text.Bold, text.Italic);
+            double em = text.Height / CapitalOf(font) * s;
             double slant = em * Math.Tan(text.Oblique);
             eps.Append(Rgb(text.Rgb)).Append(" C gsave ");
             eps.Append(N(text.X * s + ox)).Append(' ').Append(N(text.Y * s + oy)).Append(" translate ");
             eps.Append(N(text.Rotation * 180.0 / Math.PI)).Append(" rotate ");
-            string font = FontOf(text.Face, text.Bold, text.Italic);
             eps.Append('/').Append(font).Append(HasLatin1(text.Text) ? "-Latin1" : string.Empty).Append(" findfont [");
             eps.Append(N(em * text.WidthFactor)).Append(" 0 ").Append(N(slant)).Append(' ').Append(N(em));
             eps.Append(" 0 0] makefont setfont 0 0 m ");
@@ -302,6 +303,29 @@ namespace OpenCAD2D
 
             string family = courier ? "Courier" : "Helvetica";
             return family + (bold ? (italic ? "-BoldOblique" : "-Bold") : (italic ? "-Oblique" : string.Empty));
+        }
+
+        /// <summary>The top of the capital A of a base font as a part of its em, as its AFM file gives it.</summary>
+        private static double CapitalOf(string font)
+        {
+            if (font.StartsWith("Courier", StringComparison.Ordinal))
+            {
+                return 0.562;
+            }
+
+            switch (font)
+            {
+                case "Times-Roman":
+                    return 0.674;
+                case "Times-Bold":
+                    return 0.690;
+                case "Times-Italic":
+                    return 0.668;
+                case "Times-BoldItalic":
+                    return 0.683;
+                default:
+                    return 0.718;
+            }
         }
 
         /// <summary>A text as a PostScript string: in parentheses, a backslash, a parenthesis, a control or a letter beyond ASCII as its escape.</summary>

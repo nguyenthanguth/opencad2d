@@ -70,6 +70,7 @@ namespace OpenCAD2D
                     (Func<string, bool, bool, string, double>)SkiaCanvasRenderer.MeasureWidth
                 );
                 CadTrueTypeFonts.MeasureWidth = SkiaCanvasRenderer.MeasureWidth;
+                CadTextInk.CanvasEm = SkiaCanvasRenderer.DrawnEm;
 
                 if (Prepared.TryGetValue(document, out _))
                 {

@@ -8,6 +8,18 @@ using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
 {
+    /// <summary>A fact of a font Windows brings, skipped with the reason where the machine has it not.</summary>
+    internal sealed class InstalledFontFactAttribute : FactAttribute
+    {
+        public InstalledFontFactAttribute(string family)
+        {
+            if (!CadTrueTypeFonts.Families.Contains(family, StringComparer.OrdinalIgnoreCase))
+            {
+                Skip = "This computer has no font " + family + ".";
+            }
+        }
+    }
+
     /// <summary>
     /// A letter the font of a text has no glyph for is drawn from a font that has it, as AutoCAD 2021 draws it through the font
     /// linking of Windows: the Vietnamese letters of U+1EA0 to U+1EF9 are not in Malgun Gothic (a Korean font, as Gulim is),
@@ -209,14 +221,26 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(arial, missing);
         }
 
+        [InstalledFontFact("Calibri Light")]
+        public void TheEditorWritesAStyleWithOnlyAFileInTheFamilyOfTheFile()
+        {
+            Assert.Equal("Calibri Light", CadMTextEditBox.FamilyOf("calibril.ttf"));
+            Assert.Equal("Arial", CadMTextEditBox.FamilyOf(null));
+        }
+
         [Fact]
         public void TheWidthOfALetterTheFontLacks_IsThatOfTheLetterDrawn()
         {
             double korean = SkiaCanvasRenderer.MeasureWidth("Malgun Gothic", false, false, Vietnamese);
             double arial = SkiaCanvasRenderer.MeasureWidth("Arial", false, false, Vietnamese);
 
+            // Both take the letter from the same font, at the em of the font of the text: a capital A as high as the
+            // text, so the em of Malgun Gothic is not quite that of Arial (0.4 % more).
+            double em =
+                CadTextInk.EmPerHeight("Malgun Gothic", false, false) / CadTextInk.EmPerHeight("Arial", false, false);
+
             Assert.InRange(arial, 0.3, 1.0);
-            Assert.Equal(arial, korean, 6);
+            Assert.Equal(arial * em, korean, 6);
         }
     }
 }
