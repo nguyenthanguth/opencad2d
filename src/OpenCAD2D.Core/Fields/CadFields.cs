@@ -219,6 +219,9 @@ namespace OpenCAD2D
         /// <summary>The most FIELD records read for one text, so that a crafted drawing cannot keep one update reading for good; a text of a few dozen fields reads a few dozen.</summary>
         private const int MaxTreeReads = 4096;
 
+        /// <summary>The length the codes of a text grow to before the rest of its fields are kept as their placeholders: codes that each name their field twice would double at every level. As the library's <c>GetTextWithFieldCodes</c>.</summary>
+        private const int MaxCodesLength = 1000000;
+
         /// <summary>The code of a field draft: a text field as its words with its fields in their markers, any other field as its code in its markers.</summary>
         private static string Codes(DxfFieldDraft draft, bool top, int depth = 0)
         {
@@ -263,7 +266,7 @@ namespace OpenCAD2D
                         ? parsedIndex
                         : -1;
 
-                if (kind == "FldIdx" && index >= 0 && index < draft.Children.Count)
+                if (kind == "FldIdx" && index >= 0 && index < draft.Children.Count && text.Length < MaxCodesLength)
                 {
                     text.Append(Codes(draft.Children[index], false, depth + 1));
                 }
