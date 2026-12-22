@@ -255,6 +255,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadCommandSession session = Q5();
             Run(session, "MOVE", "(setq s (ssget \":S\"))", "A", Esc);
+            Assert.Equal("MOVE", session.Current.Name);
             Assert.Equal("Select objects:", Asked(session));
 
             List<string> said = Answered(session, "A");

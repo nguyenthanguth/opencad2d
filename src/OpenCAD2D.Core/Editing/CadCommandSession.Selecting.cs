@@ -681,8 +681,12 @@ namespace OpenCAD2D
             if (Document.PickAdd == 0)
             {
                 List<string> prior = _pickOrder.Count > 0 ? new List<string>(_pickOrder) : null;
+                int picks = _gatherPicks;
                 ClearGathering();
                 _pickAdd0Replaced = prior;
+
+                // A pick that replaces the set still says the total (AutoCAD 2021, ss2: "1 found, 1 total").
+                _gatherPicks = picks;
             }
         }
 
