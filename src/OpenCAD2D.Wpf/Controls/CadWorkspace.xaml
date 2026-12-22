@@ -5414,6 +5414,15 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     CommandParameter="PLOTSTAMP"
                                     ToolTip="Plot Stamp (PLOTSTAMP)"
                                 />
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconEtransmit.Color}"
+                                    Content="eTransmit"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="ETRANSMIT"
+                                    ToolTip="eTransmit (ETRANSMIT): the drawing and what it needs in one zip or folder"
+                                />
                             </WrapPanel>
                         </StackPanel>
                     </local:RibbonPanel>

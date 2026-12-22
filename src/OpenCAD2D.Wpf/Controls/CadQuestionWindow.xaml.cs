@@ -61,6 +61,94 @@ namespace OpenCAD2D.Wpf
             return question.Answer;
         }
 
+        /// <summary>ETRANSMIT's question before a drawing with changes, or never saved, is packaged, in AutoCAD's words.</summary>
+        /// <param name="owner">The window it is shown over; null for none.</param>
+        /// <param name="document">The drawing.</param>
+        /// <returns>True where it is to be saved.</returns>
+        public static bool AskEtransmitSave(Window owner, CadDocument document)
+        {
+            CadQuestionWindow question = ForEtransmitSave(document);
+
+            if (owner != null && owner.IsVisible)
+            {
+                question.Owner = owner;
+            }
+            else
+            {
+                question.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            }
+
+            return question.ShowDialog() == true;
+        }
+
+        /// <summary>Makes the question <see cref="AskEtransmitSave"/> shows, not shown.</summary>
+        /// <param name="document">The drawing.</param>
+        /// <returns>The question.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the drawing is null.</exception>
+        public static CadQuestionWindow ForEtransmitSave(CadDocument document)
+        {
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
+
+            return new CadQuestionWindow(
+                "eTransmit - Save Changes",
+                document.HasFile
+                    ? "You must save changes before continuing with eTransmit. Save changes?"
+                    : "You must save as a DWG file before continuing with eTransmit. Save?",
+                document.HasFile ? document.FileName : document.Title,
+                "Yes",
+                "No"
+            );
+        }
+
+        /// <summary>Asks once whether ETRANSMIT may overwrite the files named.</summary>
+        /// <param name="owner">The window it is shown over; null for none.</param>
+        /// <param name="files">The paths of the files that are there.</param>
+        /// <returns>True where they are to be replaced.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the files are null.</exception>
+        public static bool AskEtransmitOverwrite(Window owner, IReadOnlyList<string> files)
+        {
+            if (files == null)
+            {
+                throw new ArgumentNullException(nameof(files));
+            }
+
+            const int Named = 12;
+            string names = string.Join("\n", files.Take(Named));
+
+            if (files.Count > Named)
+            {
+                names += "\nand " + (files.Count - Named).ToString(CultureInfo.InvariantCulture) + " more";
+            }
+
+            return AskEtransmit(owner, "eTransmit - Overwrite", "Overwrite these files?", names);
+        }
+
+        /// <summary>Asks whether to delete a transmittal setup, in AutoCAD's words.</summary>
+        /// <param name="owner">The window it is shown over; null for none.</param>
+        /// <param name="name">The setup.</param>
+        /// <returns>True where it is to be deleted.</returns>
+        public static bool AskEtransmitDelete(Window owner, string name) =>
+            AskEtransmit(owner, "eTransmit", "Delete transmittal setup \"" + name + "\"?", string.Empty);
+
+        private static bool AskEtransmit(Window owner, string title, string text, string detail)
+        {
+            var question = new CadQuestionWindow(title, text, detail, "Yes", "No");
+
+            if (owner != null && owner.IsVisible)
+            {
+                question.Owner = owner;
+            }
+            else
+            {
+                question.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            }
+
+            return question.ShowDialog() == true;
+        }
+
         /// <summary>Makes the question <see cref="AskSave"/> shows, not shown.</summary>
         /// <param name="documents">The documents with changes not saved.</param>
         /// <returns>The question.</returns>

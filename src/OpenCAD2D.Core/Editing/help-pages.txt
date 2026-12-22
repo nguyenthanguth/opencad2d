@@ -12,6 +12,7 @@
 -DATAEXTRACTION editing.html#the-commands
 -DIMINSPECT editing.html#the-commands
 -DIMSTYLE editing.html#the-commands
+-ETRANSMIT plot.html#etransmit-and--etransmit
 -EXPORT plot.html#export-and--export
 -GROUP editing.html#the-commands
 -HATCH editing.html#the-commands
@@ -170,6 +171,7 @@ DWGPROPS editing.html#the-commands
 EATTEDIT editing.html#the-commands
 ELLIPSE editing.html#the-commands
 ERASE editing.html#the-commands
+ETRANSMIT plot.html#etransmit-and--etransmit
 EXPLODE editing.html#the-commands
 EXPORT plot.html#export-and--export
 EXPORTDWF plot.html#exportpdf-exportdwf-and-exportdwfx

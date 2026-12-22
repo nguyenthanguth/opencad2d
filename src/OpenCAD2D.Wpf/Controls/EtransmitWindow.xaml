@@ -1,0 +1,364 @@
+<Window
+    x:Class="OpenCAD2D.Wpf.EtransmitWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
+    Title="Create Transmittal"
+    Width="720"
+    Height="468"
+    WindowStyle="None"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner"
+    Background="#262B33"
+>
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/Dark.xaml" />
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/StyleDialogs.xaml" />
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/BlockDialogs.xaml" />
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/TransmittalDialogs.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <DataTemplate x:Key="NodeRow" DataType="{x:Type local:EtransmitNode}">
+                <DockPanel>
+                    <Border DockPanel.Dock="Left" Width="{Binding Indent}" />
+                    <local:SheetSetIcon
+                        x:Name="Chevron"
+                        DockPanel.Dock="Left"
+                        Size="12"
+                        VerticalAlignment="Center"
+                        Margin="0,0,4,0"
+                        MouseLeftButtonDown="OnChevronDown"
+                    />
+                    <CheckBox
+                        DockPanel.Dock="Left"
+                        Style="{StaticResource TxCheck}"
+                        IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                        IsEnabled="{Binding IsEnabled}"
+                        Margin="0,0,6,0"
+                        AutomationProperties.Name="{Binding Text}"
+                    />
+                    <TextBlock
+                        x:Name="Size"
+                        DockPanel.Dock="Right"
+                        Text="{Binding SizeText, Mode=OneWay}"
+                        Foreground="{StaticResource GhTextMuted}"
+                        VerticalAlignment="Center"
+                    />
+                    <TextBlock Text="{Binding Text}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsExpandable}" Value="False">
+                        <Setter TargetName="Chevron" Property="Visibility" Value="Hidden" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                        <Setter TargetName="Chevron" Property="Glyph" Value="chevron-down" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsExpanded}" Value="False">
+                        <Setter TargetName="Chevron" Property="Glyph" Value="chevron-right" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                        <Setter TargetName="Size" Property="Foreground" Value="#E0A030" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <DataTemplate x:Key="TableRow" DataType="{x:Type local:EtransmitFileRow}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="22" />
+                        <ColumnDefinition Width="112" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="54" />
+                        <ColumnDefinition Width="58" />
+                        <ColumnDefinition Width="72" />
+                    </Grid.ColumnDefinitions>
+                    <CheckBox
+                        Style="{StaticResource TxCheck}"
+                        IsChecked="{Binding IsIncluded, Mode=TwoWay}"
+                        IsEnabled="{Binding IsEnabled}"
+                        AutomationProperties.Name="{Binding Name}"
+                    />
+                    <TextBlock
+                        Grid.Column="1"
+                        Text="{Binding Name, Mode=OneWay}"
+                        ToolTip="{Binding Name}"
+                        VerticalAlignment="Center"
+                        TextTrimming="CharacterEllipsis"
+                    />
+                    <TextBlock
+                        x:Name="Where"
+                        Grid.Column="2"
+                        Text="{Binding Folder, Mode=OneWay}"
+                        ToolTip="{Binding Folder}"
+                        Margin="6,0,0,0"
+                        VerticalAlignment="Center"
+                        TextTrimming="CharacterEllipsis"
+                        Foreground="{StaticResource GhTextMuted}"
+                    />
+                    <TextBlock
+                        Grid.Column="3"
+                        Text="{Binding Version, Mode=OneWay}"
+                        Margin="6,0,0,0"
+                        VerticalAlignment="Center"
+                    />
+                    <TextBlock
+                        Grid.Column="4"
+                        Text="{Binding SizeText, Mode=OneWay}"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                    />
+                    <TextBlock
+                        Grid.Column="5"
+                        Text="{Binding Date, Mode=OneWay}"
+                        Margin="8,0,0,0"
+                        VerticalAlignment="Center"
+                        TextTrimming="CharacterEllipsis"
+                        Foreground="{StaticResource GhTextMuted}"
+                    />
+                </Grid>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                        <Setter TargetName="Where" Property="Foreground" Value="#E0A030" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Border
+        x:Name="Root"
+        Background="{StaticResource GhPanel}"
+        BorderBrush="{StaticResource GhBorder}"
+        BorderThickness="1"
+        TextElement.FontFamily="{StaticResource GhFont}"
+        TextElement.FontSize="12"
+        TextElement.Foreground="{StaticResource GhText}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+    >
+        <DockPanel>
+            <Border
+                DockPanel.Dock="Top"
+                Background="{StaticResource GhHeader}"
+                Padding="16,10"
+                MouseLeftButtonDown="OnHeaderDown"
+            >
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource GhTitleCloseButton}"
+                        Click="OnCancel"
+                        ToolTip="Close"
+                    />
+                    <TextBlock
+                        x:Name="Heading"
+                        Text="Create Transmittal"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
+                </DockPanel>
+            </Border>
+            <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,10">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button
+                        Style="{StaticResource StylePrimaryButton}"
+                        Content="OK"
+                        Padding="14,5"
+                        MinWidth="75"
+                        Click="OnOk"
+                        IsDefault="True"
+                        Margin="0,0,8,0"
+                    />
+                    <Button
+                        Style="{StaticResource GhDialogButton}"
+                        Content="Cancel"
+                        Padding="14,5"
+                        MinWidth="75"
+                        Click="OnCancel"
+                        IsCancel="True"
+                    />
+                </StackPanel>
+            </Border>
+
+            <Grid Margin="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="226" />
+                </Grid.ColumnDefinitions>
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+                        <RadioButton
+                            x:Name="TreeTab"
+                            Style="{StaticResource TxTab}"
+                            GroupName="EtTabs"
+                            Content="Files Tree"
+                            IsChecked="True"
+                        />
+                        <RadioButton
+                            x:Name="TableTab"
+                            Style="{StaticResource TxTab}"
+                            GroupName="EtTabs"
+                            Content="Files Table"
+                        />
+                    </StackPanel>
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <Button
+                            Style="{StaticResource GhDialogButton}"
+                            Content="Add File..."
+                            Padding="10,4"
+                            Click="OnAddFile"
+                        />
+                        <TextBlock
+                            x:Name="Footer"
+                            Text="{Binding FooterText, Mode=OneWay}"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            TextTrimming="CharacterEllipsis"
+                            Margin="10,0,0,0"
+                            Foreground="{StaticResource GhTextMuted}"
+                        />
+                    </DockPanel>
+                    <Border
+                        Background="{StaticResource GhInput}"
+                        BorderBrush="{StaticResource GhBorder}"
+                        BorderThickness="1"
+                    >
+                        <Grid>
+                            <ListBox
+                                x:Name="Tree"
+                                Style="{StaticResource GhListBox}"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                ItemsSource="{Binding Rows}"
+                                ItemContainerStyle="{StaticResource TxRow}"
+                                ItemTemplate="{StaticResource NodeRow}"
+                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                Visibility="{Binding IsChecked, ElementName=TreeTab, Converter={StaticResource Shown}}"
+                                AutomationProperties.Name="Files Tree"
+                            />
+                            <DockPanel Visibility="{Binding IsChecked, ElementName=TableTab, Converter={StaticResource Shown}}">
+                                <Grid DockPanel.Dock="Top" Margin="4,4,6,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="22" />
+                                        <ColumnDefinition Width="112" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="54" />
+                                        <ColumnDefinition Width="58" />
+                                        <ColumnDefinition Width="72" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Text="Name"
+                                        Margin="0"
+                                        FontSize="11"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="2"
+                                        Text="Path"
+                                        Margin="6,0,0,0"
+                                        FontSize="11"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="3"
+                                        Text="Version"
+                                        Margin="6,0,0,0"
+                                        FontSize="11"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="4"
+                                        Text="Size"
+                                        Margin="8,0,0,0"
+                                        FontSize="11"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="5"
+                                        Text="Date"
+                                        Margin="8,0,0,0"
+                                        FontSize="11"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                    />
+                                </Grid>
+                                <ListBox
+                                    x:Name="Table"
+                                    Style="{StaticResource GhListBox}"
+                                    Background="Transparent"
+                                    BorderThickness="0,1,0,0"
+                                    BorderBrush="{StaticResource GhBorder}"
+                                    ItemsSource="{Binding FileRows}"
+                                    ItemContainerStyle="{StaticResource TxRow}"
+                                    ItemTemplate="{StaticResource TableRow}"
+                                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                    AutomationProperties.Name="Files Table"
+                                />
+                            </DockPanel>
+                        </Grid>
+                    </Border>
+                </DockPanel>
+                <DockPanel Grid.Column="2">
+                    <TextBlock
+                        DockPanel.Dock="Top"
+                        Text="Select a transmittal setup"
+                        Foreground="{StaticResource GhTextMuted}"
+                        Margin="0,4,0,6"
+                    />
+                    <ListBox
+                        x:Name="SetupList"
+                        DockPanel.Dock="Top"
+                        Height="80"
+                        Style="{StaticResource GhListBox}"
+                        Background="{StaticResource GhInput}"
+                        BorderBrush="{StaticResource GhBorder}"
+                        BorderThickness="1"
+                        ItemContainerStyle="{StaticResource TxPick}"
+                        ItemsSource="{Binding SetupNames, Mode=OneWay}"
+                        SelectedItem="{Binding SelectedSetup, Mode=TwoWay}"
+                        AutomationProperties.Name="Transmittal setup"
+                    />
+                    <Button
+                        DockPanel.Dock="Top"
+                        Style="{StaticResource GhDialogButton}"
+                        Content="Transmittal Setups..."
+                        Padding="10,4"
+                        Margin="0,8,0,0"
+                        Click="OnSetups"
+                    />
+                    <TextBlock
+                        DockPanel.Dock="Top"
+                        Text="Notes to include with this transmittal package"
+                        TextWrapping="Wrap"
+                        Foreground="{StaticResource GhTextMuted}"
+                        Margin="0,12,0,6"
+                    />
+                    <Button
+                        DockPanel.Dock="Bottom"
+                        Style="{StaticResource GhDialogButton}"
+                        Content="View Report"
+                        Padding="10,4"
+                        Margin="0,8,0,0"
+                        Click="OnViewReport"
+                    />
+                    <TextBox
+                        Style="{StaticResource BlockBox}"
+                        AcceptsReturn="True"
+                        TextWrapping="Wrap"
+                        VerticalScrollBarVisibility="Auto"
+                        VerticalContentAlignment="Top"
+                        VerticalAlignment="Stretch"
+                        Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
+                        AutomationProperties.Name="Notes"
+                    />
+                </DockPanel>
+            </Grid>
+        </DockPanel>
+    </Border>
+</Window>

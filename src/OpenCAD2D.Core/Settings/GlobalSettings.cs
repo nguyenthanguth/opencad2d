@@ -2132,6 +2132,7 @@ namespace OpenCAD2D
             w.Value("subsetsFromFolders", SheetImportSubsetsFromFolders);
             w.Value("ignoreTopFolder", SheetImportIgnoreTopFolder);
             w.Close();
+            WriteTransmittal(w);
             w.Open("security");
             w.Value("secureLoad", _secureLoad);
             w.Value("trustedPaths", _trustedPaths);
@@ -2451,6 +2452,7 @@ namespace OpenCAD2D
                 }
 
                 _s.ReadRecords(_root, _path);
+                _s.ReadTransmittal(_root, _path);
             }
 
             private static int Whole(double value) =>

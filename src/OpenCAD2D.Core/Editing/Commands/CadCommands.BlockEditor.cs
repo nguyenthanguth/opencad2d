@@ -46,6 +46,8 @@ namespace OpenCAD2D
             "-VPORTS",
             "QSAVE",
             "SAVE",
+            "ETRANSMIT",
+            "-ETRANSMIT",
             "SAVEAS",
         };
 

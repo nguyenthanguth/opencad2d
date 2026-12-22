@@ -165,6 +165,7 @@ I["GhIconPageSetup"] = [p("k", "s", R(5, 3, 22, 26)), p("c", "t", R(9, 7, 14, 18
 I["GhIconPlotStamp"] = [p("k", "s", "M3 29h26"), p("y", "f", R(5, 19, 22, 6)), p("k", "s", "M13 19v-6a6 6 0 1 1 6 0v6")]
 I["GhIconExportPdf"] = doc(3, 3, 22, 26, 7) + [p("r", "f", R(1, 15, 22, 10)), p("m", "s", "M5 23v-6h2a2 2 0 0 1 0 4H5M11 23v-6h2a3 3 0 0 1 0 6zM19 23v-6h3M19 20h2")]
 I["GhIconExportDwf"] = doc(3, 3, 22, 26, 7) + [p("b", "f", R(1, 15, 22, 10)), p("m", "s", "M4 17l2 6 2-4 2 4 2-6M15 17v6h2a3 3 0 0 0 0-6z")]
+I["GhIconEtransmit"] = [p("k", "s", R(3, 11, 20, 16)), p("y", "s", "M3 17h20M13 11v16"), p("b", "s", "M13 7h14v12"), p("b", "s", head(27, 21, 90, 4))]
 I["GhIconExport"] = doc(3, 3, 18, 26, 6) + [p("b", "s", "M15 21h14"), p("b", "s", head(29, 21, 0, 5))]
 
 # ---------------- Settings ----------------
