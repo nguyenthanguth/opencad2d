@@ -78242,7 +78242,7 @@
         </member>
         <member name="T:GeometryHelper.Dxf.DxfTrueTypeFont">
             <summary>
-            A TrueType font, of a .ttf or .otf file of glyf outlines or the first face of a .ttc, read as AutoCAD 2021 measures it
+            A TrueType font, of a .ttf or .otf file of glyf outlines or a face of a .ttc, read as AutoCAD 2021 measures it
             (checks F1a and F2): its height the top of its letter A, its depth below the baseline its <c>usWinDescent</c>, each
             letter's advance that of its <c>hmtx</c> and its ink the box its <c>glyf</c> header gives, as AutoCAD boxes it
             (<see cref="M:GeometryHelper.Dxf.DxfTrueTypeFont.Letter(System.Int32)"/>), no pair of letters kerned. Arial's A reaches 1466 units up and is inked from -3 to 1369, so
@@ -78250,13 +78250,14 @@
             </summary>
             <remarks>
             The tables read are the offset table (of TrueType outlines, 0x00010000 or <c>true</c>, or a collection,
-            <c>ttcf</c>, of which the first face is taken), <c>head</c> (the form of <c>loca</c>), <c>hhea</c> (how many advances
-            <c>hmtx</c> holds), <c>maxp</c> (how many letters), <c>hmtx</c>, <c>cmap</c> (of Windows: the subtable of format 12 of
-            every Unicode number, else that of format 4 of the first 65 536, else the symbols' of format 4, a letter's byte read at
-            U+F000 on), <c>loca</c> and <c>glyf</c> (the header of each letter alone: a letter made of others is boxed by its
-            own), <c>OS/2</c> (its <c>usWinDescent</c>), and <c>name</c> and <c>head</c> for the face's typeface and whether it is
-            bold or italic. Every read is bounded by the file and its tables: a file of another form, of CFF outlines
-            (<c>OTTO</c>), cut short or of no A of ink is no font, and nothing throws.
+            <c>ttcf</c>, of which the face asked for is taken, the first where none is), <c>head</c> (the form of <c>loca</c>),
+            <c>hhea</c> (how many advances <c>hmtx</c> holds), <c>maxp</c> (how many letters), <c>hmtx</c>, <c>cmap</c> (of
+            Windows: the subtable of format 12 of every Unicode number, else that of format 4 of the first 65 536, else the
+            symbols' of format 4, a letter's byte read at U+F000 on, or at the number itself where the subtable maps no A at
+            U+F041, as in the TCVN fonts), <c>loca</c> and <c>glyf</c> (the header of each letter alone: a letter made of others
+            is boxed by its own), <c>OS/2</c> (its <c>usWinDescent</c>), and <c>name</c> and <c>head</c> for the face's typeface
+            and whether it is bold or italic. Every read is bounded by the file and its tables: a file of another form, of CFF
+            outlines (<c>OTTO</c>), cut short or of no A of ink is no font, and nothing throws.
             </remarks>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfTrueTypeFont.Above">
@@ -78266,10 +78267,10 @@
             <summary>The font's <c>usWinDescent</c>, which a text held at its bottom stands on: 434 for Arial; NaN where the font has no <c>OS/2</c>.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfTrueTypeFont.IsCollection">
-            <summary>Whether the font is the first face of a collection, a .ttc.</summary>
+            <summary>Whether the font is a face of a collection, a .ttc.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfTrueTypeFont.IsSymbols">
-            <summary>Whether the font's letters are read from the subtable of symbols of its <c>cmap</c>, as Symbol's and Wingdings'.</summary>
+            <summary>Whether the font is one of symbols, its letters at U+F000 on in the subtable of symbols of its <c>cmap</c>, as Symbol's and Wingdings'.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfTrueTypeFont.TypeFace">
             <summary>The names of the face's family, as Windows names it (<c>name</c> 1 of the platform 3), each language's: "Arial" for arial.ttf and arialbd.ttf.</summary>
@@ -78290,11 +78291,21 @@
             first face is none, one cut short, or one of no letter A that reaches above its baseline.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfTrueTypeFont.Read(System.Byte[],System.Int32)">
+            <summary>
+            Reads a face of a font from the bytes of its file, counted from 0 in the order of a collection, a .ttc; a file of
+            one font has the face 0 alone. msgothic.ttc holds MS Gothic at 0 and MS PGothic at 2. Null where the file has no
+            such face, or it is no font as <see cref="M:GeometryHelper.Dxf.DxfTrueTypeFont.Read(System.Byte[])"/> says.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfTrueTypeFont.GlyphOf(System.Int32)">
             <summary>The letter of a Unicode number, its byte at U+F000 on in a font of symbols, read once; null where the font maps it to none.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTrueTypeFont.IndexOf(System.Int32)">
-            <summary>The index of the letter of a Unicode number, its byte at U+F000 on in a font of symbols; nought where the font maps it to none, or to a letter past its last.</summary>
+            <summary>
+            The index of the letter of a Unicode number, its byte at U+F000 on in a font of symbols, and U+00B7 by U+2219 where
+            the font maps no U+00B7; nought where the font maps it to none, or to a letter past its last.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTrueTypeFont.Letter(System.Int32)">
             <summary>
@@ -78329,8 +78340,8 @@
         <member name="M:GeometryHelper.Dxf.DxfTrueTypeFont.Whole(System.Byte[],System.Int32,System.Int32,System.Int32)">
             <summary>Whether a subtable of <c>cmap</c> holds all its segments, or groups, within the table.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTrueTypeFont.Face(System.Byte[])">
-            <summary>Where the offset table of the font's face starts: at 0, or the first face's of a collection; -1 where the file is too short to say.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfTrueTypeFont.Face(System.Byte[],System.Int32)">
+            <summary>Where the offset table of a face starts: at 0, or the face's of a collection; -1 where the file has no such face or is too short to say.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTrueTypeFont.Table(System.Byte[],System.Int32,System.Int32,System.String,System.Int32,System.Int32@,System.Int32@)">
             <summary>The place and length of a table of the face, false where it has none, or it runs past the file or is shorter than it has to be.</summary>
