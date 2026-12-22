@@ -157,6 +157,7 @@ namespace OpenCAD2D.UnitTest
     {
         // 5 000 references of a block of 20 lines in one block: only those at the point are gone into.
         [Fact]
+        [Trait("Category", "Timing")]
         public void NCopy_PicksAmongManyReferences()
         {
             CadDocument document = Blank();

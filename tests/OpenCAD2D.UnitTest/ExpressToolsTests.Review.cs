@@ -486,6 +486,7 @@ namespace OpenCAD2D.UnitTest
     {
         // 27 blocks, each placing the next twice: 134 million ways down and 27 blocks.
         [Fact]
+        [Trait("Category", "Timing")]
         public void BlockReplace_MeetsEachNestedBlockOnce()
         {
             CadDocument document = Blank();
