@@ -443,8 +443,9 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets or sets the plot style table by the name of its file, as AutoCAD's <c>CurrentStyleSheet</c> (group 7 of the
         /// plot settings): <c>monochrome.ctb</c> by default, <c>acad.ctb</c>, <c>mine.stb</c>; empty for none. A plot reads
-        /// the file from the document's <see cref="CadDocument.PlotStyleFolder"/> (<see cref="CadPlotStyleResolver"/>). The
-        /// name is trimmed and kept as given, in the case the drawing spells it, whether or not a file of it exists.
+        /// the file from the document's <see cref="CadDocument.PlotStyleFolder"/> (<see cref="CadPlotStyleResolver"/>); a
+        /// full path, as <c>D:/office/site.ctb</c>, is read as given, and where no file is there the folder's table of the
+        /// file's name stands in. The name is trimmed and kept as given, in the case the drawing spells it, whether or not a file of it exists.
         /// </summary>
         public string StyleSheet
         {

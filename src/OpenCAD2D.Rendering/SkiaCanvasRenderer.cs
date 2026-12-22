@@ -3750,6 +3750,7 @@ namespace OpenCAD2D.Wpf
 
             SKPathEffect ownedEffect = null;
             bool entityDashes = false;
+            bool dotEnds = false;
             double extendStart = 0.0;
             double extendEnd = 0.0;
             stroke.Color = color;
@@ -3787,8 +3788,17 @@ namespace OpenCAD2D.Wpf
                 }
                 else if (dashes != null && dashes.Length > 0)
                 {
+                    // A pattern that starts with a dot is drawn from a way along the item, the pattern as much further on.
+                    dotEnds = DashEnds.HasDotEnds(dashes, extendStart, extendEnd);
+
+                    if (dotEnds)
+                    {
+                        phase += Math.Abs(extendStart) / laid.Scale;
+                    }
+
                     dashCache.Apply(laid.Shared ? style : null, dashes, dashZoom, phase, out ownedEffect);
-                    entityDashes = extendStart > 0.0 || extendEnd > 0.0;
+                    entityDashes = !dotEnds && (extendStart > 0.0 || extendEnd > 0.0);
+                    dotEnds &= dashCache.Bound != null;
                 }
                 else
                 {
@@ -3815,6 +3825,12 @@ namespace OpenCAD2D.Wpf
             {
                 switch (item)
                 {
+                    case DisplayPolyline2 chain when dotEnds:
+                        DrawBetweenDots(canvas, chain, m, zoom, stroke, dashCache, extendStart, extendEnd);
+                        break;
+                    case DisplayArc2 arc when dotEnds:
+                        DrawBetweenDots(canvas, arc, m, zoom, stroke, dashCache, extendStart, extendEnd);
+                        break;
                     case DisplayPolyline2 chain:
                         DrawChain(canvas, chain, m, stroke, fill, color, _plot != null);
 
@@ -4024,6 +4040,86 @@ namespace OpenCAD2D.Wpf
             {
                 dashCache.Bind(dashes);
             }
+        }
+
+        /// <summary>
+        /// Draws a line or arc of a pattern that starts with a dot (<see cref="DashEnds.HasDotEnds"/>): the dashes between what
+        /// its ends take, and the dot at each end that has one, as long as a dot of the pattern is drawn.
+        /// </summary>
+        private void DrawBetweenDots(
+            SKCanvas canvas,
+            DisplayItem2 item,
+            Affine2 m,
+            double zoom,
+            SKPaint stroke,
+            DashCache dashCache,
+            double extendStart,
+            double extendEnd
+        )
+        {
+            double length = DashPlacement.LengthOf(item);
+            double from = Math.Abs(extendStart);
+            double to = length - Math.Abs(extendEnd);
+
+            if (to > from)
+            {
+                if (item is DisplayPolyline2 { Count: 2, Closed: false } line)
+                {
+                    double x0 = line.VertexX(0);
+                    double y0 = line.VertexY(0);
+                    double dx = (line.VertexX(1) - x0) / length;
+                    double dy = (line.VertexY(1) - y0) / length;
+                    canvas.DrawLine(
+                        (float)m.X(x0 + dx * from, y0 + dy * from),
+                        (float)m.Y(x0 + dx * from, y0 + dy * from),
+                        (float)m.X(x0 + dx * to, y0 + dy * to),
+                        (float)m.Y(x0 + dx * to, y0 + dy * to),
+                        stroke
+                    );
+                }
+                else
+                {
+                    double[] part = DashEnds.Between(FlatOf(item, zoom), from, to);
+
+                    if (part != null)
+                    {
+                        canvas.DrawPath(ChainPath(part, part.Length / 2, m, false), stroke);
+                    }
+                }
+            }
+
+            double dot = (_plot != null ? PlotLeastDashMillimetres * _plot.PerMillimetre : 0.5) / zoom;
+            DrawDashEnds(
+                canvas,
+                item,
+                m,
+                zoom,
+                stroke,
+                dashCache,
+                extendStart > 0.0 ? dot : 0.0,
+                extendEnd > 0.0 ? dot : 0.0
+            );
+        }
+
+        // The vertices of a line or an arc as X and Y in turn, a closed chain's back to its first.
+        private double[] FlatOf(DisplayItem2 item, double zoom)
+        {
+            if (item is DisplayArc2 arc)
+            {
+                return arc.Flatten((_plot != null ? PlotArcTolerance : 0.3) / zoom);
+            }
+
+            var chain = (DisplayPolyline2)item;
+            double[] xy = ToArray(chain.Xy);
+
+            if (chain.Closed && xy.Length >= 4)
+            {
+                Array.Resize(ref xy, xy.Length + 2);
+                xy[xy.Length - 2] = xy[0];
+                xy[xy.Length - 1] = xy[1];
+            }
+
+            return xy;
         }
 
         private static double[] ToArray(IReadOnlyList<double> list)
@@ -4382,9 +4478,37 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
+            // A plot keeps each pattern as long as it is, and so does a pattern that starts with a dot, whose last dot is placed by it.
+            if (perMillimetre > 0.0 || !(dashes[0] > 0.0))
+            {
+                float least = perMillimetre > 0.0 ? (float)(PlotLeastDashMillimetres * perMillimetre) : 1f;
+                total = KeepPeriod(intervals, dashes, zoom, least);
+            }
+
             double offset = CadRender.IsFinite(phase) ? phase * zoom % total : 0.0;
             float shift = CadRender.IsFinite(offset) ? (float)offset : 0f;
             return SKPathEffect.CreateDash(intervals, shift);
+        }
+
+        // Takes what a dash or a dot was made longer by to be seen off the gap after it, where the gap can spare it, so that the
+        // dots of DOT stay 6.35 apart on a plot and not 6.39. The sum of the lengths after.
+        private static double KeepPeriod(float[] intervals, double[] dashes, double zoom, float leastGap)
+        {
+            double total = 0.0;
+
+            for (int i = 0; i + 1 < intervals.Length; i += 2)
+            {
+                float raised = intervals[i] - (float)(dashes[i % dashes.Length] * zoom);
+
+                if (raised > 0f && intervals[i + 1] > leastGap)
+                {
+                    intervals[i + 1] = Math.Max(intervals[i + 1] - raised, leastGap);
+                }
+
+                total += (double)intervals[i] + intervals[i + 1];
+            }
+
+            return total;
         }
 
         /// <summary>

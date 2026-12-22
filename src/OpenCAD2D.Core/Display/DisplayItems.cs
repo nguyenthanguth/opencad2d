@@ -61,7 +61,7 @@ namespace OpenCAD2D
         /// <summary>Gets how far along the dash pattern an item starts, in drawing units; nought for an item that starts the pattern.</summary>
         internal double DashPhase { get; }
 
-        /// <summary>Gets how much of the start of an item is drawn on whatever the dashes say, in drawing units: the gap a pattern laid out from the middle would leave there is a dash made longer. Nought for none.</summary>
+        /// <summary>Gets how much of the start of an item is drawn on whatever the dashes say, in drawing units: the gap a pattern laid out from the middle would leave there is a dash made longer. Nought for none. For a pattern that starts with a dot it is what the ends take, as <see cref="DashEnds.HasDotEnds"/> says.</summary>
         internal double DashExtendStart { get; }
 
         /// <summary>Gets how much of the end of an item is drawn on whatever the dashes say, in drawing units. Nought for none.</summary>

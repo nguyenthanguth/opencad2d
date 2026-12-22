@@ -27,7 +27,11 @@ namespace OpenCAD2D
         /// <summary>How far into the pattern, scaled, the start of the line falls; nought where the pattern starts at the start.</summary>
         public double Phase { get; }
 
-        /// <summary>How much of each end of the line is drawn on (a dash made longer) where the pattern would leave a gap there; nought for none.</summary>
+        /// <summary>
+        /// How much of each end of the line is drawn on (a dash made longer) where the pattern would leave a gap there; nought for
+        /// none. For a pattern that starts with a dot (<see cref="DashEnds.HasDotEnds"/>) it is what is left of the dashes at the
+        /// start, and a dot is drawn there.
+        /// </summary>
         public double Extend { get; }
 
         /// <summary>How much of the end of the line is drawn on: as much as <see cref="Extend"/> and a little over, for the last dash of a phase kept to 1/4096 of a pattern may end that much short of the end drawn on.</summary>
@@ -108,10 +112,10 @@ namespace OpenCAD2D
         /// <summary>How far along the pattern (scaled, and by the factor of the viewport) the item starts, not yet kept to a pattern's length.</summary>
         public double Phase { get; }
 
-        /// <summary>How much of the start of the item is drawn on.</summary>
+        /// <summary>How much of the start of the item is drawn on; for a pattern that starts with a dot, how much has no dashes, below nought where the start of the item is not that of the stretch and so has no dot.</summary>
         public double ExtendStart { get; }
 
-        /// <summary>How much of the end of the item is drawn on.</summary>
+        /// <summary>How much of the end of the item is drawn on; as <see cref="ExtendStart"/> for a pattern that starts with a dot.</summary>
         public double ExtendEnd { get; }
     }
 
@@ -137,8 +141,13 @@ namespace OpenCAD2D
     /// One shorter than P is drawn continuous.
     /// </item>
     /// </list>
-    /// A pattern whose first dash is a dot (D is 0) is shifted the same way but has no ends drawn on: AutoCAD moves its first and
-    /// last dots to the ends of the line, which is not done.
+    /// <para>
+    /// A pattern whose first dash is a dot (D is 0: DOT, ACAD_ISO07W100) is shifted the same way, to r / 2, and then the first
+    /// dot and the last are moved to the ends of the stretch: DOT (a dot every 6.35) on a line 50 long has dots at 0, 9.125,
+    /// 15.475, ... 40.875 and 50, on one 10 long at 0 and 10, and one shorter than the pattern a dot at each end (a polyline: at
+    /// each vertex). Nothing of the pattern is drawn before the first dot's place, r / 2, nor from the last one's on. AutoCAD 2021's
+    /// plot leaves out the last dot of a stretch with an arc in it (its chords fall short of the arc); here it is drawn.
+    /// </para>
     /// <para>
     /// A layout viewport that makes the patterns so many times as long (PSLTSCALE 1 at 2:1: half as long on the model) has the same
     /// rules at that length (<see cref="Item"/>): a DASHED line 100 long has there a pattern of 9.525 and its dashes run 0 to 5.54,
@@ -160,6 +169,7 @@ namespace OpenCAD2D
 
             double eps = tolerance.EqualPoint;
             double first = dashes[0];
+            bool dot = !(first > 0.0); // a dot is a length of nothing, and stays so whatever the scale
             double rest;
 
             if (length < period - eps)
@@ -174,6 +184,11 @@ namespace OpenCAD2D
             else
             {
                 rest = Math.Max(0.0, length - Math.Floor((length + eps) / period) * period);
+            }
+
+            if (dot)
+            {
+                return Dotted(dashes, period, rest);
             }
 
             double start = (rest - first) / 2.0;
@@ -195,6 +210,29 @@ namespace OpenCAD2D
             }
 
             return new DashLayout(false, 1.0, Math.Min(Quantised(Math.Max(0.0, -start), period), period), 0.0, 0.0);
+        }
+
+        // A pattern that starts with a dot, on an open stretch: its dots at rest / 2, and on each pattern after it. The first and
+        // the last of those are the ends' dots instead, so the dashes run only from the middle of the gap after the first to the
+        // middle of the gap before the last: that much is given as what the ends take.
+        private static DashLayout Dotted(double[] dashes, double period, double rest)
+        {
+            double least = period / 4096.0;
+            double phase = Quantised(period - rest / 2.0, period);
+
+            if (phase >= period)
+            {
+                phase = 0.0;
+            }
+
+            double half = phase > 0.0 ? period - phase : 0.0;
+            return new DashLayout(
+                false,
+                1.0,
+                phase,
+                half + Math.Max(dashes[1] / 2.0, least),
+                half + Math.Max(dashes[dashes.Length - 1] / 2.0, least)
+            );
         }
 
         /// <summary>A distance along a pattern kept to 1/4096 of the pattern's length: the same number for every distance that rounds to it.</summary>
@@ -262,13 +300,17 @@ namespace OpenCAD2D
             }
 
             double phase = closed ? Mod(along - origin, total) : layout.Phase + along;
-            return new DashItemLayout(
-                false,
-                layout.Scale,
-                phase * factor,
-                Math.Max(0.0, Math.Min(length, layout.Extend - along)) * factor,
-                Math.Max(0.0, Math.Min(length, layout.ExtendEnd - (total - along - length))) * factor
-            );
+            double head = Math.Max(0.0, Math.Min(length, layout.Extend - along));
+            double tail = Math.Max(0.0, Math.Min(length, layout.ExtendEnd - (total - along - length)));
+
+            // A pattern that starts with a dot has one at the ends of the stretch and not at those of a part of it.
+            if (!closed && !(dashes[0] > 0.0))
+            {
+                head = along > tolerance.EqualPoint && head > 0.0 ? -head : head;
+                tail = total - along - length > tolerance.EqualPoint && tail > 0.0 ? -tail : tail;
+            }
+
+            return new DashItemLayout(false, layout.Scale, phase * factor, head * factor, tail * factor);
         }
 
         /// <summary>How far along a pattern of the length <paramref name="period"/> a distance falls: kept to the pattern and to 1/4096 of it, as the styles of laid-out dashes are.</summary>
@@ -389,6 +431,28 @@ namespace OpenCAD2D
     /// <summary>The stretches at the two ends of a line that a laid-out pattern leaves drawn on.</summary>
     internal static class DashEnds
     {
+        /// <summary>
+        /// Whether what an item's layout takes of its ends is that of a pattern starting with a dot: then the dashes run only
+        /// between, from the size of <paramref name="extendStart"/> after the start to the size of <paramref name="extendEnd"/>
+        /// before the end, and a dot is drawn at the start where <paramref name="extendStart"/> is above nought and at the end where
+        /// <paramref name="extendEnd"/> is.
+        /// </summary>
+        /// <param name="dashes">The dashes the item is drawn in; null for none.</param>
+        /// <param name="extendStart">What the layout takes of the start.</param>
+        /// <param name="extendEnd">What the layout takes of the end.</param>
+        public static bool HasDotEnds(double[] dashes, double extendStart, double extendEnd) =>
+            dashes != null && dashes.Length > 1 && !(dashes[0] > 0.0) && (extendStart != 0.0 || extendEnd != 0.0);
+
+        /// <summary>The part of a line through points from <paramref name="from"/> to <paramref name="to"/> along it; null where there is none.</summary>
+        /// <param name="xy">The vertices as X and Y in turn.</param>
+        /// <param name="from">How far along the line the part starts, in drawing units.</param>
+        /// <param name="to">How far along the line it ends.</param>
+        public static double[] Between(double[] xy, double from, double to)
+        {
+            double[] head = to > from ? Head(xy, to) : null;
+            return head == null ? null : Tail(head, to - from);
+        }
+
         /// <summary>The first <paramref name="length"/> of a line through points, as X and Y in turn; null for no length or a line of no length.</summary>
         /// <param name="xy">The vertices as X and Y in turn.</param>
         /// <param name="length">How much of the start of the line to take, in drawing units.</param>
