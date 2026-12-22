@@ -7,8 +7,9 @@ using GeometryHelper.Geometry;
 namespace OpenCAD2D
 {
     /// <summary>
-    /// TEXTEDIT (ED, DDEDIT; a double click on a text) and MTEDIT, as AutoCAD 2021's: a TEXT or a dimension's text edited in
-    /// a box over it on the canvas, an MTEXT in the MTEXT editor, each through a prompt the window answers from its editor
+    /// TEXTEDIT (ED, DDEDIT, MLEADERCONTENTEDIT; a double click on a text) and MTEDIT, as AutoCAD 2021's: a TEXT or a dimension's
+    /// text edited in a box over it on the canvas, an MTEXT and the words of a multileader in the MTEXT editor, each through a
+    /// prompt the window answers from its editor
     /// (<see cref="CadPrompt.InPlace"/>), a TOLERANCE in the Geometric Tolerance dialog filled from its words. TEXTEDIT asks for the next object until Enter on nothing, unless its Mode is Single;
     /// each text changed is one undo step, which its Undo takes back; a text on a locked layer is refused, "The object is on
     /// a locked layer.", and the next asked for. The attributes of a block, and an attribute definition,
@@ -112,7 +113,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                CadInPlaceEdit edit = InPlaceOf(entity, mtextOnly);
+                CadInPlaceEdit edit = InPlaceOf(c.Document, entity, mtextOnly);
 
                 if (edit == null)
                 {
@@ -165,11 +166,35 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>What of an object is edited in place: a TEXT's value, an MTEXT's words, a dimension's text override (<c>&lt;&gt;</c> the measurement); null for anything else.</summary>
-        private static CadInPlaceEdit InPlaceOf(DxfEntity entity, bool mtextOnly)
+        /// <summary>
+        /// What of an object is edited in place: a TEXT's value, an MTEXT's words, a multileader's words as the current
+        /// annotation scale shows them, a dimension's text override (<c>&lt;&gt;</c> the measurement); null for anything else.
+        /// </summary>
+        private static CadInPlaceEdit InPlaceOf(CadDocument document, DxfEntity entity, bool mtextOnly)
         {
             switch (entity)
             {
+                case DxfMLeader mleader when !mtextOnly && mleader.ContentType == DxfContentType.MTextContent:
+                    DxfMText own = mleader.MText;
+
+                    if (own == null)
+                    {
+                        return null;
+                    }
+
+                    // The copy a scale is drawn from is in no drawing and names no text style, so the style is the multileader's.
+                    DxfMText shown = ShownAtScale(document, mleader).MText;
+                    return new CadInPlaceEdit(
+                        CadInPlaceKind.MText,
+                        mleader.Handle,
+                        shown.Contents,
+                        P2(shown.Location),
+                        shown.TextHeight,
+                        shown.Rotation,
+                        shown.Width,
+                        own.TextStyleName,
+                        (int)shown.Attachment
+                    );
                 case DxfMText mtext:
                     return new CadInPlaceEdit(
                         CadInPlaceKind.MText,
@@ -283,6 +308,11 @@ namespace OpenCAD2D
                 return false;
             }
 
+            if (entity is DxfMLeader)
+            {
+                return WriteMLeaderEdit(c, edit, words);
+            }
+
             c.OpenUndoStep();
             bool done = true;
 
@@ -381,6 +411,145 @@ namespace OpenCAD2D
 
             c.CloseUndoStep();
             return done;
+        }
+
+        /// <summary>
+        /// Whether a point is on the words of a multileader as the current annotation scale shows them: within an aperture of the
+        /// box of their ink, turned with them, and of the landing gap round it where they have a frame. Words 2.5 high from
+        /// (30, 20) are reached a little above them and not at the arrowhead their leader runs from.
+        /// </summary>
+        internal static bool IsOnMLeaderWords(CadDocument document, DxfMLeader mleader, GeoPoint2 at, double aperture)
+        {
+            DxfMText words = mleader.MText;
+
+            if (words == null)
+            {
+                return false;
+            }
+
+            DxfMLeader drawn = ShownAtScale(document, mleader);
+            DxfMText shown = drawn.MText;
+            words.Contents = shown.Contents;
+            words.Location = shown.Location;
+            words.TextHeight = shown.TextHeight;
+            words.Rotation = shown.Rotation;
+            words.Width = shown.Width;
+            words.Attachment = shown.Attachment;
+
+            if (
+                !Lisp.LispActiveX.TryMeasureTextLocalBox(
+                    document,
+                    words,
+                    out GeoAabb3 box,
+                    out GeoPoint2 pivot,
+                    out double angle,
+                    out _
+                )
+            )
+            {
+                return false;
+            }
+
+            // The frame stands the landing gap off the words, as it is drawn: the gap read is unscaled.
+            double scale = Math.Abs(drawn.Scale) > 1E-9 ? drawn.Scale : 1.0;
+            double reach = aperture + (drawn.EnableFrameText ? drawn.LandingGap * scale : 0.0);
+
+            // The point in the words' own axes, where the box was measured.
+            double cos = Math.Cos(angle);
+            double sin = Math.Sin(angle);
+            double x = pivot.X + (at.X - pivot.X) * cos + (at.Y - pivot.Y) * sin;
+            double y = pivot.Y - (at.X - pivot.X) * sin + (at.Y - pivot.Y) * cos;
+
+            return x >= box.Min.X - reach && x <= box.Max.X + reach && y >= box.Min.Y - reach && y <= box.Max.Y + reach;
+        }
+
+        /// <summary>
+        /// The multileader as the current annotation scale shows it: a copy with that scale's context data where it is
+        /// annotative and holds another than its record's, else itself.
+        /// </summary>
+        private static DxfMLeader ShownAtScale(CadDocument document, DxfMLeader mleader)
+        {
+            DxfAnnotationScale scale = DxfObjectContextCollection.Find(
+                document.Database,
+                CadAnnotationScale.CurrentScaleName(document)
+            );
+
+            if (
+                scale == null
+                || !mleader.TryContextDataAt(scale, true, out List<KeyValuePair<int, string>> data)
+                || data == null
+            )
+            {
+                return mleader;
+            }
+
+            var copy = (DxfMLeader)mleader.Clone();
+            copy.SetContextData(data);
+            return copy;
+        }
+
+        /// <summary>
+        /// Writes the words and the box the MTEXT editor ended with into a multileader, one undo step: into the context of each
+        /// scale of an annotative one, the landing following the words measured in the drawing's fonts. Each scale keeps its own
+        /// place and height; a width set is in proportion to the height of the scale's words. A multileader holds words at their
+        /// top on the left, middle or right, so only that of the justification is kept; it holds no columns or background here.
+        /// </summary>
+        private static bool WriteMLeaderEdit(CadCommandContext c, CadInPlaceEdit edit, string words)
+        {
+            string handle = edit.Handle;
+            c.OpenUndoStep();
+            var planned = new[]
+            {
+                new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Contents", edit.Value, words),
+            };
+            CadEditResult result = c.Apply(planned, s =>
+            {
+                if (s.IsHandled(handle))
+                {
+                    return;
+                }
+
+                var mleader = (DxfMLeader)s.Document.FindEntity(handle);
+
+                using (Measuring(s.Document))
+                {
+                    mleader.EditMLeaderAtEachScale(() =>
+                    {
+                        DxfMText text = mleader.MText;
+                        text.Contents = words;
+
+                        // Words drawn BYBLOCK are read with no colour, which written back would make them BYLAYER.
+                        text.Color = mleader.TextColor;
+
+                        double? width = edit.NewFrame?.Width ?? edit.NewWidth;
+
+                        if (width >= 0.0 && width != edit.Width)
+                        {
+                            text.Width = width.Value * (text.TextHeight / edit.Height);
+                        }
+
+                        if (edit.NewAttachment.HasValue)
+                        {
+                            text.Attachment = (DxfAttachmentPoint)(((edit.NewAttachment.Value - 1) % 3) + 1);
+                        }
+
+                        if (edit.NewLineSpacing >= 0.25 && edit.NewLineSpacing <= 4.0)
+                        {
+                            text.LineSpacingFactor = edit.NewLineSpacing.Value;
+                        }
+
+                        mleader.MText = text;
+                    });
+                }
+            });
+
+            if (!result.Succeeded)
+            {
+                c.Write(result.Message);
+            }
+
+            c.CloseUndoStep();
+            return result.Succeeded;
         }
 
         /// <summary>

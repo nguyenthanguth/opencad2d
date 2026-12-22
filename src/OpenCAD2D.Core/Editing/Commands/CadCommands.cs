@@ -216,6 +216,8 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("PASTEORIG", PasteOrig));
             registry.Add(new CadCommand("PASTESPEC", PasteSpecial));
             registry.Add(new CadCommand("TEXTEDIT", TextEdit, true));
+            // AutoCAD 2021's MLEADERCONTENTEDIT runs TEXTEDIT (probed: it starts ".TEXTEDIT").
+            registry.Add(new CadCommand("MLEADERCONTENTEDIT", TextEdit, true));
             registry.Add(new CadCommand("MTEDIT", MTextEdit));
             AddPlotTo(registry);
             AddPlotStyleCommandsTo(registry);

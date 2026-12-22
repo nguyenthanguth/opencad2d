@@ -169,7 +169,7 @@ namespace OpenCAD2D.Wpf
         /// LWPOLYLINE, POLYLINE (2D), 3DPOLYLINE, POLYGONMESH, SPLINE, LEADER, MULTILEADER, BLOCKREF, ATTBLOCKREF (with
         /// attributes), XREF, ARRAY (an associative array's INSERT), CENTERMARK (a center mark's or a centerline's INSERT),
         /// VIEWPORT, and TABLE and IMAGE of AutoCAD's table and image modules; null for one with no menu. The double click
-        /// (<see cref="DoubleClickEditAt"/>) takes its kinds from here too, so that the menu and it agree.
+        /// (<see cref="DoubleClickEditAt(string)"/>) takes its kinds from here too, so that the menu and it agree.
         /// </summary>
         private static string ObjectKind(CadDocument document, DxfEntity entity)
         {
