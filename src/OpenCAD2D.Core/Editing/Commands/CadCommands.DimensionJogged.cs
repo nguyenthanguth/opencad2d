@@ -628,6 +628,13 @@ namespace OpenCAD2D
             }
 
             lines.AddRange(run);
+            // Its dimension line suppressed takes the line and its arrowhead, as a radius's does.
+            bool bare = style.Dimsd1 && style.Dimsd2;
+
+            if (bare)
+            {
+                lines.Clear();
+            }
 
             foreach (KeyValuePair<GeoPoint2, GeoPoint2> line in lines)
             {
@@ -648,9 +655,12 @@ namespace OpenCAD2D
                 }
             }
 
-            AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, chord, u * side, arrow);
+            if (!bare)
+            {
+                AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, chord, u * side, arrow);
+            }
 
-            if (hasTicks)
+            if (hasTicks && !bare)
             {
                 AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, tick2, -u * side, arrow);
             }

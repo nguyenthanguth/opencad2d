@@ -520,7 +520,7 @@ namespace OpenCAD2D
 
             foreach (CadProperties.DimensionRow row in CadProperties.DimensionRows)
             {
-                if (row.Label != label || row.Parse == null)
+                if (row.Label != label || row.Parse == null || !row.IsOn(dimension))
                 {
                     continue;
                 }
@@ -533,13 +533,21 @@ namespace OpenCAD2D
                     return true;
                 }
 
+                if (!row.CanWrite(dimension))
+                {
+                    error = label + " is read only as this dimension is set.";
+                    return true;
+                }
+
                 write = e =>
                 {
                     var d = (DxfDimension)e;
 
-                    // The value it shows already is not written, so that no override is added for nothing.
+                    // The value it shows already is not written, so that no override is added for nothing. A Dim style given
+                    // is always applied: AutoCAD 2021 takes the overrides away for the style the dimension has too.
                     if (
                         row.Label != "Text rotation"
+                        && row.Label != "Dim style"
                         && string.Equals(row.Read(d, a => null), text, StringComparison.Ordinal)
                     )
                     {

@@ -1,0 +1,366 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using GeometryHelper.Dxf;
+
+namespace OpenCAD2D
+{
+    /// <summary>
+    /// The rows of a dimension's centre mark, alternate units and tolerances: which kinds have them, when each is read only and
+    /// what it writes, as AutoCAD 2021 has them (probed in its console, package dr2).
+    /// </summary>
+    public static partial class CadProperties
+    {
+        private static readonly string[] AngleChoices =
+        {
+            "Decimal degrees",
+            "Degrees minutes seconds",
+            "Gradians",
+            "Radians",
+        };
+        private static readonly string[] CentreChoices = { "Mark", "Line", "None" };
+        private static readonly string[] AlternateUnitChoices =
+        {
+            "Scientific",
+            "Decimal",
+            "Engineering",
+            "Architectural stacked",
+            "Fractional stacked",
+            "Architectural",
+            "Fractional",
+            "Windows desktop",
+        };
+        private static readonly string[] ToleranceChoices = { "None", "Symmetrical", "Deviation", "Limits", "Basic" };
+        private static readonly string[] TolerancePlaceChoices = { "Bottom", "Middle", "Top" };
+
+        /// <summary>AutoCAD's own size of a centre mark, which one turned on again from none has.</summary>
+        private const double CentreSize = 0.09;
+
+        /// <summary>Whether a row of a dimension is one of the texts about its words, whose spaces are kept as typed.</summary>
+        internal static bool IsAffixRow(string label) =>
+            label == "Dim prefix" || label == "Dim suffix" || label == "Alt prefix" || label == "Alt suffix";
+
+        private static bool IsLength(DxfDimension d) => !IsAngular(d);
+
+        private static bool IsRadius(DxfDimension d) => d is DxfRadialDimension || d is DxfRadialDimensionLarge;
+
+        private static bool HasCentre(DxfDimension d) => IsRadius(d) || d is DxfDiametricDimension;
+
+        private static DimensionRow CentreMarkRow() =>
+            new DimensionRow(
+                "Lines & Arrows",
+                "Center mark",
+                (d, a) => d.CenterMarkType.ToString(),
+                (DxfDatabase db, string t, out Action<DxfDimension> w) =>
+                {
+                    int index = Array.FindIndex(CentreChoices, x =>
+                        string.Equals(x, t, StringComparison.OrdinalIgnoreCase)
+                    );
+
+                    // DIMCEN holds both: a mark above nought, a line below, none at nought. One turned on again from none
+                    // has 0.09, whatever its style has, as AutoCAD 2021 gives it.
+                    w = d =>
+                    {
+                        double size = d.CenterMarkSize > 0.0 ? d.CenterMarkSize : CentreSize;
+
+                        d.Dimcen =
+                            index == 0 ? size
+                            : index == 1 ? -size
+                            : 0.0;
+                    };
+                    return index >= 0 ? null : "Center mark is one of " + string.Join(", ", CentreChoices) + ".";
+                },
+                CentreChoices
+            ).On(HasCentre);
+
+        private static DimensionRow CentreMarkSizeRow() =>
+            new DimensionRow(
+                "Lines & Arrows",
+                "Center mark size",
+                (d, a) => Length(d.CenterMarkSize),
+                (DxfDatabase db, string t, out Action<DxfDimension> w) =>
+                    Real(t, true, true, (d, v) => d.Dimcen = d.Dimcen < 0.0 ? -v : v, out w, "Center mark size")
+            )
+                .On(HasCentre)
+                .While(d => d.CenterMarkSize > 0.0);
+
+        private static IEnumerable<DimensionRow> AlternateRows()
+        {
+            const string group = "Alternate Units";
+            Func<DxfDimension, bool> on = d => d.Dimalt;
+            var rows = new[]
+            {
+                Switch(group, "Alt enabled", d => d.Dimalt, (d, v) => d.Dimalt = v),
+                Choice(group, "Alt format", AlternateUnitChoices, 1, d => d.Dimaltu, (d, v) => d.Dimaltu = v).While(on),
+                Places(group, "Alt precision", d => d.Dimaltd, (d, v) => d.Dimaltd = v).While(on),
+                Number(group, "Alt round", "Dimaltrnd", d => d.Dimaltrnd, (d, v) => d.Dimaltrnd = v).While(on),
+                Number(group, "Alt scale factor", "Dimaltf", d => d.Dimaltf, (d, v) => d.Dimaltf = v).While(on),
+                Zeros(
+                        group,
+                        "Alt suppress leading zeros",
+                        d => d.AltSuppressLeadingZeros,
+                        (d, v) => d.AltSuppressLeadingZeros = v
+                    )
+                    .While(on),
+                Zeros(
+                        group,
+                        "Alt suppress trailing zeros",
+                        d => d.AltSuppressTrailingZeros,
+                        (d, v) => d.AltSuppressTrailingZeros = v
+                    )
+                    .While(on),
+                Zeros(group, "Alt suppress zero feet", d => d.AltSuppressZeroFeet, (d, v) => d.AltSuppressZeroFeet = v)
+                    .While(on),
+                Zeros(
+                        group,
+                        "Alt suppress zero inches",
+                        d => d.AltSuppressZeroInches,
+                        (d, v) => d.AltSuppressZeroInches = v
+                    )
+                    .While(on),
+                Affix(group, "Alt prefix", true).While(on),
+                Affix(group, "Alt suffix", false).While(on),
+            };
+            return rows.Select(r => r.On(IsLength));
+        }
+
+        private static IEnumerable<DimensionRow> ToleranceRows()
+        {
+            const string group = "Tolerances";
+
+            // Tolerances beside the measurement or limits in its place are written; Basic only boxes the words.
+            Func<DxfDimension, bool> shown = d => d.Dimlim || d.Dimtol;
+            Func<DxfDimension, bool> lower = d => ToleranceMethod(d) == "Deviation" || ToleranceMethod(d) == "Limits";
+
+            // Zeros go with the units: feet and inches in Engineering (3) and Architectural (4), decimals in all but the latter.
+            Func<DxfDimension, bool> feet = d => shown(d) && IsLength(d) && (d.Dimlunit == 3 || d.Dimlunit == 4);
+            Func<DxfDimension, bool> decimals = d => shown(d) && (IsAngular(d) || d.Dimlunit != 4);
+            Func<DxfDimension, bool> alternate = d => d.Dimalt && shown(d);
+
+            // The same of the alternate units, whose Architectural is 4 stacked and 6.
+            Func<DxfDimension, bool> alternateFeet = d =>
+                alternate(d) && (d.Dimaltu == 3 || d.Dimaltu == 4 || d.Dimaltu == 6);
+            Func<DxfDimension, bool> alternateDecimals = d => alternate(d) && d.Dimaltu != 4 && d.Dimaltu != 6;
+
+            var rows = new[]
+            {
+                new DimensionRow(
+                    group,
+                    "Tolerance display",
+                    (d, a) => ToleranceMethod(d),
+                    ParseTolerance,
+                    ToleranceChoices
+                ),
+                Places(group, "Tolerance precision", d => d.Dimtdec, (d, v) => d.Dimtdec = v).While(shown),
+                new DimensionRow(
+                    group,
+                    "Tolerance limit upper",
+                    (d, a) => Length(d.Dimtp),
+                    (DxfDatabase db, string t, out Action<DxfDimension> w) =>
+                        Real(
+                            t,
+                            false,
+                            false,
+                            (d, v) =>
+                            {
+                                // A symmetrical tolerance has the one value for both.
+                                bool both = ToleranceMethod(d) == "Symmetrical";
+                                d.Dimtp = v;
+
+                                if (both)
+                                {
+                                    d.Dimtm = v;
+                                }
+                            },
+                            out w,
+                            "Tolerance limit upper"
+                        )
+                ).While(shown),
+                new DimensionRow(
+                    group,
+                    "Tolerance limit lower",
+                    (d, a) => Length(d.Dimtm),
+                    (DxfDatabase db, string t, out Action<DxfDimension> w) =>
+                        Real(t, false, false, (d, v) => d.Dimtm = v, out w, "Tolerance limit lower")
+                ).While(lower),
+                Choice(group, "Tolerance pos vert", TolerancePlaceChoices, 0, d => d.Dimtolj, (d, v) => d.Dimtolj = v),
+                Number(group, "Tolerance text height", "Dimtfac", d => d.Dimtfac, (d, v) => d.Dimtfac = v).While(shown),
+                Zeros(
+                        group,
+                        "Tolerance suppress leading zeros",
+                        d => d.ToleranceSuppressLeadingZeros,
+                        (d, v) => d.ToleranceSuppressLeadingZeros = v
+                    )
+                    .While(decimals),
+                Zeros(
+                        group,
+                        "Tolerance suppress trailing zeros",
+                        d => d.ToleranceSuppressTrailingZeros,
+                        (d, v) => d.ToleranceSuppressTrailingZeros = v
+                    )
+                    .While(decimals),
+                Zeros(
+                        group,
+                        "Tolerance suppress zero feet",
+                        d => d.ToleranceSuppressZeroFeet,
+                        (d, v) => d.ToleranceSuppressZeroFeet = v
+                    )
+                    .While(feet),
+                Zeros(
+                        group,
+                        "Tolerance suppress zero inches",
+                        d => d.ToleranceSuppressZeroInches,
+                        (d, v) => d.ToleranceSuppressZeroInches = v
+                    )
+                    .While(feet),
+                Places(group, "Alt Tolerance precision", d => d.Dimalttd, (d, v) => d.Dimalttd = v)
+                    .On(IsLength)
+                    .While(alternate),
+                Zeros(
+                        group,
+                        "Alt tolerance suppress leading zeros",
+                        d => d.AltToleranceSuppressLeadingZeros,
+                        (d, v) => d.AltToleranceSuppressLeadingZeros = v
+                    )
+                    .On(IsLength)
+                    .While(alternateDecimals),
+                Zeros(
+                        group,
+                        "Alt tolerance suppress trailing zeros",
+                        d => d.AltToleranceSuppressTrailingZeros,
+                        (d, v) => d.AltToleranceSuppressTrailingZeros = v
+                    )
+                    .On(IsLength)
+                    .While(alternateDecimals),
+                Zeros(
+                        group,
+                        "Alt tolerance suppress zero feet",
+                        d => d.AltToleranceSuppressZeroFeet,
+                        (d, v) => d.AltToleranceSuppressZeroFeet = v
+                    )
+                    .On(IsLength)
+                    .While(alternateFeet),
+                Zeros(
+                        group,
+                        "Alt tolerance suppress zero inches",
+                        d => d.AltToleranceSuppressZeroInches,
+                        (d, v) => d.AltToleranceSuppressZeroInches = v
+                    )
+                    .On(IsLength)
+                    .While(alternateFeet),
+            };
+            return rows;
+        }
+
+        /// <summary>
+        /// The tolerance method the variables make: DIMLIM limits; DIMTOL a tolerance, symmetrical where DIMTM is DIMTP
+        /// exactly; else a negative DIMGAP the box of a basic dimension.
+        /// </summary>
+        private static string ToleranceMethod(DxfDimension d) =>
+            d.Dimlim ? "Limits"
+            : d.Dimtol
+                ? d.Dimtm.Equals(d.Dimtp) ? "Symmetrical"
+                    : "Deviation"
+            : d.Dimgap < 0.0 ? "Basic"
+            : "None";
+
+        private static string ParseTolerance(DxfDatabase db, string text, out Action<DxfDimension> write)
+        {
+            string method = ToleranceChoices.FirstOrDefault(x =>
+                string.Equals(x, text, StringComparison.OrdinalIgnoreCase)
+            );
+            write = d =>
+            {
+                double gap = Math.Abs(d.Dimgap);
+                d.Dimgap = method == "Basic" ? -gap : gap;
+
+                if (method == "Symmetrical")
+                {
+                    d.Dimtm = d.Dimtp;
+                }
+                else if (method == "Deviation" && d.Dimtm.Equals(d.Dimtp))
+                {
+                    // Two equal limits are held a part in a billion apart, as AutoCAD 2021 holds them, or they read as
+                    // symmetrical: 0.3 and 0.3000000003, 0 and 0.000000001.
+                    d.Dimtm = d.Dimtp.Equals(0.0) ? 1E-9 : d.Dimtp * (1.0 + 1E-9);
+                }
+
+                d.Dimlim = method == "Limits";
+                d.Dimtol = method == "Symmetrical" || method == "Deviation";
+            };
+            return method != null ? null : "Tolerance display is one of " + string.Join(", ", ToleranceChoices) + ".";
+        }
+
+        private static DimensionRow Places(
+            string group,
+            string label,
+            Func<DxfDimension, int> get,
+            Action<DxfDimension, int> set
+        ) =>
+            new DimensionRow(
+                group,
+                label,
+                (d, a) => PrecisionText(get(d)),
+                (DxfDatabase db, string t, out Action<DxfDimension> w) =>
+                {
+                    string error = ParsePlaces(t, label, out int places);
+                    w = d => set(d, places);
+                    return error;
+                },
+                PrecisionChoices()
+            );
+
+        /// <summary>A number of a variable, refused where DIMOVERRIDE refuses it.</summary>
+        private static DimensionRow Number(
+            string group,
+            string label,
+            string variable,
+            Func<DxfDimension, double> get,
+            Action<DxfDimension, double> set
+        ) =>
+            new DimensionRow(
+                group,
+                label,
+                (d, a) => Length(get(d)),
+                (DxfDatabase db, string t, out Action<DxfDimension> w) =>
+                {
+                    string error = Real(t, false, false, set, out w, label);
+                    return error
+                        ?? CadCommands.DimRealRefusal(
+                            variable,
+                            double.Parse(t, NumberStyles.Float, CultureInfo.InvariantCulture)
+                        );
+                }
+            );
+
+        private static DimensionRow Zeros(
+            string group,
+            string label,
+            Func<DxfDimension, bool> get,
+            Action<DxfDimension, bool> set
+        ) => Switch(group, label, get, set, true);
+
+        /// <summary>
+        /// A prefix or suffix of the alternate units, written into DIMAPOST about its [] as AutoCAD 2021 writes them: "mm[]",
+        /// "a[]in", and a suffix alone as it is, "in"; the [] stays once it is there, "[]in" and "[]" for an emptied prefix.
+        /// </summary>
+        private static DimensionRow Affix(string group, string label, bool prefix) =>
+            new DimensionRow(
+                group,
+                label,
+                (d, a) => prefix ? d.AlternatePrefix : d.AlternateSuffix,
+                (DxfDatabase db, string t, out Action<DxfDimension> w) =>
+                {
+                    w = d =>
+                    {
+                        string before = prefix ? t : d.AlternatePrefix;
+                        string after = prefix ? d.AlternateSuffix : t;
+                        bool marked = prefix || before.Length > 0 || d.Dimapost?.Contains("[]") == true;
+                        d.Dimapost = marked ? before + "[]" + after : after;
+                    };
+                    return t.IndexOf('\n') >= 0 || t.IndexOf('\r') >= 0 ? "A prefix or suffix is on one line." : null;
+                }
+            );
+    }
+}

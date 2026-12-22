@@ -123,9 +123,16 @@ namespace OpenCAD2D.Mcp
                     rows.Add(new[] { "Dim style", style.Trim() });
                 }
 
+                // In the palette's order, so that a row is set after those it depends on (Alt enabled, Alt format, Dim units,
+                // Tolerance display) and Dim style, which takes the overrides away, before all of them.
+                List<string> palette = CadProperties.DimensionRows.Select(r => r.Label).ToList();
+
                 foreach (
                     KeyValuePair<string, string> item in (overrides ?? new Dictionary<string, string>())
-                        .OrderBy(o => o.Key, StringComparer.OrdinalIgnoreCase)
+                        .OrderBy(o =>
+                            palette.FindIndex(l => string.Equals(l, o.Key.Trim(), StringComparison.OrdinalIgnoreCase))
+                        )
+                        .ThenBy(o => o.Key, StringComparer.OrdinalIgnoreCase)
                         .ThenBy(o => o.Key, StringComparer.Ordinal)
                 )
                 {
