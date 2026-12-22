@@ -1670,8 +1670,11 @@ namespace OpenCAD2D
                             LineSpaceChoices
                         )
                     );
+                    words.Add(Pick("Background mask", () => YesNo(mtext.BackgroundFill), YesNoChoices));
                     words.Add(Row("Defined width", () => Length(mtext.Width)));
+                    words.AddRange(DefinedHeightRows(f.Database, mtext));
                     words.Add(Pick("Columns", () => ColumnsText(mtext.ColumnType), ColumnChoices));
+                    words.Add(Pick("Text frame", () => YesNo(mtext.ShowBorders), YesNoChoices));
                     groups.Add(new CadPropertyGroup("Text", words));
                     Group(
                         "Geometry",
@@ -1871,7 +1874,12 @@ namespace OpenCAD2D
                     Group(
                         "Text",
                         Row("Text color", () => ColorText(data.Dimclrt)),
-                        Row("Text height", () => Length(data.Dimtxt))
+                        Row("Text height", () => Length(data.Dimtxt)),
+                        Row("Text override", () => tolerance.Text)
+                    );
+                    Group(
+                        "Geometry",
+                        Coordinates("Position", () => f.Point(ToleranceAt(f.Database, tolerance)), false).ToArray()
                     );
                     break;
                 }
@@ -1912,7 +1920,12 @@ namespace OpenCAD2D
                     );
                     Group(
                         "Misc",
-                        Row("Associative", () => YesNo(hatch.Associative), true),
+                        Pick(
+                            "Associative",
+                            () => YesNo(hatch.Associative),
+                            YesNoChoices,
+                            Read(() => hatch.Annotative == DxfAnnotativeStates.True, true)
+                        ),
                         Pick("Island detection", () => IslandText(hatch.HatchStyle), IslandChoices),
                         Row("Background color", () => BackgroundText(hatch.BackgroundColor))
                     );
@@ -2342,6 +2355,8 @@ namespace OpenCAD2D
                     return "3D Face";
                 case DxfDBPoint _:
                     return "Point";
+                case DxfUnknownEntity mline when mline.DxfName == "MLINE":
+                    return "MLine";
                 case DxfUnknownEntity region when region.DxfName == "REGION":
                     return "Region";
                 case DxfOle2Frame _:

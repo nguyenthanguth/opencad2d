@@ -25,7 +25,7 @@ namespace OpenCAD2D
     /// of the drawing as a user arrow; and the rows AutoCAD 2021 sets of a polyline, an ellipse, a hatch, a dimension (as
     /// overrides of its variables, the dimension drawn again), an MTEXT, a block reference and its attributes, a viewport, a
     /// multileader, a point, an xline, a ray, a 2D solid, a 3D face, a 2D or 3D polyline, a raster image, a PDF underlay, a
-    /// leader, a table and an attribute definition. Current vertex of a polyline, a 2D or 3D polyline, a 2D solid or a 3D face
+    /// leader, a table, an attribute definition, a multiline, a spline, a feature control frame and a wipeout. Current vertex of a polyline, a 2D or 3D polyline, a 2D solid or a 3D face
     /// is no edit: it sets <see cref="CadSelection.CurrentVertex"/>. With
     /// no entity selected, the first five set the drawing's current settings, which new entities take, and so does
     /// Transparency (ByLayer, ByBlock or the per cent 0 to 90, as CETRANSPARENCY takes it); Annotation scale sets CANNOSCALE
@@ -360,6 +360,7 @@ namespace OpenCAD2D
                 || name == "End"
                 || name == "Center"
                 || name == "Position"
+                || name == "Insertion point"
                 || name == "Text alignment"
                 || name == "Vertex"
                 ? name

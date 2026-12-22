@@ -117,6 +117,9 @@ namespace OpenCAD2D
                         Coordinates("Position", () => f.Point(point.Position), false).ToList()
                     );
                     break;
+                case DxfUnknownEntity unknown when MlineOf(unknown) is DxfMlineBuilder mline:
+                    yield return MlineGroup(mline);
+                    break;
                 case DxfSpline spline:
                     yield return new CadPropertyGroup(
                         "Geometry",
@@ -132,14 +135,7 @@ namespace OpenCAD2D
                             Shown("Length", () => Length(spline.GetDistanceAtParameter(spline.EndParam)), true),
                         }
                     );
-                    yield return new CadPropertyGroup(
-                        "Misc",
-                        new List<CadPropertyRow>
-                        {
-                            Shown("Method", () => spline.HasFitData ? "Fit" : "Control vertices", true),
-                            Shown("Closed", () => YesNo(spline.Closed), true),
-                        }
-                    );
+                    yield return SplineGroup(spline);
                     break;
                 case DxfXline xline:
                     yield return LineGroup(f, () => xline.BasePoint, () => xline.UnitDir);
@@ -150,10 +146,9 @@ namespace OpenCAD2D
                 case DxfSolid solid:
                 {
                     int at = VertexIndex(f.Vertex, 4);
-                    yield return new CadPropertyGroup(
-                        "Geometry",
-                        VertexRows(at, () => f.Point(solid.GetPointAt((short)at)))
-                    );
+                    List<CadPropertyRow> rows = VertexRows(at, () => f.Point(solid.GetPointAt((short)at)));
+                    rows.Add(Shown("Elevation", () => Length(SolidElevation(solid))));
+                    yield return new CadPropertyGroup("Geometry", rows);
                     break;
                 }
 
@@ -256,17 +251,14 @@ namespace OpenCAD2D
                 }
 
                 case DxfWipeout wipeout:
-                    yield return new CadPropertyGroup(
-                        "Geometry",
-                        new List<CadPropertyRow>
-                        {
-                            Shown(
-                                "Vertices",
-                                () => BoundaryVertices(wipeout).ToString(CultureInfo.InvariantCulture),
-                                true
-                            ),
-                        }
+                {
+                    var place = Coordinates("Position", () => f.Point(ImageOrigin(wipeout)), false).ToList();
+                    place.Add(Shown("Width", () => Length(wipeout.Width)));
+                    place.Add(Shown("Height", () => Length(wipeout.Height)));
+                    place.Add(
+                        Shown("Vertices", () => BoundaryVertices(wipeout).ToString(CultureInfo.InvariantCulture), true)
                     );
+                    yield return new CadPropertyGroup("Geometry", place);
                     yield return new CadPropertyGroup(
                         "Misc",
                         new List<CadPropertyRow>
@@ -276,6 +268,8 @@ namespace OpenCAD2D
                         }
                     );
                     break;
+                }
+
                 case DxfRasterImage image:
                 {
                     yield return new CadPropertyGroup(
@@ -383,6 +377,10 @@ namespace OpenCAD2D
                     );
                     break;
                 case DxfTable table:
+                    yield return new CadPropertyGroup(
+                        "Geometry",
+                        Coordinates("Insertion point", () => f.Point(table.Position), false).ToList()
+                    );
                     yield return new CadPropertyGroup(
                         "Table",
                         new List<CadPropertyRow>

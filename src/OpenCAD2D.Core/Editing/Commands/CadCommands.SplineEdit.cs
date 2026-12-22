@@ -153,26 +153,33 @@ namespace OpenCAD2D
         private static void SplineCloseOrOpen(CadCommandContext c, string handle, List<CadGroupMark> marks, bool close)
         {
             PeditEach(c, new[] { handle }, close ? "Close" : "Open", marks, (s, curve) =>
-            {
-                var spline = (DxfSpline)curve;
+                CloseOrOpenSpline((DxfSpline)curve, close, c.Session.Tolerance)
+            );
+        }
 
-                if (spline.HasFitData)
-                {
-                    SplineClosed(spline, close, c.Session.Tolerance);
-                }
-                else if (close)
-                {
-                    spline.ClosePeriodic();
-                }
-                else
-                {
-                    spline.OpenPeriodic();
-                }
-            });
+        /// <summary>SPLINEDIT's Close or Open of one spline, which the Closed row of Properties makes too.</summary>
+        internal static void CloseOrOpenSpline(DxfSpline spline, bool close, Tolerance tolerance)
+        {
+            if (spline.HasFitData)
+            {
+                SplineClosed(spline, close, tolerance);
+            }
+            else if (close)
+            {
+                spline.ClosePeriodic();
+            }
+            else if (spline.IsPeriodic)
+            {
+                spline.OpenPeriodic();
+            }
+            else
+            {
+                DropClosingSpan(spline);
+            }
         }
 
         /// <summary>Maps a non-writable custom knot parameterization (from Kink/Trim/Break) to Chord before writing FitData.</summary>
-        private static DxfKnotParameterizationEnum WritableKnotParam(DxfKnotParameterizationEnum param) =>
+        internal static DxfKnotParameterizationEnum WritableKnotParam(DxfKnotParameterizationEnum param) =>
             param == DxfKnotParameterizationEnum.CustomParameterization ? DxfKnotParameterizationEnum.Chord : param;
 
         /// <summary>Builds a writable copy of <paramref name="data"/> with <paramref name="points"/>.</summary>
@@ -188,9 +195,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Closes a fit spline through its first point (one clamped cubic through the points and the first again, not
-        /// periodic, as AutoCAD 2021 makes it), or opens a closed fit spline as AutoCAD 2021 does: purges fit data and drops
-        /// the closing span by splitting at the largest interior knot strictly below <see cref="DxfCurve.EndParam"/>
-        /// (falling back to <see cref="DxfSpline.OpenPeriodic"/> if none exists).
+        /// periodic, as AutoCAD 2021 makes it), or opens a closed fit spline as AutoCAD 2021 does
+        /// (<see cref="DropClosingSpan"/>).
         /// </summary>
         private static void SplineClosed(DxfSpline spline, bool close, Tolerance tolerance)
         {
@@ -227,8 +233,16 @@ namespace OpenCAD2D
                 return;
             }
 
-            // AutoCAD 2021 opens a closed fit spline by purging fit data and dropping the closing span
-            // (splitting at the largest interior knot strictly below EndParam).
+            DropClosingSpan(spline);
+        }
+
+        /// <summary>
+        /// Opens a closed spline that is not periodic as AutoCAD 2021 does: purges any fit data and drops the closing span by
+        /// splitting at the largest interior knot strictly below <see cref="DxfCurve.EndParam"/> (falling back to
+        /// <see cref="DxfSpline.OpenPeriodic"/> if none exists).
+        /// </summary>
+        private static void DropClosingSpan(DxfSpline spline)
+        {
             IReadOnlyList<double> knots = spline.Knots;
             double start = spline.StartParam;
             double end = spline.EndParam;
