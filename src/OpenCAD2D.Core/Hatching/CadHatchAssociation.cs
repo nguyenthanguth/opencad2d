@@ -327,6 +327,9 @@ namespace OpenCAD2D
             var erased = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var geoPropChanged = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+            // The boundaries a row of Properties opened or closed (Closed).
+            var closedByRow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             foreach (IReadOnlyList<CadEditRecord> records in new[] { planned, made })
             {
                 for (int r = 0; r < records.Count; r++)
@@ -336,6 +339,11 @@ namespace OpenCAD2D
                     if (record.Handle == null)
                     {
                         continue;
+                    }
+
+                    if (record.Property == "Closed")
+                    {
+                        closedByRow.Add(record.Handle);
                     }
 
                     switch (record.Kind)
@@ -402,6 +410,7 @@ namespace OpenCAD2D
                         reshaped,
                         erased,
                         geoPropChanged,
+                        closedByRow,
                         closedPolylinesBefore
                     );
 
@@ -469,6 +478,7 @@ namespace OpenCAD2D
             HashSet<string> reshaped,
             HashSet<string> erased,
             HashSet<string> geoPropChanged,
+            HashSet<string> closedByRow,
             HashSet<string> closedPolylinesBefore
         )
         {
@@ -727,6 +737,10 @@ namespace OpenCAD2D
                     return FollowResult.Disassociated;
                 }
 
+                // Closed set to No in Properties leaves a hatch made from the objects themselves associative, its loop open, as
+                // AutoCAD 2021 does; one made from a picked point, whose loop is a polyline, it disassociates.
+                bool openedByRow = !isPickedLoop && sourceHandles.Any(closedByRow.Contains);
+
                 CadBoundaryLoop rebuilt = RebuildLoop(
                     document,
                     space,
@@ -739,6 +753,25 @@ namespace OpenCAD2D
                     commonTransform,
                     closedPolylinesBefore
                 );
+
+                if (rebuilt == null && openedByRow && AllOpenBoundaryCurves(liveEntities))
+                {
+                    DxfHatchLoop opened = BuildOpenEdgeLoop(
+                        hatch,
+                        liveEntities,
+                        flags | DxfHatchLoopTypes.NotClosed,
+                        tolerance
+                    );
+
+                    if (opened != null)
+                    {
+                        anyLoopChanged = true;
+                        rebuiltEntries.Add(
+                            new RebuiltLoop(opened, null, liveEntities, isExternal, commonTransform, oldShape)
+                        );
+                        continue;
+                    }
+                }
 
                 if (rebuilt == null)
                 {

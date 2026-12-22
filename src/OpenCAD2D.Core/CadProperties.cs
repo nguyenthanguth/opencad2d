@@ -1610,8 +1610,8 @@ namespace OpenCAD2D
                     groups.Add(new CadPropertyGroup("Text", words));
                     Group(
                         "Geometry",
-                        Row("Position X", () => Length(f.Point(text.Position).X)),
-                        Row("Position Y", () => Length(f.Point(text.Position).Y)),
+                        Row("Position X", () => Length(f.Point(f.Position(text)).X)),
+                        Row("Position Y", () => Length(f.Point(f.Position(text)).Y)),
                         Row("Position Z", () => Length(f.Point(text.Position).Z))
                     );
 
@@ -1707,12 +1707,17 @@ namespace OpenCAD2D
                     AttributesOf(insert, groups);
                     break;
                 case DxfMLeader mleader:
-                    // One copy of the words as the current scale shows them, made only where a row asks.
-                    var shown = new Lazy<DxfMText>(() => f.Words(mleader));
+                    // One copy of the multileader as the current scale shows it, made only where a row asks.
+                    var scaled = new Lazy<DxfMLeader>(() => f.Shown(mleader));
+                    var shown = new Lazy<DxfMText>(() => scaled.Value.MText);
                     Group(
                         "Misc",
                         Pick("Multileader style", () => mleader.MLeaderStyle, MLeaderStyles(f.Database)),
-                        Row("Overall scale", () => Length(mleader.Scale)),
+                        Row(
+                            "Overall scale",
+                            () => Length(mleader.Scale),
+                            Read(() => mleader.Annotative == DxfAnnotativeStates.True, false)
+                        ),
                         Pick(
                             "Content type",
                             () => MLeaderContentTypeText(mleader.ContentType),
@@ -1727,27 +1732,27 @@ namespace OpenCAD2D
                         Row("Leader lineweight", () => LineWeightText(mleader.LeaderLineWeight)),
                         Pick("Arrowhead", () => CadArrowheads.NameOf(mleader.ArrowSymbol), CadArrowheads.Names),
                         Row("Arrowhead Size", () => Length(mleader.ArrowSize)),
-                        Pick("Horizontal landing", () => YesNo(mleader.EnableLanding), YesNoChoices),
+                        Pick("Horizontal landing", () => YesNo(mleader.EnableDogleg), YesNoChoices),
                         Row("Landing distance", () => Length(mleader.DoglegLength)),
                         Pick("Extend leader to text", () => YesNo(mleader.ExtendLeaderToText), YesNoChoices)
                     );
 
                     if (Read(() => mleader.ContentType == DxfContentType.MTextContent && mleader.MText != null, false))
                     {
-                        bool vertical = Read(
-                            () => mleader.TextAttachmentDirection == DxfTextAttachmentDirection.AttachmentVertical,
-                            false
-                        );
+                        // Which attachment rows there are is asked only where one of them may be read.
+                        bool vertical =
+                            (_only == null || _only.Contains("Attachment"))
+                            && Read(() => CadCommands.AttachedVertically(mleader, f.Document), false);
                         var textRows = new List<CadPropertyRow>
                         {
                             Row("Contents", () => mleader.MText.Text),
                             Pick("Text style", () => mleader.MText.TextStyleName, TextStyles(f.Database)),
                             Pick(
                                 "Justify",
-                                () => MLeaderAlignmentText(mleader.TextAlignmentType),
+                                () => MLeaderAlignmentText(scaled.Value.TextAlignmentType),
                                 MLeaderAlignmentChoices
                             ),
-                            Row("Text height", () => Length(mleader.TextHeight)),
+                            Row("Text height", () => Length(scaled.Value.TextHeight)),
                             Row("Rotation", () => f.Angle(shown.Value.Rotation)),
                             Row("Defined width", () => Length(shown.Value.Width)),
                             Row("Text color", () => ColorText(mleader.TextColor)),
@@ -1767,7 +1772,10 @@ namespace OpenCAD2D
                                     "Top Attachment",
                                     () =>
                                         MLeaderVerticalAttachmentText(
-                                            mleader.GetTextAttachmentType(DxfLeaderDirectionType.TopLeader),
+                                            CadCommands.ContextAttachment(
+                                                scaled.Value,
+                                                DxfLeaderDirectionType.TopLeader
+                                            ),
                                             true
                                         ),
                                     MLeaderTopAttachmentChoices
@@ -1778,7 +1786,10 @@ namespace OpenCAD2D
                                     "Bottom Attachment",
                                     () =>
                                         MLeaderVerticalAttachmentText(
-                                            mleader.GetTextAttachmentType(DxfLeaderDirectionType.BottomLeader),
+                                            CadCommands.ContextAttachment(
+                                                scaled.Value,
+                                                DxfLeaderDirectionType.BottomLeader
+                                            ),
                                             false
                                         ),
                                     MLeaderBottomAttachmentChoices
@@ -1792,7 +1803,10 @@ namespace OpenCAD2D
                                     "Left Attachment",
                                     () =>
                                         MLeaderSideAttachmentText(
-                                            mleader.GetTextAttachmentType(DxfLeaderDirectionType.LeftLeader)
+                                            CadCommands.ContextAttachment(
+                                                scaled.Value,
+                                                DxfLeaderDirectionType.LeftLeader
+                                            )
                                         ),
                                     MLeaderSideAttachmentChoices
                                 )
@@ -1802,7 +1816,10 @@ namespace OpenCAD2D
                                     "Right Attachment",
                                     () =>
                                         MLeaderSideAttachmentText(
-                                            mleader.GetTextAttachmentType(DxfLeaderDirectionType.RightLeader)
+                                            CadCommands.ContextAttachment(
+                                                scaled.Value,
+                                                DxfLeaderDirectionType.RightLeader
+                                            )
                                         ),
                                     MLeaderSideAttachmentChoices
                                 )
@@ -2928,9 +2945,13 @@ namespace OpenCAD2D
             /// <summary>The document, whose current annotation scale an annotative multileader's words are shown at; null where a drawing alone is described.</summary>
             public CadDocument Document { get; set; }
 
-            /// <summary>A multileader's words as the current annotation scale shows them; its record's where there is no document.</summary>
-            public DxfMText Words(DxfMLeader mleader) =>
-                Document == null ? mleader.MText : CadCommands.ShownAtScale(Document, mleader).MText;
+            /// <summary>A multileader as the current annotation scale shows it; itself where there is no document.</summary>
+            public DxfMLeader Shown(DxfMLeader mleader) =>
+                Document == null ? mleader : CadCommands.ShownAtScale(Document, mleader);
+
+            /// <summary>Where a TEXT stands at the current annotation scale; its own place where there is no document.</summary>
+            public GeoPoint3 Position(DxfDBText text) =>
+                Document == null ? text.Position : CadCommands.ShownPosition(Document, text);
 
             private IReadOnlyList<string> _dimStyles;
             private Dictionary<string, string> _dimStyleNames;

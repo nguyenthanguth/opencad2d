@@ -222,13 +222,23 @@ namespace OpenCAD2D
         private static bool MakesArrowhead(string label) =>
             label == "Arrow" || label == "Arrow 1" || label == "Arrow 2" || label == "Arrowhead";
 
-        /// <summary>Whether a row changes the words of a multileader, which each scale's context keeps.</summary>
-        private static bool IsMLeaderWordsRow(string label) =>
+        /// <summary>Whether a row changes what each scale's context of an annotative multileader keeps.</summary>
+        private static bool IsMLeaderScaleRow(string label) =>
             label == "Contents"
             || label == "Text style"
             || label == "Text color"
             || label == "Rotation"
-            || label == "Defined width";
+            || label == "Defined width"
+            || label == "Text height"
+            || label == "Justify"
+            || label == "Attachment type"
+            || label == "Left Attachment"
+            || label == "Right Attachment"
+            || label == "Top Attachment"
+            || label == "Bottom Attachment"
+            || label == "Arrowhead Size"
+            || label == "Landing distance"
+            || label == "Landing gap";
 
         /// <summary>The words of the refusal of a change to an entity on a locked layer; null where its layer is not locked.</summary>
         private static string LockedWords(CadDocument document, DxfEntity entity) =>
@@ -250,6 +260,19 @@ namespace OpenCAD2D
                 Read(document, entity, label),
                 normal
             );
+
+        /// <summary>
+        /// Whether a row of an annotative multileader changes the current scale alone; its other rows of <see
+        /// cref="IsMLeaderScaleRow"/> change every scale.
+        /// </summary>
+        private static bool IsMLeaderShownRow(string label) =>
+            label == "Rotation"
+            || label == "Justify"
+            || label == "Attachment type"
+            || label == "Left Attachment"
+            || label == "Right Attachment"
+            || label == "Top Attachment"
+            || label == "Bottom Attachment";
 
         /// <summary>Writes the value of a row into the entity of one planned change, unless its owner has made the change.</summary>
         private static void WriteOne(
@@ -279,13 +302,17 @@ namespace OpenCAD2D
 
             List<string> keys = held.Select(CadCommands.StartKey).ToList();
 
-            // The words of an annotative multileader are kept by each scale's context: all are written, as the MTEXT editor
-            // writes the words, Rotation to the one shown alone (EditShownWords).
-            if (entity is DxfMLeader mleader && IsMLeaderWordsRow(label))
+            // The words and sizes of an annotative multileader are kept by each scale's context: all are visited, as the MTEXT
+            // editor writes the words, and the rows of the scale shown write that one alone (OnShownScale).
+            if (entity is DxfMLeader mleader && IsMLeaderScaleRow(label))
             {
-                mleader.EditMLeaderAtEachScale(() => each(entity));
+                Action<DxfEntity> at =
+                    IsMLeaderShownRow(label) && mleader.ContentType == DxfContentType.MTextContent
+                        ? OnShownScale(s.Document, mleader, each)
+                        : each;
+                mleader.EditMLeaderAtEachScale(() => at(entity));
             }
-            else
+            else if (!WriteAnnotative(s.Document, label, value, entity, each))
             {
                 each(entity);
             }

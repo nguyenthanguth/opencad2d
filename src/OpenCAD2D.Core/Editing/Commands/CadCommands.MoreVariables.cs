@@ -1407,13 +1407,7 @@ namespace OpenCAD2D
                 return true;
             }
 
-            if (
-                name.Length > 0
-                && (
-                    CadPatternFile.FindBuiltIn(upper) != null
-                    || CadHatchOrigin.FindOnSupportPath(name, document) != null
-                )
-            )
+            if (name.Length > 0 && CadHatchSettings.KnowsPattern(document, name))
             {
                 type = CadHatchType.Pattern;
                 patternName = CadPatternFile.FindBuiltIn(upper)?.Name.ToUpperInvariant() ?? upper;
