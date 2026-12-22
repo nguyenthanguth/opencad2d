@@ -616,6 +616,60 @@ namespace OpenCAD2D
             hatch.SetHatchPattern(type, name);
         }
 
+        /// <summary>
+        /// Whether a name is a pattern's: one of the presenter's own, one of a file of its name on the support path, or one the
+        /// library finds in the pattern files of the folders (MYTWO of a user's acadiso.pat).
+        /// </summary>
+        internal static bool KnowsPattern(CadDocument document, string name)
+        {
+            if (CadPatternFile.FindBuiltIn(name) != null || CadHatchOrigin.FindOnSupportPath(name, document) != null)
+            {
+                return true;
+            }
+
+            if (document == null)
+            {
+                return false;
+            }
+
+            DxfDatabase database = document.Database;
+            bool metric = CadHeaderDefaults.MeasurementOf(database) != DxfMeasurementValue.English;
+            var files = new DxfPatterns(database.PatternSearchPath + ";" + document.PatternSearchPath);
+            return files.Find(name, false, metric, out _) != null;
+        }
+
+        /// <summary>
+        /// Sets a hatch's pattern as <see cref="SetPatternSafe"/> does, with the lines of its pattern file: the library lays
+        /// those of a file on the support path, and the presenter's own are laid here where it lays none, at the hatch's angle
+        /// and scale. ANSI31 given the name ANSI32 has its two lines, not none.
+        /// </summary>
+        internal static void SetPatternLaid(DxfHatch hatch, CadDocument document, DxfHatchPatternType type, string name)
+        {
+            if (document != null)
+            {
+                string path = CadPatternFile.FindBuiltIn(name) != null ? string.Empty : document.PatternSearchPath;
+
+                if (!string.Equals(document.Database.PatternSearchPath, path, StringComparison.Ordinal))
+                {
+                    document.Database.PatternSearchPath = path;
+                }
+            }
+
+            SetPatternSafe(hatch, type, name);
+
+            if (
+                !hatch.IsSolidFill
+                && !hatch.IsGradient
+                && hatch.NumberOfPatternDefinitions == 0
+                && CadHatchOrigin.PatternOf(hatch, document) is CadHatchPattern pattern
+            )
+            {
+                hatch.SetPatternDefinitions(
+                    pattern.Place(hatch.PatternAngle * 180.0 / Math.PI, hatch.PatternScale, 0.0, 0.0)
+                );
+            }
+        }
+
         /// <summary>Updates group 2 (pattern name) inside the <c>AcDbHatch</c> record without clearing solid/gradient flags.</summary>
         internal static void SetPatternNameGroup(DxfHatch hatch, string name)
         {

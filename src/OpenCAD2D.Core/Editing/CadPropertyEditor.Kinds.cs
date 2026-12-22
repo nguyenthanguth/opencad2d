@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -211,13 +212,9 @@ namespace OpenCAD2D
                             error = number ? null : notNumber;
                             return true;
                         case "Major radius":
-                            // The whole ellipse scaled about its centre: the ratio and the end angles kept.
-                            double majorNow = ((DxfEllipse)entity).MajorRadius;
-                            double majorScale = number && v > 0.0 && majorNow > 0.0 ? v / majorNow : double.NaN;
-                            GeoVector3 scaledMajor =
-                                Guard.IsFinite(majorScale) && majorScale > 0.0
-                                    ? ((DxfEllipse)entity).MajorAxis * majorScale
-                                    : default(GeoVector3);
+                            // The minor radius and the end angles kept, as AutoCAD 2021 keeps them: 20 by 10 given 30 is 30 by 10.
+                            double minorNow = ((DxfEllipse)entity).MinorRadius;
+                            double grown = v / ((DxfEllipse)entity).MajorRadius;
                             write = e =>
                             {
                                 var l = (DxfEllipse)e;
@@ -225,23 +222,16 @@ namespace OpenCAD2D
                                     l.Center,
                                     l.Normal,
                                     l.MajorAxis * (v / l.MajorRadius),
-                                    l.RadiusRatio,
+                                    Math.Min(1.0, l.MinorRadius / v),
                                     l.StartAngle,
                                     l.EndAngle
                                 );
                             };
                             error =
                                 !(number && v > 0.0) ? notPositive
-                                : !(majorNow > 0.0)
-                                    ? "Major radius cannot be changed on an ellipse of nought major radius."
-                                : !(
-                                    Guard.IsFinite(majorScale)
-                                    && majorScale > 0.0
-                                    && Guard.IsFinite(scaledMajor.X)
-                                    && Guard.IsFinite(scaledMajor.Y)
-                                    && Guard.IsFinite(scaledMajor.Z)
-                                )
-                                    ? notPositive
+                                : v < minorNow - Tolerance.Default.EqualPoint
+                                    ? "Major radius is not less than the minor radius."
+                                : !(Guard.IsFinite(grown) && grown > 0.0 && minorNow / v > 0.0) ? notPositive
                                 : null;
                             return true;
                         case "Minor radius":
@@ -277,7 +267,7 @@ namespace OpenCAD2D
 
                     break;
                 case DxfHatch hatch:
-                    return Hatch(db, label, text, hatch, number, v, out write, out error);
+                    return Hatch(document, label, text, hatch, number, v, out write, out error);
                 case DxfDimension dimension:
                     return Dimension(db, label, text, dimension, out write, out error, shares);
                 case DxfTolerance _:
@@ -309,7 +299,7 @@ namespace OpenCAD2D
         }
 
         private static bool Hatch(
-            DxfDatabase db,
+            CadDocument document,
             string label,
             string text,
             DxfHatch hatch,
@@ -320,6 +310,7 @@ namespace OpenCAD2D
         )
         {
             write = null;
+            DxfDatabase db = document.Database;
             bool gradient = hatch.IsGradient;
             bool solid = gradient || hatch.IsSolidFill;
             bool user = !solid && hatch.PatternType == DxfHatchPatternType.UserDefined;
@@ -349,7 +340,7 @@ namespace OpenCAD2D
                                 type == DxfHatchPatternType.UserDefined ? "_USER"
                                 : h.PatternType == DxfHatchPatternType.UserDefined ? "ANSI31"
                                 : h.PatternName;
-                            CadHatchSettings.SetPatternSafe(h, type, name);
+                            CadHatchSettings.SetPatternLaid(h, document, type, name);
                         }
                     };
                     return true;
@@ -359,6 +350,7 @@ namespace OpenCAD2D
                     error =
                         gradient ? "The pattern of a gradient is set in the Hatch Editor."
                         : text.Length == 0 || text.IndexOfAny(LineBreaks) >= 0 ? "A pattern has a name, on one line."
+                        : !KnowsPattern(document, hatch, text) ? "Unknown pattern name."
                         : null;
                     write = e =>
                     {
@@ -367,8 +359,9 @@ namespace OpenCAD2D
                         if (!string.Equals(h.PatternName, text, StringComparison.OrdinalIgnoreCase))
                         {
                             KeepOrigin(h, () =>
-                                CadHatchSettings.SetPatternSafe(
+                                CadHatchSettings.SetPatternLaid(
                                     h,
+                                    document,
                                     h.PatternType == DxfHatchPatternType.UserDefined
                                     && !string.Equals(text, "_USER", StringComparison.OrdinalIgnoreCase)
                                     && !string.Equals(text, "_U", StringComparison.OrdinalIgnoreCase)
@@ -476,6 +469,16 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Whether a hatch can be given a pattern of this name: a solid fill, the user's own, the one it has, or one a pattern
+        /// file holds, the presenter's or one of its own name on the support path.
+        /// </summary>
+        private static bool KnowsPattern(CadDocument document, DxfHatch hatch, string name) =>
+            new[] { "SOLID", "_SOLID", "_USER", "_U", hatch.PatternName }.Contains(
+                name,
+                StringComparer.OrdinalIgnoreCase
+            ) || CadHatchSettings.KnowsPattern(document, name);
+
+        /// <summary>
         /// A change of a hatch's pattern, angle or scale that keeps its origin, the base point of its first line, where it was,
         /// as AutoCAD keeps a hatch's origin through them: the new lines, which the library turns and scales about the origin of
         /// the plane, moved back so that the first starts there. ANSI31 at (2, 0) turned to 30 degrees still starts at (2, 0). A
@@ -523,6 +526,13 @@ namespace OpenCAD2D
                 }
 
                 error = row.Parse(db, text, out Action<DxfDimension> set);
+
+                if (label == "Dim scale overall" && dimension.Annotative == DxfAnnotativeStates.True)
+                {
+                    error = "The overall scale of an annotative dimension is that of its annotation scale.";
+                    return true;
+                }
+
                 write = e =>
                 {
                     var d = (DxfDimension)e;
@@ -811,30 +821,6 @@ namespace OpenCAD2D
             mleader.MText = words;
         }
 
-        /// <summary>
-        /// A change of the words of the scale shown, run on the context of every scale in turn: made on the one that holds the
-        /// words the current annotation scale shows, in their place, height, direction and width.
-        /// </summary>
-        private static Action<DxfEntity> EditShownWords(CadDocument document, DxfMLeader mleader, Action<DxfMText> edit)
-        {
-            DxfMText shown = CadCommands.ShownAtScale(document, mleader).MText;
-            double near = Tolerance.Default.EqualPoint;
-            return e =>
-            {
-                DxfMText words = ((DxfMLeader)e).MText;
-
-                if (
-                    words.Location.DistanceTo(shown.Location) <= near
-                    && words.Direction.Subtract(shown.Direction).Length <= near
-                    && Math.Abs(words.TextHeight - shown.TextHeight) <= near
-                    && Math.Abs(words.Width - shown.Width) <= near
-                )
-                {
-                    EditWords((DxfMLeader)e, edit);
-                }
-            };
-        }
-
         private static bool MLeader(
             CadDocument document,
             DxfDatabase db,
@@ -873,7 +859,11 @@ namespace OpenCAD2D
 
                 case "Overall scale":
                     write = e => ((DxfMLeader)e).Scale = v;
-                    error = number && v > 0.0 ? null : label + " is a number above nought.";
+                    error =
+                        mleader.Annotative == DxfAnnotativeStates.True
+                            ? "The overall scale of an annotative multileader is that of its annotation scale."
+                        : number && v > 0.0 ? null
+                        : label + " is a number above nought.";
                     return true;
                 case "Content type":
                 {
@@ -955,12 +945,7 @@ namespace OpenCAD2D
                         text,
                         CadProperties.YesNoChoices,
                         label,
-                        (e, on) =>
-                        {
-                            var m = (DxfMLeader)e;
-                            m.EnableLanding = on;
-                            m.EnableDogleg = on;
-                        },
+                        (e, on) => ((DxfMLeader)e).EnableDogleg = on,
                         out write,
                         out error
                     );
@@ -1007,7 +992,7 @@ namespace OpenCAD2D
                     int index = Array.FindIndex(CadProperties.MLeaderAlignmentChoices, c =>
                         string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
                     );
-                    write = e => ((DxfMLeader)e).TextAlignmentType = (DxfTextAlignmentType)index;
+                    write = e => Justify(document, (DxfMLeader)e, (DxfTextAlignmentType)index);
                     error = index < 0 ? "Justify is Left, Center or Right." : null;
                     return true;
                 }
@@ -1023,7 +1008,7 @@ namespace OpenCAD2D
                         return false;
                     }
 
-                    write = EditShownWords(document, mleader, words => words.Rotation = Direction(db, v));
+                    write = e => EditWords((DxfMLeader)e, words => words.Rotation = Direction(db, v));
                     error = number ? null : label + " is a number.";
                     return true;
                 case "Defined width":
@@ -1070,13 +1055,11 @@ namespace OpenCAD2D
                         text,
                         CadProperties.MLeaderAttachDirectionChoices,
                         label,
-                        (e, horizontal) =>
-                            ((DxfMLeader)e).TextAttachmentDirection = horizontal
-                                ? DxfTextAttachmentDirection.AttachmentHorizontal
-                                : DxfTextAttachmentDirection.AttachmentVertical,
+                        (e, horizontal) => TurnAttachment(document, (DxfMLeader)e, !horizontal),
                         out write,
                         out error
                     );
+
                 case "Left Attachment":
                 case "Right Attachment":
                 {
@@ -1088,7 +1071,7 @@ namespace OpenCAD2D
                         label == "Left Attachment"
                             ? DxfLeaderDirectionType.LeftLeader
                             : DxfLeaderDirectionType.RightLeader;
-                    write = e => ((DxfMLeader)e).SetTextAttachmentType(attachment, side);
+                    write = e => Attach((DxfMLeader)e, attachment, side);
                     error = parsed
                         ? null
                         : label + " is one of " + string.Join(", ", CadProperties.MLeaderSideAttachmentChoices) + ".";
@@ -1112,7 +1095,7 @@ namespace OpenCAD2D
                     DxfLeaderDirectionType side = top
                         ? DxfLeaderDirectionType.TopLeader
                         : DxfLeaderDirectionType.BottomLeader;
-                    write = e => ((DxfMLeader)e).SetTextAttachmentType(attachment, side);
+                    write = e => Attach((DxfMLeader)e, attachment, side);
                     error = index < 0 ? label + " is " + choices[0] + " or " + choices[1] + "." : null;
                     return true;
                 }

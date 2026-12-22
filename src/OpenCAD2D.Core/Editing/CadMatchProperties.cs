@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -270,7 +271,27 @@ namespace OpenCAD2D
 
             if ((which & CadMatchProperties.Hatch) != 0 && from is DxfHatch hatch && to is DxfHatch fill)
             {
-                Hatch(hatch, fill);
+                CadDocument document = CadDocument.Showing(db);
+                hatch = document == null ? hatch : CadPropertyEditor.AtOwnSize(document, hatch);
+
+                // The pattern of an annotative hatch is written at every scale, as the Properties palette writes it.
+                if (
+                    document != null
+                    && fill.Annotative == DxfAnnotativeStates.True
+                    && !hatch.IsSolidFill
+                    && !hatch.IsGradient
+                    && !fill.IsSolidFill
+                    && !fill.IsGradient
+                )
+                {
+                    CadPropertyEditor.WriteHatchScales(document, fill, CadPropertyEditor.MatchedPattern, copy =>
+                        Hatch(db, hatch, (DxfHatch)copy)
+                    );
+                }
+                else
+                {
+                    Hatch(db, hatch, fill);
+                }
             }
 
             if ((which & CadMatchProperties.Polyline) != 0 && IsPolyline2d(from) && IsPolyline2d(to))
@@ -494,7 +515,7 @@ namespace OpenCAD2D
         /// origin, as AutoCAD's MATCHPROP leaves the origin to HATCH's Inherit Properties; or the gradient, its name, angle,
         /// shift, tint and colours.
         /// </summary>
-        private static void Hatch(DxfHatch from, DxfHatch to)
+        private static void Hatch(DxfDatabase db, DxfHatch from, DxfHatch to)
         {
             if (from.IsGradient)
             {
@@ -504,7 +525,7 @@ namespace OpenCAD2D
 
             CadPropertyEditor.KeepOrigin(to, () =>
             {
-                CadHatchSettings.SetPatternSafe(to, from.PatternType, from.PatternName);
+                CadHatchSettings.SetPatternLaid(to, CadDocument.Showing(db), from.PatternType, from.PatternName);
 
                 if (from.IsSolidFill)
                 {
@@ -521,6 +542,20 @@ namespace OpenCAD2D
                 else
                 {
                     to.PatternScale = from.PatternScale;
+
+                    // The lines of a custom pattern, or of one no file here holds, are the source's own.
+                    if (
+                        from.NumberOfPatternDefinitions > 0
+                        && (from.PatternType == DxfHatchPatternType.CustomDefined || to.NumberOfPatternDefinitions == 0)
+                    )
+                    {
+                        to.SetPatternDefinitions(
+                            Enumerable
+                                .Range(0, from.NumberOfPatternDefinitions)
+                                .Select(from.GetPatternDefinitionAt)
+                                .ToList()
+                        );
+                    }
                 }
             });
         }

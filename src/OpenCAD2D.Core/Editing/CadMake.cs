@@ -434,58 +434,56 @@ namespace OpenCAD2D
 
             Grouped(document, () =>
             {
+                // The style first, all of it: a height given in the same call wins over the style's.
+                if (style != null)
+                {
+                    EditWordsOf(document, handle, live =>
+                    {
+                        if (live is DxfDBText text)
+                        {
+                            string before = CadCommands.StartKey(text);
+                            CadPropertyEditor.GiveStyle(document, text, style);
+                            CadCommands.RealignIfDriven(document, text, before);
+                        }
+                        else if (live is DxfMText mtext)
+                        {
+                            mtext.TextStyleName = style;
+                        }
+                    });
+                }
+
                 if (rows.Count > 0)
                 {
                     SetRows(document, new[] { handle }, rows);
                 }
 
-                if (style != null || place != null)
+                if (place != null)
                 {
-                    CadEditResult done = document.ApplyEdit(
-                        Step,
-                        new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Text") },
-                        scope =>
+                    EditWordsOf(document, handle, live =>
+                    {
+                        if (live is DxfDBText text)
                         {
-                            DxfEntity live = scope.Document.FindEntity(handle);
-
-                            if (live is DxfDBText text)
-                            {
-                                if (style != null)
-                                {
-                                    text.TextStyleName = style;
-                                }
-
-                                if (place.HasValue)
-                                {
-                                    int idx = (int)place.Value - 1;
-                                    CadCommands.RejustifyDbText(
-                                        scope.Document,
-                                        text,
-                                        place.Value,
-                                        idx % 3,
-                                        3 - idx / 3
-                                    );
-                                }
-                            }
-                            else if (live is DxfMText mtext)
-                            {
-                                if (style != null)
-                                {
-                                    mtext.TextStyleName = style;
-                                }
-
-                                if (place.HasValue)
-                                {
-                                    mtext.Attachment = place.Value;
-                                }
-                            }
+                            CadPropertyEditor.Rejustify(document, text, place.Value);
                         }
-                    );
-                    Check(done);
+                        else if (live is DxfMText mtext)
+                        {
+                            mtext.Attachment = place.Value;
+                        }
+                    });
                 }
             });
             return new[] { handle };
         }
+
+        /// <summary>One edit of a TEXT or an MTEXT, as a part of a step of <see cref="EditText"/>.</summary>
+        private static void EditWordsOf(CadDocument document, string handle, Action<DxfEntity> change) =>
+            Check(
+                document.ApplyEdit(
+                    Step,
+                    new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Text") },
+                    scope => change(scope.Document.FindEntity(handle))
+                )
+            );
 
         private static IReadOnlyList<string> TableCells(CadDocument document, CadMakeArgs args)
         {

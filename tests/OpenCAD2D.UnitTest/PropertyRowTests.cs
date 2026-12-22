@@ -216,19 +216,22 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AnEllipsesRadiiAreSet_TheMajorScalingItWhole_AndAMinorPastTheMajorIsRefused()
+        public void AnEllipsesRadiiAreSet_EachKeepingTheOther_AndAMinorPastTheMajorIsRefused()
         {
             CadDocument document = Kinds();
             string handle = Handle<DxfEllipse>(document);
 
             Set(document, handle, "Major radius", "40");
-            Assert.Equal("20.0000", Shown(document, handle, "Minor radius"));
-
-            Set(document, handle, "Minor radius", "10");
+            Assert.Equal("10.0000", Shown(document, handle, "Minor radius"));
             Assert.Equal("0.2500", Shown(document, handle, "Radius ratio"));
 
+            Set(document, handle, "Minor radius", "20");
+            Assert.Equal("40.0000", Shown(document, handle, "Major radius"));
+            Assert.Equal("0.5000", Shown(document, handle, "Radius ratio"));
+
             Assert.True(CadPropertyEditor.Set(document, new[] { handle }, "Minor radius", "50").Refused);
-            Assert.Equal("10.0000", Shown(document, handle, "Minor radius"));
+            Assert.True(CadPropertyEditor.Set(document, new[] { handle }, "Major radius", "15").Refused);
+            Assert.Equal("20.0000", Shown(document, handle, "Minor radius"));
 
             Set(document, handle, "Center X", "120");
             Near(new GeoPoint3(120, 0, 0), Entity<DxfEllipse>(document, handle).Center);

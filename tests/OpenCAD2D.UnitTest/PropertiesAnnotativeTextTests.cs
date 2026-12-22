@@ -125,6 +125,9 @@ namespace OpenCAD2D.UnitTest
                     "Rotation",
                     "Width factor",
                     "Obliquing",
+                    "Text alignment X",
+                    "Text alignment Y",
+                    "Text alignment Z",
                 },
                 Labels(document, text.Handle)
             );
@@ -163,6 +166,9 @@ namespace OpenCAD2D.UnitTest
                     "Rotation",
                     "Width factor",
                     "Obliquing",
+                    "Text alignment X",
+                    "Text alignment Y",
+                    "Text alignment Z",
                 },
                 Labels(document, text.Handle)
             );
@@ -248,6 +254,9 @@ namespace OpenCAD2D.UnitTest
                     "Rotation",
                     "Width factor",
                     "Obliquing",
+                    "Text alignment X",
+                    "Text alignment Y",
+                    "Text alignment Z",
                 },
                 Labels(document, handle)
             );
