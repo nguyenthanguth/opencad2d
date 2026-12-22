@@ -238,6 +238,12 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            // The symbol tables themselves, which the records name by their 330: the TABLE records of the TABLES section.
+            foreach (DxfItem table in file.TableItems("TABLE"))
+            {
+                AddIfAbsent(table);
+            }
+
             var spaceBlocks = new HashSet<DxfBlockTableRecord>();
 
             foreach (CadSpace space in document.Spaces)
@@ -319,7 +325,7 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>
         /// The record of the object a handle names: an entity of a space, one of a block or a record that follows an entity (a
-        /// vertex), a record of a table, or an object of the OBJECTS section (a dictionary, an XRECORD); null for none or one
+        /// vertex), a symbol table or a record of one, or an object of the OBJECTS section (a dictionary, an XRECORD); null for none or one
         /// erased. Owner thread only.
         /// </summary>
         internal static DxfItem FindItem(CadDocument document, string handle)
@@ -684,7 +690,11 @@ namespace OpenCAD2D.Lisp
                     pairs[handleAt] = owner;
                 }
 
-                if (item.Type == "LAYER")
+                if (item.Type == "TABLE")
+                {
+                    CountRecords(session.Document, pairs);
+                }
+                else if (item.Type == "LAYER")
                 {
                     CompleteLayer(pairs);
                 }
@@ -1330,6 +1340,7 @@ namespace OpenCAD2D.Lisp
                     || item.Type == "BLOCK"
                     || item.Type == "ENDBLK"
                     || item.Type == "SEQEND"
+                    || item.Type == "TABLE"
                     || (item.Wrapper != null && !(item.Wrapper is DxfEntity))
                     || !(DxfEntity.Of(item) is DxfEntity)
                 )
@@ -1668,6 +1679,11 @@ namespace OpenCAD2D.Lisp
             DxfItem owner =
                 item?.Parent != null && (item.Type == "ATTRIB" || item.Type == "VERTEX") ? item.Parent : null;
 
+            if (item != null && item.Type == "TABLE")
+            {
+                return ModifyTable(lisp, session, item, given, list);
+            }
+
             if (IsModifiableRecord(item))
             {
                 return ModifyRecord(lisp, session, item, given, list);
@@ -1719,6 +1735,11 @@ namespace OpenCAD2D.Lisp
             List<KeyValuePair<int, object>> record = LispEntityData.Read(item.Groups, item.Type);
             List<KeyValuePair<int, object>> changes = EntityChangesOf(given);
             CompletePoints(item.Type, changes);
+
+            if (item.Type == "BLOCK" && !TryBlockChanges(document, item, given, changes))
+            {
+                return null;
+            }
 
             // AutoCAD 2021 (probe-r2b, probe-r3): a partial HATCH list carrying body groups or AcDbHatch
             // without the core hatch structure (pattern name 2, solid flag 70, loop count 91) is refused (nil).
@@ -2586,7 +2607,7 @@ namespace OpenCAD2D.Lisp
             madeHandle = null;
             EnsureEntityList(list);
 
-            // A dictionary and an XRECORD are objects, not entities: they are made with no owner (see TryMakeObject).
+            // A dictionary, an XRECORD and the other objects of MadeObjects are no entities: they are made with no owner.
             if (TryMakeObject(session, list, false, out object madeObject))
             {
                 return madeObject;

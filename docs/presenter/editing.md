@@ -6306,9 +6306,11 @@ AcAecLayerStandard data, set when the cell is left or Enter is pressed). Each is
 the refusal said on the command line. Plot Style reads `Color_7` for a layer of colour 7 and is grey while the drawing plots
 by colour (`$PSTYLEMODE` 1, a CTB table), as AutoCAD greys it; in a drawing of named plot styles it is a list of the names the
 drawing's plot style dictionary (ACAD_PLOTSTYLENAME) holds and sets the layer's group 390. The plot style tables themselves
-(.ctb and .stb files) are not read here: the names are those of the dictionary. -LAYER offers PStyle (after Plot) only in a
-drawing of named plot styles, as AutoCAD 2021 does: `Enter Plot Style Name or [?] <Normal>:` (? lists the names; a name
-the drawing has not is `Unknown plot style.` and asked again; Enter goes back to the options), then
+(.ctb and .stb files) are not read for this list: the names are those of the dictionary. -LAYER offers PStyle (after Plot) only in a
+drawing of named plot styles, as AutoCAD 2021 does: `Enter Plot Style Name or [?] <Normal>:` (? lists the styles of the
+layout's plot style table, as VPLAYER PStyle does; a name of the table or of the dictionary is taken, with spaces and in
+letters of either case, and one only the table has is added to the dictionary; another is `Unknown plot style.` and asked
+again; Enter goes back to the options), then
 `Enter name list of layer(s) for plot style name Style 1 <0>:`.
 
 The Name column is one fixed width, 140 to begin with, for the header and every row, so scrolling a long list never moves

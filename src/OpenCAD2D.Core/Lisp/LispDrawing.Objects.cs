@@ -1,13 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D.Lisp
 {
     /// <summary>
-    /// <c>entmakex</c>, and <c>entmake</c> of the two objects that have no place in a space: an XRECORD and a DICTIONARY. Such
-    /// an object is made with no owner (its 330 is 0 in the list <c>entget</c> gives), and is kept in the drawing, found by its
+    /// <c>entmakex</c>, and <c>entmake</c> of the objects that have no place in a space: an XRECORD, a DICTIONARY and the
+    /// others of <see cref="MadeObjects"/>. Such an object is made with no owner (its 330 is 0 in the list <c>entget</c> gives), and is kept in the drawing, found by its
     /// name, until a dictionary takes it (<c>dictadd</c>) or <c>entdel</c> erases it from one. <c>entmakex</c> gives the
     /// name of what it made, <c>entmake</c> the list it was given. AutoCAD 2021's console, probes d2 and d3 of C4b.
     /// </summary>
@@ -66,8 +67,8 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// Makes an XRECORD or a DICTIONARY of a list, as <c>entmake</c> and <c>entmakex</c> do, when the list is of one; false for
-        /// a list of anything else. The list must have the subclass marker <c>(100 . "AcDbXrecord")</c> or
+        /// Makes an object of <see cref="MadeObjects"/> of a list, as <c>entmake</c> and <c>entmakex</c> do, when the list is of
+        /// one; false for a list of anything else. The list must have the subclass marker <c>(100 . "AcDbXrecord")</c> or
         /// <c>(100 . "AcDbDictionary")</c> (else nil) and after it the groups of the object: of an XRECORD any of the codes 1 to
         /// 369 and the like that hold a value (a group of a kind its code does not hold is the error <c>bad DXF group</c> with the
         /// group, as is a code of 1000 or more or below 0; a second 100, a 0 or a 999 makes nil); of a DICTIONARY the flags
@@ -88,7 +89,7 @@ namespace OpenCAD2D.Lisp
                 return false;
             }
 
-            string marker = type == "XRECORD" ? "AcDbXrecord" : "AcDbDictionary";
+            string marker = MadeObjects.First(m => m[0] == type)[1];
             var head = new List<LispCons>();
             var body = new List<LispCons>();
             var xdataGiven = new List<KeyValuePair<int, object>>();
@@ -163,8 +164,21 @@ namespace OpenCAD2D.Lisp
                 return true;
             }
 
-            List<KeyValuePair<int, string>> groups = type == "XRECORD" ? XrecordGroups(body) : null;
-            List<DictEntry> entries = type == "DICTIONARY" ? DictionaryGroups(body, out groups) : null;
+            List<KeyValuePair<int, string>> groups = null;
+            List<DictEntry> entries = null;
+
+            switch (type)
+            {
+                case "XRECORD":
+                    groups = XrecordGroups(body);
+                    break;
+                case "DICTIONARY":
+                    entries = DictionaryGroups(body, out groups);
+                    break;
+                default:
+                    groups = ObjectGroups(session.Document, StateOf(session.Lisp), type, body);
+                    break;
+            }
 
             if (groups == null)
             {
@@ -195,6 +209,7 @@ namespace OpenCAD2D.Lisp
                         }
                     });
                     made = item.Handle;
+                    CompleteMadeObject(s.Document, item);
 
                     if (xdata != null)
                     {
@@ -225,7 +240,7 @@ namespace OpenCAD2D.Lisp
             return true;
         }
 
-        /// <summary>The type of a list that is the list of an XRECORD or a DICTIONARY, its first group but those of the name -1 being <c>(0 . "XRECORD")</c> or <c>(0 . "DICTIONARY")</c>; null for any other.</summary>
+        /// <summary>The type of a list that is the list of one of <see cref="MadeObjects"/>, its first group but those of the name -1 being <c>(0 . type)</c>; null for any other.</summary>
         private static string ObjectTypeOf(object list)
         {
             for (object cell = list; cell is LispCons item; cell = item.Cdr)
@@ -241,7 +256,7 @@ namespace OpenCAD2D.Lisp
                 }
 
                 string type = code == 0 && group.Cdr is string text ? text.ToUpperInvariant() : null;
-                return type == "XRECORD" || type == "DICTIONARY" ? type : null;
+                return Array.Exists(MadeObjects, m => m[0] == type) ? type : null;
             }
 
             return null;

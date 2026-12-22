@@ -238,7 +238,7 @@ namespace OpenCAD2D.Lisp
         /// <summary>
         /// Whether the angles of a type, its groups 50 to 58, are written in degrees by the file and given in radians by
         /// <c>entget</c> / <c>tblsearch</c> / <c>tblnext</c>: ARC, HATCH, TEXT, MTEXT, ATTRIB, ATTDEF, INSERT, DIMENSION,
-        /// POINT, VERTEX, VIEWPORT, VIEW and VPORT.
+        /// POINT, VERTEX, VIEWPORT, VIEW, VPORT and MLINESTYLE.
         /// </summary>
         internal static bool HasAngles(string type)
         {
@@ -257,6 +257,7 @@ namespace OpenCAD2D.Lisp
                 case "VIEWPORT":
                 case "VIEW":
                 case "VPORT":
+                case "MLINESTYLE":
                     return true;
                 default:
                     return false;

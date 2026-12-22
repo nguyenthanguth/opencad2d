@@ -2010,42 +2010,23 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForString("Enter Plot Style Name or [?]", "Normal");
+                        yield return CadPrompt.ForString("Enter Plot Style Name or [?]", "Normal").AllowingSpaces();
 
-                        if (c.Input.IsNone)
-                        {
-                            plotStyle = c.Database.PlotStyleNameDictionary?.Select(e => e.Key)
-                                .FirstOrDefault(k => string.Equals(k, "Normal", StringComparison.OrdinalIgnoreCase))
-                                ?? "Normal";
-                            break;
-                        }
-
+                        // Enter at the name goes back to the options, as AutoCAD 2021 does.
                         if (c.Input.Kind != CadInputKind.Text)
                         {
                             break;
                         }
 
-                        string wanted = c.Input.Text.Trim();
+                        string wanted = c.Input.Text.Trim().Trim('"');
 
                         if (wanted == "?")
                         {
-                            c.Write("Plot Style Names:");
-                            c.Write("=================");
-
-                            if (c.Database.PlotStyleNameDictionary != null)
-                            {
-                                foreach (DxfDBDictionaryEntry entry in c.Database.PlotStyleNameDictionary)
-                                {
-                                    c.Write(entry.Key);
-                                }
-                            }
-
+                            WritePlotStyleNames(c);
                             continue;
                         }
 
-                        plotStyle = c
-                            .Database.PlotStyleNameDictionary?.Select(e => e.Key)
-                            .FirstOrDefault(k => string.Equals(k, wanted, StringComparison.OrdinalIgnoreCase));
+                        plotStyle = FindNamedPlotStyle(c, wanted);
 
                         if (plotStyle != null)
                         {
@@ -2151,6 +2132,17 @@ namespace OpenCAD2D
 
                 c.OpenUndoStep();
                 List<string> listed = LayerNameList(c.Database, names, option != "New");
+
+                if (option == "PStyle" && listed.Count > 0)
+                {
+                    CadEditResult added = AddPlotStyle(c, plotStyle);
+
+                    if (added != null && !added.Succeeded)
+                    {
+                        c.Write(added.Message);
+                        continue;
+                    }
+                }
 
                 if (listed.Count == 0)
                 {
