@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -181,14 +179,14 @@ namespace OpenCAD2D.Wpf.UnitTest
         // The tiles' pictures as the palette shows them, drawn off the window's thread.
         private static Dictionary<string, string> Shown(BlocksPaletteWindow window)
         {
-            Pump();
-            var wait = Stopwatch.StartNew();
-
-            while (window.Model.Tiles.Any(t => t.LoadedPicture == null) && wait.Elapsed.TotalSeconds < 20)
-            {
-                Thread.Sleep(20);
-                Pump();
-            }
+            WpfTestSync.WaitUntil(
+                () =>
+                {
+                    Pump();
+                    return window.Model.Tiles.All(t => t.LoadedPicture != null);
+                },
+                TimeSpan.FromSeconds(20)
+            );
 
             return window.Model.Tiles.ToDictionary(t => t.Name, t => Pixels(t.LoadedPicture));
         }
