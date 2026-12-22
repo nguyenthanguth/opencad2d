@@ -206,7 +206,7 @@ namespace OpenCAD2D
                     / view.PixelsPerUnit;
             }
 
-            return c.Database.Measurement == DxfMeasurementValue.Metric ? 15.0 : 0.5;
+            return CadHeaderDefaults.MeasurementOf(c.Database) == DxfMeasurementValue.Metric ? 15.0 : 0.5;
         }
 
         /// <summary>Marks a polyline as a cloud of an approximate arc length, as AutoCAD 2021's REVCLOUD does, so that REVCLOUDPROPERTIES finds it.</summary>
@@ -235,7 +235,7 @@ namespace OpenCAD2D
 
             if (!(least > 0.0))
             {
-                least = c.Database.Measurement == DxfMeasurementValue.Metric ? 15.0 : 0.5;
+                least = CadHeaderDefaults.MeasurementOf(c.Database) == DxfMeasurementValue.Metric ? 15.0 : 0.5;
             }
 
             if (!(most >= least))

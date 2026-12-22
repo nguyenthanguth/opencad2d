@@ -280,7 +280,10 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Gets the styles listed: those of the table but the ones AutoCAD keeps for one kind of dimension (ISO-25$0).</summary>
+        /// <summary>
+        /// Gets the styles listed: those of the table, the ones AutoCAD keeps for one kind of dimension (ISO-25$0) beneath
+        /// their parent, shown by their kind (Linear).
+        /// </summary>
         public ObservableCollection<StyleRowViewModel> Styles { get; } = new ObservableCollection<StyleRowViewModel>();
 
         /// <summary>Gets the line over the list: the current dimension style.</summary>
@@ -494,7 +497,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>The dialog's view model, or null.</returns>
         public DimStyleEditViewModel CreateNew()
         {
-            List<string> choices = Styles.Where(s => !s.IsOverrides).Select(s => s.Name).ToList();
+            List<string> choices = Styles.Where(s => !s.IsOverrides && !s.IsChild).Select(s => s.Name).ToList();
             string start = SelectedStyleName
                 ?? CadDimStyleEditor.Current(_document.Database)
                 ?? choices.FirstOrDefault();
@@ -542,11 +545,15 @@ namespace OpenCAD2D.Wpf
         public DimStyleCompareViewModel CreateCompare() =>
             new DimStyleCompareViewModel(_document, SelectedStyleName, SelectedStyleName);
 
-        /// <summary>The name of the style selected; the current style where <c>&lt;style overrides&gt;</c> is.</summary>
+        /// <summary>
+        /// The name of the style selected; the current style where <c>&lt;style overrides&gt;</c> is, the parent where a child
+        /// style is: New starts with and Compare compares the styles that are no child.
+        /// </summary>
         private string SelectedStyleName =>
-            _selected != null && _selected.IsOverrides
-                ? CadDimStyleEditor.Current(_document.Database)
-                : _selected?.Name;
+            _selected == null ? null
+            : _selected.IsOverrides ? CadDimStyleEditor.Current(_document.Database)
+            : _selected.IsChild ? CadDimStyleEditor.KindParent(_document.Database, _selected.Name)
+            : _selected.Name;
 
         /// <summary>Deletes the style selected; refused for Standard, the current style and a style in use, the reason in <see cref="Notice"/>.</summary>
         /// <returns>Whether it was deleted.</returns>
@@ -597,7 +604,17 @@ namespace OpenCAD2D.Wpf
             Styles.Clear();
             string current = CadDimStyleEditor.Current(_document.Database);
 
-            foreach (DxfDimStyleTableRecord style in CadDimStyleEditor.Styles(_document.Database))
+            IReadOnlyList<DxfDimStyleTableRecord> parents = CadDimStyleEditor.Styles(
+                _document.Database,
+                out Dictionary<string, string> names
+            );
+            ILookup<string, string> children = _document
+                .Database.DimStyleTable.Select(s => s.Name)
+                .Where(n => !string.IsNullOrEmpty(n) && CadDimStyleEditor.KindParent(names, n) != null)
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToLookup(n => CadDimStyleEditor.KindParent(names, n), StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfDimStyleTableRecord style in parents)
             {
                 int uses = CadDimStyleEditor.CountUses(_document, style.Name);
 
@@ -614,6 +631,23 @@ namespace OpenCAD2D.Wpf
                     if (isCurrent && CadDimStyleEditor.Overrides(_document.Database).Count > 0)
                     {
                         Styles.Add(new StyleRowViewModel("<style overrides>", false, 0, null, true));
+                    }
+
+                    // A child is never current: making it current makes its parent so, with the child's values over it.
+                    foreach (string child in children[style.Name])
+                    {
+                        int drawn = CadDimStyleEditor.CountUses(_document, child);
+
+                        if (_filter == TextStyleViewModel.AllStyles || drawn > 0)
+                        {
+                            var kind = (CadDimStyleKind)(child[child.Length - 1] - '0');
+                            Styles.Add(
+                                new StyleRowViewModel(child, false, drawn)
+                                {
+                                    KindName = kind == CadDimStyleKind.Radius ? "Radial" : kind.ToString(),
+                                }
+                            );
+                        }
                     }
                 }
             }

@@ -42,6 +42,18 @@ namespace OpenCAD2D
             database?.GetHeader("$MEASUREMENT") != null && database.Measurement == DxfMeasurementValue.Metric;
 
         /// <summary>
+        /// The MEASUREMENT a drawing is drawn by: its header's. A drawing older than R2000 that leaves it out reads 0 (English), as
+        /// AutoCAD 2021 reads it, so that CENTER loaded into one has dashes of 1.25 and not of 31.75; nothing is written into
+        /// its header.
+        /// </summary>
+        /// <param name="database">The drawing.</param>
+        /// <returns>The measurement.</returns>
+        internal static DxfMeasurementValue MeasurementOf(DxfDatabase database) =>
+            database.GetHeader("$MEASUREMENT") == null && !database.File.Supports(1015)
+                ? DxfMeasurementValue.English
+                : database.Measurement;
+
+        /// <summary>
         /// Writes into the header of a drawing read from a DXF the MEASUREMENT, the dimension variables, the current dimension
         /// style and the current linetype it leaves out, with the values of AutoCAD's own drawing.
         /// </summary>

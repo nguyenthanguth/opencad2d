@@ -97,10 +97,22 @@ namespace OpenCAD2D.Mcp.UnitTest
 
         [Theory]
         [MemberData(nameof(Modes))]
+        public async Task A_style_made_with_no_text_height_copies_that_of_the_style_it_starts_from(string mode)
+        {
+            await using Bench bench = await Bench.Start(mode);
+
+            await bench.Call("add_multileader_style", ("name", "PLAN-NOTE"), ("scale", 10.0));
+
+            // It starts from Standard, whose words are 4 high in a metric drawing, as acadiso.dwt has it.
+            Assert.Equal(4.0, (double)Row(await bench.Call("list_multileader_styles"), "PLAN-NOTE")["textHeight"], 6);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
         public async Task A_note_can_be_drawn_in_a_style_of_a_drawing_that_has_no_other_multileader_style(string mode)
         {
             await using Bench bench = await Bench.Start(mode);
-            await bench.Call("add_multileader_style", ("name", "PLAN-NOTE"), ("scale", 10.0));
+            await bench.Call("add_multileader_style", ("name", "PLAN-NOTE"), ("scale", 10.0), ("text_height", 2.5));
 
             string note = await Note(bench, 0.0, "PLAN-NOTE");
 
@@ -114,7 +126,7 @@ namespace OpenCAD2D.Mcp.UnitTest
         )
         {
             await using Bench bench = await Bench.Start(mode);
-            await bench.Call("add_multileader_style", ("name", "PLAN-NOTE"), ("scale", 10.0));
+            await bench.Call("add_multileader_style", ("name", "PLAN-NOTE"), ("scale", 10.0), ("text_height", 2.5));
 
             string styled = await Note(bench, 0.0, "PLAN-NOTE");
             string plain = await Note(bench, 200.0);
@@ -131,7 +143,7 @@ namespace OpenCAD2D.Mcp.UnitTest
         public async Task A_styled_note_with_a_scale_of_its_own_leaves_the_scale_as_it_was(string mode)
         {
             await using Bench bench = await Bench.Start(mode);
-            await bench.Call("add_multileader_style", ("name", "PLAN-NOTE"), ("scale", 10.0));
+            await bench.Call("add_multileader_style", ("name", "PLAN-NOTE"), ("scale", 10.0), ("text_height", 2.5));
             await Note(bench, 0.0);
             double before = Convert.ToDouble(bench.Harness.Session.Backend.Variable("MLEADERSCALE"));
 
@@ -222,7 +234,7 @@ namespace OpenCAD2D.Mcp.UnitTest
         public async Task A_multileader_style_is_changed_and_made_current_and_the_notes_in_it_follow(string mode)
         {
             await using Bench bench = await Bench.Start(mode);
-            await bench.Call("add_multileader_style", ("name", "PLAN-NOTE"), ("scale", 10.0));
+            await bench.Call("add_multileader_style", ("name", "PLAN-NOTE"), ("scale", 10.0), ("text_height", 2.5));
             string note = await Note(bench, 0.0, "PLAN-NOTE");
             Assert.Equal(25.0, WordsHeight(bench, note), 6);
 
@@ -244,7 +256,7 @@ namespace OpenCAD2D.Mcp.UnitTest
         public async Task A_note_is_measured_in_a_multileader_style_of_a_drawing_that_has_no_other(string mode)
         {
             await using Bench bench = await Bench.Start(mode);
-            await bench.Call("add_multileader_style", ("name", "PLAN-NOTE"), ("scale", 10.0));
+            await bench.Call("add_multileader_style", ("name", "PLAN-NOTE"), ("scale", 10.0), ("text_height", 2.5));
 
             JsonNode measured = await bench.Call(
                 "measure_leader",

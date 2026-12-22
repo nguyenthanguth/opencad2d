@@ -1530,7 +1530,8 @@ namespace OpenCAD2D
                 }
             }
 
-            if (handle == null || list.Count == 0 || c.Database.DimAssoc != 2)
+            // A drawing of R12 has no dictionary to hold what ties a dimension to its objects.
+            if (handle == null || list.Count == 0 || c.Database.DimAssoc != 2 || !c.Database.File.Supports(1012))
             {
                 return;
             }

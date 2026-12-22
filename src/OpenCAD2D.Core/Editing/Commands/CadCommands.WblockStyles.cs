@@ -31,7 +31,7 @@ namespace OpenCAD2D
             }
 
             TakeCurrentLayer(target, source);
-            target.Measurement = source.Measurement;
+            target.Measurement = CadHeaderDefaults.MeasurementOf(source);
 
             if (source.TextStyleTable.Has("Standard"))
             {

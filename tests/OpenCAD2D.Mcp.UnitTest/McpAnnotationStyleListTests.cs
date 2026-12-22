@@ -39,7 +39,10 @@ namespace OpenCAD2D.Mcp.UnitTest
 
             JsonNode list = await bench.Call("list_multileader_styles");
 
-            Assert.Equal(new[] { "alpha", "Zeta" }, list.AsArray().Select(r => (string)r["name"]).ToArray());
+            // A new file drawing has styles of its own, in the list with the two added.
+            string[] expected =
+                mode == "file" ? new[] { "alpha", "Annotative", "Standard", "Zeta" } : new[] { "alpha", "Zeta" };
+            Assert.Equal(expected, list.AsArray().Select(r => (string)r["name"]).ToArray());
             JsonNode zeta = Row(list, "Zeta");
             Assert.True((bool)zeta["current"]);
             Assert.Equal("NOTE", (string)zeta["textStyle"]);
@@ -73,7 +76,9 @@ namespace OpenCAD2D.Mcp.UnitTest
 
             JsonNode list = await bench.Call("list_table_styles");
 
-            Assert.Equal(new[] { "alpha", "Zeta" }, list.AsArray().Select(r => (string)r["name"]).ToArray());
+            // A new file drawing has styles of its own, in the list with the two added.
+            string[] expected = mode == "file" ? new[] { "alpha", "Standard", "Zeta" } : new[] { "alpha", "Zeta" };
+            Assert.Equal(expected, list.AsArray().Select(r => (string)r["name"]).ToArray());
             JsonNode zeta = Row(list, "Zeta");
             Assert.True((bool)zeta["current"]);
             Assert.Equal(2.0, (double)zeta["horizontalMargin"], 6);

@@ -187,8 +187,8 @@ namespace OpenCAD2D.Mcp.UnitTest
             );
             await bench.Call(
                 "add_mleader",
-                ("arrow", new[] { 700.0, 50.0 }),
-                ("landing", new[] { 740.0, -45.0 }),
+                ("arrow", new[] { 500.0, 50.0 }),
+                ("landing", new[] { 540.0, -45.0 }),
                 ("text", "NOTCH"),
                 ("scale", 10.0),
                 ("layer", "Notes")

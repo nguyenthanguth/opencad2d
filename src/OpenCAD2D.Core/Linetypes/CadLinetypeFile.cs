@@ -559,7 +559,10 @@ namespace OpenCAD2D
         /// </summary>
         internal static CadLinetypeDefinition InUnitsOf(CadLinetypeDefinition linetype, DxfDatabase database)
         {
-            if (database.Measurement != DxfMeasurementValue.English || !Mine.Value.Contains(linetype))
+            if (
+                CadHeaderDefaults.MeasurementOf(database) != DxfMeasurementValue.English
+                || !Mine.Value.Contains(linetype)
+            )
             {
                 return linetype;
             }

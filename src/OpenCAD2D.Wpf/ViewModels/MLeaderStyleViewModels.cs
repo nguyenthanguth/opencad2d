@@ -797,7 +797,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="name">The new style's name, which no style of the drawing has.</param>
-        /// <param name="startWith">The style whose settings it starts with; the presenter's Standard where null or none.</param>
+        /// <param name="startWith">The style whose settings it starts with; the current style, else the Standard of the drawing's units, where null or none.</param>
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
         public MLeaderStyleEditViewModel(CadDocument document, string name, string startWith)
             : this(document, (name ?? string.Empty).Trim(), startWith ?? string.Empty, true) { }
@@ -815,7 +815,10 @@ namespace OpenCAD2D.Wpf
             _adding = adding;
             _startWith = startWith;
             StyleName = adding ? name : style.Name;
-            _settings = style == null ? new CadMLeaderStyleSettings() : CadMLeaderStyleSettings.Of(style);
+            _settings =
+                style == null
+                    ? CadMLeaderStyleEditor.StartingSettings(document.Database, startWith)
+                    : CadMLeaderStyleSettings.Of(style);
             Original = _settings.Clone();
             ArrowChooser = new UserArrowChooser(
                 CadBlocks.Named(document.Database).Select(b => b.Name).ToList(),

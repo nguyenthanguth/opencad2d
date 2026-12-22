@@ -4488,9 +4488,22 @@ style outright, keeps the name given.
 
 The style a dimension is drawn in decides whether it is annotative: with ABC annotative and ABC$0 not, DIMLINEAR at 1:50
 draws text 7 high (ABC$0's) at full size; with ABC$0 annotative and ABC not, text of 2.5 is drawn 125 high. The lists of
-styles to choose from (the dimension style boxes, Properties, the Dimension Style Manager) leave child styles out; a
+styles to choose from (the dimension style boxes, Properties) leave child styles out; a
 dimension, leader or tolerance drawn in one shows its name in them. `A$B`, `ABC$1` and `ABC$0` with no ABC are styles of
-their own and are listed.
+their own and are listed. `-DIMSTYLE ?` lists every name, the children too, as AutoCAD 2021 does.
+
+The Dimension Style Manager lists a child style indented beneath its parent, named by its kind: Linear ($0), Angular ($2),
+Diameter ($3), Radial ($4), Ordinate ($6) and Leader ($7). Modify, Delete and Rename act on the child itself; a child can
+be renamed only into a style of its own (names with `$` are refused), and renaming a parent leaves its children behind, as
+`-RENAME` does in AutoCAD. Set Current
+makes the parent current with the child's values as overrides, as `-DIMSTYLE Restore` of the child does; New starts from
+the parent. Styles in use lists a child only where something is drawn in it.
+
+A drawing of R12 is dimensioned as any other (DIMLINEAR under a restored style draws in it). It has no dictionary, so its
+dimensions are tied to no object (DIMREASSOCIATE says so), and DIMARC, DIMJOGGED, LEADER and multileaders are refused,
+the format having none of them. A drawing older than R2000 that leaves MEASUREMENT out, or a file with no header, reads it
+as 0, as AutoCAD 2021 reads it: CENTER loaded into one has dashes of 1.25, not 31.75, and a hatch pattern is the inch one.
+Nothing is written into its header.
 
 The Override of the Dimension Style Manager sets overrides of the current style, as AutoCAD's does: with no dimension selected, OK writes
 the variables that were changed into the drawing's dimension variables (what typing DIMTXT 7 does), and the dimensions drawn next take
@@ -4506,7 +4519,9 @@ While a style dialog, BATTMAN or FIND is open, work sent from another program (R
 The Text Style dialog, the Dimension Style Manager, the Multileader Style Manager and the Table Style dialog are each one undo step,
 as AutoCAD's U takes back all a style dialog did: New, Apply, Set current and Apply again in the Text Style dialog are one U, named
 STYLE, and Apply followed by Cancel keeps what was applied as that one step. A failed edit in the dialog (a name the drawing refuses)
-is taken back alone and the dialog goes on. The New of the Multileader Style Manager and of the Table Style dialog adds its style when
+is taken back alone and the dialog goes on. The New of the Multileader Style Manager starts from the style chosen under Start with; with none, from the current style,
+and in a drawing with no multileader style from the Standard AutoCAD 2021 gives such a drawing (text and arrowheads 4 in
+millimetres, 0.18 in inches). The New of the Multileader Style Manager and of the Table Style dialog adds its style when
 the Modify dialog over it is closed with OK, one step with the settings made there; Cancel there adds no style. A name a style dialog
 refuses is said in a sentence, with no .NET "Parameter name" under it. The Width factor of a text style is from 0.01 to 100 ("Invalid
 Width Factor, please enter a new value." otherwise; a style that has a width outside that keeps it). A text height of nought or less in the
@@ -5028,7 +5043,7 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 
 The units variables are the header's and what UNITS sets, so that LUPREC 2 writes the points of Recent Input to two places;
 LUNITS takes 1 to 5, LUPREC and AUPREC 0 to 8, AUNITS 0 to 4, INSUNITS 0 to 24 (a drawing of R12 has no `$INSUNITS` or
-`$MEASUREMENT` and says so), INSUNITSDEFSOURCE and INSUNITSDEFTARGET 0 to 24 (1 inches by default, persisted in app settings, substituting for unitless source blocks/external references or a unitless target drawing during `INSERT`, `-INSERT`, `MINSERT`, `XATTACH`, `-XREF` and sheet-set `Place on Sheet`; API/MCP `insert_block_with_attributes` and `CadAttachRequest` without a command session do not apply them), and ANGBASE any angle, kept from 0 up to a turn and taken as typed, `-5` being `355`, whatever
+`$MEASUREMENT`, reads MEASUREMENT 0, and says so when either is set), INSUNITSDEFSOURCE and INSUNITSDEFTARGET 0 to 24 (1 inches by default, persisted in app settings, substituting for unitless source blocks/external references or a unitless target drawing during `INSERT`, `-INSERT`, `MINSERT`, `XATTACH`, `-XREF` and sheet-set `Place on Sheet`; API/MCP `insert_block_with_attributes` and `CadAttachRequest` without a command session do not apply them), and ANGBASE any angle, kept from 0 up to a turn and taken as typed, `-5` being `355`, whatever
 ANGBASE and ANGDIR are. PLINEWID is the width PLINE starts at (`Current line-width is 5.0000`), a negative one refused with
 `Cannot set PLINEWID to that value.` and not asked again (and PLINE's Undo restores `PLINEWID` and the active width to the initial `PLINEWID` when all remaining segments keep the initial uniform width or to `0` once any remaining segment carries a custom width, while PLINE Arc Radius refuses `0` with `Value must be nonzero.` and re-prompts); PLINEGEN 1 gives the polylines PLINE, RECTANG, POLYGON and DONUT make the
 linetype generation of the whole polyline. PDMODE accepts only AutoCAD's valid point-display bitmasks (`0`–`4`, `32`–`36`, `64`–`68`, `96`–`100`), refusing intermediate values like `5` or `10` with `Cannot set PDMODE to that value.`. FILLMODE 0 draws a SOLID and a wide polyline by its outline and draws nothing for
