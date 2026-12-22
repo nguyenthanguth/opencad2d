@@ -49,7 +49,11 @@ namespace OpenCAD2D.Wpf
                     .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                ToggleVariable("ORTHOMODE", "ORTHO").KeptIn(CadVariableStorage.Drawing).WithoutUndo(selfRecorded: true)
+                CadSystemVariable
+                    .Integer("ORTHOMODE", 0, 1, () => FindToggle("ORTHO").IsOn ? 1 : 0, SetOrthomode)
+                    .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
+                    .SettingTheSameValue()
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -594,6 +598,17 @@ namespace OpenCAD2D.Wpf
                 () => FindToggle(toggle).IsOn ? 1 : 0,
                 v => SetToggle(FindToggle(toggle), v != 0)
             );
+
+        /// <summary>
+        /// ORTHOMODE set: ORTHO follows, and 1 turns POLAR off, when ORTHOMODE is 1 already too (AUTOSNAP 63 to 55), as
+        /// AutoCAD 2021 does; 0 leaves POLAR as it is.
+        /// </summary>
+        private void SetOrthomode(int value)
+        {
+            StatusToggleViewModel ortho = FindToggle("ORTHO");
+            SetToggle(ortho, value != 0);
+            TurnOffOtherOfOrthoAndPolar(ortho);
+        }
 
         /// <summary>OSMODE set: the snaps of its bits ticked, and OSNAP off where it holds 16384, as AutoCAD reads it.</summary>
         private void SetOsmode(int value)

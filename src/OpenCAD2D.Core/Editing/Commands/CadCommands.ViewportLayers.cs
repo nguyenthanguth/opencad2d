@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -32,6 +33,11 @@ namespace OpenCAD2D
             "Vpvisdflt",
         };
 
+        // As LayoutViewportLayerOptions, with PStyle after LWeight, for a drawing of named plot styles.
+        private static readonly string[] NamedViewportLayerOptions = LayoutViewportLayerOptions
+            .SelectMany(o => o == "LWeight" ? new[] { o, "PStyle" } : new[] { o })
+            .ToArray();
+
         private static readonly string[] RemoveOverrideOptions =
         {
             "Color",
@@ -61,7 +67,10 @@ namespace OpenCAD2D
         /// <summary>
         /// VPLAYER: on a layout tab "Enter an option
         /// [?/Color/Ltype/LWeight/TRansparency/Freeze/Thaw/Reset/reMoveoverrides/Newfrz/Vpvisdflt]:", and on the Model tab only
-        /// "Enter an option [Newfrz/Vpvisdflt]:", until Enter. Color, Ltype, LWeight, TRansparency, reMoveoverrides, Freeze,
+        /// "Enter an option [Newfrz/Vpvisdflt]:", until Enter. A drawing with named plot styles (PSTYLEMODE 0) is offered PStyle
+        /// after LWeight, which asks "Enter Plot Style Name or [?] &lt;Normal&gt;:" (Enter goes back to the options; a name the
+        /// layout's table does not have is "Unknown plot style."); in a colour-dependent drawing PStyle typed asks the options
+        /// again, as AutoCAD 2021 does. Color, Ltype, LWeight, PStyle, TRansparency, reMoveoverrides, Freeze,
         /// Thaw and Reset take layer names (commas and wild cards, as WALL*,DIM) or, on Enter, the layers of objects selected,
         /// then the viewports: All across all layouts, those Selected (temporarily switching to paper space when in MSPACE), the
         /// Current one or all eXcept current.
@@ -72,14 +81,56 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeyword(
-                    "Enter an option",
-                    c.Document.CurrentSpace.IsModel ? ModelViewportLayerOptions : LayoutViewportLayerOptions
-                );
+                bool named = !c.Database.PlotStyleMode;
+                string[] options =
+                    c.Document.CurrentSpace.IsModel ? ModelViewportLayerOptions
+                    : named ? NamedViewportLayerOptions
+                    : LayoutViewportLayerOptions;
+                CadPrompt ask = CadPrompt.ForKeyword("Enter an option", options);
+
+                if (!c.Document.CurrentSpace.IsModel)
+                {
+                    ask = named ? ask.Abbreviating(new[] { "PStyle" }, new[] { "P" }) : ask.Hiding("PStyle", "P");
+                }
+
+                yield return ask;
 
                 if (c.Input.IsNone)
                 {
                     yield break;
+                }
+
+                if (c.Input.Is("PStyle") || c.Input.Is("P"))
+                {
+                    if (!named)
+                    {
+                        continue;
+                    }
+
+                    var style = new Ref<string>();
+
+                    foreach (CadPrompt prompt in AskViewportLayerPlotStyle(c, style))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (style.Value == null)
+                    {
+                        continue;
+                    }
+
+                    string chosen = style.Value;
+
+                    foreach (
+                        CadPrompt prompt in ApplyViewportOverride(c, (vps, layers) =>
+                            SetViewportPlotStyle(c, vps, layers, chosen)
+                        )
+                    )
+                    {
+                        yield return prompt;
+                    }
+
+                    continue;
                 }
 
                 if (c.Input.Is("?"))
@@ -799,6 +850,87 @@ namespace OpenCAD2D
                     yield break;
                 }
             }
+        }
+
+        /// <summary>
+        /// VPLAYER PStyle value prompt: "Enter Plot Style Name or [?] &lt;Normal&gt;:", the names those of the current layout's
+        /// table (<see cref="CadCurrentPlotStyle.Names"/> without ByLayer and ByBlock); leaves <paramref name="style"/> null when
+        /// Enter ends it.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskViewportLayerPlotStyle(CadCommandContext c, Ref<string> style)
+        {
+            while (true)
+            {
+                yield return CadPrompt.ForString("Enter Plot Style Name or [?]", "Normal").AllowingSpaces();
+
+                if (c.Input.Kind != CadInputKind.Text)
+                {
+                    yield break;
+                }
+
+                string typed = c.Input.Text.Trim().Trim('"');
+
+                if (typed.Length == 0)
+                {
+                    yield break;
+                }
+
+                List<string> names = CadCurrentPlotStyle
+                    .Names(c.Document)
+                    .Where(n => n != CadCurrentPlotStyle.ByLayer && n != CadCurrentPlotStyle.ByBlock)
+                    .ToList();
+
+                if (typed == "?")
+                {
+                    c.Write("Plot Style Names:");
+                    c.Write("=================");
+                    names.ForEach(c.Write);
+                    continue;
+                }
+
+                style.Value = names.FirstOrDefault(n => string.Equals(n, typed, StringComparison.OrdinalIgnoreCase));
+
+                if (style.Value != null)
+                {
+                    yield break;
+                }
+
+                c.Write("Unknown plot style.");
+            }
+        }
+
+        /// <summary>
+        /// Overrides the plot style of layers in viewports; a style of the table that ACAD_PLOTSTYLENAME has no entry of yet is
+        /// given one first, as AutoCAD adds it when the style is first used.
+        /// </summary>
+        private static CadEditResult SetViewportPlotStyle(
+            CadCommandContext c,
+            IReadOnlyList<string> viewports,
+            IReadOnlyList<string> layers,
+            string style
+        )
+        {
+            if (CadLayerEditor.FindPlotStyle(c.Database, style) == null)
+            {
+                CadEditResult added = c.Document.ApplyEdit(
+                    c.Command.Name,
+                    new[]
+                    {
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Plot style " + style, null, style)
+                        {
+                            DrawsNothing = true,
+                        },
+                    },
+                    s => CadCurrentPlotStyle.HandleOf(s.Database, style)
+                );
+
+                if (!added.Succeeded)
+                {
+                    return added;
+                }
+            }
+
+            return CadViewportLayerEditor.SetPlotStyle(c.Document, viewports, layers, style);
         }
 
         /// <summary>

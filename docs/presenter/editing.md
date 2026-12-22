@@ -3046,7 +3046,8 @@ it has on and thawed is thawed there, and with "Turn off layers not found in lay
 name are frozen there too. A state keeps the layers of external references too (`grid|GRID`, with a group 93 of the bits of what the drawing changed of it, 0 for nothing), and one saved while a viewport is worked
 through keeps the layers as that viewport shows them, as AutoCAD 2021 saves it: a layer frozen in the viewport carries flag 32 of its group 90
 and its colour, linetype, lineweight and transparency are the viewport's overrides where it has any (the plot style of a drawing of named plot styles is too, which was not measured; its group 1 in a drawing plotted by colour stays `Color_` and the layer's own colour index). Restored plain, such a layer is frozen in the drawing and takes
-that colour (AutoCAD 2021 does so too); restored as viewport overrides it is frozen in that viewport. Locking, plotting, the freeze in new viewports and the current layer have no form of one
+that colour (AutoCAD 2021 does so too); it is frozen whether or not the state's mask holds Frozen (flag 2, frozen in the drawing,
+is restored under the mask only). Restored as viewport overrides it is frozen in that viewport. Locking, plotting, the freeze in new viewports and the current layer have no form of one
 viewport and stay as they are. New… shows New Layer State to Save, its name (the drawing's states offered in its list)
 and an optional Description, which the manager's Description column shows; a name the drawing has is asked about first,
 and Yes replaces that state with the layers as they stand and the new description, the properties it restores kept.
@@ -6379,12 +6380,18 @@ The display draws a viewport without the layers frozen in it and with its overri
 in the plan viewport is drawn red there and cyan in the detail viewport. Transparency is not drawn, the layer's own nor an
 override.
 
-On a layout tab VPLAYER asks `Enter an option [?/Color/Ltype/LWeight/TRansparency/Freeze/Thaw/Reset/reMoveoverrides/Newfrz/Vpvisdflt]:` until Enter, and on the Model tab
+On a layout tab VPLAYER asks `Enter an option [?/Color/Ltype/LWeight/TRansparency/Freeze/Thaw/Reset/reMoveoverrides/Newfrz/Vpvisdflt]:` until Enter (in a drawing of
+named plot styles `PStyle` follows `LWeight`), and on the Model tab
 only `Enter an option [Newfrz/Vpvisdflt]:` (refusing layout-only options with `Invalid option keyword.`), all one undo
 step. `Color` (`New color [Truecolor/COlorbook] :` for ACI 1–255, standard color names, or `Truecolor` `Red,Green,Blue:`),
 `Ltype` (`Enter loaded linetype name or [?] <Continuous>:`, loading a linetype from the built-in set when the drawing lacks it and listing loaded linetypes on `?`), `LWeight` (`Enter lineweight (0.0mm - 2.11mm):`, accepting `Default`, standard widths, or rounding non-standard positive widths to the nearest valid width),
 `TRansparency` (`Enter transparency value (0-90):`), and `reMoveoverrides` (`Enter an option [Color/Ltype/LWeight/PStyle/TRansparency/All]:`, clearing one override property or all without thawing frozen layers) ask `Enter layer name(s) to receive VP property override or <specify layers by object selection>:` and write or clear the same `ADSK_XREC_LAYER_*_OVR` viewport overrides through `CadViewportLayerEditor` (saved and reopened in DXF and DWG). Freeze, Reset, and all five override options take layer names, with commas and wild cards (`D*,TEXT`), or on Enter the layers of objects
 selected (while Thaw prompts `Enter layer name(s) to thaw:` without object selection), then `Specify viewport(s) [All/Select/Current/eXcept current] <Current>:`, where All and eXcept current span every layout in the drawing and Select (as well as `?`) temporarily switches to paper space (`Switching to Paper space.` / `Switching to Model space.`) when called in MSPACE so viewport borders can be picked.
+In a drawing of named plot styles (`$PSTYLEMODE` 0) `PStyle` (`P`) asks `Enter Plot Style Name or [?] <Normal>:` (`?` lists the
+styles of the layout's plot style table; a name is taken with letters of either case; `Unknown plot style.` asks again) and then
+the layers and viewports as `Color` does. The override is the layer's `ADSK_XREC_LAYER_PLOTSTYLE_OVR`, and PLOT, plot preview and
+the drawing rendered to PDF or an image plot what the viewport shows with it. In a drawing plotted by colour `PStyle` is not
+offered, and typing it only repeats the prompt.
 Reset sets each layer as its New VP Freeze says; Newfrz adds layers frozen in all viewports and sets their New VP Freeze flag (`ViewportVisibilityDefault`) so future viewports also freeze them and Reset keeps them frozen (a name with a character a layer cannot hold says `Invalid layer name.` and the command goes on with the next);
 Vpvisdflt asks `Enter layer name(s) to change viewport visibility or <specify layers by object selection>:` (as Freeze and Reset also ask `or <specify layers by object selection>:`) and sets New VP Freeze; `?` lists the layers frozen in a viewport after a blank line (`  *NONE*` when none are frozen, else `"<name>"` per line). LAYVPI, through a viewport, freezes the layer of
 each object picked in every other viewport, of all layouts or of the current one (Settings), and Undo thaws the last again.

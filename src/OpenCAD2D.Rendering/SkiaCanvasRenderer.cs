@@ -7493,11 +7493,18 @@ namespace OpenCAD2D.Wpf
             {
                 Affine2 inner = viewport.ModelToPaper.Then(m);
                 double previousDashZoomFactor = _dashZoomFactor;
+                CadPlotStyleResolver styles = _plot?.Resolver ?? options.PlotPreview;
                 _viewportDepth++;
                 canvas.Save();
 
                 try
                 {
+                    // A layer plots here in the plot style the viewport overrides it with, where it does (VPLAYER PStyle).
+                    if (styles != null)
+                    {
+                        styles.Viewport = viewport.Handle;
+                    }
+
                     // PSLTSCALE = 1 scales model-space linetypes inside this viewport to paper units (1 / viewport.Scale);
                     // MSLTSCALE only applies in Model Space, so divide out any factor baked into the shared model list.
                     _dashZoomFactor = ViewportDashes.FactorOf(viewport);
@@ -7570,6 +7577,12 @@ namespace OpenCAD2D.Wpf
                 finally
                 {
                     _dashZoomFactor = previousDashZoomFactor;
+
+                    if (styles != null)
+                    {
+                        styles.Viewport = null;
+                    }
+
                     _viewportDepth--;
                     canvas.Restore();
                 }

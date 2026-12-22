@@ -280,7 +280,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void TypedOrthomodeAndAutosnap_LeaveTheOtherOnAsAutoCadDoes()
+        public void TypedOrthomodeTurnsPolarOff_AndTypedAutosnapLeavesOrthoOn_AsAutoCadDoes()
         {
             OnModel(
                 (model, folder) =>
@@ -290,10 +290,9 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     Type(model, "ORTHOMODE", "1");
                     Assert.True(Toggle(model, "ORTHO").IsOn);
-                    Assert.True(Toggle(model, "POLAR").IsOn);
-                    Assert.Equal("63", Value(model, "AUTOSNAP"));
+                    Assert.False(Toggle(model, "POLAR").IsOn);
+                    Assert.Equal("55", Value(model, "AUTOSNAP"));
 
-                    Type(model, "AUTOSNAP", "55");
                     Type(model, "AUTOSNAP", "63");
                     Assert.True(Toggle(model, "ORTHO").IsOn);
                     Assert.True(Toggle(model, "POLAR").IsOn);

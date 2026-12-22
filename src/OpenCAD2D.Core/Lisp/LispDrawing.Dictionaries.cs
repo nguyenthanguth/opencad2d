@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using GeometryHelper.Dxf;
 
@@ -596,23 +597,64 @@ namespace OpenCAD2D.Lisp
             );
         }
 
+        // What (entdel) answers nil for in AutoCAD 2021's console: objects by their kind, and dictionaries of the root by name.
+        private static readonly string[] NeverErasedKinds = { "LAYOUT", "ACDBPLACEHOLDER", "VISUALSTYLE" };
+
+        private static readonly string[] NeverErasedMaterials = { "ByBlock", "ByLayer", "Global" };
+
+        private static readonly string[] NeverErasedDictionaries =
+        {
+            "ACAD_GROUP",
+            "ACAD_LAYOUT",
+            "ACAD_MATERIAL",
+            "ACAD_MLINESTYLE",
+            "ACAD_PLOTSETTINGS",
+            "ACAD_PLOTSTYLENAME",
+            "ACAD_SCALELIST",
+            "ACAD_VISUALSTYLE",
+        };
+
         /// <summary>
         /// <c>entdel</c> of an object of the OBJECTS section: an object a dictionary holds is erased and its entry taken out; the
-        /// root dictionary is not erased (nil), and an object no dictionary holds stays, as AutoCAD answers (probe d3). Gives the
-        /// name.
+        /// root dictionary, a layout, a plot style, a visual style, the materials ByBlock, ByLayer and Global and the dictionaries the
+        /// drawing cannot do without (ACAD_LAYOUT, ACAD_GROUP, ACAD_SCALELIST and the like) are not erased (nil), and an object no
+        /// dictionary holds stays, as AutoCAD answers (probe d3). Gives the name.
         /// </summary>
         private static object EraseObject(CadCommandSession session, LispEntityName name, string handle)
         {
             DxfFile file = session.Document.Database.File;
             DxfItem item = file.ObjectItem(handle);
 
-            if (item == null || string.Equals(handle, file.RootDictionaryHandle(), StringComparison.OrdinalIgnoreCase))
+            if (
+                item == null
+                || string.Equals(handle, file.RootDictionaryHandle(), StringComparison.OrdinalIgnoreCase)
+                || NeverErasedKinds.Contains(item.Type)
+                || file.ObjectItem(file.RootDictionaryHandle()) is DxfItem root
+                    && EntriesOf(file, root)
+                        .Any(e =>
+                            string.Equals(e.Handle, handle, StringComparison.OrdinalIgnoreCase)
+                            && NeverErasedDictionaries.Contains(e.Name, StringComparer.OrdinalIgnoreCase)
+                        )
+            )
             {
                 return null;
             }
 
             string ownerHandle = file.OwnerOf(item);
             DxfItem owner = ownerHandle == null ? null : file.ObjectItem(ownerHandle);
+
+            if (
+                item.Type == "MATERIAL"
+                && owner?.Type == "DICTIONARY"
+                && EntriesOf(file, owner)
+                    .Any(e =>
+                        string.Equals(e.Handle, handle, StringComparison.OrdinalIgnoreCase)
+                        && NeverErasedMaterials.Contains(e.Name, StringComparer.OrdinalIgnoreCase)
+                    )
+            )
+            {
+                return null;
+            }
 
             // The extension dictionary of an entity is erased by itself, its owner keeping the pointer (AutoCAD 2021, probe m/entmod d1).
             if (
