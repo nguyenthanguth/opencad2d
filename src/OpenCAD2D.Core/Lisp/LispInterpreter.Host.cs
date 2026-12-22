@@ -121,9 +121,10 @@ namespace OpenCAD2D.Lisp
                 throw new LispException("evaluation aborted", isHard: true);
             }
 
-            // A callback that runs at once, for an event no evaluation was going on at, has nobody to wait for the user; one that
-            // runs inside an evaluation waits as the evaluation does (AutoCAD 2021, probe m1: getstring in a callback works).
-            if (_reacting > 0 && _idleReactions)
+            // A callback that runs at once, for an event no evaluation was going on at, has nobody to wait for the user, and nor
+            // has a file loaded before it; one that runs inside an evaluation waits as the evaluation does (AutoCAD 2021, probe
+            // m1: getstring in a callback works).
+            if (_idleReactions)
             {
                 throw new LispException("AutoCAD rejected function");
             }
@@ -450,7 +451,6 @@ namespace OpenCAD2D.Lisp
         /// <returns>The evaluation's result, whose output is what the callbacks wrote.</returns>
         internal LispResult RunReactions(IReadOnlyList<LispReactionCall> calls)
         {
-            QueueReactions(calls);
             _idleReactions = true;
 
             try
@@ -458,6 +458,9 @@ namespace OpenCAD2D.Lisp
                 return Execute(
                     () =>
                     {
+                        // Queued here, not before: an evaluation starts by loading what other drawings handed over, and that
+                        // may ask the owner, which answers what is queued and whose text is thrown away.
+                        QueueReactions(calls);
                         DrainReactions();
                         return null;
                     },

@@ -14,8 +14,10 @@ namespace OpenCAD2D.UnitTest
     /// <summary>
     /// A crafted drawing must not hang the app: a FIELD that points back at itself, and a DIESEL variable that doubles itself;
     /// and what the canvas draws on several threads must not share what is not safe to share: the gradients of a highlight, the
-    /// plot style resolver of a plot preview.
+    /// plot style resolver of a plot preview. It runs with no other test beside it: the render worker pool is one for the whole
+    /// process, and a highlight that finds it held by another test's drawing is drawn by one thread, not by tiles.
     /// </summary>
+    [Collection(ViewerSpeedCollection.Name)]
     public class Fp9HardeningTests
     {
         private static readonly DateTime Moment = new DateTime(2026, 11, 17, 3, 21, 5);
