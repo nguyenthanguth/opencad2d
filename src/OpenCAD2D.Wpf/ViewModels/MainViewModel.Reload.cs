@@ -141,6 +141,7 @@ namespace OpenCAD2D.Wpf
 
             RaiseOpenDocumentsChanged();
             Say("Reloaded " + document.Title + " from its file.");
+            SayReadLosses(document);
             return true;
         }
     }

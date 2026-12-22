@@ -689,8 +689,10 @@ are `moveto`, `lineto` and `stroke` with their colour, line weight in points and
 one of the base fonts (Helvetica, Times or Courier, in the look of its bold and italic) at its height, angle, width
 factor and slant, aligned by `stringwidth`; everything is clipped to the box. When a text contains Latin-1 characters (codes
 128 to 255), the prolog re-encodes that base font with `ISOLatin1Encoding` (`/<Font>-Latin1`) and writes each character outside printable ASCII in octal so
-Latin-1 glyphs print as written (`café` writes `(caf\351)` in `/Helvetica-Latin1`); characters above code 255 are replaced by
-`?` (`\077`).
+Latin-1 glyphs print as written (`café` writes `(caf\351)` in `/Helvetica-Latin1`); a diameter sign is written as the slashed O. A
+text with a letter above code 255, or one beyond ASCII in a TCVN (`.Vn...`) or VNI font, is written as the outlines of its
+own font, filled (AutoCAD 2021 writes every text as geometry); only where that font cannot be read is it set in the base
+font, a letter above code 255 then `?` (`\077`).
 
 **STLOUT** asks `Select solids or watertight meshes:` and, as the presenter has no solids, answers what is selected with
 `2 were filtered out` (`1 was filtered out`) and asks again, as AutoCAD 2021's console does for a drawing of no solids
@@ -896,6 +898,9 @@ the command line file by file, `Overwrite file ... with file ...? [Yes/No/yes to
 necessary** does not ask, except for a read-only file. A package is made under a temporary name and then put in its
 place; where a folder cannot be written, the files that were there are put back, and if one of them cannot be, all that
 were set aside are kept in a folder the message names.
+
+One run at a time writes into a folder: another is refused with `Another transmittal is being written into <folder>.`
+Where the folder picker is given the drawing's own folder, the files go into a folder of the package's name inside it.
 
 **-ETRANSMIT** asks the same on the command line, and so do scripts, AutoLISP (`(command "-ETRANSMIT" ...)`), programs
 and ETRANSMIT with FILEDIA 0; a run started by one of those, or with FILEDIA 0, is not stopped by Esc:

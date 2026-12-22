@@ -352,6 +352,11 @@ namespace OpenCAD2D.Wpf
             if (Transmittal.Setup.NameRule == CadTransmittalNameRule.Prompt && AskPackagePath != null)
             {
                 path = AskPackagePath(path);
+
+                if (path != null && Transmittal.Setup.PackageType == CadTransmittalPackageType.Folder)
+                {
+                    path = Transmittal.FolderPicked(path);
+                }
             }
 
             PackagePath = path;

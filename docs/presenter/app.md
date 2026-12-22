@@ -543,6 +543,10 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   [AutoLISP](lisp.md#dropping-a-file-on-the-window) says); the file list lists the DWG and DXF files of the folder. A file is read as a DWG where its first bytes
   say so ("AC1032" of AutoCAD 2018), whatever its name; a DWG of a version not read, R14 among them, is said on the command
   line, "Cannot open old.dwg: The DWG version AC1014 (R14) is not read yet; …", and not opened as a recovered DXF.
+- Where a DWG opens with something left out (damaged objects, types that are not read yet, the data of its 3D solids), the
+  command line says so after `Opened ...` (also after a reload and RECOVER), for example "2 objects of this drawing could
+  not be read (damaged 2). Saving the drawing over the file loses them." Keep the file and use Save As to keep what it
+  holds.
 - Save As (Ctrl+Shift+S, SAVEAS) shows Save Drawing As with AutoCAD 2018 Drawing (*.dwg) first and a DXF of each version after it,
   the newest first, as AutoCAD 2021 names them: AutoCAD 2018 DXF, AutoCAD 2013/LT2013 DXF, 2010/LT2010, 2007/LT2007,
   2004/LT2004, 2000/LT2000 and R12/LT2 (*.dxf); the type of the drawing's file is chosen first, the DXF of the version it was last

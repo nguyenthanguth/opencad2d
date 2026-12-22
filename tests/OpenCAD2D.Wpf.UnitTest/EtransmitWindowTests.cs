@@ -392,6 +392,26 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void TheDrawingsOwnFolderPicked_TakesAFolderOfThePackagesNameInIt()
+        {
+            OnSta(() =>
+            {
+                CadTransmittalSetups setups = Setups();
+                setups.Current.PackageType = CadTransmittalPackageType.Folder;
+                var dialog = new EtransmitViewModel(Ground(), setups, Styles);
+
+                // The folder the picker starts in, taken as it stands.
+                dialog.AskPackagePath = offered => Project;
+
+                Assert.True(dialog.Accept());
+
+                Assert.Equal(Path.Combine(Project, dialog.Transmittal.PackageName), dialog.PackagePath);
+                dialog.Transmittal.Write(dialog.Files, dialog.PackagePath);
+                Assert.True(File.Exists(Path.Combine(dialog.PackagePath, "Ground floor.dwg")));
+            });
+        }
+
+        [Fact]
         public void Esc_StopsTheWork_AndAnErrorOfTheWorkComesThrough()
         {
             OnSta(() =>

@@ -6279,7 +6279,8 @@ The rows of a dimension are those of AutoCAD 2021, each written as an override o
   mark size** of a mark that is None.
 
 Giving a dimension a **Dim style**, the one it has too, takes its overrides away (an arrow size of 5 or a red dimension line
-is that of the style again); its words, their place and their rotation stay.
+is that of the style again); its words, their place and their rotation stay. Picking the style it has in the list of
+Properties or Quick Properties (a click on it, or Enter) does this too.
 
 The rows of a TEXT and an attribute definition are those of AutoCAD 2021:
 

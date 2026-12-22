@@ -443,6 +443,20 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Whether a text's style names a TrueType font's file and no SHX font draws it; the file is not looked for.</summary>
+        internal bool IsTrueTypeText(DxfDBText text)
+        {
+            if (_builder.IsInShx(text) || !Database.TextStyleTable.Has(text.TextStyleName))
+            {
+                return false;
+            }
+
+            string file = Database.TextStyleTable[text.TextStyleName].FileName.Trim();
+            return file.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase)
+                || file.EndsWith(".ttc", StringComparison.OrdinalIgnoreCase)
+                || file.EndsWith(".otf", StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>How far below and above its baseline the ink of a text runs, as MIRROR measures it; false where the font's letters are not read.</summary>
         internal bool TextInkHeight(DxfDBText text, out double bottom, out double top)
         {
@@ -693,7 +707,15 @@ namespace OpenCAD2D
             bool hasPath
         )
         {
-            DxfDatabase database = CadDrawingFile.Open(path, progress, cancellationToken, out bool isDwg);
+            DxfDatabase database;
+            bool isDwg;
+            IReadOnlyList<string> lost;
+
+            using (var loss = new CadReadLoss())
+            {
+                database = CadDrawingFile.Open(path, progress, cancellationToken, out isDwg);
+                lost = loss.Sentences();
+            }
 
             // A DXF's header values left out read as AutoCAD's own drawing has them; a DWG's header is whole.
             if (!isDwg)
@@ -715,7 +737,7 @@ namespace OpenCAD2D
                 database.File.ReadDrawingAhead(cancellationToken);
             }
 
-            var document = new CadDocument(WithHandles(database), fileName, hasPath);
+            var document = new CadDocument(WithHandles(database), fileName, hasPath) { ReadLosses = lost };
 
             // A template opened to be edited keeps its description: QSAVE writes it again, and Save As shows it.
             if (isDwg && CadDrawingFile.IsTemplateName(fileName))
@@ -725,6 +747,12 @@ namespace OpenCAD2D
 
             return document;
         }
+
+        /// <summary>
+        /// Gets what of the file the drawing was opened from could not be read, a sentence each for the command line; saving
+        /// the drawing over the file loses it. Empty where it was read whole.
+        /// </summary>
+        internal IReadOnlyList<string> ReadLosses { get; set; } = Array.Empty<string>();
 
         /// <summary>Opens a DXF from a stream, reading the header values it leaves out as <see cref="Open(string)"/> does.</summary>
         /// <param name="stream">The stream of the bytes of the file.</param>

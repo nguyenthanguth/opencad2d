@@ -39,15 +39,21 @@ namespace OpenCAD2D
             CadPaths.ThrowIfReservedDeviceForOpen(path);
             string openPath = CadSettingsFile.LongIfNeeded(path);
             DxfDatabase database;
+            IReadOnlyList<string> lost = Array.Empty<string>();
 
             if (CadDrawingFile.IsDwg(path))
             {
-                database = GeometryHelper.Dwg.DwgReader.Open(
-                    openPath,
-                    null,
-                    null,
-                    System.Threading.CancellationToken.None
-                );
+                using (var loss = new CadReadLoss())
+                {
+                    database = GeometryHelper.Dwg.DwgReader.Open(
+                        openPath,
+                        null,
+                        null,
+                        System.Threading.CancellationToken.None
+                    );
+                    lost = loss.Sentences();
+                }
+
                 report = database.Audit(true);
             }
             else
@@ -57,7 +63,9 @@ namespace OpenCAD2D
 
             // As a file opened is: a drawing of R2007 or later with no list of scales is given the default list.
             CadAnnotationScale.EnsureList(database);
-            return CadDocument.From(database, CadSettingsFile.FileNameOf(path) + " (recovered)");
+            CadDocument document = CadDocument.From(database, CadSettingsFile.FileNameOf(path) + " (recovered)");
+            document.ReadLosses = lost;
+            return document;
         }
 
         /// <summary>
