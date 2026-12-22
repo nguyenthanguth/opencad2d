@@ -274,13 +274,14 @@ namespace OpenCAD2D.UnitTest
                 l.IndexOf("Select object to break dimensions", StringComparison.OrdinalIgnoreCase) >= 0
             );
 
-            // Single pick of unlocked LINE ("0 found") and ALL ("2 found").
+            // Single pick of unlocked LINE ("0 found") and ALL ("2 found, 2 total").
             CadCommandSession pickAndAll = Session(document);
             Run(pickAndAll, "DIMBREAK", "M", new[] { lineHandle });
             Assert.Contains("0 found", pickAndAll.History);
             Assert.Empty(pickAndAll.Gathering);
             Run(pickAndAll, "ALL");
-            Assert.Contains("2 found", pickAndAll.History);
+            // AutoCAD 2021 (ss2 DIMBREAK_line_all): the rejected pick counts, so ALL says the total
+            Assert.Contains("2 found, 2 total", pickAndAll.History);
             Assert.Equal(
                 new[] { dimension.Handle, mleader.Handle }.OrderBy(h => h).ToArray(),
                 pickAndAll.Gathering.OrderBy(h => h).ToArray()

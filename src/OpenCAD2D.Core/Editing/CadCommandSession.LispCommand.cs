@@ -311,6 +311,7 @@ namespace OpenCAD2D
             _lispTyped = false;
 
             _lispFeeding = true;
+            _saidFound = false;
 
             try
             {
@@ -356,10 +357,7 @@ namespace OpenCAD2D
             }
 
             // "0 found" is the answer of "Select objects:", not a refusal; the prompt is asked again with nothing wrong.
-            bool nothingFound =
-                asked.Kind == CadPromptKind.Selection
-                && _history.Count > mark
-                && _history[_history.Count - 1] == "0 found";
+            bool nothingFound = asked.Kind == CadPromptKind.Selection && _saidFound;
             return !took && ReferenceEquals(Prompt, asked) && !nothingFound ? LispFeed.Refused : LispFeed.Done;
         }
 

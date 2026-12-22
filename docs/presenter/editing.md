@@ -277,7 +277,7 @@ where QTEXTMODE is 1.
 | `AU` | a click on an object picks it, on nothing starts a box, as without it |
 | `SU`, `O` | accepted as AutoCAD 2021's `SUbobject` and `Object` keywords and do nothing (no 3D sub-object selection in 2D) |
 
-The line counts as AutoCAD's: `1 found`, `2 found, 1 group` (when `PICKSTYLE` bit 1 expands selectable groups), `2 found (1 duplicate), 3 total`, `1 found` when removing on an empty selection, and `1 found, 1 removed, 2 total`. Anything else is
+The line counts as AutoCAD's: `1 found`, `2 found, 1 group` (when `PICKSTYLE` bit 1 expands selectable groups), `2 found (1 duplicate), 3 total`, `1 found` when removing on an empty selection, and `1 found, 1 removed, 2 total`. The total is written, as AutoCAD 2021 writes it, once an earlier pick or option of the same selection found something and this one does too, even where the set was emptied between: a pick, `U` and another pick say `1 found` and `1 found, 1 total`. A pick that a filter drops or a locked layer keeps out counts too: under a LINE filter a picked circle says `0 found` and the line after it `1 found, 1 total`, and under `":L"` a locked line says `1 found`, `1 was on a locked layer.` and the next pick `1 found, 1 total`. A window round nothing does not count, and says `0 found` alone. A command that asks its objects again with none gathered starts the count afresh. Anything else is
 `*Invalid selection*` with `Expects a point or` and the options (ending with `/SUbobject/Object` on standard selection prompts). Window, Crossing, BOX, Fence, WPolygon and CPolygon draw
 their band on the canvas as their points are given (`CadPrompt.Band`), and
 [`PickIndex`](xref:OpenCAD2D.PickIndex) answers them: `Fence(points)`, `WindowPolygon(ring)` and
