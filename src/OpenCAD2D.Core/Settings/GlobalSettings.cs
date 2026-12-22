@@ -2175,6 +2175,7 @@ namespace OpenCAD2D
             w.Value("paletteColumnWidth", _paletteColumnWidth);
             w.Close();
             WritePalettes(w);
+            WriteCommandLine(w);
             WriteMainWindow(w);
             WriteInputAndRecords(w);
             w.Close();
@@ -2432,6 +2433,7 @@ namespace OpenCAD2D
                 ReadPaletteWindows();
                 Number("panels", "paletteColumnWidth", v => _s.PaletteColumnWidth = v);
                 ReadPalettes();
+                ReadCommandLine();
                 Flag("input", "autoComplete", v => _s.AutoComplete = v);
                 Flag("input", "autoCorrect", v => _s.AutoCorrect = v);
                 Flag("input", "searchSystemVariables", v => _s.SearchSystemVariables = v);
@@ -2662,6 +2664,27 @@ namespace OpenCAD2D
                     Number(group, "share", v => share = v);
                     Flag(group, "allowDocking", v => allow = v);
                     _s.KeepPaletteState(name, new CadPaletteState(dock, side, order, share, allow));
+                }
+            }
+
+            // Each value of the command line is taken alone; its place is taken where the group says where it is docked.
+            private void ReadCommandLine()
+            {
+                const string group = "commandLine";
+                Number(group, "promptLines", v => _s.CommandPromptLines = Whole(v));
+                Number(group, "transparency", v => _s.CommandLineTransparency = Whole(v));
+                string dock = null;
+                double left = 0.0;
+                double bottom = 0.0;
+                double width = 0.0;
+                Text(group, "dock", v => dock = v);
+                Number(group, "left", v => left = v);
+                Number(group, "bottom", v => bottom = v);
+                Number(group, "width", v => width = v);
+
+                if (dock != null)
+                {
+                    _s.CommandLinePlace = new CadCommandLinePlace(dock, left, bottom, width);
                 }
             }
 

@@ -4,6 +4,8 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** As AutoCAD 2021's, the command line can float over the drawing and dock at its top or bottom: drag the grip in the margin left of its input. Floating, it is a bar with the last CLIPROMPTLINES lines above it for 3 seconds; F2 opens its history up to half of the drawing's height. CLIPROMPTLINES (0 to 50, 3 by default) and CLISTATE are new variables. A command line never dragged looks as before.
+- **CHANGED.** The command line shows "Type a command" only while nothing is asked: beside a prompt such as `Specify first point:` the box is empty, docked or floating, as AutoCAD 2021 has it.
 - **NEW.** The Properties of a dimension have the rows of AutoCAD 2021 (measured) that were missing: Center mark, Center mark size, Dim line and Show Ext line of a radius or diameter, Suppress zero feet and inches, and the Alternate Units and Tolerances groups. A row that cannot be set as the dimension stands is read only.
 - **FIXED.** An angular dimension has Angle format in Properties, which changes the angle it writes, in place of Dim units, which did nothing to it.
 - **CHANGED.** Giving a dimension another Dim style in Properties (and by MCP and Python) takes its overrides away, as AutoCAD 2021 does, for the style it has already too: an arrow size of 5 is that of the new style again. Its words, their place and their rotation stay.
