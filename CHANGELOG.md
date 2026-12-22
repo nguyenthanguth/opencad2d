@@ -4,6 +4,8 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A reactor of AutoLISP no longer loses what its callback writes when the event (a save, a command, a variable) is the first evaluation after another drawing's `vl-load-all`: the callback ran but its text was lost. A file loaded that way that asks the user (`getstring`) at such an event is refused with `AutoCAD rejected function`, where AutoLISP stayed stuck in the drawing.
+
 ## 4.1.0 (2026-12-21)
 
 A minor version: new features and fixes, nothing removed or renamed. Needs GeometryHelper 14.1.0.

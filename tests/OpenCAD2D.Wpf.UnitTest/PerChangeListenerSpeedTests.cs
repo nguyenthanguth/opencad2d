@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Linq;
+using System.Reflection;
 using System.Windows.Threading;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -61,20 +63,78 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
+        // Judged against the same edits on a drawing a hundred times smaller, and not by a limit in seconds: late in a full run
+        // the fixed code has taken 0.44 s, more than the 0.3 s the fault took on its own. What an edit costs must not grow with
+        // the drawing; counting its entities at each edit made the large one four to five times slower.
         [Fact]
-        public void TwoHundredFiftyEditsOfOneCommand_OnADrawingOf50000Entities_TakeLessThan150Milliseconds()
+        public void TwoHundredFiftyEditsOfOneCommand_OnADrawingOf50000Entities_TakeAboutAsLongAsOnOneOf500()
+        {
+            using (var smallFolder = new TestFolder())
+            using (var folder = new TestFolder())
+            {
+                MainViewModel small = Big(smallFolder, 500);
+                MainViewModel big = Big(folder, 50000);
+                Pump();
+                var smallTimes = new List<double>();
+                var bigTimes = new List<double>();
+                double y = 20000;
+                bool within = false;
+
+                // Not counted: the first edits compile the code, and a slow small drawing would let a slow large one pass.
+                Milliseconds(small.Document, y);
+                Milliseconds(big.Document, y);
+                y += 100;
+
+                for (int run = 0; run < 5 && !within; run++)
+                {
+                    smallTimes.Add(Milliseconds(small.Document, y));
+                    bigTimes.Add(Milliseconds(big.Document, y));
+                    y += 100;
+                    within = bigTimes.Min() < 2 * smallTimes.Min() + 30;
+                }
+
+                Assert.True(
+                    within,
+                    "250 edits took "
+                        + SpeedGuard.Describe(bigTimes)
+                        + " on 50 000 entities and "
+                        + SpeedGuard.Describe(smallTimes)
+                        + " on 500."
+                );
+            }
+        }
+
+        private static double Milliseconds(CadDocument document, double y)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            var watch = Stopwatch.StartNew();
+            AddLines(document, 250, y);
+            watch.Stop();
+            return watch.Elapsed.TotalMilliseconds;
+        }
+
+        [Fact]
+        public void TheEditsOfOneCommand_DoNotCountTheEntitiesOfTheDrawing()
         {
             using (var folder = new TestFolder())
             {
-                MainViewModel model = Big(folder, 50000);
+                MainViewModel model = Big(folder, 500);
                 Pump();
-                double y = 20000;
 
-                SpeedGuard.AssertWithin(0.15, () =>
-                {
-                    AddLines(model.Document, 250, y);
-                    y += 100;
-                });
+                // The count is kept from the first ask until the next edit: null after an edit says nobody asked for it.
+                FieldInfo kept = typeof(CadDocument).GetField(
+                    "_entityCount",
+                    BindingFlags.Instance | BindingFlags.NonPublic
+                );
+                var counted = new List<bool>();
+                model.Document.Changed += (sender, e) => counted.Add(kept.GetValue(model.Document) != null);
+
+                AddLines(model.Document, 30, 20000);
+
+                Assert.Equal(30, counted.Count);
+                Assert.DoesNotContain(true, counted);
             }
         }
 

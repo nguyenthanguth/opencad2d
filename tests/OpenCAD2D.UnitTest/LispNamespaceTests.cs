@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using OpenCAD2D.Lisp;
 using Xunit;
@@ -200,6 +201,49 @@ namespace OpenCAD2D.UnitTest
             Expect(later, "ghnscount", "1");
             Assert.Contains(Path.GetFullPath(path), open.LoadedFiles);
             Assert.Contains(Path.GetFullPath(path), later.LoadedFiles);
+        }
+
+        [Fact]
+        public void TheCallbackOfAReactor_IsNotLost_WhenTheSaveFindsAFileAnotherDrawingLoadedAll()
+        {
+            // The reaction is an evaluation of its own, at whose start the other drawing's file is loaded; the check of the
+            // file asks the session, which must not answer the event there, where what it writes is thrown away
+            string path = File("ghnsreact.lsp", "(setq ghnsreact 1)\n");
+            string saved = Path.Combine(_folder, "ghnsreact.dxf");
+            var session = new CadCommandSession(EditingDrawings.Blank()) { PickAperture = 1.0 };
+            EditingDrawings.Run(
+                session,
+                "(defun cb (r a) (princ \"from-lisp\"))",
+                "(vlr-dwg-reactor nil '((:vlr-beginSave . cb)))"
+            );
+            Expect(new LispInterpreter(), "(vl-load-all \"" + path + "\")", "1");
+
+            session.Document.SaveAs(saved);
+
+            Assert.Contains("from-lisp", session.History.Select(l => l.TrimEnd()));
+        }
+
+        [Fact]
+        public void ALoadedAllFileThatAsksTheUser_IsRefused_WhenAReactorsEventLoadsIt()
+        {
+            // Nobody can answer a get function there: the evaluation is the reactor's own. The file asks in this session only,
+            // since every interpreter of the process loads it.
+            string path = File("ghnsask.lsp", "(if ghnsask (getstring \"Name: \"))\n");
+            string saved = Path.Combine(_folder, "ghnsask.dxf");
+            var session = new CadCommandSession(EditingDrawings.Blank()) { PickAperture = 1.0 };
+            EditingDrawings.Run(
+                session,
+                "(setq ghnsask 1)",
+                "(defun cb (r a) (princ \"from-lisp\"))",
+                "(vlr-dwg-reactor nil '((:vlr-beginSave . cb)))"
+            );
+            Expect(new LispInterpreter(), "(vl-load-all \"" + path + "\")", "nil");
+
+            session.Document.SaveAs(saved);
+            EditingDrawings.Run(session, "(strcat \"still\" \"-alive\")");
+
+            Assert.Contains("from-lisp", session.History.Select(l => l.TrimEnd()));
+            Assert.Contains("\"still-alive\"", session.History.Select(l => l.TrimEnd()));
         }
 
         [Fact]
