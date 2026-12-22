@@ -262,7 +262,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            DxfDimStyleTableRecord style = DimStyle(c);
+            DxfDimStyleTableRecord style = DimStyle(c, null);
 
             if (style == null)
             {

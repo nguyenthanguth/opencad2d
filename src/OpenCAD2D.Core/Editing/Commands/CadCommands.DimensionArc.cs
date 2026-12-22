@@ -43,7 +43,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> DimArc(CadCommandContext c)
         {
-            DxfDimStyleTableRecord style = DimStyle(c);
+            DxfDimStyleTableRecord style = DimStyle(c, CadDimStyleKind.Linear);
 
             if (style == null)
             {
@@ -423,7 +423,7 @@ namespace OpenCAD2D
             double textHeight = TextHeight(c, style);
             List<DxfEntity> picture = ArcLength(
                 style,
-                Dimscale(c),
+                DrawnScale(c, style),
                 textHeight,
                 center,
                 radius,

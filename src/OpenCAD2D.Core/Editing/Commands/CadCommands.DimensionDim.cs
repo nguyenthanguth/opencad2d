@@ -20,9 +20,7 @@ namespace OpenCAD2D
     {
         private static IEnumerable<CadPrompt> Dim(CadCommandContext c)
         {
-            DxfDimStyleTableRecord style = DimStyle(c);
-
-            if (style == null)
+            if (DimStyle(c, null) == null)
             {
                 c.Write("The drawing has no dimension style to draw in.");
                 yield break;
@@ -214,10 +212,16 @@ namespace OpenCAD2D
             PolySide side
         )
         {
-            DxfDimStyleTableRecord style = DimStyle(c);
             string text = null;
             double? textAngle = null;
             bool diameter = picked is DxfCircle;
+            DxfDimStyleTableRecord Style() =>
+                DimStyle(
+                    c,
+                    picked is DxfLine ? CadDimStyleKind.Linear
+                        : diameter ? CadDimStyleKind.Diameter
+                        : CadDimStyleKind.Radius
+                );
 
             while (true)
             {
@@ -251,7 +255,7 @@ namespace OpenCAD2D
                             ? (diameter ? 2.0 * pickedCircle.Radius : pickedCircle.Radius)
                         : diameter ? 2.0 * ((DxfArc)picked).Radius
                         : ((DxfArc)picked).Radius;
-                    yield return DimTextPrompt(c, style, measured);
+                    yield return DimTextPrompt(c, Style(), measured);
                     ReadDimText(c, ref text);
                     continue;
                 }
@@ -300,6 +304,8 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 at = c.Input.Point;
+
+            DxfDimStyleTableRecord style = Style();
 
             if (picked is DxfLine line)
             {

@@ -65,6 +65,34 @@ namespace OpenCAD2D.Wpf.UnitTest
         // ---- U12-05: Properties transparency follows the selection ----
 
         [Fact]
+        public void TheDimensionStyleBox_ShowsTheChildASelectedDimensionIsDrawnIn()
+        {
+            var db = new DxfDatabase("AC1027");
+            db.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = "Arch" });
+            db.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = "Arch$0" });
+            var dimension = new DxfRotatedDimension
+            {
+                XLine1Point = new GeoPoint3(0, 0, 0),
+                XLine2Point = new GeoPoint3(100, 0, 0),
+                DimLinePoint = new GeoPoint3(100, 20, 0),
+                DimensionStyleName = "Arch$0",
+            };
+            var block = new DxfBlockTableRecord { Name = "*D" };
+            db.BlockTable.Add(block);
+            dimension.DimBlock = block;
+            db.ModelSpace.AppendEntity(dimension);
+
+            MainViewModel model = Opened(db, "dim-style-child.dxf");
+            Assert.DoesNotContain("Arch$0", model.DimStyleNames);
+            string handle = model.Document.ModelSpace.Block.OfType<DxfRotatedDimension>().Single().Handle;
+            model.Document.Selection.Set(new[] { handle });
+
+            Assert.Equal("Arch$0", model.CurrentDimStyle);
+            Assert.Contains("Arch$0", model.DimStyleNames);
+            Assert.Contains(model.DimStyleItems, i => i.Name == "Arch$0");
+        }
+
+        [Fact]
         public void Transparency_WithSelection_ShowsSharedOrBlank_AppliesInOneUndoStep_AndLeavesCetransparencyAlone()
         {
             var db = new DxfDatabase("AC1027");

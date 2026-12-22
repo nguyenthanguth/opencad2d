@@ -83,7 +83,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AnUnusedChild_IsKept_WhereItsParentIsUsed_AndGoesWhereTheParentIsOnlyCurrent()
+        public void AnUnusedChild_Goes_WhetherItsParentIsDrawnInOrOnlyCurrent()
         {
             CadDocument document = CadDocument.From(With("USED", "USED$0", "CUR", "CUR$0"), "a.dxf");
             Dimension(document, "USED");
@@ -91,7 +91,7 @@ namespace OpenCAD2D.UnitTest
 
             Purge(document);
 
-            Assert.Equal(new[] { "CUR", "USED", "USED$0" }, Names(document));
+            Assert.Equal(new[] { "CUR", "USED" }, Names(document));
         }
 
         /// <summary>The names an external reference binds hold $ twice over: X$0$FOO is no child of X.</summary>
@@ -107,14 +107,14 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ABoundStyle_KeepsItsKindStyle_WhileItIsUsed()
+        public void ABoundStyle_IsKept_WhileItIsUsed_AndItsUnusedKindStyleGoes()
         {
             CadDocument document = CadDocument.From(With("X$0$FOO", "X$0$FOO$2"), "a.dxf");
             Dimension(document, "X$0$FOO");
 
             Purge(document);
 
-            Assert.Equal(new[] { "ISO-25", "X$0$FOO", "X$0$FOO$2" }, Names(document));
+            Assert.Equal(new[] { "ISO-25", "X$0$FOO" }, Names(document));
         }
 
         [Fact]

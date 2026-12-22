@@ -2273,7 +2273,7 @@ space and, through a viewport, at one over the viewport's scale, as a leader doe
 in the style of the dimension they go on from, with its overrides and its DIMSCALE, on its layer, whatever style, scale
 and layer are current and whatever DIM's LAyer names: based on a dimension made with DIMASZ 4 over ISO-25, a dimension
 writes `41` again though DIMASZ is back to 2.5, and based on one made on L1 at DIMSCALE 2, it goes on L1 and writes
-`1070 40, 1040 2`, DIMBASELINE's line twice the current `$DIMDLI` further out (always using the current `$DIMDLI` scaled by the drawn dimension's `DIMSCALE`, matching AutoCAD 2021). DIMCONTINUE draws each linear
+`1070 40, 1040 2`, DIMBASELINE's line twice the current `$DIMDLI` further out. A row from a dimension of an annotative style is drawn at the annotation scale, child styles or none (words of 2.5 drawn 125 high at 1:50). DIMBASELINE spaces its lines by the current `$DIMDLI` times the annotation scale where the current style is annotative (3.75 gives 187.5, whatever the base or a child style is), else times the base dimension's `DIMSCALE` (the current one under DIMCONTINUEMODE 0), matching AutoCAD 2021. DIMCONTINUE draws each linear
 and angular dimension with DIMTMOVE 1 where that is nought and writes it first (`279 41` from that base): words too wide
 for a continued dimension of 0.5 stand over its line past a leader from its middle. DIMBASELINE adds nothing of its own,
 nor do the rows of ordinate dimensions and QDIM; a style that holds DIMTMOVE 1 already gets no `279`. DIMCONTINUEMODE,
@@ -3028,7 +3028,7 @@ when only the moving object itself is picked (`Cannot use same object.`). TEXTTO
 writes `No objects found.` when nothing matches. GROUP makes a GROUP of the
 ACAD_GROUP dictionary, named with Name, unnamed (`*A1`) without; with PICKSTYLE bit 1 set (1 or 3; 1 is the default), a pick of one member
 takes the whole of a selectable group (skipping frozen/viewport-frozen and other-space members), and with bit 2 set (2 or 3) selecting an associative hatch also selects its boundary objects; Ctrl+Shift+A switches bit 1 off and on (`<Group off>`). -PURGE never deletes
-what AutoCAD keeps: layer 0, the linetypes ByLayer, ByBlock and Continuous, the styles Standard (but for the dimension style Standard, which -PURGE and PURGE delete where it is not current and no dimension, leader or tolerance is drawn in it, one that names no style counting as drawn in it, as AutoCAD 2021 does: `Deleting dimension style "Standard".` on a new metric drawing), a dimension style while one of those AutoCAD keeps for a kind of dimension of it is used (FOO while FOO$0 is; the unused FOO$2 goes, but stays where a dimension is drawn in FOO itself; a current FOO nothing is drawn in stays and loses its FOO$0; a kind's style is a name ending in $ and a digit 0 to 7, so that X$0$FOO, bound from an external reference, is no style of X) and the
+what AutoCAD keeps: layer 0, the linetypes ByLayer, ByBlock and Continuous, the styles Standard (but for the dimension style Standard, which -PURGE and PURGE delete where it is not current and no dimension, leader or tolerance is drawn in it, one that names no style counting as drawn in it, as AutoCAD 2021 does: `Deleting dimension style "Standard".` on a new metric drawing), a dimension style while one of those AutoCAD keeps for a kind of dimension of it is used (FOO while a dimension is drawn in FOO$0; a kind's style is a name ending in `$0`, `$2`, `$3`, `$4`, `$6` or `$7`, so that FOO$1 and X$0$FOO, bound from an external reference, are styles of their own; such a style is itself kept only while something is drawn in it, so that FOO$0 and FOO$2 go where dimensions are drawn in FOO alone) and the
 current ones (the dimension style drawn by where `$DIMSTYLE` names none the drawing has: Standard, else the first, so that the last is never purged) (including `CMLSTYLE` for multiline styles), the blocks of the spaces and the block the Block Editor has open (the PURGE dialog lists it among the objects in use, `Block DOOR_900 is open in the Block Editor.`, so that BCLOSE does not find it gone), the plot style Normal and every visual style; unreferenced anonymous blocks (`*D0`, `*U1`) and unreferenced layer `Defpoints` are purged as AutoCAD 2021 purges them, and a group is deleted when the group
 holds nothing, named or unnamed (`Deleting group "*A1".`), whether it was never given a member or its members were all
 erased. `-PURGE Zero-length geometry` removes degenerate `LINE`, `ARC`, `CIRCLE`, `ELLIPSE`, `LWPOLYLINE`, heavy 2D `POLYLINE`, 3D `POLYLINE` and `SPLINE` curves on unlocked layers (skipping locked layers, silent when none are found, as `-PURGE Empty text objects` is), and `-PURGE All` runs zero-length geometry and empty text cleanup before asking for names and verification. With "Verify each name to be purged?" Yes (`[Yes/No] <Y>:`, refusing invalid answers with `Yes or No, please.`) it asks `Purge layer "EMPTY1"? <N>` (also refusing invalid answers with `Yes or No, please.`) in a single pass over objects unreferenced at the start, writing `No unreferenced ... found.` inline per kind and omitting `Deleting ...` and `N ... deleted.` lines, matching AutoCAD 2021. -PURGE says `Nested items = Off    Orphaned data = Off` first, as AutoCAD 2021 does, and in `Verify = No` purges pass after pass until nothing more is
@@ -3794,7 +3794,8 @@ one in other letters, is the rename itself. Renaming an external reference block
 INSERTs of a block, the entities, layers, multiline styles and the current linetype of a linetype, the texts, attributes and
 tables of a text style, the dimensions of a dimension style, and the current multileader or table style. Layer 0 and Continuous
 say `Cannot rename layer "0".` and `*Invalid*` and end the command; ByLayer and ByBlock are no linetype names. The Standard
-text style and the Standard dimension style are renamed as any other, and so is Defpoints, as AutoCAD 2021's -RENAME
+text style and the Standard dimension style are renamed as any other (a dimension style's child styles keep their names, and
+a new name may hold `$`), and so is Defpoints, as AutoCAD 2021's -RENAME
 renames them. One undo step (a UCS rename is made on the UCS manager and is a step named UCS, as the UCS command's are). A viewport
 configuration is renamed on the tiled viewports `CadDocument.TiledViewports` holds, so -VPORTS ? and the Viewports dialog show the new
 name at once and the saved DXF carries the configuration under it, however the rename was made.
@@ -4429,18 +4430,37 @@ overrides:` and one line for each, ` DIMTXT      5.0000` (the name set in twelve
 asks `Enter a dimension style option [ANnotative/Save/Restore/STatus/Variables/Apply/?] <Restore>:`. Save asks `Enter name for
 new dimension style or [?]:` and keeps the variables, overrides and all, as a style that becomes the current one, with no
 override left; a name the drawing has asks `That name is already in use, redefine it? <N>:` (Y redefines it, the dimensions drawn
-in it drawn again) and a name with a character a style cannot hold says `Invalid style name.`. ANnotative asks `Create annotative
+in it drawn again) and a name with a character a style cannot hold says `Invalid style name.`. A name may hold `$`: the name of a
+child style (below) saves that style and leaves its parent current. ANnotative asks `Create annotative
 dimension style [Yes/No] <Yes>:` and then the name, as Save, and asks the option again. Restore asks `Enter a dimension style
-name, [?] or <select dimension>:`: a name makes that style current (`Unknown dimension style.` for one the drawing has not),
+name, [?] or <select dimension>:`: a name makes that style current (a child style makes its parent current, with the child's
+values as overrides) (`Unknown dimension style.` for one the drawing has not),
 `~<style>` prints a two-column comparison between that style and the current settings in DIMSTYLE DXF group-code order (or ` No Differences.` when identical, `Unknown dimension style.` when missing, `Invalid style name.` when malformed) and re-prompts, an invalid style name writes `Invalid style name.` and re-prompts, and
-Enter asks `Select dimension:`, whose base style (stripping child suffixes such as `MyStyle$0` when the parent style exists) and overrides become the current ones. STatus lists DIMASO, DIMSTYLE and every
+Enter asks `Select dimension:`, whose style (the parent of a child style: `MyStyle` of `MyStyle$0` where the drawing has
+`MyStyle`; `MyStyle$1` and `A$B` are styles of their own) and overrides become the current ones. STatus lists DIMASO, DIMSTYLE and every
 variable with its value and what it is (`DIMASZ      2.5000               Arrow size`); Variables lists those of a style the same
 way (also supporting `~<style>` comparison and invalid-name re-prompting before exiting on an unknown style name), or, with Enter and a dimension picked, `Dimension style: ISO-25` and the overrides the dimension holds. Apply, and
 DIMUPDATE (the Update of the Annotate tab), ask `Select objects:` and give the current style and the overrides to the
 dimensions, leaders and feature control frames selected, each drawn anew, one undo step: with DIMTXT 6 set over a style of 2.5, a
 dimension selected has its words 6 high, and the overrides it holds are the variables that differ from the style. ? asks `Enter
-dimension style(s) to list <*>:` and lists the styles that match, an annotative one marked. DIMALTMZF, DIMALTMZS, DIMMZF and
+dimension style(s) to list <*>:` and lists every style that matches, child styles included, an annotative one marked. DIMALTMZF, DIMALTMZS, DIMMZF and
 DIMMZS, which AutoCAD lists, are not kept by the library and are not listed.
+
+Child styles work as in AutoCAD 2021 (measured in its console). A style whose name is the current style's with `$0`, `$2`,
+`$3`, `$4`, `$6` or `$7` after it is used for one kind of new dimension: `$0` linear, aligned, rotated and arc length (QDIM,
+DIM, DIMBASELINE and DIMCONTINUE too), `$2` angular, `$3` diameter, `$4` radius and jogged radius, `$6` ordinate and `$7`
+LEADER and QLEADER. With ABC current, its text 2.5 high, and ABC$0 of 7, DIMLINEAR writes a dimension of ABC$0 with text 7
+high, while the current style stays ABC; a kind with no child takes ABC. A dimension variable set over ABC (DIMASZ 4) is
+set over the child too and written as the dimension's override; one left as ABC has it takes the child's value, DIMSCALE
+included. The preview shows the child's values, and `-DIMSTYLE Apply` and DIMUPDATE give each object the child of its kind.
+A tolerance, a dimensional constraint and DIMCENTER take the current style. An entity made by entmake, or one naming a
+style outright, keeps the name given.
+
+The style a dimension is drawn in decides whether it is annotative: with ABC annotative and ABC$0 not, DIMLINEAR at 1:50
+draws text 7 high (ABC$0's) at full size; with ABC$0 annotative and ABC not, text of 2.5 is drawn 125 high. The lists of
+styles to choose from (the dimension style boxes, Properties, the Dimension Style Manager) leave child styles out; a
+dimension, leader or tolerance drawn in one shows its name in them. `A$B`, `ABC$1` and `ABC$0` with no ABC are styles of
+their own and are listed.
 
 The Override of the Dimension Style Manager sets overrides of the current style, as AutoCAD's does: with no dimension selected, OK writes
 the variables that were changed into the drawing's dimension variables (what typing DIMTXT 7 does), and the dimensions drawn next take

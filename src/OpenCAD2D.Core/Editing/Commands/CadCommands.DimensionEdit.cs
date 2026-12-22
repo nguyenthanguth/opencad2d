@@ -46,7 +46,7 @@ namespace OpenCAD2D
 
             if (kind == "New")
             {
-                yield return DimMTextPrompt(c, DimStyle(c), "Enter dimension text <<>>");
+                yield return DimMTextPrompt(c, DimStyle(c, null), "Enter dimension text <<>>");
                 text = c.Input.Kind == CadInputKind.Text ? c.Input.Text : "<>";
             }
             else if (kind == "Rotate")

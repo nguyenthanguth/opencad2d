@@ -121,13 +121,15 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Gets the dimension styles of the drawing for the dimension style box, then <see cref="ManageDimensionStyles"/>.</summary>
+        /// <summary>
+        /// Gets the dimension styles of the drawing for the dimension style box, then <see cref="ManageDimensionStyles"/>; the
+        /// child style shown (ABC$0, for a selected dimension drawn in it) is listed too.
+        /// </summary>
         public IReadOnlyList<string> DimStyleNames =>
             _current == null
                 ? Array.Empty<string>()
                 : CadDimStyleEditor
-                    .Styles(_current.Document.Database)
-                    .Select(s => s.Name)
+                    .Choices(_current.Document.Database, CurrentDimStyle)
                     .Concat(new[] { ManageDimensionStyles })
                     .ToList();
 
