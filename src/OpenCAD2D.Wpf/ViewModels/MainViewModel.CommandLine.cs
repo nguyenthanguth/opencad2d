@@ -634,7 +634,38 @@ namespace OpenCAD2D.Wpf
             var recent = _settings
                 .RecentCommands.Select(name => new CadMenuItemViewModel(name, () => RunRecentCommand(name)))
                 .ToList();
-            var input = new List<CadMenuItemViewModel>
+            return new[]
+            {
+                recent.Count > 0
+                    ? new CadMenuItemViewModel("Recent Commands", recent)
+                    : new CadMenuItemViewModel("Recent Commands", () => { }, false, "No command has been run yet."),
+                new CadMenuItemViewModel("Input Settings", InputSettingsItems()),
+                CadMenuItemViewModel.Separator(),
+                new CadMenuItemViewModel(
+                    "Copy",
+                    () => CopyToClipboard(selectedText),
+                    !string.IsNullOrEmpty(selectedText) && WriteClipboardText != null
+                ),
+                new CadMenuItemViewModel(
+                    "Copy History",
+                    () => CopyToClipboard(string.Join(Environment.NewLine, History)),
+                    History.Count > 0 && WriteClipboardText != null
+                ),
+                new CadMenuItemViewModel("Paste", () => PasteToCommandLine(clipboard, false), clipboard.Length > 0),
+                new CadMenuItemViewModel(
+                    "Paste To CmdLine",
+                    () => PasteToCommandLine(clipboard, true),
+                    clipboard.Length > 0
+                ),
+                CadMenuItemViewModel.Separator(),
+                new CadMenuItemViewModel("Options…", () => RequestSettings(null)),
+            };
+        }
+
+        /// <summary>The items of Input Settings, the same in both menus of the command line.</summary>
+        private List<CadMenuItemViewModel> InputSettingsItems()
+        {
+            return new List<CadMenuItemViewModel>
             {
                 new CadMenuItemViewModel(
                     "AutoComplete",
@@ -674,33 +705,6 @@ namespace OpenCAD2D.Wpf
                     _current != null,
                     _current == null ? "Needs a drawing open: INPUTSEARCHOPTIONS is a command." : null
                 ),
-            };
-
-            return new[]
-            {
-                recent.Count > 0
-                    ? new CadMenuItemViewModel("Recent Commands", recent)
-                    : new CadMenuItemViewModel("Recent Commands", () => { }, false, "No command has been run yet."),
-                new CadMenuItemViewModel("Input Settings", input),
-                CadMenuItemViewModel.Separator(),
-                new CadMenuItemViewModel(
-                    "Copy",
-                    () => CopyToClipboard(selectedText),
-                    !string.IsNullOrEmpty(selectedText) && WriteClipboardText != null
-                ),
-                new CadMenuItemViewModel(
-                    "Copy History",
-                    () => CopyToClipboard(string.Join(Environment.NewLine, History)),
-                    History.Count > 0 && WriteClipboardText != null
-                ),
-                new CadMenuItemViewModel("Paste", () => PasteToCommandLine(clipboard, false), clipboard.Length > 0),
-                new CadMenuItemViewModel(
-                    "Paste To CmdLine",
-                    () => PasteToCommandLine(clipboard, true),
-                    clipboard.Length > 0
-                ),
-                CadMenuItemViewModel.Separator(),
-                new CadMenuItemViewModel("Options…", () => RequestSettings(null)),
             };
         }
 

@@ -64,11 +64,17 @@ namespace OpenCAD2D.Wpf
         private void FollowHistory()
         {
             _model.History.CollectionChanged += OnHistoryChanged;
+            _model.History.CollectionChanged += OnPromptLinesChanged;
             FillHistory();
             ApplyHistoryLines();
         }
 
-        private void ForgetHistory() => _model.History.CollectionChanged -= OnHistoryChanged;
+        private void ForgetHistory()
+        {
+            _model.History.CollectionChanged -= OnHistoryChanged;
+            _model.History.CollectionChanged -= OnPromptLinesChanged;
+            HidePromptLines();
+        }
 
         /// <summary>The whole history put in the box, scrolled to its end: at the start, and after a Reset; with no line yet, the welcome line.</summary>
         private void FillHistory()
@@ -181,7 +187,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Gives the history the lines the settings keep, or as many as fit where the window is too small: at most half the
         /// drawing area. The number kept is not changed here. With none the history row goes and the cross of the command
-        /// line stands before the prompt mark.
+        /// line stands before the prompt mark. Floating, the history opened shows its lines up to half of the drawing area.
         /// </summary>
         private void ApplyHistoryLines()
         {
@@ -191,6 +197,25 @@ namespace OpenCAD2D.Wpf
             }
 
             double line = HistoryLineHeight();
+
+            if (IsCommandLineFloating)
+            {
+                // The panel's own 24 px are taken off the half.
+                int room = CommandHistoryRules.MostLines(DrawingArea.ActualHeight - 24.0, line);
+
+                // And no more than the side of the bar with more room holds.
+                double bottom = Canvas.GetBottom(CommandFloatSlot);
+
+                if (!double.IsNaN(bottom))
+                {
+                    double side = Math.Max(bottom, DrawingArea.ActualHeight - bottom - CommandBar.ActualHeight);
+                    room = Math.Min(room, Math.Max(0, (int)Math.Floor((side - HistoryChrome) / line)));
+                }
+
+                ShowHistoryLines(_floatHistoryOpen ? Math.Min(Math.Max(1, _model.History.Count), room) : 0);
+                return;
+            }
+
             int kept = _model.Settings.CommandLineHistoryLines;
             int most =
                 DrawingArea.ActualHeight > 0.0 ? CommandHistoryRules.MostLines(DrawingArea.ActualHeight, line) : kept;
@@ -241,7 +266,7 @@ namespace OpenCAD2D.Wpf
 
             _historyShownLines = lines;
             HistoryRow.Visibility = lines > 0 ? Visibility.Visible : Visibility.Collapsed;
-            InputClose.Visibility = lines > 0 ? Visibility.Collapsed : Visibility.Visible;
+            InputClose.Visibility = lines > 0 || _commandBarShown ? Visibility.Collapsed : Visibility.Visible;
             HistoryBox.Height = height;
         }
 
@@ -270,7 +295,10 @@ namespace OpenCAD2D.Wpf
         {
             double line = HistoryLineHeight();
             int most = CommandHistoryRules.MostLines(DrawingArea.ActualHeight, line);
-            int lines = CommandHistoryRules.LinesForDrag(_gripStartHeight, pointerY - _gripFrom, line, most);
+            // Docked at the top the edge is under the history, so going down makes it taller.
+            double down = pointerY - _gripFrom;
+            bool top = _model.CommandLinePlace?.Dock == CadCommandLinePlace.Top;
+            int lines = CommandHistoryRules.LinesForDrag(_gripStartHeight, top ? -down : down, line, most);
 
             if (lines != _historyShownLines)
             {
@@ -410,13 +438,14 @@ namespace OpenCAD2D.Wpf
             ContextMenu menu = CadMenus.Make(items);
             menu.MinWidth = 190;
             menu.PlacementTarget = PromptMarkButton;
-            menu.Placement = PlacementMode.Top;
+            menu.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            menu.Placement = OpensDownwards(menu.DesiredSize.Height) ? PlacementMode.Bottom : PlacementMode.Top;
             menu.Opened += (s, args) => PromptMarkButton.Tag = "Open";
             menu.Closed += (s, args) => PromptMarkButton.Tag = null;
             return menu;
         }
 
-        /// <summary>A click on the command line's prompt mark: opens the Recent Commands list upwards.</summary>
+        /// <summary>A click on the command line's prompt mark: opens the Recent Commands list, upwards where there is room.</summary>
         private void OnPromptMarkClick(object sender, RoutedEventArgs e)
         {
             ContextMenu menu = BuildRecentCommandsMenu();

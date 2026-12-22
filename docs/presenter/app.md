@@ -969,6 +969,38 @@ waits at a non-text prompt and resume it when done), **Copy** (the text selected
 command line), **Copy History** (every line written), **Paste** (the first line of the clipboard added to what is typed),
 **Paste To CmdLine** (each line of the clipboard run in turn, a blank line as Enter, the line break that ends the last line not one more) and **Options…** (Options).
 
+**Floating, or docked at the top.** As AutoCAD 2021's, the command line can stand free over the drawing. Docked under
+the drawing it looks as it always has; the margin left of its input holds a grip, which shows as stripes when the pointer
+is on it. Drag the grip away and the command line floats; drag the bar back within 40 px of the top or the bottom of the
+drawing area (the place it takes is shown in blue) and it docks there, unless Ctrl is held, which keeps it floating.
+
+- **Floating**, it is one bar: the grip, the close cross, the wrench (Customize), the input and the arrow of the history.
+  It is 500 px wide the first time, stays inside the drawing area when the window gets smaller and is never narrower than
+  260 px; drag its right edge for the width. At rest it is 15 % see-through, and whole with the pointer on it or the
+  caret in it. Crosshair, picks and window selection go on beside it; dynamic input and the text editors are drawn over it.
+  The box says "Type a command" only while nothing is asked, floating or docked.
+- The **last lines** written stand above the bar, see-through, as many as `CLIPROMPTLINES` says (3 by default, 0 to 50),
+  and go 3 seconds after the last one, or at the first click in the drawing. A message of several lines counts as that
+  many. Where they do not fit above the bar they stand on the side with more room, the last of them in view.
+- **F2** or the arrow opens the history above the bar, up to half of the drawing area's height, with its scroll bar, and
+  below the bar where there is no room above, with fewer lines where neither side holds as many; F2, Esc or the arrow
+  closes it. F2 opens the text window only while the
+  command line is docked; TEXTSCR typed opens it wherever the command line is. A key you gave F2 yourself keeps it.
+- **Docked at the top**, under the ribbon, the history is above and the bar below it, and the edge between the history and
+  the drawing drags for more or fewer lines. The arrow opens the text window, as F2 does there.
+- The **wrench**, or a right click on the bar, has Input Settings, **Lines of Prompt History…** (asks `CLIPROMPTLINES`,
+  with a drawing open), **Dock at Top**, **Dock at Bottom**, **Transparency…** (one slider for the bar at rest, 0 to
+  80 %) and Options…. A right click on the input box itself keeps its own menu (Recent Commands, Copy, Paste and the
+  rest) wherever the bar is, and a right click on the history opened still has Copy.
+- The AutoComplete list and Recent Commands open upwards, and downwards where the command line is docked at the top or
+  the drawing area has less room above the floating bar than they need.
+
+Clean Screen leaves the command line as it is; Ctrl+9, COMMANDLINE, COMMANDLINEHIDE, HIDEPALETTES and SHOWPALETTES act on
+a floating one as on a docked one. `CLISTATE` (read only) is 1 while it is shown, floating or docked. The place, the width,
+the edge, the number of lines and the transparency are kept in the settings file (`commandLine`: `dock`, `left`, `bottom`,
+`width`, `promptLines`, `transparency`); the number of lines and the transparency are written as any setting is, the other
+four once the command line has been dragged.
+
 **Input Search Options** (INPUTSEARCHOPTIONS) is AutoCAD 2021's dialog of the same name: Enable AutoComplete, with
 Enable mid-string search and the order of the suggestions, According to frequency of usage or Alphabetically; Enable
 AutoCorrect, with Remember corrections after 1 to 50 mistypes (3 by default), as AutoCAD 2021's dialog takes; Search

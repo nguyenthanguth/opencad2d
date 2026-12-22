@@ -11,7 +11,7 @@ namespace OpenCAD2D.Wpf
     /// SNAPISOPAIR, SNAPUNIT, GRIDUNIT and GRIDDISPLAY, written into the drawing's <c>*Active</c> viewport (in a layout's
     /// paper space into its viewport 1, through a viewport into that viewport, as AutoCAD 2021 keeps them), SNAPTYPE,
     /// POLARDIST, GRIDSTYLE and SNAPGRIDLEGACY of the settings file, AUTOSNAP, POLARANG, POLARMODE and POLARADDANG,
-    /// PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, APERTURE, ZOOMWHEEL, SHORTCUTMENU, INPUTHISTORYMODE and GRIPDYNCOLOR of Global settings, INPUTSEARCHDELAY and INPUTSEARCHOPTIONFLAGS of the command line's
+    /// PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, APERTURE, ZOOMWHEEL, SHORTCUTMENU, INPUTHISTORYMODE and GRIPDYNCOLOR of Global settings, INPUTSEARCHDELAY, INPUTSEARCHOPTIONFLAGS, CLIPROMPTLINES and CLISTATE of the command line's
     /// Input Search Options, and LWDISPLAY. Each is set at once and the status bar and the canvas follow; those of the snap,
     /// the grid and ORTHO written into the drawing (ORTHOMODE, SNAPMODE, GRIDMODE, SNAPUNIT, GRIDUNIT and the rest of
     /// <see cref="RecordDrafting"/>) record their own drawing undo step each, LWDISPLAY records a lightweight replay undo step
@@ -276,6 +276,28 @@ namespace OpenCAD2D.Wpf
                         31,
                         () => _settings.InputSearchFlags,
                         v => ChangeSettings(s => s.InputSearchFlags = v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Integer(
+                        "CLIPROMPTLINES",
+                        GlobalSettings.CommandPromptLinesLeast,
+                        GlobalSettings.CommandPromptLinesMost,
+                        () => _settings.CommandPromptLines,
+                        v => ChangeSettings(s => s.CommandPromptLines = v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            // CLISTATE, read only: whether the command line is shown, floating or docked.
+            registry.AddVariable(
+                CadSystemVariable
+                    .ReadOnly(
+                        "CLISTATE",
+                        CadVariableKind.Integer,
+                        s => IsCommandLineShown ? "1" : "0",
+                        s => new[] { IsCommandLineShown ? 1.0 : 0.0 }
                     )
                     .KeptIn(CadVariableStorage.App)
             );
