@@ -34,6 +34,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             ("View", m => m.ViewTab),
             ("Manage", m => m.ManageTab),
             ("Output", m => m.OutputTab),
+            ("Express Tools", m => m.ExpressToolsTab),
             ("Settings", m => m.SettingsTab),
         };
 

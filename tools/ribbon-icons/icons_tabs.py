@@ -2,7 +2,7 @@
 
 from lib import (P, R, O, E, G, p, head, tri, arc, plus, minus, cross, check, pencil, arrow_up, arrow_down,
                  arrow_right, star, cycle, stack, tag, block, doc, folder, disk, window, lens, bulb, snowflake, padlock,
-                 eye, gear, dimh, letter_a)
+                 eye, gear, dimh, letter_a, _pt)
 import icons_home
 
 H = icons_home.I
@@ -271,3 +271,27 @@ I["IconParameterManager"] = I["GhIconParameters"]
 I["IconConstruction"] = [p("g", "s", "M3 29 29 3"), p("g", "s", "M3 9h4M11 9h4M19 9h4"), p("y", "s", R(9, 15, 12, 10))]
 I["IconMakeVisible"] = [p("y", "s", R(3, 3, 14, 14))] + eye(21, 23, 9, 4)
 I["IconMakeInvisible"] = [p("g", "s", R(3, 3, 14, 14))] + eye(21, 23, 9, 4) + [p("r", "s", "M13 31 29 15")]
+
+# ---------------- Express Tools (UI-12), the shapes of the design board ----------------
+I["GhIconBurst"] = [p("b", "t", R(5, 11, 10, 10)), p("k", "s", R(5, 11, 10, 10)),
+                    p("y", "s", "M17 9 21 5M19 15h10M17 23l4 4M23 9l4-2M23 23l4 2")]
+I["GhIconBlockReplace"] = [p("k", "s", R(3, 5, 10, 10)), p("c", "t", R(17, 17, 12, 12)), p("c", "s", R(17, 17, 12, 12)),
+                           p("b", "s", "M19 7h6v6M25 7l-6 6"), p("b", "s", "M7 19v6h6M7 25l2-2")]
+I["GhIconCopyNested"] = [p("k", "s", R(3, 3, 18, 18)), p("y", "s", R(7, 7, 8, 8)),
+                         p("y", "t", R(17, 17, 12, 12)), p("y", "s", R(17, 17, 12, 12))]
+I["GhIconCountBlocks"] = [p("b", "t", R(3, 5, 8, 8)), p("b", "s", R(3, 5, 8, 8)),
+                          p("b", "t", R(3, 19, 8, 8)), p("b", "s", R(3, 19, 8, 8)),
+                          p("k", "s", "M19 7l4-2v10M17 15h10M17 19h8l-8 8h10")]
+I["GhIconExplodeText"] = [p("k", "s", "M5 27 13 7l8 20M9 19h8"), p("y", "s", "M23 7l4-4M25 13h5M21 7V1")]
+I["GhIconRotateText"] = [p("g", "s", "M5 27h22"), p("k", "s", "M7 21 13 7l6 14M9 17h8"),
+                         p("b", "s", arc(19, 13, 8, -70, 20)), p("b", "s", head(*_pt(19, 13, 8, 20), 110, 5))]
+I["GhIconJustifyText"] = [p("y", "s", "M5 7h22M9 13h14M5 21h22M9 27h14"), p("b", "s", "M15 3v26")]
+I["GhIconTextToMText"] = [p("c", "t", R(5, 5, 22, 22)), p("k", "s", R(5, 5, 22, 22)), p("y", "s", "M9 11h14M9 17h14M9 23h8")]
+I["GhIconAutoNumber"] = [p("b", "s", "M5 7l4-2v10M5 19h6l-6 8h8"), p("y", "s", "M17 9h12M17 23h12")]
+I["GhIconCopyMultiple"] = [p("k", "s", R(3, 19, 8, 8)), p("y", "s", R(13, 13, 6, 6)), p("y", "t", R(21, 5, 6, 6)),
+                           p("y", "s", R(21, 5, 6, 6)), p("b", "s", "M5 13 15 3M9 3h6v6")]
+I["GhIconFlatten"] = [p("g", "s", "M3 25h26"), p("c", "t", P((9, 19), (15, 7), (25, 15), (21, 19), close=True)),
+                      p("k", "s", P((9, 19), (15, 7), (25, 15), (21, 19), close=True)), p("b", "s", "M17 19v4")]
+I["GhIconViewportScale"] = [p("k", "s", R(3, 5, 26, 16)), p("c", "t", R(9, 9, 8, 8)), p("c", "s", R(9, 9, 8, 8)),
+                            p("y", "s", "M5 27h22M11 25v4M17 25v4M23 25v4")]
+I["GhIconCommandAliases"] = [p("k", "s", R(3, 5, 26, 22)), p("b", "s", "M9 11l5 5-5 5"), p("y", "s", "M17 21h6")]

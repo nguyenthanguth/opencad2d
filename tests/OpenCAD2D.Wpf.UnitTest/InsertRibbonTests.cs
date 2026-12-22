@@ -52,6 +52,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         "Manage",
                         "Output",
                         "Plugins",
+                        "Express Tools",
                         "Settings",
                         "Layout",
                         "Text Editor",
