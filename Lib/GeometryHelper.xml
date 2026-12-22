@@ -49052,8 +49052,9 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadMTextColumns">
             <summary>
-            The columns of an MTEXT of R2018, read past: a bit, where it is set a version, a flag, the handle of an
-            application, the attachment, two points, four numbers and the kind of columns, with their sizes and heights.
+            The columns of an MTEXT of R2018: a bit, where it is set a version, a flag, the handle of an application, the
+            attachment, two points, four numbers and the kind of columns, with their sizes and heights. Returns the object DXF
+            embeds for them (101 on); null for an MTEXT of no columns.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadOwned">
@@ -49339,6 +49340,9 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadPlotSettings">
             <summary>Reads a PLOTSETTINGS, a named page setup: the page setup part of a LAYOUT alone.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadFcfObjectContextData">
+            <summary>The place of a feature control frame at a scale: its point (10) and the way its text runs (11).</summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.StylesOf(System.UInt64)">
             <summary>
             The cell styles of the table style of a handle, by id, read once by a reader of its own; none where the object
@@ -49393,6 +49397,9 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.RangeOf(GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32)">
             <summary>The merged range (top row, left column, bottom row, right column) that holds a cell; null for none.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.BordersByBlock(GeometryHelper.Dwg.DwgTableCell)">
+            <summary>Whether a cell overrides borders, and each it overrides is BYBLOCK of lineweight -2.</summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.AddTableCell(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle},System.Int32,System.Int32)">
             <summary>
             A cell in the groups of R2007: its kind, edges, merging, flags, rotation, block, the overrides AutoCAD 2021 writes
@@ -49402,8 +49409,11 @@
             last column and row: each its own border, else the one its neighbour shares, else its row's outer one where the
             edge is the row's, else, at the top of a row of another style than the cell above, the bottom border of that
             style; written right, bottom, left, top, each a lineweight, whether hidden where that is overridden (1 hidden)
-            and a colour. A merged range gives its edges on its last cell alone, the borders of its first cell, without the
-            edges inside the range: a title over three columns, its top and right on its third cell.
+            and a colour. A cell of a
+            merged range gives its own edges as if nothing were merged, as AutoCAD 2021 does; a range whose first cell has
+            borders BYBLOCK of lineweight -2, as a title's, gives them on its last cell alone, the borders of its first
+            cell, without the edges inside the range: a title over three columns, its top and right on its third cell. The
+            last cell of a range that reaches outside the table is the last one the table has.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.CellAt(GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32)">
@@ -50116,6 +50126,14 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteMText(GeometryHelper.Dwg.DwgGroups,System.Boolean)">
             <summary>The data of an MTEXT of <paramref name="text"/>, its own or, <paramref name="embedded"/>, an attribute's.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteMTextColumns(GeometryHelper.Dwg.DwgGroups)">
+            <summary>
+            The columns of an MTEXT of R2018, from the groups of the object its record embeds (101 on): the attachment (70),
+            direction (10) and location (11) again, the width, defined height and the size of all the columns (40 to 43), then
+            the type (71) and, for columns, their count (72), width (44), gutter (45), auto height (73), reversed flow (74) and
+            the heights of manual dynamic columns (46).
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.IsAnnotativeMText(GeometryHelper.Dwg.DwgRecord)">
             <summary>
             Whether an MTEXT record is annotative (carries written annotation scale context objects or active
@@ -50346,6 +50364,12 @@
             soft-pointer handle (340), horizontal mode (70), rotation in radians (50), and insertion/alignment 2RD points.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteFcfObjectContextData">
+            <summary>
+            Writes an ACDB_FCFOBJECTCONTEXTDATA_CLASS object (R2010+): the context header, then the point of the frame (10) and
+            the way its text runs (11) at the scale.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteDimAssoc">
             <summary>
             Writes a DIMASSOC object (AcDbDimAssoc): dimension handle, associativity bitmask (90), trans-space flag (70),
@@ -50409,6 +50433,9 @@
             An ACAD_TABLE from R2010: its block reference, a version and two values of no known use, its content made of the
             groups of R2007, its direction, no break data and one range of rows.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.LeftOutByStyle(System.UInt64)">
+            <summary>Whether a table style leaves the title (its second 280) and the header (281) out.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TableContentOf(GeometryHelper.Dwg.DwgObjectWriter.Cursor,System.UInt64)">
             <summary>
@@ -51427,6 +51454,15 @@
         </member>
         <member name="F:GeometryHelper.Dwg.DwgTableContent.Merged">
             <summary>The merged ranges, each its top row, left column, bottom row and right column.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgTableContent.Covering">
+            <summary>
+            The merged ranges read whose first cell is in the table: those that merge cells. The others are kept in
+            <see cref="F:GeometryHelper.Dwg.DwgTableContent.Merged"/> and written back, and are not walked for each cell, as a file may list any number.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgTableContent.Outside">
+            <summary>How many of the merged ranges read reach outside the table's cells.</summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgTableContent.TableStyle">
             <summary>The handle of the table style.</summary>
@@ -55656,6 +55692,13 @@
             entity, which does not list it, as AutoCAD 2021's <c>WblockCloneObjects</c> and <c>DeepCloneObjects</c> leave them.
             </para>
             <para>
+            A framed MTEXT of a drawing older than R2018 names in its extended data a border polyline kept beside it; brought
+            into a drawing of R2018, which keeps the frame in the text alone, that polyline is not brought. Its place in the
+            list given back holds a copy that is in no block (<see cref="P:GeometryHelper.Dxf.DxfDBObject.OwnerHandle"/> null, not erased), so that
+            the list keeps its length and order. A polyline copied without its MTEXT, or one the MTEXT does not name, is
+            brought as any other.
+            </para>
+            <para>
             A rectangle of four LINEs with a HATCH that follows them, copied together into another drawing, comes out as four
             LINEs and a HATCH that follows those four, each LINE listing the HATCH among its reactors.
             </para>
@@ -55695,7 +55738,14 @@
             <summary>
             Copies entities together as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> does; with <paramref name="groups"/>, as
             <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> copies a drawing, every GROUP of this drawing all of whose
-            entities are copied into model space or a layout comes too, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.CopyGroups(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.Dictionary{GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfEntity},System.Boolean)"/> says.
+            entities are copied into model space or a layout comes too, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.CopyGroups(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.Dictionary{GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.HashSet{GeometryHelper.Dxf.DxfItem},System.Boolean)"/> says.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.BordersOf(System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfFile)">
+            <summary>
+            The border polylines that the framed MTEXTs among <paramref name="entities"/> name, where
+            <paramref name="target"/> is of R2018 or later and this drawing older: AutoCAD 2021 keeps such a polyline beside
+            the text before R2018 and draws the frame of R2018 by the text alone. Null where there is none.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.TieCopiedDimensions(System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.Dictionary{GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfEntity})">
@@ -55726,7 +55776,7 @@
             copied with it; else it follows none, as a HATCH copied alone.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.CopyGroups(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.Dictionary{GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfEntity},System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CopyGroups(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.Dictionary{GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.HashSet{GeometryHelper.Dxf.DxfItem},System.Boolean)">
             <summary>
             Copies each GROUP of this drawing whose entities were all copied into model space or a layout of paper space into the
             group dictionary of the drawing they were copied into: in the order of the dictionary, a group with no entity left
@@ -57472,6 +57522,12 @@
             <exception cref="T:System.ArgumentException">Thrown when the drawing has no style of the old name, the style is STANDARD,
             which AutoCAD does not rename, or the new name is not one AutoCAD takes or is another style's.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.GiveMlineStyleNames(GeometryHelper.Dxf.DxfDBDictionary,System.Collections.Generic.IReadOnlyList{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.DxfMlineStyle,System.String}})">
+            <summary>
+            Gives styles of multilines their new names: each entry's, its own in capitals, and that of every MLINE that draws by
+            it, the current style kept; the entries written once and the entities walked once for all of them.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.SaveMlineStyleFile(System.String,System.String)">
             <summary>
             Saves a style of multilines to a file of them, as the Save of AutoCAD's Multiline Style dialog writes acad.mln: the
@@ -58842,6 +58898,15 @@
             that. Blocks named after the reference are taken out, and come again from its drawing.
             </para>
             <para>
+            The definitions of images and of PDF, DWF and DGN underlays, the styles of multilines, tables and multileaders and
+            the materials of the drawing come too, as AutoCAD 2021 brings them. Bound, an entry comes under the reference's name,
+            <c>GRID$0$plan - 1</c> beside a <c>plan - 1</c> of this drawing, so that each underlay and image shows its own file;
+            a multileader style under <c>Xref$0$</c> and its own, as AutoCAD names it, STANDARD kept as this drawing's; a
+            material by its own name. Inserted, each is merged by name, this drawing's own kept: an image of the drawing
+            referenced then shows this drawing's file of the name, as after AutoCAD's Insert. The styles of multilines and of
+            tables and the materials come whether anything draws by them or not. Groups do not come.
+            </para>
+            <para>
             A drawing of a line on WALL, its base point (100, 50, 0), bound as GRID gives the block GRID drawn about (100, 50, 0)
             with the line on <c>GRID$0$WALL</c>. Inserted (<paramref name="insertBind"/> true), if the drawing referenced holds a
             named block of the reference's own name (letters of either case the same), that inner block is ignored as a duplicate
@@ -58892,6 +58957,12 @@
             records of its own references and its blocks AutoCAD names itself keep theirs. Each new name is kept by table.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.RenameBoundDefinitions(GeometryHelper.Dxf.DxfDatabase,System.String)">
+            <summary>
+            Renames the definitions of a copy of a drawing referenced as binding names them (<c>GRID$0$XM</c>), the number raised
+            past a name either drawing's dictionary has; a multileader style <c>Xref$0$</c> and its own, STANDARD left.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.GiveBoundNames(System.Collections.Generic.Dictionary{System.String,System.String},System.Collections.Generic.List{System.String},GeometryHelper.Dxf.DxfSymbolTable,GeometryHelper.Dxf.DxfSymbolTable,System.String)">
             <summary>
             Gives each name of a table of the copy its bound name, <c>GRID$0$WALL</c>, the number raised past a name either
@@ -58900,6 +58971,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.BoundName(System.String,System.String,GeometryHelper.Dxf.DxfSymbolTable,GeometryHelper.Dxf.DxfSymbolTable,System.Collections.Generic.HashSet{System.String})">
             <summary>The first of <c>GRID$0$WALL</c>, <c>GRID$1$WALL</c> and on that neither table has nor was given already.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.BoundName(System.String,System.String,System.Func{System.String,System.Boolean},System.Collections.Generic.HashSet{System.String})">
+            <summary>The first of <c>GRID$0$WALL</c>, <c>GRID$1$WALL</c> and on that is not taken nor was given already.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.NamesLinetype(System.String,System.Int32)">
             <summary>Whether a group names a linetype by its name: the 6 of an entity, a layer or a style of multilines, not a dimension style's first arrow.</summary>
@@ -59434,6 +59508,21 @@
             <summary>
             Adds an object of a type, owned by the dictionary, under a name: its record written as <see cref="M:GeometryHelper.Dxf.DxfFile.AddObject(System.String,System.String,System.Action{GeometryHelper.Dxf.DxfFile.Builder})"/>
             writes one, then the entry, last, or in the place of the entry of the name, whose object is erased.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBDictionary.AddEntry(System.String,System.String)">
+            <summary>Adds an entry under a name the dictionary has none of, last, for an object written already.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBDictionary.HandleOfWritten(System.String)">
+            <summary>
+            The handle the first entry of a name as written names (its escapes unread, the spaces around it taken off, letters
+            of either case the same), as the file's records are compared; null where there is none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBDictionary.SetNames(System.Collections.Generic.IReadOnlyList{System.Collections.Generic.KeyValuePair{System.String,System.String}})">
+            <summary>
+            Renames several entries at once, as <see cref="M:GeometryHelper.Dxf.DxfDBDictionary.SetName(System.String,System.String)"/> renames each, the record written once: each pair the name an
+            entry has and its new one, which no other entry has nor is given. Not for groups, whose 70 <see cref="M:GeometryHelper.Dxf.DxfDBDictionary.SetName(System.String,System.String)"/> sets.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBDictionary.AddSorted(System.String,System.String,System.Action{GeometryHelper.Dxf.DxfFile.Builder})">
@@ -71964,6 +72053,12 @@
             by another of these blocks naming its copy.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.BordersIn(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFileBlock)">
+            <summary>
+            The border polylines that the framed MTEXTs of <paramref name="block"/> name, which a drawing of R2018 does not
+            take, or null where there is none.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.CheckRounds(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFileBlock},System.String,System.Collections.Generic.List{System.String},System.String)">
             <summary>
             Refuses blocks of another drawing (<paramref name="origin"/>) to be copied into this one where one of them, once
@@ -72062,6 +72157,20 @@
             <summary>
             Notes the records of the tables the records of an entity of the origin name that this drawing has not: its layer (8)
             and linetype (6), the text style of a text (7), the dimension style of a dimension, a leader or a tolerance (3).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.NeedsOfStyled(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile.Rec,GeometryHelper.Dxf.DxfFile.RecordsToCopy,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFileBlock})">
+            <summary>
+            Notes what a multiline, a multileader or a table of the origin points at by a hard pointer (340 to 349): a text
+            style, a linetype or a block of its own, and what the style it is drawn by names where this drawing has no style of
+            that name and so takes a copy of it, as AutoCAD's deep clone brings them.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.NeedsOfDefinition(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfFile.RecordsToCopy,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFileBlock},System.Collections.Generic.HashSet{GeometryHelper.Dxf.DxfItem})">
+            <summary>
+            Notes what a style of the origin and the objects it owns name: a multiline style's linetypes (group 6), a table
+            style's text styles (7), and every text style, linetype and block they point at (a multileader style's 340 to 343,
+            the maps of a table style's cell styles).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Need(GeometryHelper.Dxf.DxfFile,System.String,System.String,GeometryHelper.Dxf.DxfFile.RecordsToCopy,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFileBlock})">
@@ -72277,6 +72386,13 @@
             this drawing's, which is made where it has none, its groups as that drawing holds them but its handle, owner and
             reactors; the one here of the name where there is one. Null where the other drawing has no IMAGEDEF of the handle in
             its dictionary of images, or this drawing no named object dictionary.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.NamedDictionary(System.String)">
+            <summary>
+            The dictionary of a name of the named object dictionary, made where there is none as AutoCAD 2021 writes its
+            dictionaries of definitions: owned by the named object dictionary, of entries kept (281 of 1). Null where this
+            drawing has no named object dictionary.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.R12Override(GeometryHelper.Dxf.DxfFile,System.String,System.String,System.Int32@,System.String@)">
@@ -73230,6 +73346,27 @@
             <see cref="M:GeometryHelper.Dxf.DxfFile.CopyDynamicBlocks(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile.InsertCopies)"/> and <see cref="M:GeometryHelper.Dxf.DxfFile.CopyExtensionEntries(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem},GeometryHelper.Dxf.DxfFile.InsertCopies)"/> copy them; the
             applications of their extended data are registered and their classes listed. Gives how many objects were written,
             and in <paramref name="nulled"/> how many handles among them named nothing copied nor of a name here.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.DefinitionBrought(GeometryHelper.Dxf.DxfFile,System.String)">
+            <summary>
+            The handle here of the copy of the definition a pointer of another drawing names, brought as AutoCAD 2021's deep
+            clone brings it (see <see cref="M:GeometryHelper.Dxf.DxfFile.BringDefinition(GeometryHelper.Dxf.DxfFile,System.String,System.String,GeometryHelper.Dxf.DxfItem)"/>): an underlay's definition, a style of multilines, multileaders
+            or tables, a material. Null where the pointer names none of them.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.BringDefinitions(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IEnumerable{System.String})">
+            <summary>
+            Copies every entry of some dictionaries of the named object dictionary of another drawing that this one has none of
+            the name of, used or not, as binding an external reference brings its styles and materials.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.BringDefinition(GeometryHelper.Dxf.DxfFile,System.String,System.String,GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            The handle here of an entry of a dictionary of the named object dictionary: this drawing's of the name where there is
+            one, else a copy of the other drawing's object with what it owns, under the same names, the dictionary made where
+            there is none; its pointers taken to what has the same name here, and one at a block still to be copied held back
+            for it. Null where this drawing has no named object dictionary.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.CopyExtensionEntries(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem},GeometryHelper.Dxf.DxfFile.InsertCopies)">
@@ -74213,6 +74350,16 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.HasEmbeddedMTextAttribute">
             <summary>Whether any <c>ATTDEF</c> or <c>ATTRIB</c> in BLOCKS or ENTITIES currently carries an inline embedded MTEXT (group 101).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.FlushToWrite">
+            <summary>
+            Puts what was changed into the file before it is written. An R2018 file whose header names maintenance release 0
+            and which holds a framed text names 174 instead: AutoCAD 2021 discards such a drawing of release 0, and opens one
+            that names no release, 4, 20, 103 or 174. A file with no framed text keeps what it names.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.HasFramedText">
+            <summary>Whether an <c>MTEXT</c>, or the text of an attribute, in BLOCKS or ENTITIES has a text frame (90, bit 16).</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.WithR12Sections">
             <summary>
@@ -78617,6 +78764,13 @@
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Whole(System.Int32,System.Int32)">
             <summary>A whole number given to a group as AutoCAD writes it: the width of its range of codes where the file pads.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.NameMaintenance(GeometryHelper.Dxf.DxfVersionConverter.Section)">
+            <summary>
+            Names in the header the maintenance release of the target where it names none and the drawing holds a text frame,
+            as AutoCAD 2021 writes it (it discards a framed DXF of R2018 naming release 0, and opens one naming none); one the
+            header names is converted with it.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.VersionOf(GeometryHelper.Dxf.DxfVersionConverter.Section)">
             <summary>The number of the version a header names (<c>$ACADVER</c>); -1 where it names none.</summary>
         </member>
@@ -79057,6 +79211,40 @@
             spacing style (73) and factor (44) again, and a 74 of nought. They stand in the application the MTEXT already has data of, after the data of its columns, or in one made, after the groups of
             the entity and before the data of the other applications.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.FillForm(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfTypedValue},System.Int32)">
+            <summary>
+            The extended data and own groups of an MTEXT (from its <c>100 AcDbMText</c>) with its background and frame as
+            AutoCAD 2021 keeps them in a drawing of <paramref name="target"/>, whatever version's form they come in; the rest as
+            it is.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.FillData(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group})">
+            <summary>Moves the background and the frame of an MTEXT's own groups into the extended data R2000 keeps them in.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.FrameForm(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group})">
+            <summary>
+            Gives the frame of an MTEXT going to R2004 or later, held in flag 16 of group 90 or in the extended data
+            (<c>ACAD_MTEXT_TEXT_BORDERS</c>), the form AutoCAD 2021 saves it in, and discards or does not draw it otherwise: in
+            R2018 the flag, with a colour (63), scale (45) and transparency (441) even with no mask; in R2013 the flag and the
+            data; before, the data alone. A frame alone (no flag 1) has no 63, 45 or 441 before R2018, its scale in the data.
+            </summary>
+            <returns>The handle of the border polyline the data named where they were taken out; else null.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.FrameGroups(GeometryHelper.Dxf.DxfVersionConverter.Record)">
+            <summary>
+            Gives an MTEXT record the form of its frame in the version written, and takes out the border polyline the data named,
+            which AutoCAD takes out as it reads them.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.AddBorders(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.String)">
+            <summary>
+            Adds the frame of an MTEXT to its extended data of ACAD (<c>ACAD_MTEXT_TEXT_BORDERS</c>) as AutoCAD 2021 writes it,
+            with the scale of its background, after the other data of the application; nothing where it has it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.AddAcadData(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group})">
+            <summary>Puts data into the extended data of ACAD, after those of the columns, which AutoCAD writes before them.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ColumnHeight(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>
@@ -92134,7 +92322,8 @@
             stop by turns, measured from where the element stands at the vertex: a start of nought and no stop is the whole
             segment, as a multiline is written, and the cuts of MLEDIT are the gaps between a stop and the next start. These are
             read from an existing multiline and written back with it, so that <see cref="M:GeometryHelper.Dxf.DxfMlineBuilder.Rebuild(GeometryHelper.Dxf.DxfUnknownEntity)"/> after a point is moved leaves
-            the cuts of the segments that stay where they were.
+            the cuts of the segments that stay where they were, and so does one after the scale or the justification is changed
+            (<see cref="P:GeometryHelper.Dxf.DxfMlineBuilder.Scale"/>).
             </para>
             </remarks>
         </member>
@@ -92170,12 +92359,23 @@
             <summary>
             Gets or sets the scale (group 40), as AutoCAD's <c>Scale</c>: the offsets of the style are multiplied by it, so that
             STANDARD, 1 wide, is 20 wide at 20. Nought and a negative scale are taken, as AutoCAD takes them (the elements stand
-            on the other side with a negative one).
+            on the other side with a negative one). The cuts of an MLINE read stay where they stand, as AutoCAD 2021 leaves
+            them: an element's start moves along a segment at a corner, and every stretch of its list after the first is shifted
+            by as much the other way. A multiline through (0, 0), (100, 0) and (100, 100) of elements 1, 0 and -0.5, justified
+            at its top at scale 2, its second segment cut from 30 to 60, holds 0, 33 and 63 there for its third element, and 0,
+            37.5 and 67.5 at scale 5. The lists of the first segment are measured anew, as AutoCAD measures them, from where
+            the element on the justification line starts: a cut from the first vertex to 35 along a straight end, held as 35,
+            comes out as nought, and is gone. AutoCAD differs in three places: it leaves out the stop of a cut that runs into the
+            last but one vertex of an open multiline, where this keeps it; it draws elements turned inside out by a large scale
+            with fewer numbers; and on a closed multiline a number after the first of a list can differ, by more the larger the scale.
             </summary>
             <exception cref="T:System.ArgumentException">Thrown when the scale set is not a finite number.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfMlineBuilder.Justification">
-            <summary>Gets or sets which line of the multiline stands on the points (group 70), as AutoCAD's <c>Justification</c>; top for a new one.</summary>
+            <summary>
+            Gets or sets which line of the multiline stands on the points (group 70), as AutoCAD's <c>Justification</c>; top for
+            a new one. The cuts of an MLINE read stay where they stand, as <see cref="P:GeometryHelper.Dxf.DxfMlineBuilder.Scale"/> says.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfMlineBuilder.IsClosed">
             <summary>Gets or sets whether the multiline closes on its first point (flag 2 of group 71), as AutoCAD's <c>IsClosed</c>; it takes three points or more.</summary>
@@ -92241,6 +92441,27 @@
             cuts where they were along it, a stretch from the element's start staying at the start, and one that turns is whole.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfMlineBuilder.Restyle(System.Action)">
+            <summary>
+            Changes the scale or the justification: where the multiline holds the stretches of its points, they are slid to
+            stand where they were; where it has none yet, or too few points to draw, the value is only set.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMlineBuilder.Slide(System.Action,System.Boolean)">
+            <summary>
+            Takes the stretches of the elements along with a change of the multiline, as AutoCAD 2021 does: a vertex moved, or
+            (<paramref name="restyled"/>) the scale or the justification changed.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMlineBuilder.MeasureFirstSegmentAnew(System.Collections.Generic.List{System.Collections.Generic.List{System.Double}})">
+            <summary>
+            AutoCAD 2021 measures the lists of the first segment anew when the scale or the justification changes: every number
+            below nought is taken as nought, then from every one is taken the first number of one element and how far that
+            element now starts along the segment from the first vertex: the element that then stands on the justification line,
+            or where none does (STANDARD justified at its middle) the one with the greatest first number, the style's first of
+            equals. So a list of -35 beside an element's 10 comes out -10, and beside an element's 0 comes out 0.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfMlineBuilder.Build">
             <summary>
             Writes a new MLINE of the style, scale, justification, flags and points, as AutoCAD writes one, not yet in a
@@ -92295,8 +92516,11 @@
         <member name="P:GeometryHelper.Dxf.DxfMlineBuilder.Run.To">
             <summary>Where the stretch stops; infinity where it runs to the end of the segment.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfMlineBuilder.ScaleStretches(System.Double)">
-            <summary>Multiplies every stretch of every element by a factor, as a multiline's cuts follow it when it is scaled.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfMlineBuilder.ScaleBy(System.Double)">
+            <summary>
+            Multiplies the scale and every stretch of every element by a factor, as a multiline and its cuts follow a
+            transformation that scales it, its points moved already.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfMlineBuilder.ElementCount">
             <summary>The number of elements of the style.</summary>
@@ -92922,13 +93146,15 @@
             <value>
             Set on, the colour (63) and the scale (45) written where the record has none, as BYLAYER and 1.5, and from R2007 the
             transparency (441) as by layer: the values AutoCAD reads where they are not written, and without which AutoCAD 2021
-            refuses the file.
+            refuses the file. Set off, the colour of the drawing is off with it and the groups of the background (63, 45, 441,
+            421, 431) are taken out, which AutoCAD 2021 discards the drawing for; a frame alone in R2018 keeps them.
             </value>
             <exception cref="T:System.InvalidOperationException">Thrown when the MTEXT is erased, or set in a file older than R2004 (AC1018).</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfMText.UseBackgroundColor">
             <summary>Gets or sets whether the background takes the colour of the drawing's background (flag 2 of group 90), as AutoCAD's <c>UseBackgroundColor</c>.</summary>
-            <value>Set on, the colour, scale and transparency written where the record has none, as <see cref="P:GeometryHelper.Dxf.DxfMText.BackgroundFill"/> writes them.</value>
+            <value>Set on, <see cref="P:GeometryHelper.Dxf.DxfMText.BackgroundFill"/> is set on with it (flags 1 and 2), and the colour, scale and
+            transparency are written where the record has none.</value>
             <exception cref="T:System.InvalidOperationException">Thrown when the MTEXT is erased, or set in a file older than R2004 (AC1018).</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfMText.BackgroundScaleFactor">
@@ -92937,6 +93163,8 @@
             <c>BackgroundScaleFactor</c>; 1.5 where the record gives none, as AutoCAD gives it.
             </summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the factor set is outside 1 to 5, as AutoCAD takes it.</exception>
+            <remarks>Set to another value than the one read, <see cref="P:GeometryHelper.Dxf.DxfMText.BackgroundFill"/> is turned on with it, as AutoCAD 2021
+            turns it on; the value read, set again, changes nothing.</remarks>
             <exception cref="T:System.InvalidOperationException">Thrown when the MTEXT is erased, or set in a file older than R2004 (AC1018).</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfMText.BackgroundFillColor">
@@ -92946,7 +93174,7 @@
             </summary>
             <value>Set, a colour of the index or a true colour: the index written, and the red, green and blue of a true colour
             with it, as <see cref="P:GeometryHelper.Dxf.DxfEntity.Color"/> writes them; null takes them out, but for the index 256, BYLAYER, kept while
-            the background is on.</value>
+            the background is on. A colour set turns <see cref="P:GeometryHelper.Dxf.DxfMText.BackgroundFill"/> on with it, as AutoCAD 2021 turns it on.</value>
             <exception cref="T:System.ArgumentException">Thrown when the colour set is by layer, by block or of no index or true colour.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the MTEXT is erased, or set in a file older than R2004 (AC1018).</exception>
         </member>
@@ -93080,7 +93308,9 @@
         <member name="P:GeometryHelper.Dxf.DxfMText.ShowBorders">
             <summary>
             Gets or sets whether a frame is drawn about the MTEXT (flag 16 of group 90), as AutoCAD's <c>ShowBorders</c>: the
-            text frame of AutoCAD 2016 on, drawn in the colour of the words, as ezdxf reads and writes it.
+            text frame of AutoCAD 2016 on, drawn in the colour of the words, as ezdxf reads and writes it. Also true where a
+            file older than R2018 keeps the frame in the extended data of ACAD (<c>ACAD_MTEXT_TEXT_BORDERS</c>), as AutoCAD 2021
+            saves it; set off, that data and the polyline it names as the border are taken out.
             </summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the MTEXT is erased, or set in a file older than R2004 (AC1018).</exception>
         </member>
@@ -93090,7 +93320,8 @@
             written as group 440 of an entity is, 0x02000000 and the alpha for an alpha, 0x01000000 for by block; by layer where
             the record gives none. AutoCAD and BricsCAD keep it but draw nothing by it, as ezdxf notes.
             </summary>
-            <value>Set, by layer taking the group out.</value>
+            <value>Set, by layer taking the group out; another turns <see cref="P:GeometryHelper.Dxf.DxfMText.BackgroundFill"/> on with it, as AutoCAD 2021
+            turns it on.</value>
             <exception cref="T:System.ArgumentException">Thrown when the transparency set is of no method AutoCAD writes.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the MTEXT is erased, or set in a file older than R2007 (AC1021).</exception>
         </member>
@@ -93198,6 +93429,14 @@
             from another drawing, in the form of the drawing it is added to: from R2018 in its embedded object, before it in the
             extended data of ACAD, as <see cref="P:GeometryHelper.Dxf.DxfMText.ColumnType"/> says; a copy of one whose later columns are MTEXTs of their own
             holding their words itself first (<see cref="M:GeometryHelper.Dxf.DxfMText.Unlink"/>).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.TakeForm(GeometryHelper.Dxf.DxfFile,System.Boolean)">
+            <summary>
+            Gives an MTEXT going into a drawing, made in code or copied from one of any version, its frame and mask in the form of
+            that drawing (<see cref="M:GeometryHelper.Dxf.DxfVersionConverter.FillForm(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfTypedValue},System.Int32)"/>). <paramref name="forget"/> for a copy whose extended data
+            still name the original's border polyline, which is the original's to lose; not for one in a block brought, whose
+            handles are translated already.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMText.R12Texts(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity})">
@@ -93488,6 +93727,45 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMText.Turned(GeometryHelper.Geometry.GeoVector3,System.Double,System.Boolean,System.Boolean)">
             <summary>The groups that turn the MTEXT to an angle in a plane: its direction, its angle, or both.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.Fill">
+            <summary>The flags of the background (group 90), the frame (16) among them where the extended data hold it.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.HasBackgroundGroups(System.Int32)">
+            <summary>
+            Whether an MTEXT of these flags holds the groups of a background (63, 45, 441): with a mask, and in R2018 with a frame
+            alone. AutoCAD 2021 discards a drawing that holds them otherwise, or lacks them then.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.MaskOn">
+            <summary>Turns the background on where a scale, colour or transparency of it is set, as AutoCAD 2021 does.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.WriteBorders">
+            <summary>
+            Writes the frame into the extended data of ACAD, as AutoCAD 2021 saves one before R2013: AutoCAD reads it there, and
+            takes no flag 16 of a DWG of R2004 to R2010.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.BordersScale">
+            <summary>The scale the frame of the extended data holds; null where there is no such frame.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.ScaleBorders(System.Double)">
+            <summary>Writes the scale into the frame of the extended data, which AutoCAD reads it from.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.BorderHandle">
+            <summary>
+            Takes the frame of the extended data out, and the polyline it names as its border (1005), which AutoCAD draws for
+            the releases before the frame and takes out again as it reads the data.
+            </summary>
+            <summary>
+            The handle of the border polyline the frame's extended data names (R2000 to R2013), or null where it names none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.NameMaintenance(GeometryHelper.Dxf.DxfDatabase)">
+            <summary>
+            Names in the header the maintenance release AutoCAD 2021 writes of R2018, where it names an older one or none:
+            AutoCAD 2021 discards a DXF of R2018 with a framed text whose header names release 0.
+            </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfNurbsData">
             <summary>
@@ -101069,6 +101347,12 @@
             <param name="column">The column, from nought.</param>
             <returns>The range.</returns>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the cell is not one of the table's.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.LastOfSpan(System.Int32,System.Int32,System.Int32)">
+            <summary>
+            The last row or column of a span of cells (175, 176) from <paramref name="first"/>: cut at the last of the
+            <paramref name="count"/> the table has, a span below one being one.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.Alignment(System.Int32,System.Int32)">
             <summary>Gets where a cell's content stands, as AutoCAD's <c>Alignment</c>: the cell's own (170); null where it has none, its table style's then.</summary>

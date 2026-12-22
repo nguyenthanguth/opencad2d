@@ -59,6 +59,45 @@ namespace OpenCAD2D.UnitTest
             mtext.BackgroundFillColor = DxfColor.FromRgb(255, 0, 0);
         }
 
+        /// <summary>
+        /// AutoCAD 2021 writes the frame of an MTEXT into a drawing older than R2018 as a polyline the text's extended data name:
+        /// the frame is drawn once, by the polyline while it stands and by the text when it is gone.
+        /// </summary>
+        [Fact]
+        public void AFrameThatStandsAsAPolyline_IsDrawnOnce()
+        {
+            var db = new DxfDatabase("AC1024");
+            var mtext = new DxfMText { Contents = "AB", TextHeight = 10.0 };
+            db.ModelSpace.AppendEntity(mtext);
+            var border = new DxfPolyline { Closed = true };
+            border.AddVertexAt(0, new GeoPoint2(-5, -15), 0, 0, 0);
+            border.AddVertexAt(1, new GeoPoint2(25, -15), 0, 0, 0);
+            border.AddVertexAt(2, new GeoPoint2(25, 5), 0, 0, 0);
+            border.AddVertexAt(3, new GeoPoint2(-5, 5), 0, 0, 0);
+            db.ModelSpace.AppendEntity(border);
+            mtext.XData = new[]
+            {
+                new DxfTypedValue(1001, "ACAD"),
+                new DxfTypedValue(1000, "ACAD_MTEXT_TEXT_BORDERS_BEGIN"),
+                new DxfTypedValue(1070, "80"),
+                new DxfTypedValue(1070, "16"),
+                new DxfTypedValue(1070, "46"),
+                new DxfTypedValue(1040, "1.5"),
+                new DxfTypedValue(1070, "81"),
+                new DxfTypedValue(1070, "1"),
+                new DxfTypedValue(1070, "5"),
+                new DxfTypedValue(1005, border.Handle),
+                new DxfTypedValue(1000, "ACAD_MTEXT_TEXT_BORDERS_END"),
+            };
+            Assert.True(mtext.ShowBorders);
+
+            Assert.Empty(Rings(CadDocument.From(db)));
+
+            border.Erase();
+
+            Assert.Single(Rings(CadDocument.From(db)));
+        }
+
         private static double[][] Rings(CadDocument document)
         {
             DisplayText2 shown = document.GetDisplay(document.ModelSpace).Items.OfType<DisplayText2>().Single();
