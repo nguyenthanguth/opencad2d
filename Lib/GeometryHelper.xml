@@ -61024,6 +61024,12 @@
             (340), as AutoCAD writes the head from R2000 on; nothing where the head lists none.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimStyleTable.ListHandles(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IReadOnlyList{System.String},System.Boolean)">
+            <summary>
+            <see cref="M:GeometryHelper.Dxf.DxfDimStyleTable.ListHandle(GeometryHelper.Dxf.DxfFile,System.String,System.Boolean)"/> for many handles, the head read and written once: 2 000 styles listed one at a time took
+            0.33 s. A null handle is passed over.
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfDimStyleTableRecord">
             <summary>
             A dimension style of a DXF file, as AutoCAD's <c>DimStyleTableRecord</c>, read from its DIMSTYLE record: its name and
@@ -72097,6 +72103,9 @@
             added with its colour, linetype and flags, a text style with its flags, height, width, slant and fonts, and the other
             records are not copied.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CopyRecordsByName(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.List{System.String},System.String)">
+            <summary>The work of <see cref="M:GeometryHelper.Dxf.DxfFile.CopyRecords(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.List{System.String},System.String)"/>, the records of the tables held by name meanwhile.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.CopyDimStyleIntoR12(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile.Rec,System.String)">
             <summary>

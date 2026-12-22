@@ -18,9 +18,8 @@ namespace OpenCAD2D
         /// Standard take the drawing's values in their own records, so that they keep their handles and their plot style;
         /// the current layer is the drawing's; the text style Annotative comes only where an object is in it or it is
         /// current; the multiline styles Standard and those the objects are drawn in are the drawing's, and the multileader
-        /// and table styles the objects are drawn in are there for the copies to point at; the dimension styles Annotative,
-        /// ISO-25 and the current one are the drawing's where it has them, Standard too where something is drawn in it or
-        /// it is current, and the current one and the dimension variables are the file's.
+        /// and table styles the objects are drawn in are there for the copies to point at; the dimension styles are those of
+        /// <see cref="TakeDimensionStyles"/>, and MEASUREMENT is the drawing's.
         /// </summary>
         private static void TakeDrawingRecords(DxfDatabase target, DxfDatabase source, StylesNamed named)
         {
@@ -32,6 +31,7 @@ namespace OpenCAD2D
             }
 
             TakeCurrentLayer(target, source);
+            target.Measurement = source.Measurement;
 
             if (source.TextStyleTable.Has("Standard"))
             {
@@ -243,26 +243,109 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// The names of the dimension styles the head of a drawing's DIMSTYLE table lists (340), in its order. AutoCAD 2021
+        /// keeps six there, of the styles made or drawn in last (the parent of a child style, not the child), and its WBLOCK
+        /// writes them whether anything uses them or not. The library lists every style made in a drawing; a style that an
+        /// inserted file or a bound external reference brings is not listed, as in AutoCAD.
+        /// </summary>
+        private static List<string> ListedDimensionStyles(DxfDatabase database)
+        {
+            DxfItem head = database.File.TableItem("DIMSTYLE");
+
+            if (head == null)
+            {
+                return new List<string>();
+            }
+
+            var byHandle = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfDimStyleTableRecord record in database.DimStyleTable)
+            {
+                // A record of R12 has no handle, and its table lists none; of two records of one handle, the first.
+                if (record.Handle != null && !byHandle.ContainsKey(record.Handle))
+                {
+                    byHandle.Add(record.Handle, record.Name);
+                }
+            }
+
+            return database
+                .File.ObjectGroupsOf(head)
+                .Where(g => g.TypeCode == 340 && byHandle.ContainsKey(g.Value.Trim()))
+                .Select(g => byHandle[g.Value.Trim()])
+                .ToList();
+        }
+
+        /// <summary>
+        /// The dimension styles AutoCAD 2021's WBLOCK writes of a drawing (accoreconsole): those its DIMSTYLE table lists, the
+        /// current one, and those what is written is drawn in (<paramref name="drawn"/>, where the caller knows them). A child
+        /// style the library lists beside its parent is left out where nothing is drawn in it, as AutoCAD lists the parent
+        /// alone; a child drawn in comes without its parent where the parent is not listed. ISO-25 and Annotative stay too,
+        /// which AutoCAD's new drawings list and the library's do not. A
+        /// drawing of R12 lists none, and AutoCAD writes its current style alone.
+        /// </summary>
+        private static HashSet<string> WrittenDimensionStyles(DxfDatabase database, IEnumerable<string> drawn)
+        {
+            Dictionary<string, string> names = CadDimStyleEditor.StyleNames(database.DimStyleTable);
+            var written = new HashSet<string>(
+                ListedDimensionStyles(database).Where(n => CadDimStyleEditor.KindParent(names, n) == null),
+                StringComparer.OrdinalIgnoreCase
+            );
+            written.UnionWith(drawn);
+            string current = CadDimStyleEditor.Current(database);
+
+            if (current != null)
+            {
+                written.Add(current);
+            }
+
+            if (!IsR12(database))
+            {
+                written.Add("ISO-25");
+                written.Add("Annotative");
+            }
+
+            return written;
+        }
+
+        /// <summary>Whether a record is one an external reference brought: a | in its name.</summary>
+        private static bool IsOfReference(string name) => name.IndexOf('|') >= 0;
+
+        private static bool IsR12(DxfDatabase database) =>
+            string.Equals(database.Version, "AC1009", StringComparison.OrdinalIgnoreCase);
+
         private static void TakeDimensionStyles(DxfDatabase target, DxfDatabase source)
         {
             string current = CadDimStyleEditor.Current(source);
+            var records = new List<DxfDimStyleTableRecord>();
 
-            // The library copies no dimension style out of a drawing of R12 into a later one.
-            bool styles =
-                current != null && !string.Equals(source.Version, "AC1009", StringComparison.OrdinalIgnoreCase);
-            var names = new List<string>();
-
-            if (styles)
+            // A style of an external reference goes in no file of objects, not as the current one either: the file's name
+            // for it would be refused, by AutoCAD in a DXF.
+            if (current != null && IsOfReference(current))
             {
-                names.AddRange(new[] { "Annotative", "ISO-25", current });
+                current = source.DimStyleTable.Has("Standard")
+                    ? "Standard"
+                    : source.DimStyleTable.Select(s => s.Name).FirstOrDefault(n => !IsOfReference(n));
+            }
 
-                // AutoCAD leaves a Standard -PURGE would delete out of the file.
+            if (current != null)
+            {
+                // Those the written objects are drawn in come with the copies.
+                HashSet<string> written = WrittenDimensionStyles(source, Array.Empty<string>());
+                written.Add(current);
+
+                // AutoCAD lists Standard once something is drawn in it.
                 if (CadDimStyleEditor.NamesDrawn(source).Any(n => CadDimStyleEditor.IsStyleOrChild(n, "Standard")))
                 {
-                    names.Add("Standard");
+                    written.Add("Standard");
                 }
 
-                names = names.Where(source.DimStyleTable.Has).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                // In the order of the table, so that the file's handles do not follow the set's; of two of one name, the first.
+                var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                records = source
+                    .DimStyleTable.Cast<DxfDimStyleTableRecord>()
+                    .Where(r => written.Contains(r.Name) && !IsOfReference(r.Name) && taken.Add(r.Name))
+                    .ToList();
 
                 foreach (DxfDimStyleTableRecord style in target.DimStyleTable.Cast<DxfDimStyleTableRecord>().ToList())
                 {
@@ -276,9 +359,7 @@ namespace OpenCAD2D
             // What the styles and the variables point at first, so that their copies point at the copies.
             var textStyles = new List<string>();
 
-            foreach (
-                DxfDimStyleTableRecord style in names.Select(n => source.DimStyleTable[n]).Concat(new[] { variables })
-            )
+            foreach (DxfDimStyleTableRecord style in records.Concat(new[] { variables }))
             {
                 if (style.Dimtxsty != null)
                 {
@@ -300,23 +381,49 @@ namespace OpenCAD2D
 
             target.File.CopyTableRecords(source.File, "STYLE", textStyles);
 
-            if (styles)
+            if (current != null)
             {
-                target.File.CopyTableRecords(source.File, "DIMSTYLE", names);
+                if (IsR12(source))
+                {
+                    // The library copies no dimension style out of a drawing of R12 into a later one: each is made anew.
+                    foreach (DxfDimStyleTableRecord from in records)
+                    {
+                        var made = new DxfDimStyleTableRecord { Name = from.Name };
+
+                        foreach (DxfDimVariable variable in DxfDimVariable.All)
+                        {
+                            made.Keep(variable, from.Get(variable));
+                        }
+
+                        Repoint(made);
+                        target.DimStyleTable.Add(made);
+                    }
+                }
+                else
+                {
+                    target.File.CopyTableRecords(source.File, "DIMSTYLE", records.Select(r => r.Name).ToList());
+                }
+
                 target.Dimstyle = current;
             }
 
-            DxfTextStyleTableRecord text = variables.Dimtxsty;
-            variables.Dimtxsty =
-                text != null && target.TextStyleTable.Has(text.Name) ? target.TextStyleTable[text.Name] : null;
-            variables.Dimltype = Linetype(variables.Dimltype);
-            variables.Dimltex1 = Linetype(variables.Dimltex1);
-            variables.Dimltex2 = Linetype(variables.Dimltex2);
-            variables.Dimblk = Arrow(variables.Dimblk);
-            variables.Dimblk1 = Arrow(variables.Dimblk1);
-            variables.Dimblk2 = Arrow(variables.Dimblk2);
-            variables.Dimldrblk = Arrow(variables.Dimldrblk);
+            Repoint(variables);
             target.SetDimstyleData(variables);
+
+            // What a record or the header points at of the drawing, as the file's records of the same names.
+            void Repoint(DxfDimStyleTableRecord record)
+            {
+                DxfTextStyleTableRecord text = record.Dimtxsty;
+                record.Dimtxsty =
+                    text != null && target.TextStyleTable.Has(text.Name) ? target.TextStyleTable[text.Name] : null;
+                record.Dimltype = Linetype(record.Dimltype);
+                record.Dimltex1 = Linetype(record.Dimltex1);
+                record.Dimltex2 = Linetype(record.Dimltex2);
+                record.Dimblk = Arrow(record.Dimblk);
+                record.Dimblk1 = Arrow(record.Dimblk1);
+                record.Dimblk2 = Arrow(record.Dimblk2);
+                record.Dimldrblk = Arrow(record.Dimldrblk);
+            }
 
             DxfLinetypeTableRecord Linetype(DxfLinetypeTableRecord record) =>
                 record != null && target.LinetypeTable.Has(record.Name) ? target.LinetypeTable[record.Name] : null;
@@ -326,11 +433,38 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// After the objects are copied: a multileader style that a multileader of the file is in is the drawing's; where
-        /// none is in it, Standard is the new drawing's and there is no Annotative.
+        /// After the objects are copied: the file's DIMSTYLE table lists what the drawing's lists of the styles written; a
+        /// multileader style that a multileader of the file is in is the drawing's; where none is in it, Standard is the new
+        /// drawing's and there is no Annotative.
         /// </summary>
         private static void TakeDrawingStyles(DxfDatabase target, DxfDatabase source)
         {
+            foreach (DxfDimStyleTableRecord style in target.DimStyleTable)
+            {
+                DxfDimStyleTable.ListHandle(target.File, style.Handle, false);
+            }
+
+            // By name once: a search of the table for each grows with the square of their number.
+            var handles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfDimStyleTableRecord style in target.DimStyleTable)
+            {
+                handles[style.Name] = style.Handle;
+            }
+
+            // The head of the table written once: a write for each grows with the square of their number too.
+            var listed = new List<string>();
+
+            foreach (string name in ListedDimensionStyles(source))
+            {
+                if (handles.TryGetValue(name, out string handle))
+                {
+                    listed.Add(handle);
+                }
+            }
+
+            DxfDimStyleTable.ListHandles(target.File, listed, true);
+
             var drawn = new HashSet<string>(
                 target.BlockTable.SelectMany(b => b.OfType<DxfMLeader>()).Select(m => m.MLeaderStyle),
                 StringComparer.OrdinalIgnoreCase

@@ -670,8 +670,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Purges unreferenced named symbols, empty groups, mline/table/multileader/plot styles and registered
-        /// applications from <paramref name="db"/> in nested passes while keeping unused dimension styles, matching
-        /// AutoCAD 2021's <c>-WBLOCK *</c>.
+        /// applications from <paramref name="db"/> in nested passes, and keeps the dimension styles of
+        /// <see cref="WrittenDimensionStyles"/> whether anything uses them or not, matching AutoCAD 2021's <c>-WBLOCK *</c>.
         /// </summary>
         private static void PurgeAllUnusedSymbols(DxfDatabase db)
         {
@@ -683,6 +683,39 @@ namespace OpenCAD2D
                 {
                     if (kind[0] == "Dimstyles")
                     {
+                        // Asked in each pass: an unused block erased takes its dimensions' styles with it.
+                        HashSet<string> written = WrittenDimensionStyles(db, CadDimStyleEditor.NamesDrawn(db));
+
+                        // A record of a kept one's handle stays too: taking it out would unlist the kept one with it.
+                        var held = new HashSet<string>(
+                            db.DimStyleTable.Cast<DxfDimStyleTableRecord>()
+                                .Where(s => s.Handle != null && written.Contains(s.Name))
+                                .Select(s => s.Handle),
+                            StringComparer.OrdinalIgnoreCase
+                        );
+                        List<DxfDBObject> others = db
+                            .DimStyleTable.Cast<DxfDimStyleTableRecord>()
+                            .Where(s =>
+                                !written.Contains(s.Name)
+                                && !IsOfReference(s.Name)
+                                && (s.Handle == null || !held.Contains(s.Handle))
+                            )
+                            .ToList<DxfDBObject>();
+
+                        // One count for all of them. A style an XRECORD or other data points at stays, its handle not left
+                        // dangling.
+                        var uses = new int[others.Count];
+                        db.CountHardReferences(others, uses);
+
+                        for (int i = 0; i < others.Count; i++)
+                        {
+                            if (uses[i] == 0)
+                            {
+                                RemoveDimensionStyle(db, (DxfDimStyleTableRecord)others[i]);
+                                erasedAny = true;
+                            }
+                        }
+
                         continue;
                     }
 
