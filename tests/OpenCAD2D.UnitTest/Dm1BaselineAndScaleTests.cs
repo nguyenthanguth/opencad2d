@@ -139,6 +139,7 @@ namespace OpenCAD2D.UnitTest
     /// ten times the time (the square would be sixteen).
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
+    [Trait("Category", "Timing")]
     public sealed class Dm1ManyStylesSpeedTests
     {
         private static CadDocument Pairs(int count, bool dimensions)
