@@ -60,7 +60,12 @@ namespace OpenCAD2D
         /// Zooms to the extents, as ZOOM Extents: what finite objects in the space occupy (falling back to its limits when
         /// empty), fitted with AutoCAD 2021's tight margin (<c>1/180</c> on each side). One undo step named ZOOM.
         /// </summary>
-        public void ZoomExtents()
+        public void ZoomExtents() => ZoomFit(false);
+
+        /// <summary>Zooms as ZOOM All does: the limits of the space joined with what its objects occupy. One undo step named ZOOM.</summary>
+        internal void ZoomAll() => ZoomFit(true);
+
+        private void ZoomFit(bool all)
         {
             DxfViewport through = Document.ActiveViewport;
 
@@ -68,7 +73,8 @@ namespace OpenCAD2D
             {
                 GeoPoint2 center = through.ViewCenter;
                 double height = through.ViewHeight;
-                CadZoom.FitViewport(through, CadZoom.ModelExtents(Document), ref center, ref height);
+                DisplayBox model = all ? CadZoom.ModelAllBox(Document) : CadZoom.ModelExtents(Document);
+                CadZoom.FitViewport(through, model, ref center, ref height);
                 MoveViewport(through, "ZOOM", center, height);
                 CadZoom.UpdateSpaceExtents(Document, Document.ModelSpace, joinsPrevious: true);
                 return;
@@ -78,7 +84,8 @@ namespace OpenCAD2D
             MoveSpace("ZOOM", (view, shown) =>
             {
                 zoomedSpace = shown;
-                view.ZoomTo(CadZoom.Extents(Document, shown), CadZoom.ExtentsMarginFraction);
+                DisplayBox box = all ? CadZoom.AllBox(Document, shown) : CadZoom.Extents(Document, shown);
+                view.ZoomTo(box, CadZoom.ExtentsMarginFraction);
                 return true;
             });
 
@@ -187,7 +194,13 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="factor">The factor, above nought.</param>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the factor is not a finite number above nought.</exception>
-        public void ZoomScaled(double factor)
+        public void ZoomScaled(double factor) => ZoomScaled(factor, false, true);
+
+        /// <summary>
+        /// Scales the view as ZOOM takes a factor typed: <paramref name="relative"/> as nX, <paramref name="paper"/> as nXP (the
+        /// paper scale of an unlocked viewport worked through, nX elsewhere), neither against the limits of the space.
+        /// </summary>
+        internal void ZoomScaled(double factor, bool paper, bool relative)
         {
             Guard.Positive(factor, nameof(factor), "A scale factor is a finite number above nought.");
             DxfViewport through = Document.ActiveViewport;
@@ -198,11 +211,11 @@ namespace OpenCAD2D
                 double height = through.ViewHeight;
                 CadZoom.ScaleViewport(
                     through,
-                    DisplayBox.Empty,
-                    DisplayBox.Empty,
+                    CadLimits.ModelBox(Document),
+                    CadZoom.ModelExtents(Document),
                     factor,
-                    false,
-                    true,
+                    paper,
+                    relative,
                     ref center,
                     ref height
                 );
@@ -212,7 +225,9 @@ namespace OpenCAD2D
 
             MoveSpace("ZOOM", (view, shown) =>
             {
-                CadZoom.Scaled(view, DisplayBox.Empty, DisplayBox.Empty, factor, true);
+                DisplayBox limits = relative || paper ? DisplayBox.Empty : CadZoom.SpaceLimits(Document, shown);
+                DisplayBox extents = relative || paper ? DisplayBox.Empty : CadZoom.Extents(Document, shown);
+                CadZoom.Scaled(view, limits, extents, factor, relative || paper);
                 return true;
             });
         }

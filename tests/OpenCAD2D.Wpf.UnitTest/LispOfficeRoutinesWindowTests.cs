@@ -39,6 +39,79 @@ namespace OpenCAD2D.Wpf.UnitTest
             _folder.Write("room-" + Guid.NewGuid().ToString("N") + ".dxf", TestFiles.Room(out _, out _));
 
         [Fact]
+        public void VlaSaveAs_OverTheFileOfAnotherOpenDrawing_IsRefusedAsSaveAsIs()
+        {
+            MainViewModel model = Opened();
+            string other = NewDrawing();
+            Assert.True(model.Open(other));
+            byte[] before = File.ReadAllBytes(other);
+            Assert.True(model.Open(NewDrawing()));
+            CadDocument shown = model.Document;
+
+            model.Execute("(progn (vl-load-com) (setq doc (vla-get-ActiveDocument (vlax-get-acad-object))) (princ))");
+            model.Execute("(vla-SaveAs doc \"" + other.Replace('\\', '/') + "\" ac2018_dxf)");
+
+            Assert.Equal(
+                "; error: Automation Error. "
+                    + Path.GetFileName(other)
+                    + " is open as another drawing; close it first.",
+                model.History.Last()
+            );
+            Assert.Equal(before, File.ReadAllBytes(other));
+            Assert.Same(shown, model.Document);
+        }
+
+        [Fact]
+        public void VlaSaveAs_ListsTheDrawingByItsNewFile_AndRemovesTheCopiesOfTheOld()
+        {
+            string autosave = Path.Combine(_folder.FullPath, "Autosave");
+            MainViewModel model = Opened(s =>
+            {
+                s.AutosaveMinutes = 5;
+                s.AutosaveFolder = autosave;
+            });
+            string old = NewDrawing();
+            Assert.True(model.Open(old));
+            model.Execute("LINE");
+            model.Execute("0,0");
+            model.Execute("100,100");
+            model.Enter();
+            string copy = Assert.Single(model.Autosave());
+            CadDocument drawing = model.Document;
+            string next = Path.Combine(_folder.FullPath, "next.dxf");
+
+            model.Execute("(progn (vl-load-com) (setq doc (vla-get-ActiveDocument (vlax-get-acad-object))) (princ))");
+            model.Execute("(progn (vla-SaveAs doc \"" + next.Replace('\\', '/') + "\" ac2018_dxf) (princ))");
+
+            Assert.True(File.Exists(next));
+            Assert.False(File.Exists(copy));
+            Assert.True(model.Open(old));
+            Assert.NotSame(drawing, model.Document);
+            Assert.True(model.Open(next));
+            Assert.Same(drawing, model.Document);
+        }
+
+        [Fact]
+        public void VlaSaveAs_OfADrawingNotShown_AsksOnlyThatDrawing_AndTellsItsHistory()
+        {
+            MainViewModel model = Opened();
+            CadCommandSession sender = model.Session;
+            sender.Feed("(progn (vl-load-com) (setq doc (vla-get-ActiveDocument (vlax-get-acad-object))) (princ))");
+            Assert.True(model.Open(NewDrawing()));
+            model.Execute("-BEDIT");
+            model.Execute("B1");
+            Assert.True(model.IsBlockEditing);
+            int shown = model.History.Count;
+            string next = Path.Combine(_folder.FullPath, "next.dxf");
+
+            sender.Feed("(vla-SaveAs doc \"" + next.Replace('\\', '/') + "\" ac2018_dxf)");
+
+            Assert.True(File.Exists(next), sender.History.Last());
+            Assert.Contains(sender.History, l => l.StartsWith("Saved ", StringComparison.Ordinal));
+            Assert.DoesNotContain(model.History.Skip(shown), l => l.StartsWith("Saved ", StringComparison.Ordinal));
+        }
+
+        [Fact]
         public void AcadColordlg_ShowsSelectColorOnTheColourGiven_AndGivesTheIndexChosen()
         {
             MainViewModel model = Opened();
@@ -55,6 +128,25 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("30", model.History.Last());
             Assert.Equal(1, seen.Original.ColorIndex);
             Assert.True(seen.OffersByLayerAndByBlock);
+        }
+
+        [Fact]
+        public void AcadTruecolordlg_ShowsSelectColorOnTheTrueColourGiven_AndGivesTheOneChosen()
+        {
+            MainViewModel model = Opened();
+            SelectColorViewModel seen = null;
+            model.PickColor = dialog =>
+            {
+                seen = dialog;
+                dialog.Color = DxfColor.FromRgb(255, 128, 0);
+                return true;
+            };
+
+            model.Execute("(acad_truecolordlg '(420 . 255))");
+
+            Assert.Equal("((62 . 30) (420 . 16744448))", model.History.Last());
+            Assert.True(seen.Original.IsByColor);
+            Assert.Equal(255, seen.Original.Blue);
         }
 
         [Fact]

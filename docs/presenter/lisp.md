@@ -89,7 +89,7 @@ session.Feed("(command \"CIRCLE\" '(0 0) 5)");              // Command: (command
 | ActiveX data | `vlax-ldata-put`, `vlax-ldata-get`, `vlax-ldata-delete`, `vlax-ldata-list`, `vlax-ldata-test` (defined from the start; in AutoCAD 2021 after `vl-load-com`) |
 | ActiveX curves | after `vl-load-com`: the eighteen `vlax-curve-` functions, `getStartParam` to `isPlanar` |
 | ActiveX objects | after `vl-load-com`: `vlax-get-acad-object`, `vlax-ename->vla-object`, `vlax-vla-object->ename`, `vlax-get-property`, `vlax-put-property`, `vlax-invoke-method`, `vlax-get`, `vlax-put`, `vlax-invoke`, `vlax-for` (before it too), `vlax-map-collection`, `vlax-dump-object`, `vlax-property-available-p`, `vlax-method-applicable-p`, `vlax-object-released-p`, `vlax-release-object`, `vlax-erased-p`, `vlax-read-enabled-p`, `vlax-write-enabled-p`, `vlax-typeinfo-available-p`; refused with a message: `vlax-create-object`, `vlax-get-object`, `vlax-get-or-create-object`, `vlax-import-type-library` |
-| ActiveX members | after `vl-load-com`: 194 `vla-get-`, `vla-put-` and method functions of the objects of the drawing |
+| ActiveX members | after `vl-load-com`: 235 `vla-get-`, `vla-put-` and method functions of the objects of the drawing |
 | Reactors | the 46 `vlr-` functions, the nineteen constructors among them (`vlr-command-reactor`, `vlr-lisp-reactor`, `vlr-sysvar-reactor`, `vlr-dwg-reactor`, `vlr-editor-reactor`, `vlr-object-reactor`, `vlr-acdb-reactor` and twelve more), `vlr-add`, `vlr-remove`, `vlr-reactors`, `vlr-data`, `vlr-owner-add` and the rest, with `vl-load-reactors` and `vlax-queueexpr`: [Reactors](#reactors) |
 | Dialogs | `load_dialog`, `unload_dialog`, `new_dialog`, `start_dialog`, `done_dialog`, `term_dialog`, `action_tile`, `get_tile`, `set_tile`, `mode_tile`, `get_attr`, `client_data_tile`, `start_list`, `add_list`, `end_list`, `start_image`, `fill_image`, `vector_image`, `slide_image`, `end_image`, `dimx_tile`, `dimy_tile`, and the variables `$key`, `$value`, `$reason`, `$data`, `$x` and `$y` inside an action |
 
@@ -1117,7 +1117,14 @@ duplicates are ignored), and a partial list carrying `AcDbHatch` or body groups 
 returns `nil`. A layer named in group `8` that does not exist is made, white and Continuous. A changed DIMENSION gets
 its picture made again, and a TEXT whose `72`, `73` or `11` change gets its `10` computed again, in the
 fonts of the drawing, by the routine `vla-put-TextString` and `vla-put-Alignment` use too, so that a text changed through the
-object and one changed by `entmod` start the same distance back from their second point. **An ATTRIB** of a block reference is changed by `entmod` as AutoCAD 2021
+object and one changed by `entmod` start the same distance back from their second point. A TEXT set to Fit (`72` of 5)
+or Aligned (3) is fitted and turned anew by every `entmake` and `entmod`, as AutoCAD 2021 does (measured in its console):
+whatever `41` or `40` the list gives, "iiii" 10 high in `opencad2d.shx` fitted from (7, 3) to (200, 0) gets a width factor of
+26.4416 and a rotation of 6.2676, and aligned, at a width factor of 0.5, a height of 528.831. An attribute definition is
+fitted by its tag and an attribute by its value. A text written backwards or upside down (`71`) and one with a vertical
+mode (`73`, or `74` of an attribute) are fitted the same way and keep their mode, as in AutoCAD. Where the two points
+coincide the width factor or height is kept as the list gives it; AutoCAD stores 0. A vertical SHX text set to Fit or
+Aligned is left as the list gives it. **An ATTRIB** of a block reference is changed by `entmod` as AutoCAD 2021
 changes it (measured in its console): `(entmod (subst (cons 1 "NEW") (assoc 1 e) e))` on the list of an attribute gives the list
 and `(cdr (assoc 1 (entget att)))` is `"NEW"`, and a partial list such as `(list (cons -1 att) (cons 1 "PART"))` changes the text
 alone. The text is placed as a TEXT's is; a group `10` moves the attribute and not the block reference (a reference at (10, 10)
@@ -1551,7 +1558,10 @@ and a routine that ends without running a command takes it back. Only the file d
 and the like stay on the command line for a routine, which is open. It gives `nil`. `(acad_colordlg colour [flag])` shows the window's Select Color dialog on an index colour, 0 (ByBlock) to 256
 (ByLayer), without the ByLayer and ByBlock buttons when the flag is `nil`, and gives the index chosen, or `nil` when the user
 gives up, when no window shows the dialog (as AutoCAD's console, which has no dialogs) and for a colour outside 0 to 256; a true
-colour picked in the dialog is not an index and gives `nil`. A host that draws its own dialog handles the request
+colour picked in the dialog is not an index and gives `nil`. `(acad_truecolordlg colour [allowbylayer [layercolour]])` opens
+the same dialog on `(62 . index)`, `(420 . rgb)` or `(430 . "name")` (a colour book name starts on ByLayer) and gives
+`((62 . 5))` for an index, `((62 . 30) (420 . 16744448))` for a true colour with its nearest index, or `nil`; the third
+argument is not shown. `(initcommandversion [version])` is taken and gives `nil`: no command here has a second version. A host that draws its own dialog handles the request
 `"ACADCOLORDLG"` of [`CadCommandSession.UiRequested`](xref:OpenCAD2D.CadCommandSession), whose
 [`CadUiRequestEventArgs.ColorDialog`](xref:OpenCAD2D.CadUiRequestEventArgs.ColorDialog) is a
 [`CadColorDialogRequest`](xref:OpenCAD2D.CadColorDialogRequest), and puts the index in `Answer`. `(startapp program [file])`
@@ -1965,7 +1975,7 @@ curve functions, and the errors for a value that is no object. The objects thems
 AutoCAD 2021, 523 forms each written with its value to a file. The 668 tests of the stage say beside each expected value
 whether AutoCAD gave it, the ActiveX reference gives it, or it is the presenter's own choice.
 
-There are 194 `vla-` functions (96 `vla-get-`, 58 `vla-put-` and 40 for methods), 57 `vlax-` functions in the ActiveX stage
+There are 235 `vla-` functions (107 `vla-get-`, 60 `vla-put-` and 68 for methods), 57 `vlax-` functions in the ActiveX stage
 (18 of them `vlax-curve-`; 69 `vlax-` functions in all including `vlax-ldata-*`, `vlax-queueexpr` and the AutoCAD-alone refusals),
 the 11 `vlax-vb` constants and the 11 old variant and safearray names (`variant-value`, `safearray-value`, `variant`,
 `variant-type`, `safearray`, `safearray-get-dim`, `safearray-get-l-bound`, `safearray-get-u-bound`, `safearray-get-element`,
@@ -2364,12 +2374,12 @@ older `vlax-get-property`, `vlax-put-property` and `vlax-invoke-method`, and the
 
 | Object | Properties | Methods |
 |---|---|---|
-| application | `ActiveDocument`, `Application` | `Update`, `ZoomExtents` |
-| document | `Application`, `ActiveSpace` (writable), `ActiveLayer` (writable), `ModelSpace`, `PaperSpace`, `Blocks`, `Layers`, `TextStyles`, `Linetypes`, `DimStyles`, `SelectionSets`, `ActiveSelectionSet`, `PickfirstSelectionSet`, `Layouts`, `ActiveLayout` (writable), `Name`, `FullName`, `Path` | `StartUndoMark`, `EndUndoMark`, `GetVariable`, `SetVariable`, `Regen` |
+| application | `ActiveDocument`, `Application` | `Update`, `ZoomExtents`, `ZoomAll`, `ZoomWindow`, `ZoomCenter`, `ZoomScaled`, `ZoomPrevious` |
+| document | `Application`, `ActiveSpace` (writable), `ActiveLayer` (writable), `ModelSpace`, `PaperSpace`, `Blocks`, `Layers`, `TextStyles`, `Linetypes`, `DimStyles`, `SelectionSets`, `ActiveSelectionSet`, `PickfirstSelectionSet`, `Layouts`, `ActiveLayout` (writable), `Name`, `FullName`, `Path` | `StartUndoMark`, `EndUndoMark`, `GetVariable`, `SetVariable`, `Regen`, `HandleToObject`, `ObjectIdToObject`, `PurgeAll`, `Save`, `SaveAs`, `SendCommand` |
 | a collection | `Count`, `Application`, `ObjectName` and `Handle` of a table | `Item`; `Add` of `SelectionSets`, `Layers`, `Blocks` (`Origin`, `Name`), `TextStyles`, `Linetypes`, `DimStyles` and `Layouts` |
 | a layout | `Name`, `TabOrder`, `ModelType`, `Block`, `Application` | |
 | a selection set | `Name`, `Count`, `Application` | `Item`, `Clear`, `Delete`, `AddItems`, `RemoveItems`, `Select`, `SelectAtPoint`, `Highlight`, `Update` |
-| a block, model space, a layout | `Name` (writable on non-layout blocks), `Count`, `IsLayout`, `IsXRef`, `IsDynamicBlock`, `Origin` (writable), and what every object has | `Item`, `AddLine`, `AddCircle`, `AddArc`, `AddLightWeightPolyline`, `AddText`, `AddMText`, `AddPoint`, `InsertBlock` |
+| a block, model space, a layout | `Name` (writable on non-layout blocks), `Count`, `IsLayout`, `IsXRef`, `IsDynamicBlock`, `Origin` (writable), and what every object has | `Item`, `AddLine`, `AddCircle`, `AddArc`, `AddLightWeightPolyline`, `AddText`, `AddMText`, `AddPoint`, `InsertBlock`, `AddPolyline`, `AddEllipse`, `AddRay`, `AddXline`, `AddSolid`, `AddAttribute`, `AddDimAligned`, `AddDimRotated`, `AddDimRadial`, `AddDimDiametric` |
 | every record, block and entity | `Application`, `Document`, `Handle`, `ObjectName`, `ObjectID`, `OwnerID` | |
 | a layer | `Name`, `Color`, `TrueColor`, `Linetype`, `Lineweight`, `LayerOn`, `Freeze`, `Lock`, `Plottable`, `Description` (all writable) | |
 | a text style, a linetype, a dimension style | `Name` (writable on a linetype or dimension style, read only on a text style); `FontFile`, `Height`, `Width`, `ObliqueAngle` (all writable) of a text style; `Description` (writable) of a linetype | |
@@ -2843,6 +2853,43 @@ real, 8 for a text, an array of doubles for a point; a name no variable has is `
 `(vla-SetVariable doc "LTSCALE" 2.5)` takes a number, a text or a variant of one and sets the variable as `setvar` does, the same
 refusals being the same `Automation Error. Invalid argument`. `(vla-Regen doc acAllViewports)` gives `nil` and does nothing: the
 window draws every change as it is made. `(vla-ZoomExtents app)` shows the drawing as ZOOM Extents does, one step of undo.
+The other zooms are ZOOM's own: `ZoomAll`, `(vla-ZoomWindow app p1 p2)`, `(vla-ZoomCenter app center height)`,
+`(vla-ZoomScaled app n type)` with `acZoomScaledAbsolute` (ZOOM n), `acZoomScaledRelative` (nX) or
+`acZoomScaledRelativePSpace` (nXP), and `ZoomPrevious`.
+
+#### Handles, saving, purging and commands
+
+`(vla-HandleToObject doc handle)` gives the object of a handle and `(vla-ObjectIdToObject doc id)` of an `ObjectID` (here
+the number of the handle); a handle nothing has is `Automation Error. Unknown handle`. `(vla-PurgeAll doc)` purges every
+named object nothing uses, nested ones too, as -PURGE All with no verifying; registered applications and objects of no length
+stay. `(vla-Save doc)` saves to the drawing's file (`The drawing has no file yet: save it with SaveAs.` where it has none),
+and `(vla-SaveAs doc path [type])` to another, replacing a file that is there: the `acSaveAsType` numbers of DXF R12 and of
+DWG and DXF 2000 to 2018 are written, with no type the extension decides (`.dxf`, else a DWG of 2018), and any other type,
+templates among them, is `Invalid argument`, as is a path that ends in a separator, or a `.dwt` or `.dws` name with no type. The third
+argument, `vSecurityParams`, is left out or `nil`: passwords and signatures are not supported. What the DWG or DXF left out
+is told as QSAVE and SAVEAS tell it. In the app, `vla-SaveAs` is the window's Save As without its questions: a file open as
+another drawing is refused (`... is open as another drawing; close it first.`), and the drawing is listed under its new file
+with the autosave copies of the old one removed. The Block Editor, REFEDIT and a dry run refuse these as they refuse the
+commands.
+
+`(vla-SendCommand doc text)` types the text on the command line once the routine has ended, a space and the end of a line each
+Enter, as in a script; the end of the text is an Enter too, where AutoCAD leaves a last word typed with none. The characters
+27 (Esc) and 3 (Ctrl+C) cancel, dropping a word no space has entered: `(strcat (chr 27) (chr 27) "_.LINE 0,0 5,0  ")` leaves
+the open command and draws the line. A word that is refused says why and the next one is read, as when typed ahead. An empty
+text does nothing. More than 100 texts, one sending the next, are stopped with a line that says so. A text sent by a reactor
+from inside an event, as `vlr-saveComplete` of the window's own save, is held: it is typed when a command or routine ends
+and the Command prompt is free, never into a command you have open, and is dropped if the drawing closes first. What
+`vlr-lispWillStart`, `vlr-sysVarWillChange` or `vlr-unknownCommand` sends is typed after the form, the change or the line;
+what `vlr-beginClose` sends is dropped. Where a script's routine sends a text that starts another script, the rest of the
+text is typed once that script has run.
+
+`ModelSpace`, `PaperSpace` and a block also make `AddPolyline` (a heavy polyline from a flat array of points, at the
+elevation of the first), `AddEllipse`, `AddRay`, `AddXline`, `AddSolid`, `AddAttribute` (height, mode, prompt, point, tag,
+value; a mode of 32, several lines, is refused) and the dimensions `AddDimAligned`, `AddDimRotated`, `AddDimRadial` and `AddDimDiametric`, in the current dimension
+style and with their pictures. AutoCAD's console has no object model, so these follow the ActiveX reference, and the words of
+their errors are the presenter's. Not there yet: `Documents`, `Preferences`, `Dictionaries`, `AddSpline`, `AddHatch`,
+`AddLeader`, `AddMInsertBlock`, `Add3DPoly`, `Add3DFace`, `AddTable`, `AddMLine` and the angular, ordinate and arc length
+dimensions.
 
 AutoCAD 2021's console has no object model, so these members follow AutoCAD's reference and the probes of the other members;
 the words of the errors above are the presenter's, not measured.

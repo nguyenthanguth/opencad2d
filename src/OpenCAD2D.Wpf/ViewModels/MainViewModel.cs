@@ -2093,17 +2093,20 @@ namespace OpenCAD2D.Wpf
             string path,
             string fileType,
             CadTemplateOptionsRequest template,
-            CadDxfSaveOptions dxfOptions = null
+            CadDxfSaveOptions dxfOptions = null,
+            KnownFile routineFile = null
         )
         {
             // The drawing asked to be saved, kept from here to the end: the meter's repaint lets the window's thread run what is
             // queued on it, which may show another drawing or close this one before the file is written.
-            KnownFile file = _current;
+            KnownFile file = routineFile ?? _current;
             CadDocument document = file.Document;
+            CadCommandSession asking = routineFile?.Session;
 
             // Edits inside the Block Editor go into the block at once while BSAVE has not made them final: saving the drawing
             // here is refused as typed QSAVE and SAVEAS are.
-            if (RefusedInBlockEditor())
+            // A routine's save is checked by the core against its own drawing, which need not be the one shown.
+            if (routineFile == null && RefusedInBlockEditor())
             {
                 return false;
             }
@@ -2119,7 +2122,8 @@ namespace OpenCAD2D.Wpf
             // A save the tool of a run asks for goes on under the run's command, which Esc would end. Otherwise what runs ends,
             // down to a form of AutoLISP waiting inside a command (one Esc ends only the form, and the command still refuses the
             // save), after the words typed in the MTEXT editor are kept in the drawing, so that the file holds them.
-            if (!file.Session.SavingForRun)
+            // Nor is the routine that asks ended.
+            if (routineFile == null && !file.Session.SavingForRun)
             {
                 KeepOpenTextEditor();
                 EndCommands(file.Session);
@@ -2284,17 +2288,11 @@ namespace OpenCAD2D.Wpf
                 RaiseOpenDocumentsChanged();
             }
 
-            Say("Saved " + full + ".");
-
-            if (document.LeftOutOfDwg.Length > 0)
-            {
-                Say("Left out of the DWG, not written yet: " + document.LeftOutOfDwg + ".");
-            }
-
-            foreach (string sentence in document.LeftOutOfDxf)
-            {
-                Say(sentence);
-            }
+            // A routine's save is told in its own drawing's history.
+            Action<string> told =
+                asking == null || asking == _current?.Session ? Say : new Action<string>(asking.Write);
+            told("Saved " + full + ".");
+            CadCommands.SayLeftOut(document, told);
 
             RaiseModified();
             return true;
@@ -2980,24 +2978,38 @@ namespace OpenCAD2D.Wpf
 
                     break;
                 case "ACADCOLORDLG":
-                    // acad_colordlg: Select Color on the index the routine gave; the index chosen is the answer, none for Cancel
-                    // and for a true colour, which only an index can stand for.
+                    // acad_colordlg and acad_truecolordlg: Select Color on the colour the routine gave; the index chosen is the
+                    // answer (a true colour as 420: and its value, for acad_truecolordlg), none for Cancel and for a true colour
+                    // acad_colordlg cannot give.
                     if (PickColor != null && e.ColorDialog != null)
                     {
                         CadColorDialogRequest request = e.ColorDialog;
                         DxfColor start =
-                            request.ColorNumber == 256 ? DxfColor.ByLayer
+                            request.TrueColor is int rgb
+                                ? DxfColor.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb)
+                            : request.ColorNumber == 256 ? DxfColor.ByLayer
                             : request.ColorNumber == 0 ? DxfColor.ByBlock
                             : DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)request.ColorNumber);
                         var dialog = new SelectColorViewModel(start, request.OffersByLayerAndByBlock);
 
-                        if (PickColor(dialog) && !dialog.Color.IsByColor)
+                        if (PickColor(dialog))
                         {
-                            e.Answer = (
-                                dialog.Color.IsByLayer ? 256
-                                : dialog.Color.IsByBlock ? 0
-                                : dialog.Color.ColorIndex
-                            ).ToString(CultureInfo.InvariantCulture);
+                            if (!dialog.Color.IsByColor)
+                            {
+                                e.Answer = (
+                                    dialog.Color.IsByLayer ? 256
+                                    : dialog.Color.IsByBlock ? 0
+                                    : dialog.Color.ColorIndex
+                                ).ToString(CultureInfo.InvariantCulture);
+                            }
+                            else if (request.OffersTrueColor)
+                            {
+                                e.Answer =
+                                    CadColorDialogRequest.TrueColorAnswer
+                                    + (
+                                        (dialog.Color.Red << 16) | (dialog.Color.Green << 8) | dialog.Color.Blue
+                                    ).ToString(CultureInfo.InvariantCulture);
+                            }
                         }
 
                         e.Handled = true;
@@ -3044,6 +3056,23 @@ namespace OpenCAD2D.Wpf
                     {
                         _afterCommand = () => SaveAsRequested?.Invoke(this, EventArgs.Empty);
                         e.Handled = true;
+                    }
+
+                    break;
+                case "ACTIVEXSAVEAS":
+                    if (e.Payload is CadExportJob routine)
+                    {
+                        // vla-SaveAs: saved now, the routine still running, with no question; why not is the answer.
+                        KnownFile asking = _files.Values.FirstOrDefault(f => f.Session == sender);
+
+                        if (asking != null)
+                        {
+                            long said = HistoryAdded;
+                            e.Answer = SaveAs(routine.FileName, routine.FileType, null, null, asking)
+                                ? null
+                                : SaidSince(said, "The drawing could not be saved.");
+                            e.Handled = true;
+                        }
                     }
 
                     break;

@@ -1006,6 +1006,7 @@ namespace OpenCAD2D.Lisp
             RegisterRecordMembers();
             RegisterSetMembers();
             RegisterColorMembers();
+            RegisterOfficeMembers();
         }
 
         private DxfSymbolTable TableOf(LispVlaObject target)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper.Geometry;
 using OpenCAD2D.Lisp;
 
@@ -376,6 +377,186 @@ namespace OpenCAD2D
             if (Current == null && Prompt == null)
             {
                 FlushDeferredLispNotices("Command:");
+            }
+
+            TypeSentCommands();
+        }
+
+        // The text vla-SendCommand gave, typed once the routine that sent it has ended.
+        private readonly Queue<string> _sentCommands = new Queue<string>();
+
+        // What a reactor of an event sent: nothing is typed from inside an event, and after it only where the Command prompt is
+        // free, never into a command of the user's.
+        private readonly Queue<string> _heldCommands = new Queue<string>();
+
+        // The rest of a sent text that started a script from inside a script: typed once that script has run.
+        private readonly Queue<string> _afterScript = new Queue<string>();
+        private bool _typingSent;
+        private bool _closing;
+        private int _sentWhileTyping;
+
+        /// <summary>
+        /// Keeps the text of the object model's <c>SendCommand</c> to be typed once no routine runs: a space and the end of a
+        /// line are each Enter, as in a script, and the end of the text is one too; the characters 27 (Esc) and 3 (Ctrl+C)
+        /// cancel. An empty text is nothing typed.
+        /// </summary>
+        internal void QueueSentCommand(string text)
+        {
+            if (text.Length == 0)
+            {
+                return;
+            }
+
+            if (_typingSent && ++_sentWhileTyping > ScriptChainLimit)
+            {
+                if (_sentWhileTyping == ScriptChainLimit + 1)
+                {
+                    Write(
+                        "SendCommand stopped: more than "
+                            + ScriptChainLimit.ToString(CultureInfo.InvariantCulture)
+                            + " texts, one sending the next."
+                    );
+                }
+
+                return;
+            }
+
+            (IsInEvent ? _heldCommands : _sentCommands).Enqueue(text);
+        }
+
+        private bool IsInEvent => _eventDepth > 0 || Document.IsInSaveHandler || Document.IsInObjectHandler;
+
+        // Types what was sent where no command waits to be asked first: after a change a window made, or a line that started
+        // no command.
+        private void TypeSentIfIdle()
+        {
+            if (_finishing == 0 && Current == null && Prompt == null && !_scriptFeeding)
+            {
+                TypeSentCommands();
+            }
+        }
+
+        private void TypeSentCommands()
+        {
+            // Nothing sent: the interpreter is not so much as made.
+            if (_sentCommands.Count + _heldCommands.Count + _afterScript.Count == 0)
+            {
+                return;
+            }
+
+            if (_typingSent || _closing || _lispFeeding || IsInEvent || Lisp.IsEvaluating || Lisp.IsWaiting)
+            {
+                return;
+            }
+
+            _typingSent = true;
+            _sentWhileTyping = _sentCommands.Count + _heldCommands.Count + _afterScript.Count;
+
+            try
+            {
+                // A script waiting to replace the one that runs comes first: what follows it is typed after it.
+                while (_scriptNext == null)
+                {
+                    if (_afterScript.Count > 0 && !_scriptFeeding)
+                    {
+                        TypeSent(_afterScript.Dequeue());
+                    }
+                    else if (_heldCommands.Count > 0 && Current == null && Prompt == null)
+                    {
+                        TypeSent(_heldCommands.Dequeue());
+                    }
+                    else if (_sentCommands.Count > 0)
+                    {
+                        TypeSent(_sentCommands.Dequeue());
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+
+                while (_scriptNext != null && _sentCommands.Count > 0)
+                {
+                    _afterScript.Enqueue(_sentCommands.Dequeue());
+                }
+            }
+            finally
+            {
+                _sentCommands.Clear();
+                _typingSent = false;
+            }
+        }
+
+        // Forgets what was sent and not yet typed, as the drawing closes.
+        private void DropSentCommands()
+        {
+            _sentCommands.Clear();
+            _heldCommands.Clear();
+            _afterScript.Clear();
+        }
+
+        /// <summary>Types a sent text as a person would ahead of the prompts: a word refused says so and the next is read.</summary>
+        private void TypeSent(string text)
+        {
+            string[] parts = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\u001b', '\u0003');
+
+            for (int p = 0; p < parts.Length; p++)
+            {
+                if (p > 0)
+                {
+                    Escape();
+                }
+
+                string part = parts[p];
+
+                // What no space or end of line entered is dropped by the Esc that follows it.
+                if (p < parts.Length - 1)
+                {
+                    part = part.Substring(0, part.LastIndexOfAny(new[] { ' ', '\n' }) + 1);
+                }
+
+                if (part.Length == 0)
+                {
+                    continue;
+                }
+
+                // The last terminator is the Enter the end of its line is.
+                if (part[part.Length - 1] == ' ' || part[part.Length - 1] == '\n')
+                {
+                    part = part.Substring(0, part.Length - 1);
+                }
+
+                string[] lines = part.Split('\n');
+
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    FeedScriptLine(lines[i], false, true, out string remainder);
+
+                    // A SCRIPT started inside a script runs once that one has: the rest of the text is held for after it.
+                    if (_scriptNext != null)
+                    {
+                        var rest = new List<string>(lines.Skip(i + 1));
+
+                        if (remainder != null)
+                        {
+                            rest.Insert(0, remainder);
+                        }
+
+                        string later = string.Join("\n", rest);
+
+                        for (int q = p + 1; q < parts.Length; q++)
+                        {
+                            later += "\u001b" + parts[q];
+                        }
+
+                        if (later.Length > 0)
+                        {
+                            _afterScript.Enqueue(later + "\n");
+                        }
+
+                        return;
+                    }
+                }
             }
         }
 
