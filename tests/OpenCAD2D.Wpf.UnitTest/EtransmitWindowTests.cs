@@ -506,7 +506,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static void OnSta(Action test)
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            Thread thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {
@@ -516,10 +516,6 @@ namespace OpenCAD2D.Wpf.UnitTest
                 catch (Exception ex)
                 {
                     failure = ex;
-                }
-                finally
-                {
-                    Dispatcher.CurrentDispatcher.InvokeShutdown();
                 }
             });
             thread.SetApartmentState(ApartmentState.STA);
