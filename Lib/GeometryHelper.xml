@@ -57801,6 +57801,19 @@
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Patterns">
             <summary>The pattern files of <see cref="P:GeometryHelper.Dxf.DxfDatabase.PatternSearchPath"/>, read as they are first asked for; null where it gives no folder.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CompletedR12(System.Threading.CancellationToken)">
+            <summary>
+            The drawing with what AutoCAD 2021 gives a DXF of R12 written without it on opening it: the HEADER and BLOCKS
+            sections, the tables LTYPE, LAYER, STYLE, APPID and DIMSTYLE, and the dimension style Standard. For the presenter,
+            which draws in such a file. A drawing just read that has the sections and tables is given back, Standard added to
+            it where it has none; one that lacks any is read anew from its bytes with them put in, its <see cref="P:GeometryHelper.Dxf.DxfDatabase.Filename"/>
+            and <see cref="P:GeometryHelper.Dxf.DxfDatabase.OriginalFileName"/> kept. A drawing of another version, older than R12 too, is given back as it is:
+            AutoCAD discards one of R11 or older saved with a dimension style of R12.
+            </summary>
+            <param name="stop">What stops the reading anew.</param>
+            <returns>The drawing.</returns>
+            <exception cref="T:System.OperationCanceledException">Thrown when the token is stopped before the drawing is read anew.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Recover(System.String,GeometryHelper.Dxf.DxfRepairReport@)">
             <summary>
             Opens a damaged DXF file from a path, as AutoCAD's RECOVER opens one: what can be read of it, repaired, with a report
@@ -74201,6 +74214,12 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.HasEmbeddedMTextAttribute">
             <summary>Whether any <c>ATTDEF</c> or <c>ATTRIB</c> in BLOCKS or ENTITIES currently carries an inline embedded MTEXT (group 101).</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.WithR12Sections">
+            <summary>
+            The bytes of the file as read with the HEADER, TABLES and BLOCKS sections and the tables of a drawing of R12 it is
+            without put in, every other byte as it was; null where it has them all. For a file not yet changed.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.SetSkippedHandles(System.Collections.Generic.HashSet{System.UInt64})">
             <summary>Records handles of unread object types left out when transcoding a DWG so audit treats pointers to them as live.</summary>
         </member>
@@ -74212,6 +74231,9 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.HasTables">
             <summary>Whether the file has a TABLES section in which table records can be added.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.HasSection(System.String)">
+            <summary>Whether the file read has a section of the name, as <c>BLOCKS</c>.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Recovered(System.Byte[],System.Int32,System.String)">
             <summary>A file read from bytes <see cref="T:GeometryHelper.Dxf.DxfRecovery"/> has repaired, said in the log as from where they came.</summary>
@@ -74382,6 +74404,12 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.TableBounds(System.String,System.Int32@,System.Int32@)">
             <summary>The TABLE record of a table and its ENDTAB, as indices of the file; false where the file has no such table.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.IsTableClosed(System.String)">
+            <summary>
+            Whether a table has its own ENDTAB, so that a record can be added to it: false where the file has no such table,
+            and where a damaged file leaves it open, up to the next table or the end of the section.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.RemoveTableRecord(GeometryHelper.Dxf.DxfItem,System.String)">
             <summary>
