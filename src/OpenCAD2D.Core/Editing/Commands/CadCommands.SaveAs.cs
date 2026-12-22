@@ -787,10 +787,12 @@ namespace OpenCAD2D
         /// Whether a save by a command keeps the file it replaces as the .bak beside it: ISAVEBAK, which the window keeps in Global
         /// settings and so every drawing and session follows, is 1. With no window there is no such variable, and none is kept.
         /// </summary>
-        internal static bool KeepsBackup(CadCommandContext c)
+        internal static bool KeepsBackup(CadCommandContext c) => KeepsBackup(c.Session);
+
+        internal static bool KeepsBackup(CadCommandSession session)
         {
-            CadSystemVariable variable = c.Session.Registry.FindVariable("ISAVEBAK");
-            return variable != null && variable.GetValue(c.Session) == "1";
+            CadSystemVariable variable = session.Registry.FindVariable("ISAVEBAK");
+            return variable != null && variable.GetValue(session) == "1";
         }
 
         /// <summary>Whether an answer names a word of the prompt: whole, or by its first letters, of either case (ignoring a leading global underscore).</summary>

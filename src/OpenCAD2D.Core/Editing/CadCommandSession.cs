@@ -56,7 +56,7 @@ namespace OpenCAD2D
         /// Gets what is asked: PROPERTIES, LAYER, OPTIONS, QSAVE, RECOVER, PLOT, PREVIEW, PAGESETUP, -PLOT to write a plot to a
         /// file, PNGOUT, JPGOUT or BMPOUT for the file of an image, IMAGEOUT to draw the image and write it, EXPORT or -EXPORT
         /// for the file of an export, or MATCHPROP for its Property Settings dialog, which sets the session's
-        /// <see cref="CadCommandSession.MatchProperties"/>; or ALERT, a message AutoLISP's <c>alert</c> asks the window to show with an OK button, its text the <see cref="Payload"/>: a window that shows it sets <see cref="Handled"/>, and a command line with no window writes the text as lines; or GETFILED, the file dialog AutoLISP's <c>getfiled</c> asks the window to show, its <see cref="CadGetFileRequest"/> the <see cref="Payload"/> (<see cref="GetFile"/>): a window that shows it sets <see cref="Handled"/> and puts the path chosen in <see cref="Answer"/>; or ACADCOLORDLG, the Select Color dialog AutoLISP's <c>acad_colordlg</c> asks the window to show, its <see cref="CadColorDialogRequest"/> the <see cref="Payload"/> (<see cref="ColorDialog"/>): a window that shows it sets <see cref="Handled"/> and puts the index colour chosen in <see cref="Answer"/>.
+        /// <see cref="CadCommandSession.MatchProperties"/>; or ALERT, a message AutoLISP's <c>alert</c> asks the window to show with an OK button, its text the <see cref="Payload"/>: a window that shows it sets <see cref="Handled"/>, and a command line with no window writes the text as lines; or GETFILED, the file dialog AutoLISP's <c>getfiled</c> asks the window to show, its <see cref="CadGetFileRequest"/> the <see cref="Payload"/> (<see cref="GetFile"/>): a window that shows it sets <see cref="Handled"/> and puts the path chosen in <see cref="Answer"/>; or ACADCOLORDLG, the Select Color dialog AutoLISP's <c>acad_colordlg</c> asks the window to show, its <see cref="CadColorDialogRequest"/> the <see cref="Payload"/> (<see cref="ColorDialog"/>): a window that shows it sets <see cref="Handled"/> and puts the index colour chosen in <see cref="Answer"/>; or ACTIVEXSAVEAS, AutoLISP's <c>vla-SaveAs</c> asking the window to save the drawing as its Save As does, with no question, its <see cref="CadExportJob"/> the <see cref="Payload"/> (<see cref="Export"/>): a window that shows the drawing saves it, sets <see cref="Handled"/> and leaves <see cref="Answer"/> null, or puts there why it was not saved.
         /// </summary>
         public string Name { get; }
 
@@ -558,6 +558,9 @@ namespace OpenCAD2D
                 RaiseUnknownCommand(name.ToUpperInvariant());
                 Write(string.Format(CultureInfo.InvariantCulture, Unknown, name.ToUpperInvariant()));
                 Changed();
+
+                // What vlr-unknownCommand sent is typed now that the line is done.
+                TypeSentIfIdle();
                 return false;
             }
 
@@ -3571,7 +3574,30 @@ namespace OpenCAD2D
             Finish(CadCommandOutcome.Failed);
         }
 
+        // How many commands are ending: what a reactor sends from there is typed once the last one has ended.
+        private int _finishing;
+
         private void Finish(CadCommandOutcome outcome)
+        {
+            _finishing++;
+
+            try
+            {
+                FinishCommand(outcome);
+            }
+            finally
+            {
+                _finishing--;
+            }
+
+            // A routine that waited ends inside the command that asked for it: what it sent is typed once that command is over.
+            if (_finishing == 0 && Current == null)
+            {
+                TypeSentCommands();
+            }
+        }
+
+        private void FinishCommand(CadCommandOutcome outcome)
         {
             // A transparent command gives the prompt back to the command it interrupted.
             if (_suspended.Count > 0)
@@ -4016,7 +4042,11 @@ namespace OpenCAD2D
 
         private bool FeedScriptLine(string line, bool asTyped) => FeedScriptLine(line, asTyped, out _);
 
-        private bool FeedScriptLine(string line, bool asTyped, out string remainder)
+        private bool FeedScriptLine(string line, bool asTyped, out string remainder) =>
+            FeedScriptLine(line, asTyped, false, out remainder);
+
+        // With readOn, a space is an Enter as in a script, and a word refused leaves the rest to be fed as when typed.
+        private bool FeedScriptLine(string line, bool asTyped, bool readOn, out string remainder)
         {
             remainder = null;
             bool wasTyped = _feedingTypedLine;
@@ -4038,7 +4068,7 @@ namespace OpenCAD2D
 
                     if (!accepted || (!asTyped && _scriptStepRefused))
                     {
-                        if (!asTyped)
+                        if (!asTyped && !readOn)
                         {
                             int next = at + length;
 
@@ -4063,6 +4093,12 @@ namespace OpenCAD2D
 
                     if (at >= line.Length || _scriptNext != null)
                     {
+                        // What a SCRIPT that takes the place of the one running left of the line.
+                        if (at + 1 < line.Length)
+                        {
+                            remainder = line.Substring(at + 1);
+                        }
+
                         return taken;
                     }
 

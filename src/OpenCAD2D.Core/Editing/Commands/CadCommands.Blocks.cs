@@ -677,9 +677,11 @@ namespace OpenCAD2D
             "\"" + name + "\" is open in the Block Editor. It cannot be redefined.";
 
         /// <summary>The name of the block the Block Editor has open; null where none is open or where it holds the current drawing.</summary>
-        private static string EditedBlockName(CadCommandContext c)
+        private static string EditedBlockName(CadCommandContext c) => EditedBlockName(c.Document);
+
+        private static string EditedBlockName(CadDocument document)
         {
-            CadBlockEditor editor = c.Document.BlockEditor;
+            CadBlockEditor editor = document.BlockEditor;
             return editor != null && !editor.IsCurrentDrawing ? editor.Name : null;
         }
 

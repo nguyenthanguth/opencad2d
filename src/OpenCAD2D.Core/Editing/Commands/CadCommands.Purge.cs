@@ -188,19 +188,35 @@ namespace OpenCAD2D
 
             // Verify = No: each pass finds what nothing uses and purges it, repeating until a pass purges nothing, so
             // nested blocks and layers referenced only by purged blocks are deleted in the same command.
-            var purged = new List<KeyValuePair<string[], string>>();
             var found = new HashSet<string[]>();
+            List<KeyValuePair<string[], string>> purged = PurgePasses(c.Document, c.Apply, kinds, pattern, found);
+            WritePurged(c, kinds, purged, found, !verify);
+        }
+
+        /// <summary>
+        /// Purges what nothing uses of the kinds, pass after pass until a pass purges nothing, so that nested blocks and the
+        /// layers only purged blocks named go too; gives what was purged, the kinds that had something in <paramref name="found"/>.
+        /// </summary>
+        private static List<KeyValuePair<string[], string>> PurgePasses(
+            CadDocument document,
+            Func<IReadOnlyList<CadEditRecord>, Action<CadEditScope>, CadEditResult> apply,
+            List<string[]> kinds,
+            string pattern,
+            HashSet<string[]> found
+        )
+        {
+            var purged = new List<KeyValuePair<string[], string>>();
 
             while (true)
             {
                 var chosen = new List<KeyValuePair<string[], string>>();
 
                 List<List<KeyValuePair<string, DxfDBObject>>> unusedByKind = UnusedOfKinds(
-                    c.Database,
+                    document.Database,
                     kinds.Select(kind => kind[0]).ToList(),
                     pattern,
                     true,
-                    EditedBlockName(c)
+                    EditedBlockName(document)
                 );
 
                 for (int k = 0; k < kinds.Count; k++)
@@ -219,19 +235,40 @@ namespace OpenCAD2D
                     }
                 }
 
-                if (chosen.Count == 0 || !ErasePurged(c, chosen))
+                if (chosen.Count == 0 || !ErasePurged(document, apply, chosen))
                 {
-                    break;
+                    return purged;
                 }
 
                 purged.AddRange(chosen);
             }
-
-            WritePurged(c, kinds, purged, found, !verify);
         }
 
+        /// <summary>
+        /// Purges every named object nothing uses, as -PURGE All with no verifying does (registered applications and the
+        /// geometry of no length left), for the object model's <c>PurgeAll</c>.
+        /// </summary>
+        internal static void PurgeUnusedNames(
+            CadDocument document,
+            Func<IReadOnlyList<CadEditRecord>, Action<CadEditScope>, CadEditResult> apply
+        ) =>
+            PurgePasses(
+                document,
+                apply,
+                PurgeKinds.Where(kind => kind[0] != "Regapps").ToList(),
+                "*",
+                new HashSet<string[]>()
+            );
+
         /// <summary>Erases named objects, each by its kind and name, as one edit; whether it was made.</summary>
-        private static bool ErasePurged(CadCommandContext c, List<KeyValuePair<string[], string>> chosen)
+        private static bool ErasePurged(CadCommandContext c, List<KeyValuePair<string[], string>> chosen) =>
+            ErasePurged(c.Document, c.Apply, chosen);
+
+        private static bool ErasePurged(
+            CadDocument document,
+            Func<IReadOnlyList<CadEditRecord>, Action<CadEditScope>, CadEditResult> apply,
+            List<KeyValuePair<string[], string>> chosen
+        )
         {
             var records = new List<CadEditRecord>();
 
@@ -255,7 +292,7 @@ namespace OpenCAD2D
                 records.Add(purge);
             }
 
-            bool purged = c.Apply(records, s =>
+            bool purged = apply(records, s =>
             {
                 // The layers, in the run they come in, are erased together: the drawing is read once for them all.
                 var layers = new List<DxfLayerTableRecord>();
@@ -281,8 +318,8 @@ namespace OpenCAD2D
             // brings back neither): nothing comes back of what was erased before.
             if (purged)
             {
-                LastErased.Remove(c.Document);
-                c.Database.ForgetUnerase(null);
+                LastErased.Remove(document);
+                document.Database.ForgetUnerase(null);
             }
 
             return purged;
