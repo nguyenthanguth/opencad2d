@@ -34,13 +34,13 @@ namespace OpenCAD2D.Wpf
         internal TimeSpan RecoveryFolderTimeout { get; set; } = TimeSpan.FromSeconds(3);
 
         /// <summary>
-        /// Gets whether the Model and layout tabs at the foot of the window are shown: LAYOUTTAB 1/0, QVLAYOUT and
+        /// Gets or sets whether the Model and layout tabs at the foot of the window are shown: LAYOUTTAB 1/0, QVLAYOUT and
         /// QVLAYOUTCLOSE show and hide them, persisted in <see cref="GlobalSettings.ShowLayoutTabs"/>.
         /// </summary>
         public bool AreSpaceTabsShown
         {
             get => _settings.ShowLayoutTabs;
-            private set => SetSpaceTabsShown(value);
+            set => SetSpaceTabsShown(value);
         }
 
         /// <summary>
@@ -458,6 +458,8 @@ namespace OpenCAD2D.Wpf
             registry.Add(new CadCommand("QVDRAWINGCLOSE", c => RunWindow(() => IsFileListShown = false)));
             registry.Add(new CadCommand("QVLAYOUT", c => RunWindow(() => AreSpaceTabsShown = true)));
             registry.Add(new CadCommand("QVLAYOUTCLOSE", c => RunWindow(() => AreSpaceTabsShown = false)));
+            registry.Add(new CadCommand("FILETAB", c => RunWindow(() => IsFileListShown = true)));
+            registry.Add(new CadCommand("FILETABCLOSE", c => RunWindow(() => IsFileListShown = false)));
         }
 
         /// <summary>
@@ -498,7 +500,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Runs a command that needs no drawing, typed or as an alias, with none open: OPEN (and OPENURL and DXFIN),
-        /// RECOVER, DRAWINGRECOVERY (DRM), NEWSHEETSET, OPENSHEETSET, SHEETSET, SHEETSETHIDE and the quick views.
+        /// RECOVER, DRAWINGRECOVERY (DRM), NEWSHEETSET, OPENSHEETSET, SHEETSET, SHEETSETHIDE, FILETAB, FILETABCLOSE and the quick
+        /// views.
         /// </summary>
         private bool RunPgpR32CommandWithoutDocument(string word)
         {
@@ -526,10 +529,12 @@ namespace OpenCAD2D.Wpf
                     return true;
                 case "QVDRAWING":
                 case "QVD":
+                case "FILETAB":
                     IsFileListShown = true;
                     return true;
                 case "QVDRAWINGCLOSE":
                 case "QVDC":
+                case "FILETABCLOSE":
                     IsFileListShown = false;
                     return true;
                 case "QVLAYOUT":

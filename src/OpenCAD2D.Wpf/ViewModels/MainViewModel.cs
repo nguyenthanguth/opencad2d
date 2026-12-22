@@ -3776,6 +3776,7 @@ namespace OpenCAD2D.Wpf
             ShowPendingView();
             LoadDrafting();
             _current.Session.View = View;
+            SyncLayoutTab();
             Raise(nameof(Space));
             Raise(nameof(View));
             Raise(nameof(Title));
@@ -4256,46 +4257,30 @@ namespace OpenCAD2D.Wpf
             FileRows.Clear();
 
             bool openOnly = _settings.DrawingsShowOpenOnly;
-
-            // A file an extension describes is listed under the group it names, after the folders of plain DXF files.
             var matching = Shown()
-                .Select(f => new { File = f, Info = f.Info(_extensions) })
-                .Where(f =>
-                    (!_dxfOnly || (f.File.IsDxf && f.Info == null))
-                    && (!_ownOnly || f.Info != null)
-                    && (!_outOfDateOnly || f.Info?.State == CadFileState.OutOfDate)
-                    && (
-                        _searchText.Length == 0
-                        || (f.Info?.Label ?? f.File.Name).IndexOf(_searchText, StringComparison.OrdinalIgnoreCase) >= 0
-                        || (f.Info?.Detail ?? string.Empty).IndexOf(_searchText, StringComparison.OrdinalIgnoreCase)
-                            >= 0
-                    )
-                )
-                .GroupBy(
-                    f =>
-                        f.Info != null ? "1" + f.Info.Group
-                        : openOnly && !f.File.Document.HasFile ? NotSavedKey
-                        : "0" + (openOnly ? OpenFolderOf(f.File) : f.File.Folder),
-                    StringComparer.OrdinalIgnoreCase
-                );
+                .Select(f => (File: f, Info: f.Info(_extensions)))
+                .Where(item =>
+                {
+                    KnownFile f = item.File;
+                    CadFileInfo info = item.Info;
+                    return (!_dxfOnly || (f.IsDxf && info == null))
+                        && (!_ownOnly || info != null)
+                        && (!_outOfDateOnly || info?.State == CadFileState.OutOfDate)
+                        && (
+                            _searchText.Length == 0
+                            || (info?.Label ?? f.Name).IndexOf(_searchText, StringComparison.OrdinalIgnoreCase) >= 0
+                            || (info?.Detail ?? string.Empty).IndexOf(_searchText, StringComparison.OrdinalIgnoreCase)
+                                >= 0
+                        );
+                });
 
-            // The open drawings view goes by when the drawings were opened, a drawing never saved last; the full list by name.
-            var shown = openOnly
-                ? matching
-                    .OrderBy(g => g.Key == NotSavedKey ? 1 : 0)
-                    .ThenBy(g => g.Min(f => f.File.OpenOrder))
-                    .ThenBy(g => g.Key, StringComparer.Ordinal)
-                : matching
-                    .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-                    .ThenBy(g => g.Key, StringComparer.Ordinal);
-
-            foreach (var group in shown)
+            foreach (var group in Grouped(matching))
             {
                 string key = group.Key.Substring(1);
                 // A folder of plain files is headed by what they are: "· DWG", "· DXF", or "· DWG/DXF" for both.
                 string kinds = string.Join(
                     "/",
-                    group.Select(f => f.File.Kind).Distinct().OrderBy(k => k, StringComparer.Ordinal)
+                    group.Value.Select(f => f.File.Kind).Distinct().OrderBy(k => k, StringComparer.Ordinal)
                 );
                 FileRows.Add(
                     new FileRowViewModel(
@@ -4308,14 +4293,7 @@ namespace OpenCAD2D.Wpf
                     )
                 );
 
-                foreach (
-                    var item in openOnly
-                        ? group.OrderBy(f => f.File.OpenOrder).ThenBy(f => f.File.Path, StringComparer.Ordinal)
-                        : group
-                            .OrderBy(f => f.Info?.Label ?? f.File.Name, StringComparer.OrdinalIgnoreCase)
-                            .ThenBy(f => f.Info?.Label ?? f.File.Name, StringComparer.Ordinal)
-                            .ThenBy(f => f.File.Path, StringComparer.Ordinal)
-                )
+                foreach (var item in group.Value)
                 {
                     FileRows.Add(
                         new FileRowViewModel(
@@ -4341,6 +4319,45 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(HasOwnFiles));
             Raise(nameof(OwnChipText));
             Raise(nameof(OutOfDateChipText));
+        }
+
+        /// <summary>
+        /// Files in the order of the DRAWINGS list, under the key of the group each is headed by: a key starting 0 a folder, 1
+        /// a group an extension names, 2 the drawings never saved. The open drawings view goes by when the drawings were
+        /// opened, a drawing never saved last; the full list by name. A file an extension describes is listed under the group
+        /// it names, after the folders of plain DXF files.
+        /// </summary>
+        private IEnumerable<KeyValuePair<string, List<(KnownFile File, CadFileInfo Info)>>> Grouped(
+            IEnumerable<(KnownFile File, CadFileInfo Info)> files
+        )
+        {
+            bool openOnly = _settings.DrawingsShowOpenOnly;
+            var matching = files.GroupBy(
+                f =>
+                    f.Info != null ? "1" + f.Info.Group
+                    : openOnly && !f.File.Document.HasFile ? NotSavedKey
+                    : "0" + (openOnly ? OpenFolderOf(f.File) : f.File.Folder),
+                StringComparer.OrdinalIgnoreCase
+            );
+            var shown = openOnly
+                ? matching
+                    .OrderBy(g => g.Key == NotSavedKey ? 1 : 0)
+                    .ThenBy(g => g.Min(f => f.File.OpenOrder))
+                    .ThenBy(g => g.Key, StringComparer.Ordinal)
+                : matching
+                    .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(g => g.Key, StringComparer.Ordinal);
+
+            return shown.Select(g => new KeyValuePair<string, List<(KnownFile File, CadFileInfo Info)>>(
+                g.Key,
+                (
+                    openOnly
+                        ? g.OrderBy(f => f.File.OpenOrder).ThenBy(f => f.File.Path, StringComparer.Ordinal)
+                        : g.OrderBy(f => f.Info?.Label ?? f.File.Name, StringComparer.OrdinalIgnoreCase)
+                            .ThenBy(f => f.Info?.Label ?? f.File.Name, StringComparer.Ordinal)
+                            .ThenBy(f => f.File.Path, StringComparer.Ordinal)
+                ).ToList()
+            ));
         }
 
         /// <summary>Raises what the view of the DRAWINGS list shows after it changed: its rows, chips, button and tooltip.</summary>

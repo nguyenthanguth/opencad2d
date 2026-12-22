@@ -1083,6 +1083,8 @@ namespace OpenCAD2D.Wpf
             ["FIELD"] = "Make a field: a date, a property of an object",
             ["EXTERNALREFERENCES"] = "External References palette",
             ["FILL"] = "Fill solids and wide polylines, or outline them",
+            ["FILETAB"] = "Show the Drawings list",
+            ["FILETABCLOSE"] = "Hide the Drawings list",
             ["FILLET"] = "Round the corner of two objects",
             ["FILTER"] = "Select objects by a list of properties",
             ["FIND"] = "Find and replace text",
