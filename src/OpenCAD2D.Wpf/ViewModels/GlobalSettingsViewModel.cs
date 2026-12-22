@@ -1149,6 +1149,7 @@ namespace OpenCAD2D.Wpf
             ["MLEADERALIGN"] = "Line up multileaders",
             ["MLEADERCOLLECT"] = "Gather block multileaders into a row, a column or rows",
             ["MLEADEREDIT"] = "Add or remove leader lines",
+            ["MLEADERCONTENTEDIT"] = "Edit the text of a multileader",
             ["AIMLEADEREDITADD"] = "Add leader lines to a multileader",
             ["AIMLEADEREDITREMOVE"] = "Remove leader lines from a multileader",
             ["MLEADERSTYLE"] = "Multileader Style Manager",
