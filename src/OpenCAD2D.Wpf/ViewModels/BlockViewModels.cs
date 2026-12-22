@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -23,6 +24,7 @@ namespace OpenCAD2D.Wpf
         private readonly object _drawing = new object();
         private ImageSource _picture;
         private volatile bool _drawn;
+        private volatile bool _dropped;
         private int _queued;
         private int _attempts;
         private bool _isSelected;
@@ -42,6 +44,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the name of the block.</summary>
         public string Name { get; }
+
+        /// <summary>The record of the block the tile was listed for; null where the tile does not say.</summary>
+        internal DxfBlockTableRecord Record { get; set; }
+
+        /// <summary>Says the tile is listed no more: a picture of it asked for and not yet drawn is not drawn.</summary>
+        internal void Drop() => _dropped = true;
 
         /// <summary>Gets what the tile is captioned: the name, or "(whole drawing)" for the tile that inserts a whole file.</summary>
         public string DisplayName => Name.Length == 0 ? "(whole drawing)" : Name;
@@ -120,7 +128,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void Load()
         {
-            if (_pictures != null && _pictures.IsStopped)
+            if (_dropped || (_pictures != null && _pictures.IsStopped))
             {
                 return;
             }
@@ -178,6 +186,9 @@ namespace OpenCAD2D.Wpf
         private BlockPictureCache _cache;
         private volatile bool _stopped;
 
+        // Where the pictures are drawn block by block: each block asked for, copied alone and not yet drawn; else null.
+        private ConcurrentDictionary<string, DxfDatabase> _excerpts;
+
         internal BlockPictures(DxfDatabase source, CadFonts fonts, int width, int height)
         {
             _source = source;
@@ -186,8 +197,22 @@ namespace OpenCAD2D.Wpf
             _height = height;
         }
 
+        /// <summary>
+        /// Pictures each drawn from a copy of its block alone, with the blocks and styles it uses, so that a block made or
+        /// changed is drawn without the whole drawing being written again, which takes seconds over a big one. A block that
+        /// cannot be copied alone is drawn from a copy of the drawing.
+        /// </summary>
+        internal static BlockPictures BlockByBlock(DxfDatabase source, CadFonts fonts, int width, int height) =>
+            new BlockPictures(source, fonts, width, height)
+            {
+                _excerpts = new ConcurrentDictionary<string, DxfDatabase>(StringComparer.OrdinalIgnoreCase),
+            };
+
         /// <summary>Gets whether <see cref="Stop"/> was called, which the tiles that draw off the window's thread look at.</summary>
         internal bool IsStopped => _stopped;
+
+        /// <summary>Gets whether the pictures are of a drawing's database, which the undo of a table edit replaces by another.</summary>
+        internal bool IsOf(DxfDatabase source) => ReferenceEquals(_source, source);
 
         /// <summary>
         /// Takes the drawing's text for the pictures where no cache holds it for the state the drawing is in: the one place the
@@ -196,6 +221,11 @@ namespace OpenCAD2D.Wpf
         /// <param name="name">The block about to be drawn, so that a cache that keeps its picture takes no text of the drawing; null where there is none.</param>
         internal void Prepare(string name = null)
         {
+            if (_excerpts != null && name != null && Excerpt(name))
+            {
+                return;
+            }
+
             string key = name == null ? null : BlockPictureCache.Key(name, _width, _height);
 
             lock (_preparing)
@@ -224,7 +254,12 @@ namespace OpenCAD2D.Wpf
         {
             try
             {
-                return _cache.Draw(name, _width, _height);
+                if (_excerpts != null && _excerpts.TryRemove(name, out DxfDatabase excerpt))
+                {
+                    return CadStylePreview.Block(excerpt, name, _fonts, _width, _height);
+                }
+
+                return _cache != null ? _cache.Draw(name, _width, _height) : throw new BlockPictureNotReadyException();
             }
             catch (Exception exception)
                 when (exception is ArgumentException
@@ -234,6 +269,36 @@ namespace OpenCAD2D.Wpf
             {
                 GeometryHelperLog.Debug("BlockPictures: the block " + name + " was not drawn: " + exception.Message);
                 return null;
+            }
+        }
+
+        // Copies one block of the drawing into a drawing of its own; false where the library refuses the copy.
+        private bool Excerpt(string name)
+        {
+            try
+            {
+                DxfBlockTableRecord block = _source.BlockTable[name];
+                var excerpt = new DxfDatabase("AC1027");
+                var copy = new DxfBlockTableRecord
+                {
+                    Name = name,
+                    Origin = block.Origin,
+                    Units = block.Units,
+                };
+                excerpt.BlockTable.Add(copy);
+                _source.WblockCloneObjects(block.OfType<DxfEntity>().ToList(), copy);
+                _excerpts[name] = excerpt;
+                return true;
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is InvalidOperationException
+                    || exception is NotSupportedException
+                )
+            {
+                GeometryHelperLog.Debug("BlockPictures: the block " + name + " was not copied: " + exception.Message);
+                _excerpts.TryRemove(name, out _);
+                return false;
             }
         }
     }
@@ -680,16 +745,20 @@ namespace OpenCAD2D.Wpf
     /// <summary>
     /// AutoCAD's Blocks palette, which INSERT (I) shows, over the request its command hands the window: the blocks of the
     /// drawing, those inserted lately (Recent), or those of another drawing's file (Other drawing), each a tile drawn by the
-    /// canvas's own renderer, filtered by the words typed; and the insertion options. Clicking a tile chooses it and closes
-    /// the palette with OK.
+    /// canvas's own renderer, filtered by the words typed; and the insertion options. Clicking a tile chooses it and starts its
+    /// insertion, the palette staying open.
     /// </summary>
     public sealed class BlocksPaletteViewModel : ObservableObject
     {
         private readonly IReadOnlyList<string> _recent;
         private readonly List<BlockTileViewModel> _current;
         private List<BlockTileViewModel> _other = new List<BlockTileViewModel>();
+        private IReadOnlyList<IReadOnlyList<BlockTileViewModel>> _rows;
         private BlockPictures _currentPictures;
         private BlockPictures _otherPictures;
+
+        // The pictures of the tiles made since the palette was opened.
+        private BlockPictures _madePictures;
         private string _tab = "Current drawing";
         private string _filter = string.Empty;
         private string _otherFile;
@@ -717,7 +786,7 @@ namespace OpenCAD2D.Wpf
             );
             _current = CadBlocks
                 .Named(request.Document.Database)
-                .Select(b => new BlockTileViewModel(b.Name, b.Comments, pictures.Draw, pictures))
+                .Select(b => new BlockTileViewModel(b.Name, b.Comments, pictures.Draw, pictures) { Record = b })
                 .ToList();
             Tiles = new ObservableCollection<BlockTileViewModel>();
             Refill();
@@ -733,13 +802,17 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>
+        /// Gets the tiles of <see cref="Tiles"/> three to a row, as the palette lays them out, so that it makes only the rows
+        /// seen: of 5 000 blocks, the first seven or so.
+        /// </summary>
+        public IReadOnlyList<IReadOnlyList<BlockTileViewModel>> Rows => _rows;
+
         /// <summary>Gets the request.</summary>
         public CadInsertRequest Request { get; }
 
         /// <summary>
-        /// Gets whether Browse… closes the palette for the file to be asked on the command line, as with FILEDIA 0, rather than
-        /// showing the file dialog: the window then sets <see cref="CadInsertRequest.Action"/> to
-        /// <see cref="CadDialogAction.Browse"/>.
+        /// Gets whether the file of Browse… is asked on the command line, as with FILEDIA 0, rather than in the file dialog.
         /// </summary>
         public bool BrowsesOnCommandLine => !Request.FileDialogs;
 
@@ -868,10 +941,126 @@ namespace OpenCAD2D.Wpf
             Refill();
         }
 
+        /// <summary>
+        /// Carries over what the palette open shows as it takes this model: the filter, the insertion options, the tab unless
+        /// one was asked for, and the other drawing's blocks unless the request names a drawing of its own.
+        /// </summary>
+        /// <param name="previous">The model the palette showed.</param>
+        internal void TakeOver(BlocksPaletteViewModel previous)
+        {
+            string asked = _tab;
+            Filter = previous._filter;
+            ScaleKind = previous._scaleKind;
+            Scale = previous._scale;
+            ScaleX = previous._scaleX;
+            ScaleY = previous._scaleY;
+            ScaleZ = previous._scaleZ;
+            Rotation = previous._rotation;
+            SpecifyPointOnScreen = previous.SpecifyPointOnScreen;
+            SpecifyScaleOnScreen = previous.SpecifyScaleOnScreen;
+            SpecifyRotationOnScreen = previous.SpecifyRotationOnScreen;
+            Repeat = previous.Repeat;
+            Explode = previous.Explode;
+
+            if (Request.FileName == null && Request.Source == null)
+            {
+                // The other drawing is not read again; its pictures go on being drawn for this model.
+                _otherFile = previous._otherFile;
+                _otherSource = previous._otherSource;
+                _other = previous._other;
+                _otherPictures = previous._otherPictures;
+                previous._otherPictures = null;
+            }
+
+            Tab = asked != Tabs[0] ? asked : previous._tab;
+            Refill();
+        }
+
+        /// <summary>Gets whether a change of the drawing may have left the tiles behind: a table changed, or a block added or drawn again.</summary>
+        /// <param name="change">The change of the request's drawing.</param>
+        internal static bool Touches(CadDocumentChangedEventArgs change) =>
+            change.TablesChanged
+            || change.Records?.Any(r => r.AddsBlock || r.RedrawsUsersOfBlock || r.RedefinesBlock) == true;
+
+        /// <summary>
+        /// Lists the blocks of the drawing again, keeping the tile and the picture of each block that has the record and the
+        /// name it was listed with. Every tile is made again where a block was defined again, as the blocks that place it
+        /// are drawn anew with it. A tile made is drawn from a copy of its block alone.
+        /// </summary>
+        /// <param name="redefined">Whether a block of the drawing was defined again.</param>
+        internal void Refresh(bool redefined)
+        {
+            var kept = new Dictionary<DxfBlockTableRecord, BlockTileViewModel>();
+
+            if (redefined)
+            {
+                _currentPictures.Stop();
+                _madePictures?.Stop();
+                _madePictures = null;
+            }
+            else
+            {
+                foreach (BlockTileViewModel tile in _current)
+                {
+                    kept[tile.Record] = tile;
+                }
+            }
+
+            if (_madePictures != null && !_madePictures.IsOf(Request.Document.Database))
+            {
+                _madePictures.Stop();
+                _madePictures = null;
+            }
+
+            BlockPictures pictures = _madePictures
+                ?? (
+                    _madePictures = BlockPictures.BlockByBlock(
+                        Request.Document.Database,
+                        Request.Document.Fonts,
+                        72,
+                        56
+                    )
+                );
+            List<BlockTileViewModel> now = CadBlocks
+                .Named(Request.Document.Database)
+                .Select(b =>
+                    kept.TryGetValue(b, out BlockTileViewModel tile)
+                    && tile.Name == b.Name
+                    && tile.Description == (b.Comments ?? string.Empty)
+                        ? tile
+                        : new BlockTileViewModel(b.Name, b.Comments, pictures.Draw, pictures) { Record = b }
+                )
+                .ToList();
+
+            if (now.SequenceEqual(_current))
+            {
+                return;
+            }
+
+            foreach (BlockTileViewModel gone in _current.Except(now))
+            {
+                gone.Drop();
+            }
+
+            _current.Clear();
+            _current.AddRange(now);
+            Refill();
+        }
+
+        /// <summary>Lists the Recent tab again, after a block of the palette was inserted.</summary>
+        internal void RefreshRecent()
+        {
+            if (_tab == "Recent")
+            {
+                Refill();
+            }
+        }
+
         /// <summary>Stops the pictures of the tiles that are asked for and not yet drawn, as the palette closes: the queue's thread draws no more of them.</summary>
         internal void StopDrawing()
         {
             _currentPictures?.Stop();
+            _madePictures?.Stop();
             _otherPictures?.Stop();
         }
 
@@ -996,7 +1185,7 @@ namespace OpenCAD2D.Wpf
         /// boxes are not used, the request then holding 1, 1, 1 where they do not read).
         /// </summary>
         /// <param name="tile">The tile.</param>
-        /// <returns>Whether the palette closes.</returns>
+        /// <returns>Whether the request is ready to be inserted.</returns>
         public bool Choose(BlockTileViewModel tile)
         {
             double x = 1.0;
@@ -1088,6 +1277,20 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
+            var rows = new List<IReadOnlyList<BlockTileViewModel>>();
+
+            for (int i = 0; i < Tiles.Count; i++)
+            {
+                if (i % 3 == 0)
+                {
+                    rows.Add(new List<BlockTileViewModel>(3));
+                }
+
+                ((List<BlockTileViewModel>)rows[rows.Count - 1]).Add(Tiles[i]);
+            }
+
+            _rows = rows;
+            Raise(nameof(Rows));
             Raise(nameof(SourceText));
         }
     }

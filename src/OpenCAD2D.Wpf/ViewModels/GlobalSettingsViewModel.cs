@@ -989,6 +989,8 @@ namespace OpenCAD2D.Wpf
             ["BEDIT"] = "Open a block in the Block Editor",
             ["BLEND"] = "Join two curves with a spline",
             ["BLOCK"] = "Make a block from objects",
+            ["BLOCKSPALETTE"] = "Show the Blocks palette",
+            ["BLOCKSPALETTECLOSE"] = "Close the Blocks palette",
             ["BMPOUT"] = "Save the view as a BMP image",
             ["BOUNDARY"] = "Make a polyline round an enclosed area",
             ["BPARAMETER"] = "Add a parameter in the Block Editor",

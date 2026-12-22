@@ -296,6 +296,7 @@ namespace OpenCAD2D
                 // Only the references to the block, and the blocks that place it, are drawn again; where the editor holds the
                 // drawing itself no block is saved, and the INSERTs of a dynamic block name a *U block of their own.
                 RedrawsUsersOfBlock = !editor.IsCurrentDrawing && !editor.Space.Block.IsDynamicBlock,
+                RedefinesBlock = !editor.IsCurrentDrawing,
             };
             RestoreSessionStart(editor);
             Merge(editor.Start, "BEDIT", redrawn);

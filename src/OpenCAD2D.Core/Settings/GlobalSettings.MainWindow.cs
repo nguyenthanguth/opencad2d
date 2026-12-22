@@ -20,6 +20,24 @@ namespace OpenCAD2D
         internal CadWindowPlacement SystemVariablesWindow { get; set; }
 
         /// <summary>
+        /// Gets or sets where the DesignCenter palette stood when it was last closed, which it opens at again, kept as the main
+        /// window's is: null, the default, for a palette never closed, which opens in the middle of the main window.
+        /// </summary>
+        internal CadWindowPlacement DesignCenterWindow { get; set; }
+
+        /// <summary>Gets or sets where the External References palette stood when it was last closed, as <see cref="DesignCenterWindow"/>.</summary>
+        internal CadWindowPlacement ExternalReferencesWindow { get; set; }
+
+        /// <summary>Gets or sets where the QuickCalc palette stood when it was last closed, as <see cref="DesignCenterWindow"/>.</summary>
+        internal CadWindowPlacement QuickCalcWindow { get; set; }
+
+        /// <summary>Gets or sets where the Sheet Set Manager palette stood when it was last closed, as <see cref="DesignCenterWindow"/>.</summary>
+        internal CadWindowPlacement SheetSetWindow { get; set; }
+
+        /// <summary>Gets or sets where the Blocks palette stood when it was last closed, as <see cref="DesignCenterWindow"/>.</summary>
+        internal CadWindowPlacement BlocksPaletteWindow { get; set; }
+
+        /// <summary>
         /// Reads only the main window's placement from a settings file, and writes nothing and keeps no copy of a file
         /// that does not read, which <see cref="Load"/> does: for the start-up window, which looks where the main window will open
         /// before the app's log is set up and before <see cref="Load"/> reads the file for real.
@@ -60,12 +78,17 @@ namespace OpenCAD2D
             return settings.MainWindow;
         }
 
-        /// <summary>Writes the groups of the main window's, System Variables window's and Layer manager's placement; nothing where none is kept.</summary>
+        /// <summary>Writes the groups of the placement of the main window, the System Variables window, the Layer manager and the palettes; nothing where none is kept.</summary>
         private void WriteMainWindow(JsonText w)
         {
             WritePlacement(w, "mainWindow", MainWindow);
             WritePlacement(w, "systemVariablesWindow", SystemVariablesWindow);
             WritePlacement(w, "layerManagerBounds", LayerManagerBounds);
+            WritePlacement(w, "designCenterWindow", DesignCenterWindow);
+            WritePlacement(w, "externalReferencesWindow", ExternalReferencesWindow);
+            WritePlacement(w, "quickCalcWindow", QuickCalcWindow);
+            WritePlacement(w, "sheetSetWindow", SheetSetWindow);
+            WritePlacement(w, "blocksPaletteWindow", BlocksPaletteWindow);
         }
 
         private static void WritePlacement(JsonText w, string group, CadWindowPlacement placement)

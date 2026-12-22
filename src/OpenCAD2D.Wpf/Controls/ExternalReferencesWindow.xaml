@@ -3,11 +3,14 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
+    xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
     Title="External References"
     Width="460"
     Height="760"
     WindowStyle="None"
-    ResizeMode="NoResize"
+    MinWidth="400"
+    MinHeight="360"
+    ResizeMode="CanResize"
     ShowInTaskbar="False"
     WindowStartupLocation="CenterOwner"
     Background="#262B33"
@@ -144,6 +147,16 @@
             </ContextMenu>
         </ResourceDictionary>
     </Window.Resources>
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome
+            CaptionHeight="0"
+            ResizeBorderThickness="6"
+            GlassFrameThickness="0"
+            CornerRadius="0"
+            UseAeroCaptionButtons="False"
+        />
+    </shell:WindowChrome.WindowChrome>
 
     <Border
         x:Name="Root"

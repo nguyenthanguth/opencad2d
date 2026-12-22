@@ -62,6 +62,8 @@ namespace OpenCAD2D
             "TOOLPALETTESCLOSE",
             "ADCENTER",
             "ADCCLOSE",
+            "BLOCKSPALETTE",
+            "BLOCKSPALETTECLOSE",
             "DSETTINGS",
             "INPUTSEARCHOPTIONS",
             "-INPUTSEARCHOPTIONS",

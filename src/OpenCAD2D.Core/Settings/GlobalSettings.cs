@@ -2425,6 +2425,7 @@ namespace OpenCAD2D
                 ReadMainWindow();
                 ReadSystemVariablesWindow();
                 ReadLayerManagerBounds();
+                ReadPaletteWindows();
                 Flag("input", "autoComplete", v => _s.AutoComplete = v);
                 Flag("input", "autoCorrect", v => _s.AutoCorrect = v);
                 Flag("input", "searchSystemVariables", v => _s.SearchSystemVariables = v);
@@ -2640,6 +2641,16 @@ namespace OpenCAD2D
             // The same for the floating Layer Properties Manager palette.
             private void ReadLayerManagerBounds() =>
                 _s.LayerManagerBounds = ReadPlacement("layerManagerBounds") ?? _s.LayerManagerBounds;
+
+            // The same for each palette that opens where it was left.
+            private void ReadPaletteWindows()
+            {
+                _s.DesignCenterWindow = ReadPlacement("designCenterWindow") ?? _s.DesignCenterWindow;
+                _s.ExternalReferencesWindow = ReadPlacement("externalReferencesWindow") ?? _s.ExternalReferencesWindow;
+                _s.QuickCalcWindow = ReadPlacement("quickCalcWindow") ?? _s.QuickCalcWindow;
+                _s.SheetSetWindow = ReadPlacement("sheetSetWindow") ?? _s.SheetSetWindow;
+                _s.BlocksPaletteWindow = ReadPlacement("blocksPaletteWindow") ?? _s.BlocksPaletteWindow;
+            }
 
             private CadWindowPlacement ReadPlacement(string name)
             {

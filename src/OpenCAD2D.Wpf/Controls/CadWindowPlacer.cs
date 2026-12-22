@@ -120,6 +120,45 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// Gives a palette, not yet shown, the place and size it was left at (<see cref="Restore"/>; one never closed keeps its own,
+        /// in the middle of its owner) and keeps them in the settings as it closes. Its owner closing keeps them too: a window owned
+        /// by another is closed with it and raises no <see cref="Window.Closing"/> of its own, so a palette left open as the app
+        /// quits would be forgotten.
+        /// </summary>
+        /// <param name="palette">The palette, its owner set.</param>
+        /// <param name="model">The view model whose settings keep the placement and are saved to its settings file.</param>
+        /// <param name="saved">Reads the placement of the palette from the settings.</param>
+        /// <param name="keep">Writes the placement of the palette into the settings.</param>
+        internal static void Remember(
+            Window palette,
+            MainViewModel model,
+            Func<GlobalSettings, CadWindowPlacement> saved,
+            Action<GlobalSettings, CadWindowPlacement> keep
+        )
+        {
+            Restore(palette, saved(model.Settings));
+
+            void Keep(object sender, CancelEventArgs e)
+            {
+                CadWindowPlacement placement = e.Cancel ? null : Capture(palette);
+
+                if (placement != null)
+                {
+                    model.ChangeSettings(settings => keep(settings, placement), "a palette was closed");
+                }
+            }
+
+            Window owner = palette.Owner;
+            palette.Closing += Keep;
+
+            if (owner != null)
+            {
+                owner.Closing += Keep;
+                palette.Closed += (s, e) => owner.Closing -= Keep;
+            }
+        }
+
+        /// <summary>
         /// Notes where a window stands: its rectangle when not maximised (<see cref="Window.RestoreBounds"/>, which is the one it
         /// goes back to for a window maximised or minimised), whether it is maximised, and its scale. A window closed while
         /// minimised is noted as maximised if it was maximised before it was minimised.

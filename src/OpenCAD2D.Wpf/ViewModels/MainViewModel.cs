@@ -3079,6 +3079,10 @@ namespace OpenCAD2D.Wpf
                 case "BTESTBLOCK":
                     OnBlockEditorRequested(e);
                     break;
+                case "BLOCKSPALETTE":
+                case "BLOCKSPALETTECLOSE":
+                    OnBlocksPaletteRequested(e);
+                    break;
                 case "BLOCK":
                 case "INSERT":
                 case "WBLOCK":
@@ -3086,7 +3090,7 @@ namespace OpenCAD2D.Wpf
                 case "TEXTEDIT":
                 case "EATTEDIT":
                 case "REDEFINE":
-                    OnBlockRequested(e);
+                    OnBlockRequested((CadCommandSession)sender, e);
                     break;
                 case "BATTMAN":
                 case "ATTDIA":

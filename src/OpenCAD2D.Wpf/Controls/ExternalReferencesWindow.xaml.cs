@@ -41,17 +41,32 @@ namespace OpenCAD2D.Wpf
         /// <param name="owner">The window it is shown over; null for none.</param>
         /// <param name="mainModel">The window's view model, whose drawing shown it lists.</param>
         /// <param name="model">The view model.</param>
-        public static void ShowPalette(Window owner, MainViewModel mainModel, ExternalReferencesViewModel model)
+        public static void ShowPalette(Window owner, MainViewModel mainModel, ExternalReferencesViewModel model) =>
+            Open(owner, mainModel, model, w => w.Show());
+
+        /// <summary>The palette of <see cref="ShowPalette"/>, with the showing of a new window left to <paramref name="show"/>.</summary>
+        internal static ExternalReferencesWindow Open(
+            Window owner,
+            MainViewModel mainModel,
+            ExternalReferencesViewModel model,
+            Action<ExternalReferencesWindow> show
+        )
         {
             if (_open != null)
             {
                 _open.Model = model;
                 _open.DataContext = model;
                 _open.Activate();
-                return;
+                return _open;
             }
 
             var window = new ExternalReferencesWindow(model) { Owner = owner };
+            CadWindowPlacer.Remember(
+                window,
+                mainModel,
+                s => s.ExternalReferencesWindow,
+                (s, placement) => s.ExternalReferencesWindow = placement
+            );
             window.Attach(mainModel);
             _open = window;
             window.Closed += (s, e) =>
@@ -61,7 +76,8 @@ namespace OpenCAD2D.Wpf
                 _open = null;
             };
             mainModel.NoteExternalReferencesShown(true);
-            window.Show();
+            show(window);
+            return window;
         }
 
         /// <summary>Closes the palette that is open, as the launcher of Insert › Reference does the second time; nothing where none is.</summary>

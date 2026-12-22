@@ -1149,6 +1149,15 @@ The right-click menu of a drawing file, or of the **Blocks** row of a drawing, a
 of blocks adds **Create Tool Palette**: a tool palette named for the drawing, with a block tool for each block (every block
 of the drawing, or those selected) and the drawing as their source, as described under [Tool Palettes](#tool-palettes).
 
+### Where the palettes open
+
+DesignCenter, External References, QuickCalc, the Sheet Set Manager and the Blocks palette open in the middle of the window the
+first time, and after that where and as big as each was closed, or left open as the app quit; one left on a monitor that is gone
+comes back on the screen. All five are resized by their edges, their lists taking the extra room, down to 680 by 520
+(DesignCenter), 400 by 360 (External References), 280 by 360 (QuickCalc), 260 by 420 (Sheet Set Manager) and 400 by 400
+(Blocks); on a work area smaller than that a palette is as big as the work area (DesignCenter is 485 high on a 1 366 by 768
+screen at 150 %). Esc does not close them. None of them is docked.
+
 ### Tool Palettes
 
 TOOLPALETTES (alias TP), the Tool Palettes button of the Manage tab, or a key given TOOLPALETTES in Options › User Preferences ›
