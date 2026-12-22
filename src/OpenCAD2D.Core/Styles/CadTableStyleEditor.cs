@@ -772,7 +772,7 @@ namespace OpenCAD2D
             return found;
         }
 
-        private static void Write(DxfTableStyle style, CadTableStyleSettings settings)
+        internal static void Write(DxfTableStyle style, CadTableStyleSettings settings)
         {
             style.Description = settings.Description ?? string.Empty;
             style.FlowDirection = settings.FlowDirection;

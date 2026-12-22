@@ -326,7 +326,9 @@ namespace OpenCAD2D.UnitTest
                     "No unreferenced linetypes found.",
                     "No unreferenced text styles found.",
                     "No unreferenced shape files found.",
-                    "No unreferenced dimension styles found.",
+                    // ISO-25 is current, so the unused Standard goes, as AutoCAD 2021 deletes it (ms2).
+                    "Deleting dimension style \"Standard\".",
+                    "1 dimension style deleted.",
                     "No unreferenced mlinestyles found.",
                     "No unreferenced plotstyles found.",
                     "No unreferenced table styles found.",

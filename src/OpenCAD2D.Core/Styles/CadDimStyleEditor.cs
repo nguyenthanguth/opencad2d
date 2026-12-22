@@ -695,11 +695,7 @@ namespace OpenCAD2D
             {
                 foreach (DxfEntity entity in block)
                 {
-                    if (
-                        (entity is DxfDimension dimension && IsDrawnIn(dimension, name))
-                        || (entity is DxfLeader leader && IsStyleOrChild(leader.DimensionStyleName, name))
-                        || (entity is DxfTolerance tolerance && IsStyleOrChild(tolerance.DimensionStyleName, name))
-                    )
+                    if (IsStyleOrChild(StyleNameOf(entity), name))
                     {
                         count++;
                     }
@@ -921,8 +917,57 @@ namespace OpenCAD2D
         private static bool IsDrawnIn(DxfDimension dimension, string style) =>
             IsStyleOrChild(dimension.DimensionStyleName, style);
 
+        /// <summary>
+        /// The style a DIMENSION, LEADER or TOLERANCE is drawn in, the one it resolves to where it names none (Standard); null
+        /// for any other object.
+        /// </summary>
+        private static string StyleNameOf(DxfEntity entity) =>
+            entity is DxfDimension dimension ? dimension.DimensionStyleName
+            : entity is DxfLeader leader ? leader.DimensionStyleName
+            : entity is DxfTolerance tolerance ? tolerance.DimensionStyleName
+            : null;
+
+        private static bool DrawnByStyle(string type) =>
+            type == "DIMENSION"
+            || type == "ARC_DIMENSION"
+            || type == "LARGE_RADIAL_DIMENSION"
+            || type == "LEADER"
+            || type == "TOLERANCE";
+
+        /// <summary>The names of the styles the dimensions, leaders and tolerances of every space and block are drawn in.</summary>
+        internal static HashSet<string> NamesDrawn(DxfDatabase database)
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfBlockTableRecord block in database.BlockTable)
+            {
+                DxfSpace space = block.EntitySpace;
+
+                if (space == null)
+                {
+                    continue;
+                }
+
+                // By the records' types, so that only what a style draws is read: a drawing of 200 000 lines makes none.
+                foreach (DxfItem item in space.Snapshot())
+                {
+                    if (!item.IsRemoved && DrawnByStyle(item.Type))
+                    {
+                        string name = StyleNameOf(DxfEntity.Of(item));
+
+                        if (!string.IsNullOrEmpty(name))
+                        {
+                            names.Add(name);
+                        }
+                    }
+                }
+            }
+
+            return names;
+        }
+
         /// <summary>Whether a style name is a parent style or one of its per-kind child styles (ISO-25$0..$7 of ISO-25).</summary>
-        private static bool IsStyleOrChild(string candidate, string style)
+        internal static bool IsStyleOrChild(string candidate, string style)
         {
             if (string.IsNullOrEmpty(style) || string.IsNullOrEmpty(candidate))
             {
@@ -930,21 +975,27 @@ namespace OpenCAD2D
             }
 
             return string.Equals(candidate, style, StringComparison.OrdinalIgnoreCase)
-                || (
-                    candidate.Length > style.Length + 1
-                    && candidate.StartsWith(style, StringComparison.OrdinalIgnoreCase)
-                    && candidate[style.Length] == '$'
-                );
+                || string.Equals(ParentStyleName(candidate), style, StringComparison.OrdinalIgnoreCase);
         }
+
+        /// <summary>
+        /// The parent a per-kind child style is of: a name ending in $ and one digit 0 to 7 is a child of what stands before
+        /// them; null of any other name. X$0$FOO, a style an external reference bound, is no child of X.
+        /// </summary>
+        internal static string ParentStyleName(string name) =>
+            name != null
+            && name.Length > 2
+            && name[name.Length - 2] == '$'
+            && name[name.Length - 1] >= '0'
+            && name[name.Length - 1] <= '7'
+                ? name.Substring(0, name.Length - 2)
+                : null;
 
         /// <summary>The per-kind child dimension styles (<c>Parent$0</c>..<c>$7</c>) of a parent style, ordered by name.</summary>
         private static List<DxfDimStyleTableRecord> ChildStyles(DxfDatabase database, string parent) =>
             database
                 .DimStyleTable.Where(record =>
-                    !string.IsNullOrEmpty(record.Name)
-                    && record.Name.Length > parent.Length + 1
-                    && record.Name.StartsWith(parent, StringComparison.OrdinalIgnoreCase)
-                    && record.Name[parent.Length] == '$'
+                    string.Equals(ParentStyleName(record.Name), parent, StringComparison.OrdinalIgnoreCase)
                 )
                 .OrderBy(record => record.Name, StringComparer.Ordinal)
                 .ToList();

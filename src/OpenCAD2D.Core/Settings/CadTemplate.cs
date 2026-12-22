@@ -23,11 +23,13 @@ namespace OpenCAD2D
     /// (MEASUREMENT 0, DIMSTYLE Standard, DIMASZ 0.18), opens the drawing as metric too.
     /// </para>
     /// <para>
-    /// The tables are layer 0, the linetypes ByBlock, ByLayer and Continuous, the text styles Standard (arial.ttf, as
-    /// acadiso.dwt of AutoCAD 2021 has it) and Annotative (arial.ttf too), and the dimension styles Standard and
-    /// ISO-25. AutoCAD adds Defpoints with the first dimension. The multileader and table styles Standard, which AutoCAD adds
-    /// when it opens a drawing and acad.dwt holds, are made here (the multileader one current), so that CMLEADERSTYLE and
-    /// CTABLESTYLE can be set to Standard in a new drawing and a LISP routine finds them in the drawing's dictionaries.
+    /// The tables are layer 0, the linetypes ByBlock, ByLayer and Continuous, the text styles Standard (Arial, as
+    /// acadiso.dwt of AutoCAD 2021 has it) and Annotative (Arial too), and the dimension styles Standard, ISO-25 and
+    /// Annotative (ISO-25 with DIMSCALE 0, annotative). AutoCAD adds Defpoints with the first dimension. The multileader
+    /// styles Standard (current) and Annotative and the table style Standard, which acadiso.dwt holds, are made here, so that
+    /// CMLEADERSTYLE and CTABLESTYLE can be set to them in a new drawing and a LISP routine finds them in the drawing's
+    /// dictionaries. -PURGE All on the drawing deletes the three Annotative styles and the dimension style Standard, as
+    /// AutoCAD 2021 does.
     /// </para>
     /// </remarks>
     public static class CadTemplate
@@ -130,7 +132,9 @@ namespace OpenCAD2D
         /// Makes a new drawing of the presenter's own imperial template, as AutoCAD's "Open with no Template - Imperial" starts
         /// one (the settings of acad.dwt, not its file): R2013 in inches, MEASUREMENT 0, its limits a sheet of 12 by 9, its text
         /// 0.2 high, and its dimensions drawn in Standard, arrowheads and text 0.18, four decimal places and a decimal point.
-        /// The layer 0, the linetypes, the text styles Standard and Annotative are those of <see cref="CreateMetric"/>.
+        /// The layer 0, the linetypes, the text styles Standard and Annotative are those of <see cref="CreateMetric"/>; the
+        /// dimension styles are Standard and Annotative (Standard with DIMSCALE 0, annotative), with no ISO-25, as acad.dwt has
+        /// them.
         /// </summary>
         /// <returns>The drawing.</returns>
         public static DxfDatabase CreateImperial()
@@ -166,6 +170,7 @@ namespace OpenCAD2D
             Pin(database, "$DIMTXSTY", 7, "Standard");
             database.SetDimstyleData(database.DimStyleTable["Standard"]);
             database.Dimstyle = "Standard";
+            database.DimStyleTable["ISO-25"].Erase();
             database.XclipFrame = 2;
             database.Cmlscale = 1.0;
             database.Sketchinc = 0.1;
@@ -617,18 +622,52 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gives a new drawing the multileader styles Standard (current) and Annotative (Standard made annotative) and the table
-        /// style Standard, as AutoCAD's acad.dwt and acadiso.dwt have them, in the units of the drawing (<see cref="CadMLeaderStyleEditor.MakeStandard(DxfDatabase, bool)"/> and
-        /// <see cref="CadTableStyleEditor.EnsureStandard"/>); call it once the drawing's MEASUREMENT is set. MakeStandard replaces a style
-        /// and makes it current while EnsureStandard only adds one where there is none; the drawing is new, so they act alike.
+        /// Gives a new drawing the styles AutoCAD's acad.dwt and acadiso.dwt have besides those of the library's new drawing:
+        /// Arial as the TrueType font of the text styles Standard and Annotative, the dimension style Annotative (the current
+        /// style with DIMSCALE 0, made annotative), the multileader styles Standard (current) and Annotative (Standard made
+        /// annotative) and the table style Standard, described "Standard" as the templates have it, in the units of the drawing
+        /// (<see cref="CadMLeaderStyleEditor.MakeStandard(DxfDatabase, bool)"/> and
+        /// <see cref="CadTableStyleEditor.EnsureStandard"/>); call it once the drawing's MEASUREMENT and current dimension style
+        /// are set. MakeStandard replaces a style and makes it current while EnsureStandard only adds one where there is none;
+        /// the drawing is new, so they act alike.
         /// </summary>
         /// <param name="database">The drawing, a new one.</param>
         /// <returns>The drawing read back (<see cref="ReadBack"/>), with the styles.</returns>
         private static DxfDatabase WithStandardStyles(DxfDatabase database)
         {
+            foreach (string name in new[] { "Standard", "Annotative" })
+            {
+                database.TextStyleTable[name].Font = new DxfFontDescriptor("Arial", false, false, 0, 34);
+            }
+
+            AddAnnotativeDimensionStyle(database);
             CadMLeaderStyleEditor.MakeStandard(database, true);
             CadTableStyleEditor.EnsureStandard(database);
+            CadTableStyleEditor.Find(database, "Standard").Description = "Standard";
             return ReadBack(database);
+        }
+
+        /// <summary>
+        /// Adds the dimension style Annotative of AutoCAD's templates: the variables of the current style with DIMSCALE 0, made
+        /// annotative, with the jog height factor 1.5 (DIMJAG) and the tolerance alignment 0 (DIMTALN) in its extended data,
+        /// which the templates' own style carries.
+        /// </summary>
+        private static void AddAnnotativeDimensionStyle(DxfDatabase database)
+        {
+            DxfDimStyleTableRecord style = database.GetDimstyleData();
+            style.Name = "Annotative";
+            style.Dimscale = 0.0;
+            database.DimStyleTable.Add(style);
+            style.Annotative = DxfAnnotativeStates.True;
+            style.XData = new[]
+            {
+                new DxfTypedValue(1001, "ACAD_DSTYLE_DIMJAG"),
+                new DxfTypedValue(1070, "388"),
+                new DxfTypedValue(1040, "1.5"),
+                new DxfTypedValue(1001, "ACAD_DSTYLE_DIMTALN"),
+                new DxfTypedValue(1070, "392"),
+                new DxfTypedValue(1070, "0"),
+            };
         }
 
         /// <summary>

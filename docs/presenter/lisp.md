@@ -953,6 +953,8 @@ is `; error: too few arguments`, as `":"` is. A colon or `"+."` mode takes at mo
 and `(ssget ":S" filter 7)` are `; error: too many arguments`, and `(ssget ":S" '(5 0))` is `; error: bad point argument`. With `":S"`
 a pick that the filter refuses, or a window that finds nothing, also ends the selection with `nil`: `(ssget ":S" '((0 . "CIRCLE")))`
 with a pick of a line gives `nil` and writes nothing, and so does a point on nothing followed by an opposite corner round nothing.
+An option typed ends such a selection the same way: `ALL`, `L`, `P` or `W` with its corners gives the set of what it took (or `nil`)
+and writes no `found` line.
 `(ssget ":E:S")` (or `":S:E"`) gives `nil` at once for a point on nothing, as AutoCAD's console does (the `Select objects: -3,-3`
 line, then nothing, no `Specify opposite corner:`), where `(ssget ":S")` starts a window; a point on an object still ends it with
 that object. `(ssget ":E")` (with or without `:L` or a filter) at a point on nothing says `0 found` and asks again, as AutoCAD's console does, where a window would start here: a second point on nothing says it again, Enter ends with `nil`, and every option typed (`W`, `C`, `ALL`, `L`, `A`, `SI`) still works, which `"+.:E"` refuses. The set of such a pick says `0` as its method for `ssnamex` here, where AutoCAD says `1` and

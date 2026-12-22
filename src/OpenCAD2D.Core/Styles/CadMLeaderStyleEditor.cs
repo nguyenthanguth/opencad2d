@@ -840,7 +840,8 @@ namespace OpenCAD2D
         /// true) is given AutoCAD's templates' Standard: acadiso.dwt's in millimetres (text and arrows 4, landing 8, gap 2,
         /// break 3.75), acad.dwt's in inches (text and arrows 0.18, landing 0.36, gap 0.09, break 0.125), both with the right
         /// attachment 178 = 1 (middle of the top line). The template's drawing also holds the style Annotative, as AutoCAD's two
-        /// templates do (measured in accoreconsole): Standard of the same values, made annotative.
+        /// templates do (measured in accoreconsole): Standard of the same values, made annotative. Both are described "Standard"
+        /// (group 3) with an align space (group 46) of 4 in millimetres and 0.18 in inches, as the templates have them.
         /// </summary>
         /// <param name="database">The drawing.</param>
         /// <param name="template">Whether it is a new drawing of the presenter's own template, which takes the template's Standard and Annotative.</param>
@@ -862,10 +863,31 @@ namespace OpenCAD2D
                 var made = new DxfMLeaderStyle();
                 Dictionary(database).SetAt("Annotative", made);
                 Write(database, made, annotative);
+                DescribeAsTemplates(database, style);
+                DescribeAsTemplates(database, made);
             }
 
             database.MLeaderstyle = "Standard";
         }
+
+        /// <summary>
+        /// Writes the description and the align space of AutoCAD's templates into a style of a new drawing: the library has no
+        /// property for either, so their groups 3 and 46 are set in the record.
+        /// </summary>
+        private static void DescribeAsTemplates(DxfDatabase database, DxfMLeaderStyle style) =>
+            style.Item.File.SetValues(
+                style.Item,
+                new[]
+                {
+                    new KeyValuePair<int, string>(3, "Standard"),
+                    new KeyValuePair<int, string>(
+                        46,
+                        database.Measurement == DxfMeasurementValue.English ? "0.18" : "4.0"
+                    ),
+                },
+                new[] { 3, 46 },
+                false
+            );
 
         /// <summary>
         /// The record of the style Standard made where the drawing has none (MLEADER's first multileader, the Manager's New,
