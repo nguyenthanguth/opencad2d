@@ -255,7 +255,8 @@ namespace OpenCAD2D
             SetUpSampleLayout(database);
             CadAnnotationScale.EnsureList(database);
             CadTableStyleEditor.EnsureStandard(database);
-            return ReadBack(database);
+            MakeCellStyleMap(database);
+            return database;
         }
 
         private static void AddSampleTextStyles(DxfDatabase database)
@@ -632,7 +633,7 @@ namespace OpenCAD2D
         /// the drawing is new, so they act alike.
         /// </summary>
         /// <param name="database">The drawing, a new one.</param>
-        /// <returns>The drawing read back (<see cref="ReadBack"/>), with the styles.</returns>
+        /// <returns>The drawing, with the styles.</returns>
         private static DxfDatabase WithStandardStyles(DxfDatabase database)
         {
             foreach (string name in new[] { "Standard", "Annotative" })
@@ -644,7 +645,8 @@ namespace OpenCAD2D
             CadMLeaderStyleEditor.MakeStandard(database, true);
             CadTableStyleEditor.EnsureStandard(database);
             CadTableStyleEditor.Find(database, "Standard").Description = "Standard";
-            return ReadBack(database);
+            MakeCellStyleMap(database);
+            return database;
         }
 
         /// <summary>
@@ -671,26 +673,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The drawing written and read back as a file is, so that the styles hold at once what the library writes for them (a
-        /// table style's cell style map, with the handles it takes), not at the saved state of the first edit, which would
-        /// differ from the drawing's text as it was before that edit.
+        /// Gives the table style Standard of a new drawing the cell style map the library otherwise makes only on the copy it
+        /// saves (an extension dictionary with ACAD_ROUNDTRIP_2008_TABLESTYLE_CELLSTYLEMAP, a CELLSTYLEMAP, the class and the
+        /// ACDB_RECOMPOSE_DATA entry), so that the drawing holds it from the start and not from the saved state of its first
+        /// edit on.
         /// </summary>
-        /// <remarks>
-        /// A workaround for a GeometryHelper gap: the library makes the table style's cell style map (an extension dictionary with
-        /// ACAD_ROUNDTRIP_2008_TABLESTYLE_CELLSTYLEMAP, a CELLSTYLEMAP, the class and the ACDB_RECOMPOSE_DATA entry) only on a
-        /// copy it saves (<c>DxfDatabase.Save</c> completes a copy through the internal <c>DxfTableStyle.MakeCellStyleMap</c>),
-        /// so the drawing in memory never holds it. Once GeometryHelper makes that public (a public <c>MakeCellStyleMap</c> or a
-        /// completing method of the drawing), call it here instead of the round trip.
-        /// </remarks>
-        private static DxfDatabase ReadBack(DxfDatabase database)
-        {
-            using (var written = new MemoryStream())
-            {
-                database.Save(written);
-                written.Position = 0;
-                return DxfDatabase.Open(written);
-            }
-        }
+        private static void MakeCellStyleMap(DxfDatabase database) =>
+            CadTableStyleEditor.Find(database, "Standard").MakeCellStyleMap();
 
         /// <summary>Writes a variable into the header, whether or not the library reads the same where it gives none.</summary>
         private static void Pin(DxfDatabase database, string name, int code, string value) =>
