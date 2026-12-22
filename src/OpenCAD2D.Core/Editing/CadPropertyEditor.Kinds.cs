@@ -84,7 +84,10 @@ namespace OpenCAD2D
             string notPositive = label + " is a number above nought.";
             string notNegative = label + " is a number, nought or more.";
 
-            if (Shapes(db, label, text, vertex, entity, number, v, out write, out error))
+            if (
+                Shapes(db, label, text, vertex, entity, number, v, out write, out error)
+                || OtherKinds(document, label, text, entity, number, v, out write, out error)
+            )
             {
                 return true;
             }

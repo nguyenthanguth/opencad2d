@@ -472,6 +472,9 @@ namespace OpenCAD2D
                 }
             }
 
+            // CHANGE leaves a text plain or annotative as it was whatever style it gives; an annotative one's height is typed
+            // as the model has it at the current scale.
+            bool annotative = text.Annotative == DxfAnnotativeStates.True;
             string style = text.TextStyleName;
             string effectiveStyle = style;
             bool styled = false;
@@ -485,7 +488,7 @@ namespace OpenCAD2D
                 {
                     string chosen = c.Database.TextStyleTable[typed].Name;
                     effectiveStyle = chosen;
-                    changes.Add(e => CadPropertyEditor.GiveStyle(c.Document, (DxfDBText)e, chosen));
+                    changes.Add(e => CadPropertyEditor.GiveStyleKeepingAnnotative(c.Document, (DxfDBText)e, chosen));
                     styled = true;
                 }
                 else
@@ -505,8 +508,14 @@ namespace OpenCAD2D
             {
                 if (fixedHeight > 0.0)
                 {
-                    // A style just given has set the height, an annotative one at the scale.
-                    if (!styled && Math.Abs(text.Height - fixedHeight) > 1E-12)
+                    // A style just given has set the height of a plain text. An annotative text keeps its
+                    // heights unless the style is new, which then gives its height as the model's, as AutoCAD 2021 does.
+                    if (annotative && styled)
+                    {
+                        double styleHeight = fixedHeight;
+                        changes.Add(e => CadPropertyEditor.GiveModelHeight(c.Document, (DxfDBText)e, styleHeight));
+                    }
+                    else if (!annotative && !styled && Math.Abs(text.Height - fixedHeight) > 1E-12)
                     {
                         double styleHeight = fixedHeight;
                         changes.Add(e => ((DxfDBText)e).Height = styleHeight);
@@ -514,9 +523,33 @@ namespace OpenCAD2D
                 }
                 else
                 {
+                    double asked = text.Height;
+
+                    if (
+                        annotative
+                        && CadProperties.TryAnnotativeTextHeights(
+                            c.Database,
+                            text,
+                            out _,
+                            out double model,
+                            out _,
+                            out _
+                        )
+                    )
+                    {
+                        asked = model;
+                    }
+
+                    // A new style keeps an annotative text's height on the model too.
+                    if (annotative && styled)
+                    {
+                        double kept = asked;
+                        changes.Add(e => CadPropertyEditor.GiveModelHeight(c.Document, (DxfDBText)e, kept));
+                    }
+
                     while (true)
                     {
-                        yield return CadPrompt.ForDistance("Specify new height", anchor, null, Length(text.Height));
+                        yield return CadPrompt.ForDistance("Specify new height", anchor, null, Length(asked));
 
                         if (c.Input.Kind != CadInputKind.Number)
                         {
@@ -531,7 +564,17 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        changes.Add(e => ((DxfDBText)e).Height = height);
+                        changes.Add(e =>
+                        {
+                            if (annotative)
+                            {
+                                CadPropertyEditor.GiveModelHeight(c.Document, (DxfDBText)e, height);
+                            }
+                            else
+                            {
+                                ((DxfDBText)e).Height = height;
+                            }
+                        });
                         break;
                     }
                 }

@@ -3735,7 +3735,7 @@ Among several objects the point is for the lines only, and each circle, text and
 its own questions. Enter asks them too: `Specify new circle radius <no change>:`, and for a text `Specify new text
 insertion point <no change>:`, `Enter new text style <Standard>:`, `Specify new height <5.0000>:`, `Specify new rotation
 angle <0>:` and `Enter new text <NOTE>:` (a lone text given a point takes it as the insertion point and skips the first; a
-fixed-height style skips the height prompt and sets the style's height, and a new style gives a text all of it, as the Style row of Properties does; Aligned text skips both height and rotation; Fit text
+fixed-height style skips the height prompt and sets the style's height, and a new style gives a text all of it, as the Style row of Properties does, except that CHANGE leaves a text plain or annotative as it was: a plain text given an annotative style of height 3 is 3 high and plain, and an annotative text stays annotative whatever the style; its height is asked as the model has it at the current scale (a text 2.5 high on paper offers 5.0000 at 1:2, and 8 typed is 4 on paper), a new style of a fixed height 3 makes it 3 on the model, and a style it already has leaves its height; Aligned text skips both height and rotation; Fit text
 skips rotation; giving an Aligned or Fit text a new point moves the nearer of its two baseline points—group 11 when closer
 to the second point, group 10 otherwise—and refits height or width), for a block `Specify new block insertion point <no change>:` and `Specify new block rotation angle <0>:`,
 and for an attribute definition the tag, the prompt and the default value after the rotation (a Constant attribute definition
@@ -6235,8 +6235,8 @@ The row "Text override" of a dimension is set as in AutoCAD: `<>` stands for the
 and one undo takes it back. On a model drawing the edit goes through its owner as a hand edit (see
 [Owners](owners.md#what-a-model-drawing-makes-of-each)).
 
-These kinds have AutoCAD 2021's rows too, each set the same way. A kind not in the list above or below (a multiline,
-a 3D solid, a mesh or a surface) shows the General group alone:
+These kinds have AutoCAD 2021's rows too, each set the same way. A kind not in the list above or below (a 3D solid, a
+mesh or a surface) shows the General group alone:
 
 | Kind | Rows that can be set | Read only |
 |---|---|---|
@@ -6244,25 +6244,26 @@ a 3D solid, a mesh or a surface) shows the General group alone:
 | 2D polyline | Current vertex, Vertex X and Y, Start and End segment width, Global width, Elevation, Closed, Fit/Smooth (None, Curve fit, Quadratic or Cubic), Linetype generation | Vertices, Length, Area |
 | 3D polyline | Current vertex, Vertex X, Y and Z, Closed, Fit/Smooth (None, Quadratic or Cubic) | Vertices, Length |
 | Ellipse | Center X, Y and Z, Major radius, Minor radius, Radius ratio, Start and End angle | Area |
-| Hatch | Type, Pattern name, Angle, Scale, Spacing, Double, Origin X and Y, Elevation, Island detection, Background color | Associative, Area |
+| Hatch | Type, Pattern name, Angle, Scale, Spacing, Double, Origin X and Y, Elevation, Island detection, Background color, Associative (to No only, on a hatch that is not annotative) | Area |
 | Dimension | Dim style; the Lines & Arrows, Text, Fit and Primary Units rows of the Dimension Style dialog's variables; Text override; Ext line fixed and Ext line fixed length (DIMFXLON, DIMFXL), Fill color, Fractional type, Text position X and Y, Text view direction | Associative, Measurement |
-| MTEXT | Contents, Style, Annotative, Justify, Direction, Text height (or `Paper text height` when annotative), Rotation, Line space factor, distance and style, Defined width, Columns, Position | Annotative scale, Model text height (when annotative) |
+| MTEXT | Contents, Style, Annotative, Justify, Direction, Text height (or `Paper text height` when annotative), Rotation, Line space factor, distance and style, Background mask, Defined width, Defined height (or `Paper defined height` when annotative and in no columns), Columns, Text frame, Position | Annotative scale, Model text height and Model defined height (when annotative) |
 | Block reference | Position, Scale X, Y and Z, Rotation, each attribute by its tag, the Custom rows of a dynamic block | Name (a dynamic block's own for its anonymous copy) |
 | Viewport | Center, Height, Width, On, Display locked, Annotation scale, Standard scale, Custom scale, UCS per viewport, Shade plot | Clipped, Visual style |
 | Multileader | Multileader style, Overall scale, Content type, Leader type, Leader color, Leader lineweight, Arrowhead, Arrowhead Size, Horizontal landing, Landing distance, Extend leader to text; Text: Contents, Text style, Justify, Text height, Rotation, Defined width, Text color, Text frame, Landing gap, Attachment type, Left/Right or Top/Bottom Attachment; Block: Source block, Attachment (Center Extents or Insertion point), Block color, Block scale, Block rotation | Leader linetype |
 | Point | Position X, Y and Z | |
-| Spline | | Control points, Fit points, Degree, Length, Method (Fit or Control vertices), Closed |
+| Spline | Closed, Method (to Control vertices only); of a spline of fit points, Knot parameterization (Chord, Square root or Uniform) and Start and End X, Y and Z tangent vector | Control points, Fit points, Degree, Length, Fit tolerance |
+| Multiline | Mline justification (Top, Zero or Bottom), Mline scale | Mline style |
 | Xline, Ray | Basepoint, Second point and Direction vector, each X, Y and Z | |
-| 2D solid | Current vertex, Vertex X, Y and Z | |
+| 2D solid | Current vertex, Vertex X, Y and Z, Elevation | |
 | 3D face | Current vertex, Vertex X, Y and Z, Edge 1 to Edge 4 (Visible or Hidden) | |
-| Wipeout | | Vertices, Frame (WIPEOUTFRAME), Show clipped |
+| Wipeout | Position X, Y and Z, Width, Height | Vertices, Frame (WIPEOUTFRAME), Show clipped |
 | Raster image | Brightness, Contrast, Fade (Image Adjust); Position X, Y and Z, Rotation, Width, Height, Scale (Geometry); Show image, Show clipped, Background transparency (Misc) | Name, Path |
 | PDF underlay | Contrast, Fade, Monochrome, Adjust colors for background (Underlay Adjust); Position X, Y and Z, Rotation, Scale (Geometry); Show underlay, Show clipped (Misc) | Width, Height, Name, Path, Page number |
 | Leader | Dim style, Type (Straight or Spline), Arrow, Arrow size | |
-| Table | Table style, Table width, Table height | Direction, Rows, Columns |
+| Table | Table style, Table width, Table height, Insertion point X, Y and Z | Direction, Rows, Columns |
 | Attribute definition | Tag, Prompt, Invisible, Constant, and the rows of a text (its Contents is the default value; when annotative, `Paper text height` and `Model text height` replace `Height`) | Annotative scale (when annotative) |
 | OLE Object | Position X and Y, Width, Height, Scale width, Scale height, Lock aspect, Plot quality (OLE) | Type, Source application |
-| Tolerance | Dim style (Misc), Dim line color (Lines & Arrows), Text color, Text height (Text) | |
+| Tolerance | Dim style (Misc), Dim line color (Lines & Arrows), Text color, Text height, Text override (Text), Position X, Y and Z (Geometry) | |
 | Region | | Area, Perimeter (Geometry) |
 
 The rows of a TEXT and an attribute definition are those of AutoCAD 2021:
@@ -6312,6 +6313,23 @@ multileader given Annotative No, stops being annotative and is left as the curre
 is 5 high at 1:2); a multileader given a Multileader style that is not annotative is left as its default scale shows it. A
 dimension takes the overall scale of its new style.
 
+Some rows of the table write as AutoCAD 2021 writes them (measured):
+
+- An MTEXT's **Background mask** is the one its editor sets; nothing else in the presenter sets its **Text frame**.
+  **Defined height** 30 is the height of the box, and 0 takes it off. On an annotative MTEXT the row is `Paper defined height`: 10 typed at 1:2 writes 20 for that
+  scale alone, and `Model defined height` reads 20.
+- A multiline given an **Mline scale** or **Mline justification** is drawn anew about its vertices, as MLEDIT draws it. A
+  closed one keeps its first vertex where AutoCAD 2021 moves it a little when the justification changes, and a cut
+  (MLEDIT) is measured from the start of each element, so it can move by a few units where the elements start elsewhere. AutoCAD 2021 lists
+  Mline style as a row that can be typed and refuses every value, so it is read only here.
+- A spline's **Closed** is SPLINEDIT's Close and Open. **Closed** Yes on a spline of control points makes it periodic, so
+  that its curve changes, where AutoCAD 2021 adds one span and leaves the open curve as it is. **Method** set to Control vertices drops the fit
+  points. A spline of control points is not made a spline of fit points, and **Fit tolerance** is read only, as are the
+  knots and tangents of a spline that has a tolerance.
+- An annotative feature control frame is moved by **Position** at the current scale alone.
+- A wipeout's **Width** and **Height** each stretch their own side from its lower left corner.
+- A hatch's **Associative** No on several hatches switches off those that are associative.
+
 A Pattern name takes the presenter's own patterns, those of a .pat file of the same name in a support folder, and those of
 the acadiso.pat or acad.pat there; the hatch has the lines of the pattern at its angle and scale. MATCHPROP gives a hatch
 the lines of the source where its pattern is custom or in no file. An annotative hatch has the new pattern at every scale,
@@ -6330,7 +6348,7 @@ differently from AutoCAD, so that their frame is narrower: 0.63 for 0.66 round "
 file is not read, as of a .ttc collection, the frame goes round the letters' advances. EXPLODE gives the frame as a
 polyline of the colour ByBlock.
 
-A spline's Degree and Closed, a table's rows and columns, and a wipeout's boundary are read here and changed by their own commands
+A spline's Degree, a table's rows and columns, and a wipeout's boundary are read here and changed by their own commands
 (SPLINEDIT, TABLE and TABLEDIT, WIPEOUT). A second point set to the base point of an xline or a ray, a direction vector of no length,
 a tag with a space in it (a tag is kept in upper case, as AutoCAD keeps it: `id` becomes `ID`), a width factor of nought and an obliquing past 85 are refused with the reason, nothing written. Table width
 and Table height scale the columns and the rows alike and draw the table again, a row never lower than its words ask. Style of a text
