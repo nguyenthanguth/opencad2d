@@ -1119,9 +1119,7 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    DxfMText mt = mleader.MText;
-                    mt.Width = newWidth;
-                    mleader.MText = mt;
+                    SetMLeaderTextWidth(mleader, newWidth);
                 }
             }
         }

@@ -96,8 +96,8 @@ namespace OpenCAD2D
         {
             _document = document ?? throw new ArgumentNullException(nameof(document));
             Space = space ?? document.CurrentSpace;
-            _rows = CadProperties.RowReader(document.Database);
-            _value = CadProperties.ValueReader(document.Database);
+            _rows = CadProperties.RowReader(document.Database, document);
+            _value = CadProperties.ValueReader(document.Database, document);
             HashSet<string> frozen = FrozenLayers(document, Space);
 
             if (current == null)

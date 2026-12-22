@@ -379,7 +379,11 @@ across a vertical line), and the TEXT of any justification and the annotative TE
 readable (see the DXF text guide) are drawn by MIRROR as they were: its own flip of the words, probed against AutoCAD
 2021's, is not changed. An MTEXT is mirrored in its plane under MIRRTEXT 1, its normal
 turned over (a mirror across y = 100 of one along x at (100, 10) stands at (100, 190) with the normal (0, 0, -1)), and kept
-readable under 0, a text of another plane than the drawing's too.
+readable under 0, a text of another plane than the drawing's too. An MTEXT or the words of a multileader of a normal that
+points down are drawn as seen from behind, as AutoCAD 2021 draws them: the letters mirrored, the lines running down to the
+other side of their direction. "II" held at its top left at (30, 20), mirrored across x = 100 at MIRRTEXT 1, reads
+leftwards from (170, 20) below that point. A TEXT of that normal, as EXPLODE makes of such words, is drawn mirrored too;
+JUSTIFYTEXT, SCALETEXT about a base point and TXT2MTXT keep these words where they are, and MIRROR keeps their normal.
 
 At MIRRTEXT 1 an MTEXT along x mirrored across a level line is of normal (0, 0, -1) and is written with no direction
 (group 11), as AutoCAD writes it: a record of no direction reads along the world's x axis put into its plane, here
@@ -3032,7 +3036,7 @@ Line and Text. The button is greyed while Exclude or Append to current selection
 selection looks among every object of the space and not among the selection, as appended matches can only come from what the
 selection does not hold already: with one line selected, Line, Layer, WALLS and Append select it and the lines of WALLS; the
 types and values the dialog lists follow, and go back to those of the selection when Append is unticked. FIND searches TEXT, MTEXT by its words, attribute values, standalone ATTDEF tag/prompt/default (keeping replaced tags valid uppercase without spaces), dimension text (through plain MTEXT parsing, expanding empty overrides and `<>` placeholders to the formatted measured value as find-only),
-multileader MTEXT and block attribute values (constant block attributes find-only), and table cells, skipping invisible (group 60) entities when hidden items are ignored and never searching or replacing inside XREF blocks; Replace steps past find-only matches and Replace All counts only actual replacements; it replaces in MTEXT and formatted dimension text its words alone: `{\fArial|b1;Bolts M20}` with M20 replaced by
+multileader MTEXT and block attribute values (constant block attributes find-only), and table cells, skipping invisible (group 60) entities when hidden items are ignored and never searching or replacing inside XREF blocks; Replace writes the words of an annotative multileader at every annotation scale it is shown at, as MLEADERCONTENTEDIT does, and keeps their Text color; Replace steps past find-only matches and Replace All counts only actual replacements; it replaces in MTEXT and formatted dimension text its words alone: `{\fArial|b1;Bolts M20}` with M20 replaced by
 M24 is `{\fArial|b1;Bolts M24}`. Replace changes one match at a time, the first one the last Replace did not pass in the text highlighted, and goes on from after the words it put in, so that XX replaced by XXY twice gives XXY, then the next object, not XXYY; Replace All changes every match, and with none it does nothing and makes no undo step. Everything done in the dialog, Replace after Replace All, is one undo step, FIND, as AutoCAD's U takes back all of a dialog command; an edit of it that fails is taken back alone. Find says what it found under its list in the singular of AutoCAD's own strings: `1 match in 1 object`, `2 matches in 1 object`, `6 matches in 6 objects`. Over 100 000 objects Quick Select by
 layer takes 0.25 s and FIND 0.04 s.
 
@@ -6165,6 +6169,22 @@ a 3D solid, a mesh or a surface) shows the General group alone:
 | OLE Object | Position X and Y, Width, Height, Scale width, Scale height, Lock aspect, Plot quality (OLE) | Type, Source application |
 | Tolerance | Dim style (Misc), Dim line color (Lines & Arrows), Text color, Text height (Text) | |
 | Region | | Area, Perimeter (Geometry) |
+
+On an annotative multileader, Contents, Text style, Text color and Defined width are written at every annotation scale it
+is shown at, the width by its grip too. Rotation is each scale's own: the palette shows and changes that of the current
+scale, so words turned 30 degrees at 1:100 stay level at 1:50. Each change is one undo step.
+
+The words of a multileader whose Text color is ByBlock or ByLayer are drawn, plotted and exploded in the multileader's
+own colour: on a red multileader they are red, on one of colour ByLayer they take its layer's.
+
+A multileader with Frame text on has a frame round the ink of its words, the landing gap off it on every side: "Hello"
+of txt.shx 0.18 high with a gap of 0.09 has a frame 0.84 by 0.36. It is drawn and plotted in the colour of the leader
+lines, in the multileader's own where that is ByBlock or ByLayer, with its linetype and the lineweight of its leader
+lines. It goes round the words as they are drawn, in a replacement font too, and the Multileader Style Manager's preview
+shows it. Lines under or over words count in its height and not in its width. Stacked fractions are set a little
+differently from AutoCAD, so that their frame is narrower: 0.63 for 0.66 round "A1/2B" 0.18 high. For a face whose
+file is not read, as of a .ttc collection, the frame goes round the letters' advances. EXPLODE gives the frame as a
+polyline of the colour ByBlock.
 
 A spline's Degree and Closed, a table's rows and columns, and a wipeout's boundary are read here and changed by their own commands
 (SPLINEDIT, TABLE and TABLEDIT, WIPEOUT). A second point set to the base point of an xline or a ray, a direction vector of no length,

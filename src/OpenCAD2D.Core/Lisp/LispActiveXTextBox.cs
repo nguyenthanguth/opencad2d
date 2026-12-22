@@ -161,9 +161,106 @@ namespace OpenCAD2D.Lisp
         /// <summary>
         /// Measures the unrotated bounding box of a <see cref="DxfDBText"/> or <see cref="DxfMText"/> (including copies
         /// exploded out of blocks) in the entity's local frame around <paramref name="pivot"/>, reusing the exact font
-        /// measurement of <c>(textbox)</c>.
+        /// measurement of <c>(textbox)</c>. The box turned by <paramref name="angle"/> about the pivot is where the words
+        /// lie in the plan: of words mirrored there, normal (0, 0, -1), it is measured as of the upright ones and turned over
+        /// the line they run along.
         /// </summary>
         internal static bool TryMeasureTextLocalBox(
+            CadDocument document,
+            DxfEntity entity,
+            out GeoAabb3 box,
+            out GeoPoint2 pivot,
+            out double angle,
+            out double height
+        )
+        {
+            if (
+                !(entity is DxfDBText && CadMTextEdit.FacesDown(((DxfDBText)entity).Normal))
+                && !(entity is DxfMText && CadMTextEdit.FacesDown(((DxfMText)entity).Normal))
+            )
+            {
+                return TryMeasureSeenFromAbove(document, entity, out box, out pivot, out angle, out height);
+            }
+
+            box = default;
+            pivot = default;
+            angle = 0.0;
+            height = 0.0;
+            DxfEntity upright;
+            double turn;
+
+            try
+            {
+                upright = DxfEntity.Of(document.Database.File.CopyOf(entity.Item));
+
+                if (entity is DxfDBText text)
+                {
+                    bool spans =
+                        text.HorizontalMode == DxfTextHorizontalMode.TextAlign
+                        || text.HorizontalMode == DxfTextHorizontalMode.TextFit;
+                    bool useAlign =
+                        !spans
+                        && (
+                            text.HorizontalMode != DxfTextHorizontalMode.TextLeft
+                            || text.VerticalMode != DxfTextVerticalMode.TextBase
+                        );
+                    GeoPoint3 anchor = useAlign ? text.AlignmentPoint : text.Position;
+                    turn = spans
+                        ? Math.Atan2(text.AlignmentPoint.Y - text.Position.Y, text.AlignmentPoint.X - text.Position.X)
+                        : Math.PI - text.Rotation;
+                    double cos = Math.Cos(turn);
+                    double sin = Math.Sin(turn);
+
+                    // A point as far along the words and above them from the anchor, the words level and upright.
+                    GeoPoint3 Level(GeoPoint3 p)
+                    {
+                        double dx = p.X - anchor.X;
+                        double dy = p.Y - anchor.Y;
+                        return new GeoPoint3(anchor.X + dx * cos + dy * sin, anchor.Y + dx * sin - dy * cos, p.Z);
+                    }
+
+                    GeoPoint3 position = Level(text.Position);
+                    GeoPoint3 alignment = Level(text.AlignmentPoint);
+                    var level = (DxfDBText)upright;
+                    level.Normal = GeoVector3.ZAxis;
+                    level.Rotation = 0.0;
+                    level.Position = position;
+
+                    if (spans || useAlign)
+                    {
+                        level.AlignmentPoint = alignment;
+                    }
+                }
+                else
+                {
+                    var mtext = (DxfMText)entity;
+                    turn = Math.Atan2(mtext.Direction.Y, mtext.Direction.X);
+                    var level = (DxfMText)upright;
+                    level.Normal = GeoVector3.ZAxis;
+                    level.Location = mtext.Location;
+                    level.Direction = GeoVector3.XAxis;
+                }
+            }
+            catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
+            {
+                return false;
+            }
+
+            if (!TryMeasureSeenFromAbove(document, upright, out GeoAabb3 above, out pivot, out _, out height))
+            {
+                return false;
+            }
+
+            angle = turn;
+            box = new GeoAabb3(
+                new GeoPoint3(above.Min.X, 2.0 * pivot.Y - above.Max.Y, above.Min.Z),
+                new GeoPoint3(above.Max.X, 2.0 * pivot.Y - above.Min.Y, above.Max.Z)
+            );
+            return true;
+        }
+
+        /// <summary>What <see cref="TryMeasureTextLocalBox"/> measures of words that are not mirrored in the plan.</summary>
+        private static bool TryMeasureSeenFromAbove(
             CadDocument document,
             DxfEntity entity,
             out GeoAabb3 box,

@@ -84,7 +84,9 @@ namespace OpenCAD2D
                     foreach (DxfAttributeReference attribute in insert.AttributeCollection)
                     {
                         // The attribute is mirrored with its INSERT, then turned over across the mirror of the line it is turned over across.
-                        GeoTransform3 over = TextFlip(document, attribute, mirror, tolerance);
+                        GeoTransform3 over = Flat(attribute.Normal, tolerance)
+                            ? TextFlip(document, attribute, mirror, tolerance)
+                            : null;
                         attributes.Add(over == null ? null : mirror.Multiply(over).Multiply(mirror));
                         any |= over != null;
                     }
@@ -153,7 +155,7 @@ namespace OpenCAD2D
             switch (entity)
             {
                 case DxfDBText text:
-                    if (!Flat(text.Normal, tolerance))
+                    if (!Flat(text.Normal, tolerance) && !CadMTextEdit.FacesDown(text.Normal))
                     {
                         return null;
                     }
@@ -306,7 +308,7 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The turn-over of a TEXT, attribute or definition in its own plane before the mirror; null where its plane is not the drawing's.</summary>
+        /// <summary>The turn-over of a TEXT, attribute or definition in its own plane before the mirror; null where its plane is not the drawing's, seen from above or below.</summary>
         private static GeoTransform3 TextFlip(
             CadDocument document,
             DxfDBText text,
@@ -314,14 +316,18 @@ namespace OpenCAD2D
             Tolerance tolerance
         )
         {
-            if (!Flat(text.Normal, tolerance))
+            bool down = CadMTextEdit.FacesDown(text.Normal);
+
+            if (!down && !Flat(text.Normal, tolerance))
             {
                 return null;
             }
 
+            // The turn of one seen from below is measured from the negative X axis, clockwise.
             double turn = text.Rotation;
-            var along = new GeoVector3(Math.Cos(turn), Math.Sin(turn), 0.0);
-            var up = new GeoVector3(-Math.Sin(turn), Math.Cos(turn), 0.0);
+            double side = down ? -1.0 : 1.0;
+            var along = new GeoVector3(side * Math.Cos(turn), Math.Sin(turn), 0.0);
+            var up = new GeoVector3(-side * Math.Sin(turn), Math.Cos(turn), 0.0);
             bool vertical = document.IsVerticalShxText(text);
 
             if (AcrossUpright(along, mirror, tolerance))
@@ -662,8 +668,9 @@ namespace OpenCAD2D
             /// </summary>
             public void Moved(DxfDBText text, GeoTransform3 turn)
             {
-                GeoVector3 along = turn.Transform(new GeoVector3(Math.Cos(_rotation), Math.Sin(_rotation), 0.0));
-                Place(text, turn, Math.Atan2(along.Y, along.X));
+                double flip = Normal.Z > 0.0 ? 1.0 : -1.0;
+                GeoVector3 along = turn.Transform(new GeoVector3(flip * Math.Cos(_rotation), Math.Sin(_rotation), 0.0));
+                Place(text, turn, Math.Atan2(along.Y, flip * along.X));
             }
 
             /// <summary>

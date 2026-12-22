@@ -630,9 +630,10 @@ namespace OpenCAD2D
             DxfMLeader drawn = ShownAtScale(document, mleader);
             DxfMText shown = drawn.MText;
             words.Contents = shown.Contents;
+            words.Normal = shown.Normal;
             words.Location = shown.Location;
             words.TextHeight = shown.TextHeight;
-            words.Rotation = shown.Rotation;
+            words.Direction = shown.Direction;
             words.Width = shown.Width;
             words.Attachment = shown.Attachment;
 
@@ -667,7 +668,7 @@ namespace OpenCAD2D
         /// The multileader as the current annotation scale shows it: a copy with that scale's context data where it is
         /// annotative and holds another than its record's, else itself.
         /// </summary>
-        private static DxfMLeader ShownAtScale(CadDocument document, DxfMLeader mleader)
+        internal static DxfMLeader ShownAtScale(CadDocument document, DxfMLeader mleader)
         {
             DxfAnnotationScale scale = DxfObjectContextCollection.Find(
                 document.Database,

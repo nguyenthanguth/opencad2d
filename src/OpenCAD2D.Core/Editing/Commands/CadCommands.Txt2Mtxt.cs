@@ -80,6 +80,10 @@ namespace OpenCAD2D
                         Top = frame == null ? double.NegativeInfinity : frame.At(0, 3).Y,
                         Left = frame == null ? double.PositiveInfinity : frame.At(0, 3).X,
                         TopLeft = frame == null ? (GeoPoint2?)null : frame.At(0, 3),
+                        Mirrored =
+                            frame != null && frame.Below
+                                ? new GeoVector3(frame.AlongX, frame.AlongY, 0.0)
+                                : (GeoVector3?)null,
                     }
                 );
             }
@@ -148,7 +152,13 @@ namespace OpenCAD2D
                     Contents = words,
                 };
 
-                if (Math.Abs(turn) > 1E-12)
+                // Mirrored words stay mirrored: the normal down and the way they run, in place of the turn.
+                if (first.Mirrored is GeoVector3 runs)
+                {
+                    combined.Normal = new GeoVector3(0.0, 0.0, -1.0);
+                    combined.Direction = runs;
+                }
+                else if (Math.Abs(turn) > 1E-12)
                 {
                     combined.Rotation = turn;
                 }
@@ -188,6 +198,9 @@ namespace OpenCAD2D
             public double Left { get; set; }
 
             public GeoPoint2? TopLeft { get; set; }
+
+            /// <summary>The way the words run where they are mirrored; null where they are not.</summary>
+            public GeoVector3? Mirrored { get; set; }
         }
 
         /// <summary>Replaces unescaped <c>\P</c> paragraph breaks with spaces while preserving escaped backslashes such as <c>\\P</c>.</summary>

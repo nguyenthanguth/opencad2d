@@ -635,6 +635,7 @@ namespace OpenCAD2D
                 // An associative array breaks into the source objects of each item, not into the INSERTs of its block.
                 IReadOnlyList<DxfEntity> pieces = ExplodedArray(c, entity)
                     ?? (entity is DxfMText words ? CadMTextEdit.Explode(words, styles) : null)
+                    ?? (entity is DxfMLeader mleader ? ExplodedMLeader(c.Document, mleader) : null)
                     ?? entity.Explode();
                 return pieces != null && pieces.Count > 0 ? pieces : null;
             }
@@ -645,6 +646,35 @@ namespace OpenCAD2D
             catch (InvalidOperationException)
             {
                 return null;
+            }
+        }
+
+        /// <summary>
+        /// A multileader of Frame text exploded with the frame the display draws round its words, of the colour ByBlock.
+        /// Null for a multileader of no frame, which the library explodes as it is.
+        /// </summary>
+        private static IReadOnlyList<DxfEntity> ExplodedMLeader(CadDocument document, DxfMLeader mleader)
+        {
+            if (!mleader.EnableFrameText)
+            {
+                return null;
+            }
+
+            // The library is given no fonts, so that it adds no frame of its own beside the one drawn.
+            using ((mleader.Item.File.Database ?? document.Database).BorrowFonts(string.Empty))
+            {
+                var pieces = new List<DxfEntity>(mleader.Explode());
+
+                if (
+                    pieces.Count > 0
+                    && pieces[0] is DxfMText content
+                    && DisplayBuilder.TextFrame(content, document.LayoutOf(content), mleader) is DxfPolyline frame
+                )
+                {
+                    pieces.Add(frame);
+                }
+
+                return pieces;
             }
         }
 

@@ -13,6 +13,128 @@ namespace OpenCAD2D
         private const double FrameFactor = 1.5;
 
         /// <summary>
+        /// The frame round the words of a multileader of Frame text, as AutoCAD 2021 plots it: the landing gap off their ink on
+        /// every side. The ink is that of the letters as <paramref name="layout"/> sets them, in whatever font they are drawn,
+        /// and of the bars of stacks; the lines under, over and through words count up and down only. "Hello" 0.18 high with a
+        /// gap of 0.09 has a frame 0.36 high. It is of the colour ByBlock, as EXPLODE gives it, the words' linetype, and the
+        /// lineweight of the leader lines. Null where the words leave no ink. The caller has found Frame text on: each read of a
+        /// multileader's record parses the whole of it, so it is read no more than it has to be.
+        /// </summary>
+        internal static DxfPolyline TextFrame(DxfMText words, CadMTextLayout layout, DxfMLeader mleader)
+        {
+            double left = double.PositiveInfinity;
+            double right = double.NegativeInfinity;
+            double bottom = double.PositiveInfinity;
+            double top = double.NegativeInfinity;
+
+            foreach (CadMTextLayout.Piece piece in layout.Pieces)
+            {
+                double across = piece.Height * piece.WidthFactor;
+                double lean = Math.Tan(piece.Slant) / piece.WidthFactor;
+                double pen = piece.X;
+                int i = 0;
+
+                while (i < piece.Text.Length)
+                {
+                    int at = i;
+                    CadTextInk.Letter letter = piece.Ink.Next(piece.Text, ref i);
+
+                    if (letter.HasInk)
+                    {
+                        double from = letter.Left;
+                        double to = letter.Right;
+
+                        if (lean != 0.0)
+                        {
+                            piece.Ink.Lean(piece.Text, at, lean, ref from, ref to);
+                        }
+
+                        left = Math.Min(left, pen + (from * across));
+                        right = Math.Max(right, pen + (to * across));
+                        bottom = Math.Min(bottom, piece.Y + (letter.Bottom * piece.Height));
+                        top = Math.Max(top, piece.Y + (letter.Top * piece.Height));
+                    }
+                    else
+                    {
+                        // Spaces before the first letter of a line are in the frame, as AutoCAD 2021 has them; those after the last are not.
+                        left = Math.Min(left, pen);
+                    }
+
+                    pen += letter.Advance * across;
+                }
+            }
+
+            foreach (CadMTextLayout.Stroke stroke in layout.Strokes)
+            {
+                if (stroke.IsBar)
+                {
+                    left = Math.Min(left, Math.Min(stroke.X0, stroke.X1));
+                    right = Math.Max(right, Math.Max(stroke.X0, stroke.X1));
+                }
+
+                bottom = Math.Min(bottom, Math.Min(stroke.Y0, stroke.Y1));
+                top = Math.Max(top, Math.Max(stroke.Y0, stroke.Y1));
+            }
+
+            if (left > right || bottom > top)
+            {
+                return null;
+            }
+
+            // The gap read is unscaled; the gap drawn is that times the scale.
+            double scale = mleader.Scale;
+            double gap = mleader.LandingGap * (Math.Abs(scale) > 1E-9 ? scale : 1.0);
+            GeoVector3 along = words.Direction;
+            GeoVector3 up = words.Normal.CrossProduct(along);
+
+            if (!(along.Length > 0.0) || !(up.Length > 0.0))
+            {
+                return null;
+            }
+
+            along = along.Multiply(1.0 / along.Length);
+            up = up.Multiply(1.0 / up.Length);
+            GeoPoint3 location = words.Location;
+
+            GeoPoint3 Corner(double x, double y) => location.Add(along.Multiply(x)).Add(up.Multiply(y));
+
+            DxfPolyline frame = DxfLeader.PlanePolyline(
+                new List<GeoPoint3>
+                {
+                    Corner(left - gap, top + gap),
+                    Corner(right + gap, top + gap),
+                    Corner(right + gap, bottom - gap),
+                    Corner(left - gap, bottom - gap),
+                    Corner(left - gap, top + gap),
+                },
+                mleader.Normal,
+                GeometryHelper.Tolerance.Default.EqualPoint
+            );
+
+            if (frame != null)
+            {
+                frame.SetPropertiesFrom(words);
+                frame.Color = DxfColor.ByBlock;
+                frame.LineWeight = mleader.LeaderLineWeight;
+                frame.LinetypeScale = mleader.LinetypeScale;
+            }
+
+            return frame;
+        }
+
+        /// <summary>
+        /// The colour a multileader's text frame is drawn and plotted in, as AutoCAD 2021's plots have it: that of the leader
+        /// lines (91), the multileader's own where that is ByBlock or ByLayer. EXPLODE gives the frame ByBlock all the same.
+        /// </summary>
+        internal static DxfColor TextFrameColour(DxfMLeader mleader)
+        {
+            DxfColor lines = mleader.LeaderLineColor;
+            return lines.ColorMethod == DxfColorMethod.ByAci || lines.ColorMethod == DxfColorMethod.ByColor
+                ? lines
+                : mleader.Color;
+        }
+
+        /// <summary>
         /// The layout of an MTEXT's words in its own frame, in the fonts of the drawing: wrapped at its width, set down its
         /// lines and columns and put at its attachment point. What draws, grips and explodes an MTEXT reads it.
         /// </summary>
@@ -104,7 +226,9 @@ namespace OpenCAD2D
         /// <summary>
         /// The parts an MTEXT is drawn as (<see cref="DisplayText2.Parts"/>): its mask first, its frame, then each run of each
         /// line a text of its own where the layout puts it, in its font (bold and italic faces of a TrueType font), height,
-        /// width factor, slant and colour, and the lines under, over and through the runs and of the stacks.
+        /// width factor, slant and colour, and the lines under, over and through the runs and of the stacks. Where
+        /// <paramref name="below"/> says the MTEXT is seen from below (its normal points down, as MIRROR with MIRRTEXT 1 leaves
+        /// it), its lines run down to the other side of its direction and its letters come out mirrored.
         /// </summary>
         private List<DisplayItem2> MTextParts(
             DxfMText text,
@@ -114,7 +238,8 @@ namespace OpenCAD2D
             string handle,
             string layerName,
             int? layerRgb = null,
-            double rotationOffset = 0.0
+            double rotationOffset = 0.0,
+            bool below = false
         )
         {
             var parts = new List<DisplayItem2>(layout.Pieces.Count + layout.Strokes.Count + 2);
@@ -122,7 +247,7 @@ namespace OpenCAD2D
             double scale = m.Scale;
             GeoVector3 direction = text.Direction;
             double angle = Math.Atan2(direction.Y, direction.X) + rotationOffset;
-            double turn = Orient(m, angle, false, false, out bool backward);
+            double turn = Orient(m, angle, false, below, out bool backward);
             double cos = Math.Cos(turn);
             double sin = Math.Sin(turn);
             GeoPoint3 at = text.Location;
@@ -140,8 +265,9 @@ namespace OpenCAD2D
             {
                 if (stretched)
                 {
-                    double vx = (x * ownCos) - (y * ownSin);
-                    double vy = (x * ownSin) + (y * ownCos);
+                    double up = below ? -y : y;
+                    double vx = (x * ownCos) - (up * ownSin);
+                    double vy = (x * ownSin) + (up * ownCos);
                     wx = ox + (m.A * vx) + (m.C * vy);
                     wy = oy + (m.B * vx) + (m.D * vy);
                     return;
@@ -229,7 +355,7 @@ namespace OpenCAD2D
                         m,
                         angle,
                         false,
-                        false,
+                        below,
                         piece.Slant,
                         out pieceBackward,
                         out double stretchedHeight,
