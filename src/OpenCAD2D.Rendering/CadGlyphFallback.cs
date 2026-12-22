@@ -94,6 +94,13 @@ namespace OpenCAD2D.Wpf
             new ConcurrentDictionary<MatchKey, SKTypeface>();
 
         /// <summary>
+        /// A line as the face draws it (<see cref="CadTextInk.DrawnDot"/>): U+00B7 as the face's U+2219 where it has only
+        /// that, so that the dot is not taken from another face.
+        /// </summary>
+        internal static string DrawnDot(SKFont own, string text) =>
+            text == null || text.IndexOf('\u00B7') < 0 ? text : CadTextInk.DrawnDot(text, own.ContainsGlyph);
+
+        /// <summary>
         /// Returns the index of the first non-ASCII, non-whitespace character in <paramref name="text"/> that
         /// <paramref name="own"/> lacks a glyph for, or -1 when <paramref name="own"/> already holds every glyph.
         /// </summary>
@@ -223,6 +230,8 @@ namespace OpenCAD2D.Wpf
 
             using (var own = new SKFont(face))
             {
+                text = DrawnDot(own, text);
+
                 if (TrySingleFace(own, face, text, runs, new StringBuilder()))
                 {
                     runs.Add(new KeyValuePair<string, SKTypeface>(text, face));

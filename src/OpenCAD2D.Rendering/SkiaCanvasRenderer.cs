@@ -6676,6 +6676,7 @@ namespace OpenCAD2D.Wpf
             // the face lacks is set at the same size, from the face that has it.
             float size = (float)(EmPerHeightOf(face, family) * 100.0);
             SKFont own = MeasuredFontOf(face, size);
+            text = CadGlyphFallback.DrawnDot(own, text);
 
             // Fast path: when every glyph is in the primary face (ASCII, spaces, or supported Unicode), avoid allocating runs.
             if (CadGlyphFallback.FirstMissingGlyph(own, text) < 0)
@@ -6822,8 +6823,8 @@ namespace OpenCAD2D.Wpf
 
             if (CadTrueTypeFonts.IsTrueTypeExtension(extension))
             {
-                string path = CadTrueTypeFonts.PathOf(trimmed, bold, italic);
-                SKTypeface fromFile = path != null ? SKTypeface.FromFile(path) : null;
+                string path = CadTrueTypeFonts.FaceFileOf(trimmed, bold, italic, out int index);
+                SKTypeface fromFile = path != null ? SKTypeface.FromFile(path, index) : null;
 
                 if (fromFile != null)
                 {
@@ -6858,8 +6859,8 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private static SKTypeface FaceOfFamilyFile(string family, bool bold, bool italic, SKFontStyle style)
         {
-            string path = CadTrueTypeFonts.PathOf(family, bold, italic);
-            SKTypeface face = path == null ? null : SKTypeface.FromFile(path);
+            string path = CadTrueTypeFonts.FaceFileOf(family, bold, italic, out int index);
+            SKTypeface face = path == null ? null : SKTypeface.FromFile(path, index);
 
             if (face == null)
             {
@@ -7492,7 +7493,7 @@ namespace OpenCAD2D.Wpf
 
                 for (int i = 0; i < n; i++)
                 {
-                    string line = multiLine ? lines[i] : raw;
+                    string line = CadGlyphFallback.DrawnDot(font, multiLine ? lines[i] : raw);
                     float y = (float)(-shift + i * lineStep);
 
                     if (CadGlyphFallback.TrySingleFace(font, typeface, line, _fallbackRuns, _fallbackBuffer))
