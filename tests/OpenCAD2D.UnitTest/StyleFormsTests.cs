@@ -177,7 +177,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("OC_25", document.Database.Dimstyle);
             Assert.Equal(1, document.Database.Dimdec);
             Assert.Contains(dimension.DimBlock.OfType<DxfLine>(), l => l.Color.ColorIndex == 1);
-            Assert.Equal("300.0", dimension.DimBlock.OfType<DxfMText>().Single().Contents);
+            Assert.Equal("\\A1;300.0", dimension.DimBlock.OfType<DxfMText>().Single().Contents);
             Assert.Empty(
                 CadDimStyleEditor.Compare(
                     CadDimStyleEditor.Read(document.Database.DimStyleTable["OC_25"]),

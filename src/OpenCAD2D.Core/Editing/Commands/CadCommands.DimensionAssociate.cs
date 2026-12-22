@@ -469,6 +469,13 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                // R12 has no dictionary to keep a tie in.
+                if (!c.Database.File.Supports(1012))
+                {
+                    c.Write("A drawing of R12 cannot tie a dimension to an object: save it in a later version first.");
+                    yield break;
+                }
+
                 var list = new List<DxfOsnapPointRef>(references.Values);
                 list.Sort((a, b) => a.PointIndex.CompareTo(b.PointIndex));
                 c.Apply(

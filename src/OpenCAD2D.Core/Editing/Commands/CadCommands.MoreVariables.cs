@@ -94,7 +94,7 @@ namespace OpenCAD2D
                     "MEASUREMENT",
                     0,
                     1,
-                    d => (int)d.Measurement,
+                    d => (int)CadHeaderDefaults.MeasurementOf(d),
                     (d, v) => d.Measurement = (DxfMeasurementValue)v,
                     (c, v) => SinceR2000(c, "MEASUREMENT")
                 )

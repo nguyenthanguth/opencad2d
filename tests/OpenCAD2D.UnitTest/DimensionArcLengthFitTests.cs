@@ -145,7 +145,7 @@ namespace OpenCAD2D.UnitTest
             DxfArcDimension dimension = Entity<DxfArcDimension>(document, handle);
 
             Near(Offset(1.127, 0.41), Words(dimension), 5E-3);
-            Assert.Equal("1.7453", dimension.DimBlock.OfType<DxfMText>().First().Contents);
+            Assert.Equal("\\A1;1.7453", dimension.DimBlock.OfType<DxfMText>().First().Contents);
             DxfArc moved = dimension.DimBlock.OfType<DxfArc>().First(a => Math.Abs(a.Radius - 5.0) < 1E-6);
             Near(Offset(-3.572, -1.3), moved.Center, 5E-3);
         }

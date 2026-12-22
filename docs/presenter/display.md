@@ -490,6 +490,12 @@ How each entity is drawn:
 | IMAGE | a `DisplayImage2` (drawing the raster pixels with clipping, transparency, bitonal tint, brightness, contrast and fade), plus its frame when `IMAGEFRAME` is non-zero; falls back to the frame outline alone when unloaded, missing (with its file name in the corner) or `ShowImage` is off — leaving that fallback frame and missing-file label marked `IsNotPlotted` when `IMAGEFRAME` is 0 or 2 — and hides the frame of a loaded image when `IMAGEFRAME` is 0 |
 | RAY, XLINE | a `DisplayRay2`, across every view it crosses; its box reaches without end the ways it runs, so a pick anywhere along it finds it, while `DisplayList2.Bounds` and AutoCAD 2021's `ZOOM Extents` leave out `XLINE` and `RAY` completely (a line 100 by 50 from the origin and an `XLINE` through (200, 300) zoom to (0, 0)..(100, 50), and a drawing with only `XLINE`/`RAY` falls back to `LIMITS`). A crossing box or lasso it runs through takes it; a window never does |
 
+A TrueType font is set by its own capital A, as AutoCAD 2021 sets it: the text height is the top of that letter, whatever
+the font, so that the A of a TEXT 10 high is 10 high in Arial, Times New Roman and Courier New alike (an em of 13.97,
+14.77 and about 17.5). A font the machine has not is drawn in the canvas's own font (the drawing font, Arial unless
+changed), at that font's size. A font with no TrueType outlines, or with no letter A, is set as if its capital were 0.72
+of the em. PSOUT writes its text in Helvetica, Times or Courier, and sizes it by the capital of that font.
+
 An entity that is not visible, or lies on a layer that is off or frozen, is left out. ByLayer and ByBlock colour, line weight
 and linetype are resolved here, a line weight left at the default being 0.25 mm, and dashes are the linetype's pattern
 (adjacent on-segments and adjacent gaps merged so complex linetypes such as `GAS_LINE` keep their on/off polarity)

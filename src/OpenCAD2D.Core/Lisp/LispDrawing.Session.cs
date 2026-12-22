@@ -42,6 +42,8 @@ namespace OpenCAD2D.Lisp
             lisp.Define("LAYOUTLIST", 0, 0, a => LayoutList(lisp, session));
             lisp.Define("INITDIA", 0, 1, a => InitDia(lisp, session, a));
             lisp.Define("ACAD_COLORDLG", 1, 2, a => ColorDialog(lisp, session, a));
+            lisp.Define("ACAD_TRUECOLORDLG", 1, 3, a => TrueColorDialog(lisp, session, a));
+            lisp.Define("INITCOMMANDVERSION", 0, 1, InitCommandVersion);
         }
 
         /// <summary>
@@ -107,6 +109,92 @@ namespace OpenCAD2D.Lisp
                     && int.TryParse(asked.Answer, NumberStyles.None, CultureInfo.InvariantCulture, out int chosen)
                     ? (object)chosen
                     : null;
+            });
+        }
+
+        /// <summary>
+        /// <c>(initcommandversion [version])</c>: which version of a command the next <c>command</c> runs. No command here has
+        /// more than one, so it takes a whole number or nil and gives nil. Documented behaviour: accoreconsole has no
+        /// <c>initcommandversion</c>.
+        /// </summary>
+        private static object InitCommandVersion(object[] a)
+        {
+            if (a.Length > 0 && a[0] != null)
+            {
+                LispInterpreter.Int(a[0]);
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// <c>(acad_truecolordlg colour [allowbylayer [layercolour]])</c>: the window's Select Color dialog on the colour of a
+        /// dotted pair, <c>(62 . index)</c>, <c>(420 . rgb)</c> or <c>(430 . "name")</c> (a colour book name starts on ByLayer),
+        /// with ByLayer and ByBlock unless the flag is nil. The value is the list of the colour chosen, <c>((62 . 5))</c>, or for
+        /// a true colour <c>((62 . 30) (420 . 16744448))</c> with the nearest index; nil where the user gave up, the colour is
+        /// none, or no window shows the dialog. The third argument, the colour ByLayer stands for, is not shown. Documented
+        /// behaviour: accoreconsole has no <c>acad_truecolordlg</c>.
+        /// </summary>
+        private static object TrueColorDialog(LispInterpreter lisp, CadCommandSession session, object[] a)
+        {
+            if (!(a[0] is LispCons pair))
+            {
+                throw LispInterpreter.TypeError("consp", a[0]);
+            }
+
+            int code = LispInterpreter.Int(pair.Car);
+            int index = 256;
+            int? rgb = null;
+
+            if (code == 62)
+            {
+                index = LispInterpreter.Int(pair.Cdr);
+            }
+            else if (code == 420)
+            {
+                rgb = LispInterpreter.Int(pair.Cdr);
+            }
+            else if (code != 430)
+            {
+                return null;
+            }
+
+            if (index < 0 || index > 256 || rgb < 0 || rgb > 0xFFFFFF)
+            {
+                return null;
+            }
+
+            var request = new CadColorDialogRequest(index, a.Length < 2 || a[1] != null, true, rgb);
+
+            return lisp.OnOwner(() =>
+            {
+                CadUiRequestEventArgs asked = session.Ask("ACADCOLORDLG", session.Document, request);
+                string answer = asked.Handled ? asked.Answer : null;
+
+                if (answer == null)
+                {
+                    return null;
+                }
+
+                bool trueColor = answer.StartsWith(CadColorDialogRequest.TrueColorAnswer, StringComparison.Ordinal);
+
+                if (trueColor)
+                {
+                    answer = answer.Substring(CadColorDialogRequest.TrueColorAnswer.Length);
+                }
+
+                if (!int.TryParse(answer, NumberStyles.None, CultureInfo.InvariantCulture, out int chosen))
+                {
+                    return null;
+                }
+
+                if (!trueColor)
+                {
+                    return new LispCons(new LispCons(62, chosen), null);
+                }
+
+                int nearest = DxfColor.FromRgb((byte)(chosen >> 16), (byte)(chosen >> 8), (byte)chosen).ColorIndex;
+                return (object)new LispCons(new LispCons(62, nearest), new LispCons(new LispCons(420, chosen), null));
             });
         }
 

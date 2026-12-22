@@ -154,7 +154,18 @@ namespace OpenCAD2D.Wpf
         {
             try
             {
-                DxfDatabase database = CadDrawingFile.Open(Path.GetFullPath(path));
+                DxfDatabase database = CadDrawingFile.Open(
+                    Path.GetFullPath(path),
+                    null,
+                    System.Threading.CancellationToken.None,
+                    out bool isDwg
+                );
+
+                // A DXF reads as one opened does.
+                if (!isDwg)
+                {
+                    database = CadDocument.AsAutoCadReads(database);
+                }
 
                 // A file with no list of scales gives the drawing the default list, as AutoCAD 2021 reads it.
                 CadAnnotationScale.EnsureList(database);

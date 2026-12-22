@@ -38,7 +38,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(3.2821 / 2.5, hanOff.Top, 9);
                 Assert.Equal(0.6, rOff.Advance, 9);
 
-                CadTrueTypeFonts.MeasureWidth = SkiaCanvasRenderer.MeasureWidth;
+                // The canvas's own measure is the file's (the factor 1), so a factor to refresh takes a measure 2
+                // percent wider.
+                CadTrueTypeFonts.MeasureWidth = (name, bold, italic, text) =>
+                    1.02 * SkiaCanvasRenderer.MeasureWidth(name, bold, italic, text);
 
                 CadTextInk freshArial = CadTextInk.Of(new CadFontFace("Arial", null, null, null), false, false);
                 CadTextInk freshRomans = CadTextInk.Of(new CadFontFace("romans.shx", null, null, null), false, false);

@@ -26,14 +26,14 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Adds a multileader style, as the Multileader Style Manager's New and Modify do: a copy of another style (where from is left out, the presenter's default multileader settings, not the drawing's own Standard) with the settings given, which add_mleader then draws in (its style argument) or which set_current_multileader_style makes current. "
+            "Adds a multileader style, as the Multileader Style Manager's New and Modify do: a copy of another style (where from is left out, the current multileader style, else the Standard of the drawing's units) with the settings given, which add_mleader then draws in (its style argument) or which set_current_multileader_style makes current. "
                 + MLeaderStyleText
                 + " Refused for a name the drawing has or a text style it has not. One undo step."
         )]
         public RecordResult AddMultileaderStyle(
             [Description("The style's name.")] string name,
             [Description(
-                "A multileader style of the drawing whose settings it starts from; the presenter's default settings where left out (not the drawing's own Standard style). Refused for a style the drawing lacks (Standard excepted, which starts from the default)."
+                "A multileader style of the drawing whose settings it starts from; the current style where left out. Refused for a style the drawing lacks (Standard excepted, which then starts from the Standard of the drawing's units)."
             )]
                 string from = null,
             [Description(

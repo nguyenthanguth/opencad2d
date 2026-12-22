@@ -3886,9 +3886,35 @@ namespace OpenCAD2D
                     }
 
                     // Its leader lines are drawn cut at their breaks (DIMBREAK), as AutoCAD draws them.
-                    foreach (DxfEntity part in drawn.ExplodeBroken())
+                    IReadOnlyList<DxfEntity> parts;
+                    bool framed = drawn.EnableFrameText;
+
+                    // The frame is drawn here, round the ink of the words as drawn, so the library is given no fonts to measure
+                    // one with, where the drawing has some of its own, and it is drawn once.
+                    DxfDatabase measured =
+                        !framed ? null
+                        : mleader.IsResident ? mleader.Item.File.Database
+                        : mleader.Item.File.NamingDrawing?.Database;
+
+                    using (string.IsNullOrEmpty(measured?.FontSearchPath) ? null : measured.BorrowFonts(string.Empty))
+                    {
+                        parts = drawn.ExplodeBroken();
+                    }
+
+                    foreach (DxfEntity part in parts)
                     {
                         Draw(part, frame, list, handle, shown);
+                    }
+
+                    if (
+                        framed
+                        && parts.Count > 0
+                        && parts[0] is DxfMText content
+                        && TextFrame(content, LayoutOf(content), drawn) is DxfPolyline border
+                    )
+                    {
+                        border.Color = TextFrameColour(drawn);
+                        Draw(border, frame, list, handle, shown);
                     }
 
                     return;
@@ -5922,6 +5948,16 @@ namespace OpenCAD2D
                 }
             }
 
+            bool upsideDown = read.IsMirroredInY;
+
+            // A TEXT seen from below, normal (0, 0, -1), as MIRROR and EXPLODE leave a mirrored one: its turn is measured from
+            // the negative X axis, clockwise, and its letters stand to the right of the way they run.
+            if (CadMTextEdit.FacesDown(read.Normal))
+            {
+                textRotation = Math.PI - textRotation;
+                upsideDown = !upsideDown;
+            }
+
             if (ShouldMatchPaperOrientation(text, frame))
             {
                 textRotation -= _viewportTwist;
@@ -5931,7 +5967,7 @@ namespace OpenCAD2D
                 m,
                 textRotation,
                 read.IsMirroredInX,
-                read.IsMirroredInY,
+                upsideDown,
                 read.Oblique,
                 out bool backward,
                 out double heightScale,
@@ -6453,6 +6489,13 @@ namespace OpenCAD2D
                 copy.Oblique = 0.0;
                 copy.IsMirroredInX = false;
                 copy.IsMirroredInY = false;
+
+                // One seen from below is measured as from above, where its words run along X.
+                if (CadMTextEdit.FacesDown(copy.Normal))
+                {
+                    copy.Normal = GeoVector3.ZAxis;
+                }
+
                 GeoAabb3 box = copy.GeometricExtents;
 
                 if (box.IsEmpty || (box.Max - box.Min).Length <= GeometryHelper.Tolerance.Default.EqualPoint)
@@ -6959,11 +7002,14 @@ namespace OpenCAD2D
             double twistOffset = ShouldMatchPaperOrientation(cacheKey ?? text, frame) ? _viewportTwist : 0.0;
             double rotation = Math.Atan2(direction.Y, direction.X) - twistOffset;
             Affine2 m = frame.Matrix;
+
+            // Seen from below (MIRROR with MIRRTEXT 1), its up is on the other side of its direction, as CadMTextEdit.Axes has it.
+            bool below = text.Normal.Z < 0.0;
             double turn = OrientStretched(
                 m,
                 rotation,
                 false,
-                false,
+                below,
                 ObliqueOf(text.TextStyleName),
                 out bool backward,
                 out double heightScale,
@@ -7005,7 +7051,9 @@ namespace OpenCAD2D
             };
             CadMTextLayout layout = LayoutOf(text, cacheKey ?? text, true);
             whole.SetMeasure(layout.ActualWidth * (heightScale * widthRatio), 0.0);
-            whole.SetParts(MTextParts(text, layout, frame, style, handle, layerName, rotationOffset: -twistOffset));
+            whole.SetParts(
+                MTextParts(text, layout, frame, style, handle, layerName, rotationOffset: -twistOffset, below: below)
+            );
             whole.IsQuick = _quick;
             list.Add(whole);
         }

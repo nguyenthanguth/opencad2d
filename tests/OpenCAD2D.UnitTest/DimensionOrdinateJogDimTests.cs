@@ -637,7 +637,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(expectedMeasurement, made.Measurement, 6);
             Assert.Equal(expectedDimX, made.DimLinePoint.X, 6);
             Assert.Equal(expectedDimY, made.DimLinePoint.Y, 6);
-            Assert.Equal("10.0000", made.DimBlock.OfType<DxfMText>().Single().Contents);
+            Assert.Equal("\\A1;10.0000", made.DimBlock.OfType<DxfMText>().Single().Contents);
         }
 
         [Fact]

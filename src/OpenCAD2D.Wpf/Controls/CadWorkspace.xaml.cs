@@ -1937,11 +1937,46 @@ namespace OpenCAD2D.Wpf
                 && split.Children[0] is Button main
             )
             {
-                string name = AutomationProperties.GetName(item);
-                main.Content = string.IsNullOrEmpty(name) ? item.Header : name;
-                main.Tag = item.Tag;
-                main.CommandParameter = item.CommandParameter;
-                main.ToolTip = item.ToolTip;
+                ShowSplitChoice(main, item);
+
+                if (split.DataContext is ExpressToolsRibbonViewModel express)
+                {
+                    express.ModifyTextChoice = item.CommandParameter as string;
+                }
+            }
+        }
+
+        /// <summary>Puts a split menu's item on the split's top half.</summary>
+        private static void ShowSplitChoice(Button main, MenuItem item)
+        {
+            string name = AutomationProperties.GetName(item);
+            main.Content = string.IsNullOrEmpty(name) ? item.Header : name;
+            main.Tag = item.Tag;
+            main.CommandParameter = item.CommandParameter;
+            main.ToolTip = item.ToolTip;
+        }
+
+        /// <summary>
+        /// The Modify Text split of Express Tools made anew, as it is each time its tab is shown: the item picked last is put
+        /// back on its top half.
+        /// </summary>
+        private void OnModifyTextShown(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (
+                e.NewValue is ExpressToolsRibbonViewModel express
+                && sender is Panel split
+                && split.Children.Count == 2
+                && split.Children[0] is Button main
+                && split.Children[1] is Button arrow
+            )
+            {
+                foreach (MenuItem item in arrow.ContextMenu.Items.OfType<MenuItem>())
+                {
+                    if (Equals(item.CommandParameter, express.ModifyTextChoice))
+                    {
+                        ShowSplitChoice(main, item);
+                    }
+                }
             }
         }
 
@@ -2791,8 +2826,12 @@ namespace OpenCAD2D.Wpf
                 MTextEditorBox.Visibility = Visibility.Collapsed;
                 MTextEditorBox.Model = null;
                 MTextEditorBox.Document = null;
-                double size = Math.Max(8.0, edit.Height * unit / 0.72);
-                string family = _model.TrueTypeFamilyOf(edit.StyleName) ?? "Arial";
+                string trueType = _model.TrueTypeFamilyOf(edit.StyleName);
+                string family = trueType ?? "Arial";
+                // The canvas's size for the style's font; an SHX style, typed in Arial, keeps a height over 0.72.
+                double em =
+                    trueType == null ? CadTextInk.UnreadEmPerHeight : CadTextInk.EmPerHeight(trueType, false, false);
+                double size = Math.Max(8.0, edit.Height * unit * em);
                 int rgb = _model.DrawnRgbOf(edit.Handle);
                 rgb = ((rgb >> 16) & 0xFF) + ((rgb >> 8) & 0xFF) + (rgb & 0xFF) < 60 ? 0xFFFFFF : rgb;
                 InPlaceTextBox.FontFamily = new System.Windows.Media.FontFamily(family);

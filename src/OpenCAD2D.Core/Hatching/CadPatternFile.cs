@@ -325,7 +325,10 @@ namespace OpenCAD2D
         /// drawings and acadiso.pat for metric ones; any other pattern comes back as it is.
         /// </summary>
         internal static CadHatchPattern InUnitsOf(CadHatchPattern pattern, DxfDatabase database) =>
-            InUnitsOf(pattern, database == null ? DxfMeasurementValue.Metric : database.Measurement);
+            InUnitsOf(
+                pattern,
+                database == null ? DxfMeasurementValue.Metric : CadHeaderDefaults.MeasurementOf(database)
+            );
 
         /// <summary>
         /// Gets the pattern to lay into a drawing of <paramref name="measurement"/> units: a non-ISO pattern of

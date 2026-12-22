@@ -545,6 +545,36 @@ namespace OpenCAD2D
             return new Regex(body, flags, options.UseWildcards ? CadWildcard.MatchTimeout : Regex.InfiniteMatchTimeout);
         }
 
+        /// <summary>
+        /// Replaces in the words of a multileader at every scale it is shown at, as the MTEXT editor writes them
+        /// (MLEADERCONTENTEDIT); returns the count of its record's words.
+        /// </summary>
+        private static int ReplaceInWords(DxfMLeader leader, Regex pattern, string with, ReplaceSpot spot)
+        {
+            int count = 0;
+            int? next = null;
+            leader.EditMLeaderAtEachScale(() =>
+            {
+                // Each scale starts from the same match; the record's words, replaced last, say where the next one is.
+                ReplaceSpot own = spot == null ? null : new ReplaceSpot { From = spot.From, Next = spot.Next };
+                string was = leader.MText.Contents;
+                string contents = ReplaceFormatted(was, pattern, with, own, out count);
+                next = own?.Next;
+
+                if (contents != was)
+                {
+                    CadPropertyEditor.EditWords(leader, words => words.Contents = contents);
+                }
+            });
+
+            if (next.HasValue)
+            {
+                spot.Next = next.Value;
+            }
+
+            return count;
+        }
+
         private static int ReplaceIn(
             CadDocument document,
             DxfDBObject value,
@@ -614,17 +644,9 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        DxfMText words = leader.ContentType == DxfContentType.MTextContent ? leader.MText : null;
-
-                        if (words != null)
+                        if (leader.ContentType == DxfContentType.MTextContent && leader.MText != null)
                         {
-                            string contents = ReplaceFormatted(words.Contents, pattern, with, spot, out count);
-
-                            if (contents != words.Contents)
-                            {
-                                words.Contents = contents;
-                                leader.MText = words;
-                            }
+                            count = ReplaceInWords(leader, pattern, with, spot);
                         }
                     }
 

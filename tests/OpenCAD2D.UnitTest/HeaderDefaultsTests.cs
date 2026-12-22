@@ -129,13 +129,13 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ADrawingOlderThanR2000_IsLeftAsItIs()
+        public void ADrawingOlderThanR2000_IsGivenTheDimensionVariables_ButNoMeasurementOrCeltype()
         {
             CadDocument document = Open(string.Empty, "AC1009");
 
             Assert.Null(document.Database.GetHeader("$MEASUREMENT"));
             Assert.Null(document.Database.GetHeader("$CELTYPE"));
-            Assert.Null(document.Database.GetHeader("$DIMASZ"));
+            Assert.Equal("0.18", document.Database.GetHeader("$DIMASZ").Single().Value.Trim());
         }
 
         [Fact]

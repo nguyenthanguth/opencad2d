@@ -57801,6 +57801,19 @@
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Patterns">
             <summary>The pattern files of <see cref="P:GeometryHelper.Dxf.DxfDatabase.PatternSearchPath"/>, read as they are first asked for; null where it gives no folder.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CompletedR12(System.Threading.CancellationToken)">
+            <summary>
+            The drawing with what AutoCAD 2021 gives a DXF of R12 written without it on opening it: the HEADER and BLOCKS
+            sections, the tables LTYPE, LAYER, STYLE, APPID and DIMSTYLE, and the dimension style Standard. For the presenter,
+            which draws in such a file. A drawing just read that has the sections and tables is given back, Standard added to
+            it where it has none; one that lacks any is read anew from its bytes with them put in, its <see cref="P:GeometryHelper.Dxf.DxfDatabase.Filename"/>
+            and <see cref="P:GeometryHelper.Dxf.DxfDatabase.OriginalFileName"/> kept. A drawing of another version, older than R12 too, is given back as it is:
+            AutoCAD discards one of R11 or older saved with a dimension style of R12.
+            </summary>
+            <param name="stop">What stops the reading anew.</param>
+            <returns>The drawing.</returns>
+            <exception cref="T:System.OperationCanceledException">Thrown when the token is stopped before the drawing is read anew.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Recover(System.String,GeometryHelper.Dxf.DxfRepairReport@)">
             <summary>
             Opens a damaged DXF file from a path, as AutoCAD's RECOVER opens one: what can be read of it, repaired, with a report
@@ -74201,6 +74214,12 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.HasEmbeddedMTextAttribute">
             <summary>Whether any <c>ATTDEF</c> or <c>ATTRIB</c> in BLOCKS or ENTITIES currently carries an inline embedded MTEXT (group 101).</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.WithR12Sections">
+            <summary>
+            The bytes of the file as read with the HEADER, TABLES and BLOCKS sections and the tables of a drawing of R12 it is
+            without put in, every other byte as it was; null where it has them all. For a file not yet changed.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.SetSkippedHandles(System.Collections.Generic.HashSet{System.UInt64})">
             <summary>Records handles of unread object types left out when transcoding a DWG so audit treats pointers to them as live.</summary>
         </member>
@@ -74212,6 +74231,9 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.HasTables">
             <summary>Whether the file has a TABLES section in which table records can be added.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.HasSection(System.String)">
+            <summary>Whether the file read has a section of the name, as <c>BLOCKS</c>.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Recovered(System.Byte[],System.Int32,System.String)">
             <summary>A file read from bytes <see cref="T:GeometryHelper.Dxf.DxfRecovery"/> has repaired, said in the log as from where they came.</summary>
@@ -74382,6 +74404,12 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.TableBounds(System.String,System.Int32@,System.Int32@)">
             <summary>The TABLE record of a table and its ENDTAB, as indices of the file; false where the file has no such table.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.IsTableClosed(System.String)">
+            <summary>
+            Whether a table has its own ENDTAB, so that a record can be added to it: false where the file has no such table,
+            and where a damaged file leaves it open, up to the next table or the end of the section.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.RemoveTableRecord(GeometryHelper.Dxf.DxfItem,System.String)">
             <summary>
@@ -83603,12 +83631,15 @@
         <member name="F:GeometryHelper.Dxf.DxfDBText.DisplayRead.At">
             <summary>The point the text is placed by: its <see cref="P:GeometryHelper.Dxf.DxfDBText.Position"/>, or its <see cref="P:GeometryHelper.Dxf.DxfDBText.AlignmentPoint"/> where it is not aligned left on its baseline.</summary>
         </member>
+        <member name="F:GeometryHelper.Dxf.DxfDBText.DisplayRead.Normal">
+            <summary>Its <see cref="P:GeometryHelper.Dxf.DxfDBText.Normal"/>, which of (0, 0, -1) makes the text one seen from below.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.ReadForDisplay">
             <summary>
             Reads what the display draws a text by, as the properties <see cref="P:GeometryHelper.Dxf.DxfDBText.TextString"/>, <see cref="P:GeometryHelper.Dxf.DxfDBText.Height"/>,
             <see cref="P:GeometryHelper.Dxf.DxfDBText.IsDefaultAlignment"/>, <see cref="P:GeometryHelper.Dxf.DxfDBText.Position"/> or <see cref="P:GeometryHelper.Dxf.DxfDBText.AlignmentPoint"/>, <see cref="P:GeometryHelper.Dxf.DxfDBText.HorizontalMode"/>,
             <see cref="P:GeometryHelper.Dxf.DxfDBText.VerticalMode"/>, <see cref="P:GeometryHelper.Dxf.DxfDBText.Rotation"/>, <see cref="P:GeometryHelper.Dxf.DxfDBText.IsMirroredInX"/>, <see cref="P:GeometryHelper.Dxf.DxfDBText.IsMirroredInY"/>,
-            <see cref="P:GeometryHelper.Dxf.DxfDBText.TextStyleName"/>, <see cref="P:GeometryHelper.Dxf.DxfDBText.WidthFactor"/> and <see cref="P:GeometryHelper.Dxf.DxfDBText.Oblique"/> give it, to the bit: of a TEXT that
+            <see cref="P:GeometryHelper.Dxf.DxfDBText.TextStyleName"/>, <see cref="P:GeometryHelper.Dxf.DxfDBText.WidthFactor"/>, <see cref="P:GeometryHelper.Dxf.DxfDBText.Oblique"/> and <see cref="P:GeometryHelper.Dxf.DxfDBText.Normal"/> give it, to the bit: of a TEXT that
             has no contexts, from one pass over the groups of its record, where each property read alone found its own among
             them again; an attribute, a text with an extension dictionary and a copy that carries contexts read each property.
             Nothing is kept: the pass is read afresh each time, so that an edit of the text is seen by the next one.
@@ -90935,7 +90966,7 @@
             <summary>
             Gets the entities the multileader breaks into, as AutoCAD 2021's <c>Explode</c> gives them from its context data: its
             content first, an MTEXT of its words (<see cref="P:GeometryHelper.Dxf.DxfMLeader.MText"/>, as wide as the context data says, which the scale has
-            scaled already, as AutoCAD 2021 writes it, in its text style and colour) or an INSERT of its block
+            scaled already, as AutoCAD 2021 writes it, in its text style and text colour) or an INSERT of its block
             (<see cref="P:GeometryHelper.Dxf.DxfMLeader.BlockContent"/> at <see cref="P:GeometryHelper.Dxf.DxfMLeader.BlockPosition"/>, scaled, turned and coloured so, its attributes given the
             values the multileader holds), either in the multileader's own linetype and lineweight, as AutoCAD 2021 gives them;
             then, leader by leader, its dogleg, a LINE from the last point of the leader along its direction, of no length where
@@ -90952,8 +90983,8 @@
             multileader's arrow block, turned to point away from the line, by an angle from nought to a whole turn, and scaled to
             the arrow's size, or AutoCAD's closed filled arrow as a SOLID a third as wide as long, its corners the one on the
             right of the line, the tip and the one on its left; the line then starts at the back of the arrow. Each part is on
-            the multileader's layer, and a colour of BYBLOCK, as the style Standard gives the words and the lines, is the
-            multileader's own colour, as AutoCAD 2021 gives it; the arrowhead has the multileader's own linetype, and the SOLID its
+            the multileader's layer, and a colour of BYBLOCK, as the style Standard gives the words and the lines, or of BYLAYER is
+            the multileader's own colour, as AutoCAD 2021 gives it; the arrowhead has the multileader's own linetype, and the SOLID its
             own lineweight, the INSERT the lineweight of its line, as AutoCAD 2021 gives them: a multileader of lineweight 0.30
             and linetype Continuous of its own, its leader lines 0.50, gives a SOLID of 0.30 or an INSERT of 0.50, both
             Continuous.
@@ -90965,8 +90996,13 @@
             its own is unscaled, as the multileader's own (42), and drawn times the scale of the context data, 4 at a scale of 2,
             where a line of none is drawn with the size of the context data (140). The words on the right of two leader lines
             with a dogleg of 8 give an MTEXT, the dogleg's LINE, and for each line an LWPOLYLINE and a SOLID. A multileader scaled
-            to nothing gives nothing. The lines AutoCAD draws under or over the words, as long as the words are wide, are
-            AutoCAD's to work out from its fonts, and are not among them. A copy in no file, made
+            to nothing gives nothing. A multileader with a text frame
+            (<see cref="P:GeometryHelper.Dxf.DxfMLeader.EnableFrameText"/>) gives it last, where a font measures its words: an LWPOLYLINE of the colour BYBLOCK
+            round them, as AutoCAD 2021 gives it; BYBLOCK is what its EXPLODE gives, AutoCAD drawing the frame of a
+            multileader in the leader lines' colour, the multileader's own where that is BYBLOCK or BYLAYER. No frame is given
+            where the words are not measured (see <see cref="M:GeometryHelper.Dxf.DxfMText.InkFrame(System.Double)"/>). Where <see cref="P:GeometryHelper.Dxf.DxfDatabase.FontSearchPath"/>
+            is set, a framed multileader therefore gives one entity more, and its extents are larger by the frame. The lines AutoCAD draws under or over the words, as long as the words are
+            wide, are AutoCAD's to work out from its fonts, and are not among them. A copy in no file, made
             by <see cref="M:GeometryHelper.Dxf.DxfEntity.Clone"/>, finds the blocks, the linetype and the text style its record names in the drawing it
             was copied from, as a dimension's copy finds its block, and gives what the original gives, the values of its attributes
             among it; where that drawing has erased a block it names since, it is refused, rather than drawn without it.
@@ -90979,16 +91015,6 @@
         <member name="M:GeometryHelper.Dxf.DxfMLeader.ExplodeParts(System.Boolean)">
             <summary>What <see cref="M:GeometryHelper.Dxf.DxfMLeader.Explode"/> gives, the lines of the leaders cut at their breaks where <paramref name="broken"/> says (<see cref="M:GeometryHelper.Dxf.DxfMLeader.ExplodeBroken"/>).</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfMLeader.R12Frame(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity})">
-            <summary>
-            The frame AutoCAD draws round the words of the multileader where its style has one, as it writes it into an R12 with the
-            rest of what the multileader breaks into: an LWPOLYLINE of five corners, the first written again, round the ink of the
-            words and a landing gap off it (see <see cref="M:GeometryHelper.Dxf.DxfMText.InkFrame(System.Double)"/>), of the colour BYBLOCK. Words of txt 2.5 high held
-            at the middle left at (30, 20), with a gap of 0.09, give a frame from (29.91, 18.57) to (39.26, 21.25).
-            </summary>
-            <param name="parts">What <see cref="M:GeometryHelper.Dxf.DxfMLeader.Explode"/> gave, among them the words.</param>
-            <returns>The frame; null where the multileader has none, holds no words, or no font measures them.</returns>
-        </member>
         <member name="M:GeometryHelper.Dxf.DxfMLeader.R12Landing(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity})">
             <summary>
             Runs the dogleg of a multileader whose words have no frame and are held at the middle or the right on to the ink of
@@ -90998,6 +91024,16 @@
             frame, or no font measures them.
             </summary>
             <param name="parts">What <see cref="M:GeometryHelper.Dxf.DxfMLeader.Explode"/> gave, among them the words and the dogleg, which this changes.</param>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMLeader.AddTextFrame(GeometryHelper.Dxf.DxfMLeader.Rec,GeometryHelper.Dxf.DxfMLeader.Ctx,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity})">
+            <summary>
+            Adds after the parts of a multileader with a text frame that frame, as AutoCAD 2021's <c>EXPLODE</c> gives it, last:
+            an LWPOLYLINE of five corners, the first written again, round the ink of the words and the landing gap of the
+            context data off it (see <see cref="M:GeometryHelper.Dxf.DxfMText.InkFrame(System.Double)"/>), of the colour BYBLOCK, the multileader's linetype and
+            linetype scale, and the lineweight of its leader lines. "Note" of txt 2.5 high held at the middle left at (30, 20),
+            with a gap of 0.09, gives a frame from (29.91, 18.57) to (39.26, 21.25). Nothing is added where the multileader
+            holds no words, or no font measures them (<see cref="P:GeometryHelper.Dxf.DxfDatabase.FontSearchPath"/>).
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMLeader.LineType(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},GeometryHelper.Dxf.DxfLeaderType)">
             <summary>How a leader line is drawn: its own type (170) where its flags (93) say it has one, else the multileader's.</summary>
@@ -91081,9 +91117,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMLeader.Colour(GeometryHelper.Dxf.DxfEntity,System.String,System.Int32,System.Nullable{System.Int32})">
             <summary>
-            Gives a part a colour as the multileader writes one (a raw colour): BYLAYER, of the index or true; BYBLOCK the
-            multileader's own colour (its index and true colour), as AutoCAD 2021's <c>Explode</c> gives it; one an entity cannot
-            hold left as it is.
+            Gives a part a colour as the multileader writes one (a raw colour): of the index or true; BYBLOCK and BYLAYER the
+            multileader's own colour (its index and true colour), as AutoCAD 2021's <c>Explode</c> gives them: a BYLAYER leader
+            line colour on a red multileader gives red lines. One an entity cannot hold is left as it is.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMLeader.BlockLanding(GeometryHelper.Dxf.DxfMLeader.Rec,GeometryHelper.Dxf.DxfMLeader.Ctx,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3@,GeometryHelper.Geometry.GeoVector3@)">
@@ -93182,7 +93218,13 @@
             21.16), so a gap of 0.09 gives the corners (29.91, 21.25), (39.26, 21.25), (39.26, 18.57) and (29.91, 18.57).
             </summary>
             <param name="gap">How far the frame stands off the ink.</param>
-            <returns>The corners; null where no font measures the words, or they leave no ink.</returns>
+            <returns>
+            The corners; null where the words leave no ink, or are not measured: with no fonts; where the style's font is not
+            found, is a shape font that is no unifont, or the style has a width factor other than 1 or an oblique angle; for
+            words in columns; for a stack, an inline font, <c>\\Q</c>, <c>\\p</c> or another code but <c>\\P</c>, <c>\\~</c>, <c>\\W</c>,
+            <c>\\H</c>, <c>\\T</c>, <c>\\A</c>, <c>\\C</c>, <c>\\c</c>, <c>\\L</c>, <c>\\O</c> and <c>\\K</c>; and in a TrueType font for
+            <c>\\T</c>, and for <c>\\W</c>, <c>\\H</c> or the braces of a group after a letter.
+            </returns>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMText.R12AngularText">
             <summary>

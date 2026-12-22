@@ -236,6 +236,19 @@ namespace OpenCAD2D
             }
 
             Changed();
+
+            // What a callback run with no command sends is typed now, except where the thing announced has not happened yet:
+            // the form, the change or the line comes first.
+            string reaction = calls[0].Reaction.Name.TrimStart(':');
+
+            if (
+                !string.Equals(reaction, "vlr-lispWillStart", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(reaction, "vlr-sysVarWillChange", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(reaction, "vlr-unknownCommand", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                TypeSentIfIdle();
+            }
         }
 
         /// <summary>Whether the command is one of the user's: not the carrier of a routine's question, nor the implied window, nor a grip edit, nor the carrier of a value set for a window (AutoLISP's setvar fires no command reactors).</summary>
@@ -499,6 +512,9 @@ namespace OpenCAD2D
             {
                 RaiseReaction("vlr-sysVarChanged", name, _lisp.Bool(true));
             }
+
+            // What vlr-sysVarWillChange sent is typed now that the variable has its value.
+            TypeSentIfIdle();
         }
 
         // The variable AutoLISP's setvar (or the editor) is setting, and whether its setter has raised the Changing events
@@ -618,10 +634,21 @@ namespace OpenCAD2D
         /// <summary>Raises <c>vlr-beginClose</c>, as the window does just before it lets the document go.</summary>
         internal void RaiseClosing()
         {
-            if (_addedReactors != null)
+            // What was sent and not typed yet, by vlr-beginClose as well, goes with the drawing.
+            _closing = true;
+
+            try
             {
-                RaiseReaction("vlr-beginClose");
-                UnhookReactors();
+                if (_addedReactors != null)
+                {
+                    RaiseReaction("vlr-beginClose");
+                    UnhookReactors();
+                }
+            }
+            finally
+            {
+                DropSentCommands();
+                _closing = false;
             }
         }
 

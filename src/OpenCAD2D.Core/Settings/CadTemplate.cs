@@ -608,11 +608,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Writes into the header of a drawing the values acadiso.dwt has that the library reads otherwise where the header gives none
-        /// (as AutoCAD reads a DXF without them): FILLETRAD 0, CMLSCALE 20, SKETCHINC 1, TRACEWID 1 and limits of 420 by 297. A drawing
-        /// made in millimetres without the template (the MCP server's new drawing) starts from them too.
+        /// (as AutoCAD reads a DXF without them): FILLETRAD 0, CMLSCALE 20, SKETCHINC 1, TRACEWID 1 and limits of 420 by 297.
         /// </summary>
         /// <param name="database">The drawing.</param>
-        internal static void PinMetricDefaults(DxfDatabase database)
+        private static void PinMetricDefaults(DxfDatabase database)
         {
             Pin(database, "$FILLETRAD", 40, 0.0);
             Pin(database, "$CMLSCALE", 40, 20.0);

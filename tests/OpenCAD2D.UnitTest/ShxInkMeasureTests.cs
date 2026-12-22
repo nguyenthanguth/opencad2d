@@ -141,7 +141,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(document);
             Run(session, "DLI", new GeoPoint2(0, 0), new GeoPoint2(100, 0), new GeoPoint2(50, -20));
             DxfDimension dimension = document.ModelSpace.Block.OfType<DxfDimension>().Last();
-            Assert.Equal("1", dimension.DimBlock.OfType<DxfMText>().Single().Contents);
+            Assert.Equal("\\A1;1", dimension.DimBlock.OfType<DxfMText>().Single().Contents);
             Assert.Contains(dimension.DimBlock.OfType<DxfLine>(), l =>
                 Near(l.StartPoint, 2.5, -20) && Near(l.EndPoint, 50 - 0.625, -20)
                 || Near(l.EndPoint, 2.5, -20) && Near(l.StartPoint, 50 - 0.625, -20)

@@ -68,14 +68,42 @@ namespace OpenCAD2D
             // taken as an answer to Specify second point).
             single |= c.Session.RunsForLisp;
 
+            foreach (
+                CadPrompt prompt in CopyToPoints(
+                    c,
+                    move => Transform(c, c.Selected, move, true),
+                    moves => CopyItems(c, moves),
+                    single,
+                    setSingle,
+                    true
+                )
+            )
+            {
+                yield return prompt;
+            }
+        }
+
+        /// <summary>
+        /// The questions COPY and NCOPY share once they know what is copied: the base point or a displacement, then the second
+        /// points. <paramref name="copyTo"/> makes one copy moved and gives what it made, <paramref name="copyItems"/> the copies
+        /// of an array. COPY offers its mOde option (<paramref name="modeOption"/>); NCOPY offers Multiple while it makes one copy.
+        /// </summary>
+        private static IEnumerable<CadPrompt> CopyToPoints(
+            CadCommandContext c,
+            Func<GeoTransform3, List<string>> copyTo,
+            Func<IReadOnlyList<GeoTransform3>, List<string>> copyItems,
+            bool single,
+            bool setSingle,
+            bool modeOption
+        )
+        {
             while (true)
             {
-                yield return CadPrompt.ForPoint(
-                    "Specify base point",
-                    null,
-                    setSingle ? new[] { "Displacement", "mOde", "Multiple" } : new[] { "Displacement", "mOde" },
-                    "Displacement"
-                );
+                string[] options =
+                    !modeOption ? (single ? new[] { "Displacement", "Multiple" } : new[] { "Displacement" })
+                    : setSingle ? new[] { "Displacement", "mOde", "Multiple" }
+                    : new[] { "Displacement", "mOde" };
+                yield return CadPrompt.ForPoint("Specify base point", null, options, "Displacement");
 
                 if (c.Input.Is("mOde"))
                 {
@@ -113,7 +141,7 @@ namespace OpenCAD2D
                     yield return prompt;
                 }
 
-                Transform(c, c.Selected, GeoTransform3.Translation(once.Value.Value), true);
+                copyTo(GeoTransform3.Translation(once.Value.Value));
                 yield break;
             }
 
@@ -132,7 +160,7 @@ namespace OpenCAD2D
 
                     if (c.Input.IsNone)
                     {
-                        placed.Add(Transform(c, c.Selected, GeoTransform3.Translation(AsDisplacement3(c, from)), true));
+                        placed.Add(copyTo(GeoTransform3.Translation(AsDisplacement3(c, from))));
                         yield break;
                     }
 
@@ -153,7 +181,7 @@ namespace OpenCAD2D
                 if (c.Input.IsPoint)
                 {
                     GeoVector3 move = InputPoint3(c) - from;
-                    placed.Add(Transform(c, c.Selected, GeoTransform3.Translation(move), true));
+                    placed.Add(copyTo(GeoTransform3.Translation(move)));
 
                     if (single)
                     {
@@ -164,7 +192,7 @@ namespace OpenCAD2D
                 {
                     var items = new List<string>();
 
-                    foreach (CadPrompt prompt in CopyArray(c, from, items))
+                    foreach (CadPrompt prompt in CopyArray(c, from, copyItems, items))
                     {
                         yield return prompt;
                     }
@@ -635,7 +663,14 @@ namespace OpenCAD2D
                 // An associative array breaks into the source objects of each item, not into the INSERTs of its block.
                 IReadOnlyList<DxfEntity> pieces = ExplodedArray(c, entity)
                     ?? (entity is DxfMText words ? CadMTextEdit.Explode(words, styles) : null)
+                    ?? (entity is DxfMLeader mleader ? ExplodedMLeader(c.Document, mleader) : null)
                     ?? entity.Explode();
+
+                if (entity is DxfDimension dimension && pieces != null)
+                {
+                    TakeFromDimension(dimension, pieces);
+                }
+
                 return pieces != null && pieces.Count > 0 ? pieces : null;
             }
             catch (NotSupportedException)
@@ -645,6 +680,65 @@ namespace OpenCAD2D
             catch (InvalidOperationException)
             {
                 return null;
+            }
+        }
+
+        /// <summary>
+        /// A multileader of Frame text exploded with the frame the display draws round its words, of the colour ByBlock.
+        /// Null for a multileader of no frame, which the library explodes as it is.
+        /// </summary>
+        private static IReadOnlyList<DxfEntity> ExplodedMLeader(CadDocument document, DxfMLeader mleader)
+        {
+            if (!mleader.EnableFrameText)
+            {
+                return null;
+            }
+
+            // The library is given no fonts, so that it adds no frame of its own beside the one drawn.
+            using ((mleader.Item.File.Database ?? document.Database).BorrowFonts(string.Empty))
+            {
+                var pieces = new List<DxfEntity>(mleader.Explode());
+
+                if (
+                    pieces.Count > 0
+                    && pieces[0] is DxfMText content
+                    && DisplayBuilder.TextFrame(content, document.LayoutOf(content), mleader) is DxfPolyline frame
+                )
+                {
+                    pieces.Add(frame);
+                }
+
+                return pieces;
+            }
+        }
+
+        /// <summary>
+        /// Gives the parts of an exploded dimension what they had from it, as AutoCAD 2021's EXPLODE does: a red dimension on
+        /// the layer Blue gives lines, arrowheads and words of colour 1 on Blue, not ByBlock ones on layer 0.
+        /// </summary>
+        private static void TakeFromDimension(DxfDimension dimension, IEnumerable<DxfEntity> pieces)
+        {
+            foreach (DxfEntity piece in pieces)
+            {
+                if (piece.Layer == "0")
+                {
+                    piece.Layer = dimension.Layer;
+                }
+
+                if (piece.Color.IsByBlock)
+                {
+                    piece.Color = dimension.Color;
+                }
+
+                if (string.Equals(piece.Linetype, "ByBlock", StringComparison.OrdinalIgnoreCase))
+                {
+                    piece.Linetype = dimension.Linetype;
+                }
+
+                if (piece.LineWeight == DxfLineWeight.ByBlock)
+                {
+                    piece.LineWeight = dimension.LineWeight;
+                }
             }
         }
 

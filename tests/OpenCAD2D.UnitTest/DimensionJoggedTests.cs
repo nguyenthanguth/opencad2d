@@ -100,7 +100,7 @@ namespace OpenCAD2D.UnitTest
             HasLine(jogged, P(-35, 0), P(47.5, 0));
             Assert.Equal(3, Lines(jogged).Count);
             DxfMText words = jogged.DimBlock.OfType<DxfMText>().Single();
-            Assert.Equal("R50", words.Contents);
+            Assert.Equal("\\A1;R50", words.Contents);
             Assert.Equal(0.0, words.Location.X - 30.0, 9);
             Assert.True(words.Location.Y > 0.0);
         }

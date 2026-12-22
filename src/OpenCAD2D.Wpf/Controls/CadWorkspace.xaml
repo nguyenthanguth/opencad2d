@@ -5189,7 +5189,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     Style="{StaticResource SmallButton}"
                                     Tag="{StaticResource GhIconKeyboard.Color}"
                                     Content="Edit Aliases"
-                                    IsEnabled="{Binding Model.HasDocument}"
+                                    IsEnabled="True"
                                     Command="{Binding Model.StartCommandCommand}"
                                     CommandParameter="ALIASEDIT"
                                     ToolTip="Edit Aliases (ALIASEDIT): Options › User Preferences › Command Aliases and Keys"
@@ -5479,6 +5479,218 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 </Button>
                             </StackPanel>
                         </Border>
+                    </local:RibbonPanel>
+                </local:RibbonStrip>
+            </DataTemplate>
+
+            <!--
+            The Express Tools tab, as AutoCAD 2021's after a full installation: the buttons whose commands this app has, in the panels
+            of AutoCAD's menu. 839 wide, so that all fit in a window 960 wide; the strip has no steps.
+            -->
+            <DataTemplate DataType="{x:Type local:ExpressToolsRibbonViewModel}">
+                <local:RibbonStrip>
+                    <local:RibbonPanel Title="Blocks" RibbonIcon="{StaticResource GhIconBurst.Color}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button
+                                Style="{StaticResource BigButton}"
+                                Tag="{StaticResource GhIconBurst.Color}"
+                                Content="Explode&#10;Attributes"
+                                IsEnabled="{Binding Model.HasDocument}"
+                                Command="{Binding Model.StartCommandCommand}"
+                                CommandParameter="BURST"
+                                AutomationProperties.Name="Explode Attributes to Text (BURST)"
+                                ToolTip="Explode Attributes to Text (BURST)"
+                            />
+                            <Button
+                                Style="{StaticResource BigButton}"
+                                Tag="{StaticResource GhIconBlockReplace.Color}"
+                                Content="Replace&#10;Block"
+                                IsEnabled="{Binding Model.HasDocument}"
+                                Command="{Binding Model.StartCommandCommand}"
+                                CommandParameter="BLOCKREPLACE"
+                                AutomationProperties.Name="Replace Block with Another Block (BLOCKREPLACE)"
+                                ToolTip="Replace Block with Another Block (BLOCKREPLACE)"
+                            />
+                            <WrapPanel Style="{StaticResource SmallColumn}">
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconCopyNested.Color}"
+                                    Content="Copy Nested Objects"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="NCOPY"
+                                    AutomationProperties.Name="Copy Nested Objects (NCOPY)"
+                                    ToolTip="Copy Nested Objects (NCOPY)"
+                                />
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconCountBlocks.Color}"
+                                    Content="Count Blocks"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="BCOUNT"
+                                    AutomationProperties.Name="Count Blocks (BCOUNT)"
+                                    ToolTip="Count Blocks (BCOUNT)"
+                                />
+                            </WrapPanel>
+                        </StackPanel>
+                    </local:RibbonPanel>
+                    <local:RibbonPanel Title="Text" RibbonIcon="{StaticResource GhIconExplodeText.Color}">
+                        <StackPanel Orientation="Horizontal">
+                            <Border Style="{StaticResource BigSplitFrame}">
+                                <StackPanel DataContextChanged="OnModifyTextShown">
+                                    <Button
+                                        Style="{StaticResource BigSplitTop}"
+                                        Tag="{StaticResource GhIconExplodeText.Color}"
+                                        Content="Modify&#10;Text"
+                                        IsEnabled="{Binding Model.HasDocument}"
+                                        Command="{Binding Model.StartCommandCommand}"
+                                        CommandParameter="TXTEXP"
+                                        AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
+                                        ToolTip="Explode Text (TXTEXP)"
+                                    />
+                                    <Button
+                                        Style="{StaticResource BigSplitArrow}"
+                                        Content="{Binding Children[0].Content, RelativeSource={RelativeSource AncestorType=StackPanel}}"
+                                        ContentTemplate="{StaticResource BigSplitLabelInline}"
+                                        IsEnabled="{Binding Model.HasDocument}"
+                                        Click="OnRibbonMenu"
+                                        ToolTip="Modify Text: Explode, Rotate, Justify"
+                                    >
+                                        <Button.ContextMenu>
+                                            <ContextMenu
+                                                Style="{StaticResource GhContextMenu}"
+                                                DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                            >
+                                                <MenuItem
+                                                    Style="{StaticResource GhMenuItem}"
+                                                    Header="Explode"
+                                                    InputGestureText="TXTEXP"
+                                                    Tag="{StaticResource GhIconExplodeText.Color}"
+                                                    Click="OnSplitChoice"
+                                                    AutomationProperties.Name="Modify&#10;Text"
+                                                    Command="{Binding Model.StartCommandCommand}"
+                                                    CommandParameter="TXTEXP"
+                                                    ToolTip="Explode Text (TXTEXP)"
+                                                />
+                                                <MenuItem
+                                                    Style="{StaticResource GhMenuItem}"
+                                                    Header="Rotate"
+                                                    InputGestureText="TORIENT"
+                                                    Tag="{StaticResource GhIconRotateText.Color}"
+                                                    Click="OnSplitChoice"
+                                                    AutomationProperties.Name="Modify&#10;Text"
+                                                    Command="{Binding Model.StartCommandCommand}"
+                                                    CommandParameter="TORIENT"
+                                                    ToolTip="Rotate Text (TORIENT)"
+                                                />
+                                                <MenuItem
+                                                    Style="{StaticResource GhMenuItem}"
+                                                    Header="Justify"
+                                                    InputGestureText="JUSTIFYTEXT"
+                                                    Tag="{StaticResource GhIconJustifyText.Color}"
+                                                    Click="OnSplitChoice"
+                                                    AutomationProperties.Name="Modify&#10;Text"
+                                                    Command="{Binding Model.StartCommandCommand}"
+                                                    CommandParameter="JUSTIFYTEXT"
+                                                    ToolTip="Justify Text (JUSTIFYTEXT)"
+                                                />
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                            <WrapPanel Style="{StaticResource SmallColumn}">
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconTextToMText.Color}"
+                                    Content="Convert to Mtext"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="TXT2MTXT"
+                                    AutomationProperties.Name="Convert Text to Mtext (TXT2MTXT)"
+                                    ToolTip="Convert Text to Mtext (TXT2MTXT)"
+                                />
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconAutoNumber.Color}"
+                                    Content="Auto Number"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="TCOUNT"
+                                    AutomationProperties.Name="Automatic Text Numbering (TCOUNT)"
+                                    ToolTip="Automatic Text Numbering (TCOUNT)"
+                                />
+                            </WrapPanel>
+                        </StackPanel>
+                    </local:RibbonPanel>
+                    <local:RibbonPanel Title="Modify" RibbonIcon="{StaticResource GhIconCopyMultiple.Color}">
+                        <StackPanel Orientation="Horizontal">
+                            <WrapPanel Style="{StaticResource SmallColumn}">
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconCopyMultiple.Color}"
+                                    Content="Copy Multiple"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="COPYM"
+                                    AutomationProperties.Name="Copy Multiple: Repeat, Array, Divide, Measure (COPYM)"
+                                    ToolTip="Copy Multiple: Repeat, Array, Divide, Measure (COPYM)"
+                                />
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconFlatten.Color}"
+                                    Content="Flatten Objects"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="FLATTEN"
+                                    AutomationProperties.Name="Flatten Objects (FLATTEN)"
+                                    ToolTip="Flatten Objects (FLATTEN)"
+                                />
+                            </WrapPanel>
+                        </StackPanel>
+                    </local:RibbonPanel>
+                    <local:RibbonPanel Title="Layout" RibbonIcon="{StaticResource GhIconViewportScale.Color}">
+                        <StackPanel Orientation="Horizontal">
+                            <WrapPanel Style="{StaticResource SmallColumn}">
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconViewportScale.Color}"
+                                    Content="List Viewport Scale"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="VPSCALE"
+                                    AutomationProperties.Name="List Viewport Scale (VPSCALE)"
+                                    ToolTip="List Viewport Scale (VPSCALE)"
+                                />
+                            </WrapPanel>
+                        </StackPanel>
+                    </local:RibbonPanel>
+                    <local:RibbonPanel Title="Tools" RibbonIcon="{StaticResource GhIconCommandAliases.Color}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button
+                                Style="{StaticResource BigButton}"
+                                Tag="{StaticResource GhIconCommandAliases.Color}"
+                                Content="Command&#10;Aliases"
+                                IsEnabled="True"
+                                Command="{Binding Model.StartCommandCommand}"
+                                CommandParameter="ALIASEDIT"
+                                AutomationProperties.Name="Command Aliases (ALIASEDIT)"
+                                ToolTip="Command Aliases (ALIASEDIT)"
+                            />
+                            <WrapPanel Style="{StaticResource SmallColumn}">
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconSystemVariables.Color}"
+                                    Content="System Variables"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="SYSVDLG"
+                                    AutomationProperties.Name="System Variables (SYSVDLG)"
+                                    ToolTip="System Variables (SYSVDLG)"
+                                />
+                            </WrapPanel>
+                        </StackPanel>
                     </local:RibbonPanel>
                 </local:RibbonStrip>
             </DataTemplate>
@@ -6321,6 +6533,14 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                             </DataTemplate>
                         </ContentControl.ContentTemplate>
                     </ContentControl>
+                    <ToggleButton
+                        Style="{StaticResource GhRibbonTab}"
+                        Content="Express Tools"
+                        IsChecked="{Binding ExpressToolsTab.IsTabSelected, Mode=OneWay}"
+                        Command="{Binding SelectTabCommand}"
+                        CommandParameter="{Binding ExpressToolsTab}"
+                        Margin="0,0,4,0"
+                    />
                     <ToggleButton
                         Style="{StaticResource GhRibbonTab}"
                         Content="Settings"

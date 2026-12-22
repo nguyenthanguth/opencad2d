@@ -1379,7 +1379,7 @@ namespace OpenCAD2D.Lisp
         /// Parses a handle string as AutoCAD 2021's <c>handent</c> does: optional leading ASCII spaces, hexadecimal digits
         /// only (no trailing whitespace, tabs, signs or 0x prefix), non-zero, at most 16 digits counting leading zeros, which are then stripped.
         /// </summary>
-        private static bool TryNormalizeHandle(string text, out string normalized)
+        internal static bool TryNormalizeHandle(string text, out string normalized)
         {
             normalized = null;
 
@@ -2331,7 +2331,8 @@ namespace OpenCAD2D.Lisp
         /// (group 11), as AutoCAD does when an entity list gives a text a new alignment: the first point is the held point moved
         /// back by the width of the words for the centre (half) and the right (all) and the middle, and down by the height for
         /// the top (all of it), the middle (half of it) and the bottom (the depth of the ink below the baseline). A text held by
-        /// both ends (aligned, fitted) keeps its first point. A text 2.5 high held at (50, 0) by its middle and left has its
+        /// both ends (aligned, fitted) keeps its first point and is fitted and turned anew
+        /// (<see cref="CadCommands.RefitSpanned"/>). A text 2.5 high held at (50, 0) by its middle and left has its
         /// first point at (50, -1.25); the width comes from the drawing's fonts, nought where they do not measure the words.
         /// Where the fonts of the drawing, and the Fonts folder of Windows, do measure them, the text is placed by the DXF layer's
         /// own realignment, the routine the object functions' setters run too (<c>vla-put-TextString</c>, <c>vla-put-Alignment</c>),
@@ -2343,8 +2344,15 @@ namespace OpenCAD2D.Lisp
             int across = (int)text.HorizontalMode;
             int up = (int)text.VerticalMode;
 
-            if ((across == 0 && up == 0) || ((across == 3 || across == 5) && up == 0))
+            if (across == 0 && up == 0)
             {
+                return;
+            }
+
+            // Whatever its vertical mode says, AutoCAD fits it (measured: 73 of 2 as 73 of 0).
+            if (across == 3 || across == 5)
+            {
+                CadCommands.RefitSpanned(document, text);
                 return;
             }
 
@@ -3633,7 +3641,17 @@ namespace OpenCAD2D.Lisp
                 {
                     foreach (List<KeyValuePair<int, object>> given in attributes)
                     {
-                        insert.AttributeCollection.AppendAttribute(NewAttribute(s.Document, given));
+                        DxfAttributeReference attribute = NewAttribute(s.Document, given);
+                        insert.AttributeCollection.AppendAttribute(attribute);
+
+                        // An attribute held by both its ends is fitted as a text is.
+                        if (
+                            attribute.HorizontalMode == DxfTextHorizontalMode.TextAlign
+                            || attribute.HorizontalMode == DxfTextHorizontalMode.TextFit
+                        )
+                        {
+                            AlignText(s.Document, attribute);
+                        }
                     }
 
                     // The SEQEND takes the current linetype and colour, not the INSERT's or the attributes' (AutoCAD 2021, console, l2p2 pf).

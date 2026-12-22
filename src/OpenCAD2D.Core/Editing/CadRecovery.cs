@@ -52,7 +52,7 @@ namespace OpenCAD2D
             }
             else
             {
-                database = DxfDatabase.Recover(openPath, out report);
+                database = CadDocument.AsAutoCadReads(DxfDatabase.Recover(openPath, out report));
             }
 
             // As a file opened is: a drawing of R2007 or later with no list of scales is given the default list.

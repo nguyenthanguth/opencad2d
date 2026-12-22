@@ -95,6 +95,15 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Whether a normal points straight down, (0, 0, -1), to the tolerance: that of words mirrored in the plan, which
+        /// run one way and have their top to the right of it.
+        /// </summary>
+        internal static bool FacesDown(GeoVector3 normal) =>
+            normal.Z < 0.0
+            && Math.Abs(normal.X) <= GeometryHelper.Tolerance.Default.EqualVector
+            && Math.Abs(normal.Y) <= GeometryHelper.Tolerance.Default.EqualVector;
+
+        /// <summary>
         /// The pieces EXPLODE makes of an MTEXT, as AutoCAD 2021 makes them: a TEXT for each run of letters of each line where
         /// the layout draws it, of its height, width factor and slant, in the MTEXT's turn and plane, a line under, over or
         /// through it written <c>%%U</c>, <c>%%O</c> or <c>%%K</c> before its letters, and a LINE for the bar of each stack;

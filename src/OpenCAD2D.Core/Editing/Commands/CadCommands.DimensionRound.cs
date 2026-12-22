@@ -59,7 +59,9 @@ namespace OpenCAD2D
             string words,
             bool placed = false,
             bool free = false,
-            GeoVector2? direction = null
+            GeoVector2? direction = null,
+            bool turned = false,
+            double stood = 0.0
         ) =>
             RadialLaidOut(
                 style,
@@ -75,7 +77,9 @@ namespace OpenCAD2D
                 placed,
                 free,
                 out _,
-                direction
+                direction,
+                turned,
+                stood
             );
 
         /// <summary>
@@ -98,7 +102,9 @@ namespace OpenCAD2D
             bool placed,
             bool free,
             out bool atPoint,
-            GeoVector2? direction = null
+            GeoVector2? direction = null,
+            bool turned = false,
+            double stood = 0.0
         )
         {
             atPoint = false;
@@ -150,7 +156,7 @@ namespace OpenCAD2D
                 );
             }
 
-            var words2 = new RoundWords(style, scale, height, gap, width);
+            var words2 = new RoundWords(style, scale, height, gap, width, turned, stood);
             var lines = new List<KeyValuePair<GeoPoint2, GeoPoint2>>();
             bool arrowOut;
             bool farArrow = false;
@@ -887,9 +893,21 @@ namespace OpenCAD2D
             private readonly bool _box;
             private readonly double _arrow;
             private readonly bool _bendRecorded;
+            private readonly bool _turned;
+            private readonly double _stood;
 
-            internal RoundWords(DxfDimStyleTableRecord style, double scale, double height, double gap, double width)
+            internal RoundWords(
+                DxfDimStyleTableRecord style,
+                double scale,
+                double height,
+                double gap,
+                double width,
+                bool turned = false,
+                double stood = 0.0
+            )
             {
+                _turned = turned;
+                _stood = stood;
                 _arrow = ArrowSize(style, scale);
                 _bendRecorded = style.Dimtmove == 1;
                 _tad = style.Dimtad;
@@ -975,7 +993,9 @@ namespace OpenCAD2D
             )
             {
                 // Level words pushed out past the rim by the room next to it stand on their landing under DIMTAD 1 and 4 as under 0.
-                bool on = On(level && !outside) || (pushed && level && (_tad == 1 || _tad == 4));
+                // Level words turned to an angle of their own stand past their landing as words on the line do, whatever DIMTAD
+                // says, as AutoCAD 2021 draws them.
+                bool on = On(level && !outside) || (level && (_turned || (pushed && (_tad == 1 || _tad == 4))));
                 bool nearly = Math.Abs(way.Y) < Math.Sin(Math.PI / 12.0) - 1E-9;
                 bool inside =
                     level
@@ -1001,7 +1021,13 @@ namespace OpenCAD2D
                         : way.X > 1E-9 ? 1.0
                         : way.Y < 0.0 ? -1.0
                         : 1.0;
-                    var x = new GeoVector2(flat, 0.0);
+                    // Words put beside their landing stay on the side and as far along as they were.
+                    var x = new GeoVector2(
+                        _stood < 0.0 ? -1.0
+                            : _stood > 0.0 ? 1.0
+                            : flat,
+                        0.0
+                    );
                     var up = new GeoVector2(0.0, 1.0);
 
                     if ((bend - start).Length > 1E-12)
@@ -1014,26 +1040,28 @@ namespace OpenCAD2D
                     // both are recorded by the bend.
                     bool nearlyLevel = (outside || on || inside) && nearly;
 
+                    // Words put further along stay there, and the landing runs to them.
+                    double middleAlong = Math.Max((on || wide ? _arrow : 0.0) + _gap + _width / 2.0, Math.Abs(_stood));
+
                     if (nearlyLevel && on)
                     {
-                        Standing = bend;
-                        return bend + x * (_gap + _width / 2.0) + up * _onOffset;
+                        double run = Math.Max(_gap + _width / 2.0, Math.Abs(_stood));
+                        Standing = _stood == 0.0 ? bend : bend + x * run;
+                        return bend + x * run + up * _onOffset;
                     }
 
                     // Words inside that left the line stand where they stood on it, an arrowhead and a gap past its end, above a
                     // landing run on under them.
-                    double landing =
-                        on ? _arrow
-                        : wide ? _arrow + _width + _gap + (_box ? _gap : 0.0)
-                        : _width + _gap + (_box ? _gap : 0.0);
+                    double landing = on
+                        ? middleAlong - _gap - _width / 2.0
+                        : middleAlong + _width / 2.0 + (_box ? _gap : 0.0);
 
                     if (landing > 1E-12)
                     {
                         lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(bend, bend + x * landing));
                     }
-                    GeoPoint2 wordsMiddle =
-                        on || wide ? bend + x * (_arrow + _gap + _width / 2.0) : bend + x * (_gap + _width / 2.0);
-                    Standing = nearlyLevel || _bendRecorded ? bend : wordsMiddle;
+                    GeoPoint2 wordsMiddle = bend + x * middleAlong;
+                    Standing = (nearlyLevel && _stood == 0.0) || _bendRecorded ? bend : wordsMiddle;
                     GeoPoint2 at = wordsMiddle + (on ? up * _onOffset : up * (Side * _lift));
 
                     return at;

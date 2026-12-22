@@ -433,6 +433,10 @@ namespace OpenCAD2D
             );
         }
 
+        /// <summary>The defined width of the words at every annotation scale, as Properties writes it.</summary>
+        private static void SetMLeaderTextWidth(DxfMLeader mleader, double width) =>
+            mleader.EditMLeaderAtEachScale(() => CadPropertyEditor.EditWords(mleader, words => words.Width = width));
+
         private static void AddMLeaderTextWidthGrip(DxfMLeader mleader, List<MLeaderGrip> list)
         {
             DxfMText mtext = mleader.MText;
@@ -532,15 +536,13 @@ namespace OpenCAD2D
                 return Reshape(document, handle, property, was, went, () =>
                 {
                     var m = (DxfMLeader)document.FindEntity(handle);
-                    DxfMText mt = m.MText;
 
-                    if (mt == null)
+                    if (m.MText == null)
                     {
                         return false;
                     }
 
-                    mt.Width = newWidth;
-                    m.MText = mt;
+                    SetMLeaderTextWidth(m, newWidth);
                     return true;
                 });
             }

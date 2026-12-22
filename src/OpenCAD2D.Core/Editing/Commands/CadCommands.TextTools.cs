@@ -122,6 +122,9 @@ namespace OpenCAD2D
 
             public double Descent { get; set; }
 
+            /// <summary>Whether the way up is to the right of the way along, as of words mirrored in the plan.</summary>
+            public bool Below { get; set; }
+
             /// <summary>The point of the box an option holds: across 0, 1, 2 of its width, level 0 the baseline, 1 the bottom, 2 the middle, 3 the top.</summary>
             public GeoPoint2 At(int across, int level)
             {
@@ -131,6 +134,12 @@ namespace OpenCAD2D
                     : level == 1 ? -Descent
                     : level == 2 ? Height / 2.0
                     : Height;
+
+                if (Below)
+                {
+                    y = -y;
+                }
+
                 return new GeoPoint2(StartX + AlongX * x - AlongY * y, StartY + AlongY * x + AlongX * y);
             }
         }
@@ -185,7 +194,8 @@ namespace OpenCAD2D
                 double width = layout.ActualWidth;
                 double height = layout.ActualHeight;
                 double x = -across * width;
-                double y = -up * height;
+                bool below = mtext.Normal.Z < 0.0;
+                double y = below ? up * height : -up * height;
                 GeoPoint3 location = mtext.Location;
                 return new TextFrame
                 {
@@ -195,6 +205,7 @@ namespace OpenCAD2D
                     AlongY = ay,
                     Width = width,
                     Height = height,
+                    Below = below,
                 };
             }
 
@@ -223,6 +234,27 @@ namespace OpenCAD2D
                     Width = y1 - y0,
                     Height = 0.0,
                     Descent = 0.0,
+                };
+            }
+
+            if (entity is DxfDBText down && CadMTextEdit.FacesDown(down.Normal))
+            {
+                // Its words run along its turn seen from below; the picture, drawn backwards, may run the other way.
+                double sign = cos * -Math.Cos(down.Rotation) + sin * Math.Sin(down.Rotation) < 0.0 ? -1.0 : 1.0;
+                double ax = sign * cos;
+                double ay = sign * sin;
+                double start = sign > 0.0 ? x0 : -x1;
+                double line = (sign > 0.0 ? -y0 : y1) - item.Height;
+                return new TextFrame
+                {
+                    StartX = item.X + ax * start + ay * line,
+                    StartY = item.Y + ay * start - ax * line,
+                    AlongX = ax,
+                    AlongY = ay,
+                    Width = x1 - x0,
+                    Height = item.Height,
+                    Descent = line - (sign > 0.0 ? -y1 : y0),
+                    Below = true,
                 };
             }
 

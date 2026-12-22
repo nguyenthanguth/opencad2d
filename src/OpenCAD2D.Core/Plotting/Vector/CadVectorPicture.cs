@@ -135,8 +135,9 @@ namespace OpenCAD2D
         /// <summary>How far the letters lean, in radians clockwise from upright.</summary>
         public double Oblique { get; }
 
-        /// <summary>The height of the font's em, which a capital letter is 0.72 of, as the canvas sets it.</summary>
-        public double Em => Height / 0.72;
+        /// <summary>The height of the font's em, the top of its capital A at <see cref="Height"/>
+        /// (<see cref="CadTextInk.EmPerHeight"/>).</summary>
+        public double Em => Height * CadTextInk.EmPerHeight(Face, Bold, Italic);
     }
 
     /// <summary>

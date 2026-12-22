@@ -222,6 +222,14 @@ namespace OpenCAD2D
         private static bool MakesArrowhead(string label) =>
             label == "Arrow" || label == "Arrow 1" || label == "Arrow 2" || label == "Arrowhead";
 
+        /// <summary>Whether a row changes the words of a multileader, which each scale's context keeps.</summary>
+        private static bool IsMLeaderWordsRow(string label) =>
+            label == "Contents"
+            || label == "Text style"
+            || label == "Text color"
+            || label == "Rotation"
+            || label == "Defined width";
+
         /// <summary>The words of the refusal of a change to an entity on a locked layer; null where its layer is not locked.</summary>
         private static string LockedWords(CadDocument document, DxfEntity entity) =>
             CadLayerEditor.IsLocked(document.Database, entity.Layer)
@@ -271,8 +279,9 @@ namespace OpenCAD2D
 
             List<string> keys = held.Select(CadCommands.StartKey).ToList();
 
-            // The words of an annotative multileader are each scale's own, as the MTEXT editor writes them.
-            if (label == "Contents" && entity is DxfMLeader mleader)
+            // The words of an annotative multileader are kept by each scale's context: all are written, as the MTEXT editor
+            // writes the words, Rotation to the one shown alone (EditShownWords).
+            if (entity is DxfMLeader mleader && IsMLeaderWordsRow(label))
             {
                 mleader.EditMLeaderAtEachScale(() => each(entity));
             }
@@ -563,12 +572,12 @@ namespace OpenCAD2D
                 }
             }
 
-            return Own(db, label, text, vertex, entity, ref write, shares);
+            return Own(document, label, text, vertex, entity, ref write, shares);
         }
 
         /// <summary>The rows of an entity's own kind.</summary>
         private static string Own(
-            DxfDatabase db,
+            CadDocument document,
             string label,
             string text,
             int vertex,
@@ -577,6 +586,7 @@ namespace OpenCAD2D
             CadPictureShares shares = null
         )
         {
+            DxfDatabase db = document.Database;
             bool number = Number(text, out double v);
             string notNumber = label + " is a number.";
             string notPositive = label + " is a number above nought.";
@@ -804,7 +814,7 @@ namespace OpenCAD2D
                     return ViewportRow(db, label, text, viewport, ref write);
             }
 
-            if (More(db, label, text, vertex, entity, out write, out string error, shares))
+            if (More(document, label, text, vertex, entity, out write, out string error, shares))
             {
                 return error;
             }
@@ -1088,7 +1098,7 @@ namespace OpenCAD2D
 
                 if (entity is DxfMText mtext)
                 {
-                    mtext.Contents = words;
+                    mtext.Contents = CadCommands.BlockWords(dimension.GetDimstyleData(), words);
                 }
                 else if (entity is DxfDBText single)
                 {

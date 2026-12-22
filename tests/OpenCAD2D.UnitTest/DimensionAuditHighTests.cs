@@ -346,11 +346,11 @@ namespace OpenCAD2D.UnitTest
 
             DxfArcDimension dim = Assert.Single(All<DxfArcDimension>(document.ModelSpace));
             string before = dim.DimBlock.OfType<DxfMText>().Single().Contents;
-            Assert.StartsWith("6.98", before, StringComparison.Ordinal);
+            Assert.StartsWith("\\A1;6.98", before, StringComparison.Ordinal);
 
             CadCommands.Redraw(dim);
             string after = dim.DimBlock.OfType<DxfMText>().Single().Contents;
-            Assert.StartsWith("6.98", after, StringComparison.Ordinal);
+            Assert.StartsWith("\\A1;6.98", after, StringComparison.Ordinal);
         }
 
         [Fact]

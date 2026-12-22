@@ -304,7 +304,7 @@ namespace OpenCAD2D.UnitTest
             Set(document, handle, "Text pos vert", "Above");
 
             dimension = Entity<DxfRotatedDimension>(document, handle);
-            Assert.Equal("300.000 TYP", Words());
+            Assert.Equal("\\A1;300.000 TYP", Words());
             Assert.Equal(3, dimension.Dimdec);
             Assert.True(dimension.Dimsah);
             Assert.Equal("Architectural tick", CadArrowheads.NameOf(dimension.Dimblk1));
@@ -504,7 +504,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(3, Entity<DxfRotatedDimension>(document, copy).Dimdec);
             Assert.Equal(
-                "300.000",
+                "\\A1;300.000",
                 Entity<DxfRotatedDimension>(document, copy).DimBlock.OfType<DxfMText>().Single().Contents
             );
             Assert.Equal(2.0, Entity<DxfPolyline>(document, other).ConstantWidth);

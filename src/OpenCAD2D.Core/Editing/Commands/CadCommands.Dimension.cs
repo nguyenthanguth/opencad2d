@@ -737,6 +737,16 @@ namespace OpenCAD2D
                     {
                         part.Color = DxfColor.ByLayer;
                     }
+
+                    if (string.Equals(part.Linetype, "ByBlock", StringComparison.OrdinalIgnoreCase))
+                    {
+                        part.Linetype = "ByLayer";
+                    }
+
+                    if (part.LineWeight == DxfLineWeight.ByBlock)
+                    {
+                        part.LineWeight = DxfLineWeight.ByLayer;
+                    }
                 }
 
                 return parts;
@@ -1114,7 +1124,8 @@ namespace OpenCAD2D
                 words,
                 slid && (wordsAt - center).X * unit.X + (wordsAt - center).Y * unit.Y < radius - 1E-10,
                 free,
-                out bool atPoint
+                out bool atPoint,
+                turned: textAngle.HasValue
             );
 
             // Under DIMTMOVE 1 AutoCAD 2021 records the words by the point they were put at, where the leader ends: "R20" put
@@ -1956,15 +1967,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The current dimension style of the drawing (the one the header's <c>$DIMSTYLE</c> names), else Standard, else the
-        /// first; null where it has none, or in a drawing of R12.
+        /// first; null where it has none. A drawing of R12 is drawn in as any other: AutoCAD 2021 opens it and dimensions it.
         /// </summary>
         private static DxfDimStyleTableRecord NamedDimStyle(CadCommandContext c)
         {
-            if (string.Equals(c.Database.Version, "AC1009", StringComparison.OrdinalIgnoreCase))
-            {
-                return null;
-            }
-
             string name = null;
 
             try
@@ -2545,6 +2551,20 @@ namespace OpenCAD2D
             DxfEntity text = suppressedWords
                 ? null
                 : Words(style, default, angle, textDrawHeight, splitX ? aboveWords : words, scale);
+
+            // Level words put past an extension line take the dimension line with them, to run through the start of their landing.
+            if (
+                placed.HasValue
+                && !suppressedWords
+                && TryLanding(style, placed.Value, q1, q2, along, width, gap, arrow, turned, out Landing standing)
+            )
+            {
+                var across = new GeoVector2(-along.Y, along.X);
+                GeoVector2 shift = across * Dot(standing.Bend - q1, across);
+                q1 += shift;
+                q2 += shift;
+            }
+
             LinearLayout layout = LayOut(
                 style,
                 p1,
@@ -2869,6 +2889,76 @@ namespace OpenCAD2D
             return picture;
         }
 
+        /// <summary>The landing of level words put past an extension line of a linear dimension (see <see cref="TryLanding"/>).</summary>
+        private readonly struct Landing
+        {
+            internal Landing(GeoPoint2 tip, GeoPoint2 bend, GeoVector2 way)
+            {
+                Tip = tip;
+                Bend = bend;
+                Way = way;
+            }
+
+            /// <summary>The end of the dimension line the line is run on from.</summary>
+            internal GeoPoint2 Tip { get; }
+
+            /// <summary>Where the landing starts, the point the dimension line runs through.</summary>
+            internal GeoPoint2 Bend { get; }
+
+            /// <summary>The way the landing runs, level: away from the dimension.</summary>
+            internal GeoVector2 Way { get; }
+        }
+
+        /// <summary>
+        /// The landing AutoCAD 2021 draws under level words (DIMTOH) put past an extension line of a slanting or upright
+        /// dimension line, DIMTMOVE 0: from the words' point (group 11) back by DIMGAP and half their width, and an arrowhead
+        /// more on the line (DIMTAD 0), is the start of the landing, which the dimension line is moved to run through. "50.00"
+        /// 2.5 high put at (170, 181.275) of a line from (98.488, 131.391) has its landing from (165, 181.275) to the right.
+        /// The landing runs the way the line leaves the dimension, and on an upright line right where it leaves upward, left
+        /// where it leaves downward. False where the words are not level, or stand between the extension lines.
+        /// </summary>
+        private static bool TryLanding(
+            DxfDimStyleTableRecord style,
+            GeoPoint2 placed,
+            GeoPoint2 q1,
+            GeoPoint2 q2,
+            GeoVector2 along,
+            double width,
+            double gap,
+            double arrow,
+            double? wordsAngle,
+            out Landing landing
+        )
+        {
+            landing = default;
+
+            // On a level line level words stand along it, with no landing.
+            if (!style.Dimtoh || style.Dimtmove != 0 || wordsAngle.HasValue || Math.Abs(along.Y) <= 1E-9)
+            {
+                return false;
+            }
+
+            double at = (placed - q1).X * along.X + (placed - q1).Y * along.Y;
+            double run = (q2 - q1).X * along.X + (q2 - q1).Y * along.Y;
+
+            if (at >= Math.Min(0.0, run) - 1E-9 && at <= Math.Max(0.0, run) + 1E-9)
+            {
+                return false;
+            }
+
+            bool before = at < Math.Min(0.0, run);
+            GeoVector2 outward = before ? -along : along;
+            double side =
+                outward.X > 1E-9 ? 1.0
+                : outward.X < -1E-9 ? -1.0
+                : outward.Y < 0.0 ? -1.0
+                : 1.0;
+            var way = new GeoVector2(side, 0.0);
+            double beside = gap + width / 2.0 + (style.Dimtad == 0 ? arrow : 0.0);
+            landing = new Landing(before == run >= 0.0 ? q1 : q2, placed - way * beside, way);
+            return true;
+        }
+
         /// <summary>Where the parts of a linear dimension stand, as <see cref="LayOut"/> works them out.</summary>
         private sealed class LinearLayout
         {
@@ -3113,6 +3203,19 @@ namespace OpenCAD2D
                     return layout;
                 }
 
+                if (TryLanding(style, placed.Value, q1, q2, along, width, gap, arrow, wordsAngle, out Landing landing))
+                {
+                    double off = tad == 0 ? raised : (tad == 4 ? -lift : lift);
+                    double run = tad == 0 ? arrow : width + gap;
+                    layout.Angle = 0.0;
+                    layout.At = placed.Value + new GeoVector2(0.0, off);
+                    layout.Outside.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(landing.Tip, landing.Bend));
+                    layout.Outside.Add(
+                        new KeyValuePair<GeoPoint2, GeoPoint2>(landing.Bend, landing.Bend + landing.Way * run)
+                    );
+                    return layout;
+                }
+
                 PlaceMoved(
                     layout,
                     style.Dimtmove,
@@ -3136,6 +3239,25 @@ namespace OpenCAD2D
                     wordsAngle.HasValue ? half : (double?)null,
                     inside
                 );
+
+                // Words moved free of their line (DIMTMOVE 2) are levelled by DIMTIH between the extension lines and near the
+                // line, else by DIMTOH, as AutoCAD 2021 does (measured): near is nearer than DIMGAP, half the words' height and
+                // DIMEXE, or than an arrowhead where that is longer (3.125 for words 2.5 high in ISO sizes).
+                if (style.Dimtmove == 2 && !wordsAngle.HasValue)
+                {
+                    double end = (q2 - q1).X * along.X + (q2 - q1).Y * along.Y;
+                    double sideways = Math.Abs((placed.Value - q1).X * along.Y - (placed.Value - q1).Y * along.X);
+                    bool near =
+                        put >= Math.Min(0.0, end) - 1E-9
+                        && put <= Math.Max(0.0, end) + 1E-9
+                        && sideways < Math.Max(arrow, gap + height / 2.0 + beyond) - 1E-9;
+
+                    if (near ? style.Dimtih : style.Dimtoh)
+                    {
+                        layout.Angle = 0.0;
+                    }
+                }
+
                 return layout;
             }
 
@@ -4074,12 +4196,14 @@ namespace OpenCAD2D
 
                     foreach (DxfEntity part in CadArrowheads.Shape("_OBLIQUE", tip, tickWay, size))
                     {
+                        // AutoCAD 2021 draws a tick as a line of the current linetype, not ByBlock as an arrowhead's block.
+                        part.Linetype = "ByLayer";
                         picture.Add(Tag(Lined(part, style.Dimclrd, style.Dimlwd), end));
                     }
                 }
                 else
                 {
-                    picture.Add(Tag(Lined(Arrowhead(tip, way, size), style.Dimclrd, DxfLineWeight.ByBlock), end));
+                    picture.Add(Tag(Lined(Arrowhead(tip, way, size), style.Dimclrd, DxfLineWeight.ByLayer), end));
                 }
 
                 return;
@@ -4101,7 +4225,7 @@ namespace OpenCAD2D
 
             if (name.Length == 0)
             {
-                picture.Add(Tag(Lined(Arrowhead(tip, way, size), style.Dimclrd, DxfLineWeight.ByBlock), end));
+                picture.Add(Tag(Lined(Arrowhead(tip, way, size), style.Dimclrd, DxfLineWeight.ByLayer), end));
                 return;
             }
 
@@ -4218,9 +4342,27 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gives a line of the picture the colour, lineweight and linetype of the style (DIMCLRD, DIMLWD, DIMLTYPE; DIMCLRE,
-        /// DIMLWE, DIMLTEX1/DIMLTEX2 for the extension lines) where the style sets one other than ByBlock, the default it is
-        /// drawn with otherwise.
+        /// Leaves the parts of a picture with no lineweight (ByLayer, no group 370) where the drawing is older than R2000 (AC1015), which has no
+        /// lineweights: a dimension made in a drawing of R12, or of no version, takes none, not even ByBlock.
+        /// </summary>
+        internal static void DropLineweights(DxfFile file, List<DxfEntity> picture)
+        {
+            if (file.Supports(1015))
+            {
+                return;
+            }
+
+            foreach (DxfEntity entity in picture)
+            {
+                entity.Item.Lineweight = null;
+            }
+        }
+
+        /// <summary>
+        /// Gives a part of the picture the colour, lineweight and linetype of the style (DIMCLRD, DIMLWD, DIMLTYPE; DIMCLRE,
+        /// DIMLWE, DIMLTEX1/DIMLTEX2 for the extension lines) as AutoCAD 2021 writes them into a dimension's block: ByBlock,
+        /// the default, is written too (colour 62 = 0, lineweight 370 = -2, linetype BYBLOCK), so a red dimension's lines are
+        /// red whatever its layer's colour. A linetype the style does not name leaves the part ByLayer.
         /// </summary>
         private static T Lined<T>(
             T entity,
@@ -4230,21 +4372,10 @@ namespace OpenCAD2D
         )
             where T : DxfEntity
         {
-            if (color != null && !color.IsByBlock)
-            {
-                entity.Color = color;
-            }
+            entity.Color = color ?? DxfColor.ByBlock;
+            entity.LineWeight = weight;
 
-            if (weight != DxfLineWeight.ByBlock)
-            {
-                entity.LineWeight = weight;
-            }
-
-            if (
-                linetype != null
-                && !string.IsNullOrEmpty(linetype.Name)
-                && !string.Equals(linetype.Name, "ByBlock", StringComparison.OrdinalIgnoreCase)
-            )
+            if (linetype != null && !string.IsNullOrEmpty(linetype.Name))
             {
                 entity.Linetype = linetype.Name;
             }
@@ -4267,7 +4398,7 @@ namespace OpenCAD2D
                 Location = P3(at),
                 TextHeight = height > 0.0 ? height : 2.5 * scale,
                 Attachment = DxfAttachmentPoint.MiddleCenter,
-                Contents = words,
+                Contents = BlockWords(style, words),
             };
             text.Rotation = angle < 0.0 ? angle + 2.0 * Math.PI : angle;
             string textStyle = null;
@@ -4298,6 +4429,22 @@ namespace OpenCAD2D
             }
 
             return Tag(text, CadStylePart.Text);
+        }
+
+        /// <summary>
+        /// The words as the MTEXT of a dimension's block holds them: after the alignment code of DIMTOLJ, <c>\A1;60.00</c> for
+        /// the 1 of most styles and nothing for 0, as AutoCAD 2021 writes them. With a tolerance or limits
+        /// (<c>DIMTOL</c>, <c>DIMLIM</c>) the words already begin with the code, and are kept.
+        /// </summary>
+        internal static string BlockWords(DxfDimStyleTableRecord style, string words)
+        {
+            if (string.IsNullOrEmpty(words) || style.Dimtol || style.Dimlim)
+            {
+                return words;
+            }
+
+            int just = style.Dimtolj;
+            return just == 1 || just == 2 ? "\\A" + just.ToString(CultureInfo.InvariantCulture) + ";" + words : words;
         }
 
         /// <summary>
@@ -4441,7 +4588,7 @@ namespace OpenCAD2D
         }
 
         private static DxfEntity Definition(GeoPoint2 at) =>
-            Tag(new DxfDBPoint(P3(at)) { Layer = "Defpoints" }, CadStylePart.DefinitionPoint);
+            Tag(Picture(new DxfDBPoint(P3(at)) { Layer = "Defpoints" }), CadStylePart.DefinitionPoint);
 
         private static T Picture<T>(T entity)
             where T : DxfEntity
@@ -4565,6 +4712,7 @@ namespace OpenCAD2D
             {
                 var block = new DxfBlockTableRecord { Name = "*D" };
                 s.Database.BlockTable.Add(block);
+                DropLineweights(s.Database.File, picture);
 
                 foreach (DxfEntity entity in picture)
                 {

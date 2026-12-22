@@ -1618,7 +1618,7 @@ namespace OpenCAD2D
         /// A heavy polyline that is not fitted as a lightweight one in no file, with the same vertices, bulges and plane, for
         /// finding its sides; null for any other.
         /// </summary>
-        private static DxfPolyline LightweightOf(DxfPolyline2d heavy)
+        internal static DxfPolyline LightweightOf(DxfPolyline2d heavy)
         {
             if (heavy == null || heavy.PolyType != DxfPoly2dType.SimplePoly)
             {

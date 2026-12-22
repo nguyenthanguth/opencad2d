@@ -265,11 +265,16 @@
                     TextTrimming="CharacterEllipsis"
                 />
             </Grid>
-            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="Label" Text="{Binding Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
         </DockPanel>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding IsCurrent}" Value="True">
                 <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <!-- A child style stands indented beneath its parent, as in AutoCAD's Styles list. -->
+            <DataTrigger Binding="{Binding IsChild}" Value="True">
+                <Setter TargetName="Label" Property="Margin" Value="16,0,0,0" />
+                <Setter TargetName="Label" Property="FontWeight" Value="Normal" />
             </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>

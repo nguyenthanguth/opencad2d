@@ -44,6 +44,9 @@ namespace OpenCAD2D
             _glyphs = glyphs;
         }
 
+        /// <summary>The units of the font to its em: 2048 for Arial.</summary>
+        public int UnitsPerEm => _units;
+
         /// <summary>The ascent of the font's cell (the Windows ascent) as a part of the em: 0.905 for Arial.</summary>
         public double Ascent { get; private set; }
 

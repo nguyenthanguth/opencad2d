@@ -379,7 +379,11 @@ across a vertical line), and the TEXT of any justification and the annotative TE
 readable (see the DXF text guide) are drawn by MIRROR as they were: its own flip of the words, probed against AutoCAD
 2021's, is not changed. An MTEXT is mirrored in its plane under MIRRTEXT 1, its normal
 turned over (a mirror across y = 100 of one along x at (100, 10) stands at (100, 190) with the normal (0, 0, -1)), and kept
-readable under 0, a text of another plane than the drawing's too.
+readable under 0, a text of another plane than the drawing's too. An MTEXT or the words of a multileader of a normal that
+points down are drawn as seen from behind, as AutoCAD 2021 draws them: the letters mirrored, the lines running down to the
+other side of their direction. "II" held at its top left at (30, 20), mirrored across x = 100 at MIRRTEXT 1, reads
+leftwards from (170, 20) below that point. A TEXT of that normal, as EXPLODE makes of such words, is drawn mirrored too;
+JUSTIFYTEXT, SCALETEXT about a base point and TXT2MTXT keep these words where they are, and MIRROR keeps their normal.
 
 At MIRRTEXT 1 an MTEXT along x mirrored across a level line is of normal (0, 0, -1) and is written with no direction
 (group 11), as AutoCAD writes it: a record of no direction reads along the world's x axis put into its plane, here
@@ -474,6 +478,7 @@ command is typed; the console does not clear it between lines as long as the lin
 | dimension | DIM (Angular, Baseline, Continue, Ordinate, aliGn, Distribute, Layer, Undo), DIMLINEAR (Mtext, Text, Angle, Horizontal, Vertical, Rotated), DIMALIGNED (Mtext, Text, Angle), DIMRADIUS (Mtext, Text, Angle), DIMDIAMETER (Mtext, Text, Angle), DIMANGULAR (Mtext, Text, Angle, Quadrant), DIMARC (Mtext, Text, Angle, Partial, Leader), DIMORDINATE (Xdatum, Ydatum, Mtext, Text, Angle), DIMCONTINUE, DIMBASELINE, QDIM, DIMEDIT, DIMTEDIT, DIMSPACE, DIMBREAK, DIMINSPECT, -DIMINSPECT (Add, Remove; Round, Angular, None), DIMJOGLINE (Remove), DIMJOGGED (Mtext, Text, Angle), DIMREASSOCIATE (Select object), DIMDISASSOCIATE, DIMREGEN, DIMCENTER, CENTERMARK, CENTERLINE, -DIMSTYLE (ANnotative, Save, Restore, STatus, Variables, Apply, ?), DIMUPDATE |
 | parametric | GCCOINCIDENT (Object, Autoconstrain), GCCOLLINEAR, GCEQUAL (Multiple), GCCONCENTRIC, GCPARALLEL, GCPERPENDICULAR, GCTANGENT, GCFIX (Object), GCHORIZONTAL, GCVERTICAL (2Points), GCSYMMETRIC (2Points), GCSMOOTH, GEOMCONSTRAINT, AUTOCONSTRAIN (Settings), CONSTRAINTBAR (Show, Hide, Reset), DELCONSTRAINT, DCLINEAR, DCHORIZONTAL, DCVERTICAL, DCALIGNED, DCANGULAR, DCRADIUS, DCDIAMETER, DIMCONSTRAINT, DCCONVERT, DCFORM, DCDISPLAY, -PARAMETERS (New, Edit, Rename, Delete, ?), PARAMETERS, PARAMETERSCLOSE, CONSTRAINTSETTINGS; the variables CCONSTRAINTFORM, CONSTRAINTBARDISPLAY, CONSTRAINTBARMODE, CONSTRAINTINFER, CONSTRAINTNAMEFORMAT, DYNCONSTRAINTMODE, CONSTRAINTSOLVEMODE, PARAMETERCOPYMODE, PARAMETERSSTATUS, CONSTRAINTRELAX (see Parametric constraints below) |
 | tables | TABLE, -TABLE (Style, Width, Height, data Link), TABLESTYLE, TABLEDIT, TABLEEXPORT, DATALINK, DATALINKUPDATE, DATAEXTRACTION, -DATAEXTRACTION |
+| express | NCOPY, FLATTEN, TCOUNT, TORIENT, BLOCKREPLACE, -BLOCKREPLACE, COPYM, BCOUNT (see [below](#ncopy-flatten-tcount-torient-blockreplace-copym-and-bcount)) |
 | selection | SELECT, QSELECT, FILTER, FIND, DRAWORDER (Above objects, Under objects, Front, Back), TEXTTOFRONT, GROUP, -GROUP (?, Order, Add, Remove, Explode, REName, Selectable, Create), UNGROUP, CLASSICGROUP, GROUPEDIT (Name; Add objects, Remove objects, REName) |
 | OLE objects | INSERTOBJ (a bitmap or a PNG, as a static picture), OLEOPEN (an object's document in its application), OLERESET (a frame back to its size at 100 percent), and the variables OLEFRAME, OLEHIDE and OLEQUALITY (see OLE objects below) |
 | metafiles | WMFIN (Basepoint, Scale, X, Y, Z, Rotate, Explode, REpeat), and the variables WMFBKGND and WMFFOREGND (see WMFIN below) |
@@ -1705,6 +1710,24 @@ feature: the point (1200, 0) measuring 1200, its words moved to (1208, 50), has
 its leader up to 35.764, across 8 as it rises 5, then 5 more to 45.764; the first leg is never shorter than two
 arrowheads (words moved to (1192, 15): up to 5, across, up 5 more).
 Under DIMTMOVE 2 the leader stays where it ends and does not run on under the words.
+
+The block of a dimension is written as AutoCAD 2021 writes it: every part has the colour ByBlock, or the one the style names
+(DIMCLRD for the dimension line, its arrowheads and leaders, DIMCLRE for the extension lines and center marks, DIMCLRT for the
+words), so a dimension given the colour red is red all over, whatever its layer. The lines have the lineweight ByBlock, or the
+style's (DIMLWD, DIMLWE), and the linetype the style names, ByLayer where it names none; arrowheads and words have the lineweight
+ByLayer. The definition points are ByBlock and the words begin with DIMTOLJ's alignment code (`\A1;60.00`).
+
+Words put by hand beside a radius or a diameter, on a level landing, keep their point (group 11) when the text height, arrow
+size, precision or rotation changes, and the landing runs out to them, or back toward the centre where they stand on that side of
+its start. The point moves along the landing only when the standard place passes it: "R15.00" next to the start of its landing is
+moved out from 6 to 11 along it at a height of 5, and stays there when the height is set back to 2.5. Words the style turns along
+their line (DIMTIH or DIMTOH off) keep their point.
+
+Level words put past a linear or aligned dimension (DIMTIH or DIMTOH on) stand on a landing too, and the dimension line runs
+through its start: new words or a new height move the line, not the words' point. Words moved free of their line (DIMTMOVE 2) are
+levelled by DIMTIH while they are between the extension lines and nearer the dimension line than an arrowhead, or than DIMGAP,
+half their height and DIMEXE together where that is more (3.125 for words 2.5 high with a gap of 0.625 and DIMEXE 1.25); anywhere
+else by DIMTOH.
 
 DIMLINEAR asks `Specify dimension line location or\n[Mtext/Text/Angle/Horizontal/Vertical/Rotated]:`, DIMALIGNED asks
 `Specify dimension line location or\n[Mtext/Text/Angle]:` (putting `[Mtext/Text/Angle]` on a second line after both two
@@ -3046,7 +3069,7 @@ Line and Text. The button is greyed while Exclude or Append to current selection
 selection looks among every object of the space and not among the selection, as appended matches can only come from what the
 selection does not hold already: with one line selected, Line, Layer, WALLS and Append select it and the lines of WALLS; the
 types and values the dialog lists follow, and go back to those of the selection when Append is unticked. FIND searches TEXT, MTEXT by its words, attribute values, standalone ATTDEF tag/prompt/default (keeping replaced tags valid uppercase without spaces), dimension text (through plain MTEXT parsing, expanding empty overrides and `<>` placeholders to the formatted measured value as find-only),
-multileader MTEXT and block attribute values (constant block attributes find-only), and table cells, skipping invisible (group 60) entities when hidden items are ignored and never searching or replacing inside XREF blocks; Replace steps past find-only matches and Replace All counts only actual replacements; it replaces in MTEXT and formatted dimension text its words alone: `{\fArial|b1;Bolts M20}` with M20 replaced by
+multileader MTEXT and block attribute values (constant block attributes find-only), and table cells, skipping invisible (group 60) entities when hidden items are ignored and never searching or replacing inside XREF blocks; Replace writes the words of an annotative multileader at every annotation scale it is shown at, as MLEADERCONTENTEDIT does, and keeps their Text color; Replace steps past find-only matches and Replace All counts only actual replacements; it replaces in MTEXT and formatted dimension text its words alone: `{\fArial|b1;Bolts M20}` with M20 replaced by
 M24 is `{\fArial|b1;Bolts M24}`. Replace changes one match at a time, the first one the last Replace did not pass in the text highlighted, and goes on from after the words it put in, so that XX replaced by XXY twice gives XXY, then the next object, not XXYY; Replace All changes every match, and with none it does nothing and makes no undo step. Everything done in the dialog, Replace after Replace All, is one undo step, FIND, as AutoCAD's U takes back all of a dialog command; an edit of it that fails is taken back alone. Find says what it found under its list in the singular of AutoCAD's own strings: `1 match in 1 object`, `2 matches in 1 object`, `6 matches in 6 objects`. Over 100 000 objects Quick Select by
 layer takes 0.25 s and FIND 0.04 s.
 
@@ -4488,9 +4511,26 @@ style outright, keeps the name given.
 
 The style a dimension is drawn in decides whether it is annotative: with ABC annotative and ABC$0 not, DIMLINEAR at 1:50
 draws text 7 high (ABC$0's) at full size; with ABC$0 annotative and ABC not, text of 2.5 is drawn 125 high. The lists of
-styles to choose from (the dimension style boxes, Properties, the Dimension Style Manager) leave child styles out; a
+styles to choose from (the dimension style boxes, Properties) leave child styles out; a
 dimension, leader or tolerance drawn in one shows its name in them. `A$B`, `ABC$1` and `ABC$0` with no ABC are styles of
-their own and are listed.
+their own and are listed. `-DIMSTYLE ?` lists every name, the children too, as AutoCAD 2021 does.
+
+The Dimension Style Manager lists a child style indented beneath its parent, named by its kind: Linear ($0), Angular ($2),
+Diameter ($3), Radial ($4), Ordinate ($6) and Leader ($7). Modify, Delete and Rename act on the child itself; a child can
+be renamed only into a style of its own (names with `$` are refused), and renaming a parent leaves its children behind, as
+`-RENAME` does in AutoCAD. Set Current
+makes the parent current with the child's values as overrides, as `-DIMSTYLE Restore` of the child does; New starts from
+the parent. Styles in use lists a child only where something is drawn in it.
+
+A drawing of R12 is dimensioned as any other (DIMLINEAR under a restored style draws in it). It has no dictionary, so its
+dimensions are tied to no object (DIMREASSOCIATE says so), and DIMARC, DIMJOGGED, LEADER and multileaders are refused,
+the format having none of them. A drawing older than R2000 that leaves MEASUREMENT out, or a file with no header, reads it
+as 0, as AutoCAD 2021 reads it: CENTER loaded into one has dashes of 1.25, not 31.75, and a hatch pattern is the inch one.
+MEASUREMENT is not written into its header. The dimension variables the header of a drawing older than R2000 leaves out
+are AutoCAD 2021's own (measured): an R12 file of LINEs alone reads DIMTXT and DIMASZ 0.18, DIMZIN 0 and the style
+Standard, and those that differ from the metric ones are written into its header. A DXF of R12, or one with no version,
+written without the HEADER or BLOCKS section, the LTYPE, LAYER, STYLE, APPID or DIMSTYLE table, or the dimension style
+Standard is given them when it is opened, recovered or taken as a template.
 
 The Override of the Dimension Style Manager sets overrides of the current style, as AutoCAD's does: with no dimension selected, OK writes
 the variables that were changed into the drawing's dimension variables (what typing DIMTXT 7 does), and the dimensions drawn next take
@@ -4506,7 +4546,9 @@ While a style dialog, BATTMAN or FIND is open, work sent from another program (R
 The Text Style dialog, the Dimension Style Manager, the Multileader Style Manager and the Table Style dialog are each one undo step,
 as AutoCAD's U takes back all a style dialog did: New, Apply, Set current and Apply again in the Text Style dialog are one U, named
 STYLE, and Apply followed by Cancel keeps what was applied as that one step. A failed edit in the dialog (a name the drawing refuses)
-is taken back alone and the dialog goes on. The New of the Multileader Style Manager and of the Table Style dialog adds its style when
+is taken back alone and the dialog goes on. The New of the Multileader Style Manager starts from the style chosen under Start with; with none, from the current style,
+and in a drawing with no multileader style from the Standard AutoCAD 2021 gives such a drawing (text and arrowheads 4 in
+millimetres, 0.18 in inches). The New of the Multileader Style Manager and of the Table Style dialog adds its style when
 the Modify dialog over it is closed with OK, one step with the settings made there; Cancel there adds no style. A name a style dialog
 refuses is said in a sentence, with no .NET "Parameter name" under it. The Width factor of a text style is from 0.01 to 100 ("Invalid
 Width Factor, please enter a new value." otherwise; a style that has a width outside that keeps it). A text height of nought or less in the
@@ -5028,7 +5070,7 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 
 The units variables are the header's and what UNITS sets, so that LUPREC 2 writes the points of Recent Input to two places;
 LUNITS takes 1 to 5, LUPREC and AUPREC 0 to 8, AUNITS 0 to 4, INSUNITS 0 to 24 (a drawing of R12 has no `$INSUNITS` or
-`$MEASUREMENT` and says so), INSUNITSDEFSOURCE and INSUNITSDEFTARGET 0 to 24 (1 inches by default, persisted in app settings, substituting for unitless source blocks/external references or a unitless target drawing during `INSERT`, `-INSERT`, `MINSERT`, `XATTACH`, `-XREF` and sheet-set `Place on Sheet`; API/MCP `insert_block_with_attributes` and `CadAttachRequest` without a command session do not apply them), and ANGBASE any angle, kept from 0 up to a turn and taken as typed, `-5` being `355`, whatever
+`$MEASUREMENT`, reads MEASUREMENT 0, and says so when either is set), INSUNITSDEFSOURCE and INSUNITSDEFTARGET 0 to 24 (1 inches by default, persisted in app settings, substituting for unitless source blocks/external references or a unitless target drawing during `INSERT`, `-INSERT`, `MINSERT`, `XATTACH`, `-XREF` and sheet-set `Place on Sheet`; API/MCP `insert_block_with_attributes` and `CadAttachRequest` without a command session do not apply them), and ANGBASE any angle, kept from 0 up to a turn and taken as typed, `-5` being `355`, whatever
 ANGBASE and ANGDIR are. PLINEWID is the width PLINE starts at (`Current line-width is 5.0000`), a negative one refused with
 `Cannot set PLINEWID to that value.` and not asked again (and PLINE's Undo restores `PLINEWID` and the active width to the initial `PLINEWID` when all remaining segments keep the initial uniform width or to `0` once any remaining segment carries a custom width, while PLINE Arc Radius refuses `0` with `Value must be nonzero.` and re-prompts); PLINEGEN 1 gives the polylines PLINE, RECTANG, POLYGON and DONUT make the
 linetype generation of the whole polyline. PDMODE accepts only AutoCAD's valid point-display bitmasks (`0`–`4`, `32`–`36`, `64`–`68`, `96`–`100`), refusing intermediate values like `5` or `10` with `Cannot set PDMODE to that value.`. FILLMODE 0 draws a SOLID and a wide polyline by its outline and draws nothing for
@@ -5133,6 +5175,47 @@ in OpenCAD2D's own words; the rule it takes, drawn from the limits it was made w
 kind, with On/off for a switch; and where its value is kept, in the drawing, in the app's settings file or for the session
 only. SYSVDLG asks the window to show the window; where none does, it writes
 `The System Variables window needs the app; SETVAR works at the command line.`
+
+### NCOPY, FLATTEN, TCOUNT, TORIENT, BLOCKREPLACE, COPYM and BCOUNT
+
+NCOPY is AutoCAD's command and the others are its Express Tools. Each is one undo step, runs from AutoLISP's `(command ...)`
+and works in the Block Editor. A command that opens a dialog in AutoCAD asks on the command line here.
+
+- **NCOPY** copies the objects picked inside a block reference or an external reference, where they stand, and then asks for
+  `Specify base point or [Displacement/Multiple]` as COPY does (after Multiple, `[Displacement]`; AutoCAD 2021 offers no
+  mOde here). A pick takes the object nearest to the point: a circle of radius 100 picked on it is taken over a line 4
+  away, a polyline 20 wide is picked on its border, 10 from its centre line, and the empty corner of a triangle's box picks
+  nothing. A fill counts as nearest anywhere inside it. What a frozen or off layer or an XCLIP hides is not taken. A line 10 long held by a block inserted at scale 2 is
+  copied 20 long, a circle of radius 5 in a block scaled (2, 1, 1) comes as an ellipse of radii 10 and 5, and an object
+  picked in any cell of a MINSERT is copied where the first cell has it, a layer 0 object keeping layer 0 there. An attribute is found but not copied:
+  `1 objects were invalid for COPY`. `Settings` chooses Insert or Bind, kept for the session: from a reference `ref`, the
+  layer `XL` is `XL` with Insert and `ref$0$XL` with Bind, the dimension style `DS` then `ref$0$DS` and its arrowhead
+  block `NB` `$0$NB`; a multileader style keeps its name. NCOPY takes no object of the space itself and no selection made
+  before, and it copies from a block on a locked layer.
+- **FLATTEN** puts the objects selected on the XY plane with a normal of +Z and no thickness. A circle tilted by the normal
+  (0, 0.6, 0.8) becomes the ellipse of ratio 0.8 that it shows from above, a vertical XLINE or RAY a point, a tilted arc of a
+  polyline eight arcs that follow it. A block that is not flat is replaced by a flat copy `NAME-flat-1`, where the copy is
+  flatter in something; where nothing in the block can be flattened the block stays. A tilted reference to a block with
+  depth, or one seen edge on or sheared from above, is taken apart. A second FLATTEN of the same objects changes nothing
+  (AutoCAD 2021 makes `NAME-flat-1-flat-1`). `Remove hidden lines?` is asked as AutoCAD asks it; a flat drawing has none to
+  remove. What it cannot put flat stays as it was and is counted (`2 object(s) could not be flattened.`): a tilted table,
+  dimension, multileader, hatch or external reference, a tilted MINSERT, a text seen
+  from behind, a SOLID or 3DFACE standing on edge, a mesh or 3D solid, and an unnamed block drawn off the plane. A level external reference is moved to Z 0; what it holds is not changed or
+  counted.
+- **TCOUNT** numbers TEXT and MTEXT sorted by X, by Y or in the order selected, from `start,increment` (`05,5` gives 5, 10,
+  15), as Overwrite, Prefix, Suffix or Find&replace. Each paragraph of an MTEXT takes a number of its own, and its formatting
+  stays.
+- **TORIENT** turns texts and the attributes of block references about the middle of their words: to one angle, or with
+  `Most Readable` by half a turn where they read upside down (above 90 degrees up to and including 270). A text not parallel
+  to the current UCS, one seen from behind too, is left out.
+- **BLOCKREPLACE** and **-BLOCKREPLACE** make every reference of one block, nested and changed dynamic ones too, a reference
+  of another, where it stands and as it is scaled, turned and layered; references on locked layers stay. A block is typed,
+  listed with `?` or taken from an object with `=`, and `Purge unused blocks?` can remove the old one, saying so where it is still referenced and stays. The prompts after the
+  first are our own: they are not measured in AutoCAD.
+- **COPYM** copies with `Repeat` (the last step again), `Divide` (30 into 3 puts copies at 10, 20 and 30), `Measure` (every
+  15 along 40 puts them at 15 and 30) and `Undo`. AutoCAD's dynamic `Array` option is not there.
+- **BCOUNT** lists how many references of each block the objects selected hold, or the whole space on Enter:
+  `OLD.....2`. The layout of the list is our own: it is not measured in AutoCAD.
 
 ## User coordinate systems
 
@@ -6179,6 +6262,22 @@ a 3D solid, a mesh or a surface) shows the General group alone:
 | OLE Object | Position X and Y, Width, Height, Scale width, Scale height, Lock aspect, Plot quality (OLE) | Type, Source application |
 | Tolerance | Dim style (Misc), Dim line color (Lines & Arrows), Text color, Text height (Text) | |
 | Region | | Area, Perimeter (Geometry) |
+
+On an annotative multileader, Contents, Text style, Text color and Defined width are written at every annotation scale it
+is shown at, the width by its grip too. Rotation is each scale's own: the palette shows and changes that of the current
+scale, so words turned 30 degrees at 1:100 stay level at 1:50. Each change is one undo step.
+
+The words of a multileader whose Text color is ByBlock or ByLayer are drawn, plotted and exploded in the multileader's
+own colour: on a red multileader they are red, on one of colour ByLayer they take its layer's.
+
+A multileader with Frame text on has a frame round the ink of its words, the landing gap off it on every side: "Hello"
+of txt.shx 0.18 high with a gap of 0.09 has a frame 0.84 by 0.36. It is drawn and plotted in the colour of the leader
+lines, in the multileader's own where that is ByBlock or ByLayer, with its linetype and the lineweight of its leader
+lines. It goes round the words as they are drawn, in a replacement font too, and the Multileader Style Manager's preview
+shows it. Lines under or over words count in its height and not in its width. Stacked fractions are set a little
+differently from AutoCAD, so that their frame is narrower: 0.63 for 0.66 round "A1/2B" 0.18 high. For a face whose
+file is not read, as of a .ttc collection, the frame goes round the letters' advances. EXPLODE gives the frame as a
+polyline of the colour ByBlock.
 
 A spline's Degree and Closed, a table's rows and columns, and a wipeout's boundary are read here and changed by their own commands
 (SPLINEDIT, TABLE and TABLEDIT, WIPEOUT). A second point set to the base point of an xline or a ray, a direction vector of no length,

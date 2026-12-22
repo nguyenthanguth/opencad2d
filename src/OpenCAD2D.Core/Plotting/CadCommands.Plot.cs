@@ -720,7 +720,8 @@ namespace OpenCAD2D
             }
             else
             {
-                bool measurementInches = c.Document.Database.Measurement == DxfMeasurementValue.English;
+                bool measurementInches =
+                    CadHeaderDefaults.MeasurementOf(c.Document.Database) == DxfMeasurementValue.English;
                 string defaultPaperUnit = measurementInches ? "Inches" : "Millimeters";
                 yield return CadPrompt.ForKeyword(
                     "Enter paper units",

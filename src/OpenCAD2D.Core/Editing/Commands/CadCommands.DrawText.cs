@@ -682,6 +682,65 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Fits an aligned (its height) or fitted (its width factor) text a program made or changed to the span of its two
+        /// points, and turns it along them, as AutoCAD 2021 does at every <c>entmake</c> and <c>entmod</c> (accoreconsole: "iiii"
+        /// 10 high in opencad2d.shx, fitted from (7, 3) to (200, 0), is given a width factor of 26.4416 whatever its list says,
+        /// and a rotation of 6.2676; written backwards it is turned half round more; its second point takes the elevation of
+        /// its first). An attribute definition is fitted by its tag. A text written backwards or upside down is fitted as one that
+        /// is not, and so is one with a vertical mode, which it keeps with its first point (AutoCAD 2021: 72 of 5 and 73 of 2
+        /// gives the 26.4416 of 73 of 0). An attribute of several lines, and a vertical SHX text, set to Fit or Aligned, are left as they
+        /// are, as are two points that coincide.
+        /// </summary>
+        internal static void RefitSpanned(CadDocument document, DxfDBText text)
+        {
+            if (IsMultiline(text) || document.IsVerticalShxText(text))
+            {
+                return;
+            }
+
+            GeoVector3 normal = text.Normal;
+            GeoPoint3 first = DxfEntity.WorldToOcs(normal, text.Position);
+            GeoPoint3 second = DxfEntity.WorldToOcs(normal, text.AlignmentPoint);
+            double dx = second.X - first.X;
+            double dy = second.Y - first.Y;
+
+            if (Math.Sqrt((dx * dx) + (dy * dy)) <= 1E-9)
+            {
+                return;
+            }
+
+            if (Math.Abs(second.Z - first.Z) > 1E-9)
+            {
+                text.AlignmentPoint = DxfEntity.OcsToWorld(normal, new GeoPoint3(second.X, second.Y, first.Z));
+            }
+
+            bool backwards = text.IsMirroredInX;
+            bool upsideDown = text.IsMirroredInY;
+            DxfTextVerticalMode vertical = text.VerticalMode;
+            double angle = Math.Atan2(dy, dx) + (backwards ? Math.PI : 0.0);
+            text.Rotation = angle < 0.0 ? angle + (2.0 * Math.PI) : angle % (2.0 * Math.PI);
+
+            // The fonts measure no mirrored text, and only one on its baseline is fitted: it is measured as such a text, and
+            // gets its flags and its mode back.
+            GeoPoint3 start = text.Position;
+            text.IsMirroredInX = false;
+            text.IsMirroredInY = false;
+            text.VerticalMode = DxfTextVerticalMode.TextBase;
+
+            try
+            {
+                RealignDbText(document, text);
+            }
+            finally
+            {
+                text.VerticalMode = vertical;
+                text.IsMirroredInX = backwards;
+                text.IsMirroredInY = upsideDown;
+                text.Position = start;
+            }
+        }
+
+        /// <summary>
         /// What decides where a text held by another point starts: its words (the tag of an attribute definition, which AutoCAD
         /// aligns by), height, turn, style, width factor, slant, mirror flags and justification. Null for a text left on its baseline
         /// and for any other entity.
