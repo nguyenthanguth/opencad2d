@@ -114,6 +114,7 @@
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <CheckBox
                             x:Name="AlwaysBox"
+                            AutomationProperties.Name="Always perform my current choice"
                             Style="{StaticResource GhCheckBox}"
                             IsChecked="{Binding AlwaysPerform, Mode=TwoWay}"
                             VerticalAlignment="Center"

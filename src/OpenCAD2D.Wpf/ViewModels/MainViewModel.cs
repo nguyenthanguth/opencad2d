@@ -2422,6 +2422,7 @@ namespace OpenCAD2D.Wpf
                 ? null
                 : new LayerManagerViewModel(_current.Document, Say, _current.Session)
                 {
+                    AskTurnCurrentOff = TurnsCurrentLayerOff,
                     OpenLayerStates = () =>
                     {
                         if (_current != null && !_current.Session.IsRunning)
@@ -3142,6 +3143,9 @@ namespace OpenCAD2D.Wpf
                     break;
                 case "STYLESMANAGER":
                     OnPlotStylesRequested(e);
+                    break;
+                case "PLOTSTYLE":
+                    OnPlotStyleRequested(e);
                     break;
                 case "PLOT":
                 case "PAGESETUP":

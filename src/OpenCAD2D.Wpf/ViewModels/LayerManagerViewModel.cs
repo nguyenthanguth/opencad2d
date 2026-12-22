@@ -322,20 +322,25 @@ namespace OpenCAD2D.Wpf
         /// <param name="row">The row clicked or edited.</param>
         /// <param name="change">What changes one layer, given its name.</param>
         /// <param name="changeAll">What changes all the layers chosen in one edit, given their names, so that the window is told once; null to change each by <paramref name="change"/>.</param>
+        /// <param name="leftOut">The layers left out of the change; null for none. With all of them left out there is no edit, and false.</param>
         /// <returns>Whether every change was made.</returns>
         internal bool Each(
             LayerRowViewModel row,
             Func<string, CadEditResult> change,
-            Func<IReadOnlyList<string>, CadEditResult> changeAll = null
+            Func<IReadOnlyList<string>, CadEditResult> changeAll = null,
+            Predicate<string> leftOut = null
         )
         {
-            List<string> names = row.IsChosen
-                ? Rows.Where(r => r.IsChosen).Select(r => r.Name).ToList()
-                : new List<string>();
+            List<string> names = NamesOf(row);
+
+            if (leftOut != null)
+            {
+                names.RemoveAll(leftOut);
+            }
 
             if (names.Count < 2)
             {
-                return RunLayerEdit(() => change(row.Name));
+                return names.Count == 1 && RunLayerEdit(() => change(names[0]));
             }
 
             bool all = true;
@@ -371,6 +376,62 @@ namespace OpenCAD2D.Wpf
             }
 
             return all;
+        }
+
+        /// <summary>The names of the layers a box of a row changes: those of every row chosen where it is one of two or more, else its own.</summary>
+        private List<string> NamesOf(LayerRowViewModel row)
+        {
+            List<string> names = row.IsChosen
+                ? Rows.Where(r => r.IsChosen).Select(r => r.Name).ToList()
+                : new List<string>();
+
+            return names.Count < 2 ? new List<string> { row.Name } : names;
+        }
+
+        /// <summary>
+        /// Gets or sets what is asked before the current layer is turned off (Layer - Current Layer Off): true to turn it off,
+        /// false to keep it on. Null for none, when it is turned off.
+        /// </summary>
+        public Func<bool> AskTurnCurrentOff { get; set; }
+
+        /// <summary>Asks about the current layer where it is on and among layers about to be turned off.</summary>
+        /// <returns>The current layer's name where it is to be kept on, else null.</returns>
+        private string CurrentKeptOn(IEnumerable<string> turningOff)
+        {
+            string current = Document.Database.Clayer;
+            bool asks =
+                turningOff.Contains(current, StringComparer.OrdinalIgnoreCase)
+                && Document.Database.LayerTable.Any(l =>
+                    !l.IsOff && string.Equals(l.Name, current, StringComparison.OrdinalIgnoreCase)
+                );
+
+            return !asks || AskTurnCurrentOff == null || AskTurnCurrentOff() ? null : current;
+        }
+
+        /// <summary>The On box of a row, and of every row chosen with it; the current layer asked about first.</summary>
+        /// <returns>Whether every layer was changed.</returns>
+        internal bool SetOn(LayerRowViewModel row, bool on)
+        {
+            string kept = on ? null : CurrentKeptOn(NamesOf(row));
+            // The current layer kept on, and the layers that are so already: an edit of those alone is an empty undo step.
+            var leftOut = new HashSet<string>(
+                Document.Database.LayerTable.Where(l => l.IsOff != on).Select(l => l.Name),
+                StringComparer.OrdinalIgnoreCase
+            );
+
+            if (kept != null)
+            {
+                leftOut.Add(kept);
+            }
+
+            bool all = Each(
+                row,
+                name => CadLayerEditor.SetOn(Document, name, on),
+                names => CadLayerEditor.SetOn(Document, names, on),
+                leftOut.Contains
+            );
+
+            return all && kept == null;
         }
 
         /// <summary>
@@ -923,15 +984,7 @@ namespace OpenCAD2D.Wpf
         {
             get => _layer.IsOn;
             set =>
-                Change(
-                    _owner.HasChange(this, r => value != r._layer.IsOn)
-                        && _owner.Each(
-                            this,
-                            name => CadLayerEditor.SetOn(_owner.Document, name, value),
-                            names => CadLayerEditor.SetOn(_owner.Document, names, value)
-                        ),
-                    nameof(IsOn)
-                );
+                Change(_owner.HasChange(this, r => value != r._layer.IsOn) && _owner.SetOn(this, value), nameof(IsOn));
         }
 
         /// <summary>Gets or sets whether the layer is frozen; the current layer is refused.</summary>

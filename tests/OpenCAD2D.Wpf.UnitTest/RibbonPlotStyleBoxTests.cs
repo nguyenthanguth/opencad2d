@@ -52,7 +52,10 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.True(model.CanChoosePlotStyle);
             Assert.Equal("ByLayer", model.CurrentPlotStyle);
-            Assert.Equal(new[] { "ByLayer", "ByBlock", "Normal", "Style 1" }, model.CurrentPlotStyleOptions);
+            Assert.Equal(
+                new[] { "ByLayer", "ByBlock", "Normal", "Style 1", "Select Plot Style..." },
+                model.CurrentPlotStyleOptions
+            );
 
             // Nothing selected: sets CPLOTSTYLE and leaves the lines alone.
             model.CurrentPlotStyle = "Style 1";

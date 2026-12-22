@@ -217,13 +217,21 @@ a style, whatever command draws it; ByLayer, and a drawing plotted by colour, le
 
 **-PLOTSTYLE** says `Current plot style is "ByLayer"` and asks `Enter an option [?/Current]:`. `?` lists `ByLayer`, `ByBlock`,
 `Normal` and the table's styles; `Current` asks `Set current plot style:` until a name is taken (`Unknown plot style.` asks
-again) or Enter is pressed; Enter at the option ends the command. **PLOTSTYLE** is AutoCAD's Current Plot Style dialog; that
-dialog is not built yet, so PLOTSTYLE asks what -PLOTSTYLE asks. In a drawing plotted by colour both only say that the plot style
-is the colour: `Plot styles are mapped to an object's color property when in color-dependent plot style mode.` and on.
+again) or Enter is pressed; Enter at the option ends the command. In a drawing plotted by colour PLOTSTYLE and -PLOTSTYLE only
+say that the plot style is the colour: `Plot styles are mapped to an object's color property when in color-dependent plot style
+mode.` and on.
+
+**PLOTSTYLE** opens AutoCAD's dialog: **Current Plot Style** with nothing selected ("Current plot style:"), which sets
+CPLOTSTYLE, and **Select Plot Style** with objects selected ("Original:", `*VARIES*` where they differ), which sets theirs
+(objects on a locked layer are left out). The list holds ByLayer, ByBlock, Normal and the styles of the **Active plot style
+table**, the .stb files the Plot dialog lists (and None); choosing another changes the current layout's table ("Attached to:"
+names Model or the layout). **Editor...** opens the Plot Style Table Editor on it; what the editor saves stays saved. A double
+click on a style is OK. All the changes of one OK are one undo step, and Cancel changes nothing in the drawing. With FILEDIA or
+CMDDIA 0, run by AutoLISP, a script or a program, or with no window, PLOTSTYLE asks what -PLOTSTYLE asks.
 
 The **Plot Style** box of Home > Properties and the Plot style row of the Properties palette show and set it with nothing
 selected, and the selected objects' plot style when some are (blank where they differ); in a drawing plotted by colour they stay
-greyed and read `ByColor`. The box has no *Select Plot Style...* item yet.
+greyed and read `ByColor`. The last item of the box, **Select Plot Style...**, runs PLOTSTYLE.
 
 ## The PDF
 
@@ -289,7 +297,7 @@ pages of a small plan is 30.0 ms where it was 35.3 ms (the less it writes, the l
 | STYLESMANAGER | the Plot Styles folder: the plot style tables to edit, make and delete, [below](#plot-style-tables) |
 | CONVERTCTB | converts a `.ctb` plot style table into a colour-mapped `.stb` table |
 | CONVERTPSTYLES | converts the current drawing between colour-dependent (CTB) and named (STB) plot style modes |
-| PLOTSTYLE, -PLOTSTYLE | the plot style new objects take, [below](#the-plot-style-of-new-objects); PLOTSTYLE has no dialog yet and asks what -PLOTSTYLE asks |
+| PLOTSTYLE, -PLOTSTYLE | the plot style of new or selected objects and the layout's table, [below](#the-plot-style-of-new-objects) |
 | PREVIEW | the plot preview of the space's page setup over the whole window; its Plot asks for the file and writes the PDF |
 | -PLOT | AutoCAD's plot on the command line |
 

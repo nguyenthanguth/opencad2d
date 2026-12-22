@@ -35,7 +35,7 @@ namespace OpenCAD2D
         {
             registry.Add(new CadCommand("CONVERTCTB", ConvertCtb));
             registry.Add(new CadCommand("CONVERTPSTYLES", ConvertPstyles));
-            registry.Add(new CadCommand("PLOTSTYLE", PlotStyleTyped));
+            registry.Add(new CadCommand("PLOTSTYLE", PlotStyleDialog, true));
             registry.Add(new CadCommand("-PLOTSTYLE", PlotStyleTyped));
             registry.AddVariable(CurrentPlotStyleVariable());
         }

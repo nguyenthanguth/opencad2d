@@ -316,8 +316,54 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public ICommand ToggleLayerOnCommand =>
             _toggleLayerOn ??= new DelegateCommand(p =>
-                ToggleLayer(p, (d, l) => CadLayerEditor.SetOn(d, l.Name, !l.IsOn))
-            );
+            {
+                if (
+                    p is CadLayerInfo layer
+                    && layer.IsOn
+                    && string.Equals(layer.Name, _current?.Document.Database.Clayer, StringComparison.OrdinalIgnoreCase)
+                    && !TurnsCurrentLayerOff()
+                )
+                {
+                    return;
+                }
+
+                ToggleLayer(p, (d, l) => CadLayerEditor.SetOn(d, l.Name, !l.IsOn));
+            });
+
+        /// <summary>
+        /// Gets or sets how the workspace asks Layer - Current Layer Off when the current layer is turned off: true to turn it
+        /// off, false to keep it on, null for the window closed, which keeps it on;
+        /// <see cref="LayerCurrentOffViewModel.AlwaysPerform"/> set where Always perform my current choice was ticked. Null for
+        /// none, when the layer is turned off.
+        /// </summary>
+        public Func<LayerCurrentOffViewModel, bool?> AskTurnCurrentLayerOff { get; set; }
+
+        /// <summary>
+        /// Whether the current layer is to be turned off: the answer kept (<see cref="GlobalSettings.CurrentLayerOff"/>), else
+        /// the one asked, kept and saved where Always perform my current choice was ticked.
+        /// </summary>
+        internal bool TurnsCurrentLayerOff()
+        {
+            if (_settings.CurrentLayerOff != "Ask")
+            {
+                return _settings.CurrentLayerOff == "Yes";
+            }
+
+            if (AskTurnCurrentLayerOff == null)
+            {
+                return true;
+            }
+
+            var question = new LayerCurrentOffViewModel();
+            bool? off = AskTurnCurrentLayerOff(question);
+
+            if (off.HasValue && question.AlwaysPerform)
+            {
+                ChangeSettings(s => s.CurrentLayerOff = off.Value ? "Yes" : "No", "Always perform my current choice");
+            }
+
+            return off == true;
+        }
 
         /// <summary>
         /// Gets the command of the sun or snowflake glyph of a layer: it freezes the layer or thaws it; freezing the current
@@ -366,6 +412,11 @@ namespace OpenCAD2D.Wpf
         {
             get
             {
+                if (EntryShown(nameof(SelectedLayerState)) is string entry)
+                {
+                    return entry;
+                }
+
                 List<CadLayerStateRow> rows = LayerStateRows();
                 CadLayerStateRow same = rows.FirstOrDefault(r =>
                     r.SameAsDrawing && (r.Mask & CadLayerStates.LastRestored) != 0
@@ -378,9 +429,11 @@ namespace OpenCAD2D.Wpf
                 {
                     if (value == NewLayerState || value == ManageLayerStates)
                     {
-                        StartCommand("LAYERSTATE");
+                        PickBoxEntry(nameof(SelectedLayerState), value, () => StartCommand("LAYERSTATE"));
+                        return;
                     }
-                    else if (!RefusedWhileOpening("-LAYER"))
+
+                    if (!RefusedWhileOpening("-LAYER"))
                     {
                         StartCommand("-LAYER");
                         Execute("stAte");

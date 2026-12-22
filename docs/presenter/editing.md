@@ -6199,6 +6199,16 @@ chosen layer, as one undo step; a row that is not among the chosen is changed al
 deletes every chosen layer it can, as one undo step, and says on the command line why it kept each of the others (the current
 layer, layer 0, a layer with objects on it).
 
+#### Turning the current layer off
+
+Turning the current layer off by the On bulb of the Layer manager or by the bulb of the ribbon's layer box asks
+**Layer - Current Layer Off** first, as AutoCAD 2021 does, and so does the manager's "Isolate Selected Layers": "The current
+layer will be turned off. What do you want to do?", **Turn the current layer off** or **Keep the current layer on** (the default;
+Esc and the close button do the same). With several layers chosen, keeping the current one on still turns off the others.
+**Always perform my current choice** keeps the answer in Global settings (`currentLayerOff`) and it is not asked again until
+it is set back to Ask in Options > System > Hidden Messages Settings; closing the question is never kept. -LAYER Off and
+LAYOFF ask on the command line in their own way, and AutoLISP, the Remote channel, Python and MCP never see the window.
+
 The Layer manager renames a layer in place: F2, a slow second click on the chosen name, a double click on it, or Rename
 Layer (F2) of its right-click menu opens the name cell with the whole name chosen; Enter or a click elsewhere keeps the
 name typed, as one undo step, Esc keeps the old one. Layer 0 and a layer of an xref are refused at once, the cell left

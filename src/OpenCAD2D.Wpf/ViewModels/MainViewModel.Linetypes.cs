@@ -35,6 +35,7 @@ namespace OpenCAD2D.Wpf
         {
             get =>
                 _current == null ? string.Empty
+                : EntryShown(nameof(CurrentLinetype)) is string entry ? entry
                 : SelectedGeneral() is CadSharedGeneral shared ? Shown(shared.Linetype)
                 : _current.Document.Database.Celtype;
             set
@@ -46,16 +47,19 @@ namespace OpenCAD2D.Wpf
 
                 if (value == OtherLinetypeOption)
                 {
-                    OpenLinetypeManager();
-                }
-                else
-                {
-                    CadEditResult result = SetOnOpenLayers(SelectedHandles(), "Linetype", value);
-
-                    if (!result.Succeeded)
+                    PickBoxEntry(nameof(CurrentLinetype), value, () =>
                     {
-                        Say(result.Message);
-                    }
+                        OpenLinetypeManager();
+                        RaiseCurrentLinetype();
+                    });
+                    return;
+                }
+
+                CadEditResult result = SetOnOpenLayers(SelectedHandles(), "Linetype", value);
+
+                if (!result.Succeeded)
+                {
+                    Say(result.Message);
                 }
 
                 RaiseCurrentLinetype();

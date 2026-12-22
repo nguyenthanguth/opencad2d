@@ -1097,7 +1097,7 @@ namespace OpenCAD2D
                 true
             );
 
-        /// <summary>The General group of one entity, in AutoCAD 2021's order (Thickness only for kinds with group 39); the names its Plot style row offers are those given (<see cref="CadCurrentPlotStyle.Names"/>, as the ribbon lists them), the drawing's own where none are.</summary>
+        /// <summary>The General group of one entity, in AutoCAD 2021's order (Thickness only for kinds with group 39); the names its Plot style row offers are those given (<see cref="CadCurrentPlotStyle.Names(CadDocument)"/>, as the ribbon lists them), the drawing's own where none are.</summary>
         private static CadPropertyGroup General(
             DxfEntity entity,
             DxfDatabase database,

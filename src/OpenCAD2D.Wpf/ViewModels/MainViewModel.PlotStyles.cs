@@ -32,6 +32,21 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets how the workspace shows the Plot Styles dialog of STYLESMANAGER; the dialog edits the files itself. Null for none, when STYLESMANAGER lists the tables on the command line.</summary>
         public Func<PlotStylesManagerViewModel, bool> ShowPlotStyles { get; set; }
 
+        /// <summary>Gets or sets how the workspace shows PLOTSTYLE's Current Plot Style and Select Plot Style dialog: true when OK was pressed. Null for none, when PLOTSTYLE asks -PLOTSTYLE's prompts.</summary>
+        public Func<PlotStyleSelectViewModel, bool> ShowSelectPlotStyle { get; set; }
+
+        /// <summary>PLOTSTYLE's dialog, over the drawing and the objects selected.</summary>
+        private void OnPlotStyleRequested(CadUiRequestEventArgs e)
+        {
+            if (ShowSelectPlotStyle == null || !(e.Payload is CadPlotStyleRequest request))
+            {
+                return;
+            }
+
+            ShowSelectPlotStyle(new PlotStyleSelectViewModel(request));
+            e.Handled = true;
+        }
+
         /// <summary>STYLESMANAGER's dialog, over the document's plot style folder.</summary>
         private void OnPlotStylesRequested(CadUiRequestEventArgs e)
         {

@@ -8,6 +8,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gives the view model the windows of plot style tables.</summary>
         private void AttachPlotStyles()
         {
+            _model.ShowSelectPlotStyle = dialog => PlotStyleSelectWindow.Show(Window.GetWindow(this), dialog);
             _model.ShowPlotStyles = dialog =>
             {
                 Window owner = Window.GetWindow(this);

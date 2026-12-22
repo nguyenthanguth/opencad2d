@@ -380,15 +380,15 @@ namespace OpenCAD2D.Wpf
         public bool PlotsByName => !Document.Database.PlotStyleMode;
 
         /// <summary>Gets whether Edit… can be pressed: the table chosen is a file of the plot style folder.</summary>
-        public bool CanEditStyleSheet =>
-            !string.IsNullOrWhiteSpace(Document.PlotStyleFolder)
-            && _settings.StyleSheet.Length > 0
+        public bool CanEditStyleSheet => IsEditableStyleSheet(Document.PlotStyleFolder, _settings.StyleSheet);
+
+        /// <summary>Whether a table's editor can open: the table named is a file of the plot style folder.</summary>
+        internal static bool IsEditableStyleSheet(string folder, string table) =>
+            !string.IsNullOrWhiteSpace(folder)
+            && table.Length > 0
             && CadPlotStyleFolder
-                .Names(
-                    Document.PlotStyleFolder,
-                    _settings.StyleSheet.EndsWith(".stb", StringComparison.OrdinalIgnoreCase)
-                )
-                .Any(n => string.Equals(n, _settings.StyleSheet, StringComparison.OrdinalIgnoreCase));
+                .Names(folder, table.EndsWith(".stb", StringComparison.OrdinalIgnoreCase))
+                .Any(n => string.Equals(n, table, StringComparison.OrdinalIgnoreCase));
 
         /// <summary>Gets whether New… can be pressed: the document has a plot style folder to make the table in.</summary>
         public bool CanNewStyleSheet => !string.IsNullOrWhiteSpace(Document.PlotStyleFolder);
