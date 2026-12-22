@@ -198,7 +198,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void CadTextInk_TtcSecondFaceMsPGothic_MeasuresProportionallyViaCanvasMeasure()
+        public void CadTextInk_ReadsMsPGothic_TheSecondFaceOfItsCollection_AsWideAsTheCanvasDrawsIt()
         {
             string fontsFolder = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
 
@@ -220,14 +220,14 @@ namespace OpenCAD2D.Wpf.UnitTest
                 double w0 = ink.Next("0", ref b).Advance;
                 double ww = ink.Next("W", ref c).Advance;
 
-                Assert.False(
-                    ink.IsRead,
-                    $"Expected MS PGothic (ttc face 1) to use canvas measure instead of MS Gothic face 0 (i={wi:F4}, 0={w0:F4}, W={ww:F4})."
-                );
+                Assert.True(ink.IsRead, "Expected MS PGothic, face 1 of msgothic.ttc, to be read from its file.");
                 Assert.True(
                     wi < w0 && w0 < ww,
                     $"Expected proportional MS PGothic advances i < 0 < W, got i={wi:F4}, 0={w0:F4}, W={ww:F4}."
                 );
+                Assert.Equal(SkiaCanvasRenderer.MeasureWidth("MS PGothic", false, false, "i"), wi, 0.01);
+                Assert.Equal(SkiaCanvasRenderer.MeasureWidth("MS PGothic", false, false, "0"), w0, 0.01);
+                Assert.Equal(SkiaCanvasRenderer.MeasureWidth("MS PGothic", false, false, "W"), ww, 0.01);
             }
             finally
             {
