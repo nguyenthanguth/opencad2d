@@ -1175,10 +1175,18 @@ namespace OpenCAD2D.Wpf
                 _model.TableCellChanged += OnTableCellChanged;
                 _model.CellGripDragRequested = grip => CanvasView.DragCellGrip(grip);
                 _model.CommitPendingView = () => CanvasView.CommitView();
-                _model.ShowBlocksPalette = dialog => BlocksPaletteWindow.Show(Window.GetWindow(this), dialog);
+                MainViewModel inserter = _model;
+                _model.ShowBlocksPalette = palette =>
+                {
+                    BlocksPaletteWindow.ShowPalette(Window.GetWindow(this), inserter, palette);
+                    return true;
+                };
+                _model.CloseBlocksPalette = BlocksPaletteWindow.ClosePalette;
                 _model.ShowWriteBlock = dialog => WriteBlockWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowAttributeDefinition = dialog =>
                     AttributeDefinitionWindow.Show(Window.GetWindow(this), dialog);
+                _model.ShowEditAttributeDefinition = dialog =>
+                    EditAttributeDefinitionWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowAttributeEditor = dialog => AttributeEditorWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowBlockAttributeManager = dialog =>
                     BlockAttributeManagerWindow.Show(Window.GetWindow(this), dialog);
@@ -1229,6 +1237,7 @@ namespace OpenCAD2D.Wpf
                 AttachPlotStyles();
                 _model.AskKeepMTextChanges = question =>
                     MTextUnsavedChangesWindow.Ask(Window.GetWindow(this), question);
+                _model.AskTurnCurrentLayerOff = question => LayerCurrentOffWindow.Ask(Window.GetWindow(this), question);
                 _model.ShowParagraph = dialog => ParagraphWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowColumnSettings = dialog => ColumnSettingsWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowBackgroundMask = dialog => MTextMaskWindow.Show(Window.GetWindow(this), dialog);
@@ -1880,6 +1889,31 @@ namespace OpenCAD2D.Wpf
                 menu.Placement = PlacementMode.Bottom;
                 menu.IsOpen = true;
             }
+        }
+
+        /// <summary>View › Interface › Switch Windows: the open drawings dropped under the button, made anew each time.</summary>
+        private void OnSwitchWindows(object sender, RoutedEventArgs e)
+        {
+            if (_model == null)
+            {
+                return;
+            }
+
+            SwitchWindowsMenu((Button)sender).IsOpen = true;
+        }
+
+        /// <summary>
+        /// The Switch Windows menu under its button, not yet open. The button holds it while it is up, as the split arrows hold
+        /// theirs, so that a collapsed panel's drop-down does not close under it.
+        /// </summary>
+        internal ContextMenu SwitchWindowsMenu(Button button)
+        {
+            ContextMenu menu = CadMenus.Make(_model.SwitchWindowsItems());
+            menu.PlacementTarget = button;
+            menu.Placement = PlacementMode.Bottom;
+            menu.Closed += (s, args) => button.ContextMenu = null;
+            button.ContextMenu = menu;
+            return menu;
         }
 
         /// <summary>The Home › Clipboard › Paste menu opening: refreshes Paste to Original Coordinates against the clipboard.</summary>

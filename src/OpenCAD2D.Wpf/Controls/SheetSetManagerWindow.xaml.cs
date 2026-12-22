@@ -63,15 +63,30 @@ namespace OpenCAD2D.Wpf
         /// <param name="owner">The window it is shown over; null for none.</param>
         /// <param name="mainModel">The window's view model, whose drawings it opens.</param>
         /// <param name="model">The view model.</param>
-        public static void ShowPalette(Window owner, MainViewModel mainModel, SheetSetManagerViewModel model)
+        public static void ShowPalette(Window owner, MainViewModel mainModel, SheetSetManagerViewModel model) =>
+            Open(owner, mainModel, model, w => w.Show());
+
+        /// <summary>The palette of <see cref="ShowPalette"/>, with the showing of a new window left to <paramref name="show"/>.</summary>
+        internal static SheetSetManagerWindow Open(
+            Window owner,
+            MainViewModel mainModel,
+            SheetSetManagerViewModel model,
+            Action<SheetSetManagerWindow> show
+        )
         {
             if (_open != null)
             {
                 _open.Activate();
-                return;
+                return _open;
             }
 
             var window = new SheetSetManagerWindow(model) { Owner = owner };
+            CadWindowPlacer.Remember(
+                window,
+                mainModel,
+                s => s.SheetSetWindow,
+                (s, placement) => s.SheetSetWindow = placement
+            );
             _open = window;
             window.Closed += (s, e) =>
             {
@@ -80,7 +95,8 @@ namespace OpenCAD2D.Wpf
             };
             window.Activated += (s, e) => model.Refresh();
             mainModel.NoteSheetSetShown(true);
-            window.Show();
+            show(window);
+            return window;
         }
 
         /// <summary>Closes the palette that is open, as SHEETSETHIDE does; nothing where none is.</summary>

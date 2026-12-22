@@ -1534,7 +1534,7 @@ namespace OpenCAD2D
 
             try
             {
-                GeoAabb3 extents = entity.GeometricExtents;
+                GeoAabb3 extents = CadDefinitionWords.Shown(entity).GeometricExtents;
 
                 if (
                     !Guard.IsFinite(extents.Min.X)
@@ -1742,7 +1742,9 @@ namespace OpenCAD2D
 
             try
             {
-                GeoAabb3 extents = entity is DxfMInsertBlock array ? array.EveryCellExtents : entity.GeometricExtents;
+                GeoAabb3 extents = entity is DxfMInsertBlock array
+                    ? array.EveryCellExtents
+                    : CadDefinitionWords.Shown(entity).GeometricExtents;
 
                 if (
                     !Guard.IsFinite(extents.Min.X)

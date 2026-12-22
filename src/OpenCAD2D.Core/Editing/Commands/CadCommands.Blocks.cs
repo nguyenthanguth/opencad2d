@@ -65,6 +65,8 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("BLOCK", Block, true));
             registry.Add(new CadCommand("-BLOCK", BlockTyped));
             registry.Add(new CadCommand("INSERT", Insert));
+            registry.Add(new CadCommand("BLOCKSPALETTE", c => BlocksPalette(c, "BLOCKSPALETTE")));
+            registry.Add(new CadCommand("BLOCKSPALETTECLOSE", c => BlocksPalette(c, "BLOCKSPALETTECLOSE")));
             registry.Add(new CadCommand("-INSERT", InsertTyped));
             registry.Add(new CadCommand("WBLOCK", WriteBlock, true));
             registry.Add(new CadCommand("-WBLOCK", WriteBlockTyped));
@@ -454,13 +456,13 @@ namespace OpenCAD2D
                 }
             }
 
-            blocks.Sort(
-                (a, b) =>
-                    string.CompareOrdinal(a.Name.ToUpperInvariant(), b.Name.ToUpperInvariant()) != 0
-                        ? string.CompareOrdinal(a.Name.ToUpperInvariant(), b.Name.ToUpperInvariant())
-                        : string.CompareOrdinal(a.Name, b.Name)
-            );
-            return blocks;
+            // Ordinal order of the names in upper case, then of the names; each name is read from its record once.
+            return blocks
+                .Select(b => (b.Name, Upper: b.Name.ToUpperInvariant(), Block: b))
+                .OrderBy(b => b.Upper, StringComparer.Ordinal)
+                .ThenBy(b => b.Name, StringComparer.Ordinal)
+                .Select(b => b.Block)
+                .ToList();
         }
 
         /// <summary>
@@ -772,6 +774,7 @@ namespace OpenCAD2D
                 )
                 {
                     AddsBlock = !exists,
+                    RedefinesBlock = exists,
 
                     // Only the references to a block redefined are drawn again; those of a dynamic block name a *U block of their own.
                     RedrawsUsersOfBlock = exists && !c.Database.BlockTable[name].IsDynamicBlock,
@@ -1109,9 +1112,25 @@ namespace OpenCAD2D
         internal static List<DxfAttributeDefinition> Definitions(DxfBlockTableRecord record) =>
             record.OfType<DxfAttributeDefinition>().Where(d => !d.Constant).ToList();
 
+        /// <summary>BLOCKSPALETTE and BLOCKSPALETTECLOSE: the window's Blocks palette shown, or closed; with no window they say so.</summary>
+        private static IEnumerable<CadPrompt> BlocksPalette(CadCommandContext c, string request)
+        {
+            if (!c.Session.Request(request, c.Document))
+            {
+                c.Write(
+                    "The Blocks palette is a palette of the window; there is none to "
+                        + (request == "BLOCKSPALETTE" ? "show." : "close.")
+                );
+            }
+
+            yield break;
+        }
+
         /// <summary>
         /// INSERT (I): the window's Blocks palette; the block chosen is placed with its insertion options, each asked on the
-        /// command line where it is to be specified on screen, again and again with Repeat Placement. With no window,
+        /// command line where it is to be specified on screen, again and again with Repeat Placement. The presenter's palette
+        /// stays open beside the drawing: INSERT shows it and ends, and each block clicked in it starts an INSERT that the palette
+        /// answers. With no window,
         /// -INSERT's prompts. With FILEDIA 0 the palette's Browse… asks "Enter name of drawing file:" on the command line, a
         /// name with no extension given .dxf, and shows the palette again with that drawing's blocks.
         /// </summary>
@@ -1644,7 +1663,10 @@ namespace OpenCAD2D
                         redefine ? "Redefine block" : "Insert block",
                         null,
                         whole
-                    ),
+                    )
+                    {
+                        RedefinesBlock = redefine,
+                    },
                 },
                 s =>
                 {
@@ -3525,7 +3547,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Invalid tag: a tag is one word, with no space.");
+                c.Write(InvalidTag);
             }
 
             if (!request.Constant)
@@ -3835,6 +3857,8 @@ namespace OpenCAD2D
             }
         }
 
+        private const string InvalidTag = "Invalid tag: a tag is one word, with no space.";
+
         /// <summary>Whether a tag is one AutoCAD takes: one word, with no space or line break.</summary>
         internal static bool IsTag(string tag) =>
             !string.IsNullOrEmpty(tag) && tag.IndexOfAny(new[] { ' ', '\t', '\r', '\n' }) < 0;
@@ -3846,7 +3870,7 @@ namespace OpenCAD2D
 
             if (!IsTag(tag))
             {
-                c.Write("Invalid tag: a tag is one word, with no space.");
+                c.Write(InvalidTag);
                 return;
             }
 

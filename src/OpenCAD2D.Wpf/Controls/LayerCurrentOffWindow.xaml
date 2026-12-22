@@ -1,0 +1,192 @@
+<Window
+    x:Class="OpenCAD2D.Wpf.LayerCurrentOffWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Layer - Current Layer Off"
+    Width="480"
+    SizeToContent="Height"
+    WindowStyle="None"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner"
+    Background="#262B33"
+>
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/Dark.xaml" />
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/StyleDialogs.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- A choice: an arrow and its words, framed with the accent under the mouse and on the default one. -->
+            <Style x:Key="Choice" TargetType="Button">
+                <Setter Property="Background" Value="{StaticResource GhInput}" />
+                <Setter Property="BorderBrush" Value="{StaticResource GhBorder}" />
+                <Setter Property="Foreground" Value="{StaticResource GhText}" />
+                <Setter Property="Margin" Value="0,0,0,8" />
+                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border
+                                x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="10,7"
+                            >
+                                <DockPanel>
+                                    <Path
+                                        DockPanel.Dock="Left"
+                                        Data="M2 8h10M8 4l4 4-4 4"
+                                        Stroke="{StaticResource GhAccent}"
+                                        StrokeThickness="1.8"
+                                        StrokeStartLineCap="Round"
+                                        StrokeEndLineCap="Round"
+                                        StrokeLineJoin="Round"
+                                        Width="14"
+                                        Height="16"
+                                        Margin="0,0,8,0"
+                                        VerticalAlignment="Top"
+                                    />
+                                    <ContentPresenter />
+                                </DockPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter
+                                        TargetName="Chrome"
+                                        Property="Background"
+                                        Value="{StaticResource GhHover}"
+                                    />
+                                    <Setter
+                                        TargetName="Chrome"
+                                        Property="BorderBrush"
+                                        Value="{StaticResource GhAccent}"
+                                    />
+                                </Trigger>
+                                <!-- The focused choice and no other; Enter with the focus on neither takes Keep, the default. -->
+                                <Trigger Property="IsFocused" Value="True">
+                                    <Setter
+                                        TargetName="Chrome"
+                                        Property="BorderBrush"
+                                        Value="{StaticResource GhAccent}"
+                                    />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Border
+        x:Name="Root"
+        Background="{StaticResource GhPanel}"
+        BorderBrush="{StaticResource GhBorder}"
+        BorderThickness="1"
+        CornerRadius="6"
+        TextElement.FontFamily="{StaticResource GhFont}"
+        TextElement.FontSize="12"
+        TextElement.Foreground="{StaticResource GhText}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+    >
+        <StackPanel>
+            <Border
+                Background="{StaticResource GhHeader}"
+                Padding="16,10"
+                CornerRadius="6,6,0,0"
+                MouseLeftButtonDown="OnHeaderDown"
+            >
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource GhTitleCloseButton}"
+                        Click="OnClose"
+                        IsCancel="True"
+                        ToolTip="Close, same as Keep the current layer on"
+                    />
+                    <TextBlock
+                        Text="Layer - Current Layer Off"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
+                </DockPanel>
+            </Border>
+
+            <StackPanel Margin="16,14,16,6">
+                <DockPanel Margin="0,0,0,12">
+                    <Path
+                        DockPanel.Dock="Left"
+                        Data="M12 3 2 21h20zM12 10v5M12 18h.01"
+                        Stroke="{StaticResource GhWarn}"
+                        StrokeThickness="1.8"
+                        Width="28"
+                        Height="28"
+                        Stretch="Uniform"
+                        StrokeStartLineCap="Round"
+                        StrokeEndLineCap="Round"
+                        StrokeLineJoin="Round"
+                        Margin="0,0,10,0"
+                    />
+                    <TextBlock
+                        Text="The current layer will be turned off. What do you want to do?"
+                        FontSize="15"
+                        FontWeight="SemiBold"
+                        Foreground="{StaticResource GhAccent}"
+                        VerticalAlignment="Center"
+                        TextWrapping="Wrap"
+                    />
+                </DockPanel>
+
+                <Button
+                    x:Name="OffButton"
+                    Style="{StaticResource Choice}"
+                    Click="OnOff"
+                    AutomationProperties.Name="Turn the current layer off"
+                >
+                    <StackPanel>
+                        <TextBlock Text="Turn the current layer off" FontWeight="SemiBold" />
+                        <TextBlock
+                            Text="Objects you create from now on stay hidden until you turn the layer back on."
+                            Foreground="{StaticResource GhTextMuted}"
+                            TextWrapping="Wrap"
+                        />
+                    </StackPanel>
+                </Button>
+                <Button
+                    x:Name="KeepButton"
+                    Style="{StaticResource Choice}"
+                    Click="OnKeep"
+                    IsDefault="True"
+                    AutomationProperties.Name="Keep the current layer on"
+                >
+                    <TextBlock Text="Keep the current layer on" FontWeight="SemiBold" />
+                </Button>
+            </StackPanel>
+
+            <Border Background="{StaticResource GhHeader}" Padding="16,10" CornerRadius="0,0,6,6">
+                <StackPanel Orientation="Horizontal">
+                    <CheckBox
+                        x:Name="AlwaysBox"
+                        AutomationProperties.Name="Always perform my current choice"
+                        Style="{StaticResource GhCheckBox}"
+                        IsChecked="{Binding AlwaysPerform, Mode=TwoWay}"
+                        VerticalAlignment="Center"
+                        Margin="0,0,6,0"
+                    />
+                    <TextBlock
+                        Text="Always perform my current choice"
+                        VerticalAlignment="Center"
+                        MouseLeftButtonDown="OnAlwaysText"
+                    />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </Border>
+</Window>

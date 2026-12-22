@@ -53,6 +53,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         "Output",
                         "Plugins",
                         "Settings",
+                        "Layout",
                         "Text Editor",
                         "Table Cell",
                         "Array",
@@ -612,23 +613,23 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     (2300, 0),
                     (1280, 0),
-                    // Wave 4 laid View out as AutoCAD 2021's (D1342, D1343): the tab is 1 123 wide, all full down to a window 1 147, and
-                    // takes the eight steps of ViewSteps; Drafting collapsing (61 wide) is 6 wider than Drafting medium (55), so the
-                    // fifth step is taken with the fourth.
-                    (1147, 0),
-                    (1146, 1),
-                    (1076, 1),
-                    (1075, 2),
-                    (972, 2),
-                    (971, 3),
-                    (946, 3),
-                    (945, 5),
-                    (914, 5),
-                    (913, 6),
-                    (874, 6),
-                    (873, 7),
-                    (830, 7),
-                    (829, 8),
+                    // Wave 4 laid View out as AutoCAD 2021's (D1342, D1343); with Switch Windows and Layout Tabs in Interface the tab
+                    // is 1 211 wide, all full down to a window 1 235, and takes the eight steps of ViewSteps; Drafting collapsing
+                    // (61 wide) is 6 wider than Drafting medium (55), so the fifth step is taken with the fourth.
+                    (1235, 0),
+                    (1234, 1),
+                    (1164, 1),
+                    (1163, 2),
+                    (1060, 2),
+                    (1059, 3),
+                    (1034, 3),
+                    (1033, 5),
+                    (1002, 5),
+                    (1001, 6),
+                    (962, 6),
+                    (961, 7),
+                    (918, 7),
+                    (917, 8),
                 }
             );
         }

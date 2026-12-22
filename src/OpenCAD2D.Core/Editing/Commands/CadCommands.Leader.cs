@@ -511,6 +511,8 @@ namespace OpenCAD2D
         {
             var points = new List<GeoPoint2>(picked);
             GeoPoint2 last = points[points.Count - 1];
+            // Worked out at the first move of this prompt and kept, not at every one.
+            DxfDimStyleTableRecord variables = null;
             return CadPreview.Making(c, input =>
             {
                 GeoPoint2 at = HeldToAngle(last, input.Point, angle, c.Session.Ucs);
@@ -521,7 +523,8 @@ namespace OpenCAD2D
                 }
 
                 var vertices = new List<GeoPoint2>(points) { at };
-                return LeaderParts(c, vertices, spline, arrow);
+                variables = variables ?? LeaderData(c);
+                return LeaderParts(c, variables, vertices, spline, arrow);
             });
         }
 
@@ -533,20 +536,22 @@ namespace OpenCAD2D
         /// </summary>
         private static List<DxfEntity> LeaderParts(
             CadCommandContext c,
+            DxfDimStyleTableRecord variables,
             List<GeoPoint2> vertices,
             bool spline,
             bool arrow
         )
         {
             double tolerance = Tolerance.Default.EqualPoint;
-            double size = c.Database.Dimasz * LeaderScale(c);
+            double scale = LeaderScale(c, variables.Dimscale);
+            double size = variables.Dimasz * scale;
             var line = vertices.ConvertAll(P3);
             var parts = new List<DxfEntity>();
 
             if (arrow && line[0].DistanceTo(line[1]) > tolerance)
             {
                 GeoVector3 away = DxfOcsTransform.Normalized(line[1].GetVectorTo(line[0]));
-                DxfBlockTableRecord block = c.Database.Dimldrblk;
+                DxfBlockTableRecord block = variables.Dimldrblk;
                 DxfEntity head;
 
                 if (block == null)
@@ -655,16 +660,17 @@ namespace OpenCAD2D
             List<string> words
         )
         {
-            double scale = LeaderScale(c);
+            DxfDimStyleTableRecord variables = LeaderData(c);
+            double scale = LeaderScale(c, variables.Dimscale);
             var edit = new CadInPlaceEdit(
                 CadInPlaceKind.MText,
                 null,
                 string.Empty,
                 points[points.Count - 1],
-                c.Database.Dimtxt * scale,
+                variables.Dimtxt * scale,
                 0.0,
                 0.0,
-                LeaderTextStyle(c),
+                LeaderTextStyle(variables),
                 quick ? 1 : 4
             );
             yield return CadPrompt.ForInPlaceEdit("Enter text", edit);
@@ -847,28 +853,40 @@ namespace OpenCAD2D
         /// <summary>The MTEXT of lines typed: AutoCAD's <c>\A1;</c> before them and <c>\P</c> between, DIMTXT times the scale high, in DIMTXSTY.</summary>
         private static DxfMText LeaderText(CadCommandContext c, List<string> lines)
         {
+            DxfDimStyleTableRecord variables = LeaderData(c);
             var text = new DxfMText
             {
                 Contents = "\\A1;" + string.Join("\\P", lines),
-                TextHeight = c.Database.Dimtxt * LeaderScale(c),
+                TextHeight = variables.Dimtxt * LeaderScale(c, variables.Dimscale),
             };
 
             // AutoCAD 2021 writes 72 of 1 (left to right) on the MTEXT of a leader; the library writes the group for it.
             text.FlowDirection = DxfFlowDirection.LeftToRight;
-            text.TextStyleName = LeaderTextStyle(c);
+            text.TextStyleName = LeaderTextStyle(variables);
             return text;
         }
 
-        private static string LeaderTextStyle(CadCommandContext c) => c.Database.Dimtxsty?.Name ?? "Standard";
+        private static string LeaderTextStyle(DxfDimStyleTableRecord variables) =>
+            variables.Dimtxsty?.Name ?? "Standard";
+
+        /// <summary>The variables a leader to be made is drawn by: the current ones, those of the leader's child style ($7) where there is one.</summary>
+        private static DxfDimStyleTableRecord LeaderData(CadCommandContext c)
+        {
+            DxfDimStyleTableRecord style = NamedDimStyle(c);
+            return style == null
+                ? c.Database.GetDimstyleData()
+                : CadDimStyleEditor.KindData(c.Database, style, CadDimStyleKind.Leader);
+        }
 
         /// <summary>
         /// The DIMSCALE a leader is drawn by, as AutoCAD 2021 takes it: the drawing's where it is above nought; with nought,
         /// one over the scale of the viewport model space is worked through (2 through one of 1:2), else 1.
         /// </summary>
-        private static double LeaderScale(CadCommandContext c)
-        {
-            double set = c.Database.Dimscale;
+        private static double LeaderScale(CadCommandContext c) => LeaderScale(c, c.Database.Dimscale);
 
+        /// <summary><see cref="LeaderScale(CadCommandContext)"/> of a DIMSCALE of <paramref name="set"/>, as a child style holds its own.</summary>
+        private static double LeaderScale(CadCommandContext c, double set)
+        {
             if (set > 0.0)
             {
                 return set;
@@ -906,10 +924,13 @@ namespace OpenCAD2D
         )
         {
             DxfDatabase db = c.Database;
-            DxfDimStyleTableRecord style = NamedDimStyle(c);
-            double scale = LeaderScale(c);
-            double gap = Math.Abs(db.Dimgap) * scale;
-            int tad = quick ? 0 : db.Dimtad;
+            DxfDimStyleTableRecord named = NamedDimStyle(c);
+            DxfDimStyleTableRecord style =
+                named == null ? null : CadDimStyleEditor.KindStyle(db, named, CadDimStyleKind.Leader);
+            DxfDimStyleTableRecord variables = LeaderData(c);
+            double scale = LeaderScale(c, variables.Dimscale);
+            double gap = Math.Abs(variables.Dimgap) * scale;
+            int tad = quick ? 0 : variables.Dimtad;
             DxfMText text = words?.Text;
             settings = settings ?? new CadQLeaderSettings();
             bool byAttachment = quick && words?.Middle != true;
@@ -925,7 +946,7 @@ namespace OpenCAD2D
             bool left = along.X < -c.Session.Tolerance.EqualPoint;
             double side = left ? -1.0 : 1.0;
             bool steep = !spline && Math.Abs(along.Y) > LeaderHookSlope * Math.Abs(along.X);
-            double hookLength = db.Dimasz * scale;
+            double hookLength = variables.Dimasz * scale;
 
             // A frame, new or copied, takes the hook as words do; a zero hook length (DIMASZ = 0) produces no hook.
             bool framed =
@@ -1026,7 +1047,7 @@ namespace OpenCAD2D
                     leader.DimensionStyleName = style.Name;
                 }
 
-                Override(leader, style, db, scale, quick, settings);
+                Override(leader, style, variables, scale, quick, settings);
                 double height = 0.0;
                 double across = 0.0;
 
@@ -1041,9 +1062,9 @@ namespace OpenCAD2D
                     }
 
                     // Words typed take DIMCLRT, as AutoCAD 2021 colours them, the current colour where it is BYBLOCK.
-                    if (typed && db.Dimclrt != null && !db.Dimclrt.IsByBlock)
+                    if (typed && variables.Dimclrt != null && !variables.Dimclrt.IsByBlock)
                     {
-                        text.Color = db.Dimclrt;
+                        text.Color = variables.Dimclrt;
                     }
 
                     leader.Annotation = text;
@@ -1119,7 +1140,7 @@ namespace OpenCAD2D
 
                         if (hook)
                         {
-                            double back = side * db.Dimasz * scale;
+                            double back = side * variables.Dimasz * scale;
                             leader.SetVertexAt(
                                 last - 1,
                                 P3(new GeoPoint2(moved.X - back * xAxis.X, moved.Y - back * xAxis.Y), elevation)
@@ -1224,13 +1245,13 @@ namespace OpenCAD2D
         private static void Override(
             DxfLeader leader,
             DxfDimStyleTableRecord style,
-            DxfDatabase db,
+            DxfDimStyleTableRecord current,
             double scale,
             bool quick,
             CadQLeaderSettings settings
         )
         {
-            double magnitude = Math.Abs(db.Dimgap);
+            double magnitude = Math.Abs(current.Dimgap);
             double gap = settings.FrameText ? -magnitude : magnitude;
             double tad = settings.Underline ? 1.0 : 0.0;
 
@@ -1239,8 +1260,6 @@ namespace OpenCAD2D
                 leader.WriteOverride(147, gap, false);
                 leader.WriteOverride(77, tad, true);
             }
-
-            DxfDimStyleTableRecord current = db.GetDimstyleData();
 
             foreach (DxfDimVariable variable in VariablesByGroup)
             {

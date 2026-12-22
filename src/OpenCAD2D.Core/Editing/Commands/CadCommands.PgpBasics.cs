@@ -504,7 +504,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> DimCenter(CadCommandContext c)
         {
-            DxfDimStyleTableRecord style = DimStyle(c);
+            DxfDimStyleTableRecord style = DimStyle(c, null);
             double dimcen = style?.Dimcen ?? c.Database.Dimcen;
 
             if (dimcen == 0.0)

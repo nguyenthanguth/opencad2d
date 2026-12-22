@@ -181,8 +181,10 @@ namespace OpenCAD2D.Lisp
 
             try
             {
-                if (entity is DxfDBText text)
+                if (entity is DxfDBText held)
                 {
+                    DxfDBText text = CadDefinitionWords.Shown(held);
+
                     if (string.IsNullOrWhiteSpace(text.TextString) || !(text.Height > 0.0))
                     {
                         return false;

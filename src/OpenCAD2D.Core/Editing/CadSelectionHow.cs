@@ -1,0 +1,55 @@
+using System.Collections.Generic;
+using GeometryHelper.Geometry;
+
+namespace OpenCAD2D
+{
+    /// <summary>
+    /// How an object of a selection was taken, as <c>ssnamex</c> tells it (AutoCAD 2021, console): by a pick (method 1, the
+    /// point picked), a window (2) or a crossing (3, its corners or polygon points) or a fence (4, the places it crosses the
+    /// object). One window has one of these, shared by what it took, which is how <c>ssnamex</c> numbers it; an object with
+    /// none (ALL, Last, a program) is method 0.
+    /// </summary>
+    internal sealed class CadSelectionHow
+    {
+        internal CadSelectionHow(int method, IReadOnlyList<GeoPoint2> points)
+        {
+            Method = method;
+            Points = points;
+        }
+
+        /// <summary>The method as <c>ssnamex</c> numbers it.</summary>
+        internal int Method { get; }
+
+        /// <summary>The point picked, the places a fence crosses, or the corners of a window or polygon.</summary>
+        internal IReadOnlyList<GeoPoint2> Points { get; }
+
+        /// <summary>A pick at a point.</summary>
+        internal static CadSelectionHow Pick(GeoPoint2 point) => new CadSelectionHow(1, new[] { point });
+
+        /// <summary>A window or crossing box, its corners from the top left round.</summary>
+        internal static CadSelectionHow Box(double left, double bottom, double right, double top, bool crossing) =>
+            new CadSelectionHow(
+                crossing ? 3 : 2,
+                new[]
+                {
+                    new GeoPoint2(left, top),
+                    new GeoPoint2(right, top),
+                    new GeoPoint2(right, bottom),
+                    new GeoPoint2(left, bottom),
+                }
+            );
+
+        /// <summary>A window or crossing polygon, its points from the last back to the first.</summary>
+        internal static CadSelectionHow Polygon(IReadOnlyList<GeoPoint2> points, bool crossing)
+        {
+            var reversed = new GeoPoint2[points.Count];
+
+            for (int i = 0; i < points.Count; i++)
+            {
+                reversed[i] = points[points.Count - 1 - i];
+            }
+
+            return new CadSelectionHow(crossing ? 3 : 2, reversed);
+        }
+    }
+}

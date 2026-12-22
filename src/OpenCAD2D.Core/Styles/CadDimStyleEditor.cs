@@ -8,6 +8,20 @@ using GeometryHelper.Dxf;
 namespace OpenCAD2D
 {
     /// <summary>
+    /// The kinds of dimension AutoCAD 2021 keeps a child style for, each the digit of the child's name (ISO-25$4 is ISO-25's
+    /// for radius): linear also aligned, rotated and arc length, radius also jogged, leader LEADER and QLEADER.
+    /// </summary>
+    internal enum CadDimStyleKind
+    {
+        Linear = 0,
+        Angular = 2,
+        Diameter = 3,
+        Radius = 4,
+        Ordinate = 6,
+        Leader = 7,
+    }
+
+    /// <summary>
     /// The edits of the dimension style table, as AutoCAD's Dimension Style Manager (DIMSTYLE) makes them: each one undo step
     /// through <see cref="CadDocument.ApplyEdit"/>, refused where AutoCAD refuses it. A style's variables travel as values by
     /// their names (<c>Dimasz</c>, <c>Dimtxt</c>), the names of the library's <see cref="DxfDimStyleTableRecord"/>; an
@@ -71,13 +85,51 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gets the styles the Manager lists: those of the table but the ones AutoCAD keeps for one kind of dimension of
-        /// another (<c>ISO-25$0</c>), in the order of the table.
+        /// Gets the styles the Manager and the boxes list to choose from: those of the table but the ones AutoCAD keeps for one
+        /// kind of dimension of another (<c>ISO-25$0</c> beside <c>ISO-25</c>), in the order of the table. A name with $ that is
+        /// no child (<c>A$B</c>, <c>ISO-25$1</c>, <c>ISO-25$0</c> where there is no <c>ISO-25</c>) is a style of its own.
         /// </summary>
         /// <param name="database">The drawing.</param>
         /// <returns>The styles.</returns>
-        public static IReadOnlyList<DxfDimStyleTableRecord> Styles(DxfDatabase database) =>
-            database.DimStyleTable.Where(s => !string.IsNullOrEmpty(s.Name) && s.Name.IndexOf('$') < 0).ToList();
+        public static IReadOnlyList<DxfDimStyleTableRecord> Styles(DxfDatabase database) => Styles(database, out _);
+
+        /// <summary><see cref="Styles(DxfDatabase)"/>, and the names of every style, the table read once.</summary>
+        internal static IReadOnlyList<DxfDimStyleTableRecord> Styles(
+            DxfDatabase database,
+            out Dictionary<string, string> names
+        )
+        {
+            // Enumerated, not copied: the table's own ToList is several times slower.
+            List<DxfDimStyleTableRecord> all = database
+                .DimStyleTable.Where(s => !string.IsNullOrEmpty(s.Name))
+                .ToList();
+            Dictionary<string, string> read = StyleNames(all);
+            names = read;
+            return all.Where(s => KindParent(read, s.Name) == null).ToList();
+        }
+
+        /// <summary>
+        /// The names a box lists for what shows <paramref name="shown"/>: those of <see cref="Styles(DxfDatabase)"/>, then
+        /// <paramref name="shown"/> where it is a child left out of them, so that the box shows the style an object names
+        /// (a dimension in ABC$0 shows ABC$0, not a blank).
+        /// </summary>
+        internal static IReadOnlyList<string> Choices(DxfDatabase database, string shown)
+        {
+            IReadOnlyList<DxfDimStyleTableRecord> styles = Styles(database, out Dictionary<string, string> names);
+            return Choices(styles.Select(s => s.Name).ToList(), names, shown);
+        }
+
+        /// <summary><see cref="Choices(DxfDatabase, string)"/> from the styles and names read once, for a caller that asks for many objects.</summary>
+        internal static IReadOnlyList<string> Choices(
+            IReadOnlyList<string> styles,
+            Dictionary<string, string> names,
+            string shown
+        ) =>
+            !string.IsNullOrEmpty(shown)
+            && names.TryGetValue(shown, out string spelled)
+            && KindParent(names, shown) != null
+                ? styles.Concat(new[] { spelled }).ToList()
+                : styles;
 
         /// <summary>Reads the variables of a style, or of the dimension style data a dimension or the header gives, by their names.</summary>
         /// <param name="style">The style.</param>
@@ -161,7 +213,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Makes a style current (<c>$DIMSTYLE</c>), as Set Current and the style box do, its variables given to the header as
-        /// AutoCAD gives them, so that the header's dimension variables are the style's.
+        /// AutoCAD gives them, so that the header's dimension variables are the style's. A child style (ABC$0 of ABC, see
+        /// <see cref="CadDimStyleKind"/>) makes its parent current with the child's variables, overrides of the parent, as
+        /// AutoCAD 2021 restores it.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="name">The style's name.</param>
@@ -175,7 +229,8 @@ namespace OpenCAD2D
                 return refused;
             }
 
-            string set = style.Name;
+            string values = style.Name;
+            string set = KindParent(document.Database, values) ?? values;
             string old = Current(document.Database);
             return document.ApplyEdit(
                 "DIMSTYLE",
@@ -183,7 +238,7 @@ namespace OpenCAD2D
                 s =>
                 {
                     s.Database.Dimstyle = set;
-                    s.Database.SetDimstyleData(s.Database.DimStyleTable[set]);
+                    s.Database.SetDimstyleData(s.Database.DimStyleTable[values]);
                 }
             );
         }
@@ -199,6 +254,15 @@ namespace OpenCAD2D
             string name,
             string from,
             IDictionary<string, object> values
+        ) => AddNamed(document, name, from, values, false);
+
+        /// <summary>Adds a style as <c>Add</c> does, a name with $ too where <paramref name="typed"/> is set, as -DIMSTYLE Save takes it.</summary>
+        internal static CadEditResult AddNamed(
+            CadDocument document,
+            string name,
+            string from,
+            IDictionary<string, object> values,
+            bool typed
         )
         {
             DxfDimStyleTableRecord source = Find(document, from, out CadEditResult refused);
@@ -210,7 +274,7 @@ namespace OpenCAD2D
 
             string trimmed = (name ?? string.Empty).Trim();
 
-            if (trimmed.Length == 0 || trimmed.IndexOf('$') >= 0)
+            if (trimmed.Length == 0 || (!typed && trimmed.IndexOf('$') >= 0))
             {
                 return CadEditResult.Refuse("A dimension style needs a name, with no $ in it.");
             }
@@ -615,7 +679,7 @@ namespace OpenCAD2D
         public static CadEditResult Rename(CadDocument document, string name, string newName) =>
             Rename(document, name, newName, false);
 
-        /// <summary>Renames a style as <see cref="Rename(CadDocument, string, string)"/>, Standard too where <paramref name="standardToo"/> is set, as -RENAME renames it.</summary>
+        /// <summary>Renames a style as <see cref="Rename(CadDocument, string, string)"/>, Standard too and to a name with $ where <paramref name="standardToo"/> is set, as -RENAME renames it.</summary>
         internal static CadEditResult Rename(CadDocument document, string name, string newName, bool standardToo)
         {
             DxfDimStyleTableRecord style = Find(document, name, out CadEditResult refused);
@@ -633,7 +697,7 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The Standard style cannot be renamed.");
             }
 
-            if (trimmed.Length == 0 || trimmed.IndexOf('$') >= 0)
+            if (trimmed.Length == 0 || (!standardToo && trimmed.IndexOf('$') >= 0))
             {
                 return CadEditResult.Refuse("A dimension style needs a name, with no $ in it.");
             }
@@ -990,6 +1054,118 @@ namespace OpenCAD2D
             && name[name.Length - 1] <= '7'
                 ? name.Substring(0, name.Length - 2)
                 : null;
+
+        /// <summary>
+        /// The parent of a child style AutoCAD 2021 keeps for a kind of dimension (<see cref="CadDimStyleKind"/>): ABC of ABC$0
+        /// where the drawing has ABC; null of any other name, ABC$1, A$B and NOPARENT$0 (with no NOPARENT) each a style of its own.
+        /// </summary>
+        internal static string KindParent(DxfDatabase database, string name)
+        {
+            string parent = KindParentName(name);
+            return parent != null && database.DimStyleTable.Has(parent) ? database.DimStyleTable[parent].Name : null;
+        }
+
+        /// <summary>
+        /// <see cref="KindParent(DxfDatabase, string)"/> from the names of <see cref="StyleNames"/>, for a caller that asks of
+        /// many: a search of the table for each grows with the square of their number.
+        /// </summary>
+        internal static string KindParent(Dictionary<string, string> names, string name)
+        {
+            string parent = KindParentName(name);
+            return parent != null && names.TryGetValue(parent, out string spelled) ? spelled : null;
+        }
+
+        /// <summary>The names of dimension styles, each found whatever its case and given as the table spells it.</summary>
+        internal static Dictionary<string, string> StyleNames(IEnumerable<DxfDimStyleTableRecord> styles)
+        {
+            var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfDimStyleTableRecord style in styles)
+            {
+                if (!string.IsNullOrEmpty(style.Name))
+                {
+                    names[style.Name] = style.Name;
+                }
+            }
+
+            return names;
+        }
+
+        /// <summary>What stands before the $ and digit of a kind's child's name; null of any other name.</summary>
+        private static string KindParentName(string name)
+        {
+            string parent = ParentStyleName(name);
+            return parent != null && Enum.IsDefined(typeof(CadDimStyleKind), name[name.Length - 1] - '0')
+                ? parent
+                : null;
+        }
+
+        /// <summary>The kind of an entity's child style; null for one that has none, a tolerance with them (not measured).</summary>
+        internal static CadDimStyleKind? KindOf(DxfEntity entity)
+        {
+            switch (entity)
+            {
+                case DxfLeader _:
+                    return CadDimStyleKind.Leader;
+                case DxfLineAngularDimension2 _:
+                case DxfPoint3AngularDimension _:
+                    return CadDimStyleKind.Angular;
+                case DxfDiametricDimension _:
+                    return CadDimStyleKind.Diameter;
+                case DxfRadialDimension _:
+                case DxfRadialDimensionLarge _:
+                    return CadDimStyleKind.Radius;
+                case DxfOrdinateDimension _:
+                    return CadDimStyleKind.Ordinate;
+                case DxfDimension _:
+                    return CadDimStyleKind.Linear;
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>
+        /// The style a new dimension or leader of a kind is drawn in while <paramref name="current"/> is current, as AutoCAD 2021
+        /// takes it: the child of that kind where the drawing has one (ABC$4 for a radius of ABC), else the current style itself.
+        /// </summary>
+        internal static DxfDimStyleTableRecord KindStyle(
+            DxfDatabase database,
+            DxfDimStyleTableRecord current,
+            CadDimStyleKind? kind
+        )
+        {
+            string child = kind.HasValue ? current.Name + "$" + (int)kind.Value : null;
+            return child != null && database.DimStyleTable.Has(child) ? database.DimStyleTable[child] : current;
+        }
+
+        /// <summary>
+        /// The variables a new dimension or leader of a kind takes, named as its style (<see cref="KindStyle"/>): the header's,
+        /// and in a child style's place each the header holds as the current style has it, the child's. With DIMTXT 2.5 in ABC
+        /// and 7 in ABC$0 a linear dimension is drawn 7 high; DIMASZ 4 set over ABC is written over ABC$0, DIMTXT staying 7.
+        /// </summary>
+        internal static DxfDimStyleTableRecord KindData(
+            DxfDatabase database,
+            DxfDimStyleTableRecord current,
+            CadDimStyleKind? kind
+        )
+        {
+            DxfDimStyleTableRecord style = KindStyle(database, current, kind);
+            DxfDimStyleTableRecord data = database.GetDimstyleData();
+            data.Name = style.Name;
+
+            if (style.Name != current.Name)
+            {
+                foreach (DxfDimVariable variable in DxfDimVariable.All)
+                {
+                    if (variable.SameValue(data.Get(variable), current.Get(variable)))
+                    {
+                        data.Keep(variable, style.Get(variable));
+                    }
+                }
+            }
+
+            return data;
+        }
 
         /// <summary>The per-kind child dimension styles (<c>Parent$0</c>..<c>$7</c>) of a parent style, ordered by name.</summary>
         private static List<DxfDimStyleTableRecord> ChildStyles(DxfDatabase database, string parent) =>

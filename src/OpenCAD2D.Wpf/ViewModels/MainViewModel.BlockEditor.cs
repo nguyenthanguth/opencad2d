@@ -225,6 +225,7 @@ namespace OpenCAD2D.Wpf
             }
 
             (_blockEditorTab?.TabContent as BlockEditorRibbonViewModel)?.Refresh();
+            SyncLayoutTab();
             Raise(nameof(CanAddLayout));
             Raise(nameof(StatusText));
             Raise(nameof(ViewportLabel));

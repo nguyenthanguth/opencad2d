@@ -816,7 +816,10 @@ namespace OpenCAD2D.Lisp
                     exists ? "Redefine block" : "New block",
                     null,
                     name
-                ),
+                )
+                {
+                    RedefinesBlock = exists,
+                },
             };
             CadEditResult result = session.Apply("ENTMAKE", planned, s =>
             {

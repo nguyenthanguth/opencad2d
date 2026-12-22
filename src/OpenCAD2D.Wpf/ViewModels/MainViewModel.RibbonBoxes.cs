@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Input;
+using System.Windows.Threading;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D.Wpf
@@ -193,11 +194,14 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Gets the choices of the Plot Style box: ByLayer, ByBlock, Normal and the styles of the plot style table of the current layout; just ByColor in a drawing plotted by colour.</summary>
+        /// <summary>Gets the choices of the Plot Style box: ByLayer, ByBlock, Normal, the styles of the plot style table of the current layout and "Select Plot Style..."; just ByColor in a drawing plotted by colour.</summary>
         public IReadOnlyList<string> CurrentPlotStyleOptions =>
             _current == null ? Array.Empty<string>()
             : _current.Document.Database.PlotStyleMode ? new[] { CadCurrentPlotStyle.ByColor }
-            : CadCurrentPlotStyle.Names(_current.Document);
+            : CadCurrentPlotStyle.Names(_current.Document).Append(SelectPlotStyleItem).ToList();
+
+        /// <summary>The last entry of the Plot Style box, which opens PLOTSTYLE's dialog.</summary>
+        internal const string SelectPlotStyleItem = "Select Plot Style...";
 
         /// <summary>Gets whether the Plot Style box can be used: a drawing of named plot styles is open. In a drawing plotted by colour the box stays greyed and reads ByColor.</summary>
         public bool CanChoosePlotStyle => _current != null && !_current.Document.Database.PlotStyleMode;
@@ -217,6 +221,11 @@ namespace OpenCAD2D.Wpf
                     return string.Empty;
                 }
 
+                if (EntryShown(nameof(CurrentPlotStyle)) is string entry)
+                {
+                    return entry;
+                }
+
                 // A colour drawing reads ByColor even for a selection over PROPOBJLIMIT, which shares nothing.
                 return SelectedGeneral() is CadSharedGeneral shared
                     ? (_current.Document.Database.PlotStyleMode ? CadCurrentPlotStyle.ByColor : Shown(shared.PlotStyle))
@@ -229,10 +238,72 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
+                if (value == SelectPlotStyleItem && !_current.Document.Database.PlotStyleMode)
+                {
+                    PickBoxEntry(nameof(CurrentPlotStyle), value, () => StartCommand("PLOTSTYLE"));
+                    return;
+                }
+
                 SayRefused(SetOnOpenLayers(SelectedHandles(), "Plot style", value));
                 RaiseRibbonBoxes();
             }
         }
+
+        /// <summary>
+        /// Opens what an entry of a ribbon box opens (More colors..., Other..., Select Plot Style..., New Layer State...), once
+        /// the box has finished its pick, and one at a time: shown from inside the pick, the list read again after it had the box
+        /// pick the entry once more, and the dialog shown again without end. The box is moved off the entry first: left on it,
+        /// it pushed the entry again the next time the list was read, as at a selection, a LINE or an undo.
+        /// </summary>
+        /// <param name="property">The property the box's selection is bound to.</param>
+        /// <param name="entry">The entry picked.</param>
+        /// <param name="open">What the entry opens.</param>
+        private void PickBoxEntry(string property, string entry, Action open)
+        {
+            // The box can pick it again before it is opened.
+            if (_boxEntryPending)
+            {
+                return;
+            }
+
+            _boxEntryPending = true;
+            (System.Windows.Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher).BeginInvoke(
+                new Action(() =>
+                {
+                    try
+                    {
+                        // A box does not move for a value that reads as it did before its pick: the value is read as the entry
+                        // once, then as it is, which moves the box back to it.
+                        _boxProperty = property;
+                        _boxEntry = entry;
+
+                        try
+                        {
+                            Raise(property);
+                        }
+                        finally
+                        {
+                            _boxProperty = null;
+                        }
+
+                        Raise(property);
+                        open();
+                        Raise(property);
+                    }
+                    finally
+                    {
+                        _boxEntryPending = false;
+                    }
+                })
+            );
+        }
+
+        /// <summary>The entry a box's property reads while <see cref="PickBoxEntry"/> moves the box off it; null otherwise.</summary>
+        private string EntryShown(string property) => _boxProperty == property ? _boxEntry : null;
+
+        private bool _boxEntryPending;
+        private string _boxProperty;
+        private string _boxEntry;
 
         /// <summary>Gets the choices of the Text Layer box: <see cref="UseCurrentLayer"/>, then the layers of the drawing in the order of their names.</summary>
         public IReadOnlyList<string> TextLayerOptions => LayerChoices();

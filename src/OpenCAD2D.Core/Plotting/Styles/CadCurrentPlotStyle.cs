@@ -81,7 +81,13 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="document">The document.</param>
         /// <returns>The names, each once, letters of either case the same.</returns>
-        internal static IReadOnlyList<string> Names(CadDocument document)
+        internal static IReadOnlyList<string> Names(CadDocument document) => Names(document, TableName(document));
+
+        /// <summary><see cref="Names(CadDocument)"/> as it would be with the current layout naming <paramref name="table"/>, for the dialog that changes the table and lists its styles before OK.</summary>
+        /// <param name="document">The document.</param>
+        /// <param name="table">The table's file name; empty for none.</param>
+        /// <returns>The names, each once, letters of either case the same.</returns>
+        internal static IReadOnlyList<string> Names(CadDocument document, string table)
         {
             var names = new List<string> { ByLayer, ByBlock };
             DxfDBDictionary dictionary = document.Database.PlotStyleNameDictionary;
@@ -92,7 +98,6 @@ namespace OpenCAD2D
             }
 
             names.Add(CadPlotStyleSheet.NormalName);
-            string table = TableName(document);
             IEnumerable<string> others =
                 table.Length == 0
                     ? Enumerable.Empty<string>()
@@ -150,7 +155,7 @@ namespace OpenCAD2D
         internal static string TableName(CadDocument document) =>
             (CadPlotSettings.LayoutOf(document, document.CurrentSpace)?.CurrentStyleSheet ?? string.Empty).Trim();
 
-        /// <summary>Finds a name typed among <see cref="Names"/>, letters of either case the same.</summary>
+        /// <summary>Finds a name typed among <see cref="Names(CadDocument)"/>, letters of either case the same.</summary>
         /// <param name="document">The document.</param>
         /// <param name="typed">The name typed.</param>
         /// <param name="name">The name as the list spells it.</param>
@@ -207,7 +212,7 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="typed">The name typed or chosen.</param>
-        /// <returns>What came of it; refused in a drawing plotted by colour and for a name that is not in <see cref="Names"/>.</returns>
+        /// <returns>What came of it; refused in a drawing plotted by colour and for a name that is not in <see cref="Names(CadDocument)"/>.</returns>
         internal static CadEditResult Set(CadDocument document, string typed)
         {
             DxfDatabase database = document.Database;

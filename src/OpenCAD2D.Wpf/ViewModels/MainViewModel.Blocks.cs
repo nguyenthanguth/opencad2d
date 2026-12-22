@@ -19,17 +19,33 @@ namespace OpenCAD2D.Wpf
         // The tab of the Blocks palette the INSERT started from Insert's gallery opens it on; null for Current drawing.
         private string _paletteTab;
 
+        // What a tile clicked in the Blocks palette gives the INSERT it starts; null for none.
+        private CadInsertRequest _paletteChoice;
+
+        // Whether the INSERT started by the palette's Browse… is to ask the drawing on the command line (FILEDIA 0).
+        private bool _paletteBrowse;
+
         /// <summary>Gets or sets how the workspace shows Block Definition; the action it closed with is in its request.</summary>
         public Func<BlockDefinitionViewModel, bool> ShowBlockDefinition { get; set; }
 
-        /// <summary>Gets or sets how the workspace shows the Blocks palette; the block chosen is in its request.</summary>
+        /// <summary>
+        /// Gets or sets how the workspace shows the Blocks palette, for INSERT and BLOCKSPALETTE. The workspace's stays open
+        /// beside the drawing and leaves the request at Cancel, so that INSERT ends; a block clicked in it starts an INSERT of
+        /// its own. A function that sets the request to OK before it returns has INSERT place the block at once.
+        /// </summary>
         public Func<BlocksPaletteViewModel, bool> ShowBlocksPalette { get; set; }
+
+        /// <summary>Gets or sets how the workspace closes the Blocks palette (BLOCKSPALETTECLOSE).</summary>
+        public Action CloseBlocksPalette { get; set; }
 
         /// <summary>Gets or sets how the workspace shows Write Block; the action it closed with is in its request.</summary>
         public Func<WriteBlockViewModel, bool> ShowWriteBlock { get; set; }
 
         /// <summary>Gets or sets how the workspace shows Attribute Definition; the action it closed with is in its request.</summary>
         public Func<AttributeDefinitionViewModel, bool> ShowAttributeDefinition { get; set; }
+
+        /// <summary>Gets or sets how the workspace shows Edit Attribute Definition; the action it closed with is in its request.</summary>
+        public Func<EditAttributeDefinitionViewModel, bool> ShowEditAttributeDefinition { get; set; }
 
         /// <summary>Gets or sets how the workspace shows the Enhanced Attribute Editor; the action it closed with is in its request.</summary>
         public Func<AttributeEditorViewModel, bool> ShowAttributeEditor { get; set; }
@@ -84,6 +100,75 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>Makes the Blocks palette of the drawing shown, its Browse… by FILEDIA; there is a drawing shown.</summary>
+        internal BlocksPaletteViewModel NewBlocksPalette() =>
+            new BlocksPaletteViewModel(
+                new CadInsertRequest(_current.Document) { FileDialogs = _current.Session.FileDialogs },
+                _recentBlocks
+            );
+
+        /// <summary>
+        /// Starts INSERT for the block a tile of the Blocks palette chose, with the palette's options, ending any command
+        /// running first, as a button of the ribbon does. Nothing is done where the palette is not of the drawing shown.
+        /// </summary>
+        /// <param name="chosen">The palette's request, its block chosen.</param>
+        internal void InsertFromPalette(CadInsertRequest chosen)
+        {
+            if (_current == null || !ReferenceEquals(chosen.Document, _current.Document))
+            {
+                return;
+            }
+
+            _paletteChoice = chosen;
+
+            try
+            {
+                StartCommand("INSERT");
+            }
+            finally
+            {
+                _paletteChoice = null;
+            }
+        }
+
+        /// <summary>
+        /// The palette's Browse… with FILEDIA 0: INSERT asks "Enter name of drawing file" on the command line and shows the
+        /// palette again with that drawing's blocks.
+        /// </summary>
+        internal void BrowseForPalette()
+        {
+            if (_current == null)
+            {
+                return;
+            }
+
+            _paletteBrowse = true;
+
+            try
+            {
+                StartCommand("INSERT");
+            }
+            finally
+            {
+                _paletteBrowse = false;
+            }
+        }
+
+        /// <summary>BLOCKSPALETTE and BLOCKSPALETTECLOSE: the palette shown where the workspace shows it, or closed.</summary>
+        private void OnBlocksPaletteRequested(CadUiRequestEventArgs e)
+        {
+            if (e.Name == "BLOCKSPALETTE" && ShowBlocksPalette != null && _current != null)
+            {
+                ShowBlocksPalette(NewBlocksPalette());
+                e.Handled = true;
+            }
+            else if (e.Name == "BLOCKSPALETTECLOSE" && CloseBlocksPalette != null)
+            {
+                CloseBlocksPalette();
+                e.Handled = true;
+            }
+        }
+
         /// <summary>
         /// Opens the Block Editor on a block once the command that makes it has ended, as the Block Definition dialog's "Open in
         /// block editor" box asks: BLOCK may still ask the base point or the objects on the canvas first.
@@ -108,7 +193,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>A request of a block command: its dialog shown where the workspace shows it, the request answered.</summary>
-        private void OnBlockRequested(CadUiRequestEventArgs e)
+        private void OnBlockRequested(CadCommandSession session, CadUiRequestEventArgs e)
         {
             switch (e.Payload)
             {
@@ -130,7 +215,36 @@ namespace OpenCAD2D.Wpf
                     e.Handled = true;
                     RememberInserted(insert.Name);
                     break;
-                case CadInsertRequest insert when ShowBlocksPalette != null:
+                case CadInsertRequest insert when _paletteChoice != null:
+                    insert.Name = _paletteChoice.Name;
+                    insert.FileName = _paletteChoice.FileName;
+                    insert.Source = _paletteChoice.Source;
+                    insert.Scale = _paletteChoice.Scale;
+                    insert.Rotation = _paletteChoice.Rotation;
+                    insert.SpecifyPointOnScreen = _paletteChoice.SpecifyPointOnScreen;
+                    insert.SpecifyScaleOnScreen = _paletteChoice.SpecifyScaleOnScreen;
+                    insert.SpecifyRotationOnScreen = _paletteChoice.SpecifyRotationOnScreen;
+                    insert.Repeat = _paletteChoice.Repeat;
+                    insert.Explode = _paletteChoice.Explode;
+                    insert.Action = CadDialogAction.Ok;
+                    e.Handled = true;
+
+                    if (!string.IsNullOrEmpty(insert.Name))
+                    {
+                        RememberInserted(insert.Name);
+                    }
+
+                    break;
+                case CadInsertRequest insert when _paletteBrowse:
+                    // Asked once: the request INSERT makes with the file named shows the palette.
+                    _paletteBrowse = false;
+                    insert.Action = CadDialogAction.Browse;
+                    e.Handled = true;
+                    break;
+
+                // A script or a program has no one to click a palette: INSERT asks them -INSERT's prompts.
+                case CadInsertRequest insert
+                    when ShowBlocksPalette != null && !session.IsScriptRunning && !session.IsProgramFeeding:
                     var palette = new BlocksPaletteViewModel(insert, _recentBlocks);
 
                     if (_paletteTab != null)
@@ -152,6 +266,11 @@ namespace OpenCAD2D.Wpf
                 case CadAttributeDefinitionRequest definition when ShowAttributeDefinition != null:
                     e.Handled = ShowAttributeDefinition(
                         new AttributeDefinitionViewModel(definition) { AskField = AskFieldInDialog }
+                    );
+                    break;
+                case CadAttributeDefinitionEditRequest words when ShowEditAttributeDefinition != null:
+                    e.Handled = ShowEditAttributeDefinition(
+                        new EditAttributeDefinitionViewModel(words) { AskField = AskFieldInDialog }
                     );
                     break;
                 case CadAttributeEditRequest edit when ShowAttributeEditor != null:

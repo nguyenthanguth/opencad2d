@@ -368,7 +368,7 @@ namespace OpenCAD2D
                             Chosen(
                                 "Dim style",
                                 () => leader.DimensionStyleName,
-                                CadDimStyleEditor.Styles(f.Database).Select(s => s.Name).ToList()
+                                f.DimStyles(leader.DimensionStyleName)
                             ),
                             Chosen("Type", () => leader.IsSplined ? "Spline" : "Straight", LeaderPathChoices),
                         }

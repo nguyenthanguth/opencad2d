@@ -443,7 +443,8 @@ namespace OpenCAD2D
             switch (entity)
             {
                 case DxfDBText text:
-                    return Math.Max(1, text.TextString?.Length ?? 0) * text.Height * Math.Max(1.0, text.WidthFactor);
+                    string words = CadDefinitionWords.Longest(text, text.TextString);
+                    return Math.Max(1, words?.Length ?? 0) * text.Height * Math.Max(1.0, text.WidthFactor);
                 case DxfMText mtext:
                     return Math.Max(Math.Max(1, mtext.Contents?.Length ?? 0) * mtext.TextHeight, mtext.Width);
                 default:

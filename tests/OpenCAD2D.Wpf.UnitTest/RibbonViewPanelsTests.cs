@@ -13,7 +13,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// <summary>
     /// View as AutoCAD 2021's (D1342, D1343), found in the window drawn offscreen: Viewport Tools (the UCS Icon toggle), Named Views
     /// (the combo, New View, View Manager), Model Viewports (the Viewport Configuration split, Named, Join, Restore), Palettes
-    /// (Tool Palettes, the Properties toggle, the tiles), Interface (the Drawings toggle and the launcher of Global settings), then
+    /// (Tool Palettes, the Properties toggle, the tiles), Interface (Switch Windows, Layout Tabs, the Drawings toggle and the launcher of Global settings), then
     /// the panels the presenter adds, Navigate, Views and Drafting. It shrinks as AutoCAD's does below 1 100: ours first, then
     /// AutoCAD's panels. A strip width is the width the RibbonStrip gets, which is the window's less the pixels the window gives to
     /// what is around it.
@@ -407,7 +407,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.True(model.IsCommandLineShown);
                     Assert.True(commandLine.IsChecked);
 
-                    // Properties has left Interface, which holds Drawings alone.
+                    // Properties has left Interface.
                     Assert.DoesNotContain(BodyControls(Panel(strip, "Interface")), c => NameOf(c) == "Properties");
                 }
             );
@@ -580,7 +580,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void InterfaceHoldsTheDrawingsToggle_AndItsLauncherOpensGlobalSettingsOnAppearance()
+        public void InterfaceHoldsSwitchWindowsLayoutTabsAndDrawings_AndItsLauncherOpensGlobalSettingsOnAppearance()
         {
             OnTab(
                 m => m.ViewTab,
@@ -590,8 +590,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                     RibbonPanel inter = Panel(strip, "Interface");
                     List<FrameworkElement> controls = BodyControls(inter);
 
-                    AssertControls(new[] { "Drawings|" }, controls);
-                    var drawings = Assert.IsAssignableFrom<ToggleButton>(controls[0]);
+                    AssertControls(new[] { "Switch Windows|", "Layout Tabs|", "Drawings|" }, controls);
+                    var drawings = Assert.IsAssignableFrom<ToggleButton>(controls[2]);
                     Assert.Equal(LargeHeight, drawings.ActualHeight, 0.5);
 
                     // Pressed while the list of drawings is shown; a click hides it, a second shows it.

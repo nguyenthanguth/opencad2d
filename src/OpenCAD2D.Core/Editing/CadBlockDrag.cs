@@ -114,7 +114,9 @@ namespace OpenCAD2D
                     .Select(d => d.Handle),
                 StringComparer.OrdinalIgnoreCase
             );
-            DisplayList2 list = new DisplayBuilder(document.Database, document).Build(record, false);
+            // As the INSERT will draw them: a constant definition by its value, not by its tag.
+            var builder = new DisplayBuilder(document.Database, document) { ShowsAsInserted = true };
+            DisplayList2 list = builder.Build(record, false);
             return list.Items.Where(i => i.Handle == null || !definitions.Contains(i.Handle)).ToList();
         }
     }

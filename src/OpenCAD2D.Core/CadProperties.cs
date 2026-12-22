@@ -1097,7 +1097,7 @@ namespace OpenCAD2D
                 true
             );
 
-        /// <summary>The General group of one entity, in AutoCAD 2021's order (Thickness only for kinds with group 39); the names its Plot style row offers are those given (<see cref="CadCurrentPlotStyle.Names"/>, as the ribbon lists them), the drawing's own where none are.</summary>
+        /// <summary>The General group of one entity, in AutoCAD 2021's order (Thickness only for kinds with group 39); the names its Plot style row offers are those given (<see cref="CadCurrentPlotStyle.Names(CadDocument)"/>, as the ribbon lists them), the drawing's own where none are.</summary>
         private static CadPropertyGroup General(
             DxfEntity entity,
             DxfDatabase database,
@@ -1830,11 +1830,7 @@ namespace OpenCAD2D
                     DxfDimStyleTableRecord data = Read(() => tolerance.GetDimstyleData(), null);
                     Group(
                         "Misc",
-                        Pick(
-                            "Dim style",
-                            () => tolerance.DimensionStyleName,
-                            CadDimStyleEditor.Styles(f.Database).Select(s => s.Name).ToList()
-                        )
+                        Pick("Dim style", () => tolerance.DimensionStyleName, f.DimStyles(tolerance.DimensionStyleName))
                     );
                     Group("Lines & Arrows", Row("Dim line color", () => ColorText(data.Dimclrd)));
                     Group(
@@ -2914,6 +2910,20 @@ namespace OpenCAD2D
 
             /// <summary>The drawing, whose styles the rows of a dimension, a hatch or an MTEXT offer.</summary>
             public DxfDatabase Database { get; }
+
+            private IReadOnlyList<string> _dimStyles;
+            private Dictionary<string, string> _dimStyleNames;
+
+            /// <summary>The dimension styles offered to an object that names <paramref name="shown"/>, the table read once for every object described.</summary>
+            public IReadOnlyList<string> DimStyles(string shown)
+            {
+                if (_dimStyles == null)
+                {
+                    _dimStyles = CadDimStyleEditor.Styles(Database, out _dimStyleNames).Select(s => s.Name).ToList();
+                }
+
+                return CadDimStyleEditor.Choices(_dimStyles, _dimStyleNames, shown);
+            }
 
             /// <summary>The vertex of a polyline shown, from 1, as <see cref="CadSelection.CurrentVertex"/>.</summary>
             public int Vertex { get; set; } = 1;

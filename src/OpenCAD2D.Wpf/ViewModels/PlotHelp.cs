@@ -11,6 +11,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>The guide's page on plotting, at the heading "The page setup": the Plot dialog and the Page Setup form.</summary>
         internal static string PlotDialog => Page + "#the-page-setup";
 
+        /// <summary>The guide's page at the heading "The plot style of new objects": PLOTSTYLE's dialog.</summary>
+        internal static string PlotStyleDialog => Page + "#the-plot-style-of-new-objects";
+
         /// <summary>The guide's page at the heading "Named page setups": the Page Setup Manager and the dialogs it opens.</summary>
         internal static string PageSetups => Page + "#named-page-setups";
 

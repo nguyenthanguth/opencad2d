@@ -265,7 +265,10 @@ namespace OpenCAD2D
                 CadEditResult result = c.Apply(
                     new[]
                     {
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Attribute definitions", null, name),
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Attribute definitions", null, name)
+                        {
+                            RedefinesBlock = true,
+                        },
                     },
                     s =>
                     {

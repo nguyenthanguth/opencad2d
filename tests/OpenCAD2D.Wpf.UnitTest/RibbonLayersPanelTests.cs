@@ -369,7 +369,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.True(model.Document.Database.LayerTable["WALLS"].IsOff);
                     Assert.False(model.Document.Database.LayerTable["WALLS"].IsFrozen);
 
-                    // AutoCAD's box turns the current layer off without a word.
+                    // The current layer is asked about (Layer - Current Layer Off), answered here: turn it off.
+                    model.AskTurnCurrentLayerOff = _ => true;
                     int before = model.History.Count;
                     Click(Glyph(box, "0", 0));
                     Assert.True(model.Document.Database.LayerTable["0"].IsOff);

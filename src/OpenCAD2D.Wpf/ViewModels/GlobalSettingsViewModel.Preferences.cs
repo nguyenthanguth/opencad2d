@@ -101,12 +101,14 @@ namespace OpenCAD2D.Wpf
                 bool ask = _working.AskBeforeHidingCommandLine;
                 bool shx = _working.ShowMissingShxDialog;
                 string text = _working.MTextUnsavedChanges;
+                string layer = _working.CurrentLayerOff;
                 HiddenMessages = new HiddenMessagesViewModel(_working);
                 return () =>
                 {
                     _working.AskBeforeHidingCommandLine = ask;
                     _working.ShowMissingShxDialog = shx;
                     _working.MTextUnsavedChanges = text;
+                    _working.CurrentLayerOff = layer;
                 };
             }
 

@@ -76,6 +76,7 @@ namespace OpenCAD2D
             ["LAYOUTREGENCTL"] =
                 "How the display list is cached when switching tabs: 0 regenerates each switch, 1 caches Model and the last layout, 2 caches Model and all layouts.",
             ["LAYOUTTAB"] = "1 shows the Model and layout tabs at the foot of the drawing area, 0 hides them.",
+            ["FILETABSTATE"] = "1 while the list of open drawings (FILETAB) is shown, 0 while it is hidden; read only.",
             ["MAXACTVP"] = "The maximum number of viewports that can be active at one time in a layout, 2 to 64.",
             ["TILEMODE"] = "1 shows model space, 0 shows a layout.",
             ["REFEDITNAME"] = "The name of the reference being edited in place with REFEDIT; empty when none is.",

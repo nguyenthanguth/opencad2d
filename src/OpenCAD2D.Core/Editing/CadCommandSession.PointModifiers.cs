@@ -170,6 +170,23 @@ namespace OpenCAD2D
             CadPrompt asked = _modifiers[0].Outer;
             bool selecting = asked.Kind == CadPromptKind.Selection || asked.Kind == CadPromptKind.Entity;
 
+            // At "Select objects:" a word of the selection typed at FROM's "Base point:" leaves FROM and is that option
+            // (AutoCAD 2021, ss4: ALL takes all, A at (ssget ":S") asks "ALL or AUto?").
+            if (
+                modifier.Kind == ModifierKind.From
+                && typed != null
+                && _option == null
+                && _modifiers.Count == 1
+                && modifier.Outer.Kind == CadPromptKind.Selection
+                && IsSelectionWord(modifier.Outer, typed)
+            )
+            {
+                Echo(echo);
+                _modifiers.Clear();
+                Prompt = modifier.Outer;
+                return Refeed(typed);
+            }
+
             if (modifier.Kind == ModifierKind.Mid || (modifier.Kind == ModifierKind.From && typed != null))
             {
                 return RefuseAs(asked, echo);
