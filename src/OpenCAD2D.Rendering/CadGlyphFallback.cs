@@ -95,10 +95,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// A line as the face draws it (<see cref="CadTextInk.DrawnDot"/>): U+00B7 as the face's U+2219 where it has only
-        /// that, so that the dot is not taken from another face.
+        /// that, so that the dot is not taken from another face, and U+2205 as its U+00D8 where it has no U+2205.
         /// </summary>
         internal static string DrawnDot(SKFont own, string text) =>
-            text == null || text.IndexOf('\u00B7') < 0 ? text : CadTextInk.DrawnDot(text, own.ContainsGlyph);
+            text == null || text.IndexOfAny(CadTextInk.Redrawn) < 0
+                ? text
+                : CadTextInk.DrawnDot(text, own.ContainsGlyph);
 
         /// <summary>
         /// Returns the index of the first non-ASCII, non-whitespace character in <paramref name="text"/> that

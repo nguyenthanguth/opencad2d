@@ -38,6 +38,16 @@ namespace OpenCAD2D
             new ConcurrentDictionary<string, double>(),
         };
 
+        // The cells of the faces (Cell), by the name, regular, bold, italic and both as Sizes are kept: asked for every
+        // TrueType text of a drawing when its extents are found, and finding a face's file costs more than its letters do.
+        private static readonly ConcurrentDictionary<string, double[]>[] Cells =
+        {
+            new ConcurrentDictionary<string, double[]>(),
+            new ConcurrentDictionary<string, double[]>(),
+            new ConcurrentDictionary<string, double[]>(),
+            new ConcurrentDictionary<string, double[]>(),
+        };
+
         private static readonly ConditionalWeakTable<CadFontFace, CadTextInk[]> Kept =
             new ConditionalWeakTable<CadFontFace, CadTextInk[]>();
         private static readonly Dictionary<string, DxfTrueTypeFont> Files = new Dictionary<string, DxfTrueTypeFont>(
@@ -186,6 +196,46 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The cell of a TrueType face, in heights of the text: how far above and below the baseline its Windows ascent and
+        /// descent reach, which is what AutoCAD 2021 takes for the extents of a text (arial.ttf: 1.2647 above and 0.2960
+        /// below, so that a TEXT 10 high has EXTMAX 12.647 above its baseline and EXTMIN 2.960 below it, whatever its
+        /// letters). The face the machine has not is Arial's, as it is drawn. False where no file of the face is read.
+        /// </summary>
+        /// <param name="name">The family, or a font file; Arial for none.</param>
+        /// <param name="bold">Whether bold.</param>
+        /// <param name="italic">Whether italic.</param>
+        /// <param name="ascent">How far the cell reaches above the baseline.</param>
+        /// <param name="descent">How far the cell reaches below the baseline.</param>
+        internal static bool Cell(string name, bool bold, bool italic, out double ascent, out double descent)
+        {
+            ConcurrentDictionary<string, double[]> cells = Cells[(bold ? 1 : 0) + (italic ? 2 : 0)];
+            string key = name ?? string.Empty;
+
+            if (!cells.TryGetValue(key, out double[] cell))
+            {
+                string path = CadTrueTypeFonts.FaceFileOf(name, bold, italic, out int index)
+                    ?? PathOfSubstitute(name, bold, italic);
+                CadFontMetrics metrics = path == null ? null : CadFontMetrics.OfFace(path, index);
+
+                // A file not read is asked for again by the next call, as in Of.
+                if (metrics == null)
+                {
+                    ascent = 0.0;
+                    descent = 0.0;
+                    return false;
+                }
+
+                double em = EmPerHeight(name, bold, italic);
+                cell = new[] { metrics.Ascent * em, metrics.Descent * em };
+                cells[key] = cell;
+            }
+
+            ascent = cell[0];
+            descent = cell[1];
+            return true;
+        }
+
+        /// <summary>
         /// The file of the face the canvas draws where none is found by the name: the family of a TrueType file's name
         /// where the machine has it, else Arial. Null for an SHX font, and for a family the machine has whose face is
         /// not read.
@@ -209,16 +259,27 @@ namespace OpenCAD2D
             return CadTrueTypeFonts.PathOf(family, bold, italic);
         }
 
+        /// <summary>The letters <see cref="DrawnDot"/> may draw as others.</summary>
+        internal static readonly char[] Redrawn = { '\u00B7', '\u2205' };
+
         /// <summary>
         /// Some letters as a font draws them: the middle dot U+00B7 as the font's bullet operator U+2219, where the font has
         /// no U+00B7 and has U+2219. The TCVN fonts (.VnTimeH, .VnArialH) keep the glyph of the code B7, their ã, at U+2219
-        /// alone, so "Mã" typed in them is M and U+00B7. A font that has U+00B7, or neither, keeps the letters. The result
-        /// is as long as what was given, so that places in it stay.
+        /// alone, so "Mã" typed in them is M and U+00B7. And the diameter sign U+2205 of %%c as the font's U+00D8 (Ø), where
+        /// the font has no U+2205 and has U+00D8, as AutoCAD 2021 draws and measures it (arial.ttf has no U+2205). A font
+        /// that has the letter, or neither, keeps it. The result is as long as what was given, so that places in it stay.
         /// </summary>
         /// <param name="text">The letters.</param>
         /// <param name="has">Whether the font has a glyph of a code point.</param>
-        internal static string DrawnDot(string text, Func<int, bool> has) =>
-            has(0x00B7) || !has(0x2219) ? text : text.Replace('\u00B7', '\u2219');
+        internal static string DrawnDot(string text, Func<int, bool> has)
+        {
+            if (!has(0x00B7) && has(0x2219))
+            {
+                text = text.Replace('\u00B7', '\u2219');
+            }
+
+            return text.IndexOf('\u2205') >= 0 && !has(0x2205) && has(0x00D8) ? text.Replace('\u2205', '\u00D8') : text;
+        }
 
         /// <summary>Reads the Unicode code point at <paramref name="index"/>, combining a valid UTF-16 surrogate pair into one code point (<paramref name="units"/> = 2).</summary>
         internal static int CodePointAt(string text, int index, out int units)

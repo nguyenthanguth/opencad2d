@@ -147,6 +147,67 @@ namespace OpenCAD2D
         /// </summary>
         public DisplayBox Bounds => _bounds;
 
+        /// <summary>
+        /// Gets the box of the drawing's extents, as AutoCAD 2021 has EXTMIN and EXTMAX and plots Extents: <see cref="Bounds"/>,
+        /// but with each text taken as <see cref="CadTextExtents"/> takes it, an SHX text by its strokes and a TrueType text
+        /// by its letters and its font's cell in place of the display's guess of 0.6 of its height a letter. "AgWMWq jyf_|" of arial.ttf 10 high alone at (100, 100) is
+        /// (99.98, 97.04) to (192.11, 112.65) here, and (100, 100) to (172, 110) in <see cref="Bounds"/>. Found once for
+        /// the items the list holds.
+        /// </summary>
+        internal DisplayBox ExtentsBounds
+        {
+            get
+            {
+                // Nothing but a text is taken otherwise than in Bounds.
+                if (!_hasText)
+                {
+                    return _bounds;
+                }
+
+                ExtentsCache cached = Volatile.Read(ref _extents);
+                int hidden = HiddenExtentCount;
+
+                if (cached != null && cached.Items == _count && cached.Hidden == hidden)
+                {
+                    return cached.Box;
+                }
+
+                DisplayBox box = DisplayBox.Empty;
+
+                for (int i = 0; i < _count; i++)
+                {
+                    box = box.Union(CadTextExtents.Of(_items[i]));
+                }
+
+                for (int i = 0; i < hidden; i++)
+                {
+                    box = box.Union(_hiddenExtents[i].Bounds);
+                }
+
+                Volatile.Write(ref _extents, new ExtentsCache(_count, hidden, box));
+                return box;
+            }
+        }
+
+        private ExtentsCache _extents;
+
+        // Whether a text may be among the items: set as one is added, and taken over with the runs a patch copies whole.
+        private bool _hasText;
+
+        private sealed class ExtentsCache
+        {
+            public readonly int Items;
+            public readonly int Hidden;
+            public readonly DisplayBox Box;
+
+            public ExtentsCache(int items, int hidden, DisplayBox box)
+            {
+                Items = items;
+                Hidden = hidden;
+                Box = box;
+            }
+        }
+
         /// <summary>Gets the number of items.</summary>
         public int Count => _count;
 
@@ -332,6 +393,7 @@ namespace OpenCAD2D
             }
 
             _items[_count++] = item;
+            _hasText |= item is DisplayText2;
             DisplayBox box = BoxOf(item);
             _bounds = _bounds.Union(box);
 
@@ -1000,6 +1062,7 @@ namespace OpenCAD2D
             }
 
             Array.Copy(from._items, start, _items, _count, items);
+            _hasText |= from._hasText;
             int shift = _count - start;
 
             if (shift == 0)
@@ -1140,6 +1203,7 @@ namespace OpenCAD2D
             int at = _count;
             int run = _runCount;
             RunRecord[] fromRuns = from._runs;
+            _hasText |= from._hasText;
             bool unnamed = from._unnamedRuns != 0;
 
             if (count <= MostRunsOnOneThread)

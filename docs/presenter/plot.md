@@ -83,10 +83,30 @@ CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, 
 | Not centred | the area's lower left corner at the printable corner plus the offset: (3, 4) puts (120, 60) at (8, 21) |
 | Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless fitted: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet |
 | Window | the window given; an empty one or one narrower or lower than AutoCAD 2021's `1e-6` limit gives an empty page, which plots nothing, as AutoCAD's -PLOT answers it with `Invalid Window` |
-| Extents | the extents of the space's display list; when the space has nothing drawn, a blank page of the chosen sheet is laid out (using Model's drawing limits, a layout's paper bounds, or the sheet's printable size), matching AutoCAD 2021 |
+| Extents | the extents of what is drawn in the space, its texts taken by their letters ([below](#the-extents-of-texts)); objects on a layer that is off are left out, where EXTMIN and EXTMAX hold them; when the space has nothing drawn, a blank page of the chosen sheet is laid out (using Model's drawing limits, a layout's paper bounds, or the sheet's printable size), matching AutoCAD 2021 |
 | Limits | LIMMIN to LIMMAX in model space, `$PLIMMIN` to `$PLIMMAX` on the current paper-space layout (`*Paper_Space`) and the layout's own limits on other layouts |
 | Display | what the view shows, the extents where no view is given, or a blank page of the chosen sheet where those are empty too (using Model's drawing limits, a layout's paper bounds, or the sheet's printable size, matching AutoCAD 2021); PLOT, -PLOT, -EXPORT, EXPORTPDF, PUBLISH, -PUBLISH, multi-layout tab-menu Publish, and attached-app `CadLiveOutput` (`plotPdf` / `publishPdf` through the app host) share one lookup that takes the open drawing's live view first (the canvas's view of the current space, else the window's kept view of another space — Model from Layout1 plots Model's live view, Layout1 from Model or Layout2 plots Layout1's live view), else for a layout its paper-space viewport 1's saved view (centre via `CadViewports.FromView`, height and aspect) where the window has not shown it, in a windowless session, or for a closed drawing read from disk, else its extents; headless `CadOutputJobs.PlotPdf` (`CadPlot.WritePdf`), `CadOutputJobs.PublishPdf`, and `CadRender.WritePdf` reuse the same lookup with no session, so they use paper-space viewport 1's saved view (or extents) |
 | View | the window of a named view of the space's kind (`CadPlotSettings.ViewName`): a view 2 000 wide and 1 000 high about (3 000, 2 000) plots (2 000, 1 500) to (4 000, 2 500), at 0.205 on A3 fitted; a view the drawing lacks plots the extents; a twist is not applied |
+
+### The extents of texts
+
+Extents, ZOOM Extents, EXTMIN and EXTMAX, and the page of WMFOUT, SVGOUT and PSOUT take a text as AutoCAD 2021 does, so
+that a drawing whose outermost objects are texts is neither cut nor set in an empty margin:
+
+- A text of an SHX font is the box of its strokes. The space after its last letter, and the depth under its baseline that
+  none of its letters reaches, are left out.
+- A text of a TrueType font goes along its baseline from its start (or from the ink of its first letter, where that
+  reaches further left) to the end of its letters' advances (or the ink, where that reaches further), and up and down the
+  font's own cell, the descenders' room included, whatever the letters. "AgWMWq jyf_|" of arial.ttf 10 high at (100, 100)
+  is (99.98, 97.04) to (192.11, 112.65), and "illil." is (100, 97.04) to (119.40, 112.65).
+- The box leans, turns and mirrors with the text. An MTEXT is its words, not its defined width; dimensions, leaders and
+  tables are the words they draw.
+
+STATUS, and PNGOUT, JPGOUT and the like with no window, take the same box. A text on a layer that is off, which EXTMIN
+and EXTMAX still count, enters them by its insertion point only. A diameter sign (`%%c`) in a TrueType font that has no
+U+2205 is drawn as the font's own U+00D8, as AutoCAD 2021 draws and measures it: Ø in most fonts, but another letter in
+the TCVN and VNI fonts, where `%%c40` reads "ỉ40" (`.VnTime`) or "Ĩ40" (VNArchitechH) in AutoCAD and here. Picking, windows
+and ZOOM Object are not changed by this.
 
 [`CadPlotScale.ListFor`](xref:OpenCAD2D.CadPlotScale) gives the Scale list: 1:1, 1:2, 1:5, 1:10, 1:20,
 1:50, 1:100, 1:200, 1:500 and 1:1000, then the scales of the drawing's own list that are none of those.

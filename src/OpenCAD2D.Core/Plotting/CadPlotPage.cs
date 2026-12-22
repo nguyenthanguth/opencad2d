@@ -303,7 +303,7 @@ namespace OpenCAD2D
         )
         {
             isBlank = false;
-            DisplayBox extents = document.GetDisplay(space).Bounds;
+            DisplayBox extents = document.GetDisplay(space).ExtentsBounds;
 
             switch (settings.Area)
             {

@@ -634,6 +634,21 @@ namespace OpenCAD2D
             _leafBox.Add(box.MaxY);
         }
 
+        /// <summary>The face a display text's font name stands for, made once for the name.</summary>
+        internal static CadFontFace FaceNamed(string name)
+        {
+            lock (_faces)
+            {
+                if (!_faces.TryGetValue(name, out CadFontFace face))
+                {
+                    face = new CadFontFace(name, null, null, null);
+                    _faces[name] = face;
+                }
+
+                return face;
+            }
+        }
+
         /// <summary>
         /// The text as the canvas will draw it where its font is a TrueType file the core reads: the width the letters' advances
         /// add up to (the longest line, at the text's height and width factor, as an MTEXT run is measured, <see cref="CadTextInk"/>)
@@ -647,19 +662,7 @@ namespace OpenCAD2D
                 return text;
             }
 
-            string key = text.FontName;
-
-            CadFontFace face;
-
-            lock (_faces)
-            {
-                if (!_faces.TryGetValue(key, out face))
-                {
-                    face = new CadFontFace(text.FontName, null, null, null);
-                    _faces[key] = face;
-                }
-            }
-
+            CadFontFace face = FaceNamed(text.FontName);
             CadTextInk ink = CadTextInk.Of(face, text.IsBold, text.IsItalic);
             GeometryHelper.Dxf.DxfTrueTypeFont file = ink.TrueType;
 

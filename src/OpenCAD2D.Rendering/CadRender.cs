@@ -486,7 +486,7 @@ namespace OpenCAD2D
             CadSpace space = Find(document, options.Layout);
             Prepare(document);
             bool given = !requested.IsEmpty;
-            DisplayBox box = given ? requested : document.GetDisplay(space).Bounds.Union(space.PaperBounds);
+            DisplayBox box = given ? requested : document.GetDisplay(space).ExtentsBounds.Union(space.PaperBounds);
             GetSize(options, space, box, out int width, out int height);
             view = new CadView(width, height);
             view.ZoomTo(box, given ? 0.0 : ExtentsMargin);
