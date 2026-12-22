@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -21,6 +23,20 @@ namespace OpenCAD2D
         private const double HardSpace = 569.0 / 1466.0;
 
         private const int MostFiles = 256;
+
+        /// <summary>The em, in heights of the text, of a face whose file is not read: a capital taken as 0.72 of the
+        /// em.</summary>
+        internal const double UnreadEmPerHeight = 1.0 / 0.72;
+
+        // By the name alone, one table for each of regular, bold, italic and both: asked for every text drawn, and on
+        // .NET Framework a key of the three together costs several times a string's.
+        private static readonly ConcurrentDictionary<string, double>[] Sizes =
+        {
+            new ConcurrentDictionary<string, double>(),
+            new ConcurrentDictionary<string, double>(),
+            new ConcurrentDictionary<string, double>(),
+            new ConcurrentDictionary<string, double>(),
+        };
 
         private static readonly ConditionalWeakTable<CadFontFace, CadTextInk[]> Kept =
             new ConditionalWeakTable<CadFontFace, CadTextInk[]>();
@@ -61,9 +77,9 @@ namespace OpenCAD2D
         internal bool IsRead => _face.Shx != null || _file != null;
 
         /// <summary>
-        /// The factor the canvas's letters are widened by to be as wide as the file's: the canvas sets a letter 1/0.72 of the
-        /// height to the em whatever the font, the file by its own capital, so that Arial comes 0.6 percent narrow; 1 for an SHX
-        /// font, with no canvas measure or no file.
+        /// The factor the canvas's letters are widened by to be as wide as the file's: the canvas sets a font by the
+        /// same capital (<see cref="EmPerHeight"/>), so it is 1 but for how its measure rounds the advances; 1 for an
+        /// SHX font, with no canvas measure or no file.
         /// </summary>
         internal double DrawFactor
         {
@@ -115,6 +131,75 @@ namespace OpenCAD2D
 
                 return ink;
             }
+        }
+
+        /// <summary>The em the canvas sets a face at, for a face whose file is not read here; null without a
+        /// canvas.</summary>
+        internal static Func<string, bool, bool, double> CanvasEm { get; set; }
+
+        /// <summary>
+        /// The size every TrueType letter is set at, as AutoCAD 2021 sets it: the em, in heights of the text, that puts
+        /// the top of the capital A of the face's file at the height. 2048 / 1466 = 1.397 for Arial, 2048 / 1387 =
+        /// 1.477 for Times New Roman. A family or TrueType file the machine has not is drawn in Arial, and takes
+        /// Arial's. Where the file is not read here (a later face of a collection, a font of the symbol encoding as
+        /// .VnTimeH) it is the canvas's (<see cref="CanvasEm"/>), which reads the face it draws, and
+        /// <see cref="UnreadEmPerHeight"/> with no canvas. Read once for a face. The vector pictures and the text
+        /// editors take it from here; the canvas, the plot and the stamp read the same from the face they draw
+        /// (<c>SkiaCanvasRenderer.EmPerHeightOf</c>).
+        /// </summary>
+        /// <param name="name">The family, or a font file; Arial for none.</param>
+        /// <param name="bold">Whether bold.</param>
+        /// <param name="italic">Whether italic.</param>
+        internal static double EmPerHeight(string name, bool bold, bool italic)
+        {
+            Func<string, bool, bool, double> canvas = CanvasEm;
+            ConcurrentDictionary<string, double> sizes = Sizes[(bold ? 1 : 0) + (italic ? 2 : 0)];
+            string key = name ?? string.Empty;
+
+            if (sizes.TryGetValue(key, out double kept))
+            {
+                return kept;
+            }
+
+            string path = CadTrueTypeFonts.PathOf(name, bold, italic) ?? PathOfSubstitute(name, bold, italic);
+            DxfTrueTypeFont file = FileOf(path, out bool readFailed);
+            CadFontMetrics metrics = file == null ? null : CadFontMetrics.Of(path);
+            double em =
+                metrics != null ? metrics.UnitsPerEm / file.Above
+                : canvas != null ? canvas(name, bold, italic)
+                : UnreadEmPerHeight;
+
+            // As in Of: what could not be read for a reason that may pass is read again by the next call.
+            if (!readFailed && (metrics != null || (file == null && canvas != null)))
+            {
+                sizes[key] = em;
+            }
+
+            return em;
+        }
+
+        /// <summary>
+        /// The file of the face the canvas draws where none is found by the name: the family of a TrueType file's name
+        /// where the machine has it, else Arial. Null for an SHX font, and for a family the machine has whose face is
+        /// not read.
+        /// </summary>
+        private static string PathOfSubstitute(string name, bool bold, bool italic)
+        {
+            if (CadTrueTypeFonts.SafeExtension(name) == ".shx")
+            {
+                return null;
+            }
+
+            string family = CadTrueTypeFonts.IsTrueTypePath(name)
+                ? CadTrueTypeFonts.SafeFileNameWithoutExtension(name)
+                : name?.Trim();
+
+            if (!CadTrueTypeFonts.Families.Contains(family, StringComparer.OrdinalIgnoreCase))
+            {
+                return CadTrueTypeFonts.PathOf(null, bold, italic);
+            }
+
+            return CadTrueTypeFonts.PathOf(family, bold, italic);
         }
 
         /// <summary>Reads the Unicode code point at <paramref name="index"/>, combining a valid UTF-16 surrogate pair into one code point (<paramref name="units"/> = 2).</summary>

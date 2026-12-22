@@ -1395,6 +1395,15 @@ namespace OpenCAD2D.Wpf
             dc.DrawGeometry(null, pen, geometry);
         }
 
+        /// <summary>
+        /// The family the box writes a text's letters in, Arial for none: a style with only a file names its file,
+        /// whose family is not its stem (calibril.ttf is Calibri Light).
+        /// </summary>
+        internal static string FamilyOf(string fontName) =>
+            fontName == null ? "Arial"
+            : string.IsNullOrEmpty(CadTrueTypeFonts.SafeExtension(fontName)) ? fontName
+            : CadTrueTypeFonts.FamilyOf(fontName) ?? CadTrueTypeFonts.SafeFileNameWithoutExtension(fontName);
+
         /// <summary>A run of letters as the canvas draws it: an SHX font's strokes, or a TrueType font a capital's height high, as wide as its width factor says, slanted.</summary>
         private void DrawText(DrawingContext dc, DisplayText2 text)
         {
@@ -1410,7 +1419,9 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            double size = text.Height * _pixelsPerUnit / 0.72;
+            string family = FamilyOf(text.FontName);
+            double size =
+                text.Height * _pixelsPerUnit * CadTextInk.EmPerHeight(text.FontName, text.IsBold, text.IsItalic);
 
             if (!(size >= 0.5) || text.Text.Length == 0)
             {
@@ -1418,11 +1429,6 @@ namespace OpenCAD2D.Wpf
             }
 
             // The runs of the lines a key did not change are drawn from the letters set for the last frame.
-            string family =
-                text.FontName == null ? "Arial"
-                : !string.IsNullOrEmpty(CadTrueTypeFonts.SafeExtension(text.FontName))
-                    ? CadTrueTypeFonts.SafeFileNameWithoutExtension(text.FontName)
-                : text.FontName;
             string key = string.Join(
                 "\u0001",
                 text.Text,

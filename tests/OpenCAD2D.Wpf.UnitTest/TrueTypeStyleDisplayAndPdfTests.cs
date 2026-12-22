@@ -169,18 +169,18 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void DisplayAndPdf_LucidaConsoleBold_DrawsSyntheticBoldOnDisplayAndSearchableBoldInPdf()
         {
-            // Lucida Console has no separate bold file on Windows: bold differs from regular (AutoCAD 2021's Lucida
-            // Console Bold is narrower at MTEXT W=102.126 vs 103.055, whereas Windows' synthetic bold here is wider at
-            // 92.4479 vs 89.6674, preserving base behaviour), and PDF draws the same synthetic bold face (Type 3 with
-            // ToUnicode CMap) so text remains searchable.
+            // Lucida Console has no separate bold file on Windows: bold differs from regular (AutoCAD 2021 draws the
+            // text 103.055 wide, and its MTEXT bold 101.928, narrower, where Windows' synthetic bold here is wider at
+            // 106.251), and PDF draws the same synthetic bold face (Type 3 with ToUnicode CMap) so text remains
+            // searchable.
             CadDocument regular = MakeDocument("Lucida Console", "lucon.ttf", false, false, 49, false);
             CadDocument bold = MakeDocument("Lucida Console", "lucon.ttf", true, false, 49, false);
 
             double regWidth = RenderedOutlineWidth(regular);
             double boldWidth = RenderedOutlineWidth(bold);
 
-            Assert.Equal(89.6674, regWidth, 4);
-            Assert.Equal(92.4479, boldWidth, 4);
+            Assert.Equal(103.0553, regWidth, 4);
+            Assert.Equal(106.251, boldWidth, 4);
             Assert.True(boldWidth > regWidth + 2.0);
 
             byte[] regPdf = WritePdf(regular);
@@ -236,11 +236,11 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Theory]
-        [InlineData("Lucida Console", "lucon.ttf", 49, 89.6674, 92.4479)]
-        [InlineData("Gulim", "gulim.ttc", 49, 86.9548, 89.6810)]
-        [InlineData("MS Gothic", "msgothic.ttc", 49, 74.9240, 77.6910)]
-        [InlineData("Bahnschrift", "bahnschrift.ttf", 34, 78.7082, 78.9795)]
-        [InlineData("Arial", "arial.ttf", 34, 86.3580, 88.1076)]
+        [InlineData("Lucida Console", "lucon.ttf", 49, 103.0553, 106.251)]
+        [InlineData("Gulim", "gulim.ttc", 49, 85.3662, 88.0426)]
+        [InlineData("MS Gothic", "msgothic.ttc", 49, 70.1015, 72.6904)]
+        [InlineData("Bahnschrift", "bahnschrift.ttf", 34, 79.8212, 80.0963)]
+        [InlineData("Arial", "arial.ttf", 34, 86.8622, 88.6221)]
         public void Display_LetterRings_PreservesBaseBoldWidthsForSyntheticAndVariableFamilies(
             string family,
             string fileName,

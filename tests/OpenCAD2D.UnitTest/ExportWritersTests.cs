@@ -313,7 +313,7 @@ namespace OpenCAD2D.UnitTest
             Record font = Assert.Single(records, r => r.Function == 0x02FB);
             Assert.Equal("Arial", Encoding.ASCII.GetString(font.Data, 18, 32).TrimEnd('\0'));
 
-            // The em of text 8 high is 8 / 0.72 units, at 20 000 over the longer side of the drawing's box.
+            // The em of text 8 high is 8 * 2048 / 1466 units, at 20 000 over the longer side of the drawing's box.
             CadWmfPicture picture = CadWmf.Read(bytes);
             CadWmfShape text = Assert.Single(picture.Shapes, s => s.Text != null);
             Assert.Equal("Hello (wmf)", text.Text);
@@ -546,11 +546,12 @@ namespace OpenCAD2D.UnitTest
 
             List<string> lines = PostScript(At("words.eps"));
 
-            // A capital of 7.2 is an em of 10 units: 28.346 points at 1 millimetre to a unit. The text stands 20 and 30 units
-            // in, less the area's lower left corner, in a box that the area centres exactly.
+            // Written in Helvetica, whose A reaches 718 of its em's 1000 units (its AFM file), so 7.2 high is an em of
+            // 10.0279 units: 28.425 points at 1 millimetre to a unit. The text stands 20 and 30 units in, less the
+            // area's lower left corner, in a box that the area centres exactly.
             string words = lines.Single(l => l.EndsWith("show grestore", StringComparison.Ordinal));
             Assert.Contains(
-                "/Helvetica findfont [28.346 0 0 28.346 0 0] makefont setfont 0 0 m (a\\(b\\)\\\\c) show grestore",
+                "/Helvetica findfont [28.425 0 0 28.425 0 0] makefont setfont 0 0 m (a\\(b\\)\\\\c) show grestore",
                 words
             );
             Assert.Contains(" 90 rotate ", words);
@@ -562,6 +563,37 @@ namespace OpenCAD2D.UnitTest
             Assert.StartsWith("0 1 0 C newpath", lines[fill - 2], StringComparison.Ordinal);
             Assert.Contains(" m ", lines[fill - 1]);
             Assert.EndsWith("c", lines[fill - 1], StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [InlineData("calibri.ttf", "Helvetica", 0.718)]
+        [InlineData("times.ttf", "Times-Roman", 0.674)]
+        [InlineData("cour.ttf", "Courier", 0.562)]
+        public void PsOut_SizesATextByTheCapitalOfTheBaseFontItWrites(string file, string baseFont, double capital)
+        {
+            CadDocument document = DrawingWithAnA(file);
+            CadVectorPicture picture = CadVectorPicture.Of(document, document.ModelSpace, null, DisplayBox.Empty);
+            byte[] eps = CadEpsWriter.Write(picture, new DisplayBox(0.0, 0.0, 20.0, 20.0), 1.0, 20.0, 20.0, "one");
+            string em = (7.2 / capital).ToString("0.###", CultureInfo.InvariantCulture);
+            Assert.Contains(
+                "/" + baseFont + " findfont [" + em + " 0 0 " + em + " 0 0] makefont",
+                Encoding.ASCII.GetString(eps)
+            );
+        }
+
+        private static CadDocument DrawingWithAnA(string file)
+        {
+            var database = CadTemplate.CreateMetric();
+            database.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "Face", FileName = file });
+            database.ModelSpace.AppendEntity(
+                new DxfDBText
+                {
+                    TextString = "A",
+                    Height = 7.2,
+                    TextStyleName = "Face",
+                }
+            );
+            return CadDocument.From(database);
         }
 
         [Fact]
@@ -640,7 +672,7 @@ namespace OpenCAD2D.UnitTest
             XElement text = Assert.Single(xml.Root.Elements(ns + "text"));
             Assert.Equal("R&D <1>", text.Value);
             Assert.Equal("Arial", text.Attribute("font-family").Value);
-            Assert.Equal("10", text.Attribute("font-size").Value);
+            Assert.Equal("10.0584", text.Attribute("font-size").Value);
 
             // The box is 180 wide and as tall as the text reaches: the viewBox is in drawing units, the width in pixels.
             string[] box = xml.Root.Attribute("viewBox").Value.Split(' ');
@@ -899,7 +931,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0x000000, stroke.Rgb);
             CadVectorText text = Assert.IsType<CadVectorText>(picture.Items[1]);
             Assert.Equal("one", text.Text);
-            Assert.Equal(8.0 / 0.72, text.Em, 6);
+            Assert.Equal(8.0 * 2048.0 / 1466.0, text.Em, 6);
             Assert.False(picture.IsEmpty);
             Assert.Equal(0.0, picture.Box.MinX, 6);
             Assert.Equal(0.0, picture.Box.MinY, 6);

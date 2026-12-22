@@ -235,6 +235,7 @@ namespace OpenCAD2D.Wpf
 
             // The runs of an MTEXT of several looks are put one after another as the canvas measures their letters.
             CadTrueTypeFonts.MeasureWidth = SkiaCanvasRenderer.MeasureWidth;
+            CadTextInk.CanvasEm = SkiaCanvasRenderer.DrawnEm;
         }
 
         /// <summary>

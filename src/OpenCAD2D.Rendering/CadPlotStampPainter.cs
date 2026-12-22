@@ -14,9 +14,6 @@ namespace OpenCAD2D.Wpf
         /// <summary>The distance from one baseline to the next, in heights of the letters, as a text of the canvas is spaced.</summary>
         private const double LineStep = 1.25;
 
-        /// <summary>The height of a capital letter as a share of the font's size.</summary>
-        private const double CapShare = 0.72;
-
         /// <summary>
         /// Draws the lines of a stamp on a page.
         /// </summary>
@@ -57,17 +54,16 @@ namespace OpenCAD2D.Wpf
             }
 
             double step = height * LineStep;
-            float fontSize = (float)(height / CapShare);
+            SKTypeface primary = SkiaCanvasRenderer.DrawnFace(stamp.FontName, "Arial", false, false);
+            float fontSize = (float)(height * SkiaCanvasRenderer.EmPerHeightOf(primary, stamp.FontName));
 
             if (float.IsNaN(fontSize) || float.IsInfinity(fontSize) || !(fontSize > 0f))
             {
                 return;
             }
 
-            using (SKTypeface made = SKTypeface.FromFamilyName(stamp.FontName))
             using (var paint = new SKPaint { IsAntialias = true, Color = SKColors.Black })
             {
-                SKTypeface primary = made ?? SKTypeface.Default;
                 var lineRuns = new List<List<KeyValuePair<string, SKTypeface>>>(lines.Count);
                 double width = 0.0;
 

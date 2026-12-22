@@ -422,14 +422,14 @@ namespace OpenCAD2D.Wpf
             // thread: a band only reads it, the indexes from this snapshot.
             _ = space.PaperBounds;
             var indexes = new Dictionary<CadSpace, PickIndex> { [space] = document.GetPickIndex(space) };
-            TextsOf.GetValue(indexes[space].List, MakeTexts);
+            TextsFor(indexes[space].List, options.FontName);
             BoxesOf.GetValue(indexes[space].List, MakeBoxes);
 
             if (!space.IsModel)
             {
                 // The viewports of a layout draw model space (the Block Editor's space, like model space's, has none).
                 indexes[document.ModelSpace] = document.GetPickIndex(document.ModelSpace);
-                TextsOf.GetValue(indexes[document.ModelSpace].List, MakeTexts);
+                TextsFor(indexes[document.ModelSpace].List, options.FontName);
                 BoxesOf.GetValue(indexes[document.ModelSpace].List, MakeBoxes);
 
                 // The words of the complex linetypes of each viewport that scales the patterns are set here, for the bands to read.
@@ -814,6 +814,28 @@ namespace OpenCAD2D.Wpf
             /// every band's query look at all that the view shows.
             /// </summary>
             public int[] Few;
+
+            /// <summary>The canvas's own font, which a text with no face of its own is drawn and so bounded
+            /// in.</summary>
+            public string DrawingFont;
+        }
+
+        /// <summary>The sorted texts of a list, made again where the canvas's own font is another than the one
+        /// kept.</summary>
+        private static TextInks TextsFor(DisplayList2 list, string drawingFont)
+        {
+            lock (TextsOf)
+            {
+                if (TextsOf.TryGetValue(list, out TextInks texts) && texts.DrawingFont == drawingFont)
+                {
+                    return texts;
+                }
+
+                TextInks made = MakeTexts(list, drawingFont);
+                TextsOf.Remove(list);
+                TextsOf.Add(list, made);
+                return made;
+            }
         }
 
         /// <summary>
@@ -833,7 +855,7 @@ namespace OpenCAD2D.Wpf
         /// by the window's thread for the first frame drawn in bands after a drawing's display list is made, which an edit does
         /// (the list is made again, its items mostly the same).
         /// </summary>
-        private static TextInks MakeTexts(DisplayList2 list)
+        private static TextInks MakeTexts(DisplayList2 list, string drawingFont)
         {
             IReadOnlyList<DisplayItem2> items = list.Items;
             var unbounded = new List<int>();
@@ -925,7 +947,7 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                double reach = ReachOf(text);
+                double reach = ReachOf(text, drawingFont);
 
                 if (reach == 0.0)
                 {
@@ -968,12 +990,22 @@ namespace OpenCAD2D.Wpf
             {
                 if (unbounded.Count == 0)
                 {
-                    return new TextInks { MaxReach = 0.0, Few = directPlaces.ToArray() };
+                    return new TextInks
+                    {
+                        DrawingFont = drawingFont,
+                        MaxReach = 0.0,
+                        Few = directPlaces.ToArray(),
+                    };
                 }
 
                 directPlaces.AddRange(unbounded);
                 directPlaces.Sort();
-                return new TextInks { MaxReach = 0.0, Few = directPlaces.ToArray() };
+                return new TextInks
+                {
+                    DrawingFont = drawingFont,
+                    MaxReach = 0.0,
+                    Few = directPlaces.ToArray(),
+                };
             }
 
             var few = new List<int>(unbounded.Count + kept);
@@ -985,7 +1017,12 @@ namespace OpenCAD2D.Wpf
             }
 
             few.Sort();
-            return new TextInks { MaxReach = rest, Few = few.ToArray() };
+            return new TextInks
+            {
+                DrawingFont = drawingFont,
+                MaxReach = rest,
+                Few = few.ToArray(),
+            };
         }
 
         /// <summary>
@@ -1092,7 +1129,7 @@ namespace OpenCAD2D.Wpf
             {
                 box = DisplayBox.Empty;
 
-                if (!InkOf(text, ref box))
+                if (!InkOf(text, options.FontName, ref box))
                 {
                     return true;
                 }
@@ -1108,11 +1145,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// How wide, in the text's own height, the widest line of a text can be whatever the font: a letter below U+2000 is
-        /// at the most 1.7 heights wide (1.22 of the em the canvas sets a font at, a height over 0.72), and any from U+2000 up
-        /// (punctuation, symbols, CJK, the forms of Arabic) at the most 5 (3.6 ems: the three-em dash, U+2E3B, is 3), the
-        /// width factor on top. A glyph a font draws wider than that is cut at a seam.
+        /// at the most 1.22 of the em wide (1.7 heights at an em of a height over 0.72), and any from U+2000 up
+        /// (punctuation, symbols, CJK, the forms of Arabic) at the most 3.6 ems (5 heights: the three-em dash, U+2E3B,
+        /// is 3), the width factor on top and <see cref="LargeEm"/> for a face set at a larger em. A glyph a font draws
+        /// wider than that is cut at a seam.
         /// </summary>
-        private static double WidthBound(DisplayText2 text)
+        private static double WidthBound(DisplayText2 text, string drawingFont)
         {
             double longest = 0.0;
             double line = 0.0;
@@ -1130,7 +1168,18 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            return Math.Max(longest, line) * text.Height * text.WidthFactor;
+            return Math.Max(longest, line) * text.Height * text.WidthFactor * LargeEm(text, drawingFont);
+        }
+
+        /// <summary>
+        /// How many times larger than a height over 0.72 the em of a text's face is, 1 where it is not: 1.26 for
+        /// Courier New, whose capital A is 0.57 of its em. The bounds of what a text can draw grow by it.
+        /// </summary>
+        private static double LargeEm(DisplayText2 text, string drawingFont)
+        {
+            string name = text.FontName ?? drawingFont;
+            SKTypeface face = DrawnFace(text.FontName, drawingFont, text.IsBold, text.IsItalic);
+            return Math.Max(1.0, EmPerHeightOf(face, name) / CadTextInk.UnreadEmPerHeight);
         }
 
         /// <summary>
@@ -1140,7 +1189,7 @@ namespace OpenCAD2D.Wpf
         /// across it, whatever its turn. An SHX text and a quick text draw within their box; an MTEXT reaches as far as its
         /// farthest part. Infinity where the letters cannot be bounded (see <see cref="InkOf"/>).
         /// </summary>
-        private static double ReachOf(DisplayText2 text)
+        private static double ReachOf(DisplayText2 text, string drawingFont)
         {
             if (text.IsQuick || (text.Parts == null && text.Strokes != null))
             {
@@ -1155,7 +1204,7 @@ namespace OpenCAD2D.Wpf
                 {
                     if (part is DisplayText2 run)
                     {
-                        most = Math.Max(most, ReachOf(run));
+                        most = Math.Max(most, ReachOf(run, drawingFont));
                     }
                     else if (part is DisplayRay2)
                     {
@@ -1174,8 +1223,8 @@ namespace OpenCAD2D.Wpf
             }
 
             double lean = Math.Abs(text.Oblique) < 1e-9 ? 0.0 : Math.Abs(Math.Tan(text.Oblique)) * 2.0 * height;
-            double along = Math.Max(text.EstimatedWidth * 1.25, WidthBound(text)) + lean;
-            double across = 1.5 * height;
+            double along = Math.Max(text.EstimatedWidth * 1.25, WidthBound(text, drawingFont)) + lean;
+            double across = 1.5 * height * LargeEm(text, drawingFont);
             return Math.Sqrt(along * along + across * across);
         }
 
@@ -1191,7 +1240,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         /// <returns>False where the letters cannot be bounded: a slant of more than 1.5 radians, or a height that is no
         /// number above nought, which every band must draw.</returns>
-        private static bool InkOf(DisplayText2 text, ref DisplayBox box)
+        private static bool InkOf(DisplayText2 text, string drawingFont, ref DisplayBox box)
         {
             if (text.IsQuick || (text.Parts == null && text.Strokes != null))
             {
@@ -1208,7 +1257,7 @@ namespace OpenCAD2D.Wpf
                 {
                     if (part is DisplayText2 run)
                     {
-                        if (!InkOf(run, ref box))
+                        if (!InkOf(run, drawingFont, ref box))
                         {
                             return false;
                         }
@@ -1233,7 +1282,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            double wide = Math.Max(text.EstimatedWidth * 1.25, WidthBound(text));
+            double wide = Math.Max(text.EstimatedWidth * 1.25, WidthBound(text, drawingFont));
             double x0 =
                 text.Horizontal == 0 ? 0.0
                 : text.Horizontal == 1 ? -wide / 2.0
@@ -1248,8 +1297,9 @@ namespace OpenCAD2D.Wpf
             }
 
             text.GetFrame(out _, out double y0, out _, out double y1);
-            y0 -= 1.5 * height;
-            y1 += 1.5 * height;
+            double past = 1.5 * height * LargeEm(text, drawingFont);
+            y0 -= past;
+            y1 += past;
             double lean = Math.Abs(Math.Tan(text.Oblique)) * 2.0 * height;
             x0 -= lean;
             x1 += lean;

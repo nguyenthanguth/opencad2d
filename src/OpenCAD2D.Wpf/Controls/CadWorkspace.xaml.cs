@@ -2791,8 +2791,12 @@ namespace OpenCAD2D.Wpf
                 MTextEditorBox.Visibility = Visibility.Collapsed;
                 MTextEditorBox.Model = null;
                 MTextEditorBox.Document = null;
-                double size = Math.Max(8.0, edit.Height * unit / 0.72);
-                string family = _model.TrueTypeFamilyOf(edit.StyleName) ?? "Arial";
+                string trueType = _model.TrueTypeFamilyOf(edit.StyleName);
+                string family = trueType ?? "Arial";
+                // The canvas's size for the style's font; an SHX style, typed in Arial, keeps a height over 0.72.
+                double em =
+                    trueType == null ? CadTextInk.UnreadEmPerHeight : CadTextInk.EmPerHeight(trueType, false, false);
+                double size = Math.Max(8.0, edit.Height * unit * em);
                 int rgb = _model.DrawnRgbOf(edit.Handle);
                 rgb = ((rgb >> 16) & 0xFF) + ((rgb >> 8) & 0xFF) + (rgb & 0xFF) < 60 ? 0xFFFFFF : rgb;
                 InPlaceTextBox.FontFamily = new System.Windows.Media.FontFamily(family);

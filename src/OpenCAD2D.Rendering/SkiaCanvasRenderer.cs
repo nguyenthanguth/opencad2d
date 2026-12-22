@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using GeometryHelper.Dxf;
@@ -315,8 +316,15 @@ namespace OpenCAD2D.Wpf
         private static readonly ConcurrentDictionary<FaceKey, SKTypeface> Measured =
             new ConcurrentDictionary<FaceKey, SKTypeface>();
 
-        private static readonly ConcurrentDictionary<SKTypeface, SKFont> MeasuredFonts =
-            new ConcurrentDictionary<SKTypeface, SKFont>();
+        private static readonly ConcurrentDictionary<(SKTypeface, float), SKFont> MeasuredFonts =
+            new ConcurrentDictionary<(SKTypeface, float), SKFont>();
+
+        // The em of each face read, and the faces loaded for a family only its files name.
+        private static readonly ConditionalWeakTable<SKTypeface, StrongBox<double>> Ems =
+            new ConditionalWeakTable<SKTypeface, StrongBox<double>>();
+
+        private static readonly ConditionalWeakTable<SKTypeface, object> FromFamilyFiles =
+            new ConditionalWeakTable<SKTypeface, object>();
 
         /// <summary>The flattening of an arc in a plot, in units of the canvas: a twentieth of a point on a PDF page.</summary>
         private const double PlotArcTolerance = 0.05;
@@ -1844,7 +1852,7 @@ namespace OpenCAD2D.Wpf
 
             // A text's glyphs can extend past its estimated display box: reuse the bands' TextInks index so notes beside
             // a faded viewport whose letters cross into it are also redrawn.
-            TextInks texts = TextsOf.GetValue(spaceList, MakeTexts);
+            TextInks texts = TextsFor(spaceList, options.FontName);
             DisplayBox grown = texts.MaxReach > 0.0 ? clampedUnion.Inflate(texts.MaxReach) : clampedUnion;
             var queryBox = new DisplayBox(
                 Math.Max(grown.MinX, visible.MinX),
@@ -1888,7 +1896,7 @@ namespace OpenCAD2D.Wpf
                 {
                     DisplayBox ink = DisplayBox.Empty;
 
-                    if (!InkOf(text, ref ink))
+                    if (!InkOf(text, options.FontName, ref ink))
                     {
                         hits = true;
                     }
@@ -3190,7 +3198,7 @@ namespace OpenCAD2D.Wpf
             PickIndex index = IndexOf(document, list, model);
 
             // The texts are sorted out only for a list a row-clipped draw has an index of: it draws any other through the reach filter alone.
-            TextInks texts = filterRows && index != null ? TextsOf.GetValue(list, MakeTexts) : null;
+            TextInks texts = filterRows && index != null ? TextsFor(list, options.FontName) : null;
             DisplayBox query = texts != null ? NarrowToRows(visible, rows, m, options, texts.MaxReach) : visible;
             DisplayBox allBounds = list.Bounds;
 
@@ -6621,11 +6629,15 @@ namespace OpenCAD2D.Wpf
         /// style's typeface: Arial on Windows, no typeface of a name no font gives.
         /// </summary>
         /// <param name="family">The typeface.</param>
-        /// <returns>True where the font manager matches it.</returns>
+        /// <returns>True where the font manager matches it, or where only its files name it (Calibri Light).</returns>
         public static bool HasFamily(string family)
         {
             // The typeface matched is not disposed: SkiaSharp may hand back the one the canvas keeps for that family.
-            return !string.IsNullOrWhiteSpace(family) && SKFontManager.Default.MatchFamily(family.Trim()) != null;
+            return !string.IsNullOrWhiteSpace(family)
+                && (
+                    SKFontManager.Default.MatchFamily(family.Trim()) != null
+                    || FromFamilyFiles.TryGetValue(DrawnFace(family.Trim(), "Arial", false, false), out _)
+                );
         }
 
         /// <summary>
@@ -6658,16 +6670,12 @@ namespace OpenCAD2D.Wpf
                 return 0.0;
             }
 
-            byte flags = (byte)((bold ? 1 : 0) | (italic ? 2 : 0));
-            var key = new FaceKey(family, "Arial", flags);
+            SKTypeface face = DrawnFace(family, "Arial", bold, italic);
 
-            if (!Measured.TryGetValue(key, out SKTypeface face))
-            {
-                face = Measured.GetOrAdd(key, ResolveFace(family, "Arial", bold, italic));
-            }
-
-            // The size the canvas sets letters one unit high at (see DrawText): their capitals as high as the unit.
-            SKFont own = MeasuredFontOf(face);
+            // The size the canvas sets letters one unit high at (see DrawLetters), taken 100 times as large. A letter
+            // the face lacks is set at the same size, from the face that has it.
+            float size = (float)(EmPerHeightOf(face, family) * 100.0);
+            SKFont own = MeasuredFontOf(face, size);
 
             // Fast path: when every glyph is in the primary face (ASCII, spaces, or supported Unicode), avoid allocating runs.
             if (CadGlyphFallback.FirstMissingGlyph(own, text) < 0)
@@ -6680,16 +6688,115 @@ namespace OpenCAD2D.Wpf
             // A letter the face lacks is as wide as the letter drawn from the face that has it (CadGlyphFallback).
             foreach (KeyValuePair<string, SKTypeface> run in CadGlyphFallback.Runs(face, text))
             {
-                width += MeasuredFontOf(run.Value).MeasureText(run.Key);
+                width += MeasuredFontOf(run.Value, size).MeasureText(run.Key);
             }
 
             return width / 100.0;
         }
 
-        private static SKFont MeasuredFontOf(SKTypeface face) =>
-            MeasuredFonts.TryGetValue(face, out SKFont font)
+        private static SKFont MeasuredFontOf(SKTypeface face, float size) =>
+            MeasuredFonts.TryGetValue((face, size), out SKFont font)
                 ? font
-                : MeasuredFonts.GetOrAdd(face, f => new SKFont(f, (float)(1.0 / 0.72 * 100.0)));
+                : MeasuredFonts.GetOrAdd((face, size), key => new SKFont(key.Item1, key.Item2));
+
+        /// <summary>
+        /// The face of a name in a look, one for all the program: for the measure, the stamp and the bounds of the
+        /// bands, which keep no faces of their own. Not to be disposed.
+        /// </summary>
+        internal static SKTypeface DrawnFace(string name, string fallback, bool bold, bool italic)
+        {
+            var key = new FaceKey(name, fallback, (byte)((bold ? 1 : 0) | (italic ? 2 : 0)));
+
+            return Measured.TryGetValue(key, out SKTypeface face)
+                ? face
+                : Measured.GetOrAdd(key, ResolveFace(name, fallback, bold, italic));
+        }
+
+        /// <summary>The em the canvas draws a name at, for <see cref="CadTextInk.CanvasEm"/>.</summary>
+        internal static double DrawnEm(string name, bool bold, bool italic) =>
+            EmPerHeightOf(DrawnFace(name, "Arial", bold, italic), name);
+
+        /// <summary>
+        /// The size TrueType letters are set at, as AutoCAD 2021 sets it: the em, in heights of the text, that puts the
+        /// top of the capital A of the face drawn at the height, 2048 / 1466 = 1.397 for Arial. Read once from the
+        /// face's own tables, so it is the em of whatever face a name gave (and no scan of the font folders is waited
+        /// for). Under an SHX font's name the canvas's face keeps <see cref="CadTextInk.UnreadEmPerHeight"/>, as does a
+        /// face with no TrueType outlines.
+        /// </summary>
+        internal static double EmPerHeightOf(SKTypeface face, string name) =>
+            name != null && name.EndsWith(".shx", StringComparison.OrdinalIgnoreCase)
+                ? CadTextInk.UnreadEmPerHeight
+                : Ems.GetValue(face, ReadEm).Value;
+
+        /// <summary>The em of a face: its units per em over the <c>yMax</c> of its glyph of A (a symbol font's A at
+        /// U+F041).</summary>
+        private static StrongBox<double> ReadEm(SKTypeface face)
+        {
+            var em = new StrongBox<double>(CadTextInk.UnreadEmPerHeight);
+            int glyph;
+
+            using (var font = new SKFont(face))
+            {
+                glyph = font.GetGlyph('A');
+                glyph = glyph != 0 ? glyph : font.GetGlyph(0xF041);
+            }
+
+            // head: unitsPerEm at 18, the width of loca's entries at 50. A glyph's yMax is 8 bytes into it.
+            if (
+                glyph == 0
+                || !(TableNumber(face, "head", 18, 2) is long units)
+                || !(TableNumber(face, "head", 50, 2) is long longOffsets)
+            )
+            {
+                return em;
+            }
+
+            int width = longOffsets == 0 ? 2 : 4;
+
+            if (
+                TableNumber(face, "loca", glyph * width, width) is long start
+                && TableNumber(face, "loca", (glyph + 1) * width, width) is long end
+                && end > start
+                && TableNumber(face, "glyf", (int)(start * (longOffsets == 0 ? 2 : 1)) + 8, 2) is long top
+                && top > 0
+                && top < 0x8000
+            )
+            {
+                em.Value = units / (double)top;
+            }
+
+            return em;
+        }
+
+        /// <summary>An unsigned big-endian number of a table of a face, null where the face has no such
+        /// bytes.</summary>
+        private static long? TableNumber(SKTypeface face, string table, int offset, int length)
+        {
+            uint tag = ((uint)table[0] << 24) | ((uint)table[1] << 16) | ((uint)table[2] << 8) | table[3];
+            var bytes = new byte[length];
+            GCHandle pinned = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+
+            try
+            {
+                if (offset < 0 || !face.TryGetTableData(tag, offset, length, pinned.AddrOfPinnedObject()))
+                {
+                    return null;
+                }
+            }
+            finally
+            {
+                pinned.Free();
+            }
+
+            long value = 0;
+
+            foreach (byte b in bytes)
+            {
+                value = (value << 8) | b;
+            }
+
+            return value;
+        }
 
         private static SKTypeface ResolveFace(string name, string fallback, bool bold, bool italic)
         {
@@ -6739,14 +6846,56 @@ namespace OpenCAD2D.Wpf
                 return matched ?? FallbackFace();
             }
 
-            return SKFontManager.Default.MatchFamily(trimmed, style) ?? FallbackFace();
+            return SKFontManager.Default.MatchFamily(trimmed, style)
+                ?? FaceOfFamilyFile(trimmed, bold, italic, style)
+                ?? FallbackFace();
+        }
+
+        /// <summary>
+        /// The face of a family only the files name, which the font manager does not match: <c>Calibri Light</c>,
+        /// <c>Franklin Gothic Medium</c>, <c>Segoe UI Black</c>. Its file of the look asked, else its regular one,
+        /// restyled as the file of a style is where bold or italic is asked and the file is not.
+        /// </summary>
+        private static SKTypeface FaceOfFamilyFile(string family, bool bold, bool italic, SKFontStyle style)
+        {
+            string path = CadTrueTypeFonts.PathOf(family, bold, italic);
+            SKTypeface face = path == null ? null : SKTypeface.FromFile(path);
+
+            if (face == null)
+            {
+                return null;
+            }
+
+            if ((bold && !face.IsBold) || (italic && !face.IsItalic))
+            {
+                SKTypeface styled = SKFontManager.Default.MatchFamily(face.FamilyName, style);
+
+                if (styled != null)
+                {
+                    face.Dispose();
+                    face = styled;
+                }
+            }
+
+            FromFamilyFiles.GetValue(face, _ => new object());
+            return face;
         }
 
         /// <summary>The typeface a display text is drawn in (shared by on-screen display, previews, raster and PDF): its font face styled bold or italic where asked.</summary>
         private SKTypeface TypefaceOf(DisplayText2 text, CanvasOptions options)
         {
             SKTypeface regular = Face(text.FontName, options.FontName);
-            return text.IsBold || text.IsItalic ? Styled(regular, text.IsBold, text.IsItalic) : regular;
+
+            if (!text.IsBold && !text.IsItalic)
+            {
+                return regular;
+            }
+
+            // A family only its files name has its looks by its files too, not by the family the regular file says it
+            // is of.
+            return FromFamilyFiles.TryGetValue(regular, out _)
+                ? DrawnFace(text.FontName, options.FontName, text.IsBold, text.IsItalic)
+                : Styled(regular, text.IsBold, text.IsItalic);
         }
 
         /// <summary>The bold or italic face of a typeface's family, the typeface itself where the family has none; every lookup is cached in <see cref="_faces"/>.</summary>
@@ -7308,7 +7457,7 @@ namespace OpenCAD2D.Wpf
             float py = (float)m.Y(text.X, text.Y);
 
             SKTypeface typeface = TypefaceOf(text, options);
-            float fontSize = (float)(heightPx / 0.72);
+            float fontSize = (float)(heightPx * EmPerHeightOf(typeface, text.FontName ?? options.FontName));
             float scaleX = (float)text.WidthFactor;
             float skewX = SafeSkewX(text.Oblique);
             SKFontEdging edging = fill.IsAntialias ? DefaultFontEdging : SKFontEdging.Alias;
@@ -7442,6 +7591,7 @@ namespace OpenCAD2D.Wpf
                 : -height;
             var fonts = new Dictionary<SKTypeface, SKFont>();
             float skewX = SafeSkewX(text.Oblique);
+            float fontSize = (float)(height * EmPerHeightOf(typeface, text.FontName ?? options.FontName));
 
             try
             {
@@ -7455,7 +7605,7 @@ namespace OpenCAD2D.Wpf
                     {
                         if (!fonts.TryGetValue(runs[r].Value, out drawn[r]))
                         {
-                            drawn[r] = new SKFont(runs[r].Value, (float)(height / 0.72))
+                            drawn[r] = new SKFont(runs[r].Value, fontSize)
                             {
                                 ScaleX = (float)text.WidthFactor,
                                 SkewX = skewX,
