@@ -497,6 +497,61 @@ namespace OpenCAD2D
         /// </summary>
         public static IReadOnlyList<CadLinetypeDefinition> BuiltIn => Mine.Value;
 
+        // The presenter's own set under the names of AutoCAD's two files: in millimetres, and with those that have their lengths
+        // in inches so. Copies, so that a load writes them as they are whatever the drawing's units (see InUnitsOf).
+        private static readonly Lazy<IReadOnlyList<CadLinetypeDefinition>> AsAcadiso = new Lazy<
+            IReadOnlyList<CadLinetypeDefinition>
+        >(() =>
+            Mine.Value.Select(l => new CadLinetypeDefinition(l.Name, l.Description, l.Elements)).ToList().AsReadOnly()
+        );
+
+        private static readonly Lazy<IReadOnlyList<CadLinetypeDefinition>> AsAcad = new Lazy<
+            IReadOnlyList<CadLinetypeDefinition>
+        >(() =>
+            Mine
+                .Value.Select(l => new CadLinetypeDefinition(
+                    l.Name,
+                    l.Description,
+                    Inches.Value.TryGetValue(l.Name, out CadLinetypeDefinition inches) ? inches.Elements : l.Elements
+                ))
+                .ToList()
+                .AsReadOnly()
+        );
+
+        /// <summary>
+        /// The linetypes a name of one of AutoCAD's two files means where no such file is found: for acad.lin the presenter's own
+        /// set in inches, for acadiso.lin in millimetres, whatever the drawing's units, the name with or without .lin and after
+        /// any folder (AutoCAD finds its own file though the folder written has none). Null for any other name.
+        /// </summary>
+        /// <param name="typed">The name or path asked for.</param>
+        /// <param name="fileName">The name of the file meant, as acad.lin; null where none is.</param>
+        internal static IReadOnlyList<CadLinetypeDefinition> StandInFor(string typed, out string fileName)
+        {
+            string leaf = typed.Substring(typed.LastIndexOfAny(new[] { '\\', '/' }) + 1);
+
+            if (leaf.EndsWith(".lin", StringComparison.OrdinalIgnoreCase))
+            {
+                leaf = leaf.Substring(0, leaf.Length - 4);
+            }
+
+            bool imperial = string.Equals(leaf, "acad", StringComparison.OrdinalIgnoreCase);
+
+            if (!imperial && !string.Equals(leaf, "acadiso", StringComparison.OrdinalIgnoreCase))
+            {
+                fileName = null;
+                return null;
+            }
+
+            fileName = imperial ? "acad.lin" : "acadiso.lin";
+            return imperial ? AsAcad.Value : AsAcadiso.Value;
+        }
+
+        /// <summary>Gets whether a linetype is one of the presenter's own, under any of its names: written from its definition, not read from a file.</summary>
+        internal static bool IsShipped(CadLinetypeDefinition linetype) =>
+            Mine.Value.Contains(linetype)
+            || (AsAcad.IsValueCreated && AsAcad.Value.Contains(linetype))
+            || (AsAcadiso.IsValueCreated && AsAcadiso.Value.Contains(linetype));
+
         /// <summary>
         /// Gets the linetype to write into a drawing: one of <see cref="BuiltIn"/> itself, whose name the presenter also has in
         /// inches (all but the ISO 128 ones), comes back in inches for a drawing whose MEASUREMENT is 0, as AutoCAD takes acad.lin

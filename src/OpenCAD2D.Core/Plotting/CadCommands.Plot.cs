@@ -1135,31 +1135,15 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    // The file's name with or without its extension, letters of either case the same.
-                    string found = null;
+                    string chosen = StyleTableTyped(c.Document, typed);
 
-                    foreach (string name in names)
-                    {
-                        if (
-                            string.Equals(name, typed, StringComparison.OrdinalIgnoreCase)
-                            || string.Equals(
-                                name.Substring(0, name.Length - 4),
-                                typed,
-                                StringComparison.OrdinalIgnoreCase
-                            )
-                        )
-                        {
-                            found = found ?? name;
-                        }
-                    }
-
-                    if (found == null)
+                    if (chosen == null)
                     {
                         c.Write("<" + typed + "> not found.");
                         continue;
                     }
 
-                    settings.StyleSheet = found;
+                    settings.StyleSheet = chosen;
                 }
 
                 break;
@@ -1171,6 +1155,43 @@ namespace OpenCAD2D
                 settings.PlotLineweights ? "Yes" : "No"
             );
             settings.PlotLineweights = c.Input.IsNone ? settings.PlotLineweights : c.Input.Is("Yes");
+        }
+
+        // The table a typed name means; null for none. AutoCAD 2021: a name that ends in neither .ctb nor .stb takes the
+        // extension of the drawing's kind, and one that does may be of either kind. A table of the folder is known by its
+        // file's name, letters of either case the same, and kept as the folder spells it. A full path is kept as typed, and
+        // is known by a file at that path or by the file's name alone.
+        private static string StyleTableTyped(CadDocument document, string typed)
+        {
+            bool named = typed.EndsWith(CadPlotStyleSheet.NamedExtension, StringComparison.OrdinalIgnoreCase);
+            string file = typed;
+
+            if (
+                !named && !typed.EndsWith(CadPlotStyleSheet.ColorDependentExtension, StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                named = !document.Database.PlotStyleMode;
+                file += named ? CadPlotStyleSheet.NamedExtension : CadPlotStyleSheet.ColorDependentExtension;
+            }
+
+            bool path = CadPlotStyleFolder.IsFullPath(file);
+            string leaf = path ? CadPlotStyleFolder.Leaf(file) : file;
+            string found = null;
+
+            foreach (string name in CadPlotStyleFolder.Names(document.PlotStyleFolder, named))
+            {
+                if (string.Equals(name, leaf, StringComparison.OrdinalIgnoreCase))
+                {
+                    found = found ?? name;
+                }
+            }
+
+            if (!path)
+            {
+                return found;
+            }
+
+            return found != null || File.Exists(file) ? file : null;
         }
 
         private static CadSpace SpaceNamed(CadDocument document, string name)

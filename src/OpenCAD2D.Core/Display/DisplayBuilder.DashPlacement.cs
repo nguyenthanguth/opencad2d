@@ -92,6 +92,13 @@ namespace OpenCAD2D
 
                 Tolerance tolerance = s_dashTolerance;
 
+                // A polyline shorter than a pattern of nothing but dots has one at each vertex, as its segments laid out alone have.
+                if (polyline && !separate && ShorterThanItsDots(style.Dashes, items, tolerance))
+                {
+                    separate = true;
+                    closed = false;
+                }
+
                 // The item that most entities make alone, which needs no breaking up into segments.
                 if (
                     count == 1
@@ -158,6 +165,31 @@ namespace OpenCAD2D
                 placed.Clear();
                 _firstEdgeEnd = -1;
             }
+        }
+
+        private static bool ShorterThanItsDots(double[] dashes, List<DisplayItem2> items, Tolerance tolerance)
+        {
+            for (int i = 0; i < dashes.Length; i += 2)
+            {
+                if (dashes[i] > 0.0)
+                {
+                    return false;
+                }
+            }
+
+            double total = 0.0;
+
+            foreach (DisplayItem2 item in items)
+            {
+                if (!(item is DisplayPolyline2 || item is DisplayArc2))
+                {
+                    return false;
+                }
+
+                total += DashPlacement.LengthOf(item);
+            }
+
+            return total < DashPlacement.PeriodOf(dashes) - tolerance.EqualPoint;
         }
 
         /// <summary>

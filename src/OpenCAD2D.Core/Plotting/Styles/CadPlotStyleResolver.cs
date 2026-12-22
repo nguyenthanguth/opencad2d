@@ -118,9 +118,12 @@ namespace OpenCAD2D
             return Create(document, settings.EffectiveStyleSheet);
         }
 
-        /// <summary>Makes the resolver of a table of a document's folder, by its file name.</summary>
+        /// <summary>Makes the resolver of a table, by its file name in the document's folder or by its full path.</summary>
         /// <param name="document">The document.</param>
-        /// <param name="styleSheet">The table's file name, as <c>monochrome.ctb</c>; empty for none.</param>
+        /// <param name="styleSheet">
+        /// The table's file name in the plot style folder, as <c>monochrome.ctb</c>, or its full path, which is read as given
+        /// (the folder's table of the file's name where no file is there); empty for none.
+        /// </param>
         /// <returns>The resolver; with no table it gives the colours as displayed.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
         public static CadPlotStyleResolver Create(CadDocument document, string styleSheet)
