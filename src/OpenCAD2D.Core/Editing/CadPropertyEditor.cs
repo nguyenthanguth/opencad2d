@@ -270,7 +270,16 @@ namespace OpenCAD2D
             }
 
             List<string> keys = held.Select(CadCommands.StartKey).ToList();
-            each(entity);
+
+            // The words of an annotative multileader are each scale's own, as the MTEXT editor writes them.
+            if (label == "Contents" && entity is DxfMLeader mleader)
+            {
+                mleader.EditMLeaderAtEachScale(() => each(entity));
+            }
+            else
+            {
+                each(entity);
+            }
 
             for (int i = 0; i < held.Count; i++)
             {

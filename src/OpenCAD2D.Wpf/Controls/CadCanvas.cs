@@ -80,6 +80,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the handle of the object.</summary>
         public string Handle { get; }
+
+        /// <summary>The point of the drawing a double click was at; null where the event has none.</summary>
+        internal GeoPoint2? At { get; set; }
+
+        /// <summary>How far from <see cref="At"/> the pick box reaches, in the drawing.</summary>
+        internal double Aperture { get; set; }
     }
 
     /// <summary>The arguments of a custom grip clicked: the handle of its block reference and the grip's index.</summary>
@@ -2372,7 +2378,14 @@ namespace OpenCAD2D.Wpf
             {
                 CancelGesture();
                 _swallowUp = true;
-                ObjectDoubleClicked(this, new CadObjectEventArgs(handle));
+                ObjectDoubleClicked(
+                    this,
+                    new CadObjectEventArgs(handle)
+                    {
+                        At = DrawingAt(p),
+                        Aperture = PickboxPixels * PixelScale / WorkView.PixelsPerUnit,
+                    }
+                );
                 e.Handled = true;
             }
             else if (e.ChangedButton == MouseButton.Left)

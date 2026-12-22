@@ -251,6 +251,7 @@ MIRROR3D editing.html#the-commands
 MLEADER editing.html#the-commands
 MLEADERALIGN editing.html#the-commands
 MLEADERCOLLECT editing.html#the-commands
+MLEADERCONTENTEDIT editing.html#the-commands
 MLEADEREDIT editing.html#the-commands
 MLEADERSTYLE editing.html#the-commands
 MLEDIT editing.html#the-commands

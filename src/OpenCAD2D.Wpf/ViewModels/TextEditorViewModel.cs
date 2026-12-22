@@ -129,6 +129,7 @@ namespace OpenCAD2D.Wpf
                 "lcr"[column],
                 edit.FieldShown
             );
+            Editor.KeepsHeight = IsMultileader;
             Editor.Changed += (s, e) =>
             {
                 Refresh();
@@ -208,7 +209,7 @@ namespace OpenCAD2D.Wpf
             ClearCommand = new DelegateCommand(_ => Editor.ClearFormatting());
             AlignCommand = new DelegateCommand(p => Editor.SetAlignment(((string)p)[0]));
             SymbolCommand = new DelegateCommand(p => InsertSymbol(p as TextEditorChoice));
-            FieldCommand = new DelegateCommand(_ => InsertField());
+            FieldCommand = new DelegateCommand(_ => InsertField(), _ => !IsMultileader);
             JustifyCommand = new DelegateCommand(p => Justify(p as TextEditorChoice));
             LineSpacingCommand = new DelegateCommand(p => SetLineSpacing(p as TextEditorChoice));
             FindNextCommand = new DelegateCommand(_ => FindNext());
@@ -710,7 +711,11 @@ namespace OpenCAD2D.Wpf
         public CadMTextMask Mask => _mask;
 
         /// <summary>Gets the command of the Style panel's Mask button and the Background mask… box: the Background Mask dialog.</summary>
-        public ICommand MaskCommand => new DelegateCommand(_ => ShowBackgroundMask(), _ => !Edit.IsTableCell);
+        public ICommand MaskCommand =>
+            new DelegateCommand(_ => ShowBackgroundMask(), _ => !Edit.IsTableCell && !IsMultileader);
+
+        /// <summary>Whether the words are a multileader's, which keep no background, columns or fields here.</summary>
+        private bool IsMultileader => Edit.Handle != null && _model?.Document?.FindEntity(Edit.Handle) is DxfMLeader;
 
         /// <summary>
         /// Opens the Background Mask dialog over the mask the words stand on, where the window shows it
@@ -720,7 +725,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether OK was pressed.</returns>
         public bool ShowBackgroundMask()
         {
-            if (Edit.IsTableCell || _model?.ShowBackgroundMask == null)
+            if (Edit.IsTableCell || IsMultileader || _model?.ShowBackgroundMask == null)
             {
                 return false;
             }
@@ -746,7 +751,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether OK was pressed.</returns>
         public bool ShowColumnSettings()
         {
-            if (Edit.IsTableCell || _model?.ShowColumnSettings == null)
+            if (Edit.IsTableCell || IsMultileader || _model?.ShowColumnSettings == null)
             {
                 return false;
             }
@@ -798,6 +803,11 @@ namespace OpenCAD2D.Wpf
         /// <param name="autoHeight">Whether dynamic columns are all of one height.</param>
         public void SetColumns(DxfColumnType type, int count = 2, bool autoHeight = true)
         {
+            if (IsMultileader)
+            {
+                return;
+            }
+
             CadMTextFrame frame = Editor.Frame;
             double gutter = frame.HasColumns ? frame.Gutter : 5.0 * Editor.Height;
 
@@ -844,30 +854,32 @@ namespace OpenCAD2D.Wpf
             CadMTextFrame frame = Editor.Frame;
             bool dynamic = frame.ColumnType == DxfColumnType.DynamicColumns;
             bool fixedCount = frame.ColumnType == DxfColumnType.StaticColumns;
+            bool offered = !IsMultileader;
             return new[]
             {
                 new CadMenuItemViewModel(
                     "No Columns",
                     () => SetColumns(DxfColumnType.NoColumns),
-                    true,
+                    offered,
                     null,
                     !frame.HasColumns
                 ),
                 new CadMenuItemViewModel(
                     "Dynamic Columns",
+                    offered,
                     new[]
                     {
                         new CadMenuItemViewModel(
                             "Auto Height",
                             () => SetColumns(DxfColumnType.DynamicColumns, 2, true),
-                            true,
+                            offered,
                             null,
                             dynamic && frame.AutoHeight
                         ),
                         new CadMenuItemViewModel(
                             "Manual Height",
                             () => SetColumns(DxfColumnType.DynamicColumns, 2, false),
-                            true,
+                            offered,
                             null,
                             dynamic && !frame.AutoHeight
                         ),
@@ -875,12 +887,13 @@ namespace OpenCAD2D.Wpf
                 ),
                 new CadMenuItemViewModel(
                     "Static Columns",
+                    offered,
                     Enumerable
                         .Range(2, 5)
                         .Select(n => new CadMenuItemViewModel(
                             n.ToString(CultureInfo.InvariantCulture),
                             () => SetColumns(DxfColumnType.StaticColumns, n),
-                            true,
+                            offered,
                             null,
                             fixedCount && frame.ColumnCount == n
                         ))
@@ -897,7 +910,7 @@ namespace OpenCAD2D.Wpf
                     "Alt+Enter"
                 ),
                 new CadMenuItemViewModel(string.Empty, null),
-                new CadMenuItemViewModel("Column Settings…", () => ShowColumnSettings()),
+                new CadMenuItemViewModel("Column Settings…", () => ShowColumnSettings(), offered),
             };
         }
 
@@ -1079,7 +1092,7 @@ namespace OpenCAD2D.Wpf
                     return new[]
                     {
                         new CadMenuItemViewModel("Set Mtext Width…", () => AskSize(false)),
-                        new CadMenuItemViewModel("Set Mtext Height…", () => AskSize(true)),
+                        new CadMenuItemViewModel("Set Mtext Height…", () => AskSize(true), !IsMultileader),
                     };
                 case "Case":
                     return new[]
@@ -1457,7 +1470,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public void InsertField()
         {
-            if (_model?.Document == null || _model.ShowField == null)
+            if (_model?.Document == null || _model.ShowField == null || IsMultileader)
             {
                 return;
             }
@@ -1523,7 +1536,11 @@ namespace OpenCAD2D.Wpf
         {
             var items = new List<CadMenuItemViewModel>
             {
-                new CadMenuItemViewModel("Insert Field…    Ctrl+F", InsertField, _model?.ShowField != null),
+                new CadMenuItemViewModel(
+                    "Insert Field…    Ctrl+F",
+                    InsertField,
+                    _model?.ShowField != null && !IsMultileader
+                ),
             };
             int field = FieldAtCaret();
 
