@@ -1183,7 +1183,7 @@ namespace OpenCAD2D.Wpf
             ["PLAN"] = "View the plan of a UCS",
             ["PLOT"] = "Plot to a printer or a file",
             ["PLOTSTAMP"] = "Set the plot stamp",
-            ["PLOTSTYLE"] = "Set the plot style of new or selected objects, and the layout's plot style table",
+            ["PLOTSTYLE"] = "Set the plot style of new objects or of those selected",
             ["PLOTTRANSPARENCYOVERRIDE"] = "Override the Plot transparency setting (0 never, 1 use setting, 2 always)",
             ["PNGOUT"] = "Save the view as a PNG image",
             ["PSOUT"] = "Write an area of the drawing as Encapsulated PostScript",

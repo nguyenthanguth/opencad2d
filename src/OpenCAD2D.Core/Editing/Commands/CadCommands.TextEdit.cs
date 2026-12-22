@@ -273,7 +273,7 @@ namespace OpenCAD2D
         /// Writes the tag, prompt and default an edit of an attribute definition ended with, as one undo step, where they
         /// differ from what was there; false where nothing was written. The tag is written in capitals. A default left as it
         /// was keeps its field; one typed again loses it, or makes one of the field codes typed. Its place, style and flags
-        /// stay, and a justified one is laid out again for its new tag, except an aligned or fitted one.
+        /// stay, and a justified one is laid out again for its new tag, an aligned or fitted one between its two points.
         /// </summary>
         private static bool WriteAttributeDefinition(
             CadCommandContext c,

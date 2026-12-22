@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -272,6 +273,36 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(DxfAttachmentPoint.BaseRight, definition.Justify);
             Assert.Equal(100.0, definition.AlignmentPoint.X, 6);
             Assert.True(definition.Position.X < start - 5.0, start + " then " + definition.Position.X);
+        }
+
+        // Numbers as AutoCAD 2021 fits WWWWWWWW in opencad2d.shx.
+        [Theory]
+        [InlineData("F", 10.0, 2.2989)]
+        [InlineData("A", 22.9885, 1.0)]
+        public void AFittedOrAlignedDefinition_FillsItsTwoPointsWithItsNewTag(
+            string justify,
+            double height,
+            double widthFactor
+        )
+        {
+            CadDocument document = Blank();
+            document.Database.TextStyleTable["Standard"].FileName = "opencad2d.shx";
+            object[] tail = justify == "F" ? new object[] { "10" } : new object[0];
+            Run(
+                Session(document),
+                new object[] { "-ATTDEF", Enter, "WWWW", "", "i", "J", justify, P(0, 0), P(200, 0) }
+                    .Concat(tail)
+                    .ToArray()
+            );
+            DxfAttributeDefinition definition = Assert.Single(All<DxfAttributeDefinition>(document.ModelSpace));
+            CadCommandSession session = Window(document, r => r.Tag = "WWWWWWWW");
+
+            Run(session, "TEXTEDIT", new[] { definition.Handle }, Enter);
+
+            Assert.Equal("WWWWWWWW", definition.Tag);
+            Assert.Equal("i", definition.TextString);
+            Assert.Equal(height, definition.Height, 4);
+            Assert.Equal(widthFactor, definition.WidthFactor, 4);
         }
 
         [Fact]

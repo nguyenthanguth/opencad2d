@@ -2998,8 +2998,8 @@ field in the default. OK writes what changed in one undo step, and none where no
 nothing; TEXTEDIT then goes on as after other text (TEXTEDITMODE). The tag is written in capitals and is one word (OK is
 grey for one typed otherwise, "!" and other marks are taken; a definition read with no tag, or one with a space, keeps
 it and its prompt and default can still be changed), and a tag the block already has is not refused here, as ATTDEF does
-not refuse it. The place, style, height and modes stay, and a justified definition is laid out again for its new tag,
-except an aligned or fitted one. A definition that is constant or preset is edited the same way;
+not refuse it. The place, style and modes stay, and a justified definition is laid out again for its new tag: a fitted
+one gets another width factor and an aligned one another height. A definition that is constant or preset is edited the same way;
 one on a locked layer is refused as a text is. A default
 that holds a field shows the field's words, and keeps the field while the box is left as it was; codes such as `%%c`
 show as typed. The default of a definition of several lines is one box with `\P` between the lines, its % button grey.
