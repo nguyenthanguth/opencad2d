@@ -56,7 +56,7 @@ namespace OpenCAD2D
             lines.Add(kind + " space limits are " + StatusCorner(c, min) + off);
             lines.Add(new string(' ', 23) + StatusCorner(c, max));
 
-            DisplayBox used = c.Document.GetDisplay(space).Bounds;
+            DisplayBox used = c.Document.GetDisplay(space).ExtentsBounds;
 
             if (used.IsEmpty)
             {

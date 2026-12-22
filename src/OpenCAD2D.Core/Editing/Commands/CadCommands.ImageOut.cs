@@ -92,7 +92,7 @@ namespace OpenCAD2D
             if (view == null)
             {
                 view = new CadView(DefaultImageWidth, DefaultImageHeight);
-                view.ZoomTo(c.Document.GetDisplay(space).Bounds.Union(space.PaperBounds));
+                view.ZoomTo(c.Document.GetDisplay(space).ExtentsBounds.Union(space.PaperBounds));
             }
 
             return new CadImageJob(format, space, view);
@@ -113,7 +113,7 @@ namespace OpenCAD2D
                 if (through == null)
                 {
                     through = new CadView(DefaultImageWidth, DefaultImageHeight);
-                    through.ZoomTo(c.Document.GetDisplay(c.Document.ModelSpace).Bounds);
+                    through.ZoomTo(c.Document.GetDisplay(c.Document.ModelSpace).ExtentsBounds);
                 }
 
                 job = new CadImageJob(job.Format, c.Document.ModelSpace, through)

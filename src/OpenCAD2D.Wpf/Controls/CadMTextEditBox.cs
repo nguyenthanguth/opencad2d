@@ -1458,8 +1458,9 @@ namespace OpenCAD2D.Wpf
                     FontStretches.Normal
                 );
                 string drawn =
-                    text.Text.IndexOf('\u00B7') >= 0 && DotsByBullet(typeface)
-                        ? text.Text.Replace('\u00B7', '\u2219')
+                    text.Text.IndexOfAny(CadTextInk.Redrawn) >= 0
+                    && typeface.TryGetGlyphTypeface(out GlyphTypeface glyphs)
+                        ? CadTextInk.DrawnDot(text.Text, glyphs.CharacterToGlyphMap.ContainsKey)
                         : text.Text;
                 formatted = new FormattedText(
                     drawn,
