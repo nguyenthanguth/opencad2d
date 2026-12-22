@@ -475,6 +475,12 @@ namespace OpenCAD2D
 
         public DisplayList2 Build(DxfBlockTableRecord space, bool isModel) => Patch(space, isModel, null, null, 0);
 
+        /// <summary>
+        /// Whether what is built stands for the content of an INSERT, as the picture of a block dragged to be inserted does: an
+        /// attribute definition then shows its value, where one of a space shows its tag.
+        /// </summary>
+        internal bool ShowsAsInserted { get; set; }
+
         // The scale annotative objects are drawn at: the annotation scale of model space (CANNOSCALE) in model space, 1:1 in a
         // layout, or a viewport's own where model space is drawn through it; and whether the objects that are not shown at it
         // are drawn anyway (ANNOALLVISIBLE).
@@ -5782,7 +5788,13 @@ namespace OpenCAD2D
             // right of its baseline a space further left than "ABC".
             // Its properties read in one pass of its groups, where each read alone looks for its own through them.
             DxfDBText.DisplayRead read = text.ReadForDisplay();
-            string value = DecodeDbText(Trimmed(read.TextString ?? string.Empty, '\n', '\n'), out byte[] marks);
+
+            // An attribute definition of a space shows its tag; a constant one of an INSERT its value.
+            string said =
+                frame.RootHandle == null && !ShowsAsInserted && text is DxfAttributeDefinition
+                    ? CadDefinitionWords.Of(text)
+                    : read.TextString;
+            string value = DecodeDbText(Trimmed(said ?? string.Empty, '\n', '\n'), out byte[] marks);
 
             if (string.IsNullOrWhiteSpace(value) || !(read.Height > 0.0) || double.IsInfinity(read.Height))
             {
@@ -6142,7 +6154,7 @@ namespace OpenCAD2D
         /// </summary>
         internal double WidthOf(DxfDBText text)
         {
-            string value = Trimmed(DecodeDbText(text.TextString, out _), '\n', ' ');
+            string value = Trimmed(DecodeDbText(CadDefinitionWords.Of(text), out _), '\n', ' ');
 
             if (value.Length == 0 || !(text.Height > 0.0))
             {
@@ -6193,7 +6205,7 @@ namespace OpenCAD2D
             right = 0.0;
 
             // The spaces before and after the words kept, which AutoCAD justifies by and the display leaves out.
-            string value = DecodeDbText(text.TextString, out _);
+            string value = DecodeDbText(CadDefinitionWords.Of(text), out _);
 
             if (value.Trim().Length == 0 || !(text.Height > 0.0))
             {
@@ -6337,7 +6349,7 @@ namespace OpenCAD2D
         {
             bottom = double.MaxValue;
             top = double.MinValue;
-            string value = DecodeDbText(text.TextString, out _);
+            string value = DecodeDbText(CadDefinitionWords.Of(text), out _);
 
             if (value.Trim().Length == 0 || !(text.Height > 0.0))
             {
@@ -6436,7 +6448,7 @@ namespace OpenCAD2D
             try
             {
                 // Measured on a copy turned back to nought, as the entity is not touched.
-                var copy = (DxfDBText)text.Clone();
+                var copy = (DxfDBText)CadDefinitionWords.Shown(text).Clone();
                 copy.Rotation = 0.0;
                 copy.Oblique = 0.0;
                 copy.IsMirroredInX = false;
@@ -6475,7 +6487,7 @@ namespace OpenCAD2D
         )
         {
             left = right = bottom = top = 0.0;
-            string value = DecodeDbText(text.TextString, out _);
+            string value = DecodeDbText(CadDefinitionWords.Of(text), out _);
 
             if (value.Trim().Length == 0 || !(text.Height > 0.0))
             {

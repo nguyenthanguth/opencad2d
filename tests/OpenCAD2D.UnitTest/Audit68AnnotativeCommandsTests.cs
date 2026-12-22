@@ -969,16 +969,15 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(450.0, liveAtt.AlignmentPoint.Y, 6);
             Assert.Equal(DxfTextHorizontalMode.TextCenter, liveAtt.HorizontalMode);
 
-            // OpenCAD2D draws a model-space ATTDEF with its default value ("V", width 75.0 at height 125.0), so ANNORESET
-            // measures 10 = 350 - 75/2 = 312.5, 20 = 450 - 125/2 = 387.5 (not the 1:100 origin (-100, 320)). AutoCAD 2021
-            // shows and measures the tag (JTAG): 10 = (120.833, 387.5) (.claude/tmp/an68bc-review-acad/p1.out.txt). Only y is
-            // AutoCAD's; x follows the known ATTDEF display difference (tag vs default value), parked in PROGRESS.
+            // A model-space ATTDEF is shown and measured by its tag, as in AutoCAD 2021, which gives 10 = (120.833, 387.5) for
+            // "JTAG" 458.3333 wide in txt.shx: 350 - 458.3333/2. OpenCAD2D's fallback font measures the tag 300.0 wide, so
+            // 10 = 350 - 300/2 = 200, 20 = 450 - 125/2 = 387.5 (not the 1:100 origin (-100, 320)).
             double attCtx50X = ReadContextGroup(document.Database, attCtx50, "AcDbAnnotScaleObjectContextData", 10);
             double attCtx50Y = ReadContextGroup(document.Database, attCtx50, "AcDbAnnotScaleObjectContextData", 20);
             Assert.Equal(387.5, attCtx50Y, 6);
             Assert.Equal(387.5, ReadContextGroup(document.Database, attHandle, "AcDbText", 20), 6);
             Assert.Equal(387.5, liveAtt.Position.Y, 6);
-            Assert.Equal(312.5, attCtx50X, 6);
+            Assert.Equal(200.0, attCtx50X, 6);
             Assert.Equal(attCtx50X, ReadContextGroup(document.Database, attHandle, "AcDbText", 10), 6);
             Assert.Equal(attCtx50X, liveAtt.Position.X, 6);
         }

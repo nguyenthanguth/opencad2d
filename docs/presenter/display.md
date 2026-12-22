@@ -48,6 +48,15 @@ back, and the box that holds them all. Each item carries the handle of the entit
 items of a drawing share the strings of its layer names and give back the room the list made by doubling left empty: a
 drawing of 100 000 entities (178 000 items, one in five a text) keeps 35.5 MB of display list where it kept 41.1 MB.
 
+An attribute definition of a space (model space, paper space, the Block Editor, and REFEDIT where its definitions are
+displayed) is drawn by its **tag**, as AutoCAD 2021 draws it, a constant, an invisible and one with an empty default too:
+the definition tagged `WWWWWWWW` with the default `i`, 10 high in `txt`, is 103.33 wide, and is picked, snapped to and
+measured by that. The text codes of the tag are read (`%%cAB` shows `∅AB`), a definition of several lines shows its tag on
+one line, and one that holds a field shows what the field comes to. Aligned and fitted definitions are fitted to the tag;
+an annotative definition that is justified, aligned or fitted is still placed by its default value.
+Inside an INSERT, an external reference included, the rule is the other one: a constant definition shows its value and the
+others are not drawn. The default value stays what Properties, LIST, FIND, `entget` and the attributes of an INSERT read.
+
 The items themselves are small. An item holds its handle and one object, shared by every item of its style and layer, that
 also holds the clip of a block and the few flags an item may have, so that an item without them pays for neither; a chain of
 two points (a LINE) is its box and two flags saying which corner each end is at, with no array of vertices, and `Xy` makes the

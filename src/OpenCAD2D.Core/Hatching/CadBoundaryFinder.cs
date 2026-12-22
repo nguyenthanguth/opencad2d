@@ -3043,7 +3043,9 @@ namespace OpenCAD2D
                 DxfDBText.DisplayRead read = text.ReadForDisplay();
                 double h = Math.Abs(read.Height);
 
-                if (string.IsNullOrWhiteSpace(read.TextString) || !(h > 0.0))
+                string words = CadDefinitionWords.Longest(text, read.TextString);
+
+                if (string.IsNullOrWhiteSpace(words) || !(h > 0.0))
                 {
                     coarse = DisplayBox.Empty;
                     return false;
@@ -3067,7 +3069,7 @@ namespace OpenCAD2D
 
                 GeoPoint3 anchor = read.At;
                 double wf = read.WidthFactor > 0.0 ? read.WidthFactor : 1.0;
-                double reach = Math.Max(2.0, (read.TextString.Length * wf * 2.0 + 4.0)) * h;
+                double reach = Math.Max(2.0, (words.Length * wf * 2.0 + 4.0)) * h;
                 coarse = new DisplayBox(anchor.X - reach, anchor.Y - reach, anchor.X + reach, anchor.Y + reach);
                 return true;
             }

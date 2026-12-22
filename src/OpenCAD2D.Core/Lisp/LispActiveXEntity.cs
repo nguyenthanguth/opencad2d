@@ -641,7 +641,7 @@ namespace OpenCAD2D.Lisp
 
                 using (NeedsFonts(entity) ? Measuring() : null)
                 {
-                    box = entity.GeometricExtents;
+                    box = CadDefinitionWords.Shown(entity).GeometricExtents;
                 }
             }
             catch (InvalidOperationException)
