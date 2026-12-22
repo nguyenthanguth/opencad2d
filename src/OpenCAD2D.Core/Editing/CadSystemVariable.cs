@@ -50,6 +50,7 @@ namespace OpenCAD2D
         private bool _alsoAlone;
         private bool _noUndo;
         private bool _selfRecorded;
+        private bool _setsSameValue;
         private bool _dictionaryBacked;
         private bool _customUndo;
         private bool _regenerates;
@@ -112,6 +113,16 @@ namespace OpenCAD2D
         {
             _noUndo = true;
             _selfRecorded = selfRecorded;
+            return this;
+        }
+
+        /// <summary>
+        /// Marks a whole number whose setter is called for the value it has already too, as ORTHOMODE 1 clears the polar bit of
+        /// AUTOSNAP when ORTHO is on. The setter must write nothing to the drawing for that value.
+        /// </summary>
+        internal CadSystemVariable SettingTheSameValue()
+        {
+            _setsSameValue = true;
             return this;
         }
 
@@ -963,7 +974,7 @@ namespace OpenCAD2D
             variable.RaiseChanging(c);
             int old = get(c.Session);
 
-            if (value != old)
+            if (value != old || variable._setsSameValue)
             {
                 bool stored = variable.Store(
                     c,
@@ -1636,7 +1647,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (value != old)
+                if (value != old || variable._setsSameValue)
                 {
                     if (
                         variable.Store(

@@ -66,7 +66,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("Enter new value for SNAPMODE <0>:", model.Prompt);
             model.Execute("1");
             model.Execute("AUTOSNAP");
-            Assert.Equal("Enter new value for AUTOSNAP <63>:", model.Prompt);
+            Assert.Equal("Enter new value for AUTOSNAP <55>:", model.Prompt);
             model.Execute("47");
             model.Execute("POLARANG");
             Assert.Equal("Enter new value for POLARANG <90>:", model.Prompt);

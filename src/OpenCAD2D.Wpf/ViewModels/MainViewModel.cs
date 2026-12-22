@@ -3478,7 +3478,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Sets a toggle as a typed variable, a command, the settings or a dialog does: the other of ORTHO and POLAR is left as it
-        /// is, and no line is written on the command line (AutoCAD writes "&lt;Ortho on&gt;" for its keys and buttons only).
+        /// is (ORTHOMODE and the ORTHO command turn POLAR off themselves), and no line is written on the command line (AutoCAD
+        /// writes "&lt;Ortho on&gt;" for its keys and buttons only).
         /// </summary>
         /// <param name="toggle">The toggle.</param>
         /// <param name="on">Whether it is on.</param>

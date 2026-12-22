@@ -16,6 +16,11 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** A DXF file WBLOCK writes with a multiline opens in AutoCAD 2021, which refused it (`Invalid or incomplete DXF input`): the multiline named no style.
 - **FIXED.** WBLOCK keeps the multiline, multileader and table styles of the user's own names that the written objects are drawn in, those of nested blocks included, where a multiline, a multileader or a table lost its style.
 - **FIXED.** PURGE and -PURGE take a style as one of a dimension style's kinds only where its name ends in $ and a digit 0 to 7: X$0$FOO, bound from an external reference, is kept while X$0$FOO$0 is used, and an unused X$0$BAR no longer stays because X is used.
+- **FIXED.** `entmod` of a layout, a group or a `BLOCK_RECORD` no longer fails with an internal error, and a multileader style, table style, scale or other object is no longer unreadable afterwards: `(entmod (entget <Layout1 LAYOUT>))` gives the list, and `(7 . "monochrome.ctb")` in it sets the layout's plot style table, undone by one `U`, as AutoCAD 2021 does
+- **FIXED.** VPLAYER has AutoCAD's PStyle option in a drawing of named plot styles: `VPLAYER PStyle`, `Solid`, `WALL` gives the layer the plot style `Solid` in the viewport alone, and PLOT and plot preview use it (an override a drawing already had was not plotted)
+- **FIXED.** Restoring a layer state freezes a layer it saved as frozen in the viewport (flag 32) even when Frozen is off the state's mask, as AutoCAD 2021 does (measured): the layer stayed thawed
+- **FIXED.** ORTHOMODE set to 1 turns POLAR off, when ORTHO is on already too, as AutoCAD 2021 does (measured): with both on, `(setvar "ORTHOMODE" 1)` takes AUTOSNAP from 63 to 55, where it left 63. ORTHOMODE 0 leaves POLAR as it is
+- **FIXED.** `entdel` of a layout no longer erases it from under its tab: `(entdel <Layout1 LAYOUT>)` is `nil` and the layout stays, as AutoCAD 2021 does (measured), and so for a plot style, a visual style, the materials ByBlock, ByLayer and Global and the drawing's own dictionaries (`ACAD_LAYOUT`, `ACAD_GROUP`, `ACAD_SCALELIST` and five more)
 
 ## 4.1.0 (2026-12-21)
 

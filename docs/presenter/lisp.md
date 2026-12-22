@@ -1174,7 +1174,23 @@ style takes `3`, `4`, `40`, `41`, `50` (in radians, as `entget` gives it) and `7
 with the shape bit; a width of nought or less and a slant past 85 degrees, which AutoCAD takes, are `nil` here. A linetype takes its
 description, length, dashes and name (not Continuous), a dimension style its variables and name (not Standard; its `70` is left as it is),
 a UCS or a view its groups and name, an application nothing but the list back, and the active viewport `*Active` is `nil`. Each is one
-step of undo with the form, and the layer box and the Layer manager follow. A `DICTIONARY` record is changed by `entmod` (flags `280`/`281`, entries `3` + `350`/`360`, and extended data `-3`; hard-owner dictionaries store entries under `360` and adopt entry objects); a `BLOCK_RECORD` is not changed.
+step of undo with the form, and the layer box and the Layer manager follow. A `DICTIONARY` record is changed by `entmod` (flags `280`/`281`, entries `3` + `350`/`360`, and extended data `-3`; hard-owner dictionaries store entries under `360` and adopt entry objects); a `BLOCK_RECORD` is changed as the objects below are.
+
+**Objects** that are in no space (a LAYOUT, a page setup, a GROUP, a multiline, multileader or table style, a scale, a
+dictionary variable, a `BLOCK_RECORD`) are changed by `entmod` from the list `entget` gives, with its subclass markers; a list
+whose markers differ is `nil`, and a LAYOUT list with none at all is given back with nothing changed. Each group takes the place
+of the object's group of the same code after the same marker: `(7 . "monochrome.ctb")` after `(100 . "AcDbPlotSettings")` sets
+the plot style table of a layout, undone by one `U`. A group left out keeps its value and one the object has not is not added;
+a GROUP takes the members (`340`) the list gives, and keeps those it has where one of the list is erased or given twice. Group
+`2` of a `BLOCK_RECORD` and the layout's group `1` rename the block or layout; a multiline style is not renamed (`nil`).
+
+What differs from AutoCAD 2021 here, on purpose:
+
+- a layout name that is taken, holds `< > / \ " : ; ? | , =` or a backtick, or has a space at either end, and renaming Model, are
+  `nil`: AutoCAD takes such a name and keeps the dictionary's old key, so that `-LAYOUT Set` finds the old name only;
+- a block name that another block has is `nil`: AutoCAD gives the list and leaves two blocks of one name;
+- a multiline style given more or fewer elements (`49`) than it has is `nil`: AutoCAD adds them;
+- the group `330` of a layout's block is left as it is.
 
 **A VERTEX** of an old-style POLYLINE (in a space or inside a block definition) is changed by `entmod` and is at its new point at once, for `entget` and the curve functions alike;
 its bulge `42` and widths `40` and `41` too, and an `ATTRIB` of an `INSERT` inside a block definition is changed the same way. The SEQEND is `nil`.
@@ -1278,7 +1294,10 @@ lower case (`"10"` before `"9"`, `"_x"` before `"Alpha"`), and a name is found i
 A name a dictionary takes is not empty, has no space at either end, none of the characters `< > / \ " : ; ? | ,` and `=` or a backtick, and a `*` only as
 its first letter. An object added that has no owner takes the dictionary as its owner and its reactor; one with an owner keeps it.
 `(entdel x)` of an object a dictionary holds erases it and its entry; of one no dictionary holds it gives the name and leaves it,
-and of the root dictionary `nil`.
+and of the root dictionary `nil`. As AutoCAD 2021, it is `nil` too, and the object stays, for a layout, a plot style
+(`ACDBPLACEHOLDER`), a visual style, the materials ByBlock, ByLayer and Global and the dictionaries `ACAD_GROUP`, `ACAD_LAYOUT`, `ACAD_MATERIAL`,
+`ACAD_MLINESTYLE`, `ACAD_PLOTSETTINGS`, `ACAD_PLOTSTYLENAME`, `ACAD_SCALELIST` and `ACAD_VISUALSTYLE`; a group, a style, a material
+of your own, an XRECORD and any other dictionary are erased.
 
 `(entmakex list)` makes what `entmake` makes and gives the name of it: an entity (the last of the space), the record of a table, an
 XRECORD or a DICTIONARY, which `entmake` makes too and gives the list of. An object made has no owner: `(entget x)` lists
