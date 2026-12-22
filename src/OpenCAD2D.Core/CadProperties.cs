@@ -775,7 +775,12 @@ namespace OpenCAD2D
                 return new CadSelectionInfo("No selection", Nothing(document, space, view));
             }
 
-            var format = new Formats(document.Database) { Vertex = document.Selection.CurrentVertex, Ucs = ucs };
+            var format = new Formats(document.Database)
+            {
+                Document = document,
+                Vertex = document.Selection.CurrentVertex,
+                Ucs = ucs,
+            };
             string kind = KindOf(entities[0]);
             bool oneKind = true;
 
@@ -1052,11 +1057,15 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The reader of the rows of one entity as the palette shows them, for Quick Select: its General rows alone, or those and
-        /// the rows of its kind; the drawing's formats read once.
+        /// the rows of its kind; the drawing's formats read once. With the drawing's document, an annotative multileader's words
+        /// are read as its current annotation scale shows them.
         /// </summary>
-        internal static Func<DxfEntity, bool, List<CadPropertyRow>> RowReader(DxfDatabase database)
+        internal static Func<DxfEntity, bool, List<CadPropertyRow>> RowReader(
+            DxfDatabase database,
+            CadDocument document = null
+        )
         {
-            var format = new Formats(database);
+            var format = new Formats(database) { Document = document };
             return (entity, own) =>
             {
                 var rows = new List<CadPropertyRow>(General(entity, database).Rows);
@@ -1078,9 +1087,12 @@ namespace OpenCAD2D
         /// among its General rows, or with <c>own</c> among those and the rows of its kind, null for a row it has not; only that
         /// row written out, where <see cref="RowReader"/> writes them all. The drawing's formats read once.
         /// </summary>
-        internal static Func<DxfEntity, string, bool, string> ValueReader(DxfDatabase database)
+        internal static Func<DxfEntity, string, bool, string> ValueReader(
+            DxfDatabase database,
+            CadDocument document = null
+        )
         {
-            var format = new Formats(database);
+            var format = new Formats(database) { Document = document };
             return (entity, label, own) => ReadRow(entity, database, () => format, label, own);
         }
 
@@ -1092,7 +1104,7 @@ namespace OpenCAD2D
             ReadRow(
                 entity,
                 document.Database,
-                () => new Formats(document.Database) { Vertex = document.Selection.CurrentVertex },
+                () => new Formats(document.Database) { Document = document, Vertex = document.Selection.CurrentVertex },
                 label,
                 true
             );
@@ -1695,6 +1707,8 @@ namespace OpenCAD2D
                     AttributesOf(insert, groups);
                     break;
                 case DxfMLeader mleader:
+                    // One copy of the words as the current scale shows them, made only where a row asks.
+                    var shown = new Lazy<DxfMText>(() => f.Words(mleader));
                     Group(
                         "Misc",
                         Pick("Multileader style", () => mleader.MLeaderStyle, MLeaderStyles(f.Database)),
@@ -1734,8 +1748,8 @@ namespace OpenCAD2D
                                 MLeaderAlignmentChoices
                             ),
                             Row("Text height", () => Length(mleader.TextHeight)),
-                            Row("Rotation", () => f.Angle(mleader.MText.Rotation)),
-                            Row("Defined width", () => Length(mleader.MText.Width)),
+                            Row("Rotation", () => f.Angle(shown.Value.Rotation)),
+                            Row("Defined width", () => Length(shown.Value.Width)),
                             Row("Text color", () => ColorText(mleader.TextColor)),
                             Pick("Text frame", () => YesNo(mleader.EnableFrameText), YesNoChoices),
                             Row("Landing gap", () => Length(mleader.LandingGap)),
@@ -2910,6 +2924,13 @@ namespace OpenCAD2D
 
             /// <summary>The drawing, whose styles the rows of a dimension, a hatch or an MTEXT offer.</summary>
             public DxfDatabase Database { get; }
+
+            /// <summary>The document, whose current annotation scale an annotative multileader's words are shown at; null where a drawing alone is described.</summary>
+            public CadDocument Document { get; set; }
+
+            /// <summary>A multileader's words as the current annotation scale shows them; its record's where there is no document.</summary>
+            public DxfMText Words(DxfMLeader mleader) =>
+                Document == null ? mleader.MText : CadCommands.ShownAtScale(Document, mleader).MText;
 
             private IReadOnlyList<string> _dimStyles;
             private Dictionary<string, string> _dimStyleNames;

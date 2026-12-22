@@ -66,7 +66,7 @@ namespace OpenCAD2D
 
         /// <summary>Works out how a row of the kinds of this file is written: true where the kind has the row, with the reason it cannot be or null and the writer.</summary>
         private static bool More(
-            DxfDatabase db,
+            CadDocument document,
             string label,
             string text,
             int vertex,
@@ -77,6 +77,7 @@ namespace OpenCAD2D
         )
         {
             write = null;
+            DxfDatabase db = document.Database;
             bool number = Number(text, out double v);
             string notNumber = label + " is a number.";
             string notPositive = label + " is a number above nought.";
@@ -286,7 +287,7 @@ namespace OpenCAD2D
                 case DxfMText mtext:
                     return MText(db, label, text, mtext, number, v, out write, out error);
                 case DxfMLeader mleader:
-                    return MLeader(db, mleader, label, text, number, v, out write, out error);
+                    return MLeader(document, db, mleader, label, text, number, v, out write, out error);
                 case DxfBlockReference insert:
                     return Insert(db, label, text, insert, number, v, out write, out error);
                 case DxfViewport _:
@@ -802,7 +803,7 @@ namespace OpenCAD2D
         /// Changes the words of a multileader. Words drawn BYBLOCK are read with no colour, which written back would make them
         /// BYLAYER, so the multileader's text colour goes with them.
         /// </summary>
-        private static void EditWords(DxfMLeader mleader, Action<DxfMText> edit)
+        internal static void EditWords(DxfMLeader mleader, Action<DxfMText> edit)
         {
             DxfMText words = mleader.MText;
             words.Color = mleader.TextColor;
@@ -810,7 +811,32 @@ namespace OpenCAD2D
             mleader.MText = words;
         }
 
+        /// <summary>
+        /// A change of the words of the scale shown, run on the context of every scale in turn: made on the one that holds the
+        /// words the current annotation scale shows, in their place, height, direction and width.
+        /// </summary>
+        private static Action<DxfEntity> EditShownWords(CadDocument document, DxfMLeader mleader, Action<DxfMText> edit)
+        {
+            DxfMText shown = CadCommands.ShownAtScale(document, mleader).MText;
+            double near = Tolerance.Default.EqualPoint;
+            return e =>
+            {
+                DxfMText words = ((DxfMLeader)e).MText;
+
+                if (
+                    words.Location.DistanceTo(shown.Location) <= near
+                    && words.Direction.Subtract(shown.Direction).Length <= near
+                    && Math.Abs(words.TextHeight - shown.TextHeight) <= near
+                    && Math.Abs(words.Width - shown.Width) <= near
+                )
+                {
+                    EditWords((DxfMLeader)e, edit);
+                }
+            };
+        }
+
         private static bool MLeader(
+            CadDocument document,
             DxfDatabase db,
             DxfMLeader mleader,
             string label,
@@ -997,7 +1023,7 @@ namespace OpenCAD2D
                         return false;
                     }
 
-                    write = e => EditWords((DxfMLeader)e, words => words.Rotation = Direction(db, v));
+                    write = EditShownWords(document, mleader, words => words.Rotation = Direction(db, v));
                     error = number ? null : label + " is a number.";
                     return true;
                 case "Defined width":
@@ -1012,7 +1038,19 @@ namespace OpenCAD2D
                     return true;
                 case "Text color":
                     error = ParseColor(text, out DxfColor textColor);
-                    write = e => ((DxfMLeader)e).TextColor = textColor;
+                    DxfColor was = mleader.TextColor;
+                    write = e =>
+                    {
+                        var leader = (DxfMLeader)e;
+
+                        // The setter writes a scale's context only where it changes the colour, and the first one has changed it.
+                        if (!was.Equals(textColor) && leader.TextColor.Equals(textColor))
+                        {
+                            leader.TextColor = was;
+                        }
+
+                        leader.TextColor = textColor;
+                    };
                     return true;
                 case "Text frame":
                     return Flag(

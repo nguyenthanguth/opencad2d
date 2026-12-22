@@ -103,12 +103,26 @@ namespace OpenCAD2D
                 bool hasBlockContent =
                     mleader.ContentType == DxfContentType.BlockContent && mleader.BlockContent != null;
                 List<DxfEntity> pieces = mleader.ExplodeBroken().ToList();
+                DxfPolyline border = null;
+
+                // The frame of Frame text, drawn as the display draws it round the words of a multileader.
+                if (mleader.EnableFrameText && pieces.Count > 0 && pieces[0] is DxfMText content)
+                {
+                    border = DisplayBuilder.TextFrame(content, new DisplayBuilder(database).LayoutOf(content), mleader);
+
+                    if (border != null)
+                    {
+                        border.Color = DisplayBuilder.TextFrameColour(mleader);
+                        pieces.Add(border);
+                    }
+                }
+
                 mleader.Erase();
                 bool contentTaken = !hasBlockContent;
 
                 foreach (DxfEntity piece in pieces)
                 {
-                    CadStylePart part = PartOfPiece(piece, ref contentTaken);
+                    CadStylePart part = ReferenceEquals(piece, border) ? Words : PartOfPiece(piece, ref contentTaken);
                     database.ModelSpace.AppendEntity(piece);
 
                     if (part == CadStylePart.None)
