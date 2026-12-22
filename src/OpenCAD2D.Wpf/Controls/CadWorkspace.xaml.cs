@@ -140,6 +140,7 @@ namespace OpenCAD2D.Wpf
             );
             DockedLayerManagerPanel.EscapeRequested += (s, e) => CanvasView.Focus();
             StartHistory();
+            StartPalettes();
             DataContextChanged += OnDataContextChanged;
             CanvasView.CursorMoved += (s, e) =>
             {
@@ -362,6 +363,12 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            if (_model.IsLayerManagerHidden)
+            {
+                CloseFloatingLayerManager();
+                return;
+            }
+
             if (_model.IsLayerManagerDocked)
             {
                 CloseFloatingLayerManager();
@@ -396,7 +403,7 @@ namespace OpenCAD2D.Wpf
             bool fromRibbon = _model.LayerManagerOpenedFromRibbon;
             LayerManagerWindow palette = CreateFloatingLayerManager(Window.GetWindow(this), fromRibbon);
             palette.Place(_model.Settings.LayerManagerBounds, CanvasTopLeftOnScreen());
-            palette.Show();
+            ShowFloating(palette);
 
             if (fromRibbon)
             {
@@ -457,7 +464,9 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            _hostClosing = true;
             CloseFloatingLayerManager();
+            CloseFloatingProperties();
         }
 
         /// <summary>Closes the modeless Layer Properties Manager palette (floating or docked).</summary>
@@ -545,6 +554,12 @@ namespace OpenCAD2D.Wpf
         private void KeyOfTheWindow(KeyEventArgs e)
         {
             Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+            // Delete, Enter, the arrows and Ctrl+X, C and V of a palette's list are the list's.
+            if (IsPaletteListKey(key, Modifiers))
+            {
+                return;
+            }
 
             if (key == Key.LeftShift || key == Key.RightShift)
             {
@@ -865,15 +880,30 @@ namespace OpenCAD2D.Wpf
                 && _model != null
             )
             {
-                _model.CommandText += e.Text;
+                TypeText(e.Text);
+                e.Handled = true;
+            }
+        }
 
-                if (_model.IsCommandLineShown)
+        /// <summary>Puts text typed elsewhere in the window into the command line; <c>grread</c> takes it while it waits.</summary>
+        private void TypeText(string text)
+        {
+            if (ReadsKeys)
+            {
+                foreach (char c in text.Where(c => !char.IsControl(c)))
                 {
-                    CommandBox.Focus();
-                    CommandBox.CaretIndex = CommandBox.Text.Length;
+                    _model.Session.FeedKey(c);
                 }
 
-                e.Handled = true;
+                return;
+            }
+
+            _model.CommandText += text;
+
+            if (_model.IsCommandLineShown)
+            {
+                CommandBox.Focus();
+                CommandBox.CaretIndex = CommandBox.Text.Length;
             }
         }
 
@@ -904,7 +934,12 @@ namespace OpenCAD2D.Wpf
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
+            TakeUnhandledKey(e);
+        }
 
+        /// <summary>Backspace, Space and Enter that nothing took, from the window or from a floating palette.</summary>
+        private void TakeUnhandledKey(KeyEventArgs e)
+        {
             if (
                 _model == null
                 || Keyboard.FocusedElement is TextBoxBase
@@ -1035,9 +1070,12 @@ namespace OpenCAD2D.Wpf
         {
             base.OnDragOver(e);
             e.Effects =
-                e.Data.GetDataPresent(DesignCenterDrag.Format)
-                || e.Data.GetDataPresent(ToolPaletteDrag.Format)
-                || e.Data.GetDataPresent(SheetSetModelViewDrag.Format)
+                !IsOverPalette(e.OriginalSource)
+                && (
+                    e.Data.GetDataPresent(DesignCenterDrag.Format)
+                    || e.Data.GetDataPresent(ToolPaletteDrag.Format)
+                    || e.Data.GetDataPresent(SheetSetModelViewDrag.Format)
+                )
                     ? DragDropEffects.Copy
                     : DragDropEffects.None;
             e.Handled = true;
@@ -1047,6 +1085,12 @@ namespace OpenCAD2D.Wpf
         protected override void OnDrop(DragEventArgs e)
         {
             base.OnDrop(e);
+
+            // A docked palette is in the window: what is let go over it is not placed in the drawing.
+            if (IsOverPalette(e.OriginalSource))
+            {
+                return;
+            }
 
             // A block, layer, style or drawing dragged out of DesignCenter is placed or copied in where it is dropped.
             if (_model != null && e.Data.GetData(DesignCenterDrag.Format) is string dragged)
@@ -1128,6 +1172,7 @@ namespace OpenCAD2D.Wpf
                 _model.PropertyChanged -= OnModelPropertyChanged;
                 _model.SpaceTabs.CollectionChanged -= OnSpaceTabsChanged;
                 DetachViewUtility(_model);
+                DetachPalettes();
                 ForgetHistory();
             }
 
@@ -1178,7 +1223,10 @@ namespace OpenCAD2D.Wpf
                 MainViewModel inserter = _model;
                 _model.ShowBlocksPalette = palette =>
                 {
-                    BlocksPaletteWindow.ShowPalette(Window.GetWindow(this), inserter, palette);
+                    PresentPalette(
+                        "Blocks",
+                        BlocksPaletteWindow.Open(Window.GetWindow(this), inserter, palette, w => { })
+                    );
                     return true;
                 };
                 _model.CloseBlocksPalette = BlocksPaletteWindow.ClosePalette;
@@ -1287,18 +1335,31 @@ namespace OpenCAD2D.Wpf
                 AttachNewSheetSet();
                 MainViewModel shown = _model;
                 _model.ShowExternalReferences = palette =>
-                    ExternalReferencesWindow.ShowPalette(Window.GetWindow(this), shown, palette);
+                    PresentPalette(
+                        "ExternalReferences",
+                        ExternalReferencesWindow.Open(Window.GetWindow(this), shown, palette, w => { })
+                    );
                 _model.CloseExternalReferences = ExternalReferencesWindow.ClosePalette;
                 _model.ShowAttachReference = dialog => AttachReferenceWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowLayerWalk = dialog => LayerWalkWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowLayerTranslator = dialog => LayerTranslatorWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowDesignCenter = palette =>
-                    DesignCenterWindow.ShowPalette(Window.GetWindow(this), shown, palette);
+                {
+                    DesignCenterWindow window = DesignCenterWindow.Open(Window.GetWindow(this), shown, palette, w =>
+                    { });
+                    PresentPalette("DesignCenter", window, window.Model.RefreshOpenDrawings);
+                };
                 _model.CloseDesignCenter = DesignCenterWindow.ClosePalette;
                 _model.ShowSheetSetManager = palette =>
                 {
                     SheetSetPaletteDialogs.Attach(palette, () => Window.GetWindow(this));
-                    SheetSetManagerWindow.ShowPalette(Window.GetWindow(this), shown, palette);
+                    SheetSetManagerWindow window = SheetSetManagerWindow.Open(
+                        Window.GetWindow(this),
+                        shown,
+                        palette,
+                        w => { }
+                    );
+                    PresentPalette("SheetSetManager", window, window.Model.Refresh);
                 };
                 _model.CloseSheetSetManager = SheetSetManagerWindow.ClosePalette;
                 _model.ShowSheetListTable = dialog =>
@@ -1307,7 +1368,7 @@ namespace OpenCAD2D.Wpf
                     );
                 _model.ShowPdfLayers = dialog => PdfLayersWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowToolPalettes = palettes =>
-                    ToolPalettesWindow.ShowPalette(Window.GetWindow(this), shown, palettes);
+                    PresentPalette("ToolPalettes", ToolPalettesWindow.Open(Window.GetWindow(this), shown, palettes));
                 _model.CloseToolPalettes = ToolPalettesWindow.ClosePalette;
                 _model.ShowXrefBind = dialog => XrefBindWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowXrefBindRefused = box => XrefBindRefusedWindow.Show(Window.GetWindow(this), box);
@@ -2491,6 +2552,8 @@ namespace OpenCAD2D.Wpf
             {
                 return;
             }
+
+            FollowPalettes(e.PropertyName);
 
             switch (e.PropertyName)
             {

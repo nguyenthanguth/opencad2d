@@ -1354,8 +1354,8 @@ line asks `Enter name of drawing file`), a filter, a picture of each block, and 
 scale and Rotation (each typed in the palette or asked on the command line), Repeat Placement and Explode. A click on a block
 starts its INSERT on the drawing shown with those options, ending any command running first; with Insertion Point unticked the
 block is placed at 0,0 at once. The palette follows the drawing shown and its blocks, keeping the filter and the options,
-closes with the last drawing, and opens where and as big as it was left. It can be resized (400 by 400 at the least) and is
-not docked. It lists the blocks again once a command or a script is done and makes only the tiles seen: with 5 000 blocks a
+closes with the last drawing, and opens where and as big as it was left. It can be resized (400 by 400 at the least) and
+[floats or docks](app.md#palettes-that-float-or-dock). It lists the blocks again once a command or a script is done and makes only the tiles seen: with 5 000 blocks a
 LINE costs what it costs with the palette closed, and one new block is listed, its picture asked for, in under 0.1 s: a block made or defined
 again while the palette is open is copied alone for its picture, so that the drawing is not written again. A layer or
 a text style changed, or a layer merged or deleted, does not draw the pictures again until the palette is opened anew. A script or a program (the Remote client, a Python tool, MCP) that runs INSERT is shown no palette: it is asked
@@ -4336,8 +4336,9 @@ command line (`Length = 100.0000`, `Angle in XY Plane = 0°`, `Distance = 50.000
 another option goes on with that measure, Enter ends. Mode asks `Always default to quick measure behavior? [Yes/No] <No>:`, and Yes makes
 MEASUREGEOM start at Quick. After each measure, MEASUREGEOM remembers the last option used as its default (`<Distance>`, `<Radius>`, `<Angle>`, `<ARea>`, `<Volume>`), `ARea` offers `eXit`, `Radius` re-prompts `Select arc or circle:` with `Object selected is not a circle or arc.` on wrong picks, `Angle` offers `<Specify vertex>`, and `Volume` measures picked points (with `Arc`/`Length`/`Undo`/`Total`) or area-bearing objects multiplied by `Specify height:` (with `Add volume`, `Subtract volume`, and `eXit`), writing fixed decimals to LUPREC places (appending `cu in` in Engineering and Architectural units). Quick is a simple version: lines, circles, arcs and the straight sides of lightweight polylines, nothing in a block or a viewport.
 
-**CLEANSCREENON** and **CLEANSCREENOFF**, and Ctrl+0 (which switches between them), hide the ribbon, Properties and the Drawings list,
-each remembered as it was, and show them again; the command line and the status bar stay. A second CLEANSCREENON keeps what the first
+**CLEANSCREENON** and **CLEANSCREENOFF**, and Ctrl+0 (which switches between them), hide the ribbon, the Drawings list and the docked
+[palettes](app.md#palettes-that-float-or-dock), each remembered as it was, and show them again; floating palettes, the command line and the
+status bar stay. A second CLEANSCREENON keeps what the first
 remembered.
 
 ### LIMITS, TIME, STATUS, FILL, QTEXT, MULTIPLE, TRACE, SKETCH, MASSPROP, MINSERT and DIMINSPECT

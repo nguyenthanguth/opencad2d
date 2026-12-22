@@ -60,14 +60,39 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether the Layer Properties Manager palette is currently visible docked beside the canvas.</summary>
         public bool IsLayerManagerDocked =>
             _isLayerManagerShown
+            && !IsLayerManagerHidden
             && HasDocument
             && !string.Equals(_settings.LayerManagerDock, "Float", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Gets whether the Layer Properties Manager palette is currently visible as a floating window.</summary>
         public bool IsLayerManagerFloating =>
             _isLayerManagerShown
+            && !IsLayerManagerHidden
             && HasDocument
             && string.Equals(_settings.LayerManagerDock, "Float", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Gets whether HIDEPALETTES has put the Layer Properties Manager, still open, out of sight.</summary>
+        internal bool IsLayerManagerHidden { get; private set; }
+
+        private void SetLayerManagerHidden(bool hidden)
+        {
+            if (IsLayerManagerHidden == hidden)
+            {
+                return;
+            }
+
+            IsLayerManagerHidden = hidden;
+            Raise(nameof(IsLayerManagerDocked));
+            Raise(nameof(IsLayerManagerFloating));
+
+            if (_isLayerManagerShown && HasDocument)
+            {
+                // Shown again as from the ribbon: the drawing keeps the keyboard.
+                LayerManagerOpenedFromRibbon = true;
+                LayerManagerRequested?.Invoke(this, EventArgs.Empty);
+                LayerManagerOpenedFromRibbon = false;
+            }
+        }
 
         /// <summary>Gets or sets whether the Layer Properties Manager palette may dock left or right of the canvas.</summary>
         public bool LayerManagerAllowDocking
@@ -102,7 +127,10 @@ namespace OpenCAD2D.Wpf
                 RebuildLayerManager();
             }
 
+            IsLayerManagerHidden = false;
             IsLayerManagerShown = true;
+            Raise(nameof(IsLayerManagerDocked));
+            Raise(nameof(IsLayerManagerFloating));
 
             if (!_settings.LayerManagerOpen)
             {
@@ -119,6 +147,7 @@ namespace OpenCAD2D.Wpf
             CaptureLayerManagerState();
             DisposeLayerManager();
             IsLayerManagerShown = false;
+            IsLayerManagerHidden = false;
 
             if (_settings.LayerManagerOpen)
             {

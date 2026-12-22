@@ -34,6 +34,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the palette's content, so that a screenshot can draw it with no window shown.</summary>
         public FrameworkElement Body => Root;
 
+        // The window a dialog of the palette is shown over: its own while it floats, the main one while it is docked.
+        private Window Host => CadPaletteFrame.HostOf(Root, this);
+
         /// <summary>
         /// Shows the palette over a window, left open beside it: the one open already is brought to the front and listed
         /// again. The drawing's files are watched while it is open, so that one changed on disk shows Needs Reloading.
@@ -56,7 +59,12 @@ namespace OpenCAD2D.Wpf
             {
                 _open.Model = model;
                 _open.DataContext = model;
-                _open.Activate();
+                // A docked palette's window is hidden, or was never shown: there is nothing to bring to the front.
+                if (_open.IsVisible)
+                {
+                    _open.Activate();
+                }
+
                 return _open;
             }
 
@@ -169,7 +177,7 @@ namespace OpenCAD2D.Wpf
                 FileName = row.Reference.FoundAt ?? string.Empty,
             };
 
-            if (dialog.ShowDialog(this) == true)
+            if (dialog.ShowDialog(Host) == true)
             {
                 Model.SetPath(dialog.FileName);
             }

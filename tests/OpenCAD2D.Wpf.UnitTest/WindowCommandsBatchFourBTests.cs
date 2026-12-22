@@ -159,6 +159,30 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.False(model.IsPropertiesPanelShown);
         }
 
+        [Theory]
+        [InlineData("HIDEPALETTES", "CLEANSCREENON", "SHOWPALETTES", "CLEANSCREENOFF")]
+        [InlineData("CLEANSCREENON", "HIDEPALETTES", "CLEANSCREENOFF", "SHOWPALETTES")]
+        [InlineData("PROPERTIESCLOSE", "HIDEPALETTES", "PROPERTIES", "SHOWPALETTES")]
+        [InlineData("COMMANDLINEHIDE", "HIDEPALETTES", "COMMANDLINE", "SHOWPALETTES")]
+        [InlineData("FILETABCLOSE", "HIDEPALETTES", "FILETAB", "SHOWPALETTES")]
+        [InlineData("RIBBONCLOSE", "CLEANSCREENON", "RIBBON", "CLEANSCREENOFF")]
+        public void ShowPalettesAndCleanScreenOff_CloseNothingThatWasOpenedSince(params string[] commands)
+        {
+            MainViewModel model = Open();
+
+            foreach (string command in commands)
+            {
+                model.Execute(command);
+            }
+
+            Assert.True(model.IsRibbonShown);
+            Assert.True(model.IsPropertiesPanelShown);
+            Assert.True(model.IsFileListShown);
+            Assert.True(model.IsCommandLineShown);
+            Assert.False(model.ArePalettesHidden);
+            Assert.False(model.IsCleanScreen);
+        }
+
         [Fact]
         public void CtrlShiftH_HidesThePalettes_AndShowsThemAsTheyWereWhenPressedAgain()
         {

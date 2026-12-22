@@ -89,6 +89,8 @@ namespace OpenCAD2D
             WritePlacement(w, "quickCalcWindow", QuickCalcWindow);
             WritePlacement(w, "sheetSetWindow", SheetSetWindow);
             WritePlacement(w, "blocksPaletteWindow", BlocksPaletteWindow);
+            WritePlacement(w, "propertiesPaletteWindow", PropertiesPaletteWindow);
+            WritePlacement(w, "toolPalettesWindow", ToolPalettesWindow);
         }
 
         private static void WritePlacement(JsonText w, string group, CadWindowPlacement placement)

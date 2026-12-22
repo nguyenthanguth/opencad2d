@@ -72,7 +72,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public event EventHandler QuitRequested;
 
-        /// <summary>Gets whether HIDEPALETTES has hidden Properties, the Drawings list and the command line, and SHOWPALETTES has not yet shown them again.</summary>
+        /// <summary>Gets whether HIDEPALETTES has hidden Properties, the Drawings list, the command line and the palettes, and SHOWPALETTES has not yet shown them again.</summary>
         public bool ArePalettesHidden => _palettesHiddenFrom != null;
 
         private void AddBatchFourBWindowCommands(CadCommandRegistry registry)
@@ -154,24 +154,27 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// HIDEPALETTES: Properties, the Drawings list and the command line hidden, each remembered as it was; the ribbon stays,
-        /// and a second HIDEPALETTES keeps what the first remembered.
+        /// HIDEPALETTES: Properties, the Drawings list, the command line and the palettes, floating or docked, hidden, each
+        /// remembered as it was; the ribbon stays. A second HIDEPALETTES hides what was opened since, and keeps it too for
+        /// SHOWPALETTES.
         /// </summary>
         private void HidePalettes()
         {
-            if (_palettesHiddenFrom != null)
+            bool[] was = _palettesHiddenFrom ?? new bool[3];
+            _palettesHiddenFrom = new[]
             {
-                return;
-            }
-
-            _palettesHiddenFrom = new[] { IsPropertiesPanelShown, IsFileListShown, IsCommandLineShown };
+                was[0] || IsPropertiesPanelShown,
+                was[1] || IsFileListShown,
+                was[2] || IsCommandLineShown,
+            };
             IsPropertiesPanelShown = false;
             IsFileListShown = false;
             IsCommandLineShown = false;
+            SetLayerManagerHidden(_isLayerManagerShown);
             Raise(nameof(ArePalettesHidden));
         }
 
-        /// <summary>SHOWPALETTES: what HIDEPALETTES hid shown again, each as it was; nothing where none was hidden by it.</summary>
+        /// <summary>SHOWPALETTES: what HIDEPALETTES hid shown again, and what was opened since left open.</summary>
         private void ShowPalettes()
         {
             bool[] was = _palettesHiddenFrom;
@@ -182,9 +185,10 @@ namespace OpenCAD2D.Wpf
             }
 
             _palettesHiddenFrom = null;
-            IsPropertiesPanelShown = was[0];
-            IsFileListShown = was[1];
-            IsCommandLineShown = was[2];
+            IsPropertiesPanelShown = was[0] || IsPropertiesPanelShown;
+            IsFileListShown = was[1] || IsFileListShown;
+            IsCommandLineShown = was[2] || IsCommandLineShown;
+            SetLayerManagerHidden(false);
             Raise(nameof(ArePalettesHidden));
         }
     }

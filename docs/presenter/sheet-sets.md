@@ -10,7 +10,7 @@ operations on it); this page is the Sheet Set Manager, the palette that shows a 
 SHEETSET shows the palette (with or without a drawing open, from View › Palettes › Sheet Set Manager or typed on the command
 line), a floating window beside the drawing that stays open until SHEETSETHIDE (also with or without a drawing open, or its
 cross) closes it; with no drawing open and no window, both say "The Sheet Set Manager is shown by the window.".
-It is not docked, as DesignCenter and the tool palettes are not. SSMSTATE, AutoCAD's variable for it, is 1 while the palette is
+It floats or [docks](app.md#palettes-that-float-or-dock), as DesignCenter and the tool palettes do. SSMSTATE, AutoCAD's variable for it, is 1 while the palette is
 shown and 0 otherwise (it is read only).
 From top to bottom the palette holds:
 

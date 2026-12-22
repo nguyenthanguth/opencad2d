@@ -120,6 +120,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the palettes' content, so that a screenshot can draw it with no window shown.</summary>
         public FrameworkElement Body => Root;
 
+        // The window a dialog of the palette is shown over: its own while it floats, the main one while it is docked.
+        private Window Host => CadPaletteFrame.HostOf(Root, this);
+
         /// <summary>
         /// Shows the palettes over a window, at its right edge and left open: the ones open already are brought to the front.
         /// The model is told they are open, so that the key given TOOLPALETTES closes them again.
@@ -129,11 +132,28 @@ namespace OpenCAD2D.Wpf
         /// <param name="model">The view model.</param>
         public static void ShowPalette(Window owner, MainViewModel mainModel, ToolPalettesViewModel model)
         {
+            bool made = _open == null;
+            ToolPalettesWindow window = Open(owner, mainModel, model);
+
+            if (made)
+            {
+                window.Show();
+            }
+        }
+
+        /// <summary>The palettes of <see cref="ShowPalette"/>, with the showing of a new window left to the caller.</summary>
+        internal static ToolPalettesWindow Open(Window owner, MainViewModel mainModel, ToolPalettesViewModel model)
+        {
             if (_open != null)
             {
                 model?.Detach();
-                _open.Activate();
-                return;
+                // A docked palette's window is hidden, or was never shown: there is nothing to bring to the front.
+                if (_open.IsVisible)
+                {
+                    _open.Activate();
+                }
+
+                return _open;
             }
 
             var window = new ToolPalettesWindow(model);
@@ -149,6 +169,14 @@ namespace OpenCAD2D.Wpf
                 window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
             }
 
+            // The place it was left at; never moved, the one beside the window.
+            CadWindowPlacer.Remember(
+                window,
+                mainModel,
+                s => s.ToolPalettesWindow,
+                (s, placement) => s.ToolPalettesWindow = placement
+            );
+
             mainModel.PropertyChanged += window.OnMainChanged;
             window.Closed += (s, e) =>
             {
@@ -158,7 +186,7 @@ namespace OpenCAD2D.Wpf
                 _open = null;
             };
             mainModel.NoteToolPalettesShown(true);
-            window.Show();
+            return window;
         }
 
         /// <summary>Closes the palettes that are open, as TOOLPALETTESCLOSE does; nothing where none are.</summary>
@@ -280,7 +308,7 @@ namespace OpenCAD2D.Wpf
         {
             var question = new ToolPaletteNameViewModel("New Palette", "Palette name:", CadToolPalettes.NewPaletteName);
 
-            if (ToolPaletteNameWindow.Show(this, question))
+            if (ToolPaletteNameWindow.Show(Host, question))
             {
                 Model.NewPalette(question.Name);
             }
@@ -297,7 +325,7 @@ namespace OpenCAD2D.Wpf
 
             var question = new ToolPaletteNameViewModel("Rename Palette", "Palette name:", tab.Name);
 
-            if (ToolPaletteNameWindow.Show(this, question))
+            if (ToolPaletteNameWindow.Show(Host, question))
             {
                 Model.RenamePalette(tab, question.Name);
             }
@@ -322,7 +350,7 @@ namespace OpenCAD2D.Wpf
                 "Keep"
             )
             {
-                Owner = this,
+                Owner = Host,
             };
             ask.ShowDialog();
 
@@ -336,7 +364,7 @@ namespace OpenCAD2D.Wpf
         {
             var question = new ToolPaletteNameViewModel("Add Text", "Text:", "Text");
 
-            if (ToolPaletteNameWindow.Show(this, question))
+            if (ToolPaletteNameWindow.Show(Host, question))
             {
                 Model.AddText(question.Name, after);
             }
@@ -350,7 +378,7 @@ namespace OpenCAD2D.Wpf
                 item.Name
             );
 
-            if (ToolPaletteNameWindow.Show(this, question))
+            if (ToolPaletteNameWindow.Show(Host, question))
             {
                 Model.Rename(item, question.Name);
             }
@@ -365,7 +393,7 @@ namespace OpenCAD2D.Wpf
                 document?.Database.LinetypeTable.Select(l => l.Name).ToList()
             );
 
-            if (ToolPropertiesWindow.Show(this, properties))
+            if (ToolPropertiesWindow.Show(Host, properties))
             {
                 Model.PropertiesChanged(item);
             }
@@ -375,7 +403,7 @@ namespace OpenCAD2D.Wpf
         {
             var options = new ToolPaletteViewOptionsViewModel(Model.ViewStyle, Model.IconSize);
 
-            if (ToolPaletteViewOptionsWindow.Show(this, options))
+            if (ToolPaletteViewOptionsWindow.Show(Host, options))
             {
                 Model.SetView(options.Style, options.IconSize, options.ApplyToAll);
             }
@@ -389,7 +417,7 @@ namespace OpenCAD2D.Wpf
                 Title = "Import Tool Palettes",
             };
 
-            if (dialog.ShowDialog(this) == true)
+            if (dialog.ShowDialog(Host) == true)
             {
                 Model.Import(dialog.FileName);
             }
@@ -405,7 +433,7 @@ namespace OpenCAD2D.Wpf
                 DefaultExt = ".ghtp",
             };
 
-            if (dialog.ShowDialog(this) == true)
+            if (dialog.ShowDialog(Host) == true)
             {
                 Model.Export(dialog.FileName, all);
             }
@@ -434,6 +462,7 @@ namespace OpenCAD2D.Wpf
             {
                 // The tool goes on at the drawing: the window's command line and the canvas take the next click.
                 Owner?.Activate();
+                CadPaletteFrame.Of(Root)?.ReturnKeyboard?.Invoke();
             }
         }
 
@@ -502,6 +531,7 @@ namespace OpenCAD2D.Wpf
                 if (Model.Run(chosen[0]))
                 {
                     Owner?.Activate();
+                    CadPaletteFrame.Of(Root)?.ReturnKeyboard?.Invoke();
                 }
             }
             else
