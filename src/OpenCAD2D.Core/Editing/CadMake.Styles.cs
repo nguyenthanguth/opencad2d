@@ -212,7 +212,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Adds a multileader style, as New of the Multileader Style Manager does and then OK of its Modify dialog: a copy of the
-        /// style <c>from</c> (the presenter's metric Standard where left out) with the settings given. One undo step.
+        /// style <c>from</c> (the current style where left out) with the settings given. One undo step.
         /// </summary>
         private static IReadOnlyList<string> AddMLeaderStyle(CadDocument document, CadMakeArgs args)
         {

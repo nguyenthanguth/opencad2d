@@ -484,7 +484,7 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="name">The new name, as Detail notes.</param>
-        /// <param name="from">The style whose settings it takes; the presenter's metric Standard where null or none.</param>
+        /// <param name="from">The style whose settings it takes; where null or none, those of <see cref="StartingSettings"/>.</param>
         /// <returns>What came of it.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
         public static CadEditResult Add(CadDocument document, string name, string from)
@@ -502,9 +502,7 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse(why);
             }
 
-            DxfMLeaderStyle source = from == null ? null : Find(document.Database, from);
-            CadMLeaderStyleSettings settings =
-                source == null ? new CadMLeaderStyleSettings() : CadMLeaderStyleSettings.Of(source);
+            CadMLeaderStyleSettings settings = StartingSettings(document.Database, from);
             document.EnsureNamedObjectsDictionary();
 
             if (document.Database.NamedObjectsDictionary == null)
@@ -530,6 +528,24 @@ namespace OpenCAD2D
                     TellReadersOf(s, made);
                 }
             });
+        }
+
+        /// <summary>
+        /// The settings a new style starts with: those of the style <paramref name="from"/>; where that is null or names none,
+        /// those of the current style, as AutoCAD's New offers it under Start with; and in a drawing with no style, or where
+        /// <paramref name="from"/> is a Standard the drawing lacks, those of the Standard AutoCAD gives it, text and arrows 4 in
+        /// millimetres and 0.18 in inches.
+        /// </summary>
+        internal static CadMLeaderStyleSettings StartingSettings(DxfDatabase database, string from)
+        {
+            DxfMLeaderStyle source = string.IsNullOrEmpty(from) ? null : Find(database, from);
+
+            if (source == null && !string.Equals(from, "Standard", StringComparison.OrdinalIgnoreCase))
+            {
+                source = Find(database, Current(database));
+            }
+
+            return source == null ? StandardSettings(database) : CadMLeaderStyleSettings.Of(source);
         }
 
         /// <summary>

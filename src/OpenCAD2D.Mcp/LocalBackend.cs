@@ -34,13 +34,13 @@ namespace OpenCAD2D.Mcp
         public static LocalBackend Open(string path) =>
             new LocalBackend(CadDocument.Open(System.IO.Path.GetFullPath(path)));
 
-        /// <summary>Makes a blank drawing (AutoCAD 2013, layer 0 only, Layout1 an A3 sheet in millimetres) with no file.</summary>
+        /// <summary>
+        /// Makes a blank drawing with no file, the app's new metric drawing (<see cref="CadTemplate.CreateMetric"/>): AutoCAD
+        /// 2013, layer 0 only, MEASUREMENT 1, the styles of acadiso.dwt, Layout1 an A3 sheet in millimetres.
+        /// </summary>
         public static LocalBackend New()
         {
-            var database = new DxfDatabase("AC1027");
-            CadTemplate.PinMetricDefaults(database);
-            CadTemplate.UseMillimetreSheet(database);
-            return new LocalBackend(CadDocument.From(database));
+            return new LocalBackend(CadDocument.From(CadTemplate.CreateMetric()));
         }
 
         public string Mode => "file";

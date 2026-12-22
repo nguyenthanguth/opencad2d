@@ -35,6 +35,25 @@ namespace OpenCAD2D.Mcp.UnitTest
             "middle",
         };
 
+        /// <summary>
+        /// How far the box of the text left on its baseline at its first point stands from the box of the justified text, along the
+        /// line. The file bench's new drawing sets Standard in arial.ttf, as acadiso.dwt does; the app bench's sets txt. measure_text's
+        /// box centres a text on the pen's advances; AutoCAD 2021 centres the span from min(0, ink left) to max(advance, ink right).
+        /// Arial's A reaches 3 units of 1466 left of the pen, so at 10 high a centred text that starts with A, and ends in a letter
+        /// inked within its advance, begins 10 x 3 / 1466 / 2 = 0.01023 further on (accoreconsole: MC "ABCDEFGHIJ" about (100,50)
+        /// has group 10 x 55.76739427, the advances alone give 55.75716). "AAAA" starts exactly where its advances put it
+        /// (81.36425648), for its overhangs cancel. A text held by its left or its right end is not moved.
+        /// </summary>
+        private static double Overhang(string mode, string justify) =>
+            mode == "file" && justify is "TC" or "MC" or "BC" or "center" or "middle" ? 10.0 * 3.0 / 1466.0 / 2.0 : 0.0;
+
+        private static double[] Moved(double[] box, double along, double rotation)
+        {
+            double x = along * Math.Cos(rotation * Math.PI / 180.0);
+            double y = along * Math.Sin(rotation * Math.PI / 180.0);
+            return new[] { box[0] + x, box[1] + y, box[2] + x, box[3] + y };
+        }
+
         private static async Task<double[]> BoxOf(
             Bench bench,
             string words,
@@ -118,7 +137,11 @@ namespace OpenCAD2D.Mcp.UnitTest
 
                 // Left on its baseline at the first point, it takes the box the justified text takes about its point, on the side the words start from, to a thousandth of a millimetre, and
                 // on the other side to the gap after the last letter, which the box of a text held by its middle or its end leaves out.
-                double[] justified = await BoxOf(bench, text.TextString, at[text.TextString], rotation, Codes[i]);
+                double[] justified = Moved(
+                    await BoxOf(bench, text.TextString, at[text.TextString], rotation, Codes[i]),
+                    Overhang(mode, Codes[i]),
+                    rotation
+                );
                 double[] fromFirstPoint = await BoxOf(
                     bench,
                     text.TextString,
@@ -231,7 +254,19 @@ namespace OpenCAD2D.Mcp.UnitTest
             }
 
             DxfDBText text = back.ModelSpace.OfType<DxfDBText>().Single();
-            double[] held = await BoxOf(bench, "ABCDEFGHIJ", new[] { 100.0, 50.0 }, 0.0, "MC");
+            double[] held = Moved(
+                await BoxOf(bench, "ABCDEFGHIJ", new[] { 100.0, 50.0 }, 0.0, "MC"),
+                Overhang(mode, "MC"),
+                0.0
+            );
+
+            if (mode == "file")
+            {
+                // AutoCAD 2021's own first point of this text.
+                Assert.Equal(55.76739427, text.Position.X, 6);
+                Assert.Equal(45.0, text.Position.Y, 6);
+            }
+
             double[] fromFirstPoint = await BoxOf(
                 bench,
                 "ABCDEFGHIJ",
@@ -299,13 +334,25 @@ namespace OpenCAD2D.Mcp.UnitTest
                 .ModelSpace.OfType<DxfBlockReference>()
                 .Single()
                 .AttributeCollection.Single();
-            double[] held = await BoxOf(
-                bench,
-                "ABCDEFGHIJ",
-                new[] { attribute.AlignmentPoint.X, attribute.AlignmentPoint.Y },
-                0.0,
-                "MC"
+            double[] held = Moved(
+                await BoxOf(
+                    bench,
+                    "ABCDEFGHIJ",
+                    new[] { attribute.AlignmentPoint.X, attribute.AlignmentPoint.Y },
+                    0.0,
+                    "MC"
+                ),
+                Overhang(mode, "MC"),
+                0.0
             );
+
+            if (mode == "file")
+            {
+                // As AutoCAD 2021 starts the same words about the insert's point (200,100).
+                Assert.Equal(155.76739427, attribute.Position.X, 6);
+                Assert.Equal(95.0, attribute.Position.Y, 6);
+            }
+
             double[] fromFirstPoint = await BoxOf(
                 bench,
                 "ABCDEFGHIJ",

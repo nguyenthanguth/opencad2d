@@ -85,8 +85,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gets the styles the Manager and the boxes list to choose from: those of the table but the ones AutoCAD keeps for one
-        /// kind of dimension of another (<c>ISO-25$0</c> beside <c>ISO-25</c>), in the order of the table. A name with $ that is
+        /// Gets the styles the boxes list to choose from: those of the table but the ones AutoCAD keeps for one kind of
+        /// dimension of another (<c>ISO-25$0</c> beside <c>ISO-25</c>, which the Manager lists beneath its parent), in the order
+        /// of the table. A name with $ that is
         /// no child (<c>A$B</c>, <c>ISO-25$1</c>, <c>ISO-25$0</c> where there is no <c>ISO-25</c>) is a style of its own.
         /// </summary>
         /// <param name="database">The drawing.</param>

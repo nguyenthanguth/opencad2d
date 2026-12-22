@@ -57,6 +57,17 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the name.</summary>
         public string Name { get; }
 
+        /// <summary>
+        /// Gets whether the row is a child style of the Dimension Style Manager (<c>ISO-25$2</c> of <c>ISO-25</c>), listed
+        /// indented beneath its parent.
+        /// </summary>
+        public bool IsChild => KindName != null;
+
+        /// <summary>Gets what the list shows as the name: <see cref="Name"/>, and for a child style its kind, as Angular.</summary>
+        public string Label => KindName ?? Name;
+
+        internal string KindName { get; set; }
+
         /// <summary>Gets whether the style is current.</summary>
         public bool IsCurrent { get; }
 

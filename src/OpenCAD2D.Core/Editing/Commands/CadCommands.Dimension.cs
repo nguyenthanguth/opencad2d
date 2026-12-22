@@ -1956,15 +1956,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The current dimension style of the drawing (the one the header's <c>$DIMSTYLE</c> names), else Standard, else the
-        /// first; null where it has none, or in a drawing of R12.
+        /// first; null where it has none. A drawing of R12 is drawn in as any other: AutoCAD 2021 opens it and dimensions it.
         /// </summary>
         private static DxfDimStyleTableRecord NamedDimStyle(CadCommandContext c)
         {
-            if (string.Equals(c.Database.Version, "AC1009", StringComparison.OrdinalIgnoreCase))
-            {
-                return null;
-            }
-
             string name = null;
 
             try

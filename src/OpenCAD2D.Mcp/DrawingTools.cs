@@ -66,7 +66,7 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Makes a blank drawing (AutoCAD 2013 format, layer 0 only, no file yet) and makes it the drawing every other tool works on; give save a path to write it. In file mode, refused while the open drawing has unsaved changes unless discard is true; attached to an app, the blank drawing is made in a new tab of the app, and discard is not used."
+            "Makes a blank drawing, the app's new metric drawing (AutoCAD 2013 format, MEASUREMENT 1, layer 0, the styles of acadiso.dwt with Standard text in arial.ttf, no file yet) and makes it the drawing every other tool works on; give save a path to write it. In file mode, refused while the open drawing has unsaved changes unless discard is true; attached to an app, the blank drawing is made in a new tab of the app, and discard is not used."
         )]
         public DrawingResult NewDrawing(
             [Description(
