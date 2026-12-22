@@ -4343,11 +4343,11 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Leaves the parts of a picture with no lineweight (ByLayer, no group 370) where the drawing is older than R2000 (AC1015), which has no
-        /// lineweights: a dimension made in a drawing of R12 takes none, not even ByBlock.
+        /// lineweights: a dimension made in a drawing of R12, or of no version, takes none, not even ByBlock.
         /// </summary>
-        internal static void DropLineweights(string version, List<DxfEntity> picture)
+        internal static void DropLineweights(DxfFile file, List<DxfEntity> picture)
         {
-            if (string.CompareOrdinal(version ?? "AC1032", "AC1015") >= 0)
+            if (file.Supports(1015))
             {
                 return;
             }
@@ -4712,7 +4712,7 @@ namespace OpenCAD2D
             {
                 var block = new DxfBlockTableRecord { Name = "*D" };
                 s.Database.BlockTable.Add(block);
-                DropLineweights(s.Database.Version, picture);
+                DropLineweights(s.Database.File, picture);
 
                 foreach (DxfEntity entity in picture)
                 {

@@ -244,7 +244,7 @@ namespace OpenCAD2D
 
             var block = new DxfBlockTableRecord { Name = "*D" };
             database.BlockTable.Add(block);
-            DropLineweights(database.Version, picture);
+            DropLineweights(database.File, picture);
             Fill(block, picture);
 
             if (TryScaleRatio(scale, out double ratio))

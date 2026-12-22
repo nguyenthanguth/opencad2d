@@ -77,7 +77,7 @@ namespace OpenCAD2D
                 PlacePictureInOcs(dimension.Normal, picture);
             }
 
-            DropLineweights(dimension.Item.File.Version, picture);
+            DropLineweights(dimension.Item.File, picture);
             Fill(block, picture);
 
             dimension.ClearDimBlockPosition();
