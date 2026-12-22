@@ -601,7 +601,7 @@ namespace OpenCAD2D
                 keywords == null
                     ? CadPrompt.ForSelection(message)
                     : CadPrompt.ForSelection(message ?? "Select objects", keywords);
-            return prompt.WhenFound(ReportLocked);
+            return prompt.WhenFound(ReportLocked).LeavingOutLocked();
         }
 
         /// <summary>
@@ -623,6 +623,17 @@ namespace OpenCAD2D
         /// </summary>
         internal void ReportLocked(IReadOnlyList<string> found)
         {
+            int locked = Session.LockedAmongFound ?? CountOnLockedLayers(found);
+
+            if (locked > 0)
+            {
+                Write(LockedLine(locked));
+                _lockedSaid = true;
+            }
+        }
+
+        private int CountOnLockedLayers(IReadOnlyList<string> found)
+        {
             int locked = 0;
 
             // The objects outside the working set of a reference edited in place cannot be selected, as AutoCAD's REFEDIT locks them.
@@ -636,11 +647,7 @@ namespace OpenCAD2D
                 }
             }
 
-            if (locked > 0)
-            {
-                Write(LockedLine(locked));
-                _lockedSaid = true;
-            }
+            return locked;
         }
 
         // Whether AskingObjects' prompt has said the objects on a locked layer already, so that Unlocked does not say them again.

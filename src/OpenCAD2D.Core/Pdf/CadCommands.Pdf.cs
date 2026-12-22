@@ -509,7 +509,7 @@ namespace OpenCAD2D
         {
             foreach (
                 CadPrompt prompt in c.SelectFirst(
-                    CadPrompt.ForSelection("Select PDF underlay").WhenFound(c.ReportLocked),
+                    CadPrompt.ForSelection("Select PDF underlay").WhenFound(c.ReportLocked).LeavingOutLocked(),
                     e => e is DxfPdfUnderlay
                 )
             )

@@ -529,6 +529,7 @@ namespace OpenCAD2D
             private readonly List<Tuple<string, IReadOnlyList<GeoPoint2>>> _crossingPolygons;
             private readonly List<string> _firstNotCrossing;
             private readonly int _gatherPicks;
+            private readonly bool _pointPicked;
             private readonly List<KeyValuePair<List<string>, List<string>>> _steps;
             private readonly CadCommand _lispStarted;
             private bool _outerGatheringCleared;
@@ -581,6 +582,7 @@ namespace OpenCAD2D
                     _crossingPolygons = new List<Tuple<string, IReadOnlyList<GeoPoint2>>>(session._crossingPolygons);
                     _firstNotCrossing = new List<string>(session._firstNotCrossing);
                     _gatherPicks = session._gatherPicks;
+                    _pointPicked = session._pointPicked;
                     _steps = new List<KeyValuePair<List<string>, List<string>>>(session._steps);
                 }
             }
@@ -667,6 +669,7 @@ namespace OpenCAD2D
                     session._crossingPolygons.AddRange(_crossingPolygons);
                     session._firstNotCrossing.UnionWith(_firstNotCrossing);
                     session._gatherPicks = _gatherPicks;
+                    session._pointPicked = _pointPicked;
                     session._steps.Clear();
                     session._steps.AddRange(_steps);
                 }

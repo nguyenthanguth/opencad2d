@@ -237,7 +237,8 @@ given to `command` as a list, and a value given to `setvar`, `atof` or `read`, a
 A command that fails part way has its edits taken back. Its outcome is `session.LastOutcome`: `Completed`, `Cancelled` or
 `Failed`. A selection of entities on a locked layer is taken without them, and the line says "1 was on a locked layer." right after
 the "N found" of the pick or window that took them (`2 found`, `1 was on a locked layer.`, then the next `Select objects:`), as
-AutoCAD 2021 words it.
+AutoCAD 2021 words it. They leave the set there and then, so that a locked line picked and then another say `1 found`,
+`1 was on a locked layer.` and `1 found, 1 total`. SELECT and the commands that say nothing of a locked layer keep them.
 
 A prompt can carry a preview, `session.Prompt.Preview`, which a window draws under the cursor as AutoCAD 2021 drags the
 object about to be made. `Items(cursor)` gives the display items of what a point picked there would make, made by the
@@ -260,7 +261,11 @@ DIMLINEAR's "500") as the
 letters of their font, filled in the colour of their run, as the finished object draws them, and by their box alone only
 where QTEXTMODE is 1.
 
-"Select objects:" takes the options of AutoCAD 2021, each by its capital letters:
+"Select objects:" takes the options of AutoCAD 2021, each by its capital letters or any start of its name that fits it
+alone (`AL` for ALL, `B` for BOX). Only ERASE, MOVE, COPY, ROTATE, SCALE and SELECT offer SUbobject and Object. There
+`S` starts both SIngle and SUbobject, so they ask `Ambiguous response, please clarify...` and `SIngle or SUbobject?`,
+where any option of the list is taken; in a routine's `command` it is an invalid selection instead. At every other command
+and at a plain `(ssget)` `S` is taken and does nothing:
 
 | Option | Takes |
 |---|---|
@@ -271,14 +276,14 @@ where QTEXTMODE is 1.
 | `ALL`, `L`, `P` | every object of the space not on a frozen layer (nor on a layer frozen in the active viewport; objects on off layers or hidden by HIDEOBJECTS are taken, and objects on locked layers are found then left out by editing commands with "N was/were on a locked layer."), the newest first, as AutoCAD 2021 counts them (a command that copies them, or an AutoLISP routine that walks the set, meets the last object made first); the last selectable object made in the space (skipping off/frozen/viewport-frozen layers and paper viewport 1 while keeping hidden objects from HIDEOBJECTS); the objects the command before took |
 | `G` | the selectable members of a selectable group by name (`Enter group name:`), skipping frozen/viewport-frozen layers and re-prompting on unselectable (`That group is not selectable.` / `Invalid group name.`) or unknown (`Invalid group name.`) groups |
 | `R`, `A` | from `R` on, what is picked is taken out (`Remove objects:`) until `A` |
-| `U` | takes back the last change of the selection |
+| `U` | takes back the last change of the selection; with nothing selected and nothing to take back it says `All selections have been undone.` |
 | `M` | points picked until Enter, then the objects at each (`N selected, M found (D duplicate)`) |
-| `SI` | ends the selection with the first objects taken |
+| `SI` | ends the selection with the first objects taken, with no `Select objects:` line after them |
 | `AU` | a click on an object picks it, on nothing starts a box, as without it |
-| `SU`, `O` | accepted as AutoCAD 2021's `SUbobject` and `Object` keywords and do nothing (no 3D sub-object selection in 2D) |
+| `SU`, `O` | accepted by ERASE, MOVE, COPY, ROTATE, SCALE and SELECT as AutoCAD 2021's `SUbobject` and `Object` keywords and do nothing (no 3D sub-object selection in 2D); the other commands and a plain `(ssget)` refuse them and do not list them |
 
-The line counts as AutoCAD's: `1 found`, `2 found, 1 group` (when `PICKSTYLE` bit 1 expands selectable groups), `2 found (1 duplicate), 3 total`, `1 found` when removing on an empty selection, and `1 found, 1 removed, 2 total`. The total is written, as AutoCAD 2021 writes it, once an earlier pick or option of the same selection found something and this one does too, even where the set was emptied between: a pick, `U` and another pick say `1 found` and `1 found, 1 total`. A pick that a filter drops or a locked layer keeps out counts too: under a LINE filter a picked circle says `0 found` and the line after it `1 found, 1 total`, and under `":L"` a locked line says `1 found`, `1 was on a locked layer.` and the next pick `1 found, 1 total`. A window round nothing does not count, and says `0 found` alone. A command that asks its objects again with none gathered starts the count afresh. Anything else is
-`*Invalid selection*` with `Expects a point or` and the options (ending with `/SUbobject/Object` on standard selection prompts). Window, Crossing, BOX, Fence, WPolygon and CPolygon draw
+The line counts as AutoCAD's: `1 found`, `2 found, 1 group` (when `PICKSTYLE` bit 1 expands selectable groups), `2 found (1 duplicate), 3 total`, `1 found` when removing on an empty selection, and `1 found, 1 removed, 2 total`. The total is written, as AutoCAD 2021 writes it, once an earlier pick or option of the same selection found something and this one does too, even where the set was emptied between: a pick, `U` and another pick say `1 found` and `1 found, 1 total`. A pick that a filter drops or a locked layer keeps out counts too: under a LINE filter a picked circle says `0 found` and the line after it `1 found, 1 total`, and under `":L"` a locked line says `1 found`, `1 was on a locked layer.` and the next pick `1 found, 1 total`. A window round nothing does not count, and says `0 found` alone. A command that asks its objects again with none gathered starts the count afresh. With `PICKADD` 0 a click or a box dragged replaces the set, while an option typed adds to it (`ALL` after a picked line, of four objects, says `4 found (1 duplicate), 4 total`); an option that finds nothing counts for the total, and after a click or a box it empties the set (`0 found, 0 total`). Anything else is
+`*Invalid selection*` with `Expects a point or` and the options (ending with `/SUbobject/Object` at ERASE, MOVE, COPY, ROTATE, SCALE and SELECT). Window, Crossing, BOX, Fence, WPolygon and CPolygon draw
 their band on the canvas as their points are given (`CadPrompt.Band`), and
 [`PickIndex`](xref:OpenCAD2D.PickIndex) answers them: `Fence(points)`, `WindowPolygon(ring)` and
 `CrossingPolygon(ring)` over 100 000 lines each take under 70 milliseconds.

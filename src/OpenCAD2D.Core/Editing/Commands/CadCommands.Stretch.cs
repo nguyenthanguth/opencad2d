@@ -36,6 +36,7 @@ namespace OpenCAD2D
                 yield return CadPrompt
                     .ForSelection("Select objects")
                     .WhenFound(c.ReportLocked)
+                    .LeavingOutLocked()
                     .OpeningWindowOnMiss()
                     .WithoutGroup();
 

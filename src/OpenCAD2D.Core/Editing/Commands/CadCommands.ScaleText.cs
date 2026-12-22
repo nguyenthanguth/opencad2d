@@ -29,7 +29,12 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> ScaleText(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection(), IsText))
+            foreach (
+                CadPrompt prompt in c.SelectFirst(
+                    CadPrompt.ForSelection().WhenFound(c.ReportLocked).LeavingOutLocked(),
+                    IsText
+                )
+            )
             {
                 yield return prompt;
             }
