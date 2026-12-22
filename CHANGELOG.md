@@ -4,6 +4,9 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A transparent command typed at the question of two options that start alike runs on its own, and the question comes back: after `(initget "LIne LAyer") (getpoint)`, `L` asks `LIne or LAyer?`, and `'ZOOM` then `E` zooms to the extents and asks it again, where the `E` was taken as the answer to the question and ZOOM was left waiting. The same at the `ALL or AUto?` of `(ssget ":S")`, where Esc inside a command also leaves no question behind for the command's `Select objects:`.
+- **FIXED.** The `Select objects:` of `(ssget ":S")` takes the options AutoCAD 2021 takes there (measured), the same for `":S:E"`, `":E:S"`, `":S:L"` and with a filter. It took `SI`, `M`, `R` and `U`; now `SI` typed there says `*Invalid selection*`, `Expects a point or Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Previous/AUto` and asks again, and so do `M`, `R`, `U`, `ADD` and `REMOVE`. `A` asks `ALL or AUto?`, and an option is taken by any start of its name that fits it alone (`AL` for ALL, `B` for BOX). `(ssget)` and a command's `Select objects:` are unchanged.
+
 ## 4.1.0 (2026-12-21)
 
 A minor version: new features and fixes, nothing removed or renamed. Needs GeometryHelper 14.1.0.

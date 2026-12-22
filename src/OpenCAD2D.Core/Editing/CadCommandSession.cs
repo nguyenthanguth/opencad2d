@@ -1509,7 +1509,21 @@ namespace OpenCAD2D
                     return Invalid(Prompt.Refusal ?? "Invalid option keyword.", echo);
                 case CadPromptKind.Selection:
                 case CadPromptKind.Entity:
-                    if (Prompt.Kind == CadPromptKind.Selection)
+                    if (SingleAsk)
+                    {
+                        string option = SingleOptions.MatchKeyword(typed, out IReadOnlyList<string> several);
+
+                        if (option != null)
+                        {
+                            return SelectOption(option, echo);
+                        }
+
+                        if (several != null)
+                        {
+                            return StartClarify(several, echo);
+                        }
+                    }
+                    else if (Prompt.Kind == CadPromptKind.Selection)
                     {
                         CadPrompt options = Prompt.NoGroup ? OptionsWithoutGroup : Options;
                         string option = options.MatchKeyword(typed);
@@ -3271,6 +3285,12 @@ namespace OpenCAD2D
         {
             string echo = _refeeding ? null : Prompt.Echo(typed);
             CadPrompt outer = _clarifyFor;
+
+            if (outer.Kind == CadPromptKind.Selection)
+            {
+                return ClarifySelection(typed, echo);
+            }
+
             string keyword = outer.MatchKeyword(typed, out IReadOnlyList<string> ambiguous);
 
             if (keyword != null)
@@ -3292,6 +3312,24 @@ namespace OpenCAD2D
             _clarifyFor = null;
             Prompt = outer;
             return Invalid("Invalid option keyword.", echo);
+        }
+
+        /// <summary>
+        /// The answer to "ALL or AUto?" of <c>(ssget ":S")</c>: any of its options is taken, one that starts two asks again,
+        /// and anything else, a point too, is an invalid selection back at "Select objects:" (AutoCAD 2021, ss1 c1 to c22).
+        /// </summary>
+        private bool ClarifySelection(string typed, string echo)
+        {
+            string option = SingleOptions.MatchKeyword(typed, out IReadOnlyList<string> several);
+
+            if (several != null)
+            {
+                return StartClarify(several, echo);
+            }
+
+            Prompt = _clarifyFor;
+            _clarifyFor = null;
+            return option != null ? SelectOption(option, echo) : InvalidSelection(echo);
         }
 
         /// <summary>The words a prompt for a point says to what is no point: its own, "Point or option keyword required." where it has options, else "Invalid point.".</summary>

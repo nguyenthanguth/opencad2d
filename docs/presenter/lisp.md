@@ -935,6 +935,14 @@ and asks `Select objects:` as before, the selection gone either way. With PICKFI
 of `"X"`, `"W"` and the rest never takes them. So a routine `(defun c:C1 () (ssget) (command "change" "p" "" "p" "la" "ColLayout"
 ""))` changes the layer of a line gripped before it is typed, with no question, and asks for objects when nothing is gripped.
 
+The `Select objects:` of a mode with `S` (`":S"`, `":S:E"`, `":E:S"`, `":S:L"`, with or without a filter) has fewer options
+than that of `(ssget)`, as in AutoCAD 2021: `Window`, `Last`, `Crossing`, `BOX`, `ALL`, `Fence`, `WPolygon`, `CPolygon`,
+`Group`, `Previous` and `AUto`. `SI`, `M`, `R`, `U`, `ADD`, `REMOVE` and any other text are `*Invalid selection*`, then
+`Expects a point or Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Previous/AUto`, and the prompt is asked again.
+An option is also taken by any start of its name that fits it alone (`B` for BOX, `AL` for ALL, `WPO` for WPolygon). `A`
+fits two, so it asks `ALL or AUto?`: an option typed there is taken (`ALL`, but `L` too), `A` or Enter asks again (Enter
+with `Invalid option keyword.`), and anything else, a typed point included, is `*Invalid selection*` and back to `Select objects:`.
+
 `"+."` is the mode of the common single-pick idiom `(ssget "_+.:E:S" '((0 . "LINE")))`. It asks `Select objects:` and takes a pick,
 as the same letters after a colon do (`"+.:E:S"` asks as `":E:S"`, `"+.:S:L"` as `":S:L"`), with two differences that AutoCAD 2021's
 console shows. A point that lies on no object is not the first corner of a window: with `:S` the answer is `nil` at once (the

@@ -59,7 +59,18 @@ namespace OpenCAD2D
         private const string ExpectsWithoutGroup =
             "Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Add/Remove/Multiple/Previous/Undo/AUto/SIngle";
 
+        // What (ssget ":S") takes and lists: no Add, Remove, Multiple, Undo or SIngle (AutoCAD 2021, ss1 p1 to p28, the same
+        // under ":S:E", ":E:S", ":S:L" and with a filter).
+        private const string ExpectsSingle = "Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Previous/AUto";
+
         private static readonly CadPrompt Options = CadPrompt.ForKeyword("Select objects", Expects.Split('/'));
+
+        // Matched as initget matches: any start of a word that names one option only (B for BOX, AL for ALL), and A, which
+        // starts two, asks which (ss1 r1 to r19, p10).
+        private static readonly CadPrompt SingleOptions = CadPrompt
+            .ForKeyword("Select objects", Array.Empty<string>())
+            .Abbreviating(ExpectsSingle.Split('/'), Array.Empty<string>())
+            .WithInitgetKeywords();
 
         private static readonly CadPrompt OptionsWithoutGroup = CadPrompt.ForKeyword(
             "Select objects",
@@ -854,6 +865,10 @@ namespace OpenCAD2D
         /// <summary>Whether the <c>ssget</c> asked takes points only (<c>"+."</c>): a miss starts no window, and Add, Remove, Undo and SIngle are its only options.</summary>
         private bool PointOnlyAsk => ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk != null && _lispAsk.PointOnly;
 
+        /// <summary>Whether the <c>ssget</c> asked ends at one pick or window (<c>":S"</c>) and is not of points only: it has options of its own.</summary>
+        private bool SingleAsk =>
+            ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk != null && _lispAsk.Single && !_lispAsk.PointOnly;
+
         /// <summary>Whether the <c>ssget</c> asked ends a single selection with nil at a pick on nothing (<c>":E:S"</c>), with no window started.</summary>
         private bool MissEndsAsk => ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk != null && _lispAsk.MissEnds;
 
@@ -869,6 +884,12 @@ namespace OpenCAD2D
             if (PointOnlyAsk)
             {
                 return Invalid(_single ? "Expects a single object." : "Expects a point or Add/Remove/Undo/SIngle");
+            }
+
+            // A point modifier's own prompt stands in place of the ssget's while it asks, so the one refused is looked at.
+            if (_lispAsk != null && _lispAsk.Single && ReferenceEquals(asked ?? Prompt, _lispAskPrompt))
+            {
+                return Invalid("Expects a point or " + ExpectsSingle);
             }
 
             string list = (asked ?? Prompt)?.NoGroup == true ? ExpectsWithoutGroup : Expects;
