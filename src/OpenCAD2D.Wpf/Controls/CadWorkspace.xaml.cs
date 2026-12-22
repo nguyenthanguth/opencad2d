@@ -2678,6 +2678,17 @@ namespace OpenCAD2D.Wpf
         /// <summary>A box of the Text Editor tab (height, oblique, tracking, width) after Enter set its value or Esc put it back (<see cref="CommitOnEnter"/>): the keyboard goes back to the words.</summary>
         private void OnEditorBoxFinished(object sender, RoutedEventArgs e) => MTextEditorBox.Focus();
 
+        // What leaves the edit box, by Copy, Cut or a drag, is the text's own code.
+        private void OnInPlaceCopying(object sender, DataObjectCopyingEventArgs e)
+        {
+            if (_inPlaceDots && e.DataObject.GetData(DataFormats.UnicodeText) is string words)
+            {
+                words = words.Replace('\u2219', '\u00B7');
+                e.DataObject.SetData(DataFormats.UnicodeText, words);
+                e.DataObject.SetData(DataFormats.Text, words);
+            }
+        }
+
         /// <summary>The edit box of a single-line text: Enter ends the edit with its words, Esc cancels it, as AutoCAD 2021's TEXTEDIT.</summary>
         private void OnInPlaceKey(object sender, KeyEventArgs e)
         {
@@ -2686,10 +2697,14 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            if (e.Key == Key.Enter)
+            if (e.Key == Key.Insert && Modifiers == ModifierKeys.None)
+            {
+                _inPlaceOvertype = !_inPlaceOvertype;
+            }
+            else if (e.Key == Key.Enter)
             {
                 e.Handled = true;
-                _model.CommitInPlace(InPlaceTextBox.Text);
+                _model.CommitInPlace(InPlaceWords);
             }
             else if (e.Key == Key.Escape)
             {
@@ -2722,6 +2737,52 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        // Whether the edit box shows U+00B7 as the U+2219 its font has in its place, and reads it back.
+        private bool _inPlaceDots;
+
+        /// <summary>The words of the edit box as the text keeps them.</summary>
+        private string InPlaceWords =>
+            _inPlaceDots ? InPlaceTextBox.Text.Replace('\u2219', '\u00B7') : InPlaceTextBox.Text;
+
+        // Whether Insert has set the edit box to overtype: the box keeps that to itself, and the box is the same one for
+        // every text.
+        private bool _inPlaceOvertype;
+
+        // The U+2219 the font has goes in where U+00B7 is typed or pasted in the edit box of a TCVN font, before the letter
+        // is in the box: the box's words are not rewritten, so its undo and caret are as for any letter.
+        private void OnInPlaceTyped(object sender, TextCompositionEventArgs e)
+        {
+            if (!_inPlaceDots || e.Text.IndexOf('\u00B7') < 0)
+            {
+                return;
+            }
+
+            e.Handled = true;
+            int start = InPlaceTextBox.SelectionStart;
+            string words = e.Text.Replace('\u00B7', '\u2219');
+
+            if (_inPlaceOvertype && InPlaceTextBox.SelectionLength == 0 && start < InPlaceTextBox.Text.Length)
+            {
+                InPlaceTextBox.Select(start, 1);
+            }
+
+            InPlaceTextBox.SelectedText = words;
+            InPlaceTextBox.Select(start + words.Length, 0);
+        }
+
+        private void OnInPlacePasting(object sender, DataObjectPastingEventArgs e)
+        {
+            if (
+                _inPlaceDots
+                && e.DataObject.GetData(DataFormats.UnicodeText) is string words
+                && words.IndexOf('\u00B7') >= 0
+            )
+            {
+                e.DataObject = new DataObject(DataFormats.UnicodeText, words.Replace('\u00B7', '\u2219'));
+                e.FormatToApply = DataFormats.UnicodeText;
+            }
+        }
+
         // Whether the Field dialog is open over the edit box: the box losing the keyboard to it does not end the edit.
         private bool _fieldDialogShown;
 
@@ -2737,7 +2798,7 @@ namespace OpenCAD2D.Wpf
                 && e.NewFocus is UIElement
             )
             {
-                _model.CommitInPlace(InPlaceTextBox.Text);
+                _model.CommitInPlace(InPlaceWords);
             }
         }
 
@@ -2759,7 +2820,7 @@ namespace OpenCAD2D.Wpf
 
             if (_model.IsTextEditShown)
             {
-                _model.CommitInPlace(InPlaceTextBox.Text);
+                _model.CommitInPlace(InPlaceWords);
                 e.Handled = true;
             }
             else if (_model.IsMTextEditorShown)
@@ -2852,7 +2913,19 @@ namespace OpenCAD2D.Wpf
 
                 if (opened)
                 {
-                    InPlaceTextBox.Text = edit.Value;
+                    // A text that holds U+2219 itself is left as it is: U+00B7 could not be told from it.
+                    _inPlaceDots =
+                        (edit.Value ?? string.Empty).IndexOf('\u2219') < 0
+                        && CadMTextEditBox.DotsByBullet(
+                            new System.Windows.Media.Typeface(InPlaceTextBox.FontFamily.Source)
+                        );
+                    InPlaceTextBox.PreviewTextInput -= OnInPlaceTyped;
+                    InPlaceTextBox.PreviewTextInput += OnInPlaceTyped;
+                    DataObject.RemovePastingHandler(InPlaceTextBox, OnInPlacePasting);
+                    DataObject.AddPastingHandler(InPlaceTextBox, OnInPlacePasting);
+                    DataObject.RemoveCopyingHandler(InPlaceTextBox, OnInPlaceCopying);
+                    DataObject.AddCopyingHandler(InPlaceTextBox, OnInPlaceCopying);
+                    InPlaceTextBox.Text = _inPlaceDots ? edit.Value?.Replace('\u00B7', '\u2219') : edit.Value;
                     InPlaceTextBox.UpdateLayout();
                     InPlaceTextBox.Focus();
                     InPlaceTextBox.SelectAll();

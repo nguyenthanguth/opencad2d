@@ -6,6 +6,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using SkiaSharp;
 
 namespace OpenCAD2D.Wpf
 {
@@ -221,6 +222,18 @@ namespace OpenCAD2D.Wpf
                 }
 
                 replaced[face.File] = FontObject(bodies[face.File], part);
+
+                // A TCVN font's ã is typed as U+00B7 and drawn by the font's U+2219 (CadTextInk.DrawnDot): searching and
+                // copying give the code typed. A destination ends its line in the map; a glyph's number does not.
+                if (
+                    face.ToUnicode != 0
+                    && Stream(bodies, face.ToUnicode, pdf, byNumber) is byte[] map
+                    && DotsByBullet(file)
+                )
+                {
+                    string typed = Regex.Replace(Latin.GetString(map), @"<2219>(?=\r?\n)", "<00B7>");
+                    replaced[face.ToUnicode] = FontObject(bodies[face.ToUnicode], Latin.GetBytes(typed));
+                }
             }
 
             if (replaced.Count == 0)
@@ -229,6 +242,24 @@ namespace OpenCAD2D.Wpf
             }
 
             return Rebuilt(pdf, text, xref, startxref, numberEnd, entries, replaced);
+        }
+
+        /// <summary>Whether a font file is one of TCVN codes, which has the glyph of U+00B7 at U+2219 alone.</summary>
+        private static bool DotsByBullet(byte[] file)
+        {
+            using (var data = SKData.CreateCopy(file))
+            using (SKTypeface face = SKTypeface.FromData(data))
+            {
+                if (face == null)
+                {
+                    return false;
+                }
+
+                using (var font = new SKFont(face))
+                {
+                    return CadTextInk.DrawnDot("\u00B7", font.ContainsGlyph) == "\u2219";
+                }
+            }
         }
 
         /// <summary>The PDF with the objects in <paramref name="replaced"/> written as they are given, and the table of the offsets made again.</summary>

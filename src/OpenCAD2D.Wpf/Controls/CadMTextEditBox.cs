@@ -1401,8 +1401,16 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal static string FamilyOf(string fontName) =>
             fontName == null ? "Arial"
-            : string.IsNullOrEmpty(CadTrueTypeFonts.SafeExtension(fontName)) ? fontName
+            : !CadTrueTypeFonts.IsFontFileName(fontName) ? fontName
             : CadTrueTypeFonts.FamilyOf(fontName) ?? CadTrueTypeFonts.SafeFileNameWithoutExtension(fontName);
+
+        /// <summary>
+        /// Whether a font is one of TCVN codes, which has the glyph of U+00B7 at U+2219 alone
+        /// (<see cref="CadTextInk.DrawnDot"/>): WPF draws a letter such a font lacks as its empty box.
+        /// </summary>
+        internal static bool DotsByBullet(Typeface typeface) =>
+            typeface.TryGetGlyphTypeface(out GlyphTypeface glyphs)
+            && CadTextInk.DrawnDot("\u00B7", glyphs.CharacterToGlyphMap.ContainsKey) == "\u2219";
 
         /// <summary>A run of letters as the canvas draws it: an SHX font's strokes, or a TrueType font a capital's height high, as wide as its width factor says, slanted.</summary>
         private void DrawText(DrawingContext dc, DisplayText2 text)
@@ -1449,8 +1457,12 @@ namespace OpenCAD2D.Wpf
                     text.IsBold ? FontWeights.Bold : FontWeights.Normal,
                     FontStretches.Normal
                 );
+                string drawn =
+                    text.Text.IndexOf('\u00B7') >= 0 && DotsByBullet(typeface)
+                        ? text.Text.Replace('\u00B7', '\u2219')
+                        : text.Text;
                 formatted = new FormattedText(
-                    text.Text,
+                    drawn,
                     CultureInfo.InvariantCulture,
                     FlowDirection.LeftToRight,
                     typeface,
