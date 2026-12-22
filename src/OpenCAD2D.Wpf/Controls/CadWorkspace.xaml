@@ -834,6 +834,13 @@
                 </StackPanel>
             </DataTemplate>
 
+            <!-- The content of a big split's arrow where the ▾ follows the label on its line, its Content the label. -->
+            <DataTemplate x:Key="BigSplitLabelInline">
+                <TextBlock HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="66">
+                    <Run Text="{Binding Mode=OneWay}" /><Run Text=" ▾" Foreground="{StaticResource GhTextMuted}" />
+                </TextBlock>
+            </DataTemplate>
+
             <!-- A line of the gallery under its tiles: the name, the command it starts on the right. -->
             <Style x:Key="GalleryLine" TargetType="Button" BasedOn="{StaticResource GhFlatButton}">
                 <Setter Property="Focusable" Value="False" />
@@ -2507,22 +2514,6 @@ shrink. The widths are those of the content: no panel has a floor of its own.
 -->
             <DataTemplate DataType="{x:Type local:InsertRibbonViewModel}">
                 <local:RibbonStrip Steps="Linking &amp; Extraction:Medium; Data:Medium; Reference:Medium; Import:Collapsed; Data:Collapsed; Linking &amp; Extraction:Collapsed">
-                    <local:RibbonStrip.Resources>
-                        <!-- The label of a big split whose name stands on two lines, the arrow after the second: "Attribute ▾" under "Edit". -->
-                        <DataTemplate x:Key="BigSplitLabelInline">
-                            <TextBlock
-                                HorizontalAlignment="Center"
-                                TextAlignment="Center"
-                                TextWrapping="Wrap"
-                                MaxWidth="66"
-                            >
-                                <Run Text="{Binding Mode=OneWay}" /><Run
-                                    Text=" ▾"
-                                    Foreground="{StaticResource GhTextMuted}"
-                                />
-                            </TextBlock>
-                        </DataTemplate>
-                    </local:RibbonStrip.Resources>
                     <local:RibbonPanel Title="Block" RibbonIcon="{StaticResource GhIconInsertBlock.Color}">
                         <local:RibbonPanel.Header>
                             <ToggleButton
@@ -3160,20 +3151,6 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 </Setter.Value>
                             </Setter>
                         </Style>
-                        <!-- The label of a big split whose name stands on two lines, the arrow after the second: "Text ▾" under "Multiline". -->
-                        <DataTemplate x:Key="BigSplitLabelInline">
-                            <TextBlock
-                                HorizontalAlignment="Center"
-                                TextAlignment="Center"
-                                TextWrapping="Wrap"
-                                MaxWidth="66"
-                            >
-                                <Run Text="{Binding Mode=OneWay}" /><Run
-                                    Text=" ▾"
-                                    Foreground="{StaticResource GhTextMuted}"
-                                />
-                            </TextBlock>
-                        </DataTemplate>
                     </local:RibbonStrip.Resources>
                     <local:RibbonPanel
                         Title="Text"
@@ -4077,9 +4054,210 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
             </DataTemplate>
 
             <!--
+            The Layout tab, as AutoCAD 2021's while a layout is current: Layout and Layout Viewports; its panels that document
+            3D models are left out, and so is the launcher of Layout Viewports, VPORTS opening no dialog in a layout. About 250
+            wide, so that no panel shrinks.
+            -->
+            <DataTemplate DataType="{x:Type local:LayoutRibbonViewModel}">
+                <local:RibbonStrip>
+                    <local:RibbonPanel Title="Layout" RibbonIcon="{StaticResource GhIconLayout.Color}">
+                        <StackPanel Orientation="Horizontal">
+                            <Border Style="{StaticResource BigSplitFrame}">
+                                <StackPanel>
+                                    <Button
+                                        Style="{StaticResource BigSplitTop}"
+                                        Tag="{StaticResource GhIconLayout.Color}"
+                                        Content="New"
+                                        IsEnabled="{Binding Model.HasDocument}"
+                                        Command="{Binding Model.StartCommandWithOptionCommand}"
+                                        CommandParameter="LAYOUT N"
+                                        ToolTip="New Layout (LAYOUT, New)"
+                                    />
+                                    <Button
+                                        Style="{StaticResource BigSplitArrow}"
+                                        Content="{Binding Children[0].Content, RelativeSource={RelativeSource AncestorType=StackPanel}}"
+                                        ContentTemplate="{StaticResource BigSplitLabelInline}"
+                                        IsEnabled="{Binding Model.HasDocument}"
+                                        Click="OnRibbonMenu"
+                                        ToolTip="New: New Layout, From Template..."
+                                    >
+                                        <Button.ContextMenu>
+                                            <ContextMenu
+                                                Style="{StaticResource GhContextMenu}"
+                                                DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                            >
+                                                <MenuItem
+                                                    Style="{StaticResource GhMenuItem}"
+                                                    Header="New Layout"
+                                                    Tag="{StaticResource GhIconLayout.Color}"
+                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                                    CommandParameter="LAYOUT N"
+                                                    ToolTip="New Layout (LAYOUT, New)"
+                                                />
+                                                <MenuItem
+                                                    Style="{StaticResource GhMenuItem}"
+                                                    Header="From Template..."
+                                                    Tag="{StaticResource GhIconNew.Color}"
+                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                                    CommandParameter="LAYOUT T"
+                                                    ToolTip="From Template (LAYOUT, Template): layouts of another drawing"
+                                                />
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                            <Button
+                                Style="{StaticResource BigButton}"
+                                Tag="{StaticResource GhIconPageSetup.Color}"
+                                Content="Page&#10;Setup"
+                                Margin="0"
+                                IsEnabled="{Binding Model.HasDocument}"
+                                Command="{Binding Model.StartCommandCommand}"
+                                CommandParameter="PAGESETUP"
+                                ToolTip="Page Setup (PAGESETUP)"
+                            />
+                        </StackPanel>
+                    </local:RibbonPanel>
+                    <local:RibbonPanel Title="Layout Viewports" RibbonIcon="{StaticResource GhIconVpSingle.Color}">
+                        <StackPanel Orientation="Horizontal">
+                            <Border Style="{StaticResource BigSplitFrame}">
+                                <StackPanel>
+                                    <Button
+                                        Style="{StaticResource BigSplitTop}"
+                                        Tag="{StaticResource GhIconVpSingle.Color}"
+                                        Content="Rectangular"
+                                        IsEnabled="{Binding Model.HasDocument}"
+                                        Command="{Binding Model.StartCommandWithOptionCommand}"
+                                        CommandParameter="-VPORTS"
+                                        ToolTip="Rectangular (-VPORTS): a viewport by two corners, or Fit"
+                                    />
+                                    <Button
+                                        Style="{StaticResource BigSplitArrow}"
+                                        Content="{Binding Children[0].Content, RelativeSource={RelativeSource AncestorType=StackPanel}}"
+                                        ContentTemplate="{StaticResource BigSplitLabelInline}"
+                                        IsEnabled="{Binding Model.HasDocument}"
+                                        Click="OnRibbonMenu"
+                                        ToolTip="Layout viewports: Rectangular, Polygonal, Object"
+                                    >
+                                        <Button.ContextMenu>
+                                            <ContextMenu
+                                                Style="{StaticResource GhContextMenu}"
+                                                DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                            >
+                                                <MenuItem
+                                                    Style="{StaticResource GhMenuItem}"
+                                                    Header="Rectangular"
+                                                    Tag="{StaticResource GhIconVpSingle.Color}"
+                                                    Click="OnSplitChoice"
+                                                    AutomationProperties.Name="Rectangular"
+                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                                    CommandParameter="-VPORTS"
+                                                    ToolTip="Rectangular (-VPORTS): a viewport by two corners, or Fit"
+                                                />
+                                                <MenuItem
+                                                    Style="{StaticResource GhMenuItem}"
+                                                    Header="Polygonal"
+                                                    Tag="{StaticResource GhIconPolygon.Color}"
+                                                    Click="OnSplitChoice"
+                                                    AutomationProperties.Name="Polygonal"
+                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                                    CommandParameter="-VPORTS Polygonal"
+                                                    ToolTip="Polygonal (-VPORTS, Polygonal): a viewport with a border of points"
+                                                />
+                                                <MenuItem
+                                                    Style="{StaticResource GhMenuItem}"
+                                                    Header="Object"
+                                                    Tag="{StaticResource GhIconRegion.Color}"
+                                                    Click="OnSplitChoice"
+                                                    AutomationProperties.Name="Object"
+                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                                    CommandParameter="-VPORTS Object"
+                                                    ToolTip="Object (-VPORTS, Object): a closed object made a viewport"
+                                                />
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                            <WrapPanel Style="{StaticResource SmallColumn}">
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconVpNamed.Color}"
+                                    Content="Named"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                    CommandParameter="-VPORTS NAmed"
+                                    ToolTip="Named (-VPORTS, NAmed): a saved view in a new viewport"
+                                />
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconClip.Color}"
+                                    Content="Clip"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="VPCLIP"
+                                    ToolTip="Clip (VPCLIP): a new border for a viewport"
+                                />
+                                <StackPanel Orientation="Horizontal">
+                                    <Button
+                                        Style="{StaticResource SmallButton}"
+                                        Tag="{StaticResource GhIconLayerLock.Color}"
+                                        Content="Lock"
+                                        IsEnabled="{Binding Model.HasDocument}"
+                                        Command="{Binding Model.StartCommandWithOptionCommand}"
+                                        CommandParameter="-VPORTS Lock ON"
+                                        ToolTip="Lock (-VPORTS, Lock, ON): keep the scale of the viewports"
+                                    />
+                                    <Button
+                                        Style="{StaticResource SplitArrow}"
+                                        Content="▾"
+                                        FontSize="10"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                        IsEnabled="{Binding Model.HasDocument}"
+                                        Click="OnRibbonMenu"
+                                        AutomationProperties.Name="More of Lock"
+                                        ToolTip="Lock, Unlock"
+                                    >
+                                        <Button.ContextMenu>
+                                            <ContextMenu
+                                                Style="{StaticResource GhContextMenu}"
+                                                DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                            >
+                                                <MenuItem
+                                                    Style="{StaticResource GhMenuItem}"
+                                                    Header="Lock"
+                                                    Tag="{StaticResource GhIconLayerLock.Color}"
+                                                    Click="OnSplitChoice"
+                                                    AutomationProperties.Name="Lock"
+                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                                    CommandParameter="-VPORTS Lock ON"
+                                                    ToolTip="Lock (-VPORTS, Lock, ON): keep the scale of the viewports"
+                                                />
+                                                <MenuItem
+                                                    Style="{StaticResource GhMenuItem}"
+                                                    Header="Unlock"
+                                                    Tag="{StaticResource GhIconLayerUnlock.Color}"
+                                                    Click="OnSplitChoice"
+                                                    AutomationProperties.Name="Unlock"
+                                                    Command="{Binding Model.StartCommandWithOptionCommand}"
+                                                    CommandParameter="-VPORTS Lock OFF"
+                                                    ToolTip="Unlock (-VPORTS, Lock, OFF)"
+                                                />
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                    </Button>
+                                </StackPanel>
+                            </WrapPanel>
+                        </StackPanel>
+                    </local:RibbonPanel>
+                </local:RibbonStrip>
+            </DataTemplate>
+
+            <!--
             The View tab, as AutoCAD 2021's: Viewport Tools (UCS Icon), Named Views (the named view box, New View, View Manager), Model
-            Viewports (Viewport Configuration, Named, Join, Restore), Palettes (Tool Palettes, Properties and the tiles), Interface (Drawings,
-            the launcher of Options), then ours: Navigate, Views and the drafting toggles of the status bar. Ours shrink first, then
+            Viewports (Viewport Configuration, Named, Join, Restore), Palettes (Tool Palettes, Properties and the tiles), Interface (Switch
+            Windows, Layout Tabs, Drawings where AutoCAD has File Tabs, the launcher of Options), then ours: Navigate, Views and the drafting toggles of the status bar. Ours shrink first, then
             AutoCAD's panels below 1 100: Drafting and Navigate draw their small buttons by their icons, Views collapses, then Drafting and
             Navigate collapse, Named Views and Model Viewports go medium and Interface collapses. Viewport Tools and Palettes never shrink.
             The widths are those of the content: no panel has a floor of its own.
@@ -4400,22 +4578,39 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                             </WrapPanel>
                         </StackPanel>
                     </local:RibbonPanel>
-                    <!-- A floor (D1317): the title and its launcher need 79, as the board draws it, where the one toggle is 60. -->
                     <local:RibbonPanel
                         Title="Interface"
-                        MinFullWidth="79"
                         RibbonIcon="{StaticResource GhIconPanelLeft.Color}"
                         Launcher="{Binding Model.AppearanceSettingsCommand}"
                         LauncherToolTip="Options: Display"
                     >
-                        <ToggleButton
-                            Style="{StaticResource BigToggle}"
-                            Tag="{StaticResource GhIconPanelLeft.Color}"
-                            Content="Drawings"
-                            IsChecked="{Binding Model.IsFileListShown, Mode=TwoWay}"
-                            Margin="0"
-                            ToolTip="Drawings: the list of open drawings, shown or hidden"
-                        />
+                        <StackPanel Orientation="Horizontal">
+                            <Button
+                                Style="{StaticResource BigButton}"
+                                Tag="{StaticResource GhIconViewports.Color}"
+                                Content="Switch&#10;Windows ▾"
+                                AutomationProperties.Name="Switch Windows"
+                                IsEnabled="{Binding Model.HasDocument}"
+                                Click="OnSwitchWindows"
+                                ToolTip="Switch Windows: the open drawings"
+                            />
+                            <ToggleButton
+                                Style="{StaticResource BigToggle}"
+                                Tag="{StaticResource GhIconLayout.Color}"
+                                Content="Layout&#10;Tabs"
+                                AutomationProperties.Name="Layout Tabs"
+                                IsChecked="{Binding Model.AreSpaceTabsShown, Mode=TwoWay}"
+                                ToolTip="Layout Tabs (LAYOUTTAB): the Model and layout tabs, shown or hidden"
+                            />
+                            <ToggleButton
+                                Style="{StaticResource BigToggle}"
+                                Tag="{StaticResource GhIconPanelLeft.Color}"
+                                Content="Drawings"
+                                IsChecked="{Binding Model.IsFileListShown, Mode=TwoWay}"
+                                Margin="0"
+                                ToolTip="Drawings (FILETAB, FILETABCLOSE): the list of open drawings, shown or hidden"
+                            />
+                        </StackPanel>
                     </local:RibbonPanel>
                     <local:RibbonPanel Title="Navigate" RibbonIcon="{StaticResource GhIconExtents.Color}">
                         <StackPanel Orientation="Horizontal">
@@ -6132,6 +6327,16 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                         IsChecked="{Binding SettingsTab.IsTabSelected, Mode=OneWay}"
                         Command="{Binding SelectTabCommand}"
                         CommandParameter="{Binding SettingsTab}"
+                    />
+                    <!-- The Layout tab, in the colours of the others, while a layout is current. -->
+                    <ToggleButton
+                        Style="{StaticResource GhRibbonTab}"
+                        Content="Layout"
+                        IsChecked="{Binding LayoutTab.IsTabSelected, Mode=OneWay}"
+                        Command="{Binding SelectTabCommand}"
+                        CommandParameter="{Binding LayoutTab}"
+                        Visibility="{Binding LayoutTab.IsTabVisible, Converter={StaticResource Shown}}"
+                        Margin="4,0,0,0"
                     />
                     <!-- The contextual Text Editor tab, green, while an MTEXT is written or edited. -->
                     <ToggleButton

@@ -1885,6 +1885,31 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>View › Interface › Switch Windows: the open drawings dropped under the button, made anew each time.</summary>
+        private void OnSwitchWindows(object sender, RoutedEventArgs e)
+        {
+            if (_model == null)
+            {
+                return;
+            }
+
+            SwitchWindowsMenu((Button)sender).IsOpen = true;
+        }
+
+        /// <summary>
+        /// The Switch Windows menu under its button, not yet open. The button holds it while it is up, as the split arrows hold
+        /// theirs, so that a collapsed panel's drop-down does not close under it.
+        /// </summary>
+        internal ContextMenu SwitchWindowsMenu(Button button)
+        {
+            ContextMenu menu = CadMenus.Make(_model.SwitchWindowsItems());
+            menu.PlacementTarget = button;
+            menu.Placement = PlacementMode.Bottom;
+            menu.Closed += (s, args) => button.ContextMenu = null;
+            button.ContextMenu = menu;
+            return menu;
+        }
+
         /// <summary>The Home › Clipboard › Paste menu opening: refreshes Paste to Original Coordinates against the clipboard.</summary>
         private void OnPasteMenuOpened(object sender, RoutedEventArgs e) => _model?.RefreshPasteMenu();
 

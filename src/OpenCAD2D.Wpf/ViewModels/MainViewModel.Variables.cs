@@ -324,6 +324,17 @@ namespace OpenCAD2D.Wpf
                     .Integer("LAYOUTTAB", 0, 1, () => AreSpaceTabsShown ? 1 : 0, v => SetSpaceTabsShown(v != 0))
                     .KeptIn(CadVariableStorage.App)
             );
+            // FILETABSTATE, read only: whether the DRAWINGS list, this window's file tabs, is shown.
+            registry.AddVariable(
+                CadSystemVariable
+                    .ReadOnly(
+                        "FILETABSTATE",
+                        CadVariableKind.Integer,
+                        s => IsFileListShown ? "1" : "0",
+                        s => new[] { IsFileListShown ? 1.0 : 0.0 }
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
             // TOOLTIPS and CURSORSIZE: Options' Show ToolTips and Crosshair size, kept on this machine as AutoCAD keeps them.
             registry.AddVariable(
                 CadSystemVariable
