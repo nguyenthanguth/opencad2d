@@ -610,8 +610,11 @@ namespace OpenCAD2D
         /// Opens a DWG or DXF file: a DWG of AutoCAD 2000 to 2018 read by <see cref="GeometryHelper.Dwg.DwgReader"/>, as
         /// <see cref="CadDrawingFile.Open(string)"/> reads it, so that <see cref="Save()"/> writes it back as a DWG of AutoCAD 2018.
         /// A DXF whose header leaves out MEASUREMENT, the dimension variables, DIMSTYLE or CELTYPE reads them as AutoCAD does
-        /// (MEASUREMENT 0, the dimension style Standard with DIMASZ 0.18, CELTYPE <c>Continuous</c>), and writes them into its
-        /// header; a drawing made by <see cref="From(DxfDatabase, string)"/> keeps the library's own.
+        /// (MEASUREMENT 0, the dimension style Standard with DIMASZ 0.18, CELTYPE <c>Continuous</c>); those that differ from
+        /// the library's own are written into its header, and one older than R2000 is read so for the dimension variables and
+        /// DIMSTYLE alone. A DXF of R12, or of no version, written without the HEADER or BLOCKS section, the tables LTYPE,
+        /// LAYER, STYLE, APPID or DIMSTYLE, or the dimension style Standard is given them. A drawing made by
+        /// <see cref="From(DxfDatabase, string)"/> keeps the library's own.
         /// </summary>
         /// <param name="path">The path of the file.</param>
         /// <returns>The document.</returns>
@@ -695,7 +698,7 @@ namespace OpenCAD2D
             // A DXF's header values left out read as AutoCAD's own drawing has them; a DWG's header is whole.
             if (!isDwg)
             {
-                CadHeaderDefaults.Apply(database);
+                database = AsAutoCadReads(database, cancellationToken);
             }
 
             // A drawing of R2007 or later with no list of scales, of either kind of file, is given the default list.
@@ -735,8 +738,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(stream));
             }
 
-            DxfDatabase database = DxfDatabase.Open(stream);
-            CadHeaderDefaults.Apply(database);
+            DxfDatabase database = AsAutoCadReads(DxfDatabase.Open(stream));
             CadAnnotationScale.EnsureList(database);
             CadCommands.SyncRasterVariablesUnit(database);
             return new CadDocument(WithHandles(database), name);
