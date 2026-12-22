@@ -1523,20 +1523,9 @@ namespace OpenCAD2D
                             return StartClarify(several, echo);
                         }
                     }
-                    else if (Prompt.Kind == CadPromptKind.Selection)
+                    else if (Prompt.Kind == CadPromptKind.Selection && TypedOption(typed, echo) is bool taken)
                     {
-                        CadPrompt options = Prompt.NoGroup ? OptionsWithoutGroup : Options;
-                        string option = options.MatchKeyword(typed);
-
-                        // AutoCAD 2021 (fp3 a10, a11): "+." takes no Window, Last, ALL and the like, and with :S no option at all
-                        // (A, R, U and SI too); those are invalid as any text is.
-                        if (
-                            option != null
-                            && (!PointOnlyAsk || (!_single && Array.IndexOf(PointOnlyOptions, option) >= 0))
-                        )
-                        {
-                            return SelectOption(option, echo);
-                        }
+                        return taken;
                     }
 
                     // entsel and single-object prompts expecting Last (such as HATCHEDIT / -HATCHEDIT) take L for the object made last.
@@ -1960,6 +1949,7 @@ namespace OpenCAD2D
                 }
 
                 remove = false;
+                _pointPicked = true;
             }
 
             if (remove || _removing)
@@ -2634,6 +2624,7 @@ namespace OpenCAD2D
             _firstNotCrossing.Clear();
             _gatherPicks = 0;
             _pickAdd0Replaced = null;
+            _pointPicked = false;
         }
 
         /// <summary>
@@ -2711,6 +2702,29 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gets, while <see cref="CadPrompt.AfterFound"/> runs for a prompt that leaves locked objects out, how many of the
+        /// objects just found lie on a locked layer; null at other times.
+        /// </summary>
+        internal int? LockedAmongFound { get; private set; }
+
+        /// <summary>
+        /// Ends a "Select objects:" whose objects are gathered, without another Enter, as GROUP does once it is named: the objects,
+        /// kept for Previous; empty where none is gathered, the selection then going on.
+        /// </summary>
+        internal IReadOnlyList<string> TakeGathered()
+        {
+            var handles = new List<string>(_gathered);
+
+            if (handles.Count > 0)
+            {
+                RememberSelection(_pickOrder.Count == handles.Count ? _pickOrder : handles);
+                ClearGathering();
+            }
+
+            return handles;
+        }
+
+        /// <summary>
         /// Adds objects to those gathered, "2 found (1 duplicate), 1 group, 3 total", or takes them out, "1 found, 1 removed, 2 total";
         /// the change kept for Undo. With SIngle, the first objects added end the selection.
         /// </summary>
@@ -2767,9 +2781,12 @@ namespace OpenCAD2D
             // filter refuses, or a window that finds nothing, is the one all the same, and the end is nil (AutoCAD 2021, fp3 a9).
             bool asksSingle = !remove && ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk != null && _lispAsk.Single;
             bool quiet = asksSingle;
-            bool totalled = hit && _gatherPicks > 0;
 
-            if (hit)
+            // With PICKADD 0 an option that finds nothing counts too: the next says ", N total" (AutoCAD 2021, ss3).
+            bool counts = hit || Document.PickAdd == 0;
+            bool totalled = counts && _gatherPicks > 0;
+
+            if (counts)
             {
                 _gatherPicks++;
             }
@@ -2778,11 +2795,39 @@ namespace OpenCAD2D
             int duplicates = 0;
             var changed = new List<string>();
 
+            // The commands that say "1 was on a locked layer." leave it out of the set as it is picked, so the total does not
+            // count it (ss3). The objects are tested here, once, and AfterFound is told how many there were.
+            List<string> onLocked = null;
+
+            if (!remove && Prompt != null && Prompt.LeavesOutLocked)
+            {
+                Func<string, bool> held = Document.RefEditLockTest();
+                onLocked = (deferredFilter ?? handles).FindAll(h =>
+                    CadCommandContext.IsOnLockedLayer(Document, Document.FindEntity(h), h, held)
+                );
+            }
+
+            HashSet<string> leftOut =
+                onLocked?.Count > 0 ? new HashSet<string>(onLocked, StringComparer.OrdinalIgnoreCase) : null;
+            HashSet<string> met = leftOut == null ? null : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             foreach (string handle in handles)
             {
                 if (addingToGroup && Prompt.GroupMembers.Contains(handle))
                 {
                     duplicates++;
+                }
+                else if (leftOut != null && leftOut.Contains(handle) && !_gathered.Contains(handle))
+                {
+                    // Recorded for Undo, as AutoCAD records the pick, and never taken.
+                    if (met.Add(handle))
+                    {
+                        changed.Add(handle);
+                    }
+                    else
+                    {
+                        duplicates++;
+                    }
                 }
                 else if (remove ? _gathered.Remove(handle) : _gathered.Add(handle))
                 {
@@ -2925,7 +2970,9 @@ namespace OpenCAD2D
             // :L of an interactive ssget is said above.
             if (!remove)
             {
+                LockedAmongFound = onLocked?.Count;
                 Prompt?.AfterFound?.Invoke(deferredFilter ?? handles);
+                LockedAmongFound = null;
             }
 
             if (
@@ -2936,7 +2983,8 @@ namespace OpenCAD2D
                 && Prompt.Kind == CadPromptKind.Selection
             )
             {
-                EndSelection(quiet);
+                // AutoCAD 2021 writes no "Select objects:" line after what SIngle found.
+                EndSelection(true);
                 return true;
             }
 
@@ -3307,20 +3355,24 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The answer to "ALL or AUto?" of <c>(ssget ":S")</c>: any of its options is taken, one that starts two asks again,
-        /// and anything else, a point too, is an invalid selection back at "Select objects:" (AutoCAD 2021, ss1 c1 to c22).
+        /// The answer to "ALL or AUto?" of <c>(ssget ":S")</c>, or to a command's "SIngle or SUbobject?": any option of the
+        /// list is taken, one that starts two asks again, and anything else, a point too, is an invalid selection back at
+        /// "Select objects:" (AutoCAD 2021, ss1 c1 to c22 and ss3).
         /// </summary>
         private bool ClarifySelection(string typed, string echo)
         {
-            string option = SingleOptions.MatchKeyword(typed, out IReadOnlyList<string> several);
+            Prompt = _clarifyFor;
+            _clarifyFor = null;
+            string option = (SingleAsk ? SingleOptions : Options).MatchKeyword(
+                typed,
+                out IReadOnlyList<string> several
+            );
 
             if (several != null)
             {
                 return StartClarify(several, echo);
             }
 
-            Prompt = _clarifyFor;
-            _clarifyFor = null;
             return option != null ? SelectOption(option, echo) : InvalidSelection(echo);
         }
 
@@ -3456,6 +3508,7 @@ namespace OpenCAD2D
                 if (_gathered.Count == 0)
                 {
                     _gatherPicks = 0;
+                    _pointPicked = false;
                 }
 
                 // ssget with ":S": one pick or one window ends the selection.

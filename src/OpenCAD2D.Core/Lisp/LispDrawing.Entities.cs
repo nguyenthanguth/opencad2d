@@ -1673,6 +1673,12 @@ namespace OpenCAD2D.Lisp
                 return ModifyRecord(lisp, session, item, given, list);
             }
 
+            // What is no entity is changed as the object it is: DxfEntity.Of would take it for an entity.
+            if (item != null && (item.Type == "BLOCK_RECORD" || IsObject(document, handle)))
+            {
+                return ModifyObject(lisp, session, state, item, given, list);
+            }
+
             string rootHandle = owner?.Handle ?? handle;
             bool inBlock = item != null && !IsObject(document, rootHandle) && document.FindEntity(rootHandle) == null;
             DxfEntity entity = item == null ? null : DxfEntity.Of(item) as DxfEntity;

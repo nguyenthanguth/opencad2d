@@ -329,7 +329,8 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(80, 30, 0), Entity<DxfLine>(emDoc, above.Handle).EndPoint);
 
             int extMark = emSession.History.Count;
-            Run(emSession, "EXTEND", "O", "S", "B", new[] { emReg.Handle }, Enter, P(44, 35), Enter);
+            // The mode is Standard already, where B would be BOX (AutoCAD 2021, ss3 extend_B).
+            Run(emSession, "EXTEND", "O", "S", new[] { emReg.Handle }, Enter, P(44, 35), Enter);
             Assert.Contains("Path does not intersect with the bounding edge.", emSession.History.Skip(extMark));
             Near(new GeoPoint3(45, 35, 0), Entity<DxfLine>(emDoc, aboveStub.Handle).EndPoint);
         }

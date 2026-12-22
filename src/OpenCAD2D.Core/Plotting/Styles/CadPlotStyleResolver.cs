@@ -92,6 +92,10 @@ namespace OpenCAD2D
             StringComparer.Ordinal
         );
         private Dictionary<string, string> _namesOfHandles;
+        private readonly Dictionary<string, string> _namesInViewport = new Dictionary<string, string>(
+            StringComparer.OrdinalIgnoreCase
+        );
+        private string _viewport;
 
         private CadPlotStyleResolver(CadDocument document, CadPlotStyleSheet sheet, CadPlotStyleTable legacy)
         {
@@ -141,6 +145,23 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether the table is a named one: styles are found by the name an item's entity or layer gives.</summary>
         public bool IsNamed => _sheet != null && _sheet.IsNamed;
+
+        /// <summary>
+        /// Gets or sets the handle of the viewport whose model space is being drawn, so that a layer whose plot style is
+        /// overridden there (VPLAYER PStyle) plots in that style; null on the paper.
+        /// </summary>
+        internal string Viewport
+        {
+            get => _viewport;
+            set
+            {
+                if (!string.Equals(_viewport, value, StringComparison.OrdinalIgnoreCase))
+                {
+                    _viewport = value;
+                    _namesInViewport.Clear();
+                }
+            }
+        }
 
         /// <summary>Gets the pen of an item: its colour, and what its style sets.</summary>
         /// <param name="item">The item.</param>
@@ -370,9 +391,18 @@ namespace OpenCAD2D
             return null;
         }
 
-        /// <summary>The plot style name of a layer: the entry its group 390 names; null where it names none.</summary>
+        /// <summary>
+        /// The plot style name of a layer: the one the viewport drawn overrides it with (<see cref="Viewport"/>), else the entry
+        /// its group 390 names; null where it names none.
+        /// </summary>
         private string OfLayer(string layer)
         {
+            // In a viewport every item of a layer asks for the same name: it is looked up once.
+            if (Viewport != null && layer != null && _namesInViewport.TryGetValue(layer, out string kept))
+            {
+                return kept;
+            }
+
             DxfDatabase database = _document.Database;
 
             if (string.IsNullOrEmpty(layer) || !database.LayerTable.Has(layer))
@@ -381,8 +411,27 @@ namespace OpenCAD2D
             }
 
             DxfLayerTableRecord record = database.LayerTable[layer];
-            string pointer = record.Item.File.ValueOf(record.Item, 390)?.Trim();
-            return NameOfHandle(pointer);
+
+            string name = null;
+
+            // An override whose entry of ACAD_PLOTSTYLENAME is gone names nothing: the layer's own style stands.
+            if (Viewport != null && _document.FindEntity(Viewport) is DxfViewport viewport)
+            {
+                DxfLayerViewportProperties there = record.GetViewportOverrides(viewport);
+                name = there.IsPlotStyleOverridden ? there.PlotStyleName : null;
+            }
+
+            if (string.IsNullOrEmpty(name))
+            {
+                name = NameOfHandle(record.Item.File.ValueOf(record.Item, 390)?.Trim());
+            }
+
+            if (Viewport != null)
+            {
+                _namesInViewport[layer] = name;
+            }
+
+            return name;
         }
 
         /// <summary>The name of the entry of ACAD_PLOTSTYLENAME with a handle, as the drawing spells it; null where it has none.</summary>

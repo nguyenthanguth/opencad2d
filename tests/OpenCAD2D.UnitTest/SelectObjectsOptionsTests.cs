@@ -176,8 +176,9 @@ namespace OpenCAD2D.UnitTest
             Run(session, "ERASE", "L", Enter);
             Assert.True(Erased(document, made));
 
-            // A8 was made after A7, but with its layer off it is not shown.
-            Run(session, "ERASE", "L");
+            // A8 was made after A7, but with its layer off it is not shown. It is on a locked layer, which SELECT keeps in the
+            // set and ERASE leaves out (AutoCAD 2021, ss3 last_lk).
+            Run(session, "SELECT", "L");
             Assert.Equal(new[] { "A8" }, session.Gathering);
             Run(session, Esc);
             document.Database.LayerTable["Locked"].IsOff = true;

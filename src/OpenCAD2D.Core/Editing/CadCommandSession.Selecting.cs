@@ -56,6 +56,14 @@ namespace OpenCAD2D
         private const string Expects =
             "Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Add/Remove/Multiple/Previous/Undo/AUto/SIngle/SUbobject/Object";
 
+        // What a plain (ssget) and most commands list, without SUbobject and Object, which they refuse (AutoCAD 2021, ss3).
+        private const string ExpectsWithoutSubobject =
+            "Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Add/Remove/Multiple/Previous/Undo/AUto/SIngle";
+
+        // The commands whose "Select objects:" takes and lists SUbobject and Object, and so asks which S means (AutoCAD 2021,
+        // ss3 lk2 and s3: MIRROR, STRETCH, GROUP, TRIM and the rest do not).
+        private static readonly string[] SubobjectCommands = { "ERASE", "MOVE", "COPY", "ROTATE", "SCALE", "SELECT" };
+
         private const string ExpectsWithoutGroup =
             "Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Add/Remove/Multiple/Previous/Undo/AUto/SIngle";
 
@@ -63,19 +71,18 @@ namespace OpenCAD2D
         // under ":S:E", ":E:S", ":S:L" and with a filter).
         private const string ExpectsSingle = "Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Previous/AUto";
 
-        private static readonly CadPrompt Options = CadPrompt.ForKeyword("Select objects", Expects.Split('/'));
+        // Matched as initget matches: any start of a word that names one option only (B for BOX, AL for ALL), and S, which
+        // starts SIngle and SUbobject, asks which (AutoCAD 2021, ss3).
+        private static readonly CadPrompt Options = SelectionOptions(Expects);
 
-        // Matched as initget matches: any start of a word that names one option only (B for BOX, AL for ALL), and A, which
-        // starts two, asks which (ss1 r1 to r19, p10).
-        private static readonly CadPrompt SingleOptions = CadPrompt
-            .ForKeyword("Select objects", Array.Empty<string>())
-            .Abbreviating(ExpectsSingle.Split('/'), Array.Empty<string>())
-            .WithInitgetKeywords();
+        // The same for (ssget ":S"), where A starts two options (ss1 r1 to r19, p10).
+        private static readonly CadPrompt SingleOptions = SelectionOptions(ExpectsSingle);
 
-        private static readonly CadPrompt OptionsWithoutGroup = CadPrompt.ForKeyword(
-            "Select objects",
-            ExpectsWithoutGroup.Split('/')
-        );
+        private static CadPrompt SelectionOptions(string options) =>
+            CadPrompt
+                .ForKeyword("Select objects", Array.Empty<string>())
+                .Abbreviating(options.Split('/'), Array.Empty<string>())
+                .WithInitgetKeywords();
 
         // The options "Select objects:" keeps for an ssget of points only ("+."), as AutoCAD 2021 lists them.
         private static readonly string[] PointOnlyOptions = { "Add", "Remove", "Undo", "SIngle" };
@@ -232,7 +239,7 @@ namespace OpenCAD2D
 
                     if (!_removing)
                     {
-                        ReplaceWithPickAdd0();
+                        EmptyOnMiss(all.Count);
                         _whole.UnionWith(all);
                         _unwindowed.UnionWith(all);
 
@@ -249,9 +256,13 @@ namespace OpenCAD2D
                 case "Last":
                     string last = LastVisible();
 
+                    if (!_removing)
+                    {
+                        EmptyOnMiss(last == null ? 0 : 1);
+                    }
+
                     if (!_removing && last != null)
                     {
-                        ReplaceWithPickAdd0();
                         _unwindowed.Add(last);
 
                         if (!_gathered.Contains(last))
@@ -266,7 +277,7 @@ namespace OpenCAD2D
 
                     if (!_removing)
                     {
-                        ReplaceWithPickAdd0();
+                        EmptyOnMiss(previous.Count);
                         _whole.UnionWith(previous);
                         _unwindowed.UnionWith(previous);
 
@@ -597,7 +608,7 @@ namespace OpenCAD2D
 
             if (option == "Group")
             {
-                Gather(new List<string>(), _removing);
+                GatherWhole(new List<string>(), expandGroups: false);
             }
             else if (option == "Fence" && points.Count >= 2)
             {
@@ -682,11 +693,29 @@ namespace OpenCAD2D
             {
                 List<string> prior = _pickOrder.Count > 0 ? new List<string>(_pickOrder) : null;
                 int picks = _gatherPicks;
+                bool pointPicked = _pointPicked;
                 ClearGathering();
                 _pickAdd0Replaced = prior;
 
                 // A pick that replaces the set still says the total (AutoCAD 2021, ss2: "1 found, 1 total").
                 _gatherPicks = picks;
+                _pointPicked = pointPicked;
+            }
+        }
+
+        // Whether this selection has had a pick, or a window opened by a point: with PICKADD 0 an option that finds nothing then
+        // empties the set.
+        private bool _pointPicked;
+
+        /// <summary>
+        /// With PICKADD 0, what an option takes is added to the set, but one that finds nothing after a pick empties it: after
+        /// "5,0", ALL says "4 found (1 duplicate), 4 total" and a window round nothing "0 found, 0 total" (AutoCAD 2021, ss3).
+        /// </summary>
+        private void EmptyOnMiss(int found)
+        {
+            if (found == 0 && _pointPicked)
+            {
+                ReplaceWithPickAdd0();
             }
         }
 
@@ -705,7 +734,7 @@ namespace OpenCAD2D
 
             if (!_removing)
             {
-                ReplaceWithPickAdd0();
+                EmptyOnMiss(grouped.Count);
                 _whole.UnionWith(grouped);
 
                 if (window.HasValue)
@@ -837,6 +866,11 @@ namespace OpenCAD2D
         {
             if (_steps.Count == 0)
             {
+                if (_gathered.Count == 0)
+                {
+                    Write("All selections have been undone.");
+                }
+
                 Changed();
                 return;
             }
@@ -873,6 +907,59 @@ namespace OpenCAD2D
         private bool SingleAsk =>
             ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk != null && _lispAsk.Single && !_lispAsk.PointOnly;
 
+        /// <summary>
+        /// Whether "Select objects:", or "Remove objects:" after it, offers SUbobject and Object: that of one of
+        /// <see cref="SubobjectCommands"/>, not an <c>ssget</c>'s asked while it runs.
+        /// </summary>
+        /// <param name="asked">The prompt asked, where a point modifier's own stands in its place; null for <see cref="Prompt"/>.</param>
+        private bool OffersSubobject(CadPrompt asked = null) =>
+            !(_lispAsk != null && ReferenceEquals(_asked ?? asked ?? Prompt, _lispAskPrompt))
+            && Array.IndexOf(SubobjectCommands, Current?.Name) >= 0;
+
+        /// <summary>
+        /// A word typed at "Select objects:" of a command, or of an <c>ssget</c> without <c>:S</c>: the option taken, the question
+        /// "SIngle or SUbobject?" where S starts both, or null for text that names no option there.
+        /// </summary>
+        private bool? TypedOption(string typed, string echo)
+        {
+            bool noGroup = Prompt.NoGroup;
+            bool noSubobject = noGroup || !OffersSubobject();
+            string option = Options.MatchKeyword(typed, out IReadOnlyList<string> several);
+
+            // Only S starts two options. Where SUbobject is offered it asks which, but not in a routine's command, where AutoCAD
+            // 2021 cancels; where the list has no SUbobject it is taken and does nothing, not even SIngle (ss3).
+            if (several != null)
+            {
+                if (PointOnlyAsk && _single)
+                {
+                    return null;
+                }
+
+                if (noSubobject)
+                {
+                    Echo(echo);
+                    Changed();
+                    return true;
+                }
+
+                return _lispFeeding ? (bool?)null : StartClarify(several, echo);
+            }
+
+            // AutoCAD 2021 (fp3 a10, a11): "+." takes no Window, Last, ALL and the like, and with :S no option at all
+            // (A, R, U and SI too); those are invalid as any text is.
+            if (
+                option == null
+                || (noGroup && option == "Group")
+                || (noSubobject && (option == "SUbobject" || option == "Object"))
+                || (PointOnlyAsk && (_single || Array.IndexOf(PointOnlyOptions, option) < 0))
+            )
+            {
+                return null;
+            }
+
+            return SelectOption(option, echo);
+        }
+
         /// <summary>Whether the <c>ssget</c> asked ends a single selection with nil at a pick on nothing (<c>":E:S"</c>), with no window started.</summary>
         private bool MissEndsAsk => ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk != null && _lispAsk.MissEnds;
 
@@ -896,7 +983,10 @@ namespace OpenCAD2D
                 return Invalid("Expects a point or " + ExpectsSingle);
             }
 
-            string list = (asked ?? Prompt)?.NoGroup == true ? ExpectsWithoutGroup : Expects;
+            string list =
+                (asked ?? Prompt)?.NoGroup == true ? ExpectsWithoutGroup
+                : OffersSubobject(asked) ? Expects
+                : ExpectsWithoutSubobject;
             return Invalid("Expects a point or " + list);
         }
 

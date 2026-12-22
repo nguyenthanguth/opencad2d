@@ -17,7 +17,7 @@ namespace OpenCAD2D.Lisp
     /// Standard, Continuous or an application, not a name another record has, not one the table cannot hold. A refusal is nil and
     /// changes nothing. The change is one step with the routine's, as that of an entity is, and the window's layer list follows
     /// the table's change. An XRECORD takes the groups after its subclass marker <b>added</b> to its data, as AutoCAD adds them,
-    /// the flag 280 changing in place. The records of a DICTIONARY and of a BLOCK_RECORD are not changed (parked).
+    /// the flag 280 changing in place. A BLOCK_RECORD is changed as an object (<c>ModifyObject</c>).
     /// </summary>
     internal static partial class LispDrawing
     {

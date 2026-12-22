@@ -71,7 +71,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The flag of a layer in a state (group 90) AutoCAD 2021 sets for a layer frozen in the viewport the state was saved
-        /// from. Restored, the layer is frozen in the drawing (in the viewport, where it is restored as viewport overrides).
+        /// from. Restored, the layer is frozen in the drawing whatever the mask of the state holds, Frozen or not, as AutoCAD 2021
+        /// does (in the viewport, where it is restored as viewport overrides); flag 2 is restored only where the mask has Frozen.
         /// </summary>
         internal const int FrozenInViewport = 0x20;
 
@@ -415,7 +416,7 @@ namespace OpenCAD2D
             string plotStyle = PlotStyleOf(database, groups);
 
             return ((mask & On) != 0 && layer.IsOff != ((flags & 1) != 0))
-                || ((mask & Frozen) != 0 && layer.IsFrozen != ((flags & FrozenFlags) != 0))
+                || (RestoresFreeze(mask, flags) && layer.IsFrozen != ((flags & FrozenFlags) != 0))
                 || ((mask & Locked) != 0 && layer.IsLocked != ((flags & 4) != 0))
                 || ((mask & Plot) != 0 && layer.IsPlottable != ((flags & 8) != 0))
                 || ((mask & NewViewportFrozen) != 0 && layer.ViewportVisibilityDefault != ((flags & 16) != 0))
@@ -805,6 +806,10 @@ namespace OpenCAD2D
             return CadLayerEditor.FindPlotStyle(database, wanted);
         }
 
+        /// <summary>Whether a restore sets the freeze of a layer: where the mask has Frozen, and always for one saved frozen in a viewport.</summary>
+        private static bool RestoresFreeze(int mask, int flags) =>
+            (mask & Frozen) != 0 || (flags & FrozenInViewport) != 0;
+
         private static void Apply(DxfDatabase database, DxfLayerTableRecord layer, List<DxfTypedValue> groups, int mask)
         {
             int flags = Whole(groups, 90);
@@ -827,7 +832,7 @@ namespace OpenCAD2D
                 layer.IsOff = (flags & 1) != 0;
             }
 
-            if ((mask & Frozen) != 0 && !(current && (flags & FrozenFlags) != 0))
+            if (RestoresFreeze(mask, flags) && !(current && (flags & FrozenFlags) != 0))
             {
                 layer.IsFrozen = (flags & FrozenFlags) != 0;
             }

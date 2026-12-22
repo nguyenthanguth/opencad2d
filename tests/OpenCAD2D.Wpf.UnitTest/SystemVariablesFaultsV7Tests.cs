@@ -165,6 +165,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             string[] tries = { "0", "1", "2", "3", "30", "40", "a", "C:\\x", "1,2", "0.5", "35" };
             var missed = new List<string>();
 
+            // ORTHOMODE 1 clears the polar bit of AUTOSNAP, as in AutoCAD 2021: what changes the file is AUTOSNAP, an app variable.
+            // Cleared before the loop, it leaves ORTHOMODE's own value to be judged.
+            model.Session.Registry.FindVariable("AUTOSNAP").SetFromText(model.Session, "55");
+
             foreach (SystemVariableRow row in dialog.Rows.Where(r => !r.IsReadOnly && r.Kept != "App").ToList())
             {
                 foreach (string text in tries)
