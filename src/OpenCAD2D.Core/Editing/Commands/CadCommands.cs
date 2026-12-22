@@ -262,6 +262,7 @@ namespace OpenCAD2D
             AddMisc2To(registry);
             AddSmall3To(registry);
             AddGripModeCommandsTo(registry);
+            AddExpressTo(registry);
         }
 
         /// <summary>A point of the plan in space, at nought height.</summary>

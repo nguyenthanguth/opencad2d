@@ -68,14 +68,42 @@ namespace OpenCAD2D
             // taken as an answer to Specify second point).
             single |= c.Session.RunsForLisp;
 
+            foreach (
+                CadPrompt prompt in CopyToPoints(
+                    c,
+                    move => Transform(c, c.Selected, move, true),
+                    moves => CopyItems(c, moves),
+                    single,
+                    setSingle,
+                    true
+                )
+            )
+            {
+                yield return prompt;
+            }
+        }
+
+        /// <summary>
+        /// The questions COPY and NCOPY share once they know what is copied: the base point or a displacement, then the second
+        /// points. <paramref name="copyTo"/> makes one copy moved and gives what it made, <paramref name="copyItems"/> the copies
+        /// of an array. COPY offers its mOde option (<paramref name="modeOption"/>); NCOPY offers Multiple while it makes one copy.
+        /// </summary>
+        private static IEnumerable<CadPrompt> CopyToPoints(
+            CadCommandContext c,
+            Func<GeoTransform3, List<string>> copyTo,
+            Func<IReadOnlyList<GeoTransform3>, List<string>> copyItems,
+            bool single,
+            bool setSingle,
+            bool modeOption
+        )
+        {
             while (true)
             {
-                yield return CadPrompt.ForPoint(
-                    "Specify base point",
-                    null,
-                    setSingle ? new[] { "Displacement", "mOde", "Multiple" } : new[] { "Displacement", "mOde" },
-                    "Displacement"
-                );
+                string[] options =
+                    !modeOption ? (single ? new[] { "Displacement", "Multiple" } : new[] { "Displacement" })
+                    : setSingle ? new[] { "Displacement", "mOde", "Multiple" }
+                    : new[] { "Displacement", "mOde" };
+                yield return CadPrompt.ForPoint("Specify base point", null, options, "Displacement");
 
                 if (c.Input.Is("mOde"))
                 {
@@ -113,7 +141,7 @@ namespace OpenCAD2D
                     yield return prompt;
                 }
 
-                Transform(c, c.Selected, GeoTransform3.Translation(once.Value.Value), true);
+                copyTo(GeoTransform3.Translation(once.Value.Value));
                 yield break;
             }
 
@@ -132,7 +160,7 @@ namespace OpenCAD2D
 
                     if (c.Input.IsNone)
                     {
-                        placed.Add(Transform(c, c.Selected, GeoTransform3.Translation(AsDisplacement3(c, from)), true));
+                        placed.Add(copyTo(GeoTransform3.Translation(AsDisplacement3(c, from))));
                         yield break;
                     }
 
@@ -153,7 +181,7 @@ namespace OpenCAD2D
                 if (c.Input.IsPoint)
                 {
                     GeoVector3 move = InputPoint3(c) - from;
-                    placed.Add(Transform(c, c.Selected, GeoTransform3.Translation(move), true));
+                    placed.Add(copyTo(GeoTransform3.Translation(move)));
 
                     if (single)
                     {
@@ -164,7 +192,7 @@ namespace OpenCAD2D
                 {
                     var items = new List<string>();
 
-                    foreach (CadPrompt prompt in CopyArray(c, from, items))
+                    foreach (CadPrompt prompt in CopyArray(c, from, copyItems, items))
                     {
                         yield return prompt;
                     }

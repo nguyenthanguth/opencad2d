@@ -4,6 +4,7 @@
 -ATTEXT editing.html#the-commands
 -BEDIT editing.html#the-commands
 -BLOCK editing.html#the-commands
+-BLOCKREPLACE editing.html#the-commands
 -BOUNDARY editing.html#the-commands
 -BVSTATE editing.html#the-commands
 -COLOR editing.html#the-commands
@@ -81,9 +82,11 @@ BATTMAN editing.html#the-commands
 BAUTHORPALETTE editing.html#the-commands
 BAUTHORPALETTECLOSE editing.html#the-commands
 BCLOSE editing.html#the-commands
+BCOUNT editing.html#ncopy-flatten-tcount-torient-blockreplace-copym-and-bcount
 BEDIT editing.html#the-commands
 BLEND editing.html#the-commands
 BLOCK editing.html#the-commands
+BLOCKREPLACE editing.html#ncopy-flatten-tcount-torient-blockreplace-copym-and-bcount
 BLOCKSPALETTE editing.html#the-commands
 BLOCKSPALETTECLOSE editing.html#the-commands
 BMPOUT editing.html#the-commands
@@ -116,6 +119,7 @@ CONSTRAINTSETTINGS editing.html#the-commands
 COPY editing.html#copys-options-selectsimilar-addselected-and-the-text-window
 COPYBASE editing.html#the-commands
 COPYCLIP editing.html#the-commands
+COPYM editing.html#ncopy-flatten-tcount-torient-blockreplace-copym-and-bcount
 COPYTOLAYER editing.html#the-commands
 CUTCLIP editing.html#the-commands
 DATAEXTRACTION editing.html#the-commands
@@ -178,6 +182,7 @@ FILL editing.html#limits-time-status-fill-qtext-multiple-trace-sketch-massprop-m
 FILLET editing.html#the-commands
 FILTER editing.html#the-commands
 FIND editing.html#the-commands
+FLATTEN editing.html#ncopy-flatten-tcount-torient-blockreplace-copym-and-bcount
 GCCOINCIDENT editing.html#the-commands
 GCCOLLINEAR editing.html#the-commands
 GCCONCENTRIC editing.html#the-commands
@@ -265,6 +270,7 @@ MTEDIT editing.html#the-commands
 MTEXT editing.html#the-commands
 MULTIPLE editing.html#limits-time-status-fill-qtext-multiple-trace-sketch-massprop-minsert-and-diminspect
 MVIEW editing.html#the-commands
+NCOPY editing.html#ncopy-flatten-tcount-torient-blockreplace-copym-and-bcount
 OFFSET editing.html#the-commands
 OLEOPEN editing.html#the-commands
 OLERESET editing.html#the-commands
@@ -351,6 +357,7 @@ TABLE editing.html#the-commands
 TABLEDIT editing.html#the-commands
 TABLEEXPORT editing.html#the-commands
 TABLESTYLE editing.html#the-commands
+TCOUNT editing.html#ncopy-flatten-tcount-torient-blockreplace-copym-and-bcount
 TEXT editing.html#the-commands
 TEXTALIGN editing.html#the-commands
 TEXTEDIT editing.html#the-commands
@@ -360,6 +367,7 @@ TIME editing.html#limits-time-status-fill-qtext-multiple-trace-sketch-massprop-m
 TOLERANCE editing.html#the-commands
 TOOLPALETTES editing.html#the-commands
 TOOLPALETTESCLOSE editing.html#the-commands
+TORIENT editing.html#ncopy-flatten-tcount-torient-blockreplace-copym-and-bcount
 TRACE editing.html#limits-time-status-fill-qtext-multiple-trace-sketch-massprop-minsert-and-diminspect
 TRANSPARENCY editing.html#the-commands
 TRIM editing.html#the-commands

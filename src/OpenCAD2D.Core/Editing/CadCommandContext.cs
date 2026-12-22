@@ -236,10 +236,12 @@ namespace OpenCAD2D
         )
         {
             var handles = new List<string>();
+            IReadOnlyList<string> picks = Array.Empty<string>();
 
             if (HasPreSelection)
             {
                 _preSelectionTaken = true;
+                picks = Document.Selection.InOrder.ToList();
 
                 foreach (string handle in _preSelected)
                 {
@@ -260,6 +262,7 @@ namespace OpenCAD2D
             else
             {
                 yield return AskingObjects(message, keywords).Filtering(only);
+                picks = Input.PickOrder;
 
                 foreach (string handle in Input.Handles ?? Array.Empty<string>())
                 {
@@ -272,6 +275,14 @@ namespace OpenCAD2D
                 }
             }
 
+            // For SelectedInOrder: the picks of the selection before the command or of the prompt's answer, what they do not
+            // name after them.
+            var taken = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
+            _pickedInOrder = picks
+                .Where(taken.Contains)
+                .Concat(handles)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
             Selected = Unlocked(handles);
             ClearsSelection = true;
         }

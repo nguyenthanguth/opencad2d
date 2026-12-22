@@ -12,6 +12,9 @@ namespace OpenCAD2D
     public sealed class CadSelection
     {
         private readonly HashSet<string> _handles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // The same handles in the order they were selected, as AutoCAD's selection set holds them.
+        private readonly List<string> _order = new List<string>();
         private int _vertex = 1;
 
         /// <summary>Raised when the set of selected handles changes, or the vertex Properties shows (<see cref="CurrentVertex"/>).</summary>
@@ -41,6 +44,9 @@ namespace OpenCAD2D
         /// <summary>Gets the handles of the selected entities.</summary>
         public IReadOnlyCollection<string> Handles => _handles;
 
+        /// <summary>Gets the selected handles in the order they were selected.</summary>
+        internal IReadOnlyList<string> InOrder => _order;
+
         /// <summary>Monotonically incremented whenever the set of selected handles changes.</summary>
         internal int Version { get; private set; }
 
@@ -60,7 +66,11 @@ namespace OpenCAD2D
 
             foreach (string handle in handles)
             {
-                changed |= handle != null && _handles.Add(handle);
+                if (handle != null && _handles.Add(handle))
+                {
+                    _order.Add(handle);
+                    changed = true;
+                }
             }
 
             if (changed)
@@ -82,6 +92,7 @@ namespace OpenCAD2D
 
             if (changed)
             {
+                _order.RemoveAll(h => !_handles.Contains(h));
                 Raise();
             }
         }
@@ -95,9 +106,14 @@ namespace OpenCAD2D
                 return;
             }
 
-            if (!_handles.Remove(handle))
+            if (_handles.Remove(handle))
+            {
+                _order.RemoveAll(h => !_handles.Contains(h));
+            }
+            else
             {
                 _handles.Add(handle);
+                _order.Add(handle);
             }
 
             Raise();
@@ -108,14 +124,15 @@ namespace OpenCAD2D
         public void Set(IEnumerable<string> handles)
         {
             var next = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var order = new List<string>();
 
             if (handles != null)
             {
                 foreach (string handle in handles)
                 {
-                    if (handle != null)
+                    if (handle != null && next.Add(handle))
                     {
-                        next.Add(handle);
+                        order.Add(handle);
                     }
                 }
             }
@@ -126,10 +143,12 @@ namespace OpenCAD2D
             }
 
             _handles.Clear();
+            _order.Clear();
 
-            foreach (string handle in next)
+            foreach (string handle in order)
             {
                 _handles.Add(handle);
+                _order.Add(handle);
             }
 
             Raise();
@@ -144,6 +163,7 @@ namespace OpenCAD2D
             }
 
             _handles.Clear();
+            _order.Clear();
             Raise();
         }
 
