@@ -146,7 +146,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(expectedDegrees, made.Rotation * 180.0 / Math.PI, 6);
             Assert.Equal(expectedMeasurement, made.Measurement, 6);
             Assert.Equal(string.Empty, made.DimensionText);
-            Assert.Equal(expectedText, made.DimBlock.OfType<DxfMText>().Single().Contents);
+            Assert.Equal("\\A1;" + expectedText, made.DimBlock.OfType<DxfMText>().Single().Contents);
         }
 
         [Fact]

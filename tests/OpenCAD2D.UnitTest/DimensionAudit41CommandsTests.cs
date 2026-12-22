@@ -196,28 +196,28 @@ namespace OpenCAD2D.UnitTest
             Run(s, "DIMPOST", "L=<> mm");
             Run(s, "DIMRADIUS", new[] { circle }, P(15, 0));
             DxfRadialDimension rad1 = All<DxfRadialDimension>(doc.ModelSpace).Last();
-            Assert.Equal("L=10.0000 mm", rad1.DimBlock.OfType<DxfMText>().Single().Contents);
+            Assert.Equal("\\A1;L=10.0000 mm", rad1.DimBlock.OfType<DxfMText>().Single().Contents);
             CadCommands.Redraw(rad1);
-            Assert.Equal("L=10.0000 mm", rad1.DimBlock.OfType<DxfMText>().Single().Contents);
+            Assert.Equal("\\A1;L=10.0000 mm", rad1.DimBlock.OfType<DxfMText>().Single().Contents);
 
             Run(s, "DIMDIAMETER", new[] { circle }, P(0, 15));
             DxfDiametricDimension dia1 = All<DxfDiametricDimension>(doc.ModelSpace).Last();
-            Assert.Equal("L=20.0000 mm", dia1.DimBlock.OfType<DxfMText>().Single().Contents);
+            Assert.Equal("\\A1;L=20.0000 mm", dia1.DimBlock.OfType<DxfMText>().Single().Contents);
             CadCommands.Redraw(dia1);
-            Assert.Equal("L=20.0000 mm", dia1.DimBlock.OfType<DxfMText>().Single().Contents);
+            Assert.Equal("\\A1;L=20.0000 mm", dia1.DimBlock.OfType<DxfMText>().Single().Contents);
 
             Run(s, "DIMJOGGED", new[] { circle }, P(2, 2), P(15, 15), P(8, 8));
             DxfRadialDimensionLarge jog1 = All<DxfRadialDimensionLarge>(doc.ModelSpace).Last();
-            Assert.Equal("L=10.0000 mm", jog1.DimBlock.OfType<DxfMText>().Single().Contents);
+            Assert.Equal("\\A1;L=10.0000 mm", jog1.DimBlock.OfType<DxfMText>().Single().Contents);
 
             Run(s, "QDIM", new[] { circle }, Enter, "Radius", P(-15, 0));
             DxfRadialDimension qrad = All<DxfRadialDimension>(doc.ModelSpace).Last();
-            Assert.Equal("L=10.0000 mm", qrad.DimBlock.OfType<DxfMText>().Single().Contents);
+            Assert.Equal("\\A1;L=10.0000 mm", qrad.DimBlock.OfType<DxfMText>().Single().Contents);
 
             // User text override "dia <>" with DIMPOST = "L=<> mm" produces "dia L=10.0000 mm" / "dia L=20.0000 mm".
             Run(s, "DIMRADIUS", new[] { circle }, "T", "dia <>", P(14, 14));
             Assert.Equal(
-                "dia L=10.0000 mm",
+                "\\A1;dia L=10.0000 mm",
                 All<DxfRadialDimension>(doc.ModelSpace).Last().DimBlock.OfType<DxfMText>().Single().Contents
             );
 
@@ -225,19 +225,19 @@ namespace OpenCAD2D.UnitTest
             Run(s, "DIMPOST", "<> mm");
             Run(s, "DIMRADIUS", new[] { circle }, P(15, 0));
             Assert.Equal(
-                "10.0000 mm",
+                "\\A1;10.0000 mm",
                 All<DxfRadialDimension>(doc.ModelSpace).Last().DimBlock.OfType<DxfMText>().Single().Contents
             );
             Run(s, "DIMDIAMETER", new[] { circle }, P(0, 15));
             Assert.Equal(
-                "20.0000 mm",
+                "\\A1;20.0000 mm",
                 All<DxfDiametricDimension>(doc.ModelSpace).Last().DimBlock.OfType<DxfMText>().Single().Contents
             );
 
             Run(s, "DIMPOST", "<>");
             Run(s, "DIMRADIUS", new[] { circle }, P(-15, 0));
             Assert.Equal(
-                "10.0000",
+                "\\A1;10.0000",
                 All<DxfRadialDimension>(doc.ModelSpace).Last().DimBlock.OfType<DxfMText>().Single().Contents
             );
 
@@ -245,12 +245,12 @@ namespace OpenCAD2D.UnitTest
             Run(s, "DIMPOST", "mm");
             Run(s, "DIMRADIUS", new[] { circle }, P(15, 0));
             Assert.Equal(
-                "R10.0000mm",
+                "\\A1;R10.0000mm",
                 All<DxfRadialDimension>(doc.ModelSpace).Last().DimBlock.OfType<DxfMText>().Single().Contents
             );
             Run(s, "DIMDIAMETER", new[] { circle }, P(0, 15));
             Assert.Equal(
-                "\u220520.0000mm",
+                "\\A1;\u220520.0000mm",
                 All<DxfDiametricDimension>(doc.ModelSpace).Last().DimBlock.OfType<DxfMText>().Single().Contents
             );
         }
@@ -518,7 +518,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(s, "DIMANGULAR", Enter, P(0, 0), P(10, 0), P(10, 10), P(12, 5));
             DxfPoint3AngularDimension ang = Assert.Single(All<DxfPoint3AngularDimension>(doc.ModelSpace));
-            Assert.Equal("45.000°", ang.DimBlock.OfType<DxfMText>().Single().Contents);
+            Assert.Equal("\\A1;45.000°", ang.DimBlock.OfType<DxfMText>().Single().Contents);
 
             // 2. LISP SetFromLisp also resolves -1 immediately to current DIMDEC (1).
             CadSystemVariable dimadec = s.Registry.FindVariable("DIMADEC");
@@ -564,7 +564,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Dimension text = 10.0000", s.History.Skip(before));
             Assert.DoesNotContain("Dimension text = CustomText", s.History.Skip(before));
             DxfRotatedDimension lin = Assert.Single(All<DxfRotatedDimension>(doc.ModelSpace));
-            Assert.Equal("CustomText", lin.DimBlock.OfType<DxfMText>().Single().Contents);
+            Assert.Equal("\\A1;CustomText", lin.DimBlock.OfType<DxfMText>().Single().Contents);
 
             // 2. DIMALIGNED: origin prompts refuse with "Invalid point input.", Angle with "Invalid Input.",
             // and Text override echoes measured value.

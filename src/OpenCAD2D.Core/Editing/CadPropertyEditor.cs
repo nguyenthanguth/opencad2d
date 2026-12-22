@@ -1098,7 +1098,7 @@ namespace OpenCAD2D
 
                 if (entity is DxfMText mtext)
                 {
-                    mtext.Contents = words;
+                    mtext.Contents = CadCommands.BlockWords(dimension.GetDimstyleData(), words);
                 }
                 else if (entity is DxfDBText single)
                 {

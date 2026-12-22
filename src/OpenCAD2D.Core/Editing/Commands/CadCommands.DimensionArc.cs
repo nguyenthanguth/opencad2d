@@ -684,6 +684,8 @@ namespace OpenCAD2D
                         );
                 Picture(mark);
                 Tag(mark, CadStylePart.ArcSymbol);
+                mark.LineWeight = style.Dimlwd;
+                mark.Linetype = "Continuous";
 
                 if (style.Dimclrt != null && !style.Dimclrt.IsByBlock)
                 {

@@ -172,7 +172,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "DLI", P(0, 80), P(100, 80), "Text", "<> / <>", P(50, 100));
             DxfRotatedDimension repeatedLinear = All<DxfRotatedDimension>(document.ModelSpace).Last();
             string repeatedLinearBefore = repeatedLinear.DimBlock.OfType<DxfMText>().Single().Contents;
-            Assert.Equal("100 / <>", repeatedLinearBefore);
+            Assert.Equal("\\A1;100 / <>", repeatedLinearBefore);
             Assert.True(CadCommands.Redraw(repeatedLinear, document.Database));
             string repeatedLinearAfter = repeatedLinear.DimBlock.OfType<DxfMText>().Single().Contents;
             Assert.Equal(repeatedLinearBefore, repeatedLinearAfter);

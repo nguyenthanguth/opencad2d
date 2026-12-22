@@ -273,7 +273,7 @@ namespace OpenCAD2D.UnitTest
             doc.Database.Dimalt = true;
             Run(s, "DIMDIAMETER", new[] { circle }, P(50, 65));
             DxfDiametricDimension diaAlt = All<DxfDiametricDimension>(doc.ModelSpace).Last();
-            Assert.Equal("\u220516.0000 [\u2205406.40]", BlockMText(diaAlt));
+            Assert.Equal("\\A1;\u220516.0000 [\u2205406.40]", BlockMText(diaAlt));
             doc.Database.Dimalt = false;
 
             // QDIM -> Diameter also writes U+2205.

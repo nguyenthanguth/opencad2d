@@ -665,6 +665,12 @@ namespace OpenCAD2D
                     ?? (entity is DxfMText words ? CadMTextEdit.Explode(words, styles) : null)
                     ?? (entity is DxfMLeader mleader ? ExplodedMLeader(c.Document, mleader) : null)
                     ?? entity.Explode();
+
+                if (entity is DxfDimension dimension && pieces != null)
+                {
+                    TakeFromDimension(dimension, pieces);
+                }
+
                 return pieces != null && pieces.Count > 0 ? pieces : null;
             }
             catch (NotSupportedException)
@@ -703,6 +709,36 @@ namespace OpenCAD2D
                 }
 
                 return pieces;
+            }
+        }
+
+        /// <summary>
+        /// Gives the parts of an exploded dimension what they had from it, as AutoCAD 2021's EXPLODE does: a red dimension on
+        /// the layer Blue gives lines, arrowheads and words of colour 1 on Blue, not ByBlock ones on layer 0.
+        /// </summary>
+        private static void TakeFromDimension(DxfDimension dimension, IEnumerable<DxfEntity> pieces)
+        {
+            foreach (DxfEntity piece in pieces)
+            {
+                if (piece.Layer == "0")
+                {
+                    piece.Layer = dimension.Layer;
+                }
+
+                if (piece.Color.IsByBlock)
+                {
+                    piece.Color = dimension.Color;
+                }
+
+                if (string.Equals(piece.Linetype, "ByBlock", StringComparison.OrdinalIgnoreCase))
+                {
+                    piece.Linetype = dimension.Linetype;
+                }
+
+                if (piece.LineWeight == DxfLineWeight.ByBlock)
+                {
+                    piece.LineWeight = dimension.LineWeight;
+                }
             }
         }
 

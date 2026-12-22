@@ -421,7 +421,7 @@ namespace OpenCAD2D.UnitTest
                 6
             );
             string expectedText = Math.Round(expectedMeasurement).ToString(CultureInfo.InvariantCulture);
-            Assert.Equal(expectedText, Words(dimension).Contents);
+            Assert.Equal("\\A1;" + expectedText, Words(dimension).Contents);
             Assert.Equal("Dimension text = " + expectedText, session.History.Last());
             AssertReopens(session.Document);
         }
@@ -441,7 +441,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(180.0, dimension.Rotation * 180.0 / Math.PI, 6);
             Assert.Equal(10.0, dimension.Measurement, 6);
             Near(new GeoPoint3(10.0, 5.0, 0.0), dimension.DimLinePoint);
-            Assert.Equal("10", Words(dimension).Contents);
+            Assert.Equal("\\A1;10", Words(dimension).Contents);
             Assert.Equal("Dimension text = 10", session.History.Last());
             AssertReopens(session.Document);
         }
@@ -483,7 +483,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(90.0, verticalZero.Rotation * 180.0 / Math.PI, 6);
             Assert.Equal(0.0, verticalZero.Measurement, 6);
             Near(new GeoPoint3(15.0, 0.0, 0.0), verticalZero.DimLinePoint);
-            Assert.Equal("0", Words(verticalZero).Contents);
+            Assert.Equal("\\A1;0", Words(verticalZero).Contents);
             Assert.Equal("Dimension text = 0", session.History.Last());
 
             Run(session, "DLI", P(0, 0), P(0, 10), "H", P(5, 15));
@@ -491,7 +491,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0.0, horizontalZero.Rotation * 180.0 / Math.PI, 6);
             Assert.Equal(0.0, horizontalZero.Measurement, 6);
             Near(new GeoPoint3(0.0, 15.0, 0.0), horizontalZero.DimLinePoint);
-            Assert.Equal("0", Words(horizontalZero).Contents);
+            Assert.Equal("\\A1;0", Words(horizontalZero).Contents);
 
             Run(session, "DLI", P(0, 0), P(10, 0), "R", "90", "V", P(15, 5));
             var rotatedThenVertical = (DxfRotatedDimension)All<DxfDimension>(session.Document.ModelSpace).Last();
