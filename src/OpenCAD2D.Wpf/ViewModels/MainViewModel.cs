@@ -993,10 +993,20 @@ namespace OpenCAD2D.Wpf
                     + Count(document.Layers.Count)
                     + " layers."
             );
+            SayReadLosses(document);
             NoteRecentFile(full);
             LocateSheetSetOf(known);
             OfferMissingFonts(document);
             return true;
+        }
+
+        /// <summary>Says what of a drawing's file could not be read, after the line that it is open.</summary>
+        private void SayReadLosses(CadDocument document)
+        {
+            foreach (string line in document.ReadLosses)
+            {
+                Say(line);
+            }
         }
 
         /// <summary>Whether a document's file name refers to the same file as <paramref name="full"/> (including hardlinks, junctions, 8.3 and UNC aliases); a document with no file of its own has none.</summary>
@@ -1382,7 +1392,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            if (_current.Session.IsRunning)
+            if (_current.Session.IsRunning || _current.Session.IsAwaitingLisp)
             {
                 _current.Session.Escape();
                 SyncHistory();
@@ -4019,6 +4029,9 @@ namespace OpenCAD2D.Wpf
                                 : (Action<CadPropertyRow>)null,
                             canPick: () => !IsCommandRunning
                         )
+                        {
+                            PickAgainChanges = () => AnyDimensionOverridden(shown),
+                        }
                     );
                 }
 
@@ -4189,6 +4202,13 @@ namespace OpenCAD2D.Wpf
 
             return result.Succeeded;
         }
+
+        private bool AnyDimensionOverridden(IReadOnlyCollection<string> handles) =>
+            handles.Any(handle =>
+                Document?.FindEntity(handle) is DxfDimension dimension
+                && CadCommands.TryFindDstyleBlock(dimension.GetXDataForApplication("ACAD"), out int open, out int close)
+                && close > open + 1
+            );
 
         private bool CommitProperty(IReadOnlyCollection<string> handles, string label, string text)
         {

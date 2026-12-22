@@ -4,6 +4,13 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A DWG with objects that cannot be read opens with a line on the command line that says so, with how many, the types that are not read yet and the damaged ones, and that saving over the file loses them: "1 object of this drawing could not be read (damaged 1). Saving the drawing over the file loses it." It was told to nobody, and a save lost them. Said by Open, reload and RECOVER.
+- **FIXED.** Esc drops an AutoLISP form that waits under `(_>` for its closing parenthesis; it stayed, and took the next line typed.
+- **FIXED.** PSOUT writes a diameter sign (`%%c40`) as Latin-1's slashed O, where it wrote `?40`, and a text with letters its base fonts have not (Vietnamese in Unicode, TCVN and VNI fonts) as the filled outlines of its own font, where it wrote `?` or other letters.
+- **FIXED.** AutoLISP's `textbox` gives a box for a TrueType text with a letter its font lacks (`\U+2205` in Arial) and for a text in a symbol font, as AutoCAD 2021 does, where it gave `nil`.
+- **FIXED.** Above the 400 lines of command history kept, a line written while the command history is at its end no longer lays the window out at once: 100 lines took 34 ms in a test window, where they took 100 ms.
+- **FIXED.** eTransmit to a folder: picking the drawing's own folder, where the picker starts, puts the files in a folder of the package's name in it, where the package was refused; a second run into a folder another run is writing is refused, where the two could mix their files.
+- **FIXED.** Picking in the Dim style list of Properties or Quick Properties the style a dimension has takes its overrides off, as AutoCAD 2021 does; it did nothing.
 - **NEW.** As AutoCAD 2021's, the command line can float over the drawing and dock at its top or bottom: drag the grip in the margin left of its input. Floating, it is a bar with the last CLIPROMPTLINES lines above it for 3 seconds; F2 opens its history up to half of the drawing's height. CLIPROMPTLINES (0 to 50, 3 by default) and CLISTATE are new variables. A command line never dragged looks as before.
 - **CHANGED.** The command line shows "Type a command" only while nothing is asked: beside a prompt such as `Specify first point:` the box is empty, docked or floating, as AutoCAD 2021 has it.
 - **NEW.** The Properties of a dimension have the rows of AutoCAD 2021 (measured) that were missing: Center mark, Center mark size, Dim line and Show Ext line of a radius or diameter, Suppress zero feet and inches, and the Alternate Units and Tolerances groups. A row that cannot be set as the dimension stands is read only.

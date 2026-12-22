@@ -105,6 +105,11 @@ namespace OpenCAD2D
 
             WriteAuditReport(c, recovered.Database, report);
 
+            foreach (string line in recovered.ReadLosses)
+            {
+                c.Write(line);
+            }
+
             if (CadRecovery.NothingRecovered(report))
             {
                 c.Write("Nothing could be recovered of \"" + name + "\".");

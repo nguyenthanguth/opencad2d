@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -60,6 +61,31 @@ namespace OpenCAD2D.UnitTest
                     "The file has no OBJECTS section, though its records are of R13 or later: what it held is lost.",
                     session.History
                 );
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public void RecoverOfADwgWithAnObjectThatCannotBeRead_SaysSavingLosesIt_AfterTheReport()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "recover-" + Guid.NewGuid().ToString("N") + ".dwg");
+
+            try
+            {
+                OpenCAD2D.TestSupport.DamagedDwg.Write(path);
+                CadCommandSession session = Session(Blank());
+                session.UiRequested += (sender, e) => e.Handled = e.Name == "RECOVER";
+
+                Run(session, "RECOVER", path);
+
+                List<string> said = session.History.ToList();
+                int lost = said.IndexOf(
+                    "1 object of this drawing could not be read (damaged 1). Saving the drawing over the file loses it."
+                );
+                Assert.True(lost > said.FindIndex(l => l.StartsWith("Total errors found ", StringComparison.Ordinal)));
             }
             finally
             {

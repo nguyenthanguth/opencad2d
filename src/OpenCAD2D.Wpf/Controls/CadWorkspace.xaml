@@ -10181,6 +10181,7 @@ widths are those of the content: no panel has a floor of its own.
                                                                         Visibility="Collapsed"
                                                                         ItemsSource="{Binding Options}"
                                                                         SelectedItem="{Binding Value, Mode=TwoWay}"
+                                                                        local:CadPickAgain.IsEnabled="True"
                                                                     />
                                                                     <CheckBox
                                                                         x:Name="Tick"

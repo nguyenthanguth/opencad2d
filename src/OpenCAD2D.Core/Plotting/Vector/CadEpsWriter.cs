@@ -186,15 +186,7 @@ namespace OpenCAD2D
 
             foreach (double[] ring in clip.Rings)
             {
-                for (int i = 0; i + 1 < ring.Length; i += 2)
-                {
-                    eps.Append(N(ring[i] * s + ox))
-                        .Append(' ')
-                        .Append(N(ring[i + 1] * s + oy))
-                        .Append(i == 0 ? " m " : " l ");
-                }
-
-                eps.Append("c\n");
+                WriteRing(eps, ring, s, ox, oy);
             }
 
             eps.Append("eoclip newpath\n");
@@ -246,15 +238,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                for (int i = 0; i + 1 < ring.Length; i += 2)
-                {
-                    eps.Append(N(ring[i] * s + ox))
-                        .Append(' ')
-                        .Append(N(ring[i + 1] * s + oy))
-                        .Append(i == 0 ? " m " : " l ");
-                }
-
-                eps.Append("c\n");
+                WriteRing(eps, ring, s, ox, oy);
             }
 
             eps.Append("eofill\n");
@@ -262,6 +246,13 @@ namespace OpenCAD2D
 
         private static void WriteText(StringBuilder eps, CadVectorText text, double s, double ox, double oy)
         {
+            string words = BaseFontWords(text);
+
+            if (NeedsOutlines(words, text.Face) && WriteOutlines(eps, text, s, ox, oy))
+            {
+                return;
+            }
+
             // The letters are the base font's, not the face's, so its capital is what is the text's height.
             string font = FontOf(text.Face, text.Bold, text.Italic);
             double em = text.Height / CapitalOf(font) * s;
@@ -269,16 +260,103 @@ namespace OpenCAD2D
             eps.Append(Rgb(text.Rgb)).Append(" C gsave ");
             eps.Append(N(text.X * s + ox)).Append(' ').Append(N(text.Y * s + oy)).Append(" translate ");
             eps.Append(N(text.Rotation * 180.0 / Math.PI)).Append(" rotate ");
-            eps.Append('/').Append(font).Append(HasLatin1(text.Text) ? "-Latin1" : string.Empty).Append(" findfont [");
+            eps.Append('/').Append(font).Append(HasLatin1(words) ? "-Latin1" : string.Empty).Append(" findfont [");
             eps.Append(N(em * text.WidthFactor)).Append(" 0 ").Append(N(slant)).Append(' ').Append(N(em));
             eps.Append(" 0 0] makefont setfont 0 0 m ");
-            eps.Append(Literal(text.Text));
+            eps.Append(Literal(words));
             eps.Append(
                 text.Align == 1 ? " dup stringwidth pop -2 div 0 rmoveto"
                 : text.Align == 2 ? " dup stringwidth pop neg 0 rmoveto"
                 : string.Empty
             );
             eps.Append(" show grestore\n");
+        }
+
+        // What the base fonts lack is drawn as they have it where they can (the diameter sign as their slashed O). The prolog
+        // and the text itself go by these words alike.
+        private static string BaseFontWords(CadVectorText text) =>
+            CadTextInk.DrawnDot(text.Text, letter => letter <= 0xFF);
+
+        /// <summary>
+        /// Whether the words cannot be set in a base font: a letter beyond Latin-1, as most of a Vietnamese text in Unicode
+        /// has, or one beyond ASCII of a TCVN or VNI face, whose codes are other letters than Latin-1's.
+        /// </summary>
+        internal static bool NeedsOutlines(string words, string face)
+        {
+            bool encoded =
+                face != null
+                && (
+                    face.StartsWith(".Vn", StringComparison.OrdinalIgnoreCase)
+                    || face.StartsWith("VNI", StringComparison.OrdinalIgnoreCase)
+                );
+            int last = encoded ? 0x7F : 0xFF;
+
+            foreach (char letter in words)
+            {
+                if (letter > last)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Draws a text as the filled outlines of its face, as AutoCAD 2021's PSOUT draws every text; false where the face's
+        /// file has none to read.
+        /// </summary>
+        private static bool WriteOutlines(StringBuilder eps, CadVectorText text, double s, double ox, double oy)
+        {
+            var line = new DisplayText2(
+                text.Text,
+                text.X,
+                text.Y,
+                text.Height,
+                text.Rotation,
+                text.WidthFactor,
+                text.Align,
+                0,
+                default,
+                null,
+                null,
+                text.Face,
+                text.Oblique
+            )
+            {
+                IsBold = text.Bold,
+                IsItalic = text.Italic,
+            };
+            List<double[]> contours = CadTextOutlines.Contours(line);
+
+            if (contours == null)
+            {
+                return false;
+            }
+
+            // Non-zero, not even-odd: a TrueType glyph's contours may overlap, a mark on its letter.
+            eps.Append(Rgb(text.Rgb)).Append(" C newpath\n");
+
+            foreach (double[] ring in contours)
+            {
+                WriteRing(eps, ring, s, ox, oy);
+            }
+
+            eps.Append("fill\n");
+            return true;
+        }
+
+        private static void WriteRing(StringBuilder eps, double[] ring, double s, double ox, double oy)
+        {
+            for (int i = 0; i + 1 < ring.Length; i += 2)
+            {
+                eps.Append(N(ring[i] * s + ox))
+                    .Append(' ')
+                    .Append(N(ring[i + 1] * s + oy))
+                    .Append(i == 0 ? " m " : " l ");
+            }
+
+            eps.Append("c\n");
         }
 
         /// <summary>
@@ -377,7 +455,7 @@ namespace OpenCAD2D
 
             foreach (CadVectorItem item in picture.Items)
             {
-                if (item is CadVectorText text && HasLatin1(text.Text))
+                if (item is CadVectorText text && HasLatin1(BaseFontWords(text)))
                 {
                     found.Add(FontOf(text.Face, text.Bold, text.Italic));
                 }

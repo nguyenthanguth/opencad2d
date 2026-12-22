@@ -109,6 +109,16 @@ namespace OpenCAD2D.SheetSets
             return path;
         }
 
+        /// <summary>
+        /// The folder a set of files goes into where <paramref name="picked"/> was picked for it: the drawing's own folder,
+        /// where the folder picker starts and where the package would write over the drawing, takes a folder of
+        /// <see cref="PackageName"/> in it; any other folder is taken as it is.
+        /// </summary>
+        internal string FolderPicked(string picked) =>
+            CadSheetSetDrawings.Same(PackageFullPath(picked), IoPath.GetDirectoryName(_drawingPath))
+                ? IoPath.Combine(PackageFullPath(picked), PackageName)
+                : picked;
+
         /// <summary>The path of the report written by itself: the package's, a .txt in place of its .zip.</summary>
         internal string ReportPath() => Stem(PackagePath()) + ".txt";
 
@@ -479,9 +489,19 @@ namespace OpenCAD2D.SheetSets
 
                 try
                 {
-                    size = zip
-                        ? WriteZip(full, prepared.Files, reportName, reportBytes, now, progress, cancel)
-                        : WriteFolder(full, prepared.Files, reportName, reportBytes, progress, cancel);
+                    if (zip)
+                    {
+                        // A zip is written whole beside its name and takes its place at once: two runs cannot mix.
+                        size = WriteZip(full, prepared.Files, reportName, reportBytes, now, progress, cancel);
+                    }
+                    else
+                    {
+                        using (HoldFolder(full))
+                        {
+                            size = WriteFolder(full, prepared.Files, reportName, reportBytes, progress, cancel);
+                        }
+                    }
+
                     old = null;
                 }
                 finally
@@ -1051,6 +1071,31 @@ namespace OpenCAD2D.SheetSets
             });
 
             return length;
+        }
+
+        /// <summary>
+        /// Holds the folder of a set of files for one run, by a file <c>folder.~lock</c> beside it that goes with the run, since
+        /// two runs writing into one folder would leave the files of both in it.
+        /// </summary>
+        /// <exception cref="IOException">Thrown where another run holds it.</exception>
+        private static IDisposable HoldFolder(string full)
+        {
+            try
+            {
+                return new FileStream(
+                    CadSettingsFile.LongIfNeeded(full + ".~lock"),
+                    FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite,
+                    FileShare.None,
+                    1,
+                    FileOptions.DeleteOnClose
+                );
+            }
+            // A sharing violation: another run holds the file. Anything else says what it is itself.
+            catch (IOException e) when ((e.HResult & 0xFFFF) == 0x20)
+            {
+                throw new IOException("Another transmittal is being written into " + full + ".", e);
+            }
         }
 
         /// <summary>

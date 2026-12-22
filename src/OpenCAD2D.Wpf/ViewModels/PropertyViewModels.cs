@@ -93,6 +93,25 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>Sets what tells whether the value picked again changes the objects of the row; null, where it cannot.</summary>
+        internal Func<bool> PickAgainChanges { private get; set; }
+
+        /// <summary>
+        /// Gets whether picking the value the row already has changes something: a Dim style, which takes a dimension's
+        /// overrides off, as AutoCAD 2021 does.
+        /// </summary>
+        internal bool TakesPickAgain =>
+            !IsReadOnly && !Varies && Label == "Dim style" && PickAgainChanges?.Invoke() == true;
+
+        /// <summary>Commits the value the row has, as it is picked again in its list, where <see cref="TakesPickAgain"/>.</summary>
+        internal void PickAgain()
+        {
+            if (TakesPickAgain)
+            {
+                _commit(this, _value);
+            }
+        }
+
         /// <summary>
         /// Gets the value the row had before the edit being committed, which <see cref="Value"/> has already taken the new text
         /// over (a colour row chosen as "Select Color..." has that text for a value while the dialog asks for the colour); null
