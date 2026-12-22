@@ -6,7 +6,7 @@ using System.Linq;
 namespace OpenCAD2D.Wpf
 {
     /// <summary>
-    /// A line of the tree of Hidden Message Settings: a group of messages (Command Line, Fonts, Multiline Text), or one message
+    /// A line of the tree of Hidden Message Settings: a group of messages (Command Line, Fonts, Layer, Multiline Text), or one message
     /// of the app that can be hidden. A message ticked is asked each time; unticked it is hidden, and the answer kept for it is
     /// shown beside it.
     /// </summary>
@@ -182,7 +182,7 @@ namespace OpenCAD2D.Wpf
 
     /// <summary>
     /// Hidden Message Settings, as AutoCAD 2021's dialog of Options' System tab: a search box, the messages of the app that can be
-    /// hidden in a tree (Command Line &gt; Close Window, Fonts &gt; Missing SHX files, Multiline Text &gt; Unsaved Changes), each
+    /// hidden in a tree (Command Line &gt; Close Window, Fonts &gt; Missing SHX files, Layer &gt; Current Layer Off, Multiline Text &gt; Unsaved Changes), each
     /// with a check box that is ticked while the message is asked, and a preview of the message chosen. It edits the settings
     /// Options is editing, which keep what was chosen until Apply or OK and give it back on Cancel.
     /// </summary>
@@ -235,8 +235,24 @@ namespace OpenCAD2D.Wpf
                 new[] { "Yes", "No", "Cancel" },
                 "Always perform my current choice"
             );
+            HiddenMessageNode currentOff = Message(
+                "Current Layer Off",
+                () => _settings.CurrentLayerOff == "Ask",
+                v => _settings.CurrentLayerOff = "Ask",
+                () =>
+                    _settings.CurrentLayerOff == "Yes"
+                        ? "always turn the current layer off"
+                        : "always keep the current layer on",
+                false,
+                "Layer - Current Layer Off",
+                "The current layer will be turned off. What do you want to do?",
+                string.Empty,
+                new[] { "Turn the current layer off", "Keep the current layer on" },
+                "Always perform my current choice"
+            );
             Group("Command Line", closeWindow);
             Group("Fonts", missingShx);
+            Group("Layer", currentOff);
             Group("Multiline Text", unsaved);
             _chosen = Messages.FirstOrDefault(m => m.IsChecked == false) ?? Messages.First();
             _chosen.IsSelected = true;

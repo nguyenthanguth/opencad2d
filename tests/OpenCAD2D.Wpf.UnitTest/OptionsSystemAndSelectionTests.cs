@@ -223,7 +223,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         // ---- Hidden Message Settings
 
         [Fact]
-        public void HiddenMessages_ListTheAppsThreeMessages_TickedWhileAsked()
+        public void HiddenMessages_ListTheAppsFourMessages_TickedWhileAsked()
         {
             var settings = new GlobalSettings { MTextUnsavedChanges = "Yes", ShowMissingShxDialog = false };
             GlobalSettingsViewModel dialog = Model(settings).CreateGlobalSettings("System");
@@ -231,17 +231,20 @@ namespace OpenCAD2D.Wpf.UnitTest
             HiddenMessagesViewModel messages = dialog.HiddenMessages;
 
             Assert.Equal(
-                new[] { "Command Line", "Fonts", "Multiline Text" },
+                new[] { "Command Line", "Fonts", "Layer", "Multiline Text" },
                 messages.Groups.Select(g => g.Title).ToArray()
             );
             Assert.Equal(
-                new[] { "Close Window", "Missing SHX files / Missing Fonts", "Unsaved Changes" },
+                new[] { "Close Window", "Missing SHX files / Missing Fonts", "Current Layer Off", "Unsaved Changes" },
                 messages.Messages.Select(m => m.Title).ToArray()
             );
-            Assert.Equal(new bool?[] { true, false, false }, messages.Messages.Select(m => m.IsChecked).ToArray());
-            Assert.Equal("hidden: always Yes", messages.Messages[2].Detail);
+            Assert.Equal(
+                new bool?[] { true, false, true, false },
+                messages.Messages.Select(m => m.IsChecked).ToArray()
+            );
+            Assert.Equal("hidden: always Yes", messages.Messages[3].Detail);
             Assert.Equal(string.Empty, messages.Messages[0].Detail);
-            Assert.Equal(false, messages.Groups[2].IsChecked);
+            Assert.Equal(false, messages.Groups[3].IsChecked);
             Assert.Equal(true, messages.Groups[0].IsChecked);
 
             // The hidden message the dialog opens on is previewed, as the message itself shows its own box ticked.
@@ -260,14 +263,14 @@ namespace OpenCAD2D.Wpf.UnitTest
             HiddenMessagesViewModel messages = dialog.HiddenMessages;
 
             messages.Messages[1].IsChecked = true;
-            messages.Messages[2].IsChecked = true;
+            messages.Messages[3].IsChecked = true;
             Assert.True(dialog.Working.ShowMissingShxDialog);
             Assert.Equal("Ask", dialog.Working.MTextUnsavedChanges);
 
             // A message asked has no answer to keep: its box cannot be cleared for the editor's message, which would be a choice of Yes or No.
-            messages.Messages[2].IsChecked = false;
+            messages.Messages[3].IsChecked = false;
             Assert.Equal("Ask", dialog.Working.MTextUnsavedChanges);
-            Assert.Equal(true, messages.Messages[2].IsChecked);
+            Assert.Equal(true, messages.Messages[3].IsChecked);
 
             // The other two are a plain choice of asking or not.
             messages.Messages[0].IsChecked = false;
@@ -303,7 +306,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(messages.HasNoMatch);
 
             messages.Search = string.Empty;
-            Assert.Equal(3, messages.Groups.Count);
+            Assert.Equal(4, messages.Groups.Count);
             Assert.False(messages.HasNoMatch);
         }
 
@@ -314,7 +317,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             dialog.BeginSubDialog(OptionsSubDialog.HiddenMessages);
             HiddenMessagesViewModel messages = dialog.HiddenMessages;
 
-            messages.Messages[2].IsSelected = true;
+            messages.Messages[3].IsSelected = true;
 
             Assert.Equal("Multiline Text - Unsaved Changes", messages.Chosen.PreviewTitle);
             Assert.Equal("Do you want to save your text changes?", messages.Chosen.PreviewInstruction);
@@ -333,7 +336,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             dialog.BeginSubDialog(OptionsSubDialog.HiddenMessages);
             dialog.HiddenMessages.Messages[0].IsChecked = false;
             dialog.HiddenMessages.Messages[1].IsChecked = true;
-            dialog.HiddenMessages.Messages[2].IsChecked = true;
+            dialog.HiddenMessages.Messages[3].IsChecked = true;
             dialog.EndSubDialog(false);
 
             Assert.True(dialog.Working.AskBeforeHidingCommandLine);
@@ -346,7 +349,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             dialog.BeginSubDialog(OptionsSubDialog.HiddenMessages);
             dialog.HiddenMessages.Messages[1].IsChecked = true;
-            dialog.HiddenMessages.Messages[2].IsChecked = true;
+            dialog.HiddenMessages.Messages[3].IsChecked = true;
             dialog.EndSubDialog(true);
 
             // Kept, not given to the app until Apply.

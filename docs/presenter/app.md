@@ -189,13 +189,15 @@ matches when it has every word typed, as part of a word, in its title or its tex
 The online site is not changed.
 
 **Hidden Message Settings** (Hidden Messages Settings of the System tab) is AutoCAD's dialog: a search box, "Check messages to show:", a
-tree of the messages the app can hide, and a preview of the message chosen. The three are Command Line › Close Window
-(`askBeforeHidingCommandLine`), Fonts › Missing SHX files / Missing Fonts (`showMissingShxDialog`) and Multiline Text › Unsaved
+tree of the messages the app can hide, and a preview of the message chosen. The four are Command Line › Close Window
+(`askBeforeHidingCommandLine`), Fonts › Missing SHX files / Missing Fonts (`showMissingShxDialog`), Layer › Current Layer Off
+(`currentLayerOff`, Ask, Yes to turn it off or No to keep it on; see
+[Turning the current layer off](editing.md#turning-the-current-layer-off)) and Multiline Text › Unsaved
 Changes (`mtextUnsavedChanges`, Ask, Yes or No). A message is ticked while it is asked; unticked it is hidden and the answer
-kept is written beside it ("hidden: always Yes"). The box of the Multiline Text message can be ticked, which asks again, but not
-cleared there: a message that is shown has no answer to keep, and Yes or No is the choice of the message itself. A group is
+kept is written beside it ("hidden: always Yes"). The boxes of the Layer and Multiline Text messages can be ticked, which asks
+again, but not cleared there: a message that is shown has no answer to keep, and Yes or No is the choice of the message itself. A group is
 ticked by its messages, and setting it sets them. The search keeps a message, or a group with all its messages, that has the
-words in its title. **OK** keeps the choices until Apply or OK of Options takes them; **Cancel** gives back all three answers. In a
+words in its title. **OK** keeps the choices until Apply or OK of Options takes them; **Cancel** gives back all four answers. In a
 screenshot `--dialog hidden-messages` draws it with the Multiline Text message hidden.
 
 ### The User Preferences tab

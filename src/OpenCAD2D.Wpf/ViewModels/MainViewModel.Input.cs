@@ -110,9 +110,6 @@ namespace OpenCAD2D.Wpf
         private bool _secondActive;
         private DelegateCommand _selectCurrentColor;
 
-        // More colors... picked in the colour box: the Select Color dialog queued or shown.
-        private bool _currentColorPicking;
-
         /// <summary>
         /// Gets the toggle DYN of the status bar, AutoCAD's Dynamic Input, switched by F12 or typed DYN: while on, the prompt of
         /// the command running, the cursor's coordinates or its distance and angle from the base point, and what is typed are
@@ -369,6 +366,7 @@ namespace OpenCAD2D.Wpf
         {
             get =>
                 _current == null ? string.Empty
+                : EntryShown(nameof(CurrentColor)) is string entry ? entry
                 : SelectedGeneral() is CadSharedGeneral shared ? Shown(shared.Color)
                 : SelectColorViewModel.Text(_current.Document.Database.Cecolor);
             set
@@ -380,39 +378,19 @@ namespace OpenCAD2D.Wpf
 
                 if (value == MoreColorsOption)
                 {
-                    // The dialog waits for the box to finish its pick and show the colour again: shown from inside the pick, the
-                    // list read again after it had the box pick More colors... once more, and the dialog shown again without end.
-                    // One dialog at a time: the box can pick it again before the dialog is shown.
-                    if (!_currentColorPicking)
+                    PickBoxEntry(nameof(CurrentColor), value, () =>
                     {
-                        _currentColorPicking = true;
-                        (System.Windows.Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher).BeginInvoke(
-                            new Action(() =>
-                            {
-                                try
-                                {
-                                    RaiseCurrentColor();
-                                    PickCurrentColor();
-                                    RaiseCurrentColor();
-                                }
-                                finally
-                                {
-                                    _currentColorPicking = false;
-                                }
-                            })
-                        );
-                    }
-
+                        PickCurrentColor();
+                        RaiseCurrentColor();
+                    });
                     return;
                 }
-                else
-                {
-                    CadEditResult result = SetOnOpenLayers(SelectedHandles(), "Color", value);
 
-                    if (!result.Succeeded)
-                    {
-                        Say(result.Message);
-                    }
+                CadEditResult result = SetOnOpenLayers(SelectedHandles(), "Color", value);
+
+                if (!result.Succeeded)
+                {
+                    Say(result.Message);
                 }
 
                 RaiseCurrentColor();

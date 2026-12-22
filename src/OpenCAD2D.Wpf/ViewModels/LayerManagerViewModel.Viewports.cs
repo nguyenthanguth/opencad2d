@@ -195,6 +195,15 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            string current = CurrentKeptOn(
+                Document.Database.LayerTable.Select(l => l.Name).Where(n => !kept.Contains(n)).ToList()
+            );
+
+            if (current != null)
+            {
+                kept.Add(current);
+            }
+
             JoinRunningCommand();
             Document.BeginLayerSet();
 

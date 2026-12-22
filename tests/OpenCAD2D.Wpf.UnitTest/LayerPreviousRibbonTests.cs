@@ -46,6 +46,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnLayers(
                 (model, group) =>
                 {
+                    // WALLS is current: Layer - Current Layer Off is answered here, turn it off.
+                    model.AskTurnCurrentLayerOff = _ => true;
+
                     using (LayerManagerViewModel manager = model.CreateLayerManager())
                     {
                         LayerRowViewModel walls = manager.Rows.Single(r => r.Name == "WALLS");

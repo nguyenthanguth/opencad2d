@@ -183,6 +183,7 @@ namespace OpenCAD2D
         private string _autosaveFolder = string.Empty;
         private string _exportLayout = "LayoutAndViewports";
         private string _mtextUnsavedChanges = "Ask";
+        private string _currentLayerOff = "Ask";
         private int _quickPropertiesMinRows = 3;
         private string _quickPropertiesQuadrant = "Top-Right";
         private int _quickPropertiesDistance = 50;
@@ -1348,6 +1349,20 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gets or sets what the window does when the current layer is turned off in the Layer manager or by the light bulb of
+        /// the Layer box, one of <see cref="HiddenMessageChoices"/>: Ask, the default, shows Layer - Current Layer Off; Yes turns
+        /// the current layer off and No keeps it on with no question, as AutoCAD remembers the answer given with Always perform
+        /// my current choice ticked. Closing the question is never remembered. Setting it back to Ask, or Global settings' Reset
+        /// to defaults, shows the question again.
+        /// </summary>
+        /// <exception cref="ArgumentException">Thrown when the value is not one of <see cref="HiddenMessageChoices"/>.</exception>
+        public string CurrentLayerOff
+        {
+            get => _currentLayerOff;
+            set => _currentLayerOff = OneOf(value, HiddenMessageChoices, nameof(CurrentLayerOff));
+        }
+
+        /// <summary>
         /// Sets the aliases and keys: each alias and key to a command's name, letters of either case the same. A key given to
         /// two commands is kept, and said by <see cref="ShortcutConflicts"/>.
         /// </summary>
@@ -1968,6 +1983,7 @@ namespace OpenCAD2D
             w.Close();
             w.Open("hiddenMessages");
             w.Value("mtextUnsavedChanges", _mtextUnsavedChanges);
+            w.Value("currentLayerOff", _currentLayerOff);
             w.Close();
             w.Open("fonts");
             w.OpenList("searchFolders");
@@ -2320,6 +2336,7 @@ namespace OpenCAD2D
                 Number("text", "textHeight", v => _s.TextHeight = v);
                 Number("text", "titleTextHeight", v => _s.TitleTextHeight = v);
                 Text("hiddenMessages", "mtextUnsavedChanges", v => _s.MTextUnsavedChanges = v);
+                Text("hiddenMessages", "currentLayerOff", v => _s.CurrentLayerOff = v);
                 Text("fonts", "replacement", v => _s.ReplacementFont = Replacement(v));
                 Text("fonts", "fontMap", v => _s.FontMapFile = v);
                 Flag("fonts", "showMissingShxDialog", v => _s.ShowMissingShxDialog = v);

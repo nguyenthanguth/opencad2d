@@ -1229,6 +1229,7 @@ namespace OpenCAD2D.Wpf
                 AttachPlotStyles();
                 _model.AskKeepMTextChanges = question =>
                     MTextUnsavedChangesWindow.Ask(Window.GetWindow(this), question);
+                _model.AskTurnCurrentLayerOff = question => LayerCurrentOffWindow.Ask(Window.GetWindow(this), question);
                 _model.ShowParagraph = dialog => ParagraphWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowColumnSettings = dialog => ColumnSettingsWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowBackgroundMask = dialog => MTextMaskWindow.Show(Window.GetWindow(this), dialog);

@@ -157,6 +157,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                 bool shown = false;
                 model.ShowLinetypeManager = manager => shown = true;
                 model.CurrentLinetype = MainViewModel.OtherLinetypeOption;
+
+                // Shown once the box has finished its pick.
+                ColorBoxMoreColorsReopenTests.Drain();
                 Assert.True(shown);
                 Assert.Equal("PHANTOM", model.CurrentLinetype);
             }
