@@ -23,7 +23,8 @@ namespace OpenCAD2D.Lisp
             string now = State.Resolve(handle);
             DxfItem item = LispDrawing.FindItem(Document, now);
 
-            if (item == null)
+            // A symbol table is no object of ActiveX by its name (AutoCAD 2021 gives nil).
+            if (item == null || item.Type == "TABLE")
             {
                 return null;
             }

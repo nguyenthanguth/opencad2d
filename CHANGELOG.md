@@ -4,6 +4,15 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** AutoLISP's `entget` and `entmod` take a symbol table (the `330` of any of its records): `(0 . "TABLE")`, the number of records and its extension dictionary, so a routine reaches what it keeps on a table. `entmod` writes its extended data, as AutoCAD 2021 does.
+- **NEW.** `entmake` and `entmakex` make a SCALE, a DICTIONARYVAR, a MLINESTYLE, a GROUP and a MATERIAL with AutoCAD 2021's defaults and refusals, and the drawing saves them to DXF and DWG.
+- **FIXED.** `entget` of the BLOCK or ENDBLK of a block lists its extension dictionary and reactors.
+- **FIXED.** `entmod` of a BLOCK's list is `nil` as in AutoCAD 2021, where it rewrote the block's name and flags and broke `tblsearch`; a list without `70` changes the layer and the base point.
+- **CHANGED.** A multiline style's angles (`51`, `52`) are radians in `entget` and `entmod` as in AutoCAD 2021, where they were the file's degrees: a script that writes `(51 . 90.0)` must now write `(51 . 1.5708)`. An angle outside 10 to 170 degrees is `nil`.
+- **FIXED.** `dictadd` and `dictrename` give a multiline style or a material the name of its key, as AutoCAD 2021 does, so MLINE can use a style added under a key.
+- **FIXED.** `entmod` of a scale keeps `290` as 0 or 1, and of a group `70` and `71` as AutoCAD 2021 does; a scale with another `290` no longer saves a file AutoCAD cannot open.
+- **FIXED.** -LAYER PStyle takes and lists (`?`) the plot styles of the layout's plot style table, as AutoCAD 2021 does, where it knew only those the drawing already had; names with spaces are taken.
+- **CHANGED.** Enter at -LAYER PStyle's `Enter Plot Style Name` goes back to the options, as AutoCAD 2021 does, where it took Normal and asked for layers.
 - **FIXED.** A reactor of AutoLISP no longer loses what its callback writes when the event (a save, a command, a variable) is the first evaluation after another drawing's `vl-load-all`: the callback ran but its text was lost. A file loaded that way that asks the user (`getstring`) at such an event is refused with `AutoCAD rejected function`, where AutoLISP stayed stuck in the drawing.
 - **CHANGED.** A new drawing has the styles of AutoCAD 2021's acadiso.dwt and acad.dwt. It gains the dimension style Annotative (the current style with DIMSCALE 0, made annotative), Arial set as the TrueType font of the text styles Standard and Annotative, and the description "Standard" on the multileader and table styles; a new imperial drawing no longer has the dimension style ISO-25, which acad.dwt does not have (a script that restores ISO-25 in a new imperial drawing no longer finds it). Template files you saved and the sample template OpenCAD2D-mm.dwt are as they were.
 - **FIXED.** PURGE and -PURGE delete the dimension style Standard where it is not current and nothing is drawn in it, as AutoCAD 2021 does (measured: `Deleting dimension style "Standard".` on a new metric drawing), where they kept it.

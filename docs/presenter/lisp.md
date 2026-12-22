@@ -1062,7 +1062,18 @@ line, is `0.785398` for ANSI31, `52` the pattern angle, and `50` and `51` the an
 gave) and empty for a block of `-BLOCK`; a block with no entity has its ENDBLK as `-2`, whose `entget` is `((-1 . ename)
 (0 . "ENDBLK") (330 . owner) (5 . handle) (100 . "AcDbEntity") (67 . 0) (8 . "0") (100 . "AcDbBlockEnd"))`. `(entnext name)` of the BLOCK
 is the first entity of the block, `nil` for an empty block, and nothing follows the last entity or the ENDBLK.
-`vlax-ename->vla-object` of that name is still the block.
+`vlax-ename->vla-object` of that name is still the block. A BLOCK or ENDBLK with an extension dictionary lists
+`(5 . handle) (102 . "{ACAD_XDICTIONARY") (360 . ename) (102 . "}") (330 . owner)`, as entities and records do. `entmod` of
+a BLOCK's list as `entget` gives it is `nil`, as in AutoCAD 2021, for its group `70`. A list without `70` is given back, and
+of it group `8` (a layer the drawing has not is made) and `10` (the base point) are taken; a list with another group (`4`,
+`40`, `-3`, `999`, another `330`, `5` or `-2`) is `nil`; a `2` or `1` is left as it is and the list given back.
+
+**A symbol table** is an object too: the owner (`330`) of any of its records,
+`(cdr (assoc 330 (entget (tblobjname "STYLE" "Standard"))))`. Its `entget` lists `((-1 . ename) (0 . "TABLE") (2 . "STYLE")
+(330 . <Entity name: 0>) (5 . handle) (100 . "AcDbSymbolTable") (70 . 2))`, with `{ACAD_XDICTIONARY}` as above where it has one,
+`(100 . "AcDbDimStyleTable")` and its entries for DIMSTYLE, and `70` the number of records it has. `entmod` gives the list back
+and writes only its extended data (`-3`); a `5` that is not its handle, `999`, `-4` or `-5` is `nil`. `entdel`, `entnext` and
+`ssadd` of a table give nothing, and so do `entupd` and `vlax-ename->vla-object`.
 
 `(entmod list)` gives the list, or `nil` for a list with no `-1`, an unknown or erased entity, a change of group `0`, a group `5` handle that differs from the item's own handle, or group `999`/`-4`/`-5`. A non-pair element, non-integer group code, group code `>= 1000`, invalid negative code or wrong value type raises `; error: bad DXF group: ...` in `entmod`, `entmake` and `entmakex` (while `(-4 . "...")` is ignored in `entmake`/`entmakex` and returns `nil` in `entmod`). Switching group `67` between `0` and `1` moves an entity between Model Space and the active Paper Space layout (group `410` and non-0/1 values of `67` are ignored, matching AutoCAD 2021); unlike AutoCAD 2021 the moved entity gets a new handle, and `handent` of the old handle gives the moved entity. Shrinking or growing repeated groups replaces surplus old groups in place on `LEADER` (`10`, syncing `76`) and `SPLINE` (knots `40`/`72`, control points `10`/`73`, weights `41`, fit points `11`/`74` when the count group is given). A `SPLINE` of fit points is the fit points: when a list changes its fit points `11`, tangents `12`/`13` (a list with fit points that leaves one out takes it out) or fit tolerance `44`, the control points, knots, counts and flags (`70`) are worked out anew through the points as `entmake` works them (AutoCAD 2021 refits), whatever control points, knots, degree, flags and counts the list gives; where the fit points, tangents and tolerance are as they were, control points, knots, flags, degree and counts the list changes are taken for nothing and the curve is kept as it was; a point moved onto its neighbour is one point, one fit point left of two or more is `nil`, and fit points given to a spline of control points, of square-root or uniform knots or a periodic one make a spline of fit points (the cubic by the chord, open). A fit tolerance above 1E-10 is kept but not fitted to. On an `ELLIPSE`, `entmod` normalizes end parameter `42` into `[41, 41 + 2π]` (shifting `42 < 41` upward by multiples of `2π`, clamping `42 > 41 + 2π` to `41 + 2π`, and returning `nil` when `|42 - 41| < 1e-6`). An entity on a locked layer (or an attribute or vertex whose block reference or polyline is) is not
 changed: `nil`, and no layer the list names is made; `entdel` of it is `nil` too and the entity stays, as in AutoCAD 2021's console
@@ -1314,6 +1325,26 @@ a group of 60 to 79 or 270 to 289 is a short whole number (`(71 . 100000)` is `-
 `INSERT` with `66=1`, `BLOCK`, and entities queued inside a pending `BLOCK`), `entmakex` opens or advances the pending
 state and returns `<Entity name: 0>`, returns the `SEQEND` entity name when finishing a complex entity in a space, and
 completes the block while returning `nil` on `ENDBLK` (matching AutoCAD 2021).
+
+`entmake` and `entmakex` make these objects too, each with its marker, as AutoCAD 2021 does; `dictadd` puts one in its
+dictionary. A new drawing of OpenCAD2D has no `ACAD_MLINESTYLE` or `ACAD_MATERIAL` dictionary yet; a routine makes it with
+`(dictadd (namedobjdict) "ACAD_MATERIAL" (entmakex '((0 . "DICTIONARY") (100 . "AcDbDictionary"))))`.
+As in AutoCAD 2021, `dictadd` and `dictrename` give a material the key as its name (`1`), and give a multiline style put in
+`ACAD_MLINESTYLE` the key in capitals (`2`), which is what MLINE then knows it by.
+
+| Object (marker) | The list needs | What it gets when the list leaves it out |
+|---|---|---|
+| `SCALE` (`AcDbScale`) | `70`, `300`, `140`, `141`, `290`, all five | none; `290` is kept as 0 or 1 |
+| `DICTIONARYVAR` (`DictionaryVariables`) | nothing more | `280` 0; no `1` |
+| `MLINESTYLE` (`AcDbMlineStyle`) | nothing more | `2` and `3` empty, `70` 0, `62` 256, `51` and `52` 90 degrees; `71` elements (`49`), each `62` 0 and `6` Continuous (an unloaded linetype too) |
+| `GROUP` (`AcDbGroup`) | `340` members that are entities | `70` 0 (its first two bits are kept), `71` 1 (0 or 1); the members get the group as a reactor |
+| `MATERIAL` (`AcDbMaterial`) | `1`, its name | every other group of a new material |
+
+The angles `51` and `52` of a multiline style are radians in `entget`, `entmake` and `entmod`, from 10 to 170 degrees (`nil`
+outside), and degrees in the file. Its elements are listed from the highest offset down, a later one first among equal
+offsets. A material's map source (`72`, `77`, `171`, `175`, `179`, `273`) is 0 or 1 here (`nil` otherwise; AutoCAD takes 2 in
+memory). VISUALSTYLE, LAYOUT, SORTENTSTABLE, PLOTSETTINGS, MLEADERSTYLE, TABLESTYLE, FIELD and DBCOLOR, which AutoCAD 2021
+makes too, and ACDBPLACEHOLDER, which it does not, are `nil`.
 
 The words of a text are written to the drawing in the caret form of a DXF, as AutoCAD 2021 writes them: a line break as `^J`, a tab as
 `^I`, any other control character as the caret and the letter 64 above it, and a literal caret as `^` and a space, so that a string of

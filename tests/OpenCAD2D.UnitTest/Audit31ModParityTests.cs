@@ -252,16 +252,16 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Enter an option [?/Create/Load/Set]:", session.PromptText);
         }
 
-        // Row #11: -LAYER -> PStyle accepts default <Normal> on Enter in an STB drawing.
+        // Row #11: Enter at -LAYER PStyle's name goes back to the options in an STB drawing (AutoCAD 2021's console, 2026-12-22).
         [Fact]
-        public void Row11_MinusLayer_PStyleEnterAcceptsNormalDefault()
+        public void Row11_MinusLayer_PStyleEnterGoesBackToTheOptions()
         {
             CadDocument document = Blank();
             document.Database.SetHeader("$PSTYLEMODE", new DxfTypedValue(290, "0"));
             CadCommandSession session = Start(document, "-LAYER", "PStyle", Enter);
 
             Assert.True(session.IsRunning);
-            Assert.Contains("Enter name list of layer(s) for plot style name Normal", session.PromptText);
+            Assert.StartsWith("Enter an option [?/Make", session.PromptText);
         }
 
         // Row #12: Angle prompt with keywords includes ", or option keyword." and honors custom refusal.

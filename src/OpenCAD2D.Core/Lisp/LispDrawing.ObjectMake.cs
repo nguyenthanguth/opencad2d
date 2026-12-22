@@ -1,0 +1,361 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GeometryHelper.Dxf;
+
+namespace OpenCAD2D.Lisp
+{
+    /// <summary>
+    /// The other objects <c>entmake</c> and <c>entmakex</c> make (see <see cref="TryMakeObject"/>): a SCALE, a DICTIONARYVAR, a
+    /// MLINESTYLE, a GROUP and a MATERIAL, each from the list AutoCAD 2021's console took (2026-12-22), with the defaults it
+    /// gave what the list left out. Like an XRECORD each is made with no owner, and <c>dictadd</c> puts it in its dictionary.
+    /// </summary>
+    internal static partial class LispDrawing
+    {
+        // Each type entmake makes into an object of the OBJECTS section, with the subclass marker its list must have.
+        private static readonly string[][] MadeObjects =
+        {
+            new[] { "XRECORD", "AcDbXrecord" },
+            new[] { "DICTIONARY", "AcDbDictionary" },
+            new[] { "SCALE", "AcDbScale" },
+            new[] { "DICTIONARYVAR", "DictionaryVariables" },
+            new[] { "MLINESTYLE", "AcDbMlineStyle" },
+            new[] { "GROUP", "AcDbGroup" },
+            new[] { "MATERIAL", "AcDbMaterial" },
+        };
+
+        /// <summary>The groups of an object made of the body of a list, its marker apart; null for a list that makes nothing.</summary>
+        private static List<KeyValuePair<int, string>> ObjectGroups(
+            CadDocument document,
+            DrawingState state,
+            string type,
+            List<LispCons> body
+        )
+        {
+            var given = new List<KeyValuePair<int, object>>(body.Count);
+
+            foreach (LispCons group in body)
+            {
+                int code = (int)group.Car;
+
+                if (!TryKind(code, out DataKind kind))
+                {
+                    return null;
+                }
+
+                object value = ValueOfData(group, kind);
+
+                if (!LispEntityData.IsStorable(type, code, value))
+                {
+                    return null;
+                }
+
+                given.Add(KeptFlag(type, LispEntityData.Pair(code, value)));
+            }
+
+            List<KeyValuePair<int, object>> made =
+                type == "SCALE" ? ScaleGroups(given)
+                : type == "DICTIONARYVAR" ? VariableGroups(given)
+                : type == "MLINESTYLE" ? MlineStyleGroups(document, given)
+                : type == "GROUP" ? GroupGroups(document, state, given)
+                : MaterialGroups(given);
+            return made == null ? null : LispEntityData.ToGroups(type, made);
+        }
+
+        // AutoCAD 2021 keeps of a flag what it has bits for, in entmake and entmod: a scale's 290 and a group's 71 are 0 or 1, a
+        // group's 70 its first two bits. It does not open a DXF with another 290 of a scale.
+        private static KeyValuePair<int, object> KeptFlag(string type, KeyValuePair<int, object> pair)
+        {
+            if (pair.Value is int flag)
+            {
+                if ((type == "SCALE" && pair.Key == 290) || (type == "GROUP" && pair.Key == 71))
+                {
+                    return LispEntityData.Pair(pair.Key, flag == 0 ? 0 : 1);
+                }
+
+                if (type == "GROUP" && pair.Key == 70)
+                {
+                    return LispEntityData.Pair(pair.Key, flag & 3);
+                }
+            }
+
+            return pair;
+        }
+
+        // Adds the last value the list gives a code, or the default where it gives none; nothing where there is neither.
+        private static void Take(
+            List<KeyValuePair<int, object>> into,
+            List<KeyValuePair<int, object>> given,
+            int code,
+            object otherwise = null
+        )
+        {
+            int at = given.FindLastIndex(p => p.Key == code);
+            object value = at < 0 ? otherwise : given[at].Value;
+
+            if (value != null)
+            {
+                into.Add(LispEntityData.Pair(code, value));
+            }
+        }
+
+        // A SCALE takes its five groups and is nil without any of them; any other group is left out.
+        private static List<KeyValuePair<int, object>> ScaleGroups(List<KeyValuePair<int, object>> given)
+        {
+            var made = new List<KeyValuePair<int, object>>();
+
+            foreach (int code in new[] { 70, 300, 140, 141, 290 })
+            {
+                Take(made, given, code);
+            }
+
+            return made.Count == 5 ? made : null;
+        }
+
+        // A DICTIONARYVAR has the flag 280, 0 where none is given, and its value where one is.
+        private static List<KeyValuePair<int, object>> VariableGroups(List<KeyValuePair<int, object>> given)
+        {
+            var made = new List<KeyValuePair<int, object>>();
+            Take(made, given, 280, 0);
+            Take(made, given, 1);
+            return made;
+        }
+
+        // Whether the start and end angles (51, 52) a multiline style's list gives are within 10 to 170 degrees, as AutoCAD
+        // 2021 takes them in entmake and entmod; it does not open a file with another.
+        private static bool MlineAnglesInRange(List<KeyValuePair<int, object>> given) =>
+            given.All(p =>
+                (p.Key != 51 && p.Key != 52)
+                || Convert.ToDouble(p.Value) >= Math.PI / 18.0 - 1E-12
+                    && Convert.ToDouble(p.Value) <= 17.0 * Math.PI / 18.0 + 1E-12
+            );
+
+        // A MLINESTYLE: the groups before the first element are the style's, 71 says how many elements (49, 62, 6) are read,
+        // which are listed by their offsets from the highest down, a later one before an earlier of the same offset; an element
+        // is ByBlock and Continuous where the list does not say, as it is where its linetype is not loaded.
+        private static List<KeyValuePair<int, object>> MlineStyleGroups(
+            CadDocument document,
+            List<KeyValuePair<int, object>> given
+        )
+        {
+            int first = given.FindIndex(p => p.Key == 49);
+            List<KeyValuePair<int, object>> style = first < 0 ? given : given.GetRange(0, first);
+            var made = new List<KeyValuePair<int, object>>();
+            Take(made, style, 2, string.Empty);
+            Take(made, style, 70, 0);
+            Take(made, style, 3, string.Empty);
+            Take(made, style, 62, 256);
+            ResetColourPast257(made, 256);
+            Take(made, style, 51, Math.PI / 2);
+            Take(made, style, 52, Math.PI / 2);
+
+            int wanted = (int?)given.FindLast(p => p.Key == 71).Value ?? 0;
+            var read = new List<List<KeyValuePair<int, object>>>();
+
+            for (int i = first; i >= 0 && i < given.Count && read.Count < wanted; )
+            {
+                int next = given.FindIndex(i + 1, p => p.Key == 49);
+                List<KeyValuePair<int, object>> element = given.GetRange(i, (next < 0 ? given.Count : next) - i);
+                var elements = new List<KeyValuePair<int, object>>(3);
+                Take(elements, element, 49);
+                Take(elements, element, 62, 0);
+                ResetColourPast257(elements, 0);
+                Take(elements, element, 6, "Continuous");
+                var linetype = (string)elements[2].Value;
+
+                if (!document.Database.LinetypeTable.Has(linetype))
+                {
+                    elements[2] = LispEntityData.Pair(6, "Continuous");
+                }
+
+                read.Add(elements);
+                i = next;
+            }
+
+            made.Add(LispEntityData.Pair(71, read.Count));
+            made.AddRange(
+                read.Select((element, at) => (element, at))
+                    .OrderByDescending(e => Convert.ToDouble(e.element[0].Value))
+                    .ThenByDescending(e => e.at)
+                    .SelectMany(e => e.element)
+            );
+            return MlineAnglesInRange(made) ? made : null;
+        }
+
+        // AutoCAD 2021 lists a colour past 257 as the default: 256 for a multiline style's fill, 0 for an element's.
+        private static void ResetColourPast257(List<KeyValuePair<int, object>> groups, int otherwise)
+        {
+            if ((int)groups[groups.Count - 1].Value > 257)
+            {
+                groups[groups.Count - 1] = LispEntityData.Pair(62, otherwise);
+            }
+        }
+
+        // A GROUP: its description where one is given, 70, 71 (selectable unless the list says not) and its members, each an
+        // entity of the drawing, by the name it has now where it was restored or moved since its name was taken.
+        private static List<KeyValuePair<int, object>> GroupGroups(
+            CadDocument document,
+            DrawingState state,
+            List<KeyValuePair<int, object>> given
+        )
+        {
+            var made = new List<KeyValuePair<int, object>>();
+            Take(made, given, 300);
+            Take(made, given, 70, 0);
+            Take(made, given, 71, 1);
+
+            foreach (KeyValuePair<int, object> member in given.Where(p => p.Key == 340))
+            {
+                string handle = state.Resolve(((LispEntityName)member.Value).Handle, document);
+
+                if (document.FindEntity(handle) == null)
+                {
+                    return null;
+                }
+
+                made.Add(LispEntityData.Pair(340, new LispEntityName(handle)));
+            }
+
+            return made;
+        }
+
+        // The groups that say where each of a material's maps comes from.
+        private static readonly int[] MapSources = { 72, 77, 171, 175, 179, 273 };
+
+        // A MATERIAL has a name; each group given takes the place of the default of its code, the first 43 the first of the
+        // matrix, and a code a material does not have makes nothing. An ambient, diffuse or specular colour (90, 91, 92) is
+        // left as it is while its method (70, 71, 76) is that of the object's own colour.
+        private static List<KeyValuePair<int, object>> MaterialGroups(List<KeyValuePair<int, object>> given)
+        {
+            // A map's source other than the scene (0) or a file (1) is not held by DWG here: AutoCAD does not open the file.
+            if (
+                !given.Exists(p => p.Key == 1)
+                || given.Exists(p => MapSources.Contains(p.Key) && p.Value is int from && from != 0 && from != 1)
+            )
+            {
+                return null;
+            }
+
+            List<KeyValuePair<int, object>> made = DefaultMaterial();
+            var next = new Dictionary<int, int>();
+
+            foreach (KeyValuePair<int, object> pair in given)
+            {
+                next.TryGetValue(pair.Key, out int from);
+                int at = made.FindIndex(from, p => p.Key == pair.Key);
+
+                if (at < 0)
+                {
+                    return null;
+                }
+
+                made[at] = pair;
+                next[pair.Key] = at + 1;
+            }
+
+            foreach ((int colour, int method) in new[] { (90, 70), (91, 71), (92, 76) })
+            {
+                if ((int)made.Find(p => p.Key == method).Value == 0)
+                {
+                    made[made.FindIndex(p => p.Key == colour)] = LispEntityData.Pair(colour, NoColour);
+                }
+            }
+
+            return made;
+        }
+
+        // The colour value of a material that has none of its own.
+        private const int NoColour = -1040187392;
+
+        // The groups AutoCAD 2021 gives a material made with a name alone, in its order.
+        private static List<KeyValuePair<int, object>> DefaultMaterial()
+        {
+            var groups = new List<KeyValuePair<int, object>>(256);
+
+            void G(int code, object value) => groups.Add(LispEntityData.Pair(code, value));
+
+            // A 4 by 4 matrix, the identity.
+            void Matrix(int code)
+            {
+                for (int i = 0; i < 16; i++)
+                {
+                    G(code, i % 5 == 0 ? 1.0 : 0.0);
+                }
+            }
+
+            // A map: its blend factor, projection, tiling and auto transform, then its matrix.
+            void Map(int blend, int source, int file, int projection, int tiling, int transform, int matrix)
+            {
+                G(blend, 1.0);
+                G(source, 1);
+                G(file, string.Empty);
+                G(projection, 2);
+                G(tiling, 1);
+                G(transform, 1);
+                Matrix(matrix);
+            }
+
+            G(1, string.Empty);
+            G(2, string.Empty);
+            G(70, 0);
+            G(40, 1.0);
+            G(90, NoColour);
+            G(71, 0);
+            G(41, 1.0);
+            G(91, NoColour);
+            Map(42, 72, 3, 73, 74, 75, 43);
+            G(44, 0.5);
+            G(76, 0);
+            G(45, 1.0);
+            G(92, NoColour);
+            Map(46, 77, 4, 78, 79, 170, 47);
+            Map(48, 171, 6, 172, 173, 174, 49);
+            G(140, 1.0);
+            Map(141, 175, 7, 176, 177, 178, 142);
+            Map(143, 179, 8, 270, 271, 272, 144);
+            G(145, 1.0);
+            G(146, 1.0);
+
+            // The normal map has its method (273) where the others have a blend factor.
+            G(273, 0);
+            G(9, string.Empty);
+            G(274, 2);
+            G(275, 1);
+            G(276, 1);
+            Matrix(147);
+            G(148, 0.0);
+            G(149, 0.0);
+            G(468, 0.0);
+            G(93, 0);
+            G(94, 127);
+            G(282, 0);
+            return groups;
+        }
+
+        // What an object made needs beside its record: its class listed, and each member of a GROUP told of it.
+        private static void CompleteMadeObject(CadDocument document, DxfItem item)
+        {
+            DxfFile file = document.Database.File;
+
+            switch (item.Type)
+            {
+                case "SCALE":
+                    file.AddClass("SCALE", "AcDbScale", 1153);
+                    break;
+                case "DICTIONARYVAR":
+                    file.AddClass("DICTIONARYVAR", "AcDbDictionaryVar", 0);
+                    break;
+                case "MATERIAL":
+                    file.AddClass("MATERIAL", "AcDbMaterial", 1153);
+                    break;
+                case "GROUP":
+                    foreach (DxfTypedValue group in item.Groups.Where(g => g.TypeCode == 340))
+                    {
+                        file.SetReactor(document.FindEntity(group.Value.Trim()).Item, item.Handle, true);
+                    }
+
+                    break;
+            }
+        }
+    }
+}

@@ -365,6 +365,26 @@ namespace OpenCAD2D.Lisp
             return -1;
         }
 
+        /// <summary>
+        /// Gives the list of a symbol table the count of the records it has now (group 70), as AutoCAD 2021 counts them: not
+        /// the linetypes ByBlock and ByLayer, nor the blocks of model space and the first paper space. The file's own count is
+        /// that of the day it was written.
+        /// </summary>
+        private static void CountRecords(CadDocument document, List<KeyValuePair<int, object>> pairs)
+        {
+            string table = pairs.Find(p => p.Key == 2).Value as string;
+            int at = pairs.FindIndex(p => p.Key == 70);
+
+            if (table == null || at < 0)
+            {
+                return;
+            }
+
+            table = table.ToUpperInvariant();
+            int count = RecordsOf(document, table == "BLOCK_RECORD" ? "BLOCK" : table, table == "LTYPE").Count;
+            pairs[at] = LispEntityData.Pair(70, count);
+        }
+
         private static object TableSearch(
             CadCommandSession session,
             TableState walk,

@@ -248,7 +248,8 @@ namespace OpenCAD2D.UnitTest
             Assert.True(session.IsRunning);
             Assert.Equal("Enter Plot Style Name or [?] <Normal>:", session.PromptText);
             Assert.Contains("Plot Style Names:", session.History);
-            Run(session, Enter, Enter, Enter);
+            // Enter at the name goes back to the options (AutoCAD 2021), and Enter there ends -LAYER.
+            Run(session, Enter, Enter);
             Assert.False(session.IsRunning);
         }
     }
