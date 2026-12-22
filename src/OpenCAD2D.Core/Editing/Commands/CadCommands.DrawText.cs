@@ -978,6 +978,9 @@ namespace OpenCAD2D
 
             DxfDBText held = (DxfDBText)CadDefinitionWords.Shown(text).Clone();
 
+            // The words as the text holds them: an annotative text would draw those of the context of the current scale.
+            held.Item.CopiedContexts = null;
+
             // One line written upright, left to right or backwards: the first line's capitals reach up to the height, so the baseline is
             // that far below the top of the frame of its words, and it starts at the end of the frame its first letter stands at.
             if (!text.IsMirroredInY)

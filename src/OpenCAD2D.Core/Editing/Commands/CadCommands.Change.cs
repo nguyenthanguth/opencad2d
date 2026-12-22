@@ -485,7 +485,7 @@ namespace OpenCAD2D
                 {
                     string chosen = c.Database.TextStyleTable[typed].Name;
                     effectiveStyle = chosen;
-                    changes.Add(e => CadPropertyEditor.ApplyStyle(c.Database, (DxfDBText)e, chosen));
+                    changes.Add(e => CadPropertyEditor.GiveStyle(c.Document, (DxfDBText)e, chosen));
                     styled = true;
                 }
                 else

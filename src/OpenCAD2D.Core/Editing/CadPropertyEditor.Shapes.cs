@@ -505,9 +505,11 @@ namespace OpenCAD2D
                 {
                     bool ok = CadCommands.TryParseTextJustify(text, out DxfAttachmentPoint target);
                     write = e => CadCommands.MoveDbTextJustify(CadDocument.Showing(db), (DxfDBText)e, target);
-                    error = ok
-                        ? null
-                        : "Justify is one of " + string.Join(", ", CadProperties.TextJustifyChoices) + ".";
+                    error =
+                        !ok ? "Justify is one of " + string.Join(", ", CadProperties.TextJustifyChoices) + "."
+                        : CadCommands.CannotSpan((DxfDBText)entity, target)
+                            ? "An annotative text cannot be Aligned or Fit."
+                        : null;
                     return true;
                 }
 
@@ -535,7 +537,8 @@ namespace OpenCAD2D
                 case "Text alignment Z":
                     write = e => MoveAlignment(db, (DxfDBText)e, label, v);
                     error =
-                        ((DxfDBText)entity).IsDefaultAlignment ? "A text justified Left has no alignment point."
+                        CadCommands.ShownText(CadDocument.Showing(db), (DxfDBText)entity).IsDefaultAlignment
+                            ? "A text justified Left has no alignment point."
                         : number ? null
                         : notNumber;
                     return true;

@@ -251,6 +251,11 @@ namespace OpenCAD2D
             var rows = new List<CadPropertyRow>();
             string title = null;
 
+            // The words of an annotative dimension are those the current scale's context holds.
+            var words = new Lazy<CadCommands.DimensionWords?>(() =>
+                f.Document == null ? null : Read(() => CadCommands.ShownWords(f.Document, dimension), null)
+            );
+
             foreach (DimensionRow row in DimensionRows)
             {
                 if (row.Group != title && rows.Count > 0)
@@ -271,9 +276,15 @@ namespace OpenCAD2D
                         // The words' rotation is a direction, counted from ANGBASE as DIMEDIT Rotate takes it; the angle
                         // an angular dimension measures is not.
                         RowText(row.Label, () =>
-                            row.Read(dimension, row.Label == "Text rotation" ? f.Angle : (Func<double, string>)f.Plain)
+                            ShownWordsText(row.Label, words, f)
+                            ?? row.Read(
+                                dimension,
+                                row.Label == "Text rotation" ? f.Angle : (Func<double, string>)f.Plain
+                            )
                         ),
-                        row.Parse == null,
+                        row.Parse == null
+                            || row.Label == "Dim scale overall"
+                                && Read(() => dimension.Annotative == DxfAnnotativeStates.True, false),
                         choices
                     )
                 );
@@ -292,6 +303,29 @@ namespace OpenCAD2D
 
             groups.Add(new CadPropertyGroup(title, rows));
             return groups;
+        }
+
+        /// <summary>A row of the words as the current scale's context holds them; null for any other row or dimension.</summary>
+        private static string ShownWordsText(string label, Lazy<CadCommands.DimensionWords?> words, Formats f)
+        {
+            bool row = label == "Text position X" || label == "Text position Y" || label == "Text rotation";
+
+            if (!row || !(words.Value is CadCommands.DimensionWords held))
+            {
+                return null;
+            }
+
+            switch (label)
+            {
+                case "Text position X":
+                    return Length(held.At.X);
+                case "Text position Y":
+                    return Length(held.At.Y);
+                case "Text rotation":
+                    return f.Angle(held.Rotation);
+                default:
+                    return null;
+            }
         }
 
         private static DimensionRow Distance(

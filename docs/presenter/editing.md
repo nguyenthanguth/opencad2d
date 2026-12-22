@@ -6247,8 +6247,7 @@ The rows of a TEXT and an attribute definition are those of AutoCAD 2021:
 
 - **Style** takes the style's width factor, obliquing angle, Backward and Upside down, and its height where the style fixes
   one. A text 0.5 wide and 5 high given a style 0.8 wide with a height of 7 is 0.8 wide and 7 high. An annotative style
-  makes the text annotative and its height a paper height (3 is 150 in the model at 1:50); a plain style makes an
-  annotative text plain.
+  makes the text annotative and its height a paper height (3 is 150 in the model at 1:50).
 - **Justify** keeps the point the text is held by and moves the words about it: "Plate 10" 5 high in arial.ttf, left at
   (0, 100) and justified Right, ends at (0, 100) and starts at (-25.631, 100). An aligned or fitted text keeps its baseline,
   and a text made Aligned or Fit runs level from that point as far as its words are wide, a turned one losing its turn. A
@@ -6266,6 +6265,36 @@ vertex out, and Straight puts it back.
 On an annotative multileader, Contents, Text style, Text color and Defined width are written at every annotation scale it
 is shown at, the width by its grip too. Rotation is each scale's own: the palette shows and changes that of the current
 scale, so words turned 30 degrees at 1:100 stay level at 1:50. Each change is one undo step.
+
+The other rows of an annotative object are written to the scales AutoCAD 2021 writes them to, and read what the current
+scale shows. Here the object is shown at 1:1, its default, and at 1:2:
+
+| Object | Rows | What changes |
+|---|---|---|
+| Multileader | Justify, Left, Right, Top and Bottom Attachment, Attachment type | The current scale alone. Justify leaves the words where they are and moves the point they are held by |
+| Multileader | Text height, Arrowhead Size, Landing distance, Landing gap | Every scale, each at its own size: a Text height of 5 is 5 in the drawing at 1:1 and 10 at 1:2 |
+| Hatch | Type, Pattern name, Angle, Scale, Spacing, Double | Every scale, the lines of each at its size: a Spacing of 1.5 is 1.5 at 1:1 and 3 at 1:2 |
+| Hatch | Origin X and Y | Every scale, at the same place |
+| TEXT | Position X and Y, Text alignment X and Y, Rotation, Justify (and the JUSTIFYTEXT command) | The current scale alone |
+| Dimension | Text position X and Y | The current scale alone |
+| Dimension | Text rotation | The current scale, and the value the dimension keeps for itself; other scales are unchanged |
+
+Contents, the text height, Upside down, Backward, Width factor, Obliquing and Style belong to a TEXT itself, not to one scale: after such a change
+the words of the current scale are held by their point again, and those of the other scales stay where they were. An
+annotative text is not made Aligned or Fit, as AutoCAD 2021 refuses it. Where a new Justify changes the way up (baseline,
+bottom, middle or top), which the text also keeps itself, each other scale is held by its own point (JUSTIFYTEXT leaves
+its words where they are), where AutoCAD 2021 moves some of them away.
+
+A TEXT or an MTEXT given a Style that is not annotative, a dimension given such a Dim style, or a TEXT, MTEXT or
+multileader given Annotative No, stops being annotative and is left as the current scale shows it (a text 2.5 high at 1:1
+is 5 high at 1:2); a multileader given a Multileader style that is not annotative is left as its default scale shows it. A
+dimension takes the overall scale of its new style.
+
+A Pattern name takes the presenter's own patterns, those of a .pat file of the same name in a support folder, and those of
+the acadiso.pat or acad.pat there; the hatch has the lines of the pattern at its angle and scale. MATCHPROP gives a hatch
+the lines of the source where its pattern is custom or in no file. An annotative hatch has the new pattern at every scale,
+each at its size. The Overall scale of an annotative multileader and the Dim scale overall of an annotative dimension are those
+of their annotation scales, so the rows are read only.
 
 The words of a multileader whose Text color is ByBlock or ByLayer are drawn, plotted and exploded in the multileader's
 own colour: on a red multileader they are red, on one of colour ByLayer they take its layer's.
@@ -6296,8 +6325,13 @@ with a length of 10 draws, for points 30 from the dimension line, extension line
 moves to run through the point, as AutoCAD 2021 moves it, so words of DIMTAD 1 at 50, 21.875 above a line at 20 set to X
 30 keep the Y, the line moves up to 21.875 and the words stand above it again; under 1 and 2 the line stays. Angle, Scale
 or Pattern name of a hatch keeps its origin, as AutoCAD keeps it: ANSI31 at (2, 0) turned
-to 30 degrees still starts at (2, 0). A Major radius of 40
-scales an ellipse of radii 20 and 10 whole, to 40 and 20; a Minor radius above the major is refused. A Height or Width of a
+to 30 degrees still starts at (2, 0). A Pattern name that no
+pattern file holds is refused (`Unknown pattern name.`). A Major radius keeps the minor radius and the angles of the start
+and the end: 30 given to an ellipse of radii 20 and 10 makes it 30 by 10, and one below the minor radius is refused, as is a
+Minor radius above the major. Closed set to No on a polyline that bounds an associative hatch leaves a hatch made by
+selecting the polyline associative, its boundary open; a hatch made by picking a point inside is disassociated.
+Horizontal landing No takes a multileader's dogleg off and leaves its landing on. Attachment type Vertical puts the landing
+under the middle of the words, and Horizontal puts it back beside them. A Height or Width of a
 viewport keeps its scale, the view growing with it. A row of a list ([`CadPropertyRow.Choices`](xref:OpenCAD2D.CadPropertyRow.Choices))
 is a drop-down in the window, and the Contents row of one MTEXT offers its MTEXT editor.
 

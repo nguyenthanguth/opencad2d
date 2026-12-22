@@ -128,11 +128,15 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Walks an entity's extension dictionary (<c>AcDbContextDataManager</c> / <c>ACDB_ANNOTATIONSCALES</c>) and returns
+        /// Walks an entity's extension dictionary (<c>AcDbContextDataManager</c> / <c>ACDB_ANNOTATIONSCALES</c>, or the
+        /// <paramref name="collection"/> named, a hatch's view contexts among them) and returns
         /// each context item with its default flag (group 290 under <c>AcDbObjectContextData</c>) and scale handle (first
         /// group 340 under <c>AcDbAnnotScaleObjectContextData</c>).
         /// </summary>
-        internal static List<AnnotationScaleContextInfo> ReadAnnotationScaleContexts(DxfEntity entity)
+        internal static List<AnnotationScaleContextInfo> ReadAnnotationScaleContexts(
+            DxfEntity entity,
+            string collection = "ACDB_ANNOTATIONSCALES"
+        )
         {
             var result = new List<AnnotationScaleContextInfo>();
             DxfDBDictionary extension = entity?.ExtensionDictionary;
@@ -147,10 +151,7 @@ namespace OpenCAD2D
                 return result;
             }
 
-            if (
-                !manager.Contains("ACDB_ANNOTATIONSCALES")
-                || !(manager.GetAt("ACDB_ANNOTATIONSCALES") is DxfDBDictionary dict)
-            )
+            if (!manager.Contains(collection) || !(manager.GetAt(collection) is DxfDBDictionary dict))
             {
                 return result;
             }
@@ -317,6 +318,9 @@ namespace OpenCAD2D
                 "*Paper_Space",
                 StringComparison.OrdinalIgnoreCase
             );
+            // The words and the line of the scale shown, read while the contexts are the dimension's.
+            CadDocument document = CadDocument.Showing(database);
+            Action shown = document == null ? null : TakeShownDimension(document, dimension, false);
             DxfAnnotationScale current = CurrentScale(database, isModel);
             List<DxfDBObject.DimensionPicture> pictures = dimension.DimensionPictures();
             DxfDBObject.DimensionPicture? kept = null;
@@ -363,6 +367,8 @@ namespace OpenCAD2D
 
                 dimension.DimBlock = kept.Value.Block;
             }
+
+            shown?.Invoke();
 
             if (kept.HasValue && TryScaleRatio(kept.Value.Scale, out double keptRatio))
             {

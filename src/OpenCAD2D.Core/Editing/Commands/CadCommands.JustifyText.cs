@@ -71,6 +71,13 @@ namespace OpenCAD2D
             foreach (string handle in texts)
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
+
+                // An annotative text is not aligned or fitted, so it has no change to record.
+                if (entity is DxfDBText words && CannotSpan(ShownText(c.Document, words), text))
+                {
+                    continue;
+                }
+
                 TextFrame frame = FrameOf(c, entity);
 
                 if (frame == null)
@@ -90,7 +97,7 @@ namespace OpenCAD2D
                             return;
                         }
 
-                        RejustifyDbText(c.Document, (DxfDBText)target, text);
+                        CadPropertyEditor.Rejustify(c.Document, (DxfDBText)target, text);
                     }));
             }
 

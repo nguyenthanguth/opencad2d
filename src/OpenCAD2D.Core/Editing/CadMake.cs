@@ -442,7 +442,7 @@ namespace OpenCAD2D
                         if (live is DxfDBText text)
                         {
                             string before = CadCommands.StartKey(text);
-                            CadPropertyEditor.ApplyStyle(document.Database, text, style);
+                            CadPropertyEditor.GiveStyle(document, text, style);
                             CadCommands.RealignIfDriven(document, text, before);
                         }
                         else if (live is DxfMText mtext)
@@ -463,7 +463,7 @@ namespace OpenCAD2D
                     {
                         if (live is DxfDBText text)
                         {
-                            CadCommands.RejustifyDbText(document, text, place.Value);
+                            CadPropertyEditor.Rejustify(document, text, place.Value);
                         }
                         else if (live is DxfMText mtext)
                         {

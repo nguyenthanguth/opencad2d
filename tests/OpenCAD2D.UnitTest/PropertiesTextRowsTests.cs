@@ -596,6 +596,390 @@ namespace OpenCAD2D.UnitTest
             At(50 - 28.7067 * height / 7.0, 130, after.Position);
         }
 
+        /// <summary>
+        /// "Plate 10" 2.5 high in arial.ttf, annotative at 1:1 (the default) and 1:2, 1:2 current, where it starts at (30, 100);
+        /// at 1:1 it starts at (10, 100). The numbers expected of its rows are those AutoCAD 2021 writes (accoreconsole,
+        /// setpropertyvalue at CANNOSCALE 1:2, the contexts read from the DXF).
+        /// </summary>
+        private static CadDocument TwoScales(out DxfDBText text, bool fitted = false)
+        {
+            CadDocument document = Styled();
+            DxfObjectContextCollection scales = document.Database.ObjectContextManager.GetContextCollection(
+                "ACDB_ANNOTATIONSCALES"
+            );
+
+            foreach (double units in new[] { 1.0, 2.0 })
+            {
+                scales.AddContext(
+                    new DxfAnnotationScale
+                    {
+                        Name = "1:" + units.ToString("0"),
+                        PaperUnits = 1,
+                        DrawingUnits = units,
+                    }
+                );
+            }
+
+            var annotative = new DxfTextStyleTableRecord
+            {
+                Name = "AF",
+                FileName = "arial.ttf",
+                TextSize = 3.0,
+                XScale = 0.8,
+            };
+            document.Database.TextStyleTable.Add(annotative);
+            annotative.Annotative = DxfAnnotativeStates.True;
+            document.Database.TextStyleTable.Add(
+                new DxfTextStyleTableRecord
+                {
+                    Name = "P7",
+                    FileName = "arial.ttf",
+                    TextSize = 7.0,
+                    XScale = 0.8,
+                }
+            );
+            document.Database.Cannoscale = "1:1";
+            text = Words(document, 100, x10: 10);
+            text.Height = 2.5;
+
+            if (fitted)
+            {
+                text.Justify = DxfAttachmentPoint.BaseFit;
+                text.AlignmentPoint = new GeoPoint3(70, 100, 0);
+            }
+
+            text.Annotative = DxfAnnotativeStates.True;
+            text.AddContext((DxfAnnotationScale)scales.GetContext("1:2"));
+            document.Database.Cannoscale = "1:2";
+
+            if (!fitted)
+            {
+                Set(document, text, "Position X", "30");
+            }
+
+            return document;
+        }
+
+        /// <summary>Justification across, first point and alignment point of the context of a scale.</summary>
+        private static string Context(CadDocument document, DxfDBText text, string scale)
+        {
+            var at = (DxfAnnotationScale)
+                document.Database.ObjectContextManager.GetContextCollection("ACDB_ANNOTATIONSCALES").GetContext(scale);
+            Assert.True(DisplayBuilder.TryReadTextContext(text, at, false, out var held));
+            return Place((int)held.HorizontalMode, held.Position, held.AlignmentPoint);
+        }
+
+        private static string Place(int mode, GeoPoint3 position, GeoPoint3 alignment) =>
+            FormattableString.Invariant(
+                $"{mode} ({position.X:0.###}, {position.Y:0.###}) ({alignment.X:0.###}, {alignment.Y:0.###})"
+            );
+
+        private static string Record(DxfDBText text) =>
+            Place((int)text.HorizontalMode, text.Position, text.AlignmentPoint);
+
+        [Theory]
+        [InlineData("Justify", "Center", "1 (17.185, 100) (30, 100)", "0 (10, 100) (0, 0)")]
+        [InlineData("Justify", "Right", "2 (4.369, 100) (30, 100)", "0 (10, 100) (0, 0)")]
+        [InlineData("Position X", "40", "0 (40, 100) (0, 0)", "0 (10, 100) (0, 0)")]
+        [InlineData("Width factor", "2", "0 (30, 100) (0, 0)", "0 (10, 100) (0, 0)")]
+        [InlineData("Backward", "Yes", "0 (30, 100) (0, 0)", "0 (10, 100) (0, 0)")]
+        [InlineData("Style", "AF", "0 (30, 100) (0, 0)", "0 (10, 100) (0, 0)")]
+        public void ARowOfAnAnnotativeTextWritesTheCurrentScale(
+            string label,
+            string value,
+            string current,
+            string other
+        )
+        {
+            CadDocument document = TwoScales(out DxfDBText text);
+            string before = document.Database.ToText();
+
+            Set(document, text, label, value);
+
+            var after = Entity<DxfDBText>(document, text.Handle);
+            Assert.Equal(current, Context(document, after, "1:2"));
+            Assert.Equal(other, Context(document, after, "1:1"));
+            Assert.Equal(other, Record(after));
+            Assert.Equal(DxfAnnotativeStates.True, after.Annotative);
+
+            Assert.True(document.Undo());
+            Assert.Equal(before, document.Database.ToText());
+        }
+
+        [Fact]
+        public void TheRowsShowTheCurrentScaleAndTextAlignmentMovesIt()
+        {
+            CadDocument document = TwoScales(out DxfDBText text);
+            Set(document, text, "Justify", "Right");
+
+            Assert.Equal("Right", Row(document, text, "Justify").Value);
+            Assert.True(Row(document, text, "Position X").IsReadOnly);
+            Assert.Equal("30.0000", Row(document, text, "Text alignment X").Value);
+            Assert.True(CadPropertyEditor.Set(document, new[] { text.Handle }, "Position X", "3").Refused);
+
+            Set(document, text, "Text alignment X", "90");
+
+            Assert.Equal("2 (64.369, 100) (90, 100)", Context(document, text, "1:2"));
+            Assert.Equal("0 (10, 100) (0, 0)", Context(document, text, "1:1"));
+            Assert.Equal("0 (10, 100) (0, 0)", Record(text));
+
+            document.Database.Cannoscale = "1:1";
+            Assert.Equal("Left", Row(document, text, "Justify").Value);
+            Assert.True(CadPropertyEditor.Set(document, new[] { text.Handle }, "Text alignment X", "3").Refused);
+        }
+
+        [Theory]
+        [InlineData("Backward", "Yes", "2 (55.631, 100) (30, 100)")]
+        [InlineData("Width factor", "2", "2 (-21.262, 100) (30, 100)")]
+        [InlineData("Style", "AF", "2 (5.394, 100) (30, 100)")]
+        public void AChangeOfTheTextPlacesTheCurrentScalesWordsAgain(string label, string value, string current)
+        {
+            CadDocument document = TwoScales(out DxfDBText text);
+            Set(document, text, "Justify", "Right");
+            string before = document.Database.ToText();
+
+            Set(document, text, label, value);
+
+            var after = Entity<DxfDBText>(document, text.Handle);
+            Assert.Equal(current, Context(document, after, "1:2"));
+            Assert.Equal("0 (10, 100) (0, 0)", Context(document, after, "1:1"));
+            Assert.Equal("0 (10, 100) (0, 0)", Record(after));
+            Assert.Equal(label == "Style" ? 3.0 : 2.5, after.Height, 9);
+
+            Assert.True(document.Undo());
+            Assert.Equal(before, document.Database.ToText());
+        }
+
+        [Fact]
+        public void APlainStyleLeavesAnAnnotativeTextAsTheCurrentScaleShowsItAtTheStylesHeight()
+        {
+            CadDocument document = TwoScales(out DxfDBText text);
+            string before = document.Database.ToText();
+
+            Set(document, text, "Style", "P7");
+
+            var after = Entity<DxfDBText>(document, text.Handle);
+            Assert.NotEqual(DxfAnnotativeStates.True, after.Annotative);
+            Assert.Equal(7.0, after.Height, 9);
+            Assert.Equal(0.8, after.WidthFactor, 9);
+            At(30, 100, after.Position);
+
+            Assert.True(document.Undo());
+            Assert.Equal(before, document.Database.ToText());
+        }
+
+        [Theory]
+        [InlineData("Aligned")]
+        [InlineData("Fit")]
+        public void AnAnnotativeTextIsNotAlignedOrFitted(string choice)
+        {
+            CadDocument document = TwoScales(out DxfDBText text);
+            string before = document.Database.ToText();
+
+            Assert.True(CadPropertyEditor.Set(document, new[] { text.Handle }, "Justify", choice).Refused);
+            Run(Session(document), "JUSTIFYTEXT", new[] { text.Handle }, Enter, "_" + choice.Substring(0, 1));
+
+            Assert.Equal(before, document.Database.ToText());
+            // JUSTIFYTEXT leaves the step of no edits every command that ends leaves.
+            Assert.Empty(document.NextUndo.Records);
+        }
+
+        [Fact]
+        public void APositionOfAFittedAnnotativeTextMovesTheCurrentScalesFirstEnd()
+        {
+            CadDocument document = TwoScales(out DxfDBText text, fitted: true);
+            double width = text.WidthFactor;
+            string before = document.Database.ToText();
+
+            Set(document, text, "Position X", "35");
+
+            var after = Entity<DxfDBText>(document, text.Handle);
+            Assert.Equal("5 (35, 100) (70, 100)", Context(document, after, "1:2"));
+            Assert.Equal("5 (10, 100) (70, 100)", Context(document, after, "1:1"));
+            Assert.Equal("5 (10, 100) (70, 100)", Record(after));
+            Assert.Equal(width, after.WidthFactor, 9);
+
+            Assert.True(document.Undo());
+            Assert.Equal(before, document.Database.ToText());
+        }
+
+        [Fact]
+        public void TheWayUpIsTheTextsOwnAndTheOtherScaleIsHeldWhereItStands()
+        {
+            CadDocument document = TwoScales(out DxfDBText text);
+            string before = document.Database.ToText();
+
+            Set(document, text, "Justify", "Top left");
+
+            var after = Entity<DxfDBText>(document, text.Handle);
+            Assert.Equal(DxfTextVerticalMode.TextTop, after.VerticalMode);
+            Assert.Equal("0 (30, 95) (30, 100)", Context(document, after, "1:2"));
+            Assert.Equal("0 (10, 97.5) (10, 100)", Context(document, after, "1:1"));
+            Assert.Equal("0 (10, 97.5) (10, 100)", Record(after));
+
+            Assert.True(document.Undo());
+            Assert.Equal(before, document.Database.ToText());
+        }
+
+        // AutoCAD 2021 writes the context of 1:2 so. It throws the record and the context of 1:1 off their place, which is not
+        // done here: they stay, and where the way up changes their words stay too.
+        [Theory]
+        [InlineData("_C", "1 (30, 100) (42.815, 100)", "0 (10, 100) (0, 0)")]
+        [InlineData("_TL", "0 (30, 100) (30, 105)", "0 (10, 100) (10, 102.5)")]
+        public void JustifyTextOfAnAnnotativeTextWritesTheCurrentScale(string option, string current, string other)
+        {
+            CadDocument document = TwoScales(out DxfDBText text);
+            string before = document.Database.ToText();
+
+            Run(Session(document), "JUSTIFYTEXT", new[] { text.Handle }, Enter, option);
+
+            var after = Entity<DxfDBText>(document, text.Handle);
+            Assert.Equal(current, Context(document, after, "1:2"));
+            Assert.Equal(other, Context(document, after, "1:1"));
+            Assert.Equal(other, Record(after));
+
+            Assert.True(document.Undo());
+            Assert.Equal(before, document.Database.ToText());
+        }
+
+        // There and back again: every representation but the current one's is where it started.
+        [Theory]
+        [InlineData("JUSTIFYTEXT", "_TL", "_L", "1:2")]
+        [InlineData("JUSTIFYTEXT", "_TL", "_L", "1:1")]
+        [InlineData("JUSTIFYTEXT", "_MC", "_C", "1:2")]
+        [InlineData("JUSTIFYTEXT", "_MC", "_C", "1:1")]
+        [InlineData("Properties", "Top left", "Left", "1:2")]
+        [InlineData("Properties", "Middle center", "Right", "1:2")]
+        public void AWayUpTakenAndGivenBackLeavesTheOtherScalesWhereTheyStood(
+            string by,
+            string there,
+            string back,
+            string current
+        )
+        {
+            CadDocument document = TwoScales(out DxfDBText text);
+            Run(Session(document), "CANNOSCALE", current);
+            string before = document.Database.ToText();
+            string other = current == "1:2" ? "1:1" : "1:2";
+            string stood = Context(document, text, other);
+            string record = Record(text);
+
+            foreach (string choice in new[] { there, back })
+            {
+                if (by == "Properties")
+                {
+                    Set(document, text, "Justify", choice);
+                }
+                else
+                {
+                    Run(Session(document), by, new[] { text.Handle }, Enter, choice);
+                }
+            }
+
+            var after = Entity<DxfDBText>(document, text.Handle);
+            Assert.Equal(stood, Context(document, after, other));
+
+            if (current == "1:2")
+            {
+                Assert.Equal(record, Record(after));
+            }
+
+            Assert.True(document.Undo());
+            Assert.True(document.Undo());
+            Assert.Equal(before, document.Database.ToText());
+        }
+
+        // AutoCAD 2021, "Plate 10" justified Right and held by (30, 100) at 1:2 (accoreconsole, setpropertyvalue Rotation 0.5,
+        // TextString and Height 4).
+        [Theory]
+        [InlineData("Rotation", "28.64788975654116", "2 (7.507, 87.712) (30, 100)", 2.5)]
+        [InlineData("Contents", "Plate 10 longer", "2 (-17.084, 100) (30, 100)", 2.5)]
+        [InlineData("Model text height", "4", "2 (9.495, 100) (30, 100)", 2.0)]
+        [InlineData("Paper text height", "2", "2 (9.495, 100) (30, 100)", 2.0)]
+        public void TheWordsOfAnAnnotativeTextChangedStayHeldByTheCurrentScalesPoint(
+            string label,
+            string value,
+            string current,
+            double height
+        )
+        {
+            CadDocument document = TwoScales(out DxfDBText text);
+            Set(document, text, "Justify", "Right");
+            string before = document.Database.ToText();
+
+            Set(document, text, label, value);
+
+            var after = Entity<DxfDBText>(document, text.Handle);
+            Assert.Equal(current, Context(document, after, "1:2"));
+            Assert.Equal("0 (10, 100) (0, 0)", Context(document, after, "1:1"));
+            Assert.Equal("0 (10, 100) (0, 0)", Record(after));
+            Assert.Equal(height, after.Height, 9);
+            Assert.Equal(0.0, after.Rotation, 9);
+
+            if (label == "Rotation")
+            {
+                Assert.Equal("29", Row(document, after, "Rotation").Value);
+            }
+
+            Assert.True(document.Undo());
+            Assert.Equal(before, document.Database.ToText());
+        }
+
+        [Fact]
+        public void ARotationOfAnAnnotativeTextLeftOnItsBaselineTurnsTheCurrentScaleAlone()
+        {
+            CadDocument document = TwoScales(out DxfDBText text);
+
+            Set(document, text, "Rotation", "28.64788975654116");
+
+            var after = Entity<DxfDBText>(document, text.Handle);
+            Assert.Equal("0 (30, 100) (0, 0)", Context(document, after, "1:2"));
+            Assert.Equal(0.0, after.Rotation, 9);
+            Assert.Equal("29", Row(document, after, "Rotation").Value);
+        }
+
+        // The Style row, CHANGE and MCP's edit_text give a style the same.
+        [Theory]
+        [InlineData("P7", "CHANGE")]
+        [InlineData("P7", "edit_text")]
+        [InlineData("AF", "CHANGE")]
+        [InlineData("AF", "edit_text")]
+        public void AStyleGivenByChangeOrEditTextIsTheStyleRows(string style, string by)
+        {
+            CadDocument rows = TwoScales(out DxfDBText wanted);
+            Set(rows, wanted, "Justify", "Right");
+            Set(rows, wanted, "Style", style);
+            CadDocument document = TwoScales(out DxfDBText text);
+            Set(document, text, "Justify", "Right");
+            string before = document.Database.ToText();
+
+            if (by == "CHANGE")
+            {
+                Run(Session(document), by, new[] { text.Handle }, Enter, Enter, Enter, style, Enter, Enter);
+            }
+            else
+            {
+                CadMake.Run(document, by, new CadMakeArgs().Set("handle", text.Handle).Set("style", style));
+            }
+
+            var expected = Entity<DxfDBText>(rows, wanted.Handle);
+            var after = Entity<DxfDBText>(document, text.Handle);
+            Assert.Equal(style, after.TextStyleName);
+            Assert.Equal(expected.Annotative, after.Annotative);
+            Assert.Equal(expected.Height, after.Height, 9);
+            Assert.Equal(expected.WidthFactor, after.WidthFactor, 9);
+            Assert.Equal(Record(expected), Record(after));
+
+            if (style == "AF")
+            {
+                Assert.Equal("2 (5.394, 100) (30, 100)", Context(document, after, "1:2"));
+                Assert.Equal("0 (10, 100) (0, 0)", Context(document, after, "1:1"));
+            }
+
+            Assert.True(document.Undo());
+            Assert.Equal(before, document.Database.ToText());
+        }
+
         private static CadDocument Leading(out CadCommandSession session)
         {
             CadDocument document = Blank();

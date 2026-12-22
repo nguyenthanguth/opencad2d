@@ -52,6 +52,20 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gives a text a style (<see cref="ApplyStyle"/>) as the Style row does: an annotative one of several scales keeps the
+        /// words of the current scale by their point, and one made plain is left as that scale shows it.
+        /// </summary>
+        internal static void GiveStyle(CadDocument document, DxfDBText text, string name)
+        {
+            Action<DxfEntity> each = e => ApplyStyle(document.Database, (DxfDBText)e, name);
+
+            if (!WriteAnnotative(document, "Style", name, text, each))
+            {
+                each(text);
+            }
+        }
+
+        /// <summary>
         /// Writes a text backwards or upside down, or not: an aligned or fitted one written backwards is turned half round, as
         /// AutoCAD 2021 turns it. A justified one is placed anew by the edit (<see cref="CadCommands.RealignIfDriven"/>).
         /// </summary>

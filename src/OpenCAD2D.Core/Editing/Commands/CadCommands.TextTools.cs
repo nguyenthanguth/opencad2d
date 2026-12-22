@@ -307,13 +307,21 @@ namespace OpenCAD2D
             || text.HorizontalMode == DxfTextHorizontalMode.TextFit;
 
         /// <summary>
+        /// Whether a justification is one a text cannot take: AutoCAD 2021 makes no annotative text Aligned or Fit (neither
+        /// setpropertyvalue nor JUSTIFYTEXT), and no Aligned or Fit text annotative.
+        /// </summary>
+        internal static bool CannotSpan(DxfDBText text, DxfAttachmentPoint target) =>
+            text.Annotative == DxfAnnotativeStates.True
+            && (target == DxfAttachmentPoint.BaseAlign || target == DxfAttachmentPoint.BaseFit);
+
+        /// <summary>
         /// Changes a <see cref="DxfDBText"/>'s justification and keeps its words where they stand, as AutoCAD 2021's JUSTIFYTEXT:
         /// the start of its baseline stays, and the alignment point goes where the new justification holds the words from
         /// there, "Plate 10" 5 high in arial.ttf justified Right from (0, 100) to (25.631, 100).
         /// </summary>
         internal static void RejustifyDbText(CadDocument document, DxfDBText dbText, DxfAttachmentPoint target)
         {
-            if (dbText.Justify == target)
+            if (dbText.Justify == target || CannotSpan(dbText, target))
             {
                 return;
             }
