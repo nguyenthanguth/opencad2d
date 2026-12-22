@@ -299,7 +299,8 @@ namespace OpenCAD2D
         /// <summary>
         /// The point a coordinate row of the palette belongs to, as AutoCAD 2021's Properties offers a pick-point button on it: the
         /// label without its axis, "Center" for Center X, Center Y and Center Z of a circle, an arc, an ellipse or a viewport,
-        /// "Start" and "End" of a line, "Position" of a text, an MTEXT, a block reference or an OLE object, "Vertex" of a polyline.
+        /// "Start" and "End" of a line, "Position" of a text, an MTEXT, a block reference or an OLE object, "Text alignment" of a
+        /// text, "Vertex" of a polyline.
         /// Null for any other row: Radius, Scale X, Origin X of a hatch, Text position X of a dimension.
         /// </summary>
         internal static string PointName(string label)
@@ -317,7 +318,13 @@ namespace OpenCAD2D
             }
 
             string name = label.Substring(0, label.Length - 2);
-            return name == "Start" || name == "End" || name == "Center" || name == "Position" || name == "Vertex"
+            return
+                name == "Start"
+                || name == "End"
+                || name == "Center"
+                || name == "Position"
+                || name == "Text alignment"
+                || name == "Vertex"
                 ? name
                 : null;
         }
@@ -757,14 +764,14 @@ namespace OpenCAD2D
                             write = e => ((DxfDBText)e).Rotation = Direction(db, v);
                             return number ? null : notNumber;
                         case "Position X":
-                            write = e => Shift(e, v - ((DxfDBText)e).Position.X, 0.0, 0.0);
-                            return number ? null : notNumber;
                         case "Position Y":
-                            write = e => Shift(e, 0.0, v - ((DxfDBText)e).Position.Y, 0.0);
-                            return number ? null : notNumber;
                         case "Position Z":
-                            write = e => Shift(e, 0.0, 0.0, v - ((DxfDBText)e).Position.Z);
-                            return number ? null : notNumber;
+                            write = e => MovePosition(db, (DxfDBText)e, label, v);
+                            return ((DxfDBText)entity).IsDefaultAlignment || CadCommands.IsSpanned((DxfDBText)entity)
+                                ? number
+                                    ? null
+                                    : notNumber
+                                : "Position is read-only for a justified text: set Text alignment.";
                     }
 
                     break;

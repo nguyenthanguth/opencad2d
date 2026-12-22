@@ -216,7 +216,7 @@ namespace OpenCAD2D
                 case "Type":
                 {
                     bool spline = string.Equals(text, "Spline", StringComparison.OrdinalIgnoreCase);
-                    write = e => ((DxfLeader)e).IsSplined = spline;
+                    write = e => SetSplined((DxfLeader)e, spline);
                     error =
                         spline || string.Equals(text, "Straight", StringComparison.OrdinalIgnoreCase)
                             ? null
@@ -233,12 +233,132 @@ namespace OpenCAD2D
                 }
 
                 case "Arrow size":
-                    write = e => ((DxfLeader)e).Dimasz = v;
+                    write = e => SetArrowSize((DxfLeader)e, v);
                     error = number && v > 0.0 ? null : notPositive;
                     return true;
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Draws a leader straight or as a spline as AutoCAD 2021's Type row does: a spline loses the hook line's vertex, and a
+        /// leader made straight again takes a hook where it points to words or a frame and its last segment is steeper than 15
+        /// degrees, DIMASZ long.
+        /// </summary>
+        private static void SetSplined(DxfLeader leader, bool spline)
+        {
+            if (spline == leader.IsSplined)
+            {
+                return;
+            }
+
+            leader.IsSplined = spline;
+            int count = leader.NumVertices;
+            GeoVector3 horizontal = HorizontalOf(leader, out bool left);
+
+            if (spline)
+            {
+                if (leader.HasHookLine && count > 2)
+                {
+                    leader.SetVertexAt(count - 2, leader.VertexAt(count - 1));
+                    leader.RemoveLastVertex();
+                    leader.SetMade(false, left, leader.AnnoHeight, leader.AnnoWidth, horizontal);
+                }
+
+                return;
+            }
+
+            bool worded =
+                leader.AnnoType == DxfAnnotationType.MText || leader.AnnoType == DxfAnnotationType.FeatureControlFrame;
+            double length = leader.Dimasz * (leader.Dimscale > 0.0 ? leader.Dimscale : 1.0);
+
+            if (leader.HasHookLine || !worded || count < 2 || !(length > Tolerance.Default.EqualPoint))
+            {
+                return;
+            }
+
+            GeoPoint3 end = leader.VertexAt(count - 1);
+            GeoVector3 way = leader.VertexAt(count - 2).GetVectorTo(end);
+            double along = way.DotProduct(horizontal);
+            double across = way.DotProduct(leader.Normal.CrossProduct(horizontal));
+
+            if (Math.Abs(across) <= CadCommands.LeaderHookSlope * Math.Abs(along))
+            {
+                return;
+            }
+
+            double back = along < -Tolerance.Default.EqualPoint ? -length : length;
+            leader.SetVertexAt(count - 1, end - horizontal * back);
+            leader.AppendVertex(end);
+            leader.SetMade(true, left, leader.AnnoHeight, leader.AnnoWidth, horizontal);
+        }
+
+        /// <summary>
+        /// Sets a leader's arrow size, and with it the length of its hook line, DIMASZ times DIMSCALE back from the last vertex:
+        /// a leader from (0, 0) to (20, 20) with a hook from (17.5, 20) hooks from (15, 20) at an arrow size of 5.
+        /// </summary>
+        private static void SetArrowSize(DxfLeader leader, double size)
+        {
+            double old = leader.Dimasz;
+            leader.Dimasz = size;
+            int count = leader.NumVertices;
+
+            if (leader.IsSplined || !leader.HasHookLine || count < 3)
+            {
+                return;
+            }
+
+            GeoPoint3 end = leader.VertexAt(count - 1);
+            GeoVector3 hook = leader.VertexAt(count - 2).GetVectorTo(end);
+            double length = hook.Length;
+            GeoVector3 horizontal = HorizontalOf(leader, out _);
+
+            // Only a last segment along the leader's horizontal is a hook line: a record of no group 75 reads as having one.
+            if (
+                !(length > Tolerance.Default.EqualPoint)
+                || hook.CrossProduct(horizontal).Length > Tolerance.Default.EqualPoint
+            )
+            {
+                return;
+            }
+
+            // A DIMSCALE of nought scales by the layout: the hook there was says by how much.
+            double scale =
+                leader.Dimscale > 0.0 ? leader.Dimscale
+                : old > 0.0 ? length / old
+                : 1.0;
+            leader.SetVertexAt(count - 2, end - hook * (size * scale / length));
+        }
+
+        /// <summary>A leader's horizontal direction (group 211, the world's X where it has none) and its hook line direction flag (74).</summary>
+        private static GeoVector3 HorizontalOf(DxfLeader leader, out bool left)
+        {
+            double x = 1.0;
+            double y = 0.0;
+            double z = 0.0;
+            left = false;
+
+            foreach (DxfTypedValue group in leader.Item.File.GroupsOf(leader.Item))
+            {
+                switch (group.TypeCode)
+                {
+                    case 74:
+                        left = Convert.ToInt32(group.Value, CultureInfo.InvariantCulture) != 0;
+                        break;
+                    case 211:
+                        x = Convert.ToDouble(group.Value, CultureInfo.InvariantCulture);
+                        break;
+                    case 221:
+                        y = Convert.ToDouble(group.Value, CultureInfo.InvariantCulture);
+                        break;
+                    case 231:
+                        z = Convert.ToDouble(group.Value, CultureInfo.InvariantCulture);
+                        break;
+                }
+            }
+
+            return new GeoVector3(x, y, z);
         }
 
         /// <summary>The arrowhead a typed name stands for: one of <see cref="CadArrowheads.Names"/>, or a block of the drawing; null for none.</summary>
@@ -376,21 +496,15 @@ namespace OpenCAD2D
                         ((DxfDBText)entity).TextStyleName,
                         StringComparison.OrdinalIgnoreCase
                     );
-                    write = e => ((DxfDBText)e).TextStyleName = name ?? text;
+                    write = e => ApplyStyle(db, (DxfDBText)e, name ?? text);
                     error = has || same ? null : "The drawing has no text style \"" + text + "\".";
                     return true;
                 }
 
                 case "Justify":
                 {
-                    bool ok = CadCommands.TryParseTextJustify(
-                        text,
-                        out DxfAttachmentPoint target,
-                        out int across,
-                        out int level
-                    );
-                    write = e =>
-                        CadCommands.RejustifyDbText(CadDocument.Showing(db), (DxfDBText)e, target, across, level);
+                    bool ok = CadCommands.TryParseTextJustify(text, out DxfAttachmentPoint target);
+                    write = e => CadCommands.MoveDbTextJustify(CadDocument.Showing(db), (DxfDBText)e, target);
                     error = ok
                         ? null
                         : "Justify is one of " + string.Join(", ", CadProperties.TextJustifyChoices) + ".";
@@ -404,6 +518,26 @@ namespace OpenCAD2D
                 case "Obliquing":
                     write = e => ((DxfDBText)e).Oblique = v * Math.PI / 180.0;
                     error = number && Math.Abs(v) <= 85.0 ? null : "Obliquing is a number between -85 and 85.";
+                    return true;
+                case "Backward":
+                case "Upside down":
+                    bool backward = label == "Backward";
+                    return Flag(
+                        text,
+                        CadProperties.YesNoChoices,
+                        label,
+                        (e, on) => Mirror(db, (DxfDBText)e, backward, on),
+                        out write,
+                        out error
+                    );
+                case "Text alignment X":
+                case "Text alignment Y":
+                case "Text alignment Z":
+                    write = e => MoveAlignment(db, (DxfDBText)e, label, v);
+                    error =
+                        ((DxfDBText)entity).IsDefaultAlignment ? "A text justified Left has no alignment point."
+                        : number ? null
+                        : notNumber;
                     return true;
             }
 

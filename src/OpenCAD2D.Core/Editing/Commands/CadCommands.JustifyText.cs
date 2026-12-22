@@ -11,8 +11,8 @@ namespace OpenCAD2D
         /// <summary>
         /// JUSTIFYTEXT: "Select objects:", then "Enter a justification option [Left/Align/Fit/Center/Middle/Right/TL/TC/TR/ML/MC/MR/BL/BC/BR]
         /// &lt;Left&gt;:". Each text is given the justification and stays where it is drawn: a TEXT keeps its first point and is
-        /// held by the point of its box the option names (Right by the end of its baseline, Align and Fit by it too, with the
-        /// first point as the other end); an MTEXT is attached by the matching corner of its words, Left, Align and Fit by the
+        /// held by the point the option names of the words as its fonts measure them (<see cref="RejustifyDbText"/>; Right by
+        /// the end of its baseline, Align and Fit by it too, with the first point as the other end); an MTEXT is attached by the matching corner of its words, Left, Align and Fit by the
         /// bottom left, Center by the bottom middle, Middle by the centre and Right by the bottom right, as AutoCAD 2021's
         /// console attaches it. The option is kept for the next run.
         /// </summary>
@@ -90,7 +90,7 @@ namespace OpenCAD2D
                             return;
                         }
 
-                        ApplyDbTextJustify((DxfDBText)target, text, frame, across, level);
+                        RejustifyDbText(c.Document, (DxfDBText)target, text);
                     }));
             }
 

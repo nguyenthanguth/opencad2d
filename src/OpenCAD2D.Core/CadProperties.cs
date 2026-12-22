@@ -1607,23 +1607,26 @@ namespace OpenCAD2D
                     words.Add(Row("Rotation", () => f.Angle(text.Rotation)));
                     words.Add(Row("Width factor", () => Length(text.WidthFactor)));
                     words.Add(Row("Obliquing", () => f.Degrees(text.Oblique)));
+                    words.AddRange(TextAlignmentRows(text, f));
                     groups.Add(new CadPropertyGroup("Text", words));
+                    bool held = !text.IsDefaultAlignment && !CadCommands.IsSpanned(text);
                     Group(
                         "Geometry",
-                        Row("Position X", () => Length(f.Point(text.Position).X)),
-                        Row("Position Y", () => Length(f.Point(text.Position).Y)),
-                        Row("Position Z", () => Length(f.Point(text.Position).Z))
+                        Row("Position X", () => Length(f.Point(text.Position).X), held),
+                        Row("Position Y", () => Length(f.Point(text.Position).Y), held),
+                        Row("Position Z", () => Length(f.Point(text.Position).Z), held)
                     );
+                    var misc = new List<CadPropertyRow>();
 
                     if (text is DxfAttributeDefinition mode)
                     {
-                        Group(
-                            "Misc",
-                            Pick("Invisible", () => YesNo(mode.Invisible), YesNoChoices),
-                            Pick("Constant", () => YesNo(mode.Constant), YesNoChoices)
-                        );
+                        misc.Add(Pick("Invisible", () => YesNo(mode.Invisible), YesNoChoices));
+                        misc.Add(Pick("Constant", () => YesNo(mode.Constant), YesNoChoices));
                     }
 
+                    misc.Add(Pick("Upside down", () => YesNo(text.IsMirroredInY), YesNoChoices));
+                    misc.Add(Pick("Backward", () => YesNo(text.IsMirroredInX), YesNoChoices));
+                    groups.Add(new CadPropertyGroup("Misc", misc));
                     break;
                 }
                 case DxfMText mtext:

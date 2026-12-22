@@ -802,7 +802,7 @@ namespace OpenCAD2D
             (text is DxfAttributeReference reference && reference.IsMTextAttribute)
             || (text is DxfAttributeDefinition definition && definition.IsMTextAttributeDefinition);
 
-        private static void RealignDbText(CadDocument document, DxfDBText text)
+        internal static void RealignDbText(CadDocument document, DxfDBText text)
         {
             if (document == null || text == null || text.IsDefaultAlignment)
             {

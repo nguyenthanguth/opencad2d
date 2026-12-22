@@ -22,7 +22,7 @@ namespace OpenCAD2D
         private static readonly string[] LeaderAnnotations = { "Tolerance", "Copy", "Block", "None", "Mtext" };
 
         // The steepest last segment that takes no hook: AutoCAD 2021 hooks one of 15.1 degrees and not one of 14.9.
-        private static readonly double LeaderHookSlope = Math.Tan(15.0 * Math.PI / 180.0);
+        internal static readonly double LeaderHookSlope = Math.Tan(15.0 * Math.PI / 180.0);
 
         /// <summary>What a leader points to, as LEADER and QLEADER give it.</summary>
         private sealed class LeaderWords

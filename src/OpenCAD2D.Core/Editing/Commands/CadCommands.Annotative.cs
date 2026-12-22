@@ -1473,7 +1473,7 @@ namespace OpenCAD2D
             );
         }
 
-        private static bool TryUpdateFromStyle(DxfDatabase database, DxfEntity entity, Tolerance tolerance, bool apply)
+        internal static bool TryUpdateFromStyle(DxfDatabase database, DxfEntity entity, Tolerance tolerance, bool apply)
         {
             if (entity is DxfMText || (entity is DxfDBText && !(entity is DxfAttributeReference)))
             {
