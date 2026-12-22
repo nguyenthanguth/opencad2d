@@ -262,7 +262,7 @@ namespace OpenCAD2D
                 title = row.Group;
                 IReadOnlyList<string> choices =
                     _only != null && _only != row.Label ? row.Choices
-                    : row.Label == "Dim style" ? CadDimStyleEditor.Styles(f.Database).Select(s => s.Name).ToList()
+                    : row.Label == "Dim style" ? f.DimStyles(dimension.DimensionStyleName)
                     : row.Label == "Text style" ? TextStyles(f.Database)
                     : row.Choices;
                 rows.Add(

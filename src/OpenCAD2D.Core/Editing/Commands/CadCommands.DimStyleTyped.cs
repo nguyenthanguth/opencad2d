@@ -192,14 +192,30 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            // The variables of each kind are worked out once a command, not once an object; -1 is an object of no kind.
+            var kinds = new Dictionary<int, DxfDimStyleTableRecord>();
+            string current = CadDimStyleEditor.Current(c.Database);
+
             ChangeStyled(
                 c,
                 "Apply",
                 (entity, document) =>
                 {
                     DxfDatabase database = document.Database;
-                    string style = CadDimStyleEditor.Current(database);
-                    DxfDimStyleTableRecord data = database.GetDimstyleData();
+                    CadDimStyleKind? kind = CadDimStyleEditor.KindOf(entity);
+                    int key = kind.HasValue ? (int)kind.Value : -1;
+
+                    // Each takes the child style of its kind, the overrides of the current style over it.
+                    if (!kinds.TryGetValue(key, out DxfDimStyleTableRecord data))
+                    {
+                        data =
+                            current == null
+                                ? database.GetDimstyleData()
+                                : CadDimStyleEditor.KindData(database, database.DimStyleTable[current], kind);
+                        kinds.Add(key, data);
+                    }
+
+                    string style = current == null ? null : data.Name;
 
                     switch (entity)
                     {
@@ -257,7 +273,7 @@ namespace OpenCAD2D
 
                 string name = c.Input.Text.Trim();
 
-                if (!CadLayerEditor.IsLayerName(name) || name.IndexOf('$') >= 0)
+                if (!CadLayerEditor.IsLayerName(name))
                 {
                     c.Write("Invalid style name.");
                     continue;
@@ -309,7 +325,7 @@ namespace OpenCAD2D
             c.OpenUndoStep();
             CadEditResult result = exists
                 ? CadDimStyleEditor.Apply(c.Document, name, values)
-                : CadDimStyleEditor.Add(c.Document, name, current, values);
+                : CadDimStyleEditor.AddNamed(c.Document, name, current, values, true);
 
             if (result.Succeeded)
             {
@@ -552,7 +568,8 @@ namespace OpenCAD2D
             c.Write(string.Empty);
             bool any = false;
 
-            foreach (DxfDimStyleTableRecord style in CadDimStyleEditor.Styles(c.Database))
+            // Every style, the children too, as AutoCAD 2021's ? lists ABC$0 beside ABC.
+            foreach (DxfDimStyleTableRecord style in c.Database.DimStyleTable.Where(s => !string.IsNullOrEmpty(s.Name)))
             {
                 if (!CadWildcard.IsMatch(style.Name, pattern, true))
                 {
@@ -688,27 +705,18 @@ namespace OpenCAD2D
                 .FirstOrDefault(n => string.Equals(n, listed, StringComparison.OrdinalIgnoreCase))
                 ?? listed;
 
-        /// <summary>The style a dimension's own name stands for: a name AutoCAD keeps for one kind of dimension (ISO-25$0) is of the style before the $.</summary>
+        /// <summary>
+        /// The style a dimension's own name stands for: a child style AutoCAD keeps for one kind of dimension (ISO-25$0 of
+        /// ISO-25) is of its parent, as is a name of that form no style has; ABC$1 and NOPARENT$0 are styles of their own.
+        /// </summary>
         private static string BaseDimStyle(DxfDatabase database, string name)
         {
-            if (string.IsNullOrEmpty(name))
-            {
-                return name;
-            }
-
-            int mark = name.IndexOf('$');
-
-            if (mark > 0)
-            {
-                string parent = name.Substring(0, mark);
-
-                if (database.DimStyleTable.Has(parent) || !database.DimStyleTable.Has(name))
-                {
-                    return parent;
-                }
-            }
-
-            return name;
+            string parent = CadDimStyleEditor.ParentStyleName(name);
+            return
+                parent != null
+                && (!database.DimStyleTable.Has(name) || CadDimStyleEditor.KindParent(database, name) != null)
+                ? parent
+                : name;
         }
     }
 }

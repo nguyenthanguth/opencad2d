@@ -9,7 +9,7 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// Package fp6: PURGE and the block the Block Editor has open, the Standard multileader and table styles every drawing
-    /// has, MLEADERSCALE and a modified current style, a dimension style renamed with its children, TEXTEDIT on a
+    /// has, MLEADERSCALE and a modified current style, a dimension style renamed beside its children, TEXTEDIT on a
     /// locked layer, and the multiline attribute through ATTSYNC, ATTREDEF, the Enhanced Attribute Editor and ATTIPEDIT.
     /// </summary>
     public sealed class Fp6StylesAttributesBlockEditorTests : IDisposable
@@ -258,7 +258,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void RenamingADimensionStyle_KeepsItsChildrenWithIt_InOneUndoStep()
+        public void RenamingADimensionStyle_LeavesItsChildren_InOneUndoStep()
         {
             CadDocument document = WithChildStyles();
             CadEditResult renamed = CadDimStyleEditor.Rename(document, "PARENT", "RENAMED");
@@ -266,25 +266,21 @@ namespace OpenCAD2D.UnitTest
 
             DxfSymbolTable styles = document.Database.DimStyleTable;
             Assert.True(styles.Has("RENAMED"));
-            Assert.True(styles.Has("RENAMED$4"));
-            Assert.True(styles.Has("RENAMED$0"));
             Assert.False(styles.Has("PARENT"));
-            Assert.False(styles.Has("PARENT$4"));
-            Assert.False(styles.Has("PARENT$0"));
-
-            // A style of a name that only begins as the parent's does is not its child.
+            Assert.True(styles.Has("PARENT$4"));
+            Assert.True(styles.Has("PARENT$0"));
+            Assert.False(styles.Has("RENAMED$4"));
+            Assert.False(styles.Has("RENAMED$0"));
             Assert.True(styles.Has("PARENTAL$4"));
 
             Assert.True(document.Undo());
             styles = document.Database.DimStyleTable;
             Assert.True(styles.Has("PARENT"));
-            Assert.True(styles.Has("PARENT$4"));
-            Assert.True(styles.Has("PARENT$0"));
-            Assert.False(styles.Has("RENAMED$4"));
+            Assert.False(styles.Has("RENAMED"));
         }
 
         [Fact]
-        public void ADimensionDrawnInAChildStyle_FollowsTheRenamedChild()
+        public void ADimensionDrawnInAChildStyle_StaysInItWhenTheParentIsRenamed()
         {
             CadDocument document = WithChildStyles();
             DxfDatabase db = document.Database;
@@ -295,20 +291,20 @@ namespace OpenCAD2D.UnitTest
 
             CadEditResult renamed = CadDimStyleEditor.Rename(document, "PARENT", "RENAMED");
             Assert.True(renamed.Succeeded, renamed.Message);
-            Assert.Equal("RENAMED$0", dim.DimensionStyle.Name);
+            Assert.Equal("PARENT$0", dim.DimensionStyle.Name);
         }
 
         [Fact]
-        public void RenamingADimensionStyle_IsRefused_WhenAChildsNewNameIsTaken()
+        public void RenamingADimensionStyle_IsTaken_WhereTheTableHasAChildOfTheNewName()
         {
             CadDocument document = WithChildStyles();
             document.Database.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = "RENAMED$4" });
             CadEditResult result = CadDimStyleEditor.Rename(document, "PARENT", "RENAMED");
 
-            Assert.False(result.Succeeded);
-            Assert.True(document.Database.DimStyleTable.Has("PARENT"));
+            Assert.True(result.Succeeded, result.Message);
+            Assert.True(document.Database.DimStyleTable.Has("RENAMED"));
+            Assert.True(document.Database.DimStyleTable.Has("RENAMED$4"));
             Assert.True(document.Database.DimStyleTable.Has("PARENT$4"));
-            Assert.False(document.Database.DimStyleTable.Has("RENAMED"));
         }
 
         private static CadDocument OnALockedLayer(out string text, out string mtext)

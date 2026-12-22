@@ -28,7 +28,7 @@ namespace OpenCAD2D
             bool fromDim = false
         )
         {
-            DxfDimStyleTableRecord style = DimStyle(c);
+            DxfDimStyleTableRecord style = DimStyle(c, CadDimStyleKind.Ordinate);
 
             if (style == null)
             {
@@ -76,7 +76,7 @@ namespace OpenCAD2D
 
                 if (throughVp != null)
                 {
-                    effectiveStyle = DimStyle(c);
+                    effectiveStyle = DimStyle(c, CadDimStyleKind.Ordinate);
                     ApplyViewportScale(effectiveStyle, throughVp);
                 }
 
@@ -102,7 +102,7 @@ namespace OpenCAD2D
                     yield return CadPrompt
                         .ForPoint("Specify leader endpoint", feature, leaderKeywords)
                         .Refusing("Invalid point input.")
-                        .Previewing(DimPreview(c, input =>
+                        .Previewing(DimPreview(c, effectiveStyle, input =>
                             {
                                 CadUcs system = c.Session.Ucs;
                                 GeoVector2 way = system.ToUcs(input.Point - feature);

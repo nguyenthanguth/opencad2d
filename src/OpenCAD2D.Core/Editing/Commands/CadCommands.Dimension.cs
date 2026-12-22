@@ -152,7 +152,7 @@ namespace OpenCAD2D
             GeoPoint2? lastBefore = null
         )
         {
-            DxfDimStyleTableRecord style = DimStyle(c);
+            DxfDimStyleTableRecord style = DimStyle(c, CadDimStyleKind.Linear);
 
             if (style == null)
             {
@@ -320,7 +320,7 @@ namespace OpenCAD2D
                 bool isRotated = rotated;
                 double? turned = textAngle;
 
-                yield return location.Previewing(DimPreview(c, input =>
+                yield return location.Previewing(DimPreview(c, style, input =>
                     {
                         GeoPoint2 a = p1;
                         GeoPoint2 b = second;
@@ -680,7 +680,18 @@ namespace OpenCAD2D
             return WithTextAngle(
                 style,
                 made,
-                Linear(style, Dimscale(c), textHeight, p1, p2, q1, q2, drawnWords, turned: textAngle, lineAngle: angle),
+                Linear(
+                    style,
+                    DrawnScale(c, style),
+                    textHeight,
+                    p1,
+                    p2,
+                    q1,
+                    q2,
+                    drawnWords,
+                    turned: textAngle,
+                    lineAngle: angle
+                ),
                 textAngle
             );
         }
@@ -689,7 +700,11 @@ namespace OpenCAD2D
         /// The preview of the dimension the point at the cursor would make: its picture, each part on the layer and in the
         /// colour the dimension gives it once made, as a picture of layer 0 and colour ByBlock takes the dimension's.
         /// </summary>
-        private static CadPreview DimPreview(CadCommandContext c, Func<CadInput, List<DxfEntity>> picture)
+        private static CadPreview DimPreview(
+            CadCommandContext c,
+            DxfDimStyleTableRecord style,
+            Func<CadInput, List<DxfEntity>> picture
+        )
         {
             string dimLayer = c.Session.DimLayer;
             string layer =
@@ -697,7 +712,6 @@ namespace OpenCAD2D
                     ? c.Database.LayerTable[dimLayer].Name
                 : !string.IsNullOrEmpty(dimLayer) && CadLayerEditor.IsLayerName(dimLayer) ? dimLayer
                 : c.Database.Clayer;
-            DxfDimStyleTableRecord style = DimStyle(c);
             return CadPreview.Making(c, input =>
             {
                 List<DxfEntity> parts = picture(input);
@@ -878,7 +892,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> DimRadial(CadCommandContext c, bool diameter)
         {
-            DxfDimStyleTableRecord style = DimStyle(c);
+            DxfDimStyleTableRecord style = DimStyle(c, diameter ? CadDimStyleKind.Diameter : CadDimStyleKind.Radius);
 
             if (style == null)
             {
@@ -942,7 +956,7 @@ namespace OpenCAD2D
                     .ForPoint("Specify dimension line location", center, DimTextAngleKeywords)
                     .Refusing("Invalid point input.")
                     .Previewing(
-                        DimPreview(c, input =>
+                        DimPreview(c, style, input =>
                             RadialMade(c, style, center, radius, diameter, input.Point, words, turned, pickedAt, out _)
                         )
                     );
@@ -1089,7 +1103,7 @@ namespace OpenCAD2D
             // off the line it was picked on, DIMTMOVE 1, 20.9794 out on it and writes it with the words at their default place.
             List<DxfEntity> picture = RadialLaidOut(
                 style,
-                Dimscale(c),
+                DrawnScale(c, style),
                 textHeight,
                 center,
                 radius,
@@ -1172,7 +1186,7 @@ namespace OpenCAD2D
             PolySide secondSide = null
         )
         {
-            DxfDimStyleTableRecord style = DimStyle(c);
+            DxfDimStyleTableRecord style = DimStyle(c, CadDimStyleKind.Angular);
 
             if (style == null)
             {
@@ -1507,7 +1521,7 @@ namespace OpenCAD2D
                 words = DimTextDefault(c, style, sweep, angular: true);
                 List<DxfEntity> laid = AngularLaidOut(
                     style,
-                    Dimscale(c),
+                    DrawnScale(c, style),
                     TextHeight(c, style),
                     vertex,
                     radius,
@@ -1587,7 +1601,7 @@ namespace OpenCAD2D
                         .ForPoint("Specify dimension arc line location", vertex, DimAngularLocationKeywords)
                         .Refusing("Invalid point input.");
                 yield return ask.Previewing(
-                    DimPreview(c, input => AngularMade(input.Point, shown, lockedQuadrant, turned, out _, out _))
+                    DimPreview(c, style, input => AngularMade(input.Point, shown, lockedQuadrant, turned, out _, out _))
                 );
 
                 if (c.Input.Is("Text") || (!fromDim && c.Input.Is("Mtext")))
@@ -1916,13 +1930,14 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The variables a dimension to be made is drawn by, as AutoCAD 2021 draws a new one: the drawing's current ones (its
-        /// header's), named as the style it is drawn in (see <see cref="NamedDimStyle"/>), DIMSCALE the scale it is drawn by
+        /// header's), named as the style it is drawn in (see <see cref="NamedDimStyle"/>), the child style of its
+        /// <paramref name="kind"/> where there is one (see <see cref="CadDimStyleEditor.KindData"/>), DIMSCALE the scale it is drawn by
         /// (see <see cref="Dimscale"/>); null where the drawing has no style. <c>Place</c> writes each other than the
         /// style's as an override: DIMASZ 5 typed over a style of 2.5 draws arrowheads 5 long and writes <c>1070 41, 1040 5</c>.
         /// Where <c>$DIMSTYLE</c> names no style of the drawing, the header is drawn by all the same, in the style fallen back
         /// on, each variable other than that style's written as an override.
         /// </summary>
-        private static DxfDimStyleTableRecord DimStyle(CadCommandContext c)
+        private static DxfDimStyleTableRecord DimStyle(CadCommandContext c, CadDimStyleKind? kind)
         {
             DxfDimStyleTableRecord style = NamedDimStyle(c);
 
@@ -1931,9 +1946,11 @@ namespace OpenCAD2D
                 return null;
             }
 
-            DxfDimStyleTableRecord drawn = c.Database.GetDimstyleData();
-            drawn.Name = style.Name;
-            drawn.Keep(DxfDimVariable.Named("Dimscale"), Dimscale(c));
+            DxfDimStyleTableRecord drawn = CadDimStyleEditor.KindData(c.Database, style, kind);
+            drawn.Keep(
+                DxfDimVariable.Named("Dimscale"),
+                AnnotationDimscale(c, drawn) ?? LeaderScale(c, drawn.Dimscale)
+            );
             return drawn;
         }
 
@@ -4446,15 +4463,16 @@ namespace OpenCAD2D
         /// model space is worked through (2 through one of 1:2), else 1, as a leader takes it. <c>Place</c> writes it as an
         /// override where it is not the style's. DIMSCALE 100 typed with the style's 1 draws arrowheads of 2.5 as 250.
         /// </summary>
-        private static double Dimscale(CadCommandContext c) => AnnotationDimscale(c) ?? LeaderScale(c);
+        private static double Dimscale(CadCommandContext c) => AnnotationDimscale(c, null) ?? LeaderScale(c);
 
         /// <summary>
         /// The DIMSCALE a dimension drawn by <paramref name="style"/> is drawn by: the style's, where it is above nought, as
         /// <see cref="DimStyle"/> gives the current one and a row its base's (DIMCONTINUE from a dimension of DIMSCALE 2 draws
-        /// at 2 whatever is current); else the current one (<see cref="Dimscale"/>).
+        /// at 2 whatever is current); else one over the annotation scale where that style is annotative, else as
+        /// <see cref="Dimscale"/>.
         /// </summary>
         private static double DrawnScale(CadCommandContext c, DxfDimStyleTableRecord style) =>
-            style.Dimscale > 0.0 ? style.Dimscale : Dimscale(c);
+            style.Dimscale > 0.0 ? style.Dimscale : AnnotationDimscale(c, style) ?? LeaderScale(c);
 
         /// <summary>Whether DIMASSOC is 0 (create exploded dimension entities directly in space).</summary>
         private static bool IsExplodedDim(CadCommandContext c) => c.Database.DimAssoc == 0;

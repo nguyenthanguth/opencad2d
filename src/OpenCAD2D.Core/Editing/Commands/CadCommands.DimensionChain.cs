@@ -84,7 +84,7 @@ namespace OpenCAD2D
             GeoPoint2? seedOrigin = null
         )
         {
-            if (DimStyle(c) == null)
+            if (DimStyle(c, null) == null)
             {
                 c.Write("The drawing has no dimension style to draw in.");
                 yield break;
@@ -171,8 +171,9 @@ namespace OpenCAD2D
                 // in the current style with its overrides and DIMSCALE, on the current layer whatever DIMLAYER names, DIMCONTINUE
                 // still writing 279 1.
                 bool fromBase = ContinuesFromBase(c);
-                DxfDimStyleTableRecord style = fromBase ? RowStyle(c, chain.Base) : DimStyle(c);
-                DxfDimStyleTableRecord moving = fromBase ? RowStyle(c, chain.Base) : DimStyle(c);
+                CadDimStyleKind? kind = CadDimStyleEditor.KindOf(chain.Base);
+                DxfDimStyleTableRecord style = fromBase ? RowStyle(c, chain.Base) : DimStyle(c, kind);
+                DxfDimStyleTableRecord moving = fromBase ? RowStyle(c, chain.Base) : DimStyle(c, kind);
                 string layer = fromBase ? chain.Base?.Layer : c.Database.Clayer;
 
                 if (!baseline && moving.Dimtmove == 0)
@@ -180,13 +181,13 @@ namespace OpenCAD2D
                     moving.Keep(DxfDimVariable.Named("Dimtmove"), 1);
                 }
 
-                // AutoCAD 2021 (01-h4-l4-m9.utf8.txt:120-184): DIMBASELINE always uses the current $DIMDLI scaled by the drawn
-                // dimension's DIMSCALE (base's scale under DIMCONTINUEMODE 1, current scale under DIMCONTINUEMODE 0).
-                double spacing = baseline ? offset ?? c.Database.Dimdli * DrawnScale(c, style) : 0.0;
+                double spacing = baseline
+                    ? offset ?? c.Database.Dimdli * BaselineScale(c, fromBase ? chain.Base : null, style, kind)
+                    : 0.0;
                 Chain from = chain;
 
                 // The dimension the point at the cursor would add to the row, as it is added.
-                CadPreview shown = DimPreview(c, input =>
+                CadPreview shown = DimPreview(c, style, input =>
                 {
                     Chain after = ChainNext(from, spacing, input.Point);
                     return from.Ordinate
@@ -481,12 +482,55 @@ namespace OpenCAD2D
 
             if (string.IsNullOrEmpty(name) || !c.Database.DimStyleTable.Has(name))
             {
-                return DimStyle(c);
+                return DimStyle(c, CadDimStyleEditor.KindOf(from));
             }
 
             DxfDimStyleTableRecord drawn = from.GetDimstyleData();
             drawn.Name = c.Database.DimStyleTable[name].Name;
+
+            // An annotative style's row is drawn at the annotation scale whatever its record's DIMSCALE, as AutoCAD 2021
+            // continues a dimension in an annotative ABC$0: its words 125 high at 1:50.
+            double? annotation = AnnotationDimscale(c, drawn);
+
+            if (annotation.HasValue)
+            {
+                drawn.Dimscale = annotation.Value;
+            }
+
             return drawn;
+        }
+
+        /// <summary>
+        /// The scale of $DIMDLI between the lines of DIMBASELINE, as AutoCAD 2021 spaces them: the annotation scale where the
+        /// current style is annotative, whatever the base or a child style is (3.75 at 1:50 gives 187.5); else the DIMSCALE of
+        /// <paramref name="from"/>, the base under DIMCONTINUEMODE 1 (a base in an annotative style gives 3.75 where its
+        /// DIMSCALE is 1); else, under DIMCONTINUEMODE 0 (<paramref name="from"/> null), the current DIMSCALE, that of the
+        /// child style of <paramref name="kind"/> where there is one.
+        /// </summary>
+        private static double BaselineScale(
+            CadCommandContext c,
+            DxfDimension from,
+            DxfDimStyleTableRecord style,
+            CadDimStyleKind? kind
+        )
+        {
+            double? current = AnnotationDimscale(c, null);
+
+            if (current.HasValue)
+            {
+                return current.Value;
+            }
+
+            if (from != null && c.Database.DimStyleTable.Has(from.DimensionStyleName ?? string.Empty))
+            {
+                double own = from.GetDimstyleData().Dimscale;
+                return own > 0.0 ? own : LeaderScale(c);
+            }
+
+            // An annotative child's annotation scale is not the spacing's: its own DIMSCALE is.
+            return AnnotationDimscale(c, style).HasValue
+                ? LeaderScale(c, CadDimStyleEditor.KindData(c.Database, NamedDimStyle(c), kind).Dimscale)
+                : DrawnScale(c, style);
         }
 
         /// <summary>
@@ -840,7 +884,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> QuickDimension(CadCommandContext c)
         {
-            DxfDimStyleTableRecord style = DimStyle(c);
+            DxfDimStyleTableRecord style = DimStyle(c, CadDimStyleKind.Linear);
 
             if (style == null)
             {
@@ -963,6 +1007,13 @@ namespace OpenCAD2D
                 "seTtings",
             };
 
+            // The variables of the dimensions of the mode, those of the child style of its kind.
+            DxfDimStyleTableRecord Shown() =>
+                mode == "Radius" ? DimStyle(c, CadDimStyleKind.Radius)
+                : mode == "Diameter" ? DimStyle(c, CadDimStyleKind.Diameter)
+                : mode == "Ordinate" ? DimStyle(c, CadDimStyleKind.Ordinate)
+                : style;
+
             // The dimensions put at a point, made; or, given a list, their pictures added to it, as the row previews at the cursor.
             int Dimensioned(GeoPoint2 location, List<DxfEntity> preview)
             {
@@ -982,10 +1033,11 @@ namespace OpenCAD2D
                 }
 
                 int count = 0;
+                DxfDimStyleTableRecord radial = Shown();
 
                 foreach (DxfCurve curve in round)
                 {
-                    count += RadialOf(c, style, curve, location, mode == "Diameter", preview) ? 1 : 0;
+                    count += RadialOf(c, radial, curve, location, mode == "Diameter", preview) ? 1 : 0;
                 }
 
                 return count;
@@ -995,7 +1047,7 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForPoint("Specify dimension line position,", null, keywords, mode)
-                    .Previewing(DimPreview(c, input =>
+                    .Previewing(DimPreview(c, Shown(), input =>
                         {
                             var preview = new List<DxfEntity>();
                             return Dimensioned(input.Point, preview) > 0 ? preview : null;
@@ -1295,7 +1347,7 @@ namespace OpenCAD2D
             // Lines further out are put away from the points: up or right where the line is put above or to the right of their middle.
             double middle = level ? (minY + maxY) / 2.0 : (minX + maxX) / 2.0;
             GeoVector2 square = new GeoVector2(-Math.Sin(angle), Math.Cos(angle)) * (across >= middle ? 1.0 : -1.0);
-            double spacing = style.Dimdli * (Dimscale(c) > 0.0 ? Dimscale(c) : 1.0);
+            double spacing = style.Dimdli * DrawnScale(c, style);
             int made = 0;
 
             // Ties a dimension made to what its points are tied to, numbered from the first given; false where none was made.
@@ -1338,7 +1390,7 @@ namespace OpenCAD2D
 
                 if (dimjust.HasValue)
                 {
-                    used = DimStyle(c);
+                    used = DimStyle(c, CadDimStyleKind.Linear);
                     used.Keep(DxfDimVariable.Named("Dimjust"), dimjust.Value);
                 }
 
@@ -1358,6 +1410,7 @@ namespace OpenCAD2D
                     // From the datum, else the origin of the UCS: along X where the line is put above or below the points, each
                     // leader ending on it; else along Y.
                     GeoPoint2 zero = datum ?? new GeoPoint2(ucs.Origin.X, ucs.Origin.Y);
+                    DxfDimStyleTableRecord ordinate = DimStyle(c, CadDimStyleKind.Ordinate);
 
                     foreach (GeoPoint2 point in row)
                     {
@@ -1368,7 +1421,7 @@ namespace OpenCAD2D
                             made += Tied(
                                 OrdinateDimension(
                                     c,
-                                    style,
+                                    ordinate,
                                     level,
                                     zero,
                                     ucs.Angle,
@@ -1388,7 +1441,7 @@ namespace OpenCAD2D
                         else if ((end - point).Length > c.Session.Tolerance.EqualPoint)
                         {
                             preview.AddRange(
-                                OrdinateMade(c, style, level, zero, ucs.Angle, point, end, null, null, out _, out _)
+                                OrdinateMade(c, ordinate, level, zero, ucs.Angle, point, end, null, null, out _, out _)
                             );
                             made++;
                         }
@@ -1537,7 +1590,7 @@ namespace OpenCAD2D
 
             GeoVector2 unit = toward / toward.Length;
             double textHeight = TextHeight(c, style);
-            double scale = Dimscale(c) > 0.0 ? Dimscale(c) : 1.0;
+            double scale = DrawnScale(c, style);
             GeoPoint2 chord = center + unit * radius;
             GeoPoint2 far = center - unit * radius;
             double leader = 2.0 * ArrowSize(style, scale);
@@ -1548,7 +1601,7 @@ namespace OpenCAD2D
             string words = Words(c, style, made, diameter ? 2.0 * radius : radius, null, DimensionPrefix(made));
             List<DxfEntity> picture = Radial(
                 style,
-                Dimscale(c),
+                DrawnScale(c, style),
                 textHeight,
                 center,
                 radius,

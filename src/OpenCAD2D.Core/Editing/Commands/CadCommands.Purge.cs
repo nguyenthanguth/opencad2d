@@ -603,12 +603,13 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Which dimension styles nothing uses, of what the library found free, as AutoCAD 2021's -PURGE takes a style with
-        /// those it keeps for a kind of dimension of it (FOO$0 of FOO), measured in accoreconsole: a parent stays while it or
-        /// a child is drawn in (or a child is current); a child stays while it or its parent is drawn in, so that a current
-        /// parent nothing is drawn in loses its children. Standard, which the library keeps as AutoCAD's Purge method does,
-        /// goes too where nothing uses it (a new drawing of acadiso.dwt: Deleting dimension style "Standard".). A dimension,
-        /// leader or tolerance that names no style is drawn in Standard, which the library does not count. The entities are
-        /// read only where a name matching the pattern is Standard or of such a family: of any other style the library says.
+        /// those it keeps for a kind of dimension of it (FOO$0 of FOO; $0, $2, $3, $4, $6 and $7), measured in accoreconsole:
+        /// a parent stays while it or such a child is drawn in (or is current); a child stays only while it is drawn in itself
+        /// (or current), so that FOO$0 goes where dimensions are drawn in FOO alone. FOO$1, $5, $8 and $9 are styles of their
+        /// own and keep no FOO. Standard, which the library keeps as AutoCAD's Purge method does, goes too where nothing uses it
+        /// (a new drawing of acadiso.dwt: Deleting dimension style "Standard".). A dimension, leader or tolerance that names no
+        /// style is drawn in Standard, which the library does not count. The entities are read only where a name matching the
+        /// pattern is Standard or has a kind's child: of any other style the library says.
         /// </summary>
         private static void FreeDimensionStyles(
             DxfDatabase db,
@@ -617,15 +618,16 @@ namespace OpenCAD2D
             HashSet<DxfDBObject> free
         )
         {
-            List<string> names = db.DimStyleTable.Select(s => s.Name).ToList();
+            // The parents that have a kind's child, the names read once.
+            Dictionary<string, string> names = CadDimStyleEditor.StyleNames(db.DimStyleTable);
+            var parents = new HashSet<string>(
+                names.Keys.Select(n => CadDimStyleEditor.KindParent(names, n)).Where(p => p != null),
+                StringComparer.OrdinalIgnoreCase
+            );
             List<KeyValuePair<string, DxfDBObject>> asked = candidates
                 .Where(c =>
                     CadWildcard.IsMatch(c.Key, pattern, true)
-                    && (
-                        string.Equals(c.Key, "Standard", StringComparison.OrdinalIgnoreCase)
-                        || CadDimStyleEditor.ParentStyleName(c.Key) != null
-                        || names.Any(n => n.Length > c.Key.Length && CadDimStyleEditor.IsStyleOrChild(n, c.Key))
-                    )
+                    && (string.Equals(c.Key, "Standard", StringComparison.OrdinalIgnoreCase) || parents.Contains(c.Key))
                 )
                 .ToList();
 
@@ -634,20 +636,22 @@ namespace OpenCAD2D
                 return;
             }
 
-            HashSet<string> drawn = CadDimStyleEditor.NamesDrawn(db);
+            // What is drawn in and the current style keep themselves, and a kind's child its parent; worked out once.
+            HashSet<string> kept = CadDimStyleEditor.NamesDrawn(db);
             string current = CadDimStyleEditor.Current(db);
+
+            if (current != null)
+            {
+                kept.Add(current);
+            }
+
+            kept.UnionWith(kept.Select(n => CadDimStyleEditor.KindParent(names, n)).Where(p => p != null).ToList());
 
             foreach (KeyValuePair<string, DxfDBObject> candidate in asked)
             {
                 string name = candidate.Key;
-                string parent = CadDimStyleEditor.ParentStyleName(name);
-                bool used =
-                    parent != null
-                        ? drawn.Contains(name) || drawn.Contains(parent)
-                        : CadDimStyleEditor.IsStyleOrChild(current, name)
-                            || drawn.Any(n => CadDimStyleEditor.IsStyleOrChild(n, name));
 
-                if (used)
+                if (kept.Contains(name))
                 {
                     free.Remove(candidate.Value);
                 }

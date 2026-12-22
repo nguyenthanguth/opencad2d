@@ -117,13 +117,18 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The DIMSCALE a dimension is drawn by under an annotative current dimension style: one over the annotation scale of
+        /// The DIMSCALE a dimension is drawn by where the style it is drawn in is annotative: one over the annotation scale of
         /// the space (50 at 1:50 in model space, 1 in a layout), whatever the header's DIMSCALE says, as AutoCAD 2021 does;
-        /// null where the current style is not annotative or the drawing has no such scale.
+        /// null where that style is not annotative or the drawing has no such scale. The style is the one
+        /// <paramref name="drawn"/> names, else the current one: a kind's child decides for itself, so that an annotative
+        /// ABC$0 under a plain ABC draws words of 2.5 as 125 at 1:50.
         /// </summary>
-        private static double? AnnotationDimscale(CadCommandContext c)
+        private static double? AnnotationDimscale(CadCommandContext c, DxfDimStyleTableRecord drawn)
         {
-            DxfDimStyleTableRecord style = NamedDimStyle(c);
+            DxfDimStyleTableRecord style =
+                drawn != null && c.Database.DimStyleTable.Has(drawn.Name)
+                    ? c.Database.DimStyleTable[drawn.Name]
+                    : NamedDimStyle(c);
 
             if (style == null || style.Annotative != DxfAnnotativeStates.True)
             {

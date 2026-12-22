@@ -20,7 +20,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> DimJogged(CadCommandContext c)
         {
-            DxfDimStyleTableRecord style = DimStyle(c);
+            DxfDimStyleTableRecord style = DimStyle(c, CadDimStyleKind.Radius);
 
             if (style == null)
             {
@@ -85,7 +85,7 @@ namespace OpenCAD2D
                 yield return CadPrompt
                     .ForPoint("Specify dimension line location", center, new[] { "Mtext", "Text", "Angle" })
                     .Previewing(
-                        DimPreview(c, input =>
+                        DimPreview(c, style, input =>
                             JoggedMade(
                                 c,
                                 style,
@@ -139,7 +139,7 @@ namespace OpenCAD2D
             yield return CadPrompt
                 .ForPoint("Specify jog location", location)
                 .Previewing(
-                    DimPreview(c, input =>
+                    DimPreview(c, style, input =>
                         JoggedMade(c, style, center, radius, over, location, input.Point, given, angle, out _)
                     )
                 );
@@ -227,7 +227,7 @@ namespace OpenCAD2D
             string words = Words(c, style, probe, radius, text, "R");
             Sizes(
                 style,
-                Dimscale(c),
+                DrawnScale(c, style),
                 textHeight,
                 out double scale,
                 out double arrow,
@@ -281,7 +281,17 @@ namespace OpenCAD2D
             {
                 TextPosition = P3(at),
             };
-            List<DxfEntity> picture = Jogged(style, Dimscale(c), textHeight, center, chord, over, jog, at, words);
+            List<DxfEntity> picture = Jogged(
+                style,
+                DrawnScale(c, style),
+                textHeight,
+                center,
+                chord,
+                over,
+                jog,
+                at,
+                words
+            );
 
             if (picture == null)
             {

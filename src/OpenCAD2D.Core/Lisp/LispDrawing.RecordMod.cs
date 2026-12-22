@@ -507,7 +507,7 @@ namespace OpenCAD2D.Lisp
                 || (
                     wanted != null
                     && table == "DIMSTYLE"
-                    && (string.Equals(name, "Standard", StringComparison.OrdinalIgnoreCase) || wanted.IndexOf('$') >= 0)
+                    && string.Equals(name, "Standard", StringComparison.OrdinalIgnoreCase)
                 )
             )
             {
