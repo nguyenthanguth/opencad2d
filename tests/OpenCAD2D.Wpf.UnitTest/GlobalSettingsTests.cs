@@ -193,7 +193,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             string font = null;
             Exception failure = null;
             var model = new MainViewModel();
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {
@@ -331,7 +331,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             var shots = new Dictionary<string, int>();
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {
@@ -419,7 +419,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             bool dragging = false;
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

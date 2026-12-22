@@ -146,7 +146,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void ARestOnTheEndOfTheWallAcquiresIt_TheCursorIsTrackedUpright_AndTheClickLetsTheAcquiredPointsGo()
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

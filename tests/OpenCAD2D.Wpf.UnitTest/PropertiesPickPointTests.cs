@@ -181,7 +181,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             MainViewModel model = Model(new List<GeoPoint3>());
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

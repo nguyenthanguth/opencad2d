@@ -528,7 +528,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     model.View.ZoomTo(new DisplayBox(250, 0, 400, 100), 0.0);
                     CadPublishResult workerResult = null;
                     Exception workerFailure = null;
-                    var worker = new Thread(() =>
+                    var worker = WpfTestSync.NewThread(() =>
                     {
                         try
                         {
@@ -631,7 +631,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static void OnSta(Action test)
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

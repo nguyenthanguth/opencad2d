@@ -90,7 +90,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             double f = 0.0;
             int figs = 0;
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

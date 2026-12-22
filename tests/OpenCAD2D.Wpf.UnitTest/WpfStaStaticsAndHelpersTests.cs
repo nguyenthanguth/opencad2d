@@ -47,7 +47,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static void OnRawSta(Action body)
         {
             ExceptionDispatchInfo failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {
@@ -157,7 +157,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             for (int t = 0; t < 2; t++)
             {
                 int slot = t;
-                threads[slot] = new Thread(() =>
+                threads[slot] = WpfTestSync.NewThread(() =>
                 {
                     try
                     {

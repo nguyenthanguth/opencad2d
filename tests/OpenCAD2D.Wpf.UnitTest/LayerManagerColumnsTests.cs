@@ -49,7 +49,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static void OnWindow(bool layout, Action<LayerManagerWindow, FrameworkElement, double> test)
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {
@@ -313,7 +313,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void TheLayerFilterPropertiesPreview_KeepsItsHeaderOverItsRows_WhileTheListIsScrolled()
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

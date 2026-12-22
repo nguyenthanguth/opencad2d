@@ -146,7 +146,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 CadPublishResult result = null;
                 Exception failure = null;
-                var thread = new Thread(() =>
+                var thread = WpfTestSync.NewThread(() =>
                 {
                     try
                     {
@@ -207,7 +207,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     FailWith = new InvalidOperationException("The printer is off."),
                 };
                 CadPublishResult printed = null;
-                var thread = new Thread(() => printed = CadPublisher.Publish(list, new[] { printer }));
+                var thread = WpfTestSync.NewThread(() => printed = CadPublisher.Publish(list, new[] { printer }));
                 thread.SetApartmentState(ApartmentState.STA);
                 thread.Start();
                 WpfTestSync.JoinOrFail(thread);
@@ -1037,7 +1037,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static void OnSta(Action test)
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

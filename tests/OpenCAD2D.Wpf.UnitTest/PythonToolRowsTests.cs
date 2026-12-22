@@ -157,7 +157,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             string[] texts = null;
             Size size = default;
 
-            Thread thread = new Thread(() =>
+            Thread thread = WpfTestSync.NewThread(() =>
             {
                 _ = System.IO.Packaging.PackUriHelper.UriSchemePack;
                 var window = new PackageQuestionWindow(

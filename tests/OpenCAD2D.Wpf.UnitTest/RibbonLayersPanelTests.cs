@@ -671,7 +671,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 string file = folder.Write("layers.dxf", Layers());
                 Exception failure = null;
 
-                var thread = new Thread(() =>
+                var thread = WpfTestSync.NewThread(() =>
                 {
                     try
                     {

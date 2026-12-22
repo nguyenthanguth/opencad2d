@@ -29,7 +29,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static void OnSta(Action action, int timeoutMs = 30000)
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {
@@ -39,14 +39,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     failure = ex;
                 }
-                finally
-                {
-                    Dispatcher.CurrentDispatcher.InvokeShutdown();
-                }
-            })
-            {
-                IsBackground = true,
-            };
+            });
+            thread.IsBackground = true;
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
             Assert.True(thread.Join(timeoutMs), "STA test thread timed out (possible UI hang or deadlock).");
@@ -284,14 +278,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                     {
                         using (var done = new ManualResetEventSlim(false))
                         {
-                            var bg = new Thread(() =>
+                            var bg = WpfTestSync.NewThread(() =>
                             {
                                 tool.HandleControl("{\"op\":\"ended\",\"run\":1}");
                                 done.Set();
-                            })
-                            {
-                                IsBackground = true,
-                            };
+                            });
+                            bg.IsBackground = true;
                             bg.Start();
                             finished = done.Wait(TimeSpan.FromSeconds(15));
                         }

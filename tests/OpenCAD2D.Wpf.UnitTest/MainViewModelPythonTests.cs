@@ -23,6 +23,9 @@ namespace OpenCAD2D.Wpf.UnitTest
         private readonly System.Collections.Generic.List<MainViewModel> _models =
             new System.Collections.Generic.List<MainViewModel>();
 
+        private readonly System.Collections.Generic.List<CadToolHost> _hosts =
+            new System.Collections.Generic.List<CadToolHost>();
+
         public void Dispose()
         {
             foreach (MainViewModel model in _models)
@@ -31,6 +34,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
 
             _folder.Dispose();
+
+            // A channel left open keeps a thread waiting for a client, which holds up the unload of the whole test host.
+            Assert.All(_hosts, host => Assert.False(host.Server.IsRunning));
         }
 
         private string Room(string name) => _folder.Write(name, TestFiles.Room(out _, out _));
@@ -57,12 +63,16 @@ namespace OpenCAD2D.Wpf.UnitTest
                     PythonEnvTestSupport.ShippedWheels
                 ),
                 MakeHost = (host, dispatcher) =>
-                    new CadToolHost(
+                {
+                    var made = new CadToolHost(
                         host,
                         dispatcher,
                         PythonEnvTestSupport.Library,
                         Guid.NewGuid().ToString("N").Substring(0, 8)
-                    ),
+                    );
+                    _hosts.Add(made);
+                    return made;
+                },
             };
 
         /// <summary>A tool: a folder with a requirements.txt, an __init__.py and a plugin.json that names the commands.</summary>
@@ -111,6 +121,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void UsePython_GivesTheDrawingsOpenAndTheOnesMadeLater_PyrunAndPyload_AndNotThePalettesCommands()
         {
             var model = new MainViewModel { SettingsPath = Path.Combine(_folder.FullPath, "settings.json") };
+            _models.Add(model);
             Assert.True(model.Open(Room("before.dxf")));
             CadCommandSession before = model.Session;
 

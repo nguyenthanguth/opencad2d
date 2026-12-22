@@ -279,7 +279,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             };
             model.Execute("SCALELISTEDIT");
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

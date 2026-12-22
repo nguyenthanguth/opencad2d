@@ -38,7 +38,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static void OnLayerBox(Action<MainViewModel, ComboBox> check)
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {
