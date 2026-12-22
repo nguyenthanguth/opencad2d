@@ -268,10 +268,11 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// A double click on an object: a text, an MTEXT, the words of a multileader or a dimension is edited in place, a
-        /// TOLERANCE in the Geometric Tolerance dialog, as TEXTEDIT; nothing while a command runs.
+        /// TOLERANCE in the Geometric Tolerance dialog and an attribute definition in the Edit Attribute Definition dialog, as
+        /// TEXTEDIT; nothing while a command runs.
         /// </summary>
         /// <param name="handle">The handle of the object.</param>
-        /// <returns>Whether an edit started: for a TOLERANCE, whether the dialog was shown.</returns>
+        /// <returns>Whether an edit started: for a TOLERANCE, whether the dialog was shown; true for an attribute definition.</returns>
         public bool EditTextAt(string handle)
         {
             CadCommandSession session = Session;
@@ -288,10 +289,16 @@ namespace OpenCAD2D.Wpf
                     || entity is DxfTolerance
                     || HasWords(entity)
                 )
-                || entity is DxfAttributeDefinition
             )
             {
                 return false;
+            }
+
+            // The click before the double click selected the object: TEXTEDIT would take it as it starts and be given it again
+            // below, which shows the dialog of an attribute definition or a feature control frame twice.
+            if (entity is DxfAttributeDefinition || entity is DxfTolerance)
+            {
+                Document.Selection.Set(new string[0]);
             }
 
             StartCommand("TEXTEDIT");
@@ -302,7 +309,7 @@ namespace OpenCAD2D.Wpf
             }
 
             session.FeedSelection(new[] { handle });
-            return entity is DxfTolerance || session.Prompt?.InPlace != null;
+            return entity is DxfTolerance || entity is DxfAttributeDefinition || session.Prompt?.InPlace != null;
         }
 
         /// <summary>Follows the prompt of the command running: the editor shown when it asks for a text in place, hidden when it no longer does.</summary>

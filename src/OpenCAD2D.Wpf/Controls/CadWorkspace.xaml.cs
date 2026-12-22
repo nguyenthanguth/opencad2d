@@ -1179,6 +1179,8 @@ namespace OpenCAD2D.Wpf
                 _model.ShowWriteBlock = dialog => WriteBlockWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowAttributeDefinition = dialog =>
                     AttributeDefinitionWindow.Show(Window.GetWindow(this), dialog);
+                _model.ShowEditAttributeDefinition = dialog =>
+                    EditAttributeDefinitionWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowAttributeEditor = dialog => AttributeEditorWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowBlockAttributeManager = dialog =>
                     BlockAttributeManagerWindow.Show(Window.GetWindow(this), dialog);

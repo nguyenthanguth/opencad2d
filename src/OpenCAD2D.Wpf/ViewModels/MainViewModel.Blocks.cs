@@ -31,6 +31,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets how the workspace shows Attribute Definition; the action it closed with is in its request.</summary>
         public Func<AttributeDefinitionViewModel, bool> ShowAttributeDefinition { get; set; }
 
+        /// <summary>Gets or sets how the workspace shows Edit Attribute Definition; the action it closed with is in its request.</summary>
+        public Func<EditAttributeDefinitionViewModel, bool> ShowEditAttributeDefinition { get; set; }
+
         /// <summary>Gets or sets how the workspace shows the Enhanced Attribute Editor; the action it closed with is in its request.</summary>
         public Func<AttributeEditorViewModel, bool> ShowAttributeEditor { get; set; }
 
@@ -152,6 +155,11 @@ namespace OpenCAD2D.Wpf
                 case CadAttributeDefinitionRequest definition when ShowAttributeDefinition != null:
                     e.Handled = ShowAttributeDefinition(
                         new AttributeDefinitionViewModel(definition) { AskField = AskFieldInDialog }
+                    );
+                    break;
+                case CadAttributeDefinitionEditRequest words when ShowEditAttributeDefinition != null:
+                    e.Handled = ShowEditAttributeDefinition(
+                        new EditAttributeDefinitionViewModel(words) { AskField = AskFieldInDialog }
                     );
                     break;
                 case CadAttributeEditRequest edit when ShowAttributeEditor != null:

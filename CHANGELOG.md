@@ -4,6 +4,8 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A double click on a feature control frame shows the Geometric Tolerance dialog once with TEXTEDITMODE 0, where it showed it twice.
+- **NEW.** A double click on an attribute definition, and TEXTEDIT (DDEDIT) picking one, open the Edit Attribute Definition dialog (Tag, Prompt, Default, with the field button), as AutoCAD 2021 does, where they opened Properties; OK is one undo step. A routine, a script, a program, FILEDIA 0 or CMDDIA 0 gets AutoCAD's prompts, `Enter attribute tag <GRID>:`, `Enter attribute prompt <Grid letter>:` and `Enter attribute default value <A>:`.
 - **FIXED.** A line, a polyline or an arc in a linetype that starts with a dot (DOT, and patterns such as a dot, a gap, a dash) has a dot at each end, as AutoCAD 2021 plots it (measured): on a line 50 long in Dot the dots are at 0, 9.13, 15.48, ..., 40.88 and 50, where they stood from 2.78 to 47.23 with none at the ends. A line shorter than the pattern has two dots, one at each end, where it had one in its middle.
 - **FIXED.** A PDF or an image plot keeps the dots of a dotted line a pattern's length apart: the dot, drawn 0.04 mm long so that it shows, lengthened each period and moved the later dots along the line.
 - **FIXED.** -LINETYPE Load takes `acadiso.lin` and `acad.lin`, as an AutoCAD routine names them: where no such file is found they are the shipped linetypes in millimetres and in inches. It said `Cannot find linetype file`, and a file that is not there now says `"name": Can't find file.` as AutoCAD 2021 does.

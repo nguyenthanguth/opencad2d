@@ -532,6 +532,50 @@ namespace OpenCAD2D
         public CadDialogAction Action { get; set; }
     }
 
+    /// <summary>
+    /// The Edit Attribute Definition dialog of TEXTEDIT, as data the command and the window share: the tag, prompt and default
+    /// of one attribute definition, filled from it; OK hands back what was typed.
+    /// </summary>
+    public sealed class CadAttributeDefinitionEditRequest
+    {
+        /// <summary>Makes the request of an attribute definition, its tag, prompt and default as they are.</summary>
+        /// <param name="document">The document.</param>
+        /// <param name="definition">The attribute definition.</param>
+        /// <exception cref="ArgumentNullException">Thrown when the document or the definition is null.</exception>
+        public CadAttributeDefinitionEditRequest(CadDocument document, DxfAttributeDefinition definition)
+        {
+            Document = document ?? throw new ArgumentNullException(nameof(document));
+
+            if (definition == null)
+            {
+                throw new ArgumentNullException(nameof(definition));
+            }
+
+            Tag = definition.Tag ?? string.Empty;
+            Prompt = definition.Prompt ?? string.Empty;
+            Default = CadCommands.DefaultOf(definition) ?? string.Empty;
+            MultipleLines = definition.IsMTextAttributeDefinition;
+        }
+
+        /// <summary>Gets the document the definition is in.</summary>
+        public CadDocument Document { get; }
+
+        /// <summary>Gets whether the attribute is of several lines: its default is then the contents of its MTEXT, the lines apart by <c>\P</c>.</summary>
+        public bool MultipleLines { get; }
+
+        /// <summary>Gets or sets the tag, GRID: one word, written in capitals.</summary>
+        public string Tag { get; set; }
+
+        /// <summary>Gets or sets what an INSERT asks for it, Grid letter.</summary>
+        public string Prompt { get; set; }
+
+        /// <summary>Gets or sets the default value: of a default that holds a field, the words the field shows.</summary>
+        public string Default { get; set; }
+
+        /// <summary>Gets or sets what the window's dialog was closed with; Cancel until set.</summary>
+        public CadDialogAction Action { get; set; } = CadDialogAction.Cancel;
+    }
+
     /// <summary>One attribute of an INSERT as the Enhanced Attribute Editor shows it: its value, text options and properties.</summary>
     public sealed class CadAttributeRow
     {

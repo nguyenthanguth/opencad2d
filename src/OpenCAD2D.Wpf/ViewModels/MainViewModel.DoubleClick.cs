@@ -66,10 +66,10 @@ namespace OpenCAD2D.Wpf
         /// A double click on an object with no command running and DBLCLKEDIT on (the canvas asks that): the command AutoCAD's
         /// Double Click Actions run for its kind, started on the object as its first click selected it. A polyline gives PEDIT,
         /// a spline SPLINEDIT, a block BEDIT (Properties where BLOCKEDITLOCK is above 0), a block with attributes EATTEDIT, an
-        /// external reference REFEDIT, an attribute definition TEXTEDIT, an image IMAGEADJUST, a multiline MLEDIT, and a line,
+        /// external reference REFEDIT, an image IMAGEADJUST, a multiline MLEDIT, and a line,
         /// circle, arc, leader, multileader without words, table, associative array, center mark and the other kinds the table
         /// gives Quick Properties, QUICKPROPERTIES. A hatch brings the Hatch Editor tab forward, where AutoCAD's own double click
-        /// opens it, and a text, MTEXT, multileader with words, dimension or feature control frame is edited as
+        /// opens it, and a text, MTEXT, multileader with words, dimension, feature control frame or attribute definition is edited as
         /// <see cref="EditTextAt"/> does. A kind with no
         /// command here, a polygon mesh for PEDIT, does nothing, and the selection is left as it was. The kinds are those of the
         /// object menu (<see cref="ObjectKind"/>), so that the menu and the double click agree.
@@ -206,8 +206,6 @@ namespace OpenCAD2D.Wpf
                     return "PEDIT";
                 case "SPLINE":
                     return "SPLINEDIT";
-                case "ATTDEF":
-                    return "TEXTEDIT";
                 case "IMAGE":
                     return "IMAGEADJUST";
                 case "XREF":

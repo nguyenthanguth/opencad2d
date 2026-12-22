@@ -1,0 +1,153 @@
+<Window
+    x:Class="OpenCAD2D.Wpf.EditAttributeDefinitionWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Edit Attribute Definition"
+    Width="460"
+    Height="220"
+    WindowStyle="None"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner"
+    Background="#262B33"
+>
+    <Window.Resources>
+        <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/BlockDialogs.xaml" />
+    </Window.Resources>
+
+    <Border
+        x:Name="Root"
+        Background="{StaticResource GhPanel}"
+        BorderBrush="{StaticResource GhBorder}"
+        BorderThickness="1"
+        TextElement.FontFamily="{StaticResource GhFont}"
+        TextElement.FontSize="12"
+        TextElement.Foreground="{StaticResource GhText}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+    >
+        <DockPanel>
+            <Border
+                DockPanel.Dock="Top"
+                Background="{StaticResource GhHeader}"
+                Padding="16,10"
+                MouseLeftButtonDown="OnHeaderDown"
+            >
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource GhTitleCloseButton}"
+                        Click="OnCancel"
+                        ToolTip="Close"
+                    />
+                    <TextBlock
+                        Text="Edit Attribute Definition"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
+                </DockPanel>
+            </Border>
+
+            <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,10">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button
+                        Style="{StaticResource StylePrimaryButton}"
+                        Content="OK"
+                        Padding="14,5"
+                        MinWidth="75"
+                        Margin="0,0,8,0"
+                        Click="OnOk"
+                        IsDefault="True"
+                        IsEnabled="{Binding CanOk}"
+                    />
+                    <Button
+                        Style="{StaticResource GhDialogButton}"
+                        Content="Cancel"
+                        Padding="14,5"
+                        MinWidth="75"
+                        Click="OnCancel"
+                        IsCancel="True"
+                    />
+                </StackPanel>
+            </Border>
+
+            <Grid Margin="16,12" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="78" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="10" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="10" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Tag:" Foreground="{StaticResource GhTextMuted}" VerticalAlignment="Center" />
+                <TextBox
+                    x:Name="TagBox"
+                    Grid.Column="1"
+                    Grid.ColumnSpan="2"
+                    Style="{StaticResource BlockNumber}"
+                    Text="{Binding Tag, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    Padding="6,0"
+                    VerticalContentAlignment="Center"
+                    Height="24"
+                    AutomationProperties.Name="Tag"
+                />
+                <TextBlock
+                    Grid.Row="2"
+                    Text="Prompt:"
+                    Foreground="{StaticResource GhTextMuted}"
+                    VerticalAlignment="Center"
+                />
+                <TextBox
+                    Grid.Row="2"
+                    Grid.Column="1"
+                    Grid.ColumnSpan="2"
+                    Style="{StaticResource BlockBox}"
+                    Text="{Binding Prompt, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    Padding="6,0"
+                    VerticalContentAlignment="Center"
+                    Height="24"
+                    AutomationProperties.Name="Prompt"
+                />
+                <TextBlock
+                    Grid.Row="4"
+                    Text="Default:"
+                    Foreground="{StaticResource GhTextMuted}"
+                    VerticalAlignment="Center"
+                />
+                <TextBox
+                    x:Name="FieldBox"
+                    Grid.Row="4"
+                    Grid.Column="1"
+                    Style="{StaticResource BlockNumber}"
+                    Text="{Binding Default, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    Padding="6,0"
+                    VerticalContentAlignment="Center"
+                    Height="24"
+                    AutomationProperties.Name="Default"
+                />
+                <Button
+                    Grid.Row="4"
+                    Grid.Column="2"
+                    Style="{StaticResource GhDialogButton}"
+                    Content="%"
+                    Width="30"
+                    Height="24"
+                    Padding="0"
+                    Margin="6,0,0,0"
+                    IsEnabled="{Binding CanInsertField}"
+                    ToolTip="Insert field"
+                    ToolTipService.ShowOnDisabled="True"
+                    AutomationProperties.Name="Insert field"
+                    Click="OnInsertField"
+                />
+            </Grid>
+        </DockPanel>
+    </Border>
+</Window>

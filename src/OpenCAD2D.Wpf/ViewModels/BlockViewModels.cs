@@ -1645,6 +1645,79 @@ namespace OpenCAD2D.Wpf
         }
     }
 
+    /// <summary>
+    /// AutoCAD's Edit Attribute Definition dialog, which TEXTEDIT and a double click show for an attribute definition, over the
+    /// request the command hands the window: the tag, prompt and default.
+    /// </summary>
+    public sealed class EditAttributeDefinitionViewModel : ObservableObject
+    {
+        private readonly string _read;
+
+        /// <summary>Makes the dialog over a request.</summary>
+        /// <param name="request">The request of TEXTEDIT.</param>
+        /// <exception cref="ArgumentNullException">Thrown when the request is null.</exception>
+        public EditAttributeDefinitionViewModel(CadAttributeDefinitionEditRequest request)
+        {
+            Request = request ?? throw new ArgumentNullException(nameof(request));
+            _read = request.Tag;
+        }
+
+        /// <summary>Gets the request.</summary>
+        public CadAttributeDefinitionEditRequest Request { get; }
+
+        /// <summary>Gets or sets what the % button (Insert field) asks: the Field dialog, the field in its markers or null.</summary>
+        public Func<string> AskField { get; set; }
+
+        /// <summary>Gets whether the % button may be pressed: there is a Field dialog, and the attribute is of one line.</summary>
+        public bool CanInsertField => AskField != null && !Request.MultipleLines;
+
+        /// <summary>Gets or sets the tag.</summary>
+        public string Tag
+        {
+            get => Request.Tag;
+            set
+            {
+                Request.Tag = value ?? string.Empty;
+                Raise(nameof(Tag));
+                Raise(nameof(CanOk));
+            }
+        }
+
+        /// <summary>Gets or sets the prompt.</summary>
+        public string Prompt
+        {
+            get => Request.Prompt;
+            set
+            {
+                Request.Prompt = value ?? string.Empty;
+                Raise(nameof(Prompt));
+            }
+        }
+
+        /// <summary>Gets or sets the default value.</summary>
+        public string Default
+        {
+            get => Request.Default;
+            set
+            {
+                Request.Default = value ?? string.Empty;
+                Raise(nameof(Default));
+            }
+        }
+
+        /// <summary>
+        /// Gets whether OK may be pressed: a tag of one word, as ATTDEF takes it, or the tag left as it was read, so that the
+        /// prompt and default of a definition read with no tag, or one with a space, can still be changed.
+        /// </summary>
+        public bool CanOk =>
+            string.Equals(Request.Tag, _read, StringComparison.Ordinal)
+            || CadBlocks.IsTag((Request.Tag ?? string.Empty).Trim());
+
+        /// <summary>Closes the dialog with an action.</summary>
+        /// <param name="action">OK or Cancel.</param>
+        public void Close(CadDialogAction action) => Request.Action = action;
+    }
+
     /// <summary>The justifications of a text as the dialogs name them, AutoCAD's words.</summary>
     internal static class JustificationNames
     {
