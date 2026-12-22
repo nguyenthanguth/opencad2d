@@ -74,7 +74,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Dimension text = " + expectedText, session.History.Last());
             DxfArcDimension made = Assert.Single(All<DxfArcDimension>(document.ModelSpace));
             Assert.Equal(expectedLength, made.Measurement, 4);
-            Assert.Equal(expectedText, made.DimBlock.OfType<DxfMText>().Single().Contents);
+            Assert.Equal("\\A1;" + expectedText, made.DimBlock.OfType<DxfMText>().Single().Contents);
             AssertReopens(document);
         }
 
@@ -98,7 +98,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Dimension text = 54.9779", session.History.Last());
             DxfArcDimension made = Assert.Single(All<DxfArcDimension>(document.ModelSpace));
             Assert.Equal(54.97787143782138, made.Measurement, 4);
-            Assert.Equal("54.9779", made.DimBlock.OfType<DxfMText>().Single().Contents);
+            Assert.Equal("\\A1;54.9779", made.DimBlock.OfType<DxfMText>().Single().Contents);
         }
     }
 }

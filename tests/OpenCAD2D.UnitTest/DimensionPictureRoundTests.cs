@@ -760,7 +760,7 @@ namespace OpenCAD2D.UnitTest
             HasLine(dimension, new GeoPoint2(28.6696, 10.6623), new GeoPoint2(37.1695, 17.7946));
             HasLine(dimension, new GeoPoint2(15.4788, 26.3825), new GeoPoint2(23.9787, 33.5148));
             HasArc(dimension, 40, 28.717, 51.280);
-            Assert.Equal("21", Words(dimension).Contents);
+            Assert.Equal("\\A1;21", Words(dimension).Contents);
             Near(new GeoPoint2(32.082, 26.92), P2(Words(dimension).Location), 1E-3);
             DxfArc symbol = Assert.Single(SymbolArcs(dimension));
             Near(new GeoPoint2(28.6897, 29.4007), P2(symbol.Center), 1E-3);
@@ -803,14 +803,14 @@ namespace OpenCAD2D.UnitTest
             Run(session, "DIMARC", new[] { Arc(session, 20, 80) }, "P", Polar(30, 30), Polar(60, 30), Polar(45, 40));
             var partial = (DxfArcDimension)Made(session);
             Assert.True(partial.IsPartial);
-            Assert.Equal("16", Words(partial).Contents);
+            Assert.Equal("\\A1;16", Words(partial).Contents);
             HasLine(partial, new GeoPoint2(26.4227, 15.4419), new GeoPoint2(34.1205, 23.1398));
 
             // AutoCAD 2021: a point at 110 degrees, outside 20 to 80, dimensions the 300 degrees from 80 round to 20.
             session = Arial(s => s.Dimarcsym = 0);
             Run(session, "DIMARC", new[] { Arc(session, 20, 80) }, Polar(110, 40));
             DxfDimension rest = Made(session);
-            Assert.Equal("157", Words(rest).Contents);
+            Assert.Equal("\\A1;157", Words(rest).Contents);
             HasArc(rest, 40, 83.583, 16.421);
             Near(new GeoPoint2(-24.4893, -29.1852), P2(Words(rest).Location), 1E-3);
         }
@@ -966,7 +966,7 @@ namespace OpenCAD2D.UnitTest
             });
             Run(session, "DLI", P(0, 0), P(12, 0), P(6, -20));
             DxfDimension dimension = Made(session);
-            Assert.Equal("1200", Words(dimension).Contents);
+            Assert.Equal("\\A1;1200", Words(dimension).Contents);
             Near(P(6, -20), P2(Words(dimension).Location), 1E-9);
             Near(P(-2.5, -20), Back(ArrowAt(dimension, P(0, -20))), 1E-3);
 

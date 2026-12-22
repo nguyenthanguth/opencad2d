@@ -1149,7 +1149,8 @@ namespace OpenCAD2D
                 Formatted(dimension, diameter ? 2.0 * radius : radius, DimensionPrefix(dimension)),
                 true,
                 false,
-                out bool atPoint
+                out bool atPoint,
+                turned: ExplicitTextRotation(dimension).HasValue
             );
 
             if (!atPoint)

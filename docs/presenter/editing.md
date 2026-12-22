@@ -1706,6 +1706,24 @@ its leader up to 35.764, across 8 as it rises 5, then 5 more to 45.764; the firs
 arrowheads (words moved to (1192, 15): up to 5, across, up 5 more).
 Under DIMTMOVE 2 the leader stays where it ends and does not run on under the words.
 
+The block of a dimension is written as AutoCAD 2021 writes it: every part has the colour ByBlock, or the one the style names
+(DIMCLRD for the dimension line, its arrowheads and leaders, DIMCLRE for the extension lines and center marks, DIMCLRT for the
+words), so a dimension given the colour red is red all over, whatever its layer. The lines have the lineweight ByBlock, or the
+style's (DIMLWD, DIMLWE), and the linetype the style names, ByLayer where it names none; arrowheads and words have the lineweight
+ByLayer. The definition points are ByBlock and the words begin with DIMTOLJ's alignment code (`\A1;60.00`).
+
+Words put by hand beside a radius or a diameter, on a level landing, keep their point (group 11) when the text height, arrow
+size, precision or rotation changes, and the landing runs out to them, or back toward the centre where they stand on that side of
+its start. The point moves along the landing only when the standard place passes it: "R15.00" next to the start of its landing is
+moved out from 6 to 11 along it at a height of 5, and stays there when the height is set back to 2.5. Words the style turns along
+their line (DIMTIH or DIMTOH off) keep their point.
+
+Level words put past a linear or aligned dimension (DIMTIH or DIMTOH on) stand on a landing too, and the dimension line runs
+through its start: new words or a new height move the line, not the words' point. Words moved free of their line (DIMTMOVE 2) are
+levelled by DIMTIH while they are between the extension lines and nearer the dimension line than an arrowhead, or than DIMGAP,
+half their height and DIMEXE together where that is more (3.125 for words 2.5 high with a gap of 0.625 and DIMEXE 1.25); anywhere
+else by DIMTOH.
+
 DIMLINEAR asks `Specify dimension line location or\n[Mtext/Text/Angle/Horizontal/Vertical/Rotated]:`, DIMALIGNED asks
 `Specify dimension line location or\n[Mtext/Text/Angle]:` (putting `[Mtext/Text/Angle]` on a second line after both two
 origins and `<select object>`), DIMRADIUS and DIMDIAMETER ask `Select arc or circle:` (repeating after an ineligible pick with `Object selected is not a circle or arc.` or quietly after a miss, as DIMJOGGED does, while DIMCENTER repeats with `No Object Found.` on a miss and DIMARC repeats `Select arc or polyline arc segment:` with `Object selected is not an arc or polyline arc segment.` or quietly after a miss) and `Specify dimension line location or [Mtext/Text/Angle]:`

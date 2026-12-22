@@ -42,6 +42,11 @@ namespace OpenCAD2D
             }
 
             DxfDimStyleTableRecord data = dimension.GetDimstyleData();
+            StandLineByWords(dimension, data);
+            // Read before the old picture goes: only words put beside the landing it shows may move their point.
+            bool stood =
+                LandingDrawn(dimension) is GeoPoint2 start
+                && Math.Abs(dimension.TextPosition.X - start.X) > Tolerance.Default.EqualPoint;
             List<DxfEntity> picture = Picture(dimension, data, data.Dimtxt);
 
             if (picture == null)
@@ -62,16 +67,188 @@ namespace OpenCAD2D
 
             Recorded(dimension, picture);
 
+            if (stood)
+            {
+                RecordPutWords(dimension, data, picture);
+            }
+
             if (dimension.Normal.Z < 0.0)
             {
                 PlacePictureInOcs(dimension.Normal, picture);
             }
 
+            DropLineweights(dimension.Item.File.Version, picture);
             Fill(block, picture);
 
             dimension.ClearDimBlockPosition();
             BreakAgain(dimension);
             return true;
+        }
+
+        /// <summary>
+        /// Whether the picture drawn before is of the rim the radius or diameter has now: its block holds the definition point
+        /// AutoCAD puts at the rim.
+        /// </summary>
+        private static bool RimDrawn(DxfDimension dimension)
+        {
+            GeoPoint3? rim =
+                dimension is DxfRadialDimension radial ? radial.ChordPoint
+                : dimension is DxfDiametricDimension diameter ? diameter.ChordPoint
+                : (GeoPoint3?)null;
+
+            return rim.HasValue
+                && dimension.DimBlock != null
+                && dimension
+                    .DimBlock.OfType<DxfDBPoint>()
+                    .Any(p => !p.IsErased && (P2(p.Position) - P2(rim.Value)).Length <= Tolerance.Default.EqualPoint);
+        }
+
+        /// <summary>
+        /// Writes into a radius or a diameter whose words were put by hand (DIMTMOVE 0) the point its new picture stands them
+        /// by (group 11), which is never nearer the start of their landing than the point they had, as AutoCAD 2021 does: "R15.00"
+        /// standing next to its landing's start is moved out from 6.04 to 11.46 along it when its height goes from 2.5 to 5;
+        /// words pulled 40 out stay there, and so do words whose height comes down again.
+        /// </summary>
+        private static void RecordPutWords(
+            DxfDimension dimension,
+            DxfDimStyleTableRecord style,
+            List<DxfEntity> picture
+        )
+        {
+            if (
+                dimension.UsingDefaultTextPosition
+                || style.Dimtmove != 0
+                || !(dimension is DxfRadialDimension || dimension is DxfDiametricDimension)
+                || !(RecordedPoint(picture) is GeoPoint3 recorded)
+                // Words the style now turns along their line (DIMTIH or DIMTOH off) keep the point they had.
+                || (
+                    ExplicitTextRotation(dimension) == null
+                    && picture
+                        .OfType<DxfMText>()
+                        .Any(words => Math.Abs(Math.Sin(words.Rotation)) > Tolerance.Default.EqualVector)
+                )
+            )
+            {
+                return;
+            }
+
+            var point = new GeoPoint3(recorded.X, recorded.Y, dimension.TextPosition.Z);
+
+            if ((point - dimension.TextPosition).Length > Tolerance.Default.EqualPoint)
+            {
+                dimension.TextPosition = point;
+                dimension.UsingDefaultTextPosition = false;
+            }
+        }
+
+        /// <summary>The centre of a diameter dimension, the middle of its two points on the circle.</summary>
+        private static GeoPoint3 MiddleOf(DxfDimension dimension)
+        {
+            var diameter = (DxfDiametricDimension)dimension;
+            return diameter.ChordPoint + (diameter.FarChordPoint - diameter.ChordPoint) * 0.5;
+        }
+
+        /// <summary>
+        /// Moves the dimension line point (group 10) of a linear or aligned dimension with level words put past an extension
+        /// line to where its line runs through the start of their landing, as AutoCAD 2021 writes it with the picture it draws:
+        /// new words or a new height move the line, and leave the words' point. See <see cref="TryLanding"/>.
+        /// </summary>
+        private static void StandLineByWords(DxfDimension dimension, DxfDimStyleTableRecord style)
+        {
+            if (
+                dimension.UsingDefaultTextPosition
+                || !(dimension is DxfRotatedDimension || dimension is DxfAlignedDimension)
+                || ObliqueOf(dimension) != 0.0
+            )
+            {
+                return;
+            }
+
+            GeoPoint2 p1;
+            GeoPoint2 p2;
+            GeoPoint3 onLine;
+
+            if (dimension is DxfRotatedDimension rotated)
+            {
+                p1 = P2(rotated.XLine1Point);
+                p2 = P2(rotated.XLine2Point);
+                onLine = rotated.DimLinePoint;
+            }
+            else
+            {
+                var aligned = (DxfAlignedDimension)dimension;
+                p1 = P2(aligned.XLine1Point);
+                p2 = P2(aligned.XLine2Point);
+                onLine = aligned.DimLinePoint;
+            }
+
+            double angle = LineAngleOf(dimension);
+
+            if (
+                !IsFinitePoint(P3(p1))
+                || !IsFinitePoint(P3(p2))
+                || !IsFinitePoint(onLine)
+                || !IsFinitePoint(dimension.TextPosition)
+                || !IsFiniteNumber(angle)
+            )
+            {
+                return;
+            }
+
+            var along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
+            GeoPoint2 q1 = Foot(p1, P2(onLine), along, 0.0);
+            GeoPoint2 q2 = Foot(p2, P2(onLine), along, 0.0);
+            Sizes(
+                style,
+                style.Dimscale,
+                style.Dimtxt,
+                out _,
+                out double arrow,
+                out double height,
+                out double gap,
+                out _,
+                out _
+            );
+            string words = Formatted(dimension, Math.Abs(Dot(p2 - p1, along)), string.Empty);
+
+            if (
+                string.IsNullOrEmpty(words)
+                || !TryLanding(
+                    style,
+                    P2(dimension.TextPosition),
+                    q1,
+                    q2,
+                    along,
+                    WordsWidth(style, words, height, out _),
+                    gap,
+                    arrow,
+                    ExplicitTextRotation(dimension),
+                    out Landing landing
+                )
+            )
+            {
+                return;
+            }
+
+            var across = new GeoVector2(-along.Y, along.X);
+            double shift = Dot(landing.Bend - q1, across);
+
+            if (Math.Abs(shift) <= Tolerance.Default.EqualPoint)
+            {
+                return;
+            }
+
+            GeoPoint2 moved = q2 + across * shift;
+            var point = new GeoPoint3(moved.X, moved.Y, onLine.Z);
+
+            if (dimension is DxfRotatedDimension turned)
+            {
+                turned.DimLinePoint = point;
+            }
+            else
+            {
+                ((DxfAlignedDimension)dimension).DimLinePoint = point;
+            }
         }
 
         /// <summary>
@@ -584,7 +761,8 @@ namespace OpenCAD2D
             }
 
             tall = height;
-            string letters = words ?? string.Empty;
+            // The alignment code a dimension's words begin with takes no room.
+            string letters = (words ?? string.Empty).Replace("\\A1;", string.Empty).Replace("\\A2;", string.Empty);
 
             foreach (string code in new[] { "%%c", "%%d", "%%p" })
             {
@@ -639,6 +817,17 @@ namespace OpenCAD2D
                 placed == null ? radius : (placed.Value - center).X * outward.X + (placed.Value - center).Y * outward.Y;
             // Words put off the line under DIMTMOVE 2 stand where they were put.
             bool free = !dimension.UsingDefaultTextPosition && dimension.Dimtmove == 2;
+            // Level words put by hand stand beside the start of their landing, not on the radius's line: where the picture drawn
+            // before shows that start, the line is put there again, and the words no nearer to it than they were.
+            double stood = 0.0;
+
+            if (placed.HasValue && !free && LandingDrawn(dimension) is GeoPoint2 bend)
+            {
+                reach = (bend - center).X * outward.X + (bend - center).Y * outward.Y;
+                double run = placed.Value.X - bend.X;
+                stood = Math.Abs(run) > Tolerance.Default.EqualPoint ? run : 0.0;
+            }
+
             GeoPoint2 location = free ? placed.Value : center + outward * reach;
             GeoPoint2 far = center - outward * radius;
             return Radial(
@@ -654,8 +843,66 @@ namespace OpenCAD2D
                 Formatted(dimension, diameter ? 2.0 * radius : radius, DimensionPrefix(dimension)),
                 !dimension.UsingDefaultTextPosition,
                 free,
-                outward
+                outward,
+                ExplicitTextRotation(dimension).HasValue,
+                stood
             );
+        }
+
+        /// <summary>
+        /// The start of the level landing a radius or a diameter shows in the picture drawn before: a level line from the
+        /// radius's line, the words' point (group 11) level with it. Null where the picture is of another rim (the circle grown
+        /// or shrunk since) or shows no such landing, or group 11 was moved off its height.
+        /// </summary>
+        private static GeoPoint2? LandingDrawn(DxfDimension dimension)
+        {
+            if (!RimDrawn(dimension))
+            {
+                return null;
+            }
+
+            GeoPoint2 chord = P2(
+                dimension is DxfRadialDimension radial
+                    ? radial.ChordPoint
+                    : ((DxfDiametricDimension)dimension).ChordPoint
+            );
+            GeoPoint2 center = P2(dimension is DxfRadialDimension round ? round.Center : MiddleOf(dimension));
+            double slack = Tolerance.Default.EqualPoint;
+
+            if ((chord - center).Length <= slack)
+            {
+                return null;
+            }
+
+            GeoVector2 outward = (chord - center) / (chord - center).Length;
+            double height = dimension.TextPosition.Y;
+
+            foreach (DxfLine line in dimension.DimBlock.OfType<DxfLine>())
+            {
+                if (line.IsErased)
+                {
+                    continue;
+                }
+
+                GeoPoint2 start = P2(line.StartPoint);
+                GeoPoint2 end = P2(line.EndPoint);
+
+                foreach ((GeoPoint2 bend, GeoPoint2 other) in new[] { (start, end), (end, start) })
+                {
+                    if (
+                        Math.Abs(other.X - bend.X) > slack
+                        && Math.Abs(other.Y - bend.Y) <= slack
+                        && Math.Abs(bend.Y - height) <= slack
+                        && Math.Abs(Cross(outward, bend - center)) <= slack
+                        && Math.Abs(outward.Y) > Tolerance.Default.EqualVector
+                    )
+                    {
+                        return bend;
+                    }
+                }
+            }
+
+            return null;
         }
 
         private static List<DxfEntity> AngularPicture(
