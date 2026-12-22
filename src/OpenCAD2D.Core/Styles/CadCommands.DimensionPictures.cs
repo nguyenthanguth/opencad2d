@@ -902,6 +902,18 @@ namespace OpenCAD2D
                 }
             }
 
+            // A picture with both dimension lines suppressed shows no landing: its level words, still at their point, tell it.
+            if (
+                Math.Abs(outward.Y) > Tolerance.Default.EqualVector
+                && !dimension.DimBlock.Any(e => !e.IsErased && (e is DxfSolid || e is DxfBlockReference))
+                && dimension.DimBlock.OfType<DxfMText>().FirstOrDefault(t => !t.IsErased) is DxfMText words
+                && Math.Abs(Math.Sin(words.Rotation)) <= Tolerance.Default.EqualVector
+                && Math.Abs(words.Location.X - dimension.TextPosition.X) <= slack
+            )
+            {
+                return center + outward * ((height - center.Y) / outward.Y);
+            }
+
             return null;
         }
 

@@ -73,7 +73,7 @@ namespace OpenCAD2D
         };
 
         /// <summary>AutoCAD 2021's DIMOVERRIDE refusal for a real dimension variable out of bounds, or null when allowed.</summary>
-        private static string DimRealRefusal(string variableName, double value)
+        internal static string DimRealRefusal(string variableName, double value)
         {
             if (Array.IndexOf(PositiveReals, variableName) >= 0 && !(value > 0.0))
             {

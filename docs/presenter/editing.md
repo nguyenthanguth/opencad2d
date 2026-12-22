@@ -6245,7 +6245,7 @@ a 3D solid, a mesh or a surface) shows the General group alone:
 | 3D polyline | Current vertex, Vertex X, Y and Z, Closed, Fit/Smooth (None, Quadratic or Cubic) | Vertices, Length |
 | Ellipse | Center X, Y and Z, Major radius, Minor radius, Radius ratio, Start and End angle | Area |
 | Hatch | Type, Pattern name, Angle, Scale, Spacing, Double, Origin X and Y, Elevation, Island detection, Background color | Associative, Area |
-| Dimension | Dim style; the Lines & Arrows, Text, Fit and Primary Units rows of the Dimension Style dialog's variables; Text override; Ext line fixed and Ext line fixed length (DIMFXLON, DIMFXL), Fill color, Fractional type, Text position X and Y, Text view direction | Associative, Measurement |
+| Dimension | Dim style; the Lines & Arrows, Text, Fit, Primary Units, Alternate Units and Tolerances rows of the Dimension Style dialog's variables (see below); Text override; Ext line fixed and Ext line fixed length (DIMFXLON, DIMFXL), Fill color, Fractional type, Text position X and Y, Text view direction | Associative, Measurement |
 | MTEXT | Contents, Style, Annotative, Justify, Direction, Text height (or `Paper text height` when annotative), Rotation, Line space factor, distance and style, Defined width, Columns, Position | Annotative scale, Model text height (when annotative) |
 | Block reference | Position, Scale X, Y and Z, Rotation, each attribute by its tag, the Custom rows of a dynamic block | Name (a dynamic block's own for its anonymous copy) |
 | Viewport | Center, Height, Width, On, Display locked, Annotation scale, Standard scale, Custom scale, UCS per viewport, Shade plot | Clipped, Visual style |
@@ -6264,6 +6264,21 @@ a 3D solid, a mesh or a surface) shows the General group alone:
 | OLE Object | Position X and Y, Width, Height, Scale width, Scale height, Lock aspect, Plot quality (OLE) | Type, Source application |
 | Tolerance | Dim style (Misc), Dim line color (Lines & Arrows), Text color, Text height (Text) | |
 | Region | | Area, Perimeter (Geometry) |
+
+The rows of a dimension are those of AutoCAD 2021, each written as an override of the dimension:
+
+- A radius, a diameter and a jogged radius have **Center mark** (Mark, Line, None) and **Center mark size**, and **Show Ext
+  line**; a radius and a jogged radius have **Dim line**.
+- A length has **Dim units**, **Suppress zero feet** and **Suppress zero inches**, and the **Alternate Units** group. An
+  angle has **Angle format** (Decimal degrees, Degrees minutes seconds, Gradians, Radians) in place of them.
+- **Tolerances**: **Tolerance display** (None, Symmetrical, Deviation, Limits, Basic) decides what else can be set. The
+  rows of the alternate tolerances need **Alt enabled** and a tolerance shown; a suppress row of feet and inches needs
+  units that have them.
+- A row that cannot be set as the dimension stands is read only: **Alt precision** while **Alt enabled** is Off, **Center
+  mark size** of a mark that is None.
+
+Giving a dimension a **Dim style**, the one it has too, takes its overrides away (an arrow size of 5 or a red dimension line
+is that of the style again); its words, their place and their rotation stay.
 
 The rows of a TEXT and an attribute definition are those of AutoCAD 2021:
 
@@ -6310,7 +6325,7 @@ its words where they are), where AutoCAD 2021 moves some of them away.
 A TEXT or an MTEXT given a Style that is not annotative, a dimension given such a Dim style, or a TEXT, MTEXT or
 multileader given Annotative No, stops being annotative and is left as the current scale shows it (a text 2.5 high at 1:1
 is 5 high at 1:2); a multileader given a Multileader style that is not annotative is left as its default scale shows it. A
-dimension takes the overall scale of its new style.
+dimension takes the overall scale of its new style, its overrides taken away.
 
 A Pattern name takes the presenter's own patterns, those of a .pat file of the same name in a support folder, and those of
 the acadiso.pat or acad.pat there; the hatch has the lines of the pattern at its angle and scale. MATCHPROP gives a hatch

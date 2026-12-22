@@ -74,17 +74,39 @@ namespace OpenCAD2D
             public DimensionParse Parse { get; }
 
             public IReadOnlyList<string> Choices { get; }
+
+            private Func<DxfDimension, bool> _kinds;
+            private Func<DxfDimension, bool> _writable;
+
+            /// <summary>The row on the kinds of dimension that have it alone.</summary>
+            public DimensionRow On(Func<DxfDimension, bool> kinds)
+            {
+                _kinds = kinds;
+                return this;
+            }
+
+            /// <summary>The row read only but where the dimension's variables let it be set.</summary>
+            public DimensionRow While(Func<DxfDimension, bool> writable)
+            {
+                _writable = writable;
+                return this;
+            }
+
+            public bool IsOn(DxfDimension dimension) => _kinds == null || _kinds(dimension);
+
+            public bool CanWrite(DxfDimension dimension) =>
+                _writable == null || CadProperties.Read(() => _writable(dimension), false);
         }
 
         /// <summary>
-        /// The rows of a dimension the palette shows and the Dimension Style dialog's tabs hold, each read from the dimension's
+        /// The rows of a dimension the palette shows and the Dimension Style dialog's tabs hold, each on the kinds that have it
+        /// (<see cref="DimensionRow.IsOn"/>), each read from the dimension's
         /// override of a variable, else its style's, and written as an override of it (<see cref="CadDimStyleEditor.Override"/>).
         /// </summary>
         internal static IReadOnlyList<DimensionRow> DimensionRows => LazyRows.Value;
 
         // Made on first use, after the lists of choices of both files of the class are.
-        private static readonly Lazy<DimensionRow[]> LazyRows = new Lazy<DimensionRow[]>(() =>
-            new[]
+        private static readonly Lazy<DimensionRow[]> LazyRows = new Lazy<DimensionRow[]>(() => new[]
             {
                 new DimensionRow("Misc", "Dim style", (d, a) => d.DimensionStyleName, ParseStyle),
                 new DimensionRow("Misc", "Associative", (d, a) => YesNo(CadDimAssociation.IsAssociative(d)), null),
@@ -117,6 +139,17 @@ namespace OpenCAD2D
                 ),
                 Switch("Lines & Arrows", "Dim line 1", d => !d.Dimsd1, (d, v) => d.Dimsd1 = !v),
                 Switch("Lines & Arrows", "Dim line 2", d => !d.Dimsd2, (d, v) => d.Dimsd2 = !v),
+                Switch(
+                        "Lines & Arrows",
+                        "Dim line",
+                        d => !(d.Dimsd1 && d.Dimsd2),
+                        (d, v) =>
+                        {
+                            d.Dimsd1 = !v;
+                            d.Dimsd2 = !v;
+                        }
+                    )
+                    .On(IsRadius),
                 Colour("Lines & Arrows", "Dim line color", d => d.Dimclrd, (d, v) => d.Dimclrd = v),
                 Linetype("Lines & Arrows", "Dim line linetype", d => d.Dimltype, (d, v) => d.Dimltype = v),
                 Distance("Lines & Arrows", "Dim line ext", d => d.Dimdle, (d, v) => d.Dimdle = v),
@@ -126,9 +159,12 @@ namespace OpenCAD2D
                 Linetype("Lines & Arrows", "Ext line 2 linetype", d => d.Dimltex2, (d, v) => d.Dimltex2 = v),
                 Switch("Lines & Arrows", "Ext line 1", d => !d.Dimse1, (d, v) => d.Dimse1 = !v),
                 Switch("Lines & Arrows", "Ext line 2", d => !d.Dimse2, (d, v) => d.Dimse2 = !v),
+                Switch("Lines & Arrows", "Show Ext line", d => !d.Dimse1, (d, v) => d.Dimse1 = !v).On(HasCentre),
                 Colour("Lines & Arrows", "Ext line color", d => d.Dimclre, (d, v) => d.Dimclre = v),
                 Distance("Lines & Arrows", "Ext line ext", d => d.Dimexe, (d, v) => d.Dimexe = v),
                 Distance("Lines & Arrows", "Ext line offset", d => d.Dimexo, (d, v) => d.Dimexo = v),
+                CentreMarkRow(),
+                CentreMarkSizeRow(),
                 new DimensionRow("Text", "Fill color", (d, a) => FillText(d), ParseFill),
                 Choice("Text", "Fractional type", FractionChoices, 0, d => d.Dimfrac, (d, v) => d.Dimfrac = v),
                 Colour("Text", "Text color", d => d.Dimclrt, (d, v) => d.Dimclrt = v),
@@ -219,7 +255,10 @@ namespace OpenCAD2D
                 ),
                 Distance("Primary Units", "Dim roundoff", d => d.Dimrnd, (d, v) => d.Dimrnd = v),
                 new DimensionRow("Primary Units", "Dim scale linear", (d, a) => Length(d.Dimlfac), ParseLinearScale),
-                Choice("Primary Units", "Dim units", UnitChoices, 1, d => d.Dimlunit, (d, v) => d.Dimlunit = v),
+                Choice("Primary Units", "Dim units", UnitChoices, 1, d => d.Dimlunit, (d, v) => d.Dimlunit = v)
+                    .On(IsLength),
+                Choice("Primary Units", "Angle format", AngleChoices, 0, d => d.Dimaunit, (d, v) => d.Dimaunit = v)
+                    .On(IsAngular),
                 Switch(
                     "Primary Units",
                     "Suppress leading zeros",
@@ -234,6 +273,22 @@ namespace OpenCAD2D
                     (d, v) => d.Dimzin = v ? d.Dimzin | 8 : d.Dimzin & ~8,
                     true
                 ),
+                Switch(
+                        "Primary Units",
+                        "Suppress zero feet",
+                        d => d.SuppressZeroFeet,
+                        (d, v) => d.SuppressZeroFeet = v,
+                        true
+                    )
+                    .On(IsLength),
+                Switch(
+                        "Primary Units",
+                        "Suppress zero inches",
+                        d => d.SuppressZeroInches,
+                        (d, v) => d.SuppressZeroInches = v,
+                        true
+                    )
+                    .On(IsLength),
                 new DimensionRow(
                     "Primary Units",
                     "Precision",
@@ -241,8 +296,7 @@ namespace OpenCAD2D
                     ParsePrecision,
                     PrecisionChoices()
                 ),
-            }
-        );
+            }.Concat(AlternateRows()).Concat(ToleranceRows()).ToArray());
 
         /// <summary>The groups of a dimension: those of <see cref="DimensionRows"/> and its text override, in AutoCAD's order.</summary>
         private static IEnumerable<CadPropertyGroup> DimensionGroups(DxfDimension dimension, Formats f)
@@ -256,7 +310,7 @@ namespace OpenCAD2D
                 f.Document == null ? null : Read(() => CadCommands.ShownWords(f.Document, dimension), null)
             );
 
-            foreach (DimensionRow row in DimensionRows)
+            foreach (DimensionRow row in DimensionRows.Where(r => r.IsOn(dimension)))
             {
                 if (row.Group != title && rows.Count > 0)
                 {
@@ -283,6 +337,7 @@ namespace OpenCAD2D
                             )
                         ),
                         row.Parse == null
+                            || !row.CanWrite(dimension)
                             || row.Label == "Dim scale overall"
                                 && Read(() => dimension.Annotative == DxfAnnotativeStates.True, false),
                         choices
@@ -567,7 +622,14 @@ namespace OpenCAD2D
             }
 
             string name = db.DimStyleTable[text].Name;
-            write = d => d.DimensionStyleName = name;
+
+            // Another style takes the dimension's overrides of the one it leaves, as AutoCAD 2021 does: all of them, an arrow
+            // size, a colour or a radius's DIMUPT, while its words, their place and their rotation stay.
+            write = d =>
+            {
+                d.DimensionStyleName = name;
+                d.SetFromStyle();
+            };
             return null;
         }
 
@@ -677,14 +739,7 @@ namespace OpenCAD2D
 
         private static string ParsePrecision(DxfDatabase db, string text, out Action<DxfDimension> write)
         {
-            int places =
-                text == "0" ? 0
-                : text.Length > 2
-                && text.StartsWith("0.", StringComparison.Ordinal)
-                && text.Substring(2).All(c => c == '0')
-                    ? text.Length - 2
-                : int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int typed) ? typed
-                : -1;
+            string error = ParsePlaces(text, "Precision", out int places);
             write = d =>
             {
                 if (IsAngular(d))
@@ -696,7 +751,21 @@ namespace OpenCAD2D
                     d.Dimdec = places;
                 }
             };
-            return places >= 0 && places <= 8 ? null : "Precision is 0 to 8 places, as 0.00.";
+            return error;
+        }
+
+        /// <summary>A precision as the palette writes it, 0.00, or as a number of places.</summary>
+        private static string ParsePlaces(string text, string label, out int places)
+        {
+            places =
+                text == "0" ? 0
+                : text.Length > 2
+                && text.StartsWith("0.", StringComparison.Ordinal)
+                && text.Substring(2).All(c => c == '0')
+                    ? text.Length - 2
+                : int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int typed) ? typed
+                : -1;
+            return places >= 0 && places <= 8 ? null : label + " is 0 to 8 places, as 0.00.";
         }
     }
 }
