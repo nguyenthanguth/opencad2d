@@ -474,6 +474,7 @@ command is typed; the console does not clear it between lines as long as the lin
 | dimension | DIM (Angular, Baseline, Continue, Ordinate, aliGn, Distribute, Layer, Undo), DIMLINEAR (Mtext, Text, Angle, Horizontal, Vertical, Rotated), DIMALIGNED (Mtext, Text, Angle), DIMRADIUS (Mtext, Text, Angle), DIMDIAMETER (Mtext, Text, Angle), DIMANGULAR (Mtext, Text, Angle, Quadrant), DIMARC (Mtext, Text, Angle, Partial, Leader), DIMORDINATE (Xdatum, Ydatum, Mtext, Text, Angle), DIMCONTINUE, DIMBASELINE, QDIM, DIMEDIT, DIMTEDIT, DIMSPACE, DIMBREAK, DIMINSPECT, -DIMINSPECT (Add, Remove; Round, Angular, None), DIMJOGLINE (Remove), DIMJOGGED (Mtext, Text, Angle), DIMREASSOCIATE (Select object), DIMDISASSOCIATE, DIMREGEN, DIMCENTER, CENTERMARK, CENTERLINE, -DIMSTYLE (ANnotative, Save, Restore, STatus, Variables, Apply, ?), DIMUPDATE |
 | parametric | GCCOINCIDENT (Object, Autoconstrain), GCCOLLINEAR, GCEQUAL (Multiple), GCCONCENTRIC, GCPARALLEL, GCPERPENDICULAR, GCTANGENT, GCFIX (Object), GCHORIZONTAL, GCVERTICAL (2Points), GCSYMMETRIC (2Points), GCSMOOTH, GEOMCONSTRAINT, AUTOCONSTRAIN (Settings), CONSTRAINTBAR (Show, Hide, Reset), DELCONSTRAINT, DCLINEAR, DCHORIZONTAL, DCVERTICAL, DCALIGNED, DCANGULAR, DCRADIUS, DCDIAMETER, DIMCONSTRAINT, DCCONVERT, DCFORM, DCDISPLAY, -PARAMETERS (New, Edit, Rename, Delete, ?), PARAMETERS, PARAMETERSCLOSE, CONSTRAINTSETTINGS; the variables CCONSTRAINTFORM, CONSTRAINTBARDISPLAY, CONSTRAINTBARMODE, CONSTRAINTINFER, CONSTRAINTNAMEFORMAT, DYNCONSTRAINTMODE, CONSTRAINTSOLVEMODE, PARAMETERCOPYMODE, PARAMETERSSTATUS, CONSTRAINTRELAX (see Parametric constraints below) |
 | tables | TABLE, -TABLE (Style, Width, Height, data Link), TABLESTYLE, TABLEDIT, TABLEEXPORT, DATALINK, DATALINKUPDATE, DATAEXTRACTION, -DATAEXTRACTION |
+| express | NCOPY, FLATTEN, TCOUNT, TORIENT, BLOCKREPLACE, -BLOCKREPLACE, COPYM, BCOUNT (see [below](#ncopy-flatten-tcount-torient-blockreplace-copym-and-bcount)) |
 | selection | SELECT, QSELECT, FILTER, FIND, DRAWORDER (Above objects, Under objects, Front, Back), TEXTTOFRONT, GROUP, -GROUP (?, Order, Add, Remove, Explode, REName, Selectable, Create), UNGROUP, CLASSICGROUP, GROUPEDIT (Name; Add objects, Remove objects, REName) |
 | OLE objects | INSERTOBJ (a bitmap or a PNG, as a static picture), OLEOPEN (an object's document in its application), OLERESET (a frame back to its size at 100 percent), and the variables OLEFRAME, OLEHIDE and OLEQUALITY (see OLE objects below) |
 | metafiles | WMFIN (Basepoint, Scale, X, Y, Z, Rotate, Explode, REpeat), and the variables WMFBKGND and WMFFOREGND (see WMFIN below) |
@@ -5133,6 +5134,47 @@ in OpenCAD2D's own words; the rule it takes, drawn from the limits it was made w
 kind, with On/off for a switch; and where its value is kept, in the drawing, in the app's settings file or for the session
 only. SYSVDLG asks the window to show the window; where none does, it writes
 `The System Variables window needs the app; SETVAR works at the command line.`
+
+### NCOPY, FLATTEN, TCOUNT, TORIENT, BLOCKREPLACE, COPYM and BCOUNT
+
+NCOPY is AutoCAD's command and the others are its Express Tools. Each is one undo step, runs from AutoLISP's `(command ...)`
+and works in the Block Editor. A command that opens a dialog in AutoCAD asks on the command line here.
+
+- **NCOPY** copies the objects picked inside a block reference or an external reference, where they stand, and then asks for
+  `Specify base point or [Displacement/Multiple]` as COPY does (after Multiple, `[Displacement]`; AutoCAD 2021 offers no
+  mOde here). A pick takes the object nearest to the point: a circle of radius 100 picked on it is taken over a line 4
+  away, a polyline 20 wide is picked on its border, 10 from its centre line, and the empty corner of a triangle's box picks
+  nothing. A fill counts as nearest anywhere inside it. What a frozen or off layer or an XCLIP hides is not taken. A line 10 long held by a block inserted at scale 2 is
+  copied 20 long, a circle of radius 5 in a block scaled (2, 1, 1) comes as an ellipse of radii 10 and 5, and an object
+  picked in any cell of a MINSERT is copied where the first cell has it, a layer 0 object keeping layer 0 there. An attribute is found but not copied:
+  `1 objects were invalid for COPY`. `Settings` chooses Insert or Bind, kept for the session: from a reference `ref`, the
+  layer `XL` is `XL` with Insert and `ref$0$XL` with Bind, the dimension style `DS` then `ref$0$DS` and its arrowhead
+  block `NB` `$0$NB`; a multileader style keeps its name. NCOPY takes no object of the space itself and no selection made
+  before, and it copies from a block on a locked layer.
+- **FLATTEN** puts the objects selected on the XY plane with a normal of +Z and no thickness. A circle tilted by the normal
+  (0, 0.6, 0.8) becomes the ellipse of ratio 0.8 that it shows from above, a vertical XLINE or RAY a point, a tilted arc of a
+  polyline eight arcs that follow it. A block that is not flat is replaced by a flat copy `NAME-flat-1`, where the copy is
+  flatter in something; where nothing in the block can be flattened the block stays. A tilted reference to a block with
+  depth, or one seen edge on or sheared from above, is taken apart. A second FLATTEN of the same objects changes nothing
+  (AutoCAD 2021 makes `NAME-flat-1-flat-1`). `Remove hidden lines?` is asked as AutoCAD asks it; a flat drawing has none to
+  remove. What it cannot put flat stays as it was and is counted (`2 object(s) could not be flattened.`): a tilted table,
+  dimension, multileader, hatch or external reference, a tilted MINSERT, a text seen
+  from behind, a SOLID or 3DFACE standing on edge, a mesh or 3D solid, and an unnamed block drawn off the plane. A level external reference is moved to Z 0; what it holds is not changed or
+  counted.
+- **TCOUNT** numbers TEXT and MTEXT sorted by X, by Y or in the order selected, from `start,increment` (`05,5` gives 5, 10,
+  15), as Overwrite, Prefix, Suffix or Find&replace. Each paragraph of an MTEXT takes a number of its own, and its formatting
+  stays.
+- **TORIENT** turns texts and the attributes of block references about the middle of their words: to one angle, or with
+  `Most Readable` by half a turn where they read upside down (above 90 degrees up to and including 270). A text not parallel
+  to the current UCS, one seen from behind too, is left out.
+- **BLOCKREPLACE** and **-BLOCKREPLACE** make every reference of one block, nested and changed dynamic ones too, a reference
+  of another, where it stands and as it is scaled, turned and layered; references on locked layers stay. A block is typed,
+  listed with `?` or taken from an object with `=`, and `Purge unused blocks?` can remove the old one, saying so where it is still referenced and stays. The prompts after the
+  first are our own: they are not measured in AutoCAD.
+- **COPYM** copies with `Repeat` (the last step again), `Divide` (30 into 3 puts copies at 10, 20 and 30), `Measure` (every
+  15 along 40 puts them at 15 and 30) and `Undo`. AutoCAD's dynamic `Array` option is not there.
+- **BCOUNT** lists how many references of each block the objects selected hold, or the whole space on Enter:
+  `OLD.....2`. The layout of the list is our own: it is not measured in AutoCAD.
 
 ## User coordinate systems
 
