@@ -189,6 +189,96 @@ namespace OpenCAD2D
             return handles;
         }
 
+        /// <summary>
+        /// The places a fence crosses an entity it takes, in order along the fence, as <c>ssnamex</c> lists them: a fence up
+        /// x = 5 and down x = 8 gives (5, 0) and (8, 0) on a line from (0, 0) to (10, 0). Two places at one distance along the
+        /// fence are one.
+        /// </summary>
+        internal IReadOnlyList<GeoPoint2> FenceCrossings(string handle, IReadOnlyList<GeoPoint2> fence)
+        {
+            DisplayBox bounds = Bounds(fence);
+            var along = new List<double>();
+            var one = new GeoPoint2[2];
+
+            void Cross(double ax, double ay, double bx, double by)
+            {
+                for (int i = 1; i < fence.Count; i++)
+                {
+                    one[0] = fence[i - 1];
+                    one[1] = fence[i];
+                    double part = AlongFence(one, ax, ay, bx, by);
+
+                    if (!double.IsPositiveInfinity(part))
+                    {
+                        along.Add(i - 1 + part);
+                    }
+                }
+            }
+
+            foreach (int i in IndicesOf(handle))
+            {
+                DisplayItem2 item = _list.Items[i];
+
+                if (!IsDisplayOnlyFill(item))
+                {
+                    VisitAlong(item, bounds, Cross);
+                }
+            }
+
+            for (int f = 0; f < _list.HiddenClipFrameCount; f++)
+            {
+                DisplayPolyline2 frame = _list.HiddenClipFrameAt(f);
+
+                if (string.Equals(frame.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                {
+                    VisitAlong(frame, bounds, Cross);
+                }
+            }
+
+            along.Sort();
+            var places = new List<GeoPoint2>(along.Count);
+            double last = double.NegativeInfinity;
+
+            foreach (double at in along)
+            {
+                // A vertex two segments share is met twice at one place.
+                if (at - last <= 1E-9)
+                {
+                    continue;
+                }
+
+                last = at;
+                int segment = Math.Min((int)at, fence.Count - 2);
+                double part = at - segment;
+                GeoPoint2 from = fence[segment];
+                GeoPoint2 to = fence[segment + 1];
+                places.Add(new GeoPoint2(from.X + (to.X - from.X) * part, from.Y + (to.Y - from.Y) * part));
+            }
+
+            return places;
+        }
+
+        private void VisitAlong(DisplayItem2 item, DisplayBox bounds, Action<double, double, double, double> segment)
+        {
+            DisplayBox rayHint = bounds.Inflate(Math.Max(1.0, Math.Max(bounds.Width, bounds.Height)));
+
+            VisitVisible(
+                item,
+                item.BlockClip,
+                rayHint,
+                (ax, ay, bx, by) =>
+                {
+                    segment(ax, ay, bx, by);
+                    return true;
+                },
+                (px, py) =>
+                {
+                    segment(px, py, px, py);
+                    return true;
+                }
+            );
+        }
+
         /// <summary>The entities a polygon takes: those whose every item lies inside it, or for a crossing those an item of which it touches; ordinal order.</summary>
         private IReadOnlyList<string> Polygon(IReadOnlyList<GeoPoint2> ring, bool crossing)
         {

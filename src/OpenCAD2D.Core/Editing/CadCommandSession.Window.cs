@@ -139,10 +139,11 @@ namespace OpenCAD2D
         /// <summary>
         /// A point typed, or given by a modifier, at "Select objects:" that lies on no object: the point is the first corner of
         /// the implied window, as AutoCAD 2021 takes it. Where it lies on an object, nothing starts and it picks as a click does.
+        /// A point of a routine's <c>command</c> waits for what comes next, and only after AUto starts the window at once.
         /// </summary>
         /// <param name="point">The point, in the coordinates of the space.</param>
         /// <param name="echo">The line to write first, the prompt and the point typed; null where the modifier wrote its own.</param>
-        /// <returns>Whether the window was started.</returns>
+        /// <returns>Whether the point was taken as a first corner, of a window started or of one still waiting.</returns>
         private bool StartWindowAt(GeoPoint2 point, string echo)
         {
             if (
@@ -152,8 +153,16 @@ namespace OpenCAD2D
                 || _multiple != null
                 || PointOnlyAsk
                 || EdgeAsk
-                || Document.GetPickIndex(Document.WorkingSpace).Pick(point.X, point.Y, PickAperture).Count > 0
             )
+            {
+                return false;
+            }
+
+            // AUto typed by command lasts for the one point it gives next, whether that picks or misses.
+            bool auto = _auto;
+            _auto = _auto && !_lispFeeding;
+
+            if (Document.GetPickIndex(Document.WorkingSpace).Pick(point.X, point.Y, PickAperture).Count > 0)
             {
                 return false;
             }
@@ -164,7 +173,51 @@ namespace OpenCAD2D
             }
 
             _trackPoints.Clear();
+
+            if (_lispFeeding && !auto)
+            {
+                RememberPoint(point);
+                _missPoint = point;
+                _missBody = _body;
+                return true;
+            }
+
             return StartWindowInSelection(point);
+        }
+
+        /// <summary>Another argument of <c>command</c> came after a point that lies on nothing: the point took "0 found".</summary>
+        private void DropPendingMiss()
+        {
+            if (_missBody == null || !ReferenceEquals(_missBody, _body))
+            {
+                return;
+            }
+
+            _missBody = null;
+
+            if (!Prompt.QuietMiss && CommandEchoOn && !PromptsMuted)
+            {
+                Write(Prompt.MissText ?? "0 found");
+            }
+        }
+
+        /// <summary>
+        /// The routine gave control back with a point of <c>command</c> still waiting, at its end or by an error: the point is
+        /// the first corner of a window. A get function, <c>ssget</c> and <c>entsel</c> are no such end (AutoCAD 2021, ss4).
+        /// </summary>
+        private void OpenPendingWindow()
+        {
+            if (_missBody == null || !ReferenceEquals(_missBody, _body) || Lisp.IsWaiting)
+            {
+                return;
+            }
+
+            _missBody = null;
+
+            if (StartWindowInSelection(_missPoint))
+            {
+                Changed();
+            }
         }
 
         /// <summary>

@@ -33,6 +33,15 @@ namespace OpenCAD2D
         // An argument of command is being fed: it is text to the prompt, not AutoLISP.
         private bool _lispFeeding;
 
+        // A point of command that lies on nothing at "Select objects:" waits for what comes next (AutoCAD 2021, ss4): another
+        // argument makes it "0 found", the routine giving control back makes it the first corner of a window. It belongs to the
+        // command whose body asked, which a get function of the routine may put aside meanwhile.
+        private GeoPoint2 _missPoint;
+        private IEnumerator<CadPrompt> _missBody;
+
+        // How the objects of the selection set an argument of command hands over were taken.
+        private IReadOnlyDictionary<string, CadSelectionHow> _fedHow;
+
         // What the last line of the history holds that the routine's own text goes on from: the Command prompt after a command
         // of the routine ended ("Command: done7"), or the prompt of the command it left running ("Specify next point or
         // [Undo]: nil"); null for none.
@@ -143,6 +152,8 @@ namespace OpenCAD2D
             {
                 _lispPrefix = tail;
             }
+
+            DropPendingMiss();
 
             if (HasLispCommand)
             {
@@ -325,6 +336,7 @@ namespace OpenCAD2D
                         took = FeedSelection(new[] { name.Handle });
                         break;
                     case LispSelectionSet set:
+                        _fedHow = set.How;
                         took = FeedSelection(LiveHandles(set));
                         break;
                     case LispCons _
@@ -348,6 +360,7 @@ namespace OpenCAD2D
             finally
             {
                 _lispFeeding = false;
+                _fedHow = null;
             }
 
             // The form typed at the prompt wrote that prompt already, as the first line of what the argument answers.
@@ -702,6 +715,7 @@ namespace OpenCAD2D
         {
             WriteLispBefore();
             RetireLispCarrier();
+            DropPendingMiss();
 
             if (HasLispCommand)
             {
@@ -741,6 +755,8 @@ namespace OpenCAD2D
                 }
             }
 
+            // A PAUSE is an argument of command as any other: a point still waiting took "0 found".
+            DropPendingMiss();
             return HasLispCommand;
         }
 

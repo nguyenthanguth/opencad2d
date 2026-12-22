@@ -421,6 +421,8 @@ namespace OpenCAD2D
                     FeedLispAnswer(lispValue);
                 }
 
+                // The form that ran here may be the routine whose point of command still waits.
+                OpenPendingWindow();
                 FlushDeferredLispNoticesAfterPrompt();
             }
             else if (result != null)
@@ -478,6 +480,7 @@ namespace OpenCAD2D
             _option = null;
             _removing = false;
             _single = false;
+            _auto = false;
             _multiple = null;
             _windowFirst = null;
             _windowInSelection = false;
@@ -504,6 +507,7 @@ namespace OpenCAD2D
             private readonly string _option;
             private readonly bool _removing;
             private readonly bool _single;
+            private readonly bool _auto;
             private readonly List<GeoPoint2> _multiple;
             private readonly CadPrompt _windowFirst;
             private readonly bool _windowInSelection;
@@ -511,6 +515,7 @@ namespace OpenCAD2D
             private readonly bool _windowWritten;
             private readonly CadPrompt _secondFor;
             private readonly GeoPoint2? _secondFrom;
+            private readonly double _secondFromZ;
             private readonly GeoPoint3 _secondLast;
             private readonly List<PointModifier> _modifiers;
             private readonly List<GeoPoint2> _trackPoints;
@@ -523,6 +528,7 @@ namespace OpenCAD2D
             private readonly List<string> _gathered;
             private readonly List<string> _pickOrder;
             private readonly List<KeyValuePair<string, GeoPoint2>> _clicks;
+            private readonly Dictionary<string, CadSelectionHow> _how;
             private readonly List<string> _whole;
             private readonly List<KeyValuePair<string, SelectionBox>> _windows;
             private readonly List<string> _unwindowed;
@@ -552,6 +558,7 @@ namespace OpenCAD2D
                 _option = session._option;
                 _removing = session._removing;
                 _single = session._single;
+                _auto = session._auto;
                 _multiple = session._multiple;
                 _windowFirst = session._windowFirst;
                 _windowInSelection = session._windowInSelection;
@@ -559,6 +566,7 @@ namespace OpenCAD2D
                 _windowWritten = session._windowWritten;
                 _secondFor = session._secondFor;
                 _secondFrom = session._secondFrom;
+                _secondFromZ = session._secondFromZ;
                 _secondLast = session._secondLast;
                 _modifiers = new List<PointModifier>(session._modifiers);
                 _trackPoints = new List<GeoPoint2>(session._trackPoints);
@@ -576,6 +584,7 @@ namespace OpenCAD2D
                     _gathered = new List<string>(session._gathered);
                     _pickOrder = new List<string>(session._pickOrder);
                     _clicks = new List<KeyValuePair<string, GeoPoint2>>(session._clicks);
+                    _how = new Dictionary<string, CadSelectionHow>(session._how, StringComparer.OrdinalIgnoreCase);
                     _whole = new List<string>(session._whole);
                     _windows = new List<KeyValuePair<string, SelectionBox>>(session._windows);
                     _unwindowed = new List<string>(session._unwindowed);
@@ -634,6 +643,7 @@ namespace OpenCAD2D
                 session._option = _option;
                 session._removing = _removing;
                 session._single = _single;
+                session._auto = _auto;
                 session._multiple = _multiple;
                 session._windowFirst = _windowFirst;
                 session._windowInSelection = _windowInSelection;
@@ -641,6 +651,7 @@ namespace OpenCAD2D
                 session._windowWritten = _windowWritten;
                 session._secondFor = _secondFor;
                 session._secondFrom = _secondFrom;
+                session._secondFromZ = _secondFromZ;
                 session._secondLast = _secondLast;
                 session._modifiers.Clear();
                 session._modifiers.AddRange(_modifiers);
@@ -663,6 +674,7 @@ namespace OpenCAD2D
                     session._gathered.UnionWith(_gathered);
                     session._pickOrder.AddRange(_pickOrder);
                     session._clicks.AddRange(_clicks);
+                    session._how = _how;
                     session._whole.UnionWith(_whole);
                     session._windows.AddRange(_windows);
                     session._unwindowed.UnionWith(_unwindowed);

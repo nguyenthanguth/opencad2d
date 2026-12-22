@@ -5197,7 +5197,8 @@ no object is the first corner of the window, `Specify opposite corner:`, which t
 of @110,60 from (0, 0) ends a window from (-10, -10) over two lines, `2 found`); at a prompt for one object a point on none
 asks again. TT gives no point: `Specify temporary OTRACK point:` and `Select objects:` is asked again, the
 object snaps taken as typed, `END`, or chosen (the click is snapped to the endpoint found near it, and the object is picked
-there). Text no modifier takes is refused as that prompt refuses text, `*Invalid selection*` with `Expects a point or` and
+there). A word of the selection typed at FROM's `Base point:` leaves FROM and is that option (`ALL` takes all, `W` asks its
+corners, `A` at `(ssget ":S")` asks `ALL or AUto?`), as AutoCAD 2021 does; M2P takes no words. Text no modifier takes is refused as that prompt refuses text, `*Invalid selection*` with `Expects a point or` and
 the options, FROM, M2P and TK's `Next point` asking their own prompt again, and the others handing the text to `Select
 objects:` and asking it again; Enter at TT's or a filter's prompt or at FROM's ends the selection as Enter does. A point
 typed at "Select objects:" that lies on no object starts the window as well, `Select objects: 150,150` then `Specify opposite

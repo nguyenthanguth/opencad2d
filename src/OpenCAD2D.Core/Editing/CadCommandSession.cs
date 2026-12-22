@@ -111,6 +111,9 @@ namespace OpenCAD2D
         private readonly List<string> _pickOrder = new List<string>();
         private readonly SortedSet<string> _gathered = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly List<KeyValuePair<string, GeoPoint2>> _clicks = new List<KeyValuePair<string, GeoPoint2>>();
+
+        // How each object gathered was taken, for ssnamex; none for method 0. Handed to Previous whole, then made anew.
+        private Dictionary<string, CadSelectionHow> _how = NewHow();
         private readonly SortedSet<string> _whole = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>One window or crossing box drawn during "Select objects:", shared by reference across every handle it took so crossing boxes deduplicate in O(1) without coordinate equality.</summary>
@@ -1957,6 +1960,20 @@ namespace OpenCAD2D
                 return Gather(gathered, true, groupCount);
             }
 
+            // How they were taken, for ssnamex: the pick, the box, or what the set a routine hands over was taken by.
+            CadSelectionHow taken =
+                clicked.HasValue ? CadSelectionHow.Pick(clicked.Value)
+                : window.HasValue
+                    ? CadSelectionHow.Box(
+                        window.Value.MinX,
+                        window.Value.MinY,
+                        window.Value.MaxX,
+                        window.Value.MaxY,
+                        crossing
+                    )
+                : null;
+            IReadOnlyDictionary<string, CadSelectionHow> fed = _fedHow;
+
             // The object a click picked is kept with the click's point, as -ATTEDIT takes the one attribute clicked; any
             // other way of selecting takes an object whole.
             SelectionBox windowBox = window.HasValue ? new SelectionBox(window.Value, crossing) : null;
@@ -1997,7 +2014,7 @@ namespace OpenCAD2D
                 }
             }
 
-            return Gather(gathered, false, groupCount);
+            return Gather(gathered, false, groupCount, how: fed == null ? _ => taken : h => HowOf(fed, h));
         }
 
         /// <summary>
@@ -2617,6 +2634,7 @@ namespace OpenCAD2D
             _gathered.Clear();
             _pickOrder.Clear();
             _clicks.Clear();
+            _how.Clear();
             _whole.Clear();
             _windows.Clear();
             _unwindowed.Clear();
@@ -2681,10 +2699,11 @@ namespace OpenCAD2D
                 }
             }
             string echo = silent ? null : Prompt.Text;
+            Dictionary<string, CadSelectionHow> how = TakeHow();
             ClearGathering();
 
             // Previous gives the set in the order it was made, as AutoCAD's does: a window's objects newest first.
-            RememberSelection(pickOrder.Count == handles.Count ? pickOrder : handles);
+            RememberSelection(pickOrder.Count == handles.Count ? pickOrder : handles, how);
             ResetOptions();
             Answer(
                 new CadInput(CadInputKind.Selection, default, 0.0, null, handles)
@@ -2717,7 +2736,7 @@ namespace OpenCAD2D
 
             if (handles.Count > 0)
             {
-                RememberSelection(_pickOrder.Count == handles.Count ? _pickOrder : handles);
+                RememberSelection(_pickOrder.Count == handles.Count ? _pickOrder : handles, TakeHow());
                 ClearGathering();
             }
 
@@ -2728,7 +2747,13 @@ namespace OpenCAD2D
         /// Adds objects to those gathered, "2 found (1 duplicate), 1 group, 3 total", or takes them out, "1 found, 1 removed, 2 total";
         /// the change kept for Undo. With SIngle, the first objects added end the selection.
         /// </summary>
-        private bool Gather(List<string> handles, bool remove, int groupCount = 0, int selectedPrefix = 0)
+        private bool Gather(
+            List<string> handles,
+            bool remove,
+            int groupCount = 0,
+            int selectedPrefix = 0,
+            Func<string, CadSelectionHow> how = null
+        )
         {
             bool hit = handles.Count > 0;
 
@@ -2836,6 +2861,7 @@ namespace OpenCAD2D
                     if (!remove)
                     {
                         _pickOrder.Add(handle);
+                        RecordHow(handle, how?.Invoke(handle));
                     }
                 }
                 else if (!remove)

@@ -207,7 +207,6 @@ namespace OpenCAD2D.Lisp
                 // The objects selected before the routine ran are the answer, as AutoCAD 2021 takes them: nothing is asked.
                 if (TakeImplied(lisp, session, request) is LispSelectionSet implied)
                 {
-                    state.LastSet = implied;
                     return implied;
                 }
 
@@ -235,19 +234,15 @@ namespace OpenCAD2D.Lisp
                 }
 
                 return lisp.OnOwner(() =>
-                {
-                    object taken = Taken(session, answer as List<string> ?? new List<string>());
-
-                    if (taken is LispSelectionSet set)
-                    {
-                        state.LastSet = set;
-                    }
-
-                    return taken;
-                });
+                    Taken(session, answer as List<string> ?? new List<string>(), session.PreviousHow)
+                );
             }
 
-            return lisp.OnOwner(() => HowSelected(state, request, Taken(session, Find(session, request))));
+            return lisp.OnOwner(() =>
+            {
+                List<string> found = Find(session, request);
+                return Taken(session, found, HowTaken(session, request, found));
+            });
         }
 
         /// <summary>
@@ -326,64 +321,56 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// Notes on a set <c>ssget</c> gave how it was selected, for <c>ssnamex</c>: the method, the corners of a window, crossing
+        /// How the objects a program's <c>ssget</c> found were taken, for <c>ssnamex</c>: the corners of a window, crossing
         /// or polygon (a window's four corners from the top left round, a polygon's points the other way round from the last)
-        /// and the point of a pick. The Previous set has the method and corners of the set it is.
+        /// or the point of a pick, as the routine gave them. The Previous set is as it was taken.
         /// </summary>
-        private static object HowSelected(DrawingState state, Request request, object taken)
+        private static Dictionary<string, CadSelectionHow> HowTaken(
+            CadCommandSession session,
+            Request request,
+            List<string> handles
+        )
         {
-            if (!(taken is LispSelectionSet set))
-            {
-                return taken;
-            }
+            CadSelectionHow how;
 
             switch (request.Mode)
             {
                 case "PICK":
-                    set.Method = 1;
-                    set.PickPoint = new[] { request.Point.Value.X, request.Point.Value.Y, 0.0 };
+                    how = CadSelectionHow.Pick(request.Point.Value);
                     break;
                 case "W":
                 case "C":
                     GeoPoint2 a = request.Point.Value;
                     GeoPoint2 b = request.Corner.Value;
-                    double left = Math.Min(a.X, b.X);
-                    double right = Math.Max(a.X, b.X);
-                    double bottom = Math.Min(a.Y, b.Y);
-                    double top = Math.Max(a.Y, b.Y);
-                    set.Method = request.Mode == "W" ? 2 : 3;
-                    set.Region = new[]
-                    {
-                        new[] { left, top, 0.0 },
-                        new[] { right, top, 0.0 },
-                        new[] { right, bottom, 0.0 },
-                        new[] { left, bottom, 0.0 },
-                    };
+                    how = CadSelectionHow.Box(
+                        Math.Min(a.X, b.X),
+                        Math.Min(a.Y, b.Y),
+                        Math.Max(a.X, b.X),
+                        Math.Max(a.Y, b.Y),
+                        crossing: request.Mode == "C"
+                    );
                     break;
                 case "WP":
                 case "CP":
-                    var corners = new List<double[]>();
-
-                    for (int i = request.Points.Count - 1; i >= 0; i--)
-                    {
-                        corners.Add(new[] { request.Points[i].X, request.Points[i].Y, 0.0 });
-                    }
-
-                    set.Method = request.Mode == "WP" ? 2 : 3;
-                    set.Region = corners;
+                    how = CadSelectionHow.Polygon(request.Points, request.Mode == "CP");
                     break;
                 case "F":
-                    set.Method = 4;
+                    how = new CadSelectionHow(4, Array.Empty<GeoPoint2>());
                     break;
-                case "P" when state.LastSet != null:
-                    set.Method = state.LastSet.Method;
-                    set.Region = state.LastSet.Region;
-                    set.PickPoint = state.LastSet.PickPoint;
-                    break;
+                case "P":
+                    return session.PreviousHow;
+                default:
+                    return null;
             }
 
-            state.LastSet = set;
-            return set;
+            var record = new Dictionary<string, CadSelectionHow>(handles.Count, StringComparer.OrdinalIgnoreCase);
+
+            foreach (string handle in handles)
+            {
+                record[handle] = how;
+            }
+
+            return record;
         }
 
         /// <summary>Converts an <c>ssname</c>/<c>ssnamex</c> index argument (integer or real, truncated toward zero) and rejects non-numbers, NaN, infinity or out-of-range values.</summary>
@@ -405,11 +392,10 @@ namespace OpenCAD2D.Lisp
         /// <summary>
         /// <c>(ssnamex set [index])</c>: how each entity of the set was selected, a list with one item for each, or for the one
         /// of the index (a real is cut to a whole number, nil or a negative one gives all of them, one past the last gives nil;
-        /// AutoCAD 2021, probes e1 and e2 of C4b). An item is <c>(method name 0)</c>, the method as <see cref="LispSelectionSet.Method"/>
-        /// numbers it, with <c>-1</c> after it for a window or crossing and the point <c>(0 (x y z))</c> that picked it for a pick;
-        /// a window or crossing set gives the corners <c>(-1 (0 (x y z)) ...)</c> as a last item of the list, whichever item was
-        /// asked for. nil for a set with no entity. AutoCAD gives the points a fence crossed an entity at after each
-        /// entity of a fence set; here the item of a fence has none.
+        /// AutoCAD 2021, probes e1 and e2 of C4b). An item is <c>(method name 0)</c>, the method as <see cref="CadSelectionHow"/>
+        /// numbers it, with <c>(0 (x y z))</c> after it for the point of a pick or each place a fence crosses the entity, or the
+        /// number <c>-1</c>, <c>-2</c>... of its window or polygon; those follow as <c>(-1 (0 (x y z)) ...)</c>, numbered in
+        /// the order of the items given and listed the last number first. nil for a set with no entity.
         /// </summary>
         private static object SsNameX(object[] a)
         {
@@ -422,45 +408,57 @@ namespace OpenCAD2D.Lisp
             }
 
             var items = new List<object>();
+            var numbers = new Dictionary<CadSelectionHow, int>();
+            var areas = new List<CadSelectionHow>();
+            int first = Math.Max(index, 0);
+            int end = index >= 0 ? index + 1 : set.Handles.Count;
 
-            for (int i = 0; i < set.Handles.Count; i++)
+            for (int i = first; i < end; i++)
             {
-                if (index >= 0 && i != index)
-                {
-                    continue;
-                }
+                string handle = set.Handles[i];
+                CadSelectionHow how = null;
+                set.How?.TryGetValue(handle, out how);
+                var item = new List<object> { how?.Method ?? 0, new LispEntityName(handle), 0 };
 
-                var item = new List<object> { set.Method, new LispEntityName(set.Handles[i]), 0 };
+                if (how != null && (how.Method == 2 || how.Method == 3))
+                {
+                    if (!numbers.TryGetValue(how, out int number))
+                    {
+                        areas.Add(how);
+                        number = -areas.Count;
+                        numbers.Add(how, number);
+                    }
 
-                if (set.Method == 2 || set.Method == 3)
-                {
-                    item.Add(-1);
+                    item.Add(number);
                 }
-                else if (set.Method == 1 && set.PickPoint != null)
+                else if (how != null)
                 {
-                    item.Add(LispInterpreter.ListOf(new object[] { 0, PointList(set.PickPoint) }));
+                    foreach (GeoPoint2 point in how.Points)
+                    {
+                        item.Add(PlacePair(point));
+                    }
                 }
 
                 items.Add(LispInterpreter.ListOf(item));
             }
 
-            if (set.Region != null && (set.Method == 2 || set.Method == 3))
+            for (int i = areas.Count - 1; i >= 0; i--)
             {
-                var corners = new List<object> { -1 };
+                var area = new List<object> { -(i + 1) };
 
-                foreach (double[] corner in set.Region)
+                foreach (GeoPoint2 corner in areas[i].Points)
                 {
-                    corners.Add(LispInterpreter.ListOf(new object[] { 0, PointList(corner) }));
+                    area.Add(PlacePair(corner));
                 }
 
-                items.Add(LispInterpreter.ListOf(corners));
+                items.Add(LispInterpreter.ListOf(area));
             }
 
             return LispInterpreter.ListOf(items);
         }
 
-        private static object PointList(double[] point) =>
-            LispInterpreter.ListOf(new object[] { point[0], point[1], point[2] });
+        private static object PlacePair(GeoPoint2 point) =>
+            LispInterpreter.ListOf(new object[] { 0, LispInterpreter.ListOf(new object[] { point.X, point.Y, 0.0 }) });
 
         /// <summary>Reads the arguments of <c>ssget</c>: <c>[mode] [points] [filter]</c>; false for arguments that ask for nothing.</summary>
         private static bool TryRequest(object[] a, Tolerance tolerance, out Request request)
@@ -814,15 +812,19 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>The set an <c>ssget</c> gives for the handles it found: nil for none, else the set, which is the Previous selection from now on.</summary>
-        private static object Taken(CadCommandSession session, List<string> handles)
+        private static object Taken(
+            CadCommandSession session,
+            List<string> handles,
+            Dictionary<string, CadSelectionHow> how = null
+        )
         {
             if (handles.Count == 0)
             {
                 return null;
             }
 
-            session.RememberSelection(handles);
-            return new LispSelectionSet(handles);
+            session.RememberSelection(handles, how);
+            return new LispSelectionSet(handles) { How = how };
         }
 
         /// <summary>Whether the object of a handle is on a locked layer, for <c>ssget</c> with <c>:L</c>; owner thread only.</summary>

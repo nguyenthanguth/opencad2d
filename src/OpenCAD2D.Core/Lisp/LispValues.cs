@@ -199,14 +199,11 @@ namespace OpenCAD2D.Lisp
         /// <summary>The handles of the entities in the set, in the order they were added.</summary>
         public IReadOnlyList<string> Handles => _handlesView;
 
-        /// <summary>How the entities of the set were selected, as <c>ssnamex</c> numbers it: 0 by a program, <c>X</c>, Last, Previous or Implied, 1 by a pick, 2 by a window, 3 by a crossing, 4 by a fence.</summary>
-        internal int Method { get; set; }
+        /// <summary>How the entities of the set were selected, for <c>ssnamex</c>; null, or none for a handle, is method 0.</summary>
+        internal Dictionary<string, CadSelectionHow> How { get; set; }
 
-        /// <summary>The corners of the window, crossing or polygon that selected the set, as points of the UCS; null for the other methods.</summary>
-        internal IReadOnlyList<double[]> Region { get; set; }
-
-        /// <summary>The point that picked the set, a point of the UCS; null for the other methods.</summary>
-        internal double[] PickPoint { get; set; }
+        // Whether How is this set's own: until then it is shared with the Previous selection and is copied before a change.
+        private bool _ownsHow;
 
         /// <summary>The made-up number the set prints with.</summary>
         internal int Number { get; }
@@ -219,6 +216,18 @@ namespace OpenCAD2D.Lisp
             if (handle != null && _chunkOf.ContainsKey(handle))
             {
                 return false;
+            }
+
+            // One added by a program is method 0, however it was taken before ssdel took it out.
+            if (handle != null && How != null && How.ContainsKey(handle))
+            {
+                if (!_ownsHow)
+                {
+                    How = new Dictionary<string, CadSelectionHow>(How, How.Comparer);
+                    _ownsHow = true;
+                }
+
+                How.Remove(handle);
             }
 
             List<string> chunk = AppendChunk();
