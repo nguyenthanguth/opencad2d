@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Xml.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -33,7 +34,7 @@ namespace OpenCAD2D.SheetSets
             Report = report;
         }
 
-        /// <summary>Gets the full path of the zip.</summary>
+        /// <summary>Gets the full path of the zip, or of the folder where ETRANSMIT wrote a folder.</summary>
         public string ZipPath { get; }
 
         /// <summary>Gets how many files are in the zip, the report not counted.</summary>
@@ -83,7 +84,7 @@ namespace OpenCAD2D.SheetSets
     /// saved at in its own header, so the bytes of such a zip differ from run to run.
     /// </para>
     /// </remarks>
-    public sealed class CadTransmittal
+    public sealed partial class CadTransmittal
     {
         private const string ReportName = "transmittal.txt";
 
@@ -322,6 +323,9 @@ namespace OpenCAD2D.SheetSets
         private IReadOnlyList<CadTransmittalFile> GatherSingleDrawing()
         {
             var gathering = new Gathering();
+            _supplied.Clear();
+            _overlayOmitted = false;
+
             if (!IoFile.Exists(_drawingPath))
             {
                 gathering.Add(CadTransmittalFileKind.Sheet, null, _drawingPath, null);
@@ -349,6 +353,13 @@ namespace OpenCAD2D.SheetSets
             }
 
             _sheetNames = new List<string>();
+
+            if (Setup != null)
+            {
+                AddSenderFiles(gathering);
+                return gathering.Finish(LayoutRoot(), Setup.PathOption, _drawingPath);
+            }
+
             return gathering.Finish(IoPath.GetFullPath(_rootFolder));
         }
 
@@ -364,6 +375,12 @@ namespace OpenCAD2D.SheetSets
         public string Report(IReadOnlyList<CadTransmittalFile> files, string zipPath)
         {
             Check(files, zipPath);
+
+            if (Setup != null)
+            {
+                return PackageReport(files, IoPath.GetFullPath(zipPath), NowUtc(), null);
+            }
+
             var changes = new List<string>();
             var byPath = ByPath(files);
             foreach (CadTransmittalFile file in files.Where(f => f.IsIncluded && IsDrawingToCopy(f)))
@@ -394,6 +411,12 @@ namespace OpenCAD2D.SheetSets
         public CadTransmittalResult Write(IReadOnlyList<CadTransmittalFile> files, string zipPath)
         {
             Check(files, zipPath);
+
+            if (Setup != null)
+            {
+                return WritePackage(files, zipPath, null, CancellationToken.None);
+            }
+
             string full = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(zipPath));
             string folder = CadSettingsFile.DirectoryOf(full);
             var byPath = ByPath(files);
@@ -581,7 +604,11 @@ namespace OpenCAD2D.SheetSets
             }
 
             /// <summary>Puts the files in order and gives each found one its place in the zip.</summary>
-            internal IReadOnlyList<CadTransmittalFile> Finish(string root)
+            internal IReadOnlyList<CadTransmittalFile> Finish(
+                string root,
+                CadTransmittalPathOption layout = CadTransmittalPathOption.OrganizedFolders,
+                string first = null
+            )
             {
                 List<CadTransmittalFile> found = _files
                     .Where(f => f.IsFound)
@@ -591,7 +618,12 @@ namespace OpenCAD2D.SheetSets
                 var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 string prefix = root.TrimEnd('\\', '/') + "\\";
 
-                foreach (CadTransmittalFile file in found)
+                if (layout != CadTransmittalPathOption.OrganizedFolders)
+                {
+                    LayOut(found, layout, first, taken);
+                }
+
+                foreach (CadTransmittalFile file in found.Where(f => f.PathInZip == null))
                 {
                     string full = IoPath.GetFullPath(file.Source);
                     if (full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
@@ -674,7 +706,10 @@ namespace OpenCAD2D.SheetSets
                 result = new ScanResult();
                 try
                 {
-                    result.Scan = CadTransmittalScan.Read(file.Source);
+                    result.Scan =
+                        Setup == null
+                            ? CadTransmittalScan.Read(file.Source)
+                            : ScanForPackage(CadDrawingFile.Open(file.Source));
                 }
                 catch (Exception e) when (CadTransmittalScan.IsReadFailure(e))
                 {
@@ -719,11 +754,24 @@ namespace OpenCAD2D.SheetSets
                     continue;
                 }
 
+                // ETRANSMIT leaves out an overlay of a reference, as AutoCAD does: the drawing does not show it.
+                if (Setup != null && reference.IsOverlay && !CadSheetSetDrawings.Same(drawing.Source, _drawingPath))
+                {
+                    _overlayOmitted = true;
+                    continue;
+                }
+
                 CadTransmittalFile file = gathering.Add(reference.Kind, found, reference.Text, user);
                 if (reference.Kind == CadTransmittalFileKind.ExternalReference)
                 {
                     Visit(gathering, file);
                 }
+            }
+
+            if (Setup != null)
+            {
+                AddPackageFonts(gathering, scan.Fonts, folder, user);
+                return;
             }
 
             foreach (string font in scan.Fonts)
@@ -745,6 +793,11 @@ namespace OpenCAD2D.SheetSets
             if (string.IsNullOrWhiteSpace(text))
             {
                 return null;
+            }
+
+            if (_locate != null)
+            {
+                return _locate(text, drawingFolder);
             }
 
             try
@@ -1084,25 +1137,37 @@ namespace OpenCAD2D.SheetSets
                     continue;
                 }
 
-                string target = Locate(reference.Text, folder);
-                if (target == null || !byPath.TryGetValue(target, out CadTransmittalFile sent) || !sent.IsIncluded)
+                Repoint repoint = RepointFor(reference, Locate(reference.Text, folder), folder, zipFolder, byPath);
+                if (repoint != null)
                 {
-                    continue;
-                }
-
-                string want = CadXrefManager.PathFor(Virtual(sent.PathInZip), CadPathType.Relative, zipFolder);
-                string have = CadXrefManager.PathFor(target, CadPathType.Relative, folder);
-                bool right =
-                    !IoPath.IsPathRooted(reference.Text)
-                    && CadSheetSetDrawings.Same(IoPath.Combine(folder, reference.Text), target)
-                    && string.Equals(want, have, StringComparison.OrdinalIgnoreCase);
-                if (!right)
-                {
-                    repoints.Add(new Repoint(reference, want));
+                    repoints.Add(repoint);
                 }
             }
 
             return repoints;
+        }
+
+        /// <summary>How a reference of a drawing in <paramref name="folder"/> that names <paramref name="target"/> is to be written in the copy in <paramref name="zipFolder"/>; null where it is right as it is, or its file does not go.</summary>
+        private Repoint RepointFor(
+            CadTransmittalScan.Reference reference,
+            string target,
+            string folder,
+            string zipFolder,
+            Dictionary<string, CadTransmittalFile> byPath
+        )
+        {
+            if (target == null || !byPath.TryGetValue(target, out CadTransmittalFile sent) || !sent.IsIncluded)
+            {
+                return null;
+            }
+
+            string want = CadXrefManager.PathFor(Virtual(sent.PathInZip), CadPathType.Relative, zipFolder);
+            string have = CadXrefManager.PathFor(target, CadPathType.Relative, folder);
+            bool right =
+                !IoPath.IsPathRooted(reference.Text)
+                && CadSheetSetDrawings.Same(IoPath.Combine(folder, reference.Text), target)
+                && string.Equals(want, have, StringComparison.OrdinalIgnoreCase);
+            return right ? null : new Repoint(reference, want);
         }
 
         /// <summary>A place in the zip as a path under the transmittal root folder, so that the relative path between two places is worked out as it is on disk.</summary>
@@ -1584,6 +1649,8 @@ namespace OpenCAD2D.SheetSets
                     return "data link file";
                 case CadTransmittalFileKind.PlotStyleTable:
                     return "plot style table";
+                case CadTransmittalFileKind.Other:
+                    return "file added by the sender";
                 default:
                     return "font";
             }

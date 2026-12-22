@@ -2678,6 +2678,7 @@ namespace OpenCAD2D.Wpf
             file.Session.SpellDictionaryPath = _spellDictionaryPath;
             file.Session.PlotStamp = _plotStamp;
             file.Session.SheetSetOptions = SheetSetOptions;
+            file.Session.TransmittalSetups = _settings.TransmittalSetups;
             file.Session.Progress = Progress;
             ApplyTextDefaults(file.Session);
             document.DefaultSaveType = () => _settings.DefaultSaveFormat;
@@ -3192,6 +3193,15 @@ namespace OpenCAD2D.Wpf
                 case "PUBLISH":
                 case "-PUBLISH":
                     OnPublishRequested(sender, e);
+                    break;
+                case "ETRANSMIT":
+                    OnEtransmitRequested(e);
+                    break;
+                case "ETRANSMITSETUPS":
+                    OnEtransmitSetupsRequested(e);
+                    break;
+                case "ETRANSMITRUN":
+                    OnEtransmitRunRequested(e);
                     break;
                 case "-PLOT":
                     OnPlotFileRequested(sender, e);

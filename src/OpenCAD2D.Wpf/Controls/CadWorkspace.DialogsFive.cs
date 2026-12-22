@@ -39,6 +39,12 @@ namespace OpenCAD2D.Wpf
             model.RunSheetSetPublish = (list, printers) =>
                 SheetSetPublishProgressWindow.Run(Window.GetWindow(this), list, printers, model);
             model.ShowTransmittal = dialog => TransmittalWindow.Show(Window.GetWindow(this), dialog);
+            model.ShowEtransmit = dialog => EtransmitWindow.Show(Window.GetWindow(this), dialog);
+            model.ConfirmEtransmitSave = document =>
+                CadQuestionWindow.AskEtransmitSave(Window.GetWindow(this), document);
+            model.ConfirmEtransmitOverwrite = names =>
+                CadQuestionWindow.AskEtransmitOverwrite(Window.GetWindow(this), names);
+            model.RunStoppable = StoppableWork.Run;
         }
 
         /// <summary>EXPORTPDF's Open in viewer when done: the PDF opened by the program Windows gives its type; a failure is logged.</summary>

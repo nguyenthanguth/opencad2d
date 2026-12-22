@@ -1198,6 +1198,8 @@ namespace OpenCAD2D.Wpf
             ["PSPACE"] = "Work on the paper of a layout",
             ["PTYPE"] = "Point Style",
             ["PUBLISH"] = "Publish several sheets to PDF or printers",
+            ["ETRANSMIT"] = "Package a drawing and the files it needs",
+            ["-ETRANSMIT"] = "Package a drawing, at the command line",
             ["PSETUPIN"] = "Import named page setups from another drawing",
             ["PURGE"] = "Remove unused named objects",
             ["QDIM"] = "Quick dimensions of objects",

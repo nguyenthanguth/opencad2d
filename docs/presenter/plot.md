@@ -830,6 +830,68 @@ AutoCAD 2021's own string table). With no window, or CMDDIA 0, PUBLISH asks the 
 [`CadPublishOptions`](xref:OpenCAD2D.CadPublishOptions) and
 [`CadDsdFile`](xref:OpenCAD2D.CadDsdFile); the window's `CadPublisher` carries the plan out.
 
+## ETRANSMIT and -ETRANSMIT
+
+ETRANSMIT (the **eTransmit** button of Output's Plot panel) packages the open drawing and the files it needs into one zip
+or folder, as AutoCAD 2021's Create Transmittal does. A drawing with changes, or one never saved, is asked to be saved
+first; No or Cancel ends the command. It is refused while a reference is being edited (REFEDIT). Apart from that save,
+the drawing and the files it needs are only read: everything a setup does is done to copies, and a package that would be
+written over one of them, the drawing included, is refused.
+
+**What goes in.** The drawing; its external references and theirs, each file once; images; PDF underlays; data-link
+files; the plot style tables the drawing's layouts name; and the .shx, big font and .ttf files the text styles name, but
+not those of Windows' own Fonts folder. They are found by the program's own search rules. An overlay of a reference is
+left out, as AutoCAD leaves it out, unless the drawing needs that file itself. Plot style tables that are built into
+OpenCAD2D (`monochrome.ctb` and so on) are not sent. A file that is not found is listed unticked and named in the report;
+it does not stop the package, but a drawing that is not found does. A shape font AutoCAD supplies (`txt.shx`,
+`romans.shx` and so on) is sent where it is found, and where it is not the report says `Not sent, supplied with AutoCAD`.
+
+**Create Transmittal.** Files Tree groups the files by kind; Files Table gives each one's folder, version, size and date.
+Clear a box to leave a file out, or a group's box for the whole group. **Add File...** adds any other file. Choose a setup
+in the list, type notes for the report, and **View Report** shows the report with **Save As...**. OK asks for the zip's
+name, or the folder the files go into, where the setup says so. Esc stops a long run with nothing left behind.
+
+**Setups.** **Transmittal Setups...** lists them: New, Rename, Modify, Delete. `Standard` is always there and cannot be
+renamed or deleted. The setups are kept with your settings. A setup has:
+
+| Setting | Choices |
+|---|---|
+| Package type | Zip (*.zip), or a folder (set of files) |
+| File format | Keep existing drawing file formats (each drawing in the version of its file), or a version SAVEAS offers; a DXF stays a DXF and a DWG a DWG |
+| Folder | where the package goes; the drawing's folder where none is given |
+| File name | Prompt for a filename, Overwrite if necessary, or Increment file name if necessary (`Ground floor - Standard1.zip`) |
+| Path options | Use organized folder structure (from a root folder you give), Place all files in one folder (the start), Keep files and folders as is (the drive letter becomes the top folder) |
+| Actions | Set default plotter to 'None' (ticked at first), Bind external references (Bind or Insert), Purge drawings |
+| Include options | Include fonts (ticked at first), Include unloaded file references |
+
+The paths of references, images and underlays in the copies are written to fit the structure, so that the package opens
+from another folder; the paths of data links are not rewritten. What was done to the copies is listed on the command line
+and under `Changes made in the copies` in the report. A drawing that cannot be saved in the version of the setup is saved
+in its own, and one that cannot be changed at all is sent as it is; both are listed there. Bind does not carry the PDF
+underlays of a bound reference, and says so. A drawing with fields that FIELDEVAL evaluates on opening, saving or
+eTransmit has them updated in the copy.
+
+**Files that are there already.** A folder package asks before it replaces a file: the window once, with the names, and
+the command line file by file, `Overwrite file ... with file ...? [Yes/No/yes to All/Cancel]`. **Overwrite if
+necessary** does not ask, except for a read-only file. A package is made under a temporary name and then put in its
+place; where a folder cannot be written, the files that were there are put back, and if one of them cannot be, all that
+were set aside are kept in a folder the message names.
+
+**-ETRANSMIT** asks the same on the command line, and so do scripts, AutoLISP (`(command "-ETRANSMIT" ...)`), programs
+and ETRANSMIT with FILEDIA 0; a run started by one of those, or with FILEDIA 0, is not stopped by Esc:
+
+```
+Command: -ETRANSMIT
+Current transmittal setup: Standard
+Enter an option [Create transmittal package/Report only/CUrrent setup/CHoose setup] <Report only>: C
+Transmittal name and location: <D:\Projects\Tower\Ground floor - Standard.zip>:
+Transmittal created: D:\Projects\Tower\Ground floor - Standard.zip.
+```
+
+**CHoose setup** asks `Choose Transmittal Setup or [?]`; `?` lists the setups, and the one chosen is kept at once.
+AutoCAD's Sheet set option is not offered (see [eTransmit](sheet-sets.md#etransmit) of the Sheet Set Manager). AutoCAD's
+e-mail, visual fidelity, textures and photometric web settings are left out.
+
 ## PLOTSTAMP and -PLOTSTAMP
 
 A plot stamp is a few lines of text in a corner of the sheet, and the same words added to a log file.

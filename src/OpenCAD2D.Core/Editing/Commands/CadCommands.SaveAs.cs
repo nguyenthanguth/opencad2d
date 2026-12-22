@@ -89,6 +89,8 @@ namespace OpenCAD2D
             "DATAEXTRACTION",
             "-DATAEXTRACTION",
             "DXFOUT",
+            "ETRANSMIT",
+            "-ETRANSMIT",
             "EXPORT",
             "-EXPORT",
             "EXPORTDWF",

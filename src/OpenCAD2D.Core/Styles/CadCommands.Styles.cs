@@ -399,7 +399,7 @@ namespace OpenCAD2D
         private static bool TryResolveStandaloneBigFont(CadCommandContext c, string typed, out string bigFileName) =>
             TryResolveBigFont(c, typed, out bigFileName, out _);
 
-        private static bool IsKnownAutoCadShx(string bareName) =>
+        internal static bool IsKnownAutoCadShx(string bareName) =>
             Array.Exists(AutoCadShxFonts, n => string.Equals(n, bareName, StringComparison.OrdinalIgnoreCase))
             && !CadFonts.IsKnownBigFont(bareName);
 

@@ -38,6 +38,9 @@ namespace OpenCAD2D.SheetSets
 
         /// <summary>A font file (.shx, .ttf, .ttc or .otf) a text style names, found beside the drawing or in the support folders.</summary>
         Font,
+
+        /// <summary>A file the sender added to the transmittal (Add File).</summary>
+        Other,
     }
 
     /// <summary>
@@ -124,6 +127,9 @@ namespace OpenCAD2D.SheetSets
             get => _isIncluded;
             set => _isIncluded = value && IsFound;
         }
+
+        /// <summary>Whether the last package written took the drawing into the drawing sent, by Bind, so that it is not sent of itself.</summary>
+        internal bool IsBoundAway { get; set; }
 
         /// <summary>Gets what the Files Table says besides: <c>not found</c>, or why the drawing's own references could not be listed; empty for none.</summary>
         public string Note { get; internal set; } = string.Empty;
