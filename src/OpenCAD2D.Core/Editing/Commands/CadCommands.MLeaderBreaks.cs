@@ -584,7 +584,8 @@ namespace OpenCAD2D
             yield return CadPrompt
                 .ForSelection("Select dimensions")
                 .Filtering(e => e is DxfDimension || e is DxfMLeader, gather: true)
-                .WhenFound(c.ReportLocked);
+                .WhenFound(c.ReportLocked)
+                .LeavingOutLocked();
 
             if (c.Input.Kind != CadInputKind.Selection)
             {

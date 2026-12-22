@@ -475,6 +475,19 @@ namespace OpenCAD2D
         /// </summary>
         internal Action<IReadOnlyList<string>> AfterFound { get; private set; }
 
+        /// <summary>
+        /// Gets whether the objects on a locked layer leave the set as they are picked, as AutoCAD 2021's ERASE takes a locked
+        /// line out of it: the next pick says "1 found, 1 total". SELECT keeps them.
+        /// </summary>
+        internal bool LeavesOutLocked { get; private set; }
+
+        /// <summary>Takes the objects on a locked layer out of the set as they are picked (<see cref="LeavesOutLocked"/>).</summary>
+        internal CadPrompt LeavingOutLocked()
+        {
+            LeavesOutLocked = true;
+            return this;
+        }
+
         /// <summary>Gives a selection what it does right after it says how many objects it found (<see cref="AfterFound"/>).</summary>
         internal CadPrompt WhenFound(Action<IReadOnlyList<string>> after)
         {

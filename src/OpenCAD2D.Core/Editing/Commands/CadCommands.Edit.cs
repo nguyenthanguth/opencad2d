@@ -996,6 +996,7 @@ namespace OpenCAD2D
 
                         return kept;
                     })
+                    .LeavingOutLocked()
                     .WhenFound(found =>
                     {
                         c.ReportLocked(found);

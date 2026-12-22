@@ -23,7 +23,10 @@ namespace OpenCAD2D
 
             while (handles.Count == 0)
             {
-                yield return CadPrompt.ForSelection("Select objects", new[] { "Name", "Description" });
+                yield return CadPrompt
+                    .ForSelection("Select objects", new[] { "Name", "Description" })
+                    .WhenFound(c.ReportLocked)
+                    .LeavingOutLocked();
 
                 if (c.Input.Is("Name"))
                 {
@@ -32,6 +35,8 @@ namespace OpenCAD2D
                         yield return prompt;
                     }
 
+                    // With objects picked already the name makes the group at once, as AutoCAD 2021's (ss3).
+                    handles = c.Session.TakeGathered();
                     continue;
                 }
 
@@ -44,6 +49,7 @@ namespace OpenCAD2D
                         description = c.Input.Text.Trim();
                     }
 
+                    handles = c.Session.TakeGathered();
                     continue;
                 }
 

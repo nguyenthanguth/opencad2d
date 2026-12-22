@@ -317,8 +317,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("3 found", mixed.History);
             Assert.DoesNotContain("4 found", mixed.History);
             Assert.Contains("1 was on a locked layer.", mixed.History);
+            // AutoCAD 2021 (ss3 db_lk_then_dim): the locked line leaves the set, the next pick says "1 found, 1 total".
+            Assert.DoesNotContain(lockedLine.Handle, mixed.Gathering);
             Assert.Equal(
-                new[] { lockedLine.Handle, dimension.Handle, mleader.Handle }.OrderBy(h => h).ToArray(),
+                new[] { dimension.Handle, mleader.Handle }.OrderBy(h => h).ToArray(),
                 mixed.Gathering.OrderBy(h => h).ToArray()
             );
             Run(mixed, Enter, "A");

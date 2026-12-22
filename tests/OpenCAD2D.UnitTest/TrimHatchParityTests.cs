@@ -92,21 +92,13 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(before, document.Database.ToText());
 
             mark = session.History.Count;
+
+            // The mode is Standard already, where B would be BOX (AutoCAD 2021, ss3 extend_B).
             Run(
                 session,
                 quick
                     ? new object[] { "EXTEND", new[] { hatch.Handle }, Enter }
-                    : new object[]
-                    {
-                        "EXTEND",
-                        "O",
-                        "S",
-                        "B",
-                        new[] { line.Handle },
-                        Enter,
-                        new[] { hatch.Handle },
-                        Enter,
-                    }
+                    : new object[] { "EXTEND", "O", "S", new[] { line.Handle }, Enter, new[] { hatch.Handle }, Enter }
             );
             Assert.Equal(1, session.History.Skip(mark).Count(l => l == "Cannot EXTEND this object."));
             Assert.Equal(before, document.Database.ToText());

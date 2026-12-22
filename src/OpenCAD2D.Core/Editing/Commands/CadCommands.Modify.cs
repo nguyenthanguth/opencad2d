@@ -317,7 +317,10 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("eRase"))
                 {
-                    yield return CadPrompt.ForSelection("Select objects to erase or <exit>").WhenFound(c.ReportLocked);
+                    yield return CadPrompt
+                        .ForSelection("Select objects to erase or <exit>")
+                        .WhenFound(c.ReportLocked)
+                        .LeavingOutLocked();
                     var erased = new List<string>();
 
                     foreach (string handle in c.Unlocked(c.Input.Handles))
@@ -2626,6 +2629,8 @@ namespace OpenCAD2D
                 CadPrompt prompt in c.SelectFirst(
                     CadPrompt
                         .ForSelection("Select source object or multiple objects to join at once")
+                        .WhenFound(c.ReportLocked)
+                        .LeavingOutLocked()
                         .ThenAsking("Select objects to join")
                 )
             )
