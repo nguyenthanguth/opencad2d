@@ -354,19 +354,18 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             MainViewModel model = Drawing(out Dictionary<string, string> handles);
             string shown = null;
-            model.Session.UiRequested += (s, e) =>
+            model.ShowEditAttributeDefinition = dialog =>
             {
-                if (e.Name == "PROPERTIES")
-                {
-                    shown = string.Join(",", model.Document.Selection.Handles);
-                }
+                shown = dialog.Tag;
+                dialog.Close(CadDialogAction.Cancel);
+                return true;
             };
 
             Assert.True(model.DoubleClickEditAt(handles["attdef"]));
 
-            // TEXTEDIT has no dialog for an attribute definition here: it shows Properties, the definition selected.
+            // TEXTEDIT shows the Edit Attribute Definition dialog on it.
             Assert.Equal("TEXTEDIT", Last(model));
-            Assert.Equal(handles["attdef"], shown);
+            Assert.Equal("TITLE", shown);
         }
 
         [Fact]

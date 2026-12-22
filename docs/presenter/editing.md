@@ -2992,6 +2992,22 @@ TEXTEDIT and MTEDIT refuse a TEXT, an MTEXT or a dimension's text on a locked la
 locked layer.`, and ask for the next object, as AutoCAD 2021 does for a TEXT and an MTEXT (measured in accoreconsole; a dimension
 is refused the same way, unmeasured). Nothing is written and no undo step is made.
 
+TEXTEDIT (DDEDIT) picking an attribute definition, and a double click on one in the drawing, in the Block Editor or
+through a viewport, open the Edit Attribute Definition dialog: Tag, Prompt and Default, with the % button that puts a
+field in the default. OK writes what changed in one undo step, and none where nothing did; Cancel and Esc change
+nothing; TEXTEDIT then goes on as after other text (TEXTEDITMODE). The tag is written in capitals and is one word (OK is
+grey for one typed otherwise, "!" and other marks are taken; a definition read with no tag, or one with a space, keeps
+it and its prompt and default can still be changed), and a tag the block already has is not refused here, as ATTDEF does
+not refuse it. The place, style, height and modes stay, and a justified definition is laid out again for its new tag,
+except an aligned or fitted one. A definition that is constant or preset is edited the same way;
+one on a locked layer is refused as a text is. A default
+that holds a field shows the field's words, and keeps the field while the box is left as it was; codes such as `%%c`
+show as typed. The default of a definition of several lines is one box with `\P` between the lines, its % button grey.
+Where no dialog may show (a routine, a script, a program driving the app, FILEDIA 0, CMDDIA 0, no window) the command
+line asks as AutoCAD 2021's accoreconsole does: `Enter attribute tag <GRID>:`, which refuses a space (`The tag cannot
+contain spaces.`), `Enter attribute prompt <Grid letter>:` and `Enter attribute default value <A>:`, Enter keeping each;
+a default of several lines typed again goes on with `Enter next line:` until Enter.
+
 TEXTEDIT and MLEADERCONTENTEDIT (which AutoCAD 2021 runs as TEXTEDIT), with the multileader picked anywhere, and a
 double click on its words edit the words of a multileader in the MTEXT editor, where they stand, with their height, rotation, width, text style, colour and justification;
 closing writes them in one undo step, and the leader is landed for the new words. An annotative multileader opens as
@@ -3369,7 +3385,7 @@ block chosen in the list, or Select block, with changes not yet written asks fir
 Attribute Manager Alert), Yes writing them and No dropping them. AutoCAD has no command-line form of BATTMAN, and with no window it says so. ATTDIA 1
 makes INSERT and -INSERT ask the values of the attributes in the Edit Attributes dialog, eight a page in the block's
 order, the constant ones left out and a value to be verified asked once; Cancel places the defaults.
-The % button beside the Default of the Attribute Definition dialog (ATTDEF), the Value of the Enhanced Attribute Editor (EATTEDIT) and the Default of the Edit Attribute dialog of the Block Attribute Manager shows the Field dialog and puts the field it ends with, in its markers (`%<\AcVar Date \f "dd/MM/yyyy">%`), at the caret of the box; the attribute or definition written holds it as a field of its text (`CadFields`), showing what the field comes to, and where the window shows no Field dialog the button is grey. Typing over the words of a text that holds a field takes the field away.
+The % button beside the Default of the Attribute Definition dialog (ATTDEF) and of the Edit Attribute Definition dialog (TEXTEDIT), the Value of the Enhanced Attribute Editor (EATTEDIT) and the Default of the Edit Attribute dialog of the Block Attribute Manager shows the Field dialog and puts the field it ends with, in its markers (`%<\AcVar Date \f "dd/MM/yyyy">%`), at the caret of the box; the attribute or definition written holds it as a field of its text (`CadFields`), showing what the field comes to, and where the window shows no Field dialog the button is grey. Typing over the words of a text that holds a field takes the field away.
 
 BEDIT (BE) opens a block in the Block Editor, as AutoCAD 2021's (the Open in block editor box of the Block Definition dialog
 opens it on the block once BLOCK has made it): the Edit Block Definition dialog lists
@@ -5093,7 +5109,7 @@ the last segment, where POLARMODE 1 counts from one. AUTOSNAP's bits are AutoCAD
 band stays at the cursor while the marker shows the snap, which a click still takes), 8 POLAR, 16 OTRACK, 32 the tip
 of ortho, polar and tracking, accepting `-32768` to `32767` and preserving any higher or sign bits on readback; the marker, tips and magnet are kept for the session of the window. OSNAPCOORD (`0` to `2`, `2` by default) controls whether running object snaps override typed or scripted coordinates (`0` snaps all entered coordinates, `1` never snaps entered coordinates, `2` snaps coordinates entered by scripts and AutoLISP `command` calls while typed keyboard input wins), and OSOPTIONS (`0` to `7`, `7` by default) suppresses object snaps on hatch pattern lines when bit `1` is set (`SOLID` hatches never snap). Both are undone by `U`, as in AutoCAD 2021. FILEDIA 0 makes PNGOUT,
 JPGOUT, BMPOUT and the window's SAVEAS ask for the file on the command line, as in a script; CMDDIA 0 makes PLOT ask
--PLOT's prompts. Both are kept by the session, as ATTREQ. ATTDIA 1 makes INSERT ask the attribute values in
+-PLOT's prompts, and either 0 makes TEXTEDIT ask an attribute definition's tag, prompt and default. Both are kept by the session, as ATTREQ. ATTDIA 1 makes INSERT ask the attribute values in
 the Edit Attributes dialog, as ATTREQ 1 asks them.
 CECOLOR, CELTYPE and LTSCALE typed alone ask their own prompts, as before (`Enter new object color [Truecolor/COlorbook]
 <BYLAYER>:`); SETVAR asks them in its words, a text in quotes, `<"ByLayer">`. A window adds its own with

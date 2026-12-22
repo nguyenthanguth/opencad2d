@@ -3525,7 +3525,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Invalid tag: a tag is one word, with no space.");
+                c.Write(InvalidTag);
             }
 
             if (!request.Constant)
@@ -3835,6 +3835,8 @@ namespace OpenCAD2D
             }
         }
 
+        private const string InvalidTag = "Invalid tag: a tag is one word, with no space.";
+
         /// <summary>Whether a tag is one AutoCAD takes: one word, with no space or line break.</summary>
         internal static bool IsTag(string tag) =>
             !string.IsNullOrEmpty(tag) && tag.IndexOfAny(new[] { ' ', '\t', '\r', '\n' }) < 0;
@@ -3846,7 +3848,7 @@ namespace OpenCAD2D
 
             if (!IsTag(tag))
             {
-                c.Write("Invalid tag: a tag is one word, with no space.");
+                c.Write(InvalidTag);
                 return;
             }
 

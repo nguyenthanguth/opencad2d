@@ -3083,6 +3083,7 @@ namespace OpenCAD2D.Wpf
                 case "INSERT":
                 case "WBLOCK":
                 case "ATTDEF":
+                case "TEXTEDIT":
                 case "EATTEDIT":
                 case "REDEFINE":
                     OnBlockRequested(e);

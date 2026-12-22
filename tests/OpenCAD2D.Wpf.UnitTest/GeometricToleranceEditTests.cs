@@ -61,5 +61,40 @@ namespace OpenCAD2D.Wpf.UnitTest
                 ((DxfTolerance)model.Document.FindEntity(frame.Handle)).Text
             );
         }
+
+        /// <summary>The first click of a double click selects the frame, which TEXTEDIT must not then be given twice.</summary>
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        public void AFrameSelectedByTheFirstClick_ShowsTheDialogOnce_AndIsOneUndoStep(int single)
+        {
+            const string was = "{\\Fgdt;j}%%v0.1";
+            var model = new MainViewModel();
+            model.NewDrawing();
+            var frame = new DxfTolerance { Text = was };
+            model.Document.Database.ModelSpace.AppendEntity(frame);
+            model.Execute("TEXTEDITMODE");
+            model.Execute(single.ToString());
+            int shown = 0;
+            model.ShowGeometricTolerance = dialog =>
+            {
+                shown++;
+                dialog.Rows[0].Tolerance1.Value = "0." + (shown + 1);
+                dialog.Ok();
+                return true;
+            };
+            model.Document.Selection.Set(new[] { frame.Handle });
+
+            Assert.True(model.EditTextAt(frame.Handle));
+
+            Assert.Equal(1, shown);
+            Assert.Equal(single == 0, model.Session.IsRunning);
+            model.Session.Escape();
+            Assert.Contains("0.2", ((DxfTolerance)model.Document.FindEntity(frame.Handle)).Text);
+            Assert.True(model.Document.Undo());
+            Assert.Equal(was, ((DxfTolerance)model.Document.FindEntity(frame.Handle)).Text);
+            // TEXTEDITMODE typed may have left a step of its own under the edit.
+            Assert.True(!model.Document.CanUndo || model.Document.NextUndo.Name != "TEXTEDIT");
+        }
     }
 }

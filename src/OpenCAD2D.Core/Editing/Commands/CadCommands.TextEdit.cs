@@ -12,8 +12,9 @@ namespace OpenCAD2D
     /// prompt the window answers from its editor
     /// (<see cref="CadPrompt.InPlace"/>), a TOLERANCE in the Geometric Tolerance dialog filled from its words. TEXTEDIT asks for the next object until Enter on nothing, unless its Mode is Single;
     /// each text changed is one undo step, which its Undo takes back; a text on a locked layer is refused, "The object is on
-    /// a locked layer.", and the next asked for. The attributes of a block, and an attribute definition,
-    /// are edited in Properties.
+    /// a locked layer.", and the next asked for. An attribute definition's tag, prompt and default are edited in the Edit
+    /// Attribute Definition dialog, or asked on the command line where no dialog may show (a routine, a script, a program,
+    /// FILEDIA or CMDDIA 0, no window). The attributes of a block are edited in Properties.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -113,13 +114,48 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                if (!mtextOnly && entity is DxfAttributeDefinition definition)
+                {
+                    if (CadLayerEditor.IsLocked(c.Database, definition.Layer))
+                    {
+                        c.Write("The object is on a locked layer.");
+                        continue;
+                    }
+
+                    var typed = new CadAttributeDefinitionEditRequest(c.Document, definition);
+                    bool shown =
+                        c.Session.FileDialogs
+                        && Kept(c.Session, "cmddia", 1.0) != 0.0
+                        && c.Session.Request("TEXTEDIT", c.Document, typed);
+
+                    if (!shown)
+                    {
+                        foreach (CadPrompt prompt in AskAttributeDefinition(c, typed))
+                        {
+                            yield return prompt;
+                        }
+                    }
+
+                    if (typed.Action == CadDialogAction.Ok && WriteAttributeDefinition(c, definition, typed))
+                    {
+                        made++;
+                    }
+
+                    if (single)
+                    {
+                        yield break;
+                    }
+
+                    continue;
+                }
+
                 CadInPlaceEdit edit = InPlaceOf(c.Document, entity, mtextOnly);
 
                 if (edit == null)
                 {
-                    if (!mtextOnly && (entity is DxfBlockReference || entity is DxfAttributeDefinition))
+                    if (!mtextOnly && entity is DxfBlockReference)
                     {
-                        // The attributes of a block and an attribute definition have their editor in Properties.
+                        // The attributes of a block have their editor in Properties.
                         c.Document.Selection.Set(new[] { handle });
 
                         if (!c.Session.Request("PROPERTIES"))
@@ -164,6 +200,170 @@ namespace OpenCAD2D
                     yield break;
                 }
             }
+        }
+
+        /// <summary>
+        /// The command line in place of the Edit Attribute Definition dialog, as AutoCAD 2021's accoreconsole asks it: "Enter
+        /// attribute tag &lt;GRID&gt;:", refusing a space, "Enter attribute prompt &lt;Grid letter&gt;:" and "Enter attribute
+        /// default value &lt;A&gt;:", Enter keeping each; a default of several lines typed again goes on with "Enter next
+        /// line:" until Enter. The request is left as OK would leave it.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskAttributeDefinition(
+            CadCommandContext c,
+            CadAttributeDefinitionEditRequest request
+        )
+        {
+            while (true)
+            {
+                yield return CadPrompt.ForString("Enter attribute tag", request.Tag).AllowingSpaces();
+
+                if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Length == 0)
+                {
+                    break;
+                }
+
+                if (IsTag(c.Input.Text))
+                {
+                    request.Tag = c.Input.Text;
+                    break;
+                }
+
+                c.Write("The tag cannot contain spaces.");
+            }
+
+            yield return CadPrompt
+                .ForString("Enter attribute prompt", request.Prompt)
+                .AllowingSpaces()
+                .ShowingEmptyDefault();
+
+            if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Length > 0)
+            {
+                request.Prompt = c.Input.Text;
+            }
+
+            string offered = request.MultipleLines ? request.Default.Replace("\\P", " ") : request.Default;
+            yield return CadPrompt
+                .ForString("Enter attribute default value", offered)
+                .AllowingSpaces()
+                .ShowingEmptyDefault();
+
+            if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Length > 0)
+            {
+                string value = c.Input.Text;
+
+                while (request.MultipleLines)
+                {
+                    yield return CadPrompt.ForString("Enter next line").AllowingSpaces();
+
+                    if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Length == 0)
+                    {
+                        break;
+                    }
+
+                    value += "\\P" + c.Input.Text;
+                }
+
+                request.Default = value;
+            }
+
+            request.Action = CadDialogAction.Ok;
+        }
+
+        /// <summary>
+        /// Writes the tag, prompt and default an edit of an attribute definition ended with, as one undo step, where they
+        /// differ from what was there; false where nothing was written. The tag is written in capitals. A default left as it
+        /// was keeps its field; one typed again loses it, or makes one of the field codes typed. Its place, style and flags
+        /// stay, and a justified one is laid out again for its new tag, except an aligned or fitted one.
+        /// </summary>
+        private static bool WriteAttributeDefinition(
+            CadCommandContext c,
+            DxfAttributeDefinition definition,
+            CadAttributeDefinitionEditRequest request
+        )
+        {
+            string handle = definition.Handle;
+            var planned = new List<CadEditRecord>();
+
+            string Changed(string label, string was, string typed, Func<string, string> written)
+            {
+                if (string.Equals(typed ?? string.Empty, was, StringComparison.Ordinal))
+                {
+                    return null;
+                }
+
+                string value = written(typed ?? string.Empty);
+
+                if (string.Equals(value, was, StringComparison.Ordinal))
+                {
+                    return null;
+                }
+
+                planned.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, label, was, value));
+                return value;
+            }
+
+            string OneLine(string typed) => typed.Replace("\r", string.Empty).Replace("\n", " ");
+
+            string tag = Changed("Tag", definition.Tag ?? string.Empty, request.Tag, t => t.Trim().ToUpperInvariant());
+
+            if (tag != null && !IsTag(tag))
+            {
+                c.Write(InvalidTag);
+                return false;
+            }
+
+            string prompt = Changed("Prompt", definition.Prompt ?? string.Empty, request.Prompt, OneLine);
+            string words = Changed(
+                "Contents",
+                DefaultOf(definition) ?? string.Empty,
+                request.Default,
+                request.MultipleLines ? (Func<string, string>)ContentsOfLines : OneLine
+            );
+
+            if (planned.Count == 0)
+            {
+                return false;
+            }
+
+            CadFieldContext context = FieldContext(c.Session, CadFieldContexts.Demand);
+            CadEditResult result = c.Apply(planned, s =>
+            {
+                if (s.IsHandled(handle))
+                {
+                    return;
+                }
+
+                var target = (DxfAttributeDefinition)s.Document.FindEntity(handle);
+                string before = StartKey(target);
+                target.Tag = tag ?? target.Tag;
+                target.Prompt = prompt ?? target.Prompt;
+
+                if (words != null && request.MultipleLines)
+                {
+                    DxfMText lines = target.MTextAttributeDefinition;
+                    lines.Contents = words;
+                    target.MTextAttributeDefinition = lines;
+
+                    if (CadFields.Has(target))
+                    {
+                        target.RemoveField();
+                    }
+                }
+                else if (words != null)
+                {
+                    CadFields.Set(target, words, context);
+                }
+
+                RealignIfDriven(s.Document, target, before);
+            });
+
+            if (!result.Succeeded)
+            {
+                c.Write(result.Message);
+            }
+
+            c.CloseUndoStep();
+            return result.Succeeded;
         }
 
         /// <summary>
