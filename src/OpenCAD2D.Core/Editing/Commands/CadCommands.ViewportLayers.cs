@@ -853,9 +853,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// VPLAYER PStyle value prompt: "Enter Plot Style Name or [?] &lt;Normal&gt;:", the names those of the current layout's
-        /// table (<see cref="CadCurrentPlotStyle.Names"/> without ByLayer and ByBlock); leaves <paramref name="style"/> null when
-        /// Enter ends it.
+        /// VPLAYER PStyle value prompt: "Enter Plot Style Name or [?] &lt;Normal&gt;:", the names those
+        /// <see cref="FindNamedPlotStyle"/> takes; leaves <paramref name="style"/> null when Enter ends it.
         /// </summary>
         private static IEnumerable<CadPrompt> AskViewportLayerPlotStyle(CadCommandContext c, Ref<string> style)
         {
@@ -875,20 +874,13 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                List<string> names = CadCurrentPlotStyle
-                    .Names(c.Document)
-                    .Where(n => n != CadCurrentPlotStyle.ByLayer && n != CadCurrentPlotStyle.ByBlock)
-                    .ToList();
-
                 if (typed == "?")
                 {
-                    c.Write("Plot Style Names:");
-                    c.Write("=================");
-                    names.ForEach(c.Write);
+                    WritePlotStyleNames(c);
                     continue;
                 }
 
-                style.Value = names.FirstOrDefault(n => string.Equals(n, typed, StringComparison.OrdinalIgnoreCase));
+                style.Value = FindNamedPlotStyle(c, typed);
 
                 if (style.Value != null)
                 {
@@ -899,20 +891,39 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>
-        /// Overrides the plot style of layers in viewports; a style of the table that ACAD_PLOTSTYLENAME has no entry of yet is
-        /// given one first, as AutoCAD adds it when the style is first used.
-        /// </summary>
-        private static CadEditResult SetViewportPlotStyle(
-            CadCommandContext c,
-            IReadOnlyList<string> viewports,
-            IReadOnlyList<string> layers,
-            string style
-        )
+        /// <summary>The plot styles of the current layout's table, Normal alone where it names none: what PStyle's <c>?</c> lists.</summary>
+        private static IEnumerable<string> ListedPlotStyles(CadCommandContext c) =>
+            CadCurrentPlotStyle
+                .Names(c.Document)
+                .Where(n => n != CadCurrentPlotStyle.ByLayer && n != CadCurrentPlotStyle.ByBlock);
+
+        private static void WritePlotStyleNames(CadCommandContext c)
         {
-            if (CadLayerEditor.FindPlotStyle(c.Database, style) == null)
+            c.Write("Plot Style Names:");
+            c.Write("=================");
+
+            foreach (string name in ListedPlotStyles(c))
             {
-                CadEditResult added = c.Document.ApplyEdit(
+                c.Write(name);
+            }
+        }
+
+        /// <summary>
+        /// The name a typed plot style stands for, letters of either case the same: one <c>?</c> lists, or one the drawing's
+        /// ACAD_PLOTSTYLENAME holds, which AutoCAD 2021 takes though it does not list it; null for any other.
+        /// </summary>
+        private static string FindNamedPlotStyle(CadCommandContext c, string typed) =>
+            ListedPlotStyles(c).FirstOrDefault(n => string.Equals(n, typed, StringComparison.OrdinalIgnoreCase))
+            ?? CadLayerEditor.FindPlotStyle(c.Database, typed);
+
+        /// <summary>
+        /// Gives a style of the layout's table that ACAD_PLOTSTYLENAME has no entry of yet its entry, as AutoCAD adds it when the
+        /// style is first used; null where it has one.
+        /// </summary>
+        private static CadEditResult AddPlotStyle(CadCommandContext c, string style) =>
+            CadLayerEditor.FindPlotStyle(c.Database, style) != null
+                ? null
+                : c.Document.ApplyEdit(
                     c.Command.Name,
                     new[]
                     {
@@ -924,10 +935,19 @@ namespace OpenCAD2D
                     s => CadCurrentPlotStyle.HandleOf(s.Database, style)
                 );
 
-                if (!added.Succeeded)
-                {
-                    return added;
-                }
+        /// <summary>Overrides the plot style of layers in viewports (see <see cref="AddPlotStyle"/>).</summary>
+        private static CadEditResult SetViewportPlotStyle(
+            CadCommandContext c,
+            IReadOnlyList<string> viewports,
+            IReadOnlyList<string> layers,
+            string style
+        )
+        {
+            CadEditResult added = AddPlotStyle(c, style);
+
+            if (added != null && !added.Succeeded)
+            {
+                return added;
             }
 
             return CadViewportLayerEditor.SetPlotStyle(c.Document, viewports, layers, style);

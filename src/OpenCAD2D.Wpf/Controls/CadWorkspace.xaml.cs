@@ -198,7 +198,7 @@ namespace OpenCAD2D.Wpf
             };
 
             // Text edited in place: a double click on a text edits it; the editor follows the view; a click outside it ends it.
-            CanvasView.ObjectDoubleClicked += (s, e) => _model?.DoubleClickEditAt(e.Handle);
+            CanvasView.ObjectDoubleClicked += (s, e) => _model?.DoubleClickEditAt(e.Handle, e.At, e.Aperture);
             CanvasView.HyperlinkClicked += (s, e) => _model?.FollowHyperlink(e.Handle);
 
             // Objects selected, dragged out of the canvas while the tool palettes are open, can be dropped on a palette as tools.

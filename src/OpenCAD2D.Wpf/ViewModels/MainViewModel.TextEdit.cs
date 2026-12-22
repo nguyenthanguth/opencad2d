@@ -267,8 +267,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// A double click on an object: a text, an MTEXT or a dimension is edited in place, a TOLERANCE in the Geometric
-        /// Tolerance dialog, as TEXTEDIT; nothing while a command runs.
+        /// A double click on an object: a text, an MTEXT, the words of a multileader or a dimension is edited in place, a
+        /// TOLERANCE in the Geometric Tolerance dialog, as TEXTEDIT; nothing while a command runs.
         /// </summary>
         /// <param name="handle">The handle of the object.</param>
         /// <returns>Whether an edit started: for a TOLERANCE, whether the dialog was shown.</returns>
@@ -281,7 +281,13 @@ namespace OpenCAD2D.Wpf
                 session == null
                 || session.IsRunning
                 || RefusedWhileOpening("TEXTEDIT")
-                || !(entity is DxfDBText || entity is DxfMText || entity is DxfDimension || entity is DxfTolerance)
+                || !(
+                    entity is DxfDBText
+                    || entity is DxfMText
+                    || entity is DxfDimension
+                    || entity is DxfTolerance
+                    || HasWords(entity)
+                )
                 || entity is DxfAttributeDefinition
             )
             {
@@ -315,10 +321,11 @@ namespace OpenCAD2D.Wpf
             if (now != null && now.Kind == CadInPlaceKind.MText)
             {
                 StyleFontOf(now.StyleName, out string font, out bool shx);
+                DxfEntity edited = now.Handle != null ? Document?.FindEntity(now.Handle) : null;
                 double spacing =
-                    now.Handle != null && Document?.FindEntity(now.Handle) is DxfMText mtext
-                        ? mtext.LineSpacingFactor
-                        : 1.0;
+                    edited is DxfMText mtext ? mtext.LineSpacingFactor
+                    : HasWords(edited) ? ((DxfMLeader)edited).MText.LineSpacingFactor
+                    : 1.0;
                 _textEditor = new TextEditorViewModel(this, now, font, shx, spacing);
                 ((CadTextEditorTab)TextEditorTab).Show(_textEditor);
                 SelectedTab = TextEditorTab;
@@ -352,7 +359,10 @@ namespace OpenCAD2D.Wpf
             return shx ? null : font;
         }
 
-        /// <summary>The colour the canvas draws an object in, 0xRRGGBB; white where it draws none.</summary>
+        /// <summary>
+        /// The colour the canvas draws an object in, 0xRRGGBB; white where it draws none. Of a multileader it is the colour of
+        /// its words, not of its leader lines.
+        /// </summary>
         internal int DrawnRgbOf(string handle)
         {
             CadDocument document = Document;
@@ -360,6 +370,18 @@ namespace OpenCAD2D.Wpf
             if (document == null || handle == null)
             {
                 return 0xFFFFFF;
+            }
+
+            if (document.FindEntity(handle) is DxfMLeader mleader)
+            {
+                DxfColor color = mleader.TextColor;
+
+                if (color.IsByBlock)
+                {
+                    color = mleader.Color;
+                }
+
+                return color.IsByLayer || color.IsByBlock ? LayerRgbOf(handle) : color.ColorValue & 0xFFFFFF;
             }
 
             DisplayItem2 item = document

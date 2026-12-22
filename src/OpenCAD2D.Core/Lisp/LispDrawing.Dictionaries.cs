@@ -256,6 +256,7 @@ namespace OpenCAD2D.Lisp
 
                 Adopt(f, dictionaryHandle, added);
                 InsertEntry(f, into, key, targetHandle);
+                NameByKey(f, into, added, key);
             });
             return result.Succeeded ? new LispEntityName(targetHandle) : null;
         }
@@ -347,6 +348,11 @@ namespace OpenCAD2D.Lisp
                 list.RemoveAll(e => string.Equals(e.Name, was, StringComparison.Ordinal));
                 list.Insert(PlaceFor(list, newName), new DictEntry(newName, targetHandle, entries[at].Code));
                 WriteEntries(f, inside, list);
+
+                if (f.ObjectItem(targetHandle) is DxfItem renamed)
+                {
+                    NameByKey(f, inside, renamed, newName);
+                }
             });
 
             if (
@@ -367,6 +373,48 @@ namespace OpenCAD2D.Lisp
         #endregion
 
         #region Dictionaries and their entries
+
+        // AutoCAD 2021 gives an object the name of the key dictadd or dictrename puts it under: a material in any dictionary by
+        // the key as typed, a multiline style in ACAD_MLINESTYLE alone by the key in capitals.
+        private static void NameByKey(DxfFile file, DxfItem dictionary, DxfItem named, string key)
+        {
+            int code;
+
+            if (named.Type == "MATERIAL")
+            {
+                code = 1;
+            }
+            else if (
+                named.Type == "MLINESTYLE"
+                && file.ObjectItem(file.RootDictionaryHandle()) is DxfItem root
+                && EntriesOf(file, root)
+                    .Exists(e =>
+                        string.Equals(e.Name, "ACAD_MLINESTYLE", StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(e.Handle, dictionary.Handle, StringComparison.OrdinalIgnoreCase)
+                    )
+            )
+            {
+                code = 2;
+                key = key.ToUpperInvariant();
+            }
+            else
+            {
+                return;
+            }
+
+            var groups = file.TailOf(named, 0)
+                .TakeWhile(g => g.TypeCode < 1000)
+                .Select(g => new KeyValuePair<int, string>(g.TypeCode, g.Value))
+                .ToList();
+            int marker = groups.FindIndex(g => g.Key == 100);
+            int at = marker < 0 ? -1 : groups.FindIndex(marker, g => g.Key == code);
+
+            if (at >= 0)
+            {
+                groups[at] = new KeyValuePair<int, string>(code, key);
+                file.ReplaceTail(named, 0, groups);
+            }
+        }
 
         /// <summary>The DICTIONARY of the OBJECTS section a handle names; null for none, or for an object of another kind.</summary>
         private static DxfItem DictionaryOf(CadDocument document, string handle)

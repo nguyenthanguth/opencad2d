@@ -189,13 +189,29 @@ namespace OpenCAD2D
         /// Reads a table of a folder by its name: the file, letters of either case the same; where the file is not there, or
         /// the folder is empty, the built-in table of that name. A file that does not read is said once in the log, as a
         /// warning, and the built-in table of its name stands in where there is one.
+        /// <para>
+        /// A full path, as a layout keeps where -PLOT was given one, is read where a file is there; else it is the table
+        /// of the file's name alone: <c>D:/gone/monochrome.ctb</c> reads as <c>monochrome.ctb</c>.
+        /// </para>
         /// </summary>
         /// <param name="folder">The folder; null or empty for none.</param>
-        /// <param name="fileName">The table's file name with its extension, as <c>monochrome.ctb</c>.</param>
+        /// <param name="fileName">The table's file name with its extension, as <c>monochrome.ctb</c>, or its full path.</param>
         /// <returns>The table; null where there is none of the name, or the name is empty.</returns>
         public static CadPlotStyleSheet Load(string folder, string fileName)
         {
             string name = (fileName ?? string.Empty).Trim();
+
+            if (IsFullPath(name))
+            {
+                CadPlotStyleSheet there = File.Exists(name) ? Read(name) : null;
+
+                if (there != null)
+                {
+                    return there;
+                }
+
+                name = Leaf(name);
+            }
 
             if (name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             {
@@ -208,28 +224,62 @@ namespace OpenCAD2D
                 {
                     string path = FileOf(folder, name);
 
-                    if (path != null)
+                    CadPlotStyleSheet sheet = path == null ? null : Read(path);
+
+                    if (sheet != null)
                     {
-                        return CadPlotStyleSheet.Load(path);
+                        return sheet;
                     }
                 }
                 catch (Exception exception)
                     when (exception is IOException
                         || exception is UnauthorizedAccessException
-                        || exception is InvalidDataException
                         || exception is ArgumentException
                         || exception is NotSupportedException
                         || exception is PathTooLongException
                     )
                 {
                     GeometryHelperLog.Warn(
-                        "CadPlotStyleFolder: the plot style table " + name + " in " + folder + " does not read.",
+                        "CadPlotStyleFolder: the folder " + folder + " could not be read.",
                         exception
                     );
                 }
             }
 
             return BuiltIn(name);
+        }
+
+        /// <summary>Whether a name is a full path, with a slash and from a root: a name relative to a folder is not one.</summary>
+        internal static bool IsFullPath(string name) =>
+            name.IndexOfAny(Path.GetInvalidPathChars()) < 0
+            && Path.IsPathRooted(name)
+            && name.IndexOfAny(new[] { '/', '\\' }) >= 0;
+
+        /// <summary>The last part of a path, after its last slash of either kind.</summary>
+        internal static string Leaf(string name) => name.Substring(name.LastIndexOfAny(new[] { '/', '\\' }) + 1);
+
+        /// <summary>The table of a file; null where it does not read, which is said in the log.</summary>
+        private static CadPlotStyleSheet Read(string path)
+        {
+            try
+            {
+                return CadPlotStyleSheet.Load(path);
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is InvalidDataException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
+            {
+                GeometryHelperLog.Warn(
+                    "CadPlotStyleFolder: the plot style table " + path + " does not read.",
+                    exception
+                );
+                return null;
+            }
         }
 
         /// <summary>The path of a file of a folder by its name, letters of either case the same; null where the folder has none.</summary>

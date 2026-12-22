@@ -159,14 +159,19 @@ drawing's until it is set), so that a sheet of one plots with the `company.ctb` 
 `site-Model: Incompatible or missing plot style (old.ctb).` on the command line, the words AutoCAD 2021 says when a page setup names a table it cannot find, when a sheet names one that is not there; the sheet is plotted all the same.
 
 **The plot style table settings.** [`CadPlotSettings.StyleSheet`](xref:OpenCAD2D.CadPlotSettings) is the
-table's file name (group 7 of the plot settings), kept as the drawing spells it; `StyleTable` is the way in for the three
+table's file name (group 7 of the plot settings), kept as the drawing spells it, or its full path, which the plot reads as
+given; `StyleTable` is the way in for the three
 tables first made in code (`monochrome.ctb`, `grayscale.ctb`, none).
 
 **In the dialogs.** The Plot style table list of the Plot and Page Setup dialogs shows None and the files of the folder of
 the kind the drawing plots by (`.ctb` where `$PSTYLEMODE` is 1, `.stb` where it is 0), with **Edit…** (the Plot Style Table
 Editor on the table chosen) and **New…** (Add Plot Style Table: a name and what to start from, nothing changed or a copy
 of a table of the folder; the table is made, chosen and opened in the editor). -PLOT's `Enter plot style table name` takes a
-name of the folder with or without its extension, and `?` lists them.
+name of the folder with or without its extension, and `?` lists those of the drawing's kind. A name with its `.ctb` or
+`.stb` may be of either kind, as AutoCAD 2021 takes it. A full path is taken too, with either slash and with or without
+the extension, and the layout keeps it as typed: the plot reads the file at that path, or, where there is none, the table
+of the folder that has the file's name. A path to a file that is not there, with a name the folder does not have, says
+`not found.`, and so does a path in quotes or a relative one.
 
 The **Plot Style Table Editor** has three tabs. General: the file, its kind, the number of styles, its location, the
 description, Apply global scale factor to non-ISO linetypes and the scale factor. Table View: a row for each style and a

@@ -586,7 +586,10 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>The linetypes of a file named on the command line: the presenter's own set, or a file found on the support path; null, said, where none is.</summary>
+        /// <summary>
+        /// The linetypes of a file named on the command line: the presenter's own set, or a file found on the support path, or
+        /// the set under the name of AutoCAD's acad.lin or acadiso.lin; null, said, where none is.
+        /// </summary>
         private static IReadOnlyList<CadLinetypeDefinition> LinetypeFile(
             CadCommandContext c,
             string typed,
@@ -605,7 +608,7 @@ namespace OpenCAD2D
 
             if (!IsUsablePathText(name))
             {
-                c.Write("Cannot find linetype file \"" + name + "\".");
+                c.Write("\"" + name + "\": Can't find file.");
                 return null;
             }
 
@@ -613,8 +616,14 @@ namespace OpenCAD2D
 
             if (path == null)
             {
-                c.Write("Cannot find linetype file \"" + name + "\".");
-                return null;
+                IReadOnlyList<CadLinetypeDefinition> standIn = CadLinetypeFile.StandInFor(name, out path);
+
+                if (standIn == null)
+                {
+                    c.Write("\"" + name + "\": Can't find file.");
+                }
+
+                return standIn;
             }
 
             try

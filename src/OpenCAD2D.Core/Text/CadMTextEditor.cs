@@ -582,6 +582,9 @@ namespace OpenCAD2D
             return numbering;
         }
 
+        /// <summary>Whether the box takes no other defined height than it has, as the words of a multileader, which have none.</summary>
+        internal bool KeepsHeight { get; set; }
+
         /// <summary>Changes the MTEXT's box: its width, defined height or columns, one undo step.</summary>
         /// <param name="frame">The box.</param>
         /// <exception cref="ArgumentNullException">Thrown when the frame is null.</exception>
@@ -590,6 +593,11 @@ namespace OpenCAD2D
             if (frame == null)
             {
                 throw new ArgumentNullException(nameof(frame));
+            }
+
+            if (KeepsHeight)
+            {
+                frame = frame.WithHeight(Frame.Height);
             }
 
             if (frame.Equals(Frame))

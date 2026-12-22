@@ -504,7 +504,8 @@ namespace OpenCAD2D.UnitTest
             Run(session, "?");
             Assert.Contains("Plot Style Names:", session.History);
             Assert.Contains("Normal", session.History);
-            Assert.Contains("Style 1", session.History);
+            // The layout names no plot style table: AutoCAD 2021 lists Normal alone, and still takes the drawing's Style 1.
+            Assert.DoesNotContain("Style 1", session.History);
             Run(session, "Bogus");
             Assert.Contains("Unknown plot style.", session.History);
             Assert.Equal("Enter Plot Style Name or [?] <Normal>:", session.PromptText);
@@ -518,12 +519,9 @@ namespace OpenCAD2D.UnitTest
             Run(session, Enter);
             Assert.False(session.IsRunning);
 
-            // Enter at the name accepts the offered <Normal> default and asks for the layers.
+            // Enter at the name goes back to the options (AutoCAD 2021's console, 2026-12-22); Esc ends -LAYER.
             Run(session, "-LAYER", "PStyle", Enter);
-            Assert.Equal("Enter name list of layer(s) for plot style name Normal <0>:", session.PromptText);
-            // Esc at a prompt after the option goes back to the option prompt; a second Esc ends -LAYER (AutoCAD 2021).
-            Run(session, Esc);
-            Assert.True(session.IsRunning);
+            Assert.StartsWith("Enter an option [?/Make", session.PromptText);
             Run(session, Esc);
             Assert.False(session.IsRunning);
 

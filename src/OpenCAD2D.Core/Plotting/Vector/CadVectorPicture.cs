@@ -465,6 +465,9 @@ namespace OpenCAD2D
 
             switch (item)
             {
+                case DisplayPolyline2 chain when DashEnds.HasDotEnds(laid.Dashes, laid.ExtendStart, laid.ExtendEnd):
+                    AddBetweenDots(chain.Xy, laid, rgb, weight, clip);
+                    break;
                 case DisplayPolyline2 chain:
                     AddStroke(chain.Xy, chain.Closed, rgb, weight, laid.Dashes, clip, laid.Phase);
                     AddDashEnds(chain.Xy, laid, rgb, weight, clip);
@@ -487,6 +490,13 @@ namespace OpenCAD2D
                     break;
                 case DisplayArc2 arc:
                     double[] around = arc.Flatten(Math.Max(arc.Radius * 1E-4, 1E-9));
+
+                    if (DashEnds.HasDotEnds(laid.Dashes, laid.ExtendStart, laid.ExtendEnd))
+                    {
+                        AddBetweenDots(around, laid, rgb, weight, clip);
+                        break;
+                    }
+
                     AddStroke(around, false, rgb, weight, laid.Dashes, clip, laid.Phase);
                     AddDashEnds(around, laid, rgb, weight, clip);
                     break;
@@ -523,6 +533,59 @@ namespace OpenCAD2D
             }
 
             foreach (double[] end in new[] { DashEnds.Head(all, laid.ExtendStart), DashEnds.Tail(all, laid.ExtendEnd) })
+            {
+                if (end != null)
+                {
+                    AddStroke(end, false, rgb, weight, null, clip);
+                }
+            }
+        }
+
+        /// <summary>
+        /// A line of a pattern that starts with a dot (<see cref="DashEnds.HasDotEnds"/>): the dashes between what its ends take,
+        /// and a stroke 1/256 of a pattern long, a dot, at each end that has one.
+        /// </summary>
+        private void AddBetweenDots(
+            IReadOnlyList<double> xy,
+            ViewportDashLayout laid,
+            int rgb,
+            double weight,
+            DisplayClipRegion clip
+        )
+        {
+            var all = new double[xy.Count];
+
+            for (int i = 0; i < all.Length; i++)
+            {
+                all[i] = xy[i];
+            }
+
+            double length = 0.0;
+
+            for (int i = 2; i + 1 < all.Length; i += 2)
+            {
+                double dx = all[i] - all[i - 2];
+                double dy = all[i + 1] - all[i - 1];
+                length += Math.Sqrt(dx * dx + dy * dy);
+            }
+
+            double from = Math.Abs(laid.ExtendStart);
+            double[] part = DashEnds.Between(all, from, length - Math.Abs(laid.ExtendEnd));
+
+            if (part != null)
+            {
+                AddStroke(part, false, rgb, weight, laid.Dashes, clip, laid.Phase + from / laid.Scale);
+            }
+
+            double dot = DashPlacement.PeriodOf(laid.Dashes) * laid.Scale / 256.0;
+
+            foreach (
+                double[] end in new[]
+                {
+                    laid.ExtendStart > 0.0 ? DashEnds.Head(all, dot) : null,
+                    laid.ExtendEnd > 0.0 ? DashEnds.Tail(all, dot) : null,
+                }
+            )
             {
                 if (end != null)
                 {

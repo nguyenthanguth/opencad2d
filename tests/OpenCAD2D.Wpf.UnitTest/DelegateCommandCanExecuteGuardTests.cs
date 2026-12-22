@@ -40,7 +40,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 "Reads only OffersByLayerAndByBlock, a get-only property fixed at construction.",
             ["TextEditorViewModel.AnnotativeCommand"] =
                 "Reads only CanSetAnnotative (Edit.Handle, Edit.IsTableCell, _model.Document), fixed for the editor session.",
-            ["TextEditorViewModel.MaskCommand"] = "Reads only !Edit.IsTableCell, fixed for the editor session.",
+            ["TextEditorViewModel.FieldCommand"] =
+                "Reads only !IsMultileader (Edit.Handle, _model.Document), fixed for the editor session.",
+            ["TextEditorViewModel.MaskCommand"] =
+                "Reads only !Edit.IsTableCell and !IsMultileader, fixed for the editor session.",
             ["GlobalSettingsViewModel.LineweightSettingsCommand"] =
                 "Reads only _model.Session != null; Options is modal, so no drawing opens or closes while it is shown.",
             ["GlobalSettingsViewModel.ScaleListCommand"] =

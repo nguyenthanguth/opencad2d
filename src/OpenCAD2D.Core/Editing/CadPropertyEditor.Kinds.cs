@@ -798,6 +798,18 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Changes the words of a multileader. Words drawn BYBLOCK are read with no colour, which written back would make them
+        /// BYLAYER, so the multileader's text colour goes with them.
+        /// </summary>
+        private static void EditWords(DxfMLeader mleader, Action<DxfMText> edit)
+        {
+            DxfMText words = mleader.MText;
+            words.Color = mleader.TextColor;
+            edit(words);
+            mleader.MText = words;
+        }
+
         private static bool MLeader(
             DxfDatabase db,
             DxfMLeader mleader,
@@ -946,13 +958,7 @@ namespace OpenCAD2D
                         return false;
                     }
 
-                    write = e =>
-                    {
-                        var m = (DxfMLeader)e;
-                        DxfMText words = m.MText;
-                        words.Contents = text;
-                        m.MText = words;
-                    };
+                    write = e => EditWords((DxfMLeader)e, words => words.Contents = text);
                     error = text.Length > 0 ? null : "A multileader's text has contents.";
                     return true;
                 case "Text style":
@@ -965,13 +971,7 @@ namespace OpenCAD2D
 
                     bool has = text.Length > 0 && db.TextStyleTable.Has(text);
                     string name = has ? db.TextStyleTable[text].Name : null;
-                    write = e =>
-                    {
-                        var m = (DxfMLeader)e;
-                        DxfMText words = m.MText;
-                        words.TextStyleName = name;
-                        m.MText = words;
-                    };
+                    write = e => EditWords((DxfMLeader)e, words => words.TextStyleName = name);
                     error = has ? null : "The drawing has no text style \"" + text + "\".";
                     return true;
                 }
@@ -997,13 +997,7 @@ namespace OpenCAD2D
                         return false;
                     }
 
-                    write = e =>
-                    {
-                        var m = (DxfMLeader)e;
-                        DxfMText words = m.MText;
-                        words.Rotation = Direction(db, v);
-                        m.MText = words;
-                    };
+                    write = e => EditWords((DxfMLeader)e, words => words.Rotation = Direction(db, v));
                     error = number ? null : label + " is a number.";
                     return true;
                 case "Defined width":
@@ -1013,13 +1007,7 @@ namespace OpenCAD2D
                         return false;
                     }
 
-                    write = e =>
-                    {
-                        var m = (DxfMLeader)e;
-                        DxfMText words = m.MText;
-                        words.Width = v;
-                        m.MText = words;
-                    };
+                    write = e => EditWords((DxfMLeader)e, words => words.Width = v);
                     error = number && v >= 0.0 ? null : label + " is a number, nought or more.";
                     return true;
                 case "Text color":

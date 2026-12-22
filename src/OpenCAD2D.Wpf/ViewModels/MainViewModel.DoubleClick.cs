@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Wpf
 {
@@ -66,15 +67,24 @@ namespace OpenCAD2D.Wpf
         /// Double Click Actions run for its kind, started on the object as its first click selected it. A polyline gives PEDIT,
         /// a spline SPLINEDIT, a block BEDIT (Properties where BLOCKEDITLOCK is above 0), a block with attributes EATTEDIT, an
         /// external reference REFEDIT, an attribute definition TEXTEDIT, an image IMAGEADJUST, a multiline MLEDIT, and a line,
-        /// circle, arc, leader, multileader, table, associative array, center mark and the other kinds the table gives Quick
-        /// Properties, QUICKPROPERTIES. A hatch brings the Hatch Editor tab forward, where AutoCAD's own double click opens it,
-        /// and a text, MTEXT, dimension or feature control frame is edited as <see cref="EditTextAt"/> does. A kind with no
+        /// circle, arc, leader, multileader without words, table, associative array, center mark and the other kinds the table
+        /// gives Quick Properties, QUICKPROPERTIES. A hatch brings the Hatch Editor tab forward, where AutoCAD's own double click
+        /// opens it, and a text, MTEXT, multileader with words, dimension or feature control frame is edited as
+        /// <see cref="EditTextAt"/> does. A kind with no
         /// command here, a polygon mesh for PEDIT, does nothing, and the selection is left as it was. The kinds are those of the
         /// object menu (<see cref="ObjectKind"/>), so that the menu and the double click agree.
         /// </summary>
         /// <param name="handle">The handle of the object.</param>
         /// <returns>Whether an edit, a command or the Hatch Editor tab started.</returns>
-        public bool DoubleClickEditAt(string handle)
+        public bool DoubleClickEditAt(string handle) => DoubleClickEditAt(handle, null, 0.0);
+
+        /// <summary>
+        /// <see cref="DoubleClickEditAt(string)"/> with the point double-clicked, in the drawing: an external reference is then
+        /// given to REFEDIT as a pick at that point, so that the nested references under it are listed, and a multileader has its
+        /// words edited only where the point is on them (within <paramref name="aperture"/> of them), and gets Quick Properties
+        /// on its leaders.
+        /// </summary>
+        internal bool DoubleClickEditAt(string handle, GeoPoint2? at, double aperture)
         {
             CadCommandSession session = Session;
             CadDocument document = Document;
@@ -98,6 +108,17 @@ namespace OpenCAD2D.Wpf
 
             string command = DoubleClickCommandOf(kind, entity);
 
+            // AutoCAD edits the words of a multileader on them; its Double Click Action for the kind runs on the rest.
+            if (
+                command == null
+                && at.HasValue
+                && entity is DxfMLeader mleader
+                && !CadCommands.IsOnMLeaderWords(document, mleader, at.Value, aperture)
+            )
+            {
+                command = "QUICKPROPERTIES";
+            }
+
             if (command == null)
             {
                 return EditTextAt(handle);
@@ -108,10 +129,22 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            if (command == "REFEDIT" && at.HasValue)
+            {
+                // Nothing selected, so that REFEDIT asks "Select reference:", which the pick at the point answers.
+                document.Selection.Set(new string[0]);
+                StartCommand(command);
+                return session.FeedPickedObject(handle, at.Value);
+            }
+
             document.Selection.Set(new[] { handle });
             RunOnSelection(new[] { command });
             return true;
         }
+
+        /// <summary>Whether an object is a multileader that holds words.</summary>
+        private static bool HasWords(DxfEntity entity) =>
+            entity is DxfMLeader mleader && mleader.ContentType == DxfContentType.MTextContent && mleader.HasContent();
 
         /// <summary>
         /// Whether the Block Editor or the edit of a reference in place refuses a command, as the session would when it starts
@@ -184,10 +217,12 @@ namespace OpenCAD2D.Wpf
                 case "BLOCKREF":
                     // AutoCAD's own macro: Properties in place of the Block Editor where BLOCKEDITLOCK is above 0.
                     return Convert.ToInt32(Session.Editor.GetVariable("BLOCKEDITLOCK")) > 0 ? "PROPERTIES" : "BEDIT";
+                case "MULTILEADER":
+                    // Words are edited in the MTEXT editor, as AutoCAD's help says of a double click on the text.
+                    return HasWords(entity) ? null : "QUICKPROPERTIES";
                 case "ARRAY":
                 case "CENTERMARK":
                 case "LEADER":
-                case "MULTILEADER":
                 case "TABLE":
                     return "QUICKPROPERTIES";
                 case null:

@@ -169,7 +169,7 @@ namespace OpenCAD2D
                     {
                         try
                         {
-                            if (own || CadLinetypeFile.BuiltIn.Contains(linetype))
+                            if (own || CadLinetypeFile.IsShipped(linetype))
                             {
                                 Add(s.Database, linetype);
                             }

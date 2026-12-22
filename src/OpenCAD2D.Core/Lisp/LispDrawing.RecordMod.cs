@@ -42,6 +42,47 @@ namespace OpenCAD2D.Lisp
             && item.Parent == null
             && Array.IndexOf(ModifiableRecords, item.Type) >= 0;
 
+        /// <summary>
+        /// <c>entmod</c> of a symbol table (AutoCAD 2021): the list is given back and no group of it changes the table, its
+        /// extended data alone being written; a 5 that is not the table's handle is nil.
+        /// </summary>
+        private static object ModifyTable(
+            LispInterpreter lisp,
+            CadCommandSession session,
+            DxfItem item,
+            List<KeyValuePair<int, object>> given,
+            object list
+        )
+        {
+            if (
+                !MatchesItemHandle(given, item.Type, item.Handle)
+                || given.Exists(p => p.Key == 999 || p.Key == -4 || p.Key == -5)
+            )
+            {
+                return null;
+            }
+
+            RejectInvalidNegativeGroups(given);
+
+            if (!TryXdata(lisp, session.Document, given, out XdataChange xdata))
+            {
+                return null;
+            }
+
+            if (xdata == null)
+            {
+                return list;
+            }
+
+            if (XdataExceedsLimit(lisp, MergedXdata(item.File, item, xdata)))
+            {
+                return null;
+            }
+
+            CadEditResult result = ApplyToObjects(session, "ENTMOD", "TABLE", s => WriteXdata(item.File, item, xdata));
+            return result.Succeeded ? list : null;
+        }
+
         /// <summary>Changes a record to the groups of an entity list; the list as given, or nil where the change is refused.</summary>
         private static object ModifyRecord(
             LispInterpreter lisp,

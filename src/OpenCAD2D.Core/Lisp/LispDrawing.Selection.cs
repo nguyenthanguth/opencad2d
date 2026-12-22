@@ -1020,7 +1020,9 @@ namespace OpenCAD2D.Lisp
             object flags = 0;
             object origin = new[] { 0.0, 0.0, 0.0 };
 
-            foreach (KeyValuePair<int, object> pair in pairs)
+            List<KeyValuePair<int, object>> braced = BracedGroups(pairs, out List<KeyValuePair<int, object>> outside);
+
+            foreach (KeyValuePair<int, object> pair in outside)
             {
                 switch (pair.Key)
                 {
@@ -1048,17 +1050,13 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            var result = new List<KeyValuePair<int, object>>
-            {
-                LispEntityData.Pair(330, owner ?? new LispEntityName(head.File.OwnerOf(head) ?? "0")),
-                LispEntityData.Pair(5, head.Handle),
-                LispEntityData.Pair(100, "AcDbEntity"),
-                LispEntityData.Pair(67, 0),
-                LispEntityData.Pair(8, layer),
-                LispEntityData.Pair(100, "AcDbBlockBegin"),
-                LispEntityData.Pair(70, flags),
-                LispEntityData.Pair(10, origin),
-            };
+            List<KeyValuePair<int, object>> result = OwnerAndHandle(head, owner, braced);
+            result.Add(LispEntityData.Pair(100, "AcDbEntity"));
+            result.Add(LispEntityData.Pair(67, 0));
+            result.Add(LispEntityData.Pair(8, layer));
+            result.Add(LispEntityData.Pair(100, "AcDbBlockBegin"));
+            result.Add(LispEntityData.Pair(70, flags));
+            result.Add(LispEntityData.Pair(10, origin));
 
             DxfBlockTable table = document.Database.BlockTable;
             string text = (string)name;
@@ -1114,18 +1112,121 @@ namespace OpenCAD2D.Lisp
             List<KeyValuePair<int, object>> pairs
         )
         {
-            object owner = pairs.Find(p => p.Key == 330).Value;
-            object layer = pairs.Find(p => p.Key == 8).Value ?? "0";
-            return new List<KeyValuePair<int, object>>
-            {
-                LispEntityData.Pair(330, owner ?? new LispEntityName(tail.File.OwnerOf(tail) ?? "0")),
-                LispEntityData.Pair(5, tail.Handle),
-                LispEntityData.Pair(100, "AcDbEntity"),
-                LispEntityData.Pair(67, 0),
-                LispEntityData.Pair(8, layer),
-                LispEntityData.Pair(100, "AcDbBlockEnd"),
-            };
+            List<KeyValuePair<int, object>> braced = BracedGroups(pairs, out List<KeyValuePair<int, object>> outside);
+            object layer = outside.Find(p => p.Key == 8).Value ?? "0";
+            List<KeyValuePair<int, object>> result = OwnerAndHandle(
+                tail,
+                outside.Find(p => p.Key == 330).Value,
+                braced
+            );
+            result.Add(LispEntityData.Pair(100, "AcDbEntity"));
+            result.Add(LispEntityData.Pair(67, 0));
+            result.Add(LispEntityData.Pair(8, layer));
+            result.Add(LispEntityData.Pair(100, "AcDbBlockEnd"));
+            return result;
         }
+
+        /// <summary>The lists in braces (102) of a record, its extension dictionary and its reactors; the other groups in <paramref name="outside"/>.</summary>
+        private static List<KeyValuePair<int, object>> BracedGroups(
+            List<KeyValuePair<int, object>> pairs,
+            out List<KeyValuePair<int, object>> outside
+        )
+        {
+            var braced = new List<KeyValuePair<int, object>>();
+            outside = new List<KeyValuePair<int, object>>(pairs.Count);
+            int depth = 0;
+
+            foreach (KeyValuePair<int, object> pair in pairs)
+            {
+                if (pair.Key == 102)
+                {
+                    depth += LispEntityData.IsOpening(pair) ? 1 : -1;
+                    braced.Add(pair);
+                }
+                else
+                {
+                    (depth > 0 ? braced : outside).Add(pair);
+                }
+            }
+
+            return braced;
+        }
+
+        /// <summary>
+        /// The owner and handle that open the list of a BLOCK or an ENDBLK: the owner first, or the handle, the lists in braces
+        /// and then the owner where the record has any, as AutoCAD 2021 lists an entity.
+        /// </summary>
+        private static List<KeyValuePair<int, object>> OwnerAndHandle(
+            DxfItem item,
+            object owner,
+            List<KeyValuePair<int, object>> braced
+        )
+        {
+            KeyValuePair<int, object> owned = LispEntityData.Pair(
+                330,
+                owner ?? new LispEntityName(item.File.OwnerOf(item) ?? "0")
+            );
+            KeyValuePair<int, object> handle = LispEntityData.Pair(5, item.Handle);
+
+            if (braced.Count == 0)
+            {
+                return new List<KeyValuePair<int, object>> { owned, handle };
+            }
+
+            var result = new List<KeyValuePair<int, object>> { handle };
+            result.AddRange(braced);
+            result.Add(owned);
+            return result;
+        }
+
+        /// <summary>
+        /// What <c>entmod</c> of a BLOCK takes (AutoCAD 2021): false, which is nil, for a list with a group it does not take, the
+        /// flags 70 that <c>entget</c> always lists among them, or with an owner or first entity (-2) that is not the block's.
+        /// Of a list that is taken, the layer (8) and the base point (10) are left in <paramref name="changes"/> and no other
+        /// group.
+        /// </summary>
+        private static bool TryBlockChanges(
+            CadDocument document,
+            DxfItem head,
+            List<KeyValuePair<int, object>> given,
+            List<KeyValuePair<int, object>> changes
+        )
+        {
+            List<KeyValuePair<int, object>> listed = BlockEntityList(
+                document,
+                head,
+                LispEntityData.Read(head.Groups, head.Type)
+            );
+
+            foreach (KeyValuePair<int, object> pair in given)
+            {
+                if (Array.IndexOf(BlockCodes, pair.Key) < 0)
+                {
+                    return false;
+                }
+
+                if (
+                    (pair.Key == 330 || pair.Key == -2)
+                    && !listed.Exists(p =>
+                        p.Key == pair.Key
+                        && string.Equals(
+                            (p.Value as LispEntityName)?.Handle,
+                            (pair.Value as LispEntityName)?.Handle,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
+                )
+                {
+                    return false;
+                }
+            }
+
+            changes.RemoveAll(p => p.Key != 8 && p.Key != 10);
+            return true;
+        }
+
+        // The groups a list given to entmod of a BLOCK may have (AutoCAD 2021); any other makes it nil.
+        private static readonly int[] BlockCodes = { -2, -1, 0, 1, 2, 5, 6, 8, 10, 62, 67, 100, 102, 330, 360 };
 
         /// <summary>The handles a request finds in the drawing, in the order the set has them.</summary>
         internal static List<string> Find(CadCommandSession session, Request request)

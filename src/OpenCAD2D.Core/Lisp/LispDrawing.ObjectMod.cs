@@ -68,7 +68,7 @@ namespace OpenCAD2D.Lisp
                 body.Add(
                     pair.Value is LispEntityName name
                         ? LispEntityData.Pair(pair.Key, new LispEntityName(state.Resolve(name.Handle, document)))
-                        : pair
+                        : KeptFlag(item.Type, pair)
                 );
             }
 
@@ -166,7 +166,10 @@ namespace OpenCAD2D.Lisp
             }
 
             // A style of multilines with more or fewer elements than it has is not made of them here: nil, nothing changed.
-            if (item.Type == "MLINESTYLE" && body.Count(p => p.Key == 49) != own.Count(g => g.TypeCode == 49))
+            if (
+                item.Type == "MLINESTYLE"
+                && (body.Count(p => p.Key == 49) != own.Count(g => g.TypeCode == 49) || !MlineAnglesInRange(body))
+            )
             {
                 return null;
             }
@@ -207,9 +210,17 @@ namespace OpenCAD2D.Lisp
                     DxfGroup group = s
                         .Database.GroupDictionary.Select(e => e.Value)
                         .OfType<DxfGroup>()
-                        .First(g => g.Handle == item.Handle);
-                    group.Clear();
-                    group.Append(members);
+                        .FirstOrDefault(g => g.Handle == item.Handle);
+
+                    if (group == null)
+                    {
+                        ReplaceMembers(s.Document, item, from, tail, members);
+                    }
+                    else
+                    {
+                        group.Clear();
+                        group.Append(members);
+                    }
                 }
 
                 if (block != null)
@@ -237,6 +248,38 @@ namespace OpenCAD2D.Lisp
             };
 
             return session.Apply("ENTMOD", new[] { record }, action).Succeeded ? list : null;
+        }
+
+        // The members of a group that entmake made and no dictionary holds yet, which the library has no group of: written to the
+        // record, and the reactors of the old and new members with them.
+        private static void ReplaceMembers(
+            CadDocument document,
+            DxfItem item,
+            int from,
+            List<KeyValuePair<int, string>> tail,
+            List<DxfEntity> members
+        )
+        {
+            DxfFile file = item.File;
+
+            foreach (KeyValuePair<int, string> old in tail.Where(g => g.Key == 340))
+            {
+                DxfEntity member = document.FindEntity(old.Value.Trim());
+
+                if (member != null)
+                {
+                    file.SetReactor(member.Item, item.Handle, false);
+                }
+            }
+
+            List<KeyValuePair<int, string>> groups = tail.Where(g => g.Key != 340).ToList();
+            groups.AddRange(members.Select(m => new KeyValuePair<int, string>(340, m.Handle)));
+            file.ReplaceTail(item, from, groups);
+
+            foreach (DxfEntity member in members)
+            {
+                file.SetReactor(member.Item, item.Handle, true);
+            }
         }
 
         /// <summary>
