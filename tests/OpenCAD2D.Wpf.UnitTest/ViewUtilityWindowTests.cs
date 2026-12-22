@@ -198,7 +198,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 string path = folder.Write("redraw.dxf", Drawing());
                 Exception failure = null;
-                var thread = new Thread(() =>
+                var thread = WpfTestSync.NewThread(() =>
                 {
                     try
                     {
@@ -501,7 +501,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 string path = folder.Write("windows.dxf", Drawing());
                 Exception failure = null;
-                var thread = new Thread(() =>
+                var thread = WpfTestSync.NewThread(() =>
                 {
                     try
                     {

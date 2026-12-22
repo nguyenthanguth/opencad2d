@@ -30,7 +30,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Rect canvas = Rect.Empty;
                 Exception failure = null;
 
-                var thread = new Thread(() =>
+                var thread = WpfTestSync.NewThread(() =>
                 {
                     try
                     {

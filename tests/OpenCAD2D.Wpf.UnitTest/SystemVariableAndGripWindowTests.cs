@@ -227,7 +227,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 after = -1;
             Exception failure = null;
             MainViewModel model = Room();
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {
@@ -367,7 +367,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void AGripClicked_AsksStretch_AClickStretchesIt_AndSpaceGoesOnToMoveWhoseGhostFollows()
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

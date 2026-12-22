@@ -24,7 +24,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static void OnSta(Action action, int timeoutMs = 15000)
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {
@@ -34,14 +34,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     failure = ex;
                 }
-                finally
-                {
-                    Dispatcher.CurrentDispatcher.InvokeShutdown();
-                }
-            })
-            {
-                IsBackground = true,
-            };
+            });
+            thread.IsBackground = true;
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
             Assert.True(thread.Join(timeoutMs), "STA test thread timed out.");

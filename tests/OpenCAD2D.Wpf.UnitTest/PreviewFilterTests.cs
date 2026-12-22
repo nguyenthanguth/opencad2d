@@ -23,7 +23,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static void OnCanvas(CadDocument document, Action<CadCanvas> test)
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {
@@ -316,7 +316,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             document.GetDisplay(document.ModelSpace);
             document.GetPickIndex(document.ModelSpace);
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

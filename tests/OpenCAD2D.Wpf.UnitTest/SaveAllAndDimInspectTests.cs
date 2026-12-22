@@ -226,7 +226,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.DoesNotContain(model.Document.FindEntity(handle).XData, g => g.Value == "ACAD_DSTYLE_DIMINSPECT");
 
             Exception failed = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

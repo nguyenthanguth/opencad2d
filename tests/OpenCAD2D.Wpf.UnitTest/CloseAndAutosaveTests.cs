@@ -219,7 +219,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Cursor with = null,
                 without = null;
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

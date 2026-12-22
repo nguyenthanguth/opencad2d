@@ -602,7 +602,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void TheNewAndChangedWindows_LoadTheirLayoutsAndLayOutWithNoWindowShown()
         {
             Exception failure = null;
-            var thread = new System.Threading.Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

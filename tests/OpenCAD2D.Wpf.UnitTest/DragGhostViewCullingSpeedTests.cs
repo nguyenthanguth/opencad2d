@@ -80,7 +80,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void AMoveOfFifteenThousandOffScreenPolylines_AndTenVisibleLines_DragsInOneFrameUnderFortyMilliseconds()
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

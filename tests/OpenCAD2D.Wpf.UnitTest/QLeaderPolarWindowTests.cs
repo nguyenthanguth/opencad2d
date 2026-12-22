@@ -195,7 +195,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void TheCanvasTip_WhilePolarHoldsTheCursor_IsThePolarTip()
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {
@@ -371,7 +371,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             string path = _folder.Write("room-" + Guid.NewGuid().ToString("N") + ".dxf", TestFiles.Room(out _, out _));
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

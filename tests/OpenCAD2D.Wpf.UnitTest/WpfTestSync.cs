@@ -20,6 +20,25 @@ namespace OpenCAD2D.Wpf.UnitTest
         internal static readonly TimeSpan GenerousTimeout = TimeSpan.FromSeconds(PythonWindowKit.GiveUpSeconds);
 
         /// <summary>
+        /// Makes the thread of a test. Every window (STA) thread of this project is made here: WPF keeps the dispatcher of a thread for the
+        /// life of the process, and with it what was never pumped on it (queued operations, and every element whose size changed,
+        /// each canvas with its drawing), so the dispatcher is shut down when the body ends.
+        /// </summary>
+        internal static Thread NewThread(ThreadStart body) =>
+            new Thread(() =>
+            {
+                try
+                {
+                    body();
+                }
+                finally
+                {
+                    // Null where the body made no dispatcher; one already shut down is left as it is.
+                    Dispatcher.FromThread(Thread.CurrentThread)?.InvokeShutdown();
+                }
+            });
+
+        /// <summary>
         /// Waits for a thread of a test to end, and fails the test after <see cref="JoinSeconds"/> seconds instead of waiting for
         /// ever: a window thread stuck in a dialog or a wait would otherwise hang the whole run. The thread is made a background
         /// thread first, so that one left running does not keep the test process from ending.

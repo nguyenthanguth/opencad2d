@@ -23,7 +23,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static void OnSta(Action action)
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {
@@ -616,7 +616,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             using (var stop = new ManualResetEventSlim(false))
             using (var bandStarted = new ManualResetEventSlim(false))
             {
-                var bandThread = new Thread(() =>
+                var bandThread = WpfTestSync.NewThread(() =>
                 {
                     using (var bmp = new SKBitmap(info))
                     using (var renderer = new SkiaCanvasRenderer { ForceBands = 4 })
@@ -635,10 +635,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                             );
                         }
                     }
-                })
-                {
-                    IsBackground = true,
-                };
+                });
+                bandThread.IsBackground = true;
                 bandThread.Start();
 
                 try
@@ -647,7 +645,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     byte[] actual = null;
                     Exception failure = null;
-                    var hlThread = new Thread(() =>
+                    var hlThread = WpfTestSync.NewThread(() =>
                     {
                         try
                         {
@@ -679,10 +677,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                         {
                             failure = ex;
                         }
-                    })
-                    {
-                        IsBackground = true,
-                    };
+                    });
+                    hlThread.IsBackground = true;
                     hlThread.Start();
                     Assert.True(
                         hlThread.Join(TimeSpan.FromSeconds(10)),

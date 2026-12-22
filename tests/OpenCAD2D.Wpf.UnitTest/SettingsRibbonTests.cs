@@ -140,7 +140,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             using (var folder = new TestFolder())
             {
                 Exception failure = null;
-                var thread = new Thread(() =>
+                var thread = WpfTestSync.NewThread(() =>
                 {
                     try
                     {

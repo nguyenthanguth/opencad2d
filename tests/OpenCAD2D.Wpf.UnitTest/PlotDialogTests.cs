@@ -255,7 +255,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void ThePlotWindowAndThePreviewLayOutOffscreen()
         {
             Exception failure = null;
-            var thread = new System.Threading.Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {

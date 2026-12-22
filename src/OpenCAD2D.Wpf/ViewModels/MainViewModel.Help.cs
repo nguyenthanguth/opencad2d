@@ -13,7 +13,13 @@ namespace OpenCAD2D.Wpf
         public Action<string> OpenGuide { get; set; } = PlotHelp.Open;
 
         /// <summary>Gives <see cref="HelpSite"/> the setting Options' "Access online content when available" keeps, which every Help entry of the app reads through it.</summary>
-        private void ConnectHelpSite() => HelpSite.Current.OnlineAccess = () => _settings.AccessOnlineContent;
+        private void ConnectHelpSite() =>
+            HelpSite.Current.OnlineAccess = OnlineAccessOf(new WeakReference<MainViewModel>(this));
+
+        // The Help site lives as long as the process: it must not keep a closed window's model, so the model is held weakly. With
+        // the model gone the site is on, as before any window was made.
+        private static Func<bool> OnlineAccessOf(WeakReference<MainViewModel> window) =>
+            () => !window.TryGetTarget(out MainViewModel model) || model._settings.AccessOnlineContent;
 
         /// <summary>HELP with no drawing open, as the Help button of the title bar runs it: the index of the guide, there being no command to name a page.</summary>
         private void HelpWithoutDocument()

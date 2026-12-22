@@ -1540,7 +1540,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static void OnWorkspace(MainViewModel model, Action<CadWorkspace> check)
         {
             Exception failure = null;
-            var thread = new Thread(() =>
+            var thread = WpfTestSync.NewThread(() =>
             {
                 try
                 {
