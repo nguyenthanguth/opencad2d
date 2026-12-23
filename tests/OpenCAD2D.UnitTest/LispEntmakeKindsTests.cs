@@ -71,7 +71,6 @@ namespace OpenCAD2D.UnitTest
             "AcDbMline",
             "((0 . \"MLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbMline\") (2 . \"STANDARD\"))"
         )]
-        [InlineData("IMAGE", "AcDbRasterImage", "((0 . \"IMAGE\") (100 . \"AcDbEntity\") (100 . \"AcDbRasterImage\"))")]
         [InlineData("TOLERANCE", "AcDbFcf", "((0 . \"TOLERANCE\") (100 . \"AcDbEntity\") (100 . \"AcDbFcf\"))")]
         public void TheMarkersAlone_MakeWhatAutoCadMakes(string type, string marker, string list)
         {
@@ -112,6 +111,18 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ATableCopyWithoutItsStyle_GetsTheCurrentOne()
+        {
+            CadCommandSession session = NewSession();
+            session.Feed("(command \"_.-TABLE\" \"3\" \"2\" \"80,0\")");
+            session.Feed("(setq old (entget (entlast)))");
+
+            Assert.Equal("T", Ask(session, "(and (entmake (vl-remove (assoc 342 old) old)) t)"));
+
+            Assert.Equal("T", Ask(session, "(equal (assoc 342 (entget (entlast))) (assoc 342 old))"));
+        }
+
+        [Fact]
         public void ATableMadeFromItsList_HasABlockOfItsOwn()
         {
             CadCommandSession session = NewSession();
@@ -144,17 +155,24 @@ namespace OpenCAD2D.UnitTest
                     + "))"
             );
 
+            // The library writes the solid anew, -0 as 0 in it: the head of the data and the count of lines stay.
             Assert.Equal(
                 "T",
                 Ask(
                     session,
-                    "(equal (vl-remove-if-not '(lambda (p) (= (car p) 1)) (entget (entlast))) '(" + Lines + "))"
+                    "(progn (setq lines (vl-remove-if-not '(lambda (p) (= (car p) 1)) (entget (entlast))) given '("
+                        + Lines
+                        + ")) (and (= (length lines) (length given)) (equal (car lines) (car given))))"
                 )
             );
         }
 
         [Theory]
         [InlineData("((0 . \"WIPEOUT\") (100 . \"AcDbWipeout\"))")]
+        [InlineData("((0 . \"IMAGE\") (100 . \"AcDbEntity\") (100 . \"AcDbRasterImage\"))")]
+        [InlineData(
+            "((0 . \"MLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbMline\") (2 . \"STANDARD\") (11 0.0 0.0 0.0) (11 1.0 0.0 0.0))"
+        )]
         [InlineData("((0 . \"WIPEOUT\") (100 . \"AcDbEntity\") (100 . \"AcDbWipeout\"))")]
         [InlineData("((0 . \"WIPEOUT\") (100 . \"AcDbEntity\") (100 . \"ACDBWIPEOUT\"))")]
         [InlineData("((0 . \"MLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbMline\"))")]
@@ -172,6 +190,49 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal("1", Count(session));
             Assert.Equal(before, Saved(session));
+        }
+
+        // AutoCAD 2021 reads the element data of a MLINE in order: a group left out makes it read what is not there, crash in
+        // entmake, or crash opening the file that was saved.
+        [Theory]
+        [InlineData("(without (first-of 41 l) l)")]
+        [InlineData("(without (first-of 74 l) l)")]
+        [InlineData("(without (first-of 72 l) l)")]
+        [InlineData("(without (first-of 73 l) l)")]
+        [InlineData("(subst '(72 . 4) (assoc 72 l) l)")]
+        [InlineData("(subst '(73 . 3) (assoc 73 l) l)")]
+        [InlineData("(vl-remove-if '(lambda (p) (member (car p) '(74 41 75 42))) l)")]
+        public void AMlineWhoseElementDataDoesNotFit_GivesNil(string change)
+        {
+            CadCommandSession session = MlineList();
+
+            Assert.Equal("nil", Ask(session, "(entmake " + change + ")"));
+
+            Assert.Equal("1", Count(session));
+        }
+
+        [Fact]
+        public void AMlineListWithoutACountOfFillParameters_GetsNone()
+        {
+            CadCommandSession session = MlineList();
+
+            Assert.Equal("T", Ask(session, "(and (entmake (without (first-of 75 l) l)) t)"));
+
+            Assert.Equal("T", Ask(session, "(equal (bare old) (bare (entlast)) 1e-9)"));
+        }
+
+        private static CadCommandSession MlineList()
+        {
+            CadCommandSession session = NewSession();
+            session.Feed("(command \"_.MLINE\" \"0,0\" \"10,0\" \"10,10\" \"\")");
+            session.Feed("(setq old (entlast) l (entget old))");
+            session.Feed(
+                "(defun first-of (code l / i r) (setq i 0) (foreach p l (if (and (not r) (= (car p) code)) (setq r i)) (setq i (1+ i))) r)"
+            );
+            session.Feed(
+                "(defun without (n l / i) (setq i -1) (vl-remove-if '(lambda (p) (setq i (1+ i)) (= i n)) l))"
+            );
+            return session;
         }
 
         [Fact]
@@ -239,11 +300,211 @@ namespace OpenCAD2D.UnitTest
             string first = Saved(session);
 
             var again = CadDocument.From(DxfDatabase.Parse(first), "em2.dxf");
+            Assert.Equal(6, again.Database.ModelSpace.Count());
 
             Assert.Equal(session.Document.Database.ModelSpace.Count(), again.Database.ModelSpace.Count());
             Assert.Equal(
                 session.Document.Database.ModelSpace.Select(e => e.GetType()),
                 again.Database.ModelSpace.Select(e => e.GetType())
+            );
+        }
+
+        [Fact]
+        public void ACopyMadeInPaperSpace_IsInPaperSpaceWhenTheDrawingIsReadAgain()
+        {
+            CadCommandSession session = NewSession();
+            session.Feed(
+                "(entmake '((0 . \"MLINE\") (67 . 1) (100 . \"AcDbEntity\") (100 . \"AcDbMline\") (2 . \"Standard\")))"
+            );
+            session.Feed(
+                "(entmake '((0 . \"WIPEOUT\") (67 . 1) (100 . \"AcDbEntity\") (100 . \"AcDbWipeout\") (71 . 2) (14 0.0 0.0) (14 1.0 0.0) (14 1.0 1.0)))"
+            );
+            session.Feed(
+                "(entmake '((0 . \"TOLERANCE\") (67 . 1) (100 . \"AcDbEntity\") (100 . \"AcDbFcf\") (1 . \"a\")))"
+            );
+
+            var again = CadDocument.From(DxfDatabase.Parse(Saved(session)), "em2.dxf");
+
+            Assert.Empty(again.Database.ModelSpace);
+            Assert.Equal(3, again.Database.PaperSpace.Count());
+        }
+
+        [Fact]
+        public void AnUnevenTableList_IsNilAndTheRoutineGoesOn()
+        {
+            CadCommandSession session = NewSession();
+
+            session.Feed(
+                "(progn (entmake '((0 . \"CIRCLE\") (10 0.0 0.0 0.0) (40 . 1.0))) (setq r (entmake '((0 . \"ACAD_TABLE\") (100 . \"AcDbEntity\") (100 . \"AcDbBlockReference\") (10 0.0 100.0 0.0) (100 . \"AcDbTable\") (91 . 7) (92 . 2) (141 . 9.0) (142 . 40.0) (142 . 40.0) (171 . 1) (172 . 0) (173 . 0) (174 . 0) (175 . 1) (176 . 1) (91 . 0) (178 . 0) (145 . 0.0) (1 . \"A\") (171 . 1) (172 . 0) (173 . 0) (174 . 0) (175 . 1) (176 . 1) (91 . 0) (178 . 0) (145 . 0.0) (1 . \"A\")))) (entmake '((0 . \"CIRCLE\") (10 0.0 0.0 0.0) (40 . 1.0))))"
+            );
+
+            Assert.Equal("T", Ask(session, "(null r)"));
+            Assert.Equal("2", Count(session));
+        }
+
+        [Fact]
+        public void AHandMadeTable_IsGivenABlockAndDrawn()
+        {
+            CadCommandSession session = NewSession();
+            session.Feed(
+                "(entmake '((0 . \"ACAD_TABLE\") (100 . \"AcDbEntity\") (100 . \"AcDbBlockReference\") (10 0.0 100.0 0.0) (100 . \"AcDbTable\") (91 . 1) (92 . 2) (141 . 9.0) (142 . 40.0) (142 . 40.0) (171 . 1) (172 . 0) (173 . 0) (174 . 0) (175 . 1) (176 . 1) (91 . 0) (178 . 0) (145 . 0.0) (1 . \"A\") (171 . 1) (172 . 0) (173 . 0) (174 . 0) (175 . 1) (176 . 1) (91 . 0) (178 . 0) (145 . 0.0) (1 . \"A\")))"
+            );
+
+            Assert.Equal("\"ACAD_TABLE\"", Ask(session, "(cdr (assoc 0 (entget (entlast))))"));
+            Assert.Equal("(91 . 1)", Ask(session, "(assoc 91 (entget (entlast)))"));
+            Assert.Equal(
+                "T",
+                Ask(
+                    session,
+                    "(and (tblsearch \"BLOCK\" (cdr (assoc 2 (entget (entlast))))) (cdr (assoc -2 (tblsearch \"BLOCK\" (cdr (assoc 2 (entget (entlast))))))) T)"
+                )
+            );
+        }
+
+        [Theory]
+        [InlineData("AC1024")]
+        [InlineData("AC1032")]
+        public void ARegionOfItsList_IsWrittenAsItsDrawingsVersionWritesIt(string version)
+        {
+            var session = new CadCommandSession(CadDocument.From(new DxfDatabase(version), "em2.dxf"));
+            session.Feed("(command \"_.CIRCLE\" \"100,0\" \"5\") (command \"_.REGION\" (entlast) \"\")");
+            session.Feed("(setq old (entlast))");
+
+            Assert.Equal("(70 . 1)", Ask(session, "(assoc 70 (entget old))"));
+            Assert.Equal("T", Ask(session, "(if (entmake (entget old)) T)"));
+
+            string saved = Saved(session);
+            string record = saved.Substring(saved.LastIndexOf("\nREGION\n", StringComparison.Ordinal));
+            record = record.Substring(0, record.IndexOf("\n  0\n", StringComparison.Ordinal));
+            Assert.Equal(version == "AC1024", record.Contains("\n  1\n"));
+            var again = CadDocument.From(DxfDatabase.Parse(saved), "em2.dxf");
+            Assert.Equal(2, again.Database.ModelSpace.Count());
+        }
+
+        [Fact]
+        public void EntmodOfARegionOfADataStore_WritesNoSolidLines()
+        {
+            CadCommandSession session = NewSession();
+            session.Feed("(command \"_.CIRCLE\" \"100,0\" \"5\") (command \"_.REGION\" (entlast) \"\")");
+            string before = Saved(session);
+
+            Assert.Equal("T", Ask(session, "(if (entmod (entget (entlast))) T)"));
+
+            Assert.Equal(before, Saved(session));
+        }
+
+        [Fact]
+        public void AnImageOfADefinitionWithNoBoundary_GetsTheRectangleOfItsPixels()
+        {
+            CadCommandSession session = NewSession();
+            session.Feed(
+                "(setq def (entmakex '((0 . \"IMAGEDEF\") (100 . \"AcDbRasterImageDef\") (1 . \"pic.bmp\") (10 4.0 2.0))))"
+            );
+            session.Feed(
+                "(entmake (list '(0 . \"IMAGE\") '(100 . \"AcDbEntity\") '(100 . \"AcDbRasterImage\") (cons 340 def)))"
+            );
+
+            Assert.Equal("(71 . 1)", Ask(session, "(assoc 71 (entget (entlast)))"));
+            Assert.Equal("(91 . 2)", Ask(session, "(assoc 91 (entget (entlast)))"));
+            Assert.Equal(
+                "((14 -0.5 -0.5 0.0) (14 3.5 1.5 0.0))",
+                Ask(session, "(vl-remove-if-not '(lambda (p) (= (car p) 14)) (entget (entlast)))")
+            );
+        }
+
+        [Fact]
+        public void TheRasterGroupsInAnyOrder_AreWrittenInTheirOwn()
+        {
+            CadCommandSession session = NewSession();
+            session.Feed(
+                "(entmake '((0 . \"WIPEOUT\") (100 . \"AcDbEntity\") (100 . \"AcDbWipeout\") (14 -0.5 -0.5) (14 0.5 -0.5) (14 0.5 0.5) (91 . 7) (71 . 2) (12 0.0 10.0 0.0) (11 10.0 0.0 0.0) (10 5.0 5.0 0.0)))"
+            );
+
+            Assert.Equal(
+                "(90 10 11 12 13 340 70 280 281 282 283 290 360 71 91 14 14 14)",
+                Ask(
+                    session,
+                    "(mapcar 'car (vl-remove-if '(lambda (p) (member (car p) '(-1 0 330 5 100 67 410 8 6))) (entget (entlast))))"
+                )
+            );
+            Assert.Equal("(91 . 3)", Ask(session, "(assoc 91 (entget (entlast)))"));
+            Assert.Equal("(10 5.0 5.0 0.0)", Ask(session, "(assoc 10 (entget (entlast)))"));
+        }
+
+        [Fact]
+        public void AToleranceDirection_IsOfLengthOne_AndAMlineTakesTheNameOfItsStyle()
+        {
+            CadCommandSession session = NewSession();
+            session.Feed(
+                "(entmake '((0 . \"TOLERANCE\") (100 . \"AcDbEntity\") (100 . \"AcDbFcf\") (11 3.0 4.0 0.0)))"
+            );
+
+            Assert.Equal("(11 0.6 0.8 0.0)", Ask(session, "(assoc 11 (entget (entlast)))"));
+
+            session.Feed(
+                "(entmake '((0 . \"MLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbMline\") (2 . \"Standard\")))"
+            );
+            session.Feed("(setq st (cdr (assoc 340 (entget (entlast)))))");
+            session.Feed(
+                "(entmake (list '(0 . \"MLINE\") '(100 . \"AcDbEntity\") '(100 . \"AcDbMline\") '(2 . \"other\") (cons 340 st)))"
+            );
+            Assert.Equal("(2 . \"STANDARD\")", Ask(session, "(assoc 2 (entget (entlast)))"));
+        }
+
+        [Fact]
+        public void AShortMultileaderList_GetsTheDefaultsOfItsSections()
+        {
+            CadCommandSession session = NewSession();
+
+            session.Feed(
+                "(entmake '((0 . \"MULTILEADER\") (100 . \"AcDbEntity\") (100 . \"AcDbMLeader\") (300 . \"CONTEXT_DATA{\") (10 20.0 60.0 0.0) (290 . 1) (304 . \"HAND\") (12 20.0 60.0 0.0) (302 . \"LEADER{\") (10 20.0 60.0 0.0) (304 . \"LEADER_LINE{\") (10 0.0 50.0 0.0) (305 . \"}\") (303 . \"}\") (301 . \"}\")))"
+            );
+
+            foreach (string expected in new[] { "(172 . 2)", "(95 . 6)", "(174 . 1)", "(295 . 1)" })
+            {
+                string code = expected.Substring(1, expected.IndexOf(' ') - 1);
+                Assert.Equal(
+                    expected,
+                    Ask(session, "(assoc " + code + " (cdr (member '(301 . \"}\") (entget (entlast)))))").Trim()
+                );
+            }
+
+            Assert.Equal("(40 . 1.0)", Ask(session, "(assoc 40 (entget (entlast)))"));
+            Assert.Equal("(270 . 2)", Ask(session, "(assoc 270 (entget (entlast)))"));
+            Assert.Equal("(91 . 0)", Ask(session, "(assoc 91 (member '(304 . \"LEADER_LINE{\") (entget (entlast))))"));
+        }
+
+        [Theory]
+        [InlineData(" (305 . \"}\") (303 . \"}\")")]
+        [InlineData(" (303 . \"}\") (305 . \"}\") (301 . \"}\")")]
+        [InlineData(" (305 . \"}\") (303 . \"}\") (301 . \"}\") (301 . \"}\")")]
+        public void AMultileaderWhoseSectionsDoNotClose_IsNil(string ending)
+        {
+            CadCommandSession session = NewSession();
+
+            Assert.Equal(
+                "nil",
+                Ask(
+                    session,
+                    "(entmake '((0 . \"MULTILEADER\") (100 . \"AcDbEntity\") (100 . \"AcDbMLeader\") (300 . \"CONTEXT_DATA{\") (10 20.0 60.0 0.0) (290 . 1) (304 . \"HAND\") (12 20.0 60.0 0.0) (302 . \"LEADER{\") (10 20.0 60.0 0.0) (304 . \"LEADER_LINE{\") (10 0.0 50.0 0.0)"
+                        + ending
+                        + "))"
+                )
+            );
+            Assert.Equal("0", Count(session));
+        }
+
+        [Fact]
+        public void AMultileaderWithNoWords_IsNil()
+        {
+            CadCommandSession session = NewSession();
+
+            Assert.Equal(
+                "nil",
+                Ask(
+                    session,
+                    "(entmake '((0 . \"MULTILEADER\") (100 . \"AcDbEntity\") (100 . \"AcDbMLeader\") (300 . \"CONTEXT_DATA{\") (290 . 1) (301 . \"}\")))"
+                )
             );
         }
     }

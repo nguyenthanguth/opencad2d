@@ -162,7 +162,7 @@ namespace OpenCAD2D.Lisp
         /// tab <c>^I</c>, a caret as <c>^</c> and a space) and AutoCAD's list gives back as the characters: group 1 of a TEXT and a
         /// TOLERANCE, groups 1 and 2 of an ATTRIB, groups 1, 2 and 3 of an ATTDEF, groups 1 and 3 of an MTEXT, group 304 of a
         /// MULTILEADER, groups 1, 3 and 300 to 309 of an XRECORD, and the strings of extended data (<paramref name="type"/> empty,
-        /// group 1000). Groups 1 and 3 of the other records hold names and paths (an IMAGEDEF's file, a DIMENSION's style, a font
+        /// group 1000), and the lines of a REGION's solid (1 and 3). Groups 1 and 3 of the other records hold names and paths (an IMAGEDEF's file, a DIMENSION's style, a font
         /// file), which are kept as they are.
         /// </summary>
         private static bool IsText(string type, int code)
@@ -184,6 +184,8 @@ namespace OpenCAD2D.Lisp
                 case "TEXT":
                 case "TOLERANCE":
                     return code == 1;
+                case "REGION":
+                    return code == 1 || code == 3;
                 default:
                     return false;
             }
@@ -1615,6 +1617,12 @@ namespace OpenCAD2D.Lisp
             if (type == "DIMENSION")
             {
                 changes.RemoveAll(p => IsOfAnotherDimension(record, p.Key) && !record.Exists(r => r.Key == p.Key));
+            }
+
+            // The solid of a region of AC1027 or later is in the data store: what entget lists of it is not the record's.
+            if (type == "REGION" && !record.Exists(p => p.Key == 1))
+            {
+                changes.RemoveAll(p => p.Key == 1 || p.Key == 3 || p.Key == 70);
             }
 
             var read = new List<KeyValuePair<int, object>>(changes);

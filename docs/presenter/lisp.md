@@ -1397,13 +1397,13 @@ where the list lacks what is in the second column.
 
 | Entity (marker) | The list needs | What it gets when the list leaves it out |
 |---|---|---|
-| `MLINE` (`AcDbMline`) | the style, by `340` or by its name (`2`); a drawing with none gets STANDARD | `2` STANDARD, `40` 1.0, `70` to `73` 0, `10` and `210` 0 0 0. The vertices (`11`, `12`, `13`, `74`, `41`, `75`) are kept as given |
-| `WIPEOUT` (`AcDbWipeout`) | a boundary (`71` 1 with two corners `14`, or 2 with three) | `13` 1 by 1, `70` 7, `281` and `282` 50. AutoCAD makes one with no boundary too, and crashes opening the file it saves it in |
-| `TOLERANCE` (`AcDbFcf`) | nothing more | `3` the current dimension style (also for a style the drawing lacks), `1` empty, `210` 0 0 1, `11` 1 0 0 |
-| `IMAGE` (`AcDbRasterImage`) | nothing more | as a WIPEOUT but `13` 0 by 0. An image with a definition (`340`) gets an IMAGEDEF_REACTOR of its own |
-| `MULTILEADER` (`AcDbMLeader`) | the content, `(300 . "CONTEXT_DATA{")` | none; AutoCAD also makes one of the markers alone |
-| `ACAD_TABLE` (`AcDbBlockReference`) | `10` and `(100 . "AcDbTable")` | none; a copy gets a table block of its own |
-| `REGION` (`AcDbModelerGeometry`) | `70` and the lines of its solid (`1`), complete | none. A region OpenCAD2D made itself lists no solid lines in a drawing of AC1027 or later, so copying it gives `nil` |
+| `MLINE` (`AcDbMline`) | the style, by `340` or by its name (`2`); a drawing with none gets STANDARD. With vertices, `72` their count, `73` that of the elements (1 or more), and for each vertex `11`, `12`, `13` and per element `74` with as many `41`, then `75` with as many `42` | `2` STANDARD, `40` 1.0, `70` to `73` 0, `10` and `210` 0 0 0; a `75` left out is 0. The name follows the style of the `340`. Where the counts do not fit, `nil`: AutoCAD reads what is not there, or crashes |
+| `WIPEOUT` (`AcDbWipeout`) | a boundary (`71` 1 with two corners `14`, or 2 with three) | `13` 1 by 1, `70` 7, `281` and `282` 50, `91` the count of its corners; the groups are read in any order. AutoCAD makes one with no boundary too, and crashes opening the file it saves it in |
+| `TOLERANCE` (`AcDbFcf`) | nothing more | `3` the current dimension style (also for a style the drawing lacks), `1` empty, `210` 0 0 1, `11` 1 0 0; a direction (`11`) is given a length of one |
+| `IMAGE` (`AcDbRasterImage`) | a boundary as a WIPEOUT's, or pixels (`13`, or those of its definition, `340`) | as a WIPEOUT but `13` 0 by 0; without a boundary, the rectangle of all the pixels (`71` 1). An image with a definition gets an IMAGEDEF_REACTOR of its own |
+| `MULTILEADER` (`AcDbMLeader`) | the content, `(300 . "CONTEXT_DATA{")`, with every bracket (`300` to `305`) closed, and the words (`304`) or the block (`296`) it says it has | the groups of the content, the leaders and the entity, the current MLEADERSTYLE (`340`) among them |
+| `ACAD_TABLE` (`AcDbBlockReference`) | `10`, `(100 . "AcDbTable")`, and as many `141`, `142` and `171` as the rows (`91`), the columns (`92`) and the cells | the table's groups, the current table style (`342`) among them; a list that names no block of its own gets the groups of the block reference too, and is drawn. A copy gets a table block of its own |
+| `REGION` (`AcDbModelerGeometry`) | `70` and the lines of its solid (`1`), complete | none; `290` and `2`, which say the solid is in the data store of the drawing it was in, are left out. `entget` lists the lines of a region of a drawing of AC1027 or later too |
 
 The words of a text are written to the drawing in the caret form of a DXF, as AutoCAD 2021 writes them: a line break as `^J`, a tab as
 `^I`, any other control character as the caret and the letter 64 above it, and a literal caret as `^` and a space, so that a string of

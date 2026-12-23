@@ -9,8 +9,8 @@ namespace OpenCAD2D.Lisp
 {
     /// <summary>
     /// The entities <c>entmake</c> makes from the groups as they are (see <see cref="PrepareKind"/>): an MLINE, a WIPEOUT, a
-    /// TOLERANCE, an IMAGE, a MULTILEADER, an ACAD_TABLE and a REGION. The record holds the list's own groups from its subclass marker on, with what AutoCAD 2021's
-    /// console filled in where the list left a group out (2026-12-23).
+    /// TOLERANCE, an IMAGE, a MULTILEADER, an ACAD_TABLE and a REGION. The record holds the list's own groups from its
+    /// subclass marker on, with what AutoCAD 2021's console filled in where the list left a group out (2026-12-23).
     /// </summary>
     internal static partial class LispDrawing
     {
@@ -81,18 +81,15 @@ namespace OpenCAD2D.Lisp
             {
                 Type = "MULTILEADER",
                 Marker = "AcDbMLeader",
+                // Its groups are filled by section (see FilledLeader).
                 Body = Array.Empty<KeyValuePair<int, object>>(),
-                // AutoCAD 2021 also makes one of the marker alone, of a text and leader of its own; this does not.
-                Enough = body => body.Exists(p => p.Key == 300 && "CONTEXT_DATA{".Equals(p.Value as string)),
             },
             new EntityKind
             {
                 Type = "ACAD_TABLE",
                 Marker = "AcDbBlockReference",
                 Body = Array.Empty<KeyValuePair<int, object>>(),
-                Enough = body =>
-                    body.Exists(p => p.Key == 100 && "AcDbTable".Equals(p.Value as string))
-                    && body.Exists(p => p.Key == 10),
+                Enough = IsEvenTable,
             },
             new EntityKind
             {
@@ -123,6 +120,7 @@ namespace OpenCAD2D.Lisp
                 Has(360, "0"),
                 Has(71, 0),
                 Has(91, 0),
+                Has(14),
             };
 
         private static EntityKind EntityKindOf(string type) => Array.Find(EntityKinds, k => k.Type == type);
@@ -160,42 +158,348 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            // AutoCAD 2021 gives a TOLERANCE of a style the drawing does not have its current one.
+            // AutoCAD 2021 gives a TOLERANCE of a style the drawing does not have its current one, and its direction at a
+            // length of one.
             string current = string.IsNullOrEmpty(document.Database.Dimstyle) ? "Standard" : document.Database.Dimstyle;
 
             if (kind.Type == "TOLERANCE")
             {
                 body.RemoveAll(p => p.Key == 3 && FindTableRecord(document, "DIMSTYLE", p.Value as string) == null);
+                UnitDirection(body);
             }
 
-            for (int slot = 0; slot < kind.Body.Length; slot++)
+            // The solid is made from the lines; a 290 and its GUID (2) say it is in the data store of the drawing it was in.
+            if (kind.Type == "REGION")
             {
-                int code = kind.Body[slot].Key;
-                object value = kind.Type == "TOLERANCE" && code == 3 ? current : kind.Body[slot].Value;
+                body.RemoveAll(p => p.Key == 290 || p.Key == 2);
+            }
+
+            if (kind.Type == "MULTILEADER")
+            {
+                return FilledLeader(document, body);
+            }
+
+            if (kind.Type == "ACAD_TABLE")
+            {
+                return FilledTable(document, body);
+            }
+
+            // The fields of a WIPEOUT and an IMAGE are read in order, whatever order the list has them in.
+            if (kind.Type == "WIPEOUT" || kind.Type == "IMAGE")
+            {
+                body = body.OrderBy(p => p.Key == 100 ? -1 : SlotOf(kind.Body, p.Key)).ToList();
+            }
+
+            Fill(body, kind.Body);
+
+            if (kind.Type == "TOLERANCE" && !body.Exists(p => p.Key == 3))
+            {
+                body.Insert(body.FindIndex(p => p.Key == 100) + 1, new KeyValuePair<int, object>(3, current));
+            }
+
+            return (kind.Type != "WIPEOUT" && kind.Type != "IMAGE") || GiveBoundary(document, kind.Type, body)
+                ? body
+                : null;
+        }
+
+        private static int SlotOf(IReadOnlyList<KeyValuePair<int, object>> order, int code)
+        {
+            for (int i = 0; i < order.Count; i++)
+            {
+                if (order[i].Key == code)
+                {
+                    return i;
+                }
+            }
+
+            return order.Count;
+        }
+
+        /// <summary>Puts the defaults of the order the list lacks before the first group the order has later.</summary>
+        private static void Fill(List<KeyValuePair<int, object>> body, IReadOnlyList<KeyValuePair<int, object>> order)
+        {
+            for (int slot = 0; slot < order.Count; slot++)
+            {
+                int code = order[slot].Key;
+                object value = order[slot].Value;
 
                 if (value == null || body.Exists(p => p.Key == code))
                 {
                     continue;
                 }
 
-                // Before the first group the order has later.
-                int before = body.FindIndex(p => Array.FindIndex(kind.Body, k => k.Key == p.Key) > slot);
+                int before = body.FindIndex(p =>
+                {
+                    int at = SlotOf(order, p.Key);
+                    return at < order.Count && at > slot;
+                });
                 body.Insert(before < 0 ? body.Count : before, new KeyValuePair<int, object>(code, value));
             }
+        }
 
-            return body;
+        private static void UnitDirection(List<KeyValuePair<int, object>> body)
+        {
+            int at = body.FindIndex(p => p.Key == 11);
+
+            if (at >= 0 && body[at].Value is double[] given)
+            {
+                double length = Math.Sqrt(given.Sum(c => c * c));
+
+                if (length > Tolerance.Default.EqualPoint)
+                {
+                    body[at] = new KeyValuePair<int, object>(11, given.Select(c => c / length).ToArray());
+                }
+            }
+        }
+
+        // A rectangle (71 = 1) has two corners (14) or more, a polygon (71 = 2) three. AutoCAD 2021 crashes opening a file
+        // that holds an image of no boundary, and gives an image of a list without one the rectangle of all its pixels (13,
+        // else those of its definition); with no pixels to give it, as of a wipeout with no boundary, there is nothing to make.
+        private static bool GiveBoundary(CadDocument document, string type, List<KeyValuePair<int, object>> body)
+        {
+            int kind = body.FindLast(p => p.Key == 71).Value as int? ?? 0;
+            int corners = body.Count(p => p.Key == 14);
+            int countAt = body.FindIndex(p => p.Key == 91);
+
+            if ((kind == 1 && corners >= 2) || (kind == 2 && corners >= 3))
+            {
+                body[countAt] = new KeyValuePair<int, object>(91, corners);
+                return true;
+            }
+
+            if (type != "IMAGE")
+            {
+                return false;
+            }
+
+            int pixelsAt = body.FindIndex(p => p.Key == 13);
+            var pixels = body[pixelsAt].Value as double[];
+
+            if (pixels == null || pixels[0] <= 0 || pixels[1] <= 0)
+            {
+                pixels = DefinedPixels(document, body.Find(p => p.Key == 340).Value);
+
+                if (pixels == null)
+                {
+                    return false;
+                }
+
+                body[pixelsAt] = new KeyValuePair<int, object>(13, pixels);
+            }
+
+            body.RemoveAll(p => p.Key == 14);
+            body[body.FindIndex(p => p.Key == 71)] = new KeyValuePair<int, object>(71, 1);
+            countAt = body.FindIndex(p => p.Key == 91);
+            body[countAt] = new KeyValuePair<int, object>(91, 2);
+            body.Insert(countAt + 1, new KeyValuePair<int, object>(14, new[] { -0.5, -0.5 }));
+            body.Insert(countAt + 2, new KeyValuePair<int, object>(14, new[] { pixels[0] - 0.5, pixels[1] - 0.5 }));
+            return true;
+        }
+
+        private static double[] DefinedPixels(CadDocument document, object name)
+        {
+            DxfItem definition = name is LispEntityName entity ? FindItem(document, entity.Handle) : null;
+
+            if (definition?.Type != "IMAGEDEF")
+            {
+                return null;
+            }
+
+            double Of(int code) =>
+                double.TryParse(
+                    definition.Groups.FirstOrDefault(g => g.TypeCode == code).Value,
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out double real
+                )
+                    ? real
+                    : 0.0;
+
+            double wide = Of(10);
+            double high = Of(20);
+            return wide > 0 && high > 0 ? new[] { wide, high } : null;
+        }
+
+        // The rows (91) and columns (92) of a table have a height (141) and a width (142) each, and a cell (171) for each of
+        // them: the library cannot draw another, and an edit it fails takes the whole routine back.
+        private static bool IsEvenTable(List<KeyValuePair<int, object>> body)
+        {
+            int at = body.FindIndex(p => p.Key == 100 && "AcDbTable".Equals(p.Value as string));
+
+            if (at < 0 || !body.Exists(p => p.Key == 10))
+            {
+                return false;
+            }
+
+            List<KeyValuePair<int, object>> table = body.Skip(at).ToList();
+            double rows = table.Exists(p => p.Key == 91) ? Convert.ToDouble(table.Find(p => p.Key == 91).Value) : 0;
+            double columns = table.Exists(p => p.Key == 92) ? Convert.ToDouble(table.Find(p => p.Key == 92).Value) : 0;
+            return table.Count(p => p.Key == 141) == rows
+                && table.Count(p => p.Key == 142) == columns
+                && table.Count(p => p.Key == 171) == rows * columns;
+        }
+
+        // What AutoCAD 2021 fills in of a table's groups, those of the block reference and those of the table up to the
+        // heights of its rows. A list that names its table's block is a copy of a table, whose reference stays as it is; it
+        // gets the table's groups all the same, for AutoCAD 2021 crashes listing a table of a DWG that has no style (342).
+        private static List<KeyValuePair<int, object>> FilledTable(
+            CadDocument document,
+            List<KeyValuePair<int, object>> body
+        )
+        {
+            int split = body.FindIndex(p => p.Key == 100 && "AcDbTable".Equals(p.Value as string));
+            int cells = body.FindIndex(split, p => p.Key == 141 || p.Key == 142 || p.Key == 171);
+            cells = cells < 0 ? body.Count : cells;
+            List<KeyValuePair<int, object>> reference = body.GetRange(0, split);
+            List<KeyValuePair<int, object>> table = body.GetRange(split, cells - split);
+            if (!HasTableBlock(document, body))
+            {
+                Fill(
+                    reference,
+                    new[]
+                    {
+                        Has(2),
+                        Has(10),
+                        Has(41, 1.0),
+                        Has(42, 1.0),
+                        Has(43, 1.0),
+                        Has(50, 0.0),
+                        Has(70, 0),
+                        Has(71, 0),
+                        Has(44, 0.0),
+                        Has(45, 0.0),
+                        Has(210, new[] { 0.0, 0.0, 1.0 }),
+                    }
+                );
+            }
+
+            string style = CadTableStyleEditor
+                .Find(document.Database, CadTableStyleEditor.Current(document.Database))
+                ?.Handle;
+            Fill(
+                table,
+                new[]
+                {
+                    Has(280, 0),
+                    Has(342, style == null ? null : new LispEntityName(style)),
+                    Has(343),
+                    Has(11, new[] { 1.0, 0.0, 0.0 }),
+                    Has(90, 22),
+                    Has(91, 0),
+                    Has(92, 0),
+                    Has(93, 0),
+                    Has(94, 0),
+                    Has(95, 0),
+                    Has(96, 0),
+                }
+            );
+            return reference.Concat(table).Concat(body.Skip(cells)).ToList();
+        }
+
+        // Whether a table's list names a block of its own that is in the drawing, by name (2) and record (343).
+        private static bool HasTableBlock(CadDocument document, List<KeyValuePair<int, object>> body) =>
+            body.Exists(p => p.Key == 2)
+            && body.Find(p => p.Key == 343).Value is LispEntityName record
+            && FindItem(document, record.Handle)?.Type == "BLOCK_RECORD";
+
+        // AutoCAD 2021 reads the groups of a MLINE's vertices in order, as many as the counts say: each of the 72 vertices has
+        // its point, its two directions (11, 12, 13) and for each of the 73 elements the parameters of its line (74 and as
+        // many 41) and of its fill (75 and as many 42). With a group left out it reads what is not there, and crashes in
+        // entmake or opening the file. A 75 it may be without, which it takes as none.
+        private static bool FitElements(List<KeyValuePair<int, object>> body)
+        {
+            int at = body.FindIndex(p => p.Key == 11);
+            int vertices = body.FindLast(p => p.Key == 72).Value as int? ?? 0;
+
+            if (at < 0)
+            {
+                return vertices == 0 && !body.Exists(p => p.Key == 74 || p.Key == 41 || p.Key == 75 || p.Key == 42);
+            }
+
+            int elements = body.FindLast(p => p.Key == 73).Value as int? ?? 0;
+
+            bool Next(int code)
+            {
+                if (at < body.Count && body[at].Key == code)
+                {
+                    at++;
+                    return true;
+                }
+
+                return false;
+            }
+
+            bool Parameters(int countCode, int code)
+            {
+                int count = at < body.Count && body[at].Key == countCode ? body[at].Value as int? ?? -1 : -1;
+
+                if (count < 0)
+                {
+                    return false;
+                }
+
+                for (at++; count > 0 && Next(code); count--) { }
+
+                return count == 0;
+            }
+
+            if (elements <= 0 || body.Count(p => p.Key == 11) != vertices)
+            {
+                return false;
+            }
+
+            for (int vertex = 0; vertex < vertices; vertex++)
+            {
+                if (!Next(11) || !Next(12) || !Next(13))
+                {
+                    return false;
+                }
+
+                for (int element = 0; element < elements; element++)
+                {
+                    if (!Parameters(74, 41))
+                    {
+                        return false;
+                    }
+
+                    if (at == body.Count || body[at].Key != 75)
+                    {
+                        body.Insert(at, new KeyValuePair<int, object>(75, 0));
+                    }
+
+                    if (!Parameters(75, 42))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return at == body.Count;
         }
 
         // AutoCAD 2021 makes a MLINE of the style a list names by its object (340) or, without that, by its name (2), and none
         // of a list that names no style; the 340 is added where the list has the name alone.
         private static bool NameMultilineStyle(CadDocument document, List<KeyValuePair<int, object>> body)
         {
+            if (!FitElements(body))
+            {
+                return false;
+            }
+
             int at = body.FindIndex(p => p.Key == 340);
 
             if (at >= 0)
             {
-                return body[at].Value is LispEntityName entity
-                    && FindItem(document, entity.Handle)?.Type == "MLINESTYLE";
+                if (
+                    !(body[at].Value is LispEntityName entity)
+                    || FindItem(document, entity.Handle)?.Type != "MLINESTYLE"
+                )
+                {
+                    return false;
+                }
+
+                NameStyle(document, body, entity.Handle);
+                return true;
             }
 
             int named = body.FindIndex(p => p.Key == 2);
@@ -220,6 +524,33 @@ namespace OpenCAD2D.Lisp
             return true;
         }
 
+        // The name (2) of a MLINE is that of the style its 340 is, whatever the list says.
+        private static void NameStyle(CadDocument document, List<KeyValuePair<int, object>> body, string handle)
+        {
+            DxfMlineStyle style = document
+                .Database.MLStyleDictionary?.Select(e => e.Value as DxfMlineStyle)
+                .FirstOrDefault(s => s != null && string.Equals(s.Handle, handle, StringComparison.OrdinalIgnoreCase));
+
+            if (style == null)
+            {
+                return;
+            }
+
+            int named = body.FindIndex(p => p.Key == 2);
+
+            if (named < 0)
+            {
+                body.Insert(
+                    body.FindIndex(p => p.Key == 340),
+                    new KeyValuePair<int, object>(2, style.Name.ToUpperInvariant())
+                );
+            }
+            else if (!string.Equals(body[named].Value as string, style.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                body[named] = new KeyValuePair<int, object>(2, style.Name.ToUpperInvariant());
+            }
+        }
+
         // Whether the library takes the entity into a drawing of this version: it refuses a wipeout of no boundary (which
         // AutoCAD 2021 makes, and crashes opening the file it saves it in) and a region whose solid it cannot read. Asked of a
         // drawing of its own first, since a refusal inside the edit takes the whole command back.
@@ -229,6 +560,12 @@ namespace OpenCAD2D.Lisp
             {
                 var trial = new DxfDatabase(document.Database.File.Version ?? "AC1032");
                 fragment.WblockCloneObjects(fragment.ModelSpace.ToList(), trial.ModelSpace);
+
+                foreach (DxfTable table in trial.ModelSpace.OfType<DxfTable>().ToList())
+                {
+                    table.RecomputeTableBlock();
+                }
+
                 return true;
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
@@ -320,14 +657,30 @@ namespace OpenCAD2D.Lisp
                     );
                 }
 
+                // A REGION keeps the groups of the copy, which has its solid as this drawing's version writes it.
+                if (kind.Type == "REGION")
+                {
+                    return made;
+                }
+
+                // The head of the copy stays (its space, 67, among it); the groups of its subclasses are the list's.
                 int from = 0;
 
-                while (from < item.Groups.Count && item.Groups[from].TypeCode != 100)
+                while (
+                    from < item.Groups.Count
+                    && !(item.Groups[from].TypeCode == 100 && item.Groups[from].Value.Trim() != "AcDbEntity")
+                )
                 {
                     from++;
                 }
 
-                file.ReplaceTail(item, from, head.Concat(LispEntityData.ToGroups(kind.Type, named)).ToList());
+                file.ReplaceTail(item, from, LispEntityData.ToGroups(kind.Type, named).ToList());
+
+                if (made is DxfTable drawn && !HasTableBlock(s.Document, named))
+                {
+                    CadTableEditor.RedrawKeepingRows(drawn, s.Document);
+                }
+
                 return made;
             };
         }
