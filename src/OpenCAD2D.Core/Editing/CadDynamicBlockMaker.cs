@@ -92,6 +92,11 @@ namespace OpenCAD2D
             public List<StateSpec> States;
             public List<string> Inputs;
             public List<RowSpec> Rows;
+            public string Description;
+            public string SecondDescription;
+            public bool? Chain;
+            public bool? Show;
+            public GeoPoint2? LabelAt;
         }
 
         private sealed class ActionSpec
@@ -104,6 +109,12 @@ namespace OpenCAD2D
             public GeoPoint2 Opposite;
             public double Spacing;
             public double? RowSpacing;
+            public GeoPoint2[] Polygon;
+            public double Multiplier = 1.0;
+            public double AngleOffset;
+
+            /// <summary>The point of the parameter a move or a stretch follows: start, end, xCorner or yCorner; null for the end.</summary>
+            public string Point;
         }
 
         private sealed class Spec
@@ -421,6 +432,11 @@ namespace OpenCAD2D
 
             CheckKeys(o, p.Where, ParameterKeys(p.Kind));
 
+            if (labelled)
+            {
+                ReadOptions(o, p);
+            }
+
             switch (p.Kind)
             {
                 case ParameterKind.Linear:
@@ -477,7 +493,56 @@ namespace OpenCAD2D
             return p;
         }
 
+        /// <summary>The options of a labelled parameter, as BPARAMETER asks them: descriptions, Chain, Palette and the label's place.</summary>
+        private static void ReadOptions(JsonObject o, ParameterSpec p)
+        {
+            p.Description = Text(o, "description", p.Where);
+            p.SecondDescription = Text(o, p.Kind == ParameterKind.Polar ? "angleDescription" : "yDescription", p.Where);
+            p.Chain = YesNo(o, "chainActions", p.Where);
+            p.Show = YesNo(o, "showProperties", p.Where);
+
+            if (o.ContainsKey("labelAt"))
+            {
+                p.LabelAt = Point(o, "labelAt", p.Where, "where the label stands");
+            }
+        }
+
         private static string[] ParameterKeys(ParameterKind kind)
+        {
+            string[] own = OwnKeys(kind);
+
+            if (kind == ParameterKind.Alignment || kind == ParameterKind.BasePoint)
+            {
+                return own;
+            }
+
+            var keys = new List<string>(own) { "description", "showProperties", "labelAt" };
+
+            if (kind == ParameterKind.Polar)
+            {
+                keys.Add("angleDescription");
+            }
+            else if (kind == ParameterKind.Xy)
+            {
+                keys.Add("yDescription");
+            }
+
+            // BPARAMETER asks Chain of the parameters an action can move the points of.
+            if (
+                kind == ParameterKind.Linear
+                || kind == ParameterKind.Polar
+                || kind == ParameterKind.Xy
+                || kind == ParameterKind.Point
+                || kind == ParameterKind.Rotation
+            )
+            {
+                keys.Add("chainActions");
+            }
+
+            return keys.ToArray();
+        }
+
+        private static string[] OwnKeys(ParameterKind kind)
         {
             switch (kind)
             {
@@ -502,6 +567,34 @@ namespace OpenCAD2D
                 default:
                     return new[] { "kind", "label", "at", "inputs", "rows" };
             }
+        }
+
+        /// <summary>A member that is a line of text; null where it is left out.</summary>
+        private static string Text(JsonObject o, string key, string where)
+        {
+            object value = o.Get(key);
+
+            if (value == null)
+            {
+                return null;
+            }
+
+            return value is string text && text.IndexOfAny(new[] { '\r', '\n' }) < 0
+                ? text.Trim()
+                : throw new ArgumentException(where + ": " + key + " is one line of text.");
+        }
+
+        /// <summary>A member that is true or false; null where it is left out.</summary>
+        private static bool? YesNo(JsonObject o, string key, string where)
+        {
+            object value = o.Get(key);
+
+            if (value == null)
+            {
+                return null;
+            }
+
+            return value is bool flag ? flag : throw new ArgumentException(where + ": " + key + " is true or false.");
         }
 
         private static void ReadLookup(JsonObject o, ParameterSpec p)
@@ -661,17 +754,12 @@ namespace OpenCAD2D
 
             if (a.Kind == ActionKind.Stretch || a.Kind == ActionKind.PolarStretch)
             {
-                if (!(o.Get("frame") is JsonArray frame) || frame.Count != 4)
-                {
-                    throw new ArgumentException(
-                        a.Where
-                            + " needs frame, the stretch frame as a rectangle [x1, y1, x2, y2] in the block's own coordinates: a frame that is a polygon is not written."
-                    );
-                }
+                ReadFrame(o, a);
+            }
 
-                string bad = a.Where + ": the frame is four numbers [x1, y1, x2, y2].";
-                a.Corner = new GeoPoint2(AsNumber(frame[0], bad), AsNumber(frame[1], bad));
-                a.Opposite = new GeoPoint2(AsNumber(frame[2], bad), AsNumber(frame[3], bad));
+            if (a.Kind == ActionKind.Move || a.Kind == ActionKind.Stretch)
+            {
+                ReadFactors(o, a);
             }
 
             if (a.Kind == ActionKind.Array)
@@ -687,13 +775,80 @@ namespace OpenCAD2D
             return a;
         }
 
+        /// <summary>The stretch frame: a rectangle of two corners, or a crossing polygon of three points or more.</summary>
+        private static void ReadFrame(JsonObject o, ActionSpec a)
+        {
+            string bad =
+                a.Where
+                + " needs frame, the stretch frame as a rectangle [x1, y1, x2, y2] or a crossing polygon [[x, y], [x, y], [x, y], ...] in the block's own coordinates.";
+
+            if (!(o.Get("frame") is JsonArray frame) || frame.Count < 3)
+            {
+                throw new ArgumentException(bad);
+            }
+
+            if (frame.All(item => item is JsonArray))
+            {
+                a.Polygon = frame
+                    .Cast<JsonArray>()
+                    .Select(point =>
+                        point.Count == 2
+                            ? new GeoPoint2(AsNumber(point[0], bad), AsNumber(point[1], bad))
+                            : throw new ArgumentException(bad)
+                    )
+                    .ToArray();
+                return;
+            }
+
+            if (frame.Count != 4)
+            {
+                throw new ArgumentException(bad);
+            }
+
+            a.Corner = new GeoPoint2(AsNumber(frame[0], bad), AsNumber(frame[1], bad));
+            a.Opposite = new GeoPoint2(AsNumber(frame[2], bad), AsNumber(frame[3], bad));
+        }
+
+        /// <summary>What BACTION asks of a move and a stretch besides the objects: the parameter's point, the multiplier and the angle offset.</summary>
+        private static void ReadFactors(JsonObject o, ActionSpec a)
+        {
+            if (o.ContainsKey("multiplier"))
+            {
+                a.Multiplier = Number(o, "multiplier", a.Where, "what the distance moved is multiplied by");
+
+                if (a.Multiplier == 0.0)
+                {
+                    throw new ArgumentException(a.Where + ": the multiplier is not nought.");
+                }
+            }
+
+            if (o.ContainsKey("angleOffset"))
+            {
+                a.AngleOffset = Number(o, "angleOffset", a.Where, "the angle in degrees the move is turned by");
+            }
+
+            a.Point = Text(o, "parameterPoint", a.Where);
+        }
+
         private static string[] ActionKeys(ActionKind kind)
         {
             switch (kind)
             {
                 case ActionKind.Stretch:
+                    return new[]
+                    {
+                        "kind",
+                        "parameter",
+                        "entities",
+                        "frame",
+                        "parameterPoint",
+                        "multiplier",
+                        "angleOffset",
+                    };
                 case ActionKind.PolarStretch:
                     return new[] { "kind", "parameter", "entities", "frame" };
+                case ActionKind.Move:
+                    return new[] { "kind", "parameter", "entities", "parameterPoint", "multiplier", "angleOffset" };
                 case ActionKind.Array:
                     return new[] { "kind", "parameter", "entities", "spacing", "rowSpacing" };
                 default:
@@ -962,13 +1117,6 @@ namespace OpenCAD2D
                 }
             }
 
-            if (spec.Parameters.Any(p => p.Kind == ParameterKind.Flip) && spec.Parameters.Count > 1)
-            {
-                throw new ArgumentException(
-                    "A flip parameter is the only parameter of its block: AutoCAD 2021 reads the flip back as 0 beside any other parameter, so a spec that has one more is refused."
-                );
-            }
-
             foreach (ParameterSpec p in spec.Parameters.Where(p => p.Kind == ParameterKind.Lookup))
             {
                 foreach (string input in p.Inputs)
@@ -1041,6 +1189,8 @@ namespace OpenCAD2D
                     throw new ArgumentException(a.Where + ": " + takes);
                 }
 
+                CheckPoint(a, follows.Kind);
+
                 if (a.Kind == ActionKind.Array && follows.Kind == ParameterKind.Xy && !a.RowSpacing.HasValue)
                 {
                     throw new ArgumentException(
@@ -1051,13 +1201,35 @@ namespace OpenCAD2D
 
                 CheckEntities(a.Entities, a.Where, entityCount);
             }
+        }
 
-            if (spec.Actions.Any(a => a.Kind == ActionKind.Flip) && spec.Actions.Any(a => a.Kind != ActionKind.Flip))
+        /// <summary>Takes the word of the point an action follows to the one the writer goes by; null for the end point.</summary>
+        private static void CheckPoint(ActionSpec a, ParameterKind parameter)
+        {
+            if (a.Point == null)
+            {
+                return;
+            }
+
+            string[] words =
+                parameter == ParameterKind.Xy ? new[] { "start", "end", "xCorner", "yCorner" }
+                : parameter == ParameterKind.Linear || parameter == ParameterKind.Polar ? new[] { "start", "end" }
+                : new string[0];
+            string word = words.FirstOrDefault(w => Normal(w) == Normal(a.Point));
+
+            if (word == null)
             {
                 throw new ArgumentException(
-                    "A block of flip actions has no other action: AutoCAD 2021 stretched a flipped panel from where its last flip left it, so a spec that mixes them is refused."
+                    a.Where
+                        + (
+                            words.Length == 0
+                                ? ": a point parameter has one point, so parameterPoint is not given."
+                                : ": parameterPoint is " + string.Join(", ", words) + " for this parameter."
+                        )
                 );
             }
+
+            a.Point = word == "end" ? null : word;
         }
 
         /// <summary>Why an action cannot follow a kind of parameter; null where it can.</summary>
@@ -1201,7 +1373,8 @@ namespace OpenCAD2D
             {
                 Guarded(p.Where, entities, () =>
                 {
-                    string empty = string.Empty;
+                    string empty = p.Description ?? string.Empty;
+                    string second = p.SecondDescription ?? string.Empty;
                     double length = (p.To - p.From).Length;
                     double offset = -0.1 * length;
 
@@ -1224,7 +1397,7 @@ namespace OpenCAD2D
                                 p.Label,
                                 empty,
                                 p.SecondLabel,
-                                empty,
+                                second,
                                 Three(p.From),
                                 Three(p.To),
                                 offset,
@@ -1241,7 +1414,7 @@ namespace OpenCAD2D
                                 p.Label,
                                 empty,
                                 p.SecondLabel,
-                                empty,
+                                second,
                                 Three(p.From),
                                 Three(p.To),
                                 p.Set?.ToSet(false),
@@ -1288,6 +1461,8 @@ namespace OpenCAD2D
                             );
                             break;
                     }
+
+                    SetOptions(block, p, Three);
                 });
             }
 
@@ -1303,48 +1478,65 @@ namespace OpenCAD2D
                         case ActionKind.Move:
                             if (parameter is DxfBlockLinearParameter moveLinear)
                             {
-                                block.AddMoveAction(moveLinear, chosen);
+                                block.AddMoveAction(moveLinear, chosen, a.Multiplier, a.AngleOffset * RadiansPerDegree);
                             }
                             else if (parameter is DxfBlockXYParameter moveXy)
                             {
-                                block.AddMoveAction(moveXy, chosen);
+                                block.AddMoveAction(moveXy, chosen, a.Multiplier, a.AngleOffset * RadiansPerDegree);
                             }
                             else if (parameter is DxfBlockPolarParameter movePolar)
                             {
-                                block.AddMoveAction(movePolar, chosen);
+                                block.AddMoveAction(movePolar, chosen, a.Multiplier, a.AngleOffset * RadiansPerDegree);
                             }
                             else
                             {
-                                block.AddMoveAction((DxfBlockPointParameter)parameter, chosen);
+                                block.AddMoveAction(
+                                    (DxfBlockPointParameter)parameter,
+                                    chosen,
+                                    a.Multiplier,
+                                    a.AngleOffset * RadiansPerDegree
+                                );
                             }
 
+                            Follow(block, a.Point);
                             break;
                         case ActionKind.Scale:
                             block.AddScaleAction((DxfBlockLinearParameter)parameter, chosen);
                             break;
                         case ActionKind.Stretch:
-                            if (parameter is DxfBlockLinearParameter stretchLinear)
+                            AddStretch(
+                                block,
+                                parameter,
+                                a.Corner,
+                                a.Opposite,
+                                a.Polygon,
+                                chosen,
+                                a.Multiplier,
+                                a.AngleOffset * RadiansPerDegree
+                            );
+                            Follow(block, a.Point);
+                            break;
+                        case ActionKind.PolarStretch:
+                            if (a.Polygon != null)
                             {
-                                block.AddStretchAction(stretchLinear, a.Corner, a.Opposite, chosen);
-                            }
-                            else if (parameter is DxfBlockXYParameter stretchXy)
-                            {
-                                block.AddStretchAction(stretchXy, a.Corner, a.Opposite, chosen);
+                                block.AddPolarStretchWithin(
+                                    (DxfBlockPolarParameter)parameter,
+                                    a.Polygon,
+                                    chosen,
+                                    Array.Empty<DxfEntity>()
+                                );
                             }
                             else
                             {
-                                block.AddStretchAction((DxfBlockPolarParameter)parameter, a.Corner, a.Opposite, chosen);
+                                block.AddPolarStretchAction(
+                                    (DxfBlockPolarParameter)parameter,
+                                    a.Corner,
+                                    a.Opposite,
+                                    chosen,
+                                    Array.Empty<DxfEntity>()
+                                );
                             }
 
-                            break;
-                        case ActionKind.PolarStretch:
-                            block.AddPolarStretchAction(
-                                (DxfBlockPolarParameter)parameter,
-                                a.Corner,
-                                a.Opposite,
-                                chosen,
-                                Array.Empty<DxfEntity>()
-                            );
                             break;
                         case ActionKind.Array:
                             if (parameter is DxfBlockLinearParameter arrayLinear)
@@ -1383,8 +1575,85 @@ namespace OpenCAD2D
                             r.Values.Select((v, i) => columns[i].IsAngle ? v * RadiansPerDegree : v).ToArray()
                         ))
                         .ToList();
-                    block.AddLookupParameter(p.Label, string.Empty, Three(p.From), columns, rows);
+                    block.AddLookupParameter(p.Label, p.Description ?? string.Empty, Three(p.From), columns, rows);
+                    SetOptions(block, p, Three);
                 });
+            }
+        }
+
+        /// <summary>A stretch of a linear, an XY or a polar parameter, its frame a rectangle of two corners or, where a polygon is given, the polygon.</summary>
+        internal static void AddStretch(
+            DxfBlockTableRecord block,
+            object parameter,
+            GeoPoint2 corner,
+            GeoPoint2 opposite,
+            IReadOnlyList<GeoPoint2> polygon,
+            IEnumerable<DxfEntity> entities,
+            double multiplier,
+            double offset
+        )
+        {
+            switch (parameter)
+            {
+                case DxfBlockLinearParameter linear when polygon != null:
+                    block.AddStretchWithin(linear, polygon, entities, multiplier, offset);
+                    break;
+                case DxfBlockLinearParameter linear:
+                    block.AddStretchAction(linear, corner, opposite, entities, multiplier, offset);
+                    break;
+                case DxfBlockXYParameter xy when polygon != null:
+                    block.AddStretchWithin(xy, polygon, entities, multiplier, offset);
+                    break;
+                case DxfBlockXYParameter xy:
+                    block.AddStretchAction(xy, corner, opposite, entities, multiplier, offset);
+                    break;
+                case DxfBlockPolarParameter polar when polygon != null:
+                    block.AddStretchWithin(polar, polygon, entities, multiplier, offset);
+                    break;
+                case DxfBlockPolarParameter polar:
+                    block.AddStretchAction(polar, corner, opposite, entities, multiplier, offset);
+                    break;
+            }
+        }
+
+        /// <summary>Ties the action just added to the point of its parameter a word names (start, xCorner, yCorner); null leaves it at the end point.</summary>
+        internal static void Follow(DxfBlockTableRecord block, string point)
+        {
+            if (point == null)
+            {
+                return;
+            }
+
+            DxfBlockAuthoring.SetFollowedPoint(
+                DxfBlockAuthoring.Elements(block).Last(e => !e.IsParameter),
+                point != "xCorner",
+                point != "yCorner"
+            );
+        }
+
+        /// <summary>The flags and the label's place of the parameter just added, where the spec gives them.</summary>
+        private static void SetOptions(DxfBlockTableRecord block, ParameterSpec p, Func<GeoPoint2, GeoPoint3> three)
+        {
+            if (!p.Chain.HasValue && !p.Show.HasValue && !p.LabelAt.HasValue)
+            {
+                return;
+            }
+
+            DxfBlockElement element = DxfBlockAuthoring.Elements(block).Last(e => e.IsParameter);
+
+            if (p.Chain.HasValue)
+            {
+                DxfBlockAuthoring.SetChainActions(element, p.Chain.Value);
+            }
+
+            if (p.Show.HasValue)
+            {
+                DxfBlockAuthoring.SetShowProperties(element, p.Show.Value);
+            }
+
+            if (p.LabelAt.HasValue)
+            {
+                DxfBlockAuthoring.SetLocation(element, three(p.LabelAt.Value));
             }
         }
 

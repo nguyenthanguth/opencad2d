@@ -210,8 +210,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("None", Row(polar, "Angle type"));
         }
 
-        [Fact]
-        public void AStartPointPickedForAnAction_IsRefusedForNow_AndTheSecondPointTakenWithEnterOrAPickNearIt()
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void AStartPointPickedForAnAction_IsTaken_ByAPickNearItOrBySTart(bool picked)
         {
             CadDocument document = Panel(out string[] lines);
             CadCommandSession session = Start(document, "-BEDIT", "PANEL");
@@ -223,15 +225,7 @@ namespace OpenCAD2D.UnitTest
                 session.PromptText
             );
 
-            Run(session, P(5, 0));
-            Assert.Contains(
-                "Only the second point of a parameter can be associated with an action in this version.",
-                session.History
-            );
-            Run(session, "sTart");
-            Assert.Equal(2, session.History.Count(h => h.StartsWith("Only the second point")));
-
-            Run(session, P(95, 0), new[] { lines[0] }, Enter, Enter);
+            Run(session, picked ? (object)P(5, 0) : "sTart", new[] { lines[0] }, Enter, Enter);
             Assert.Equal("Move action", Of(document, 1).TypeName);
         }
 
