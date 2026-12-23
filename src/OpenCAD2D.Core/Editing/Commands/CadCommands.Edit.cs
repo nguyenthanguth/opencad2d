@@ -771,7 +771,9 @@ namespace OpenCAD2D
 
             try
             {
-                lost = insert.LostByExplode();
+                // Only what an explode would keep can be lost by it.
+                Func<DxfEntity, bool> kept = CadConstructionGeometry.KeptByExploding(insert);
+                lost = insert.LostByExplode((entity, placing) => kept(entity));
             }
             catch (Exception exception)
                 when (exception is ArgumentException

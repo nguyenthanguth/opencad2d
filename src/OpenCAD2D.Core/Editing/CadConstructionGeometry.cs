@@ -20,9 +20,16 @@ namespace OpenCAD2D
         /// </summary>
         internal static IReadOnlyList<DxfEntity> Exploded(DxfBlockReference insert, IReadOnlyList<DxfEntity> pieces)
         {
+            Func<DxfEntity, bool> kept = KeptByExploding(insert);
+            return pieces.Where(kept).ToList();
+        }
+
+        /// <summary>Which objects of a block reference an explode of it keeps, as <see cref="Exploded"/> says.</summary>
+        internal static Func<DxfEntity, bool> KeptByExploding(DxfBlockReference insert)
+        {
             bool states =
                 (insert.DynamicBlockTableRecord ?? insert.BlockTableRecord)?.GetVisibilityStates().Any() == true;
-            return pieces.Where(piece => !Is(piece) && (piece.Visible || !states)).ToList();
+            return piece => !Is(piece) && (piece.Visible || !states);
         }
 
         /// <summary>Whether an object is construction geometry.</summary>

@@ -2474,6 +2474,7 @@ namespace OpenCAD2D
                 IReadOnlyList<DxfEntity> pieces = insert.Explode();
                 CadLeaderNotes.PointToNone(pieces);
                 CadTableEditor.ScaleStyledWords(insert, pieces);
+                pieces = CadConstructionGeometry.Exploded(insert, pieces);
 
                 foreach (DxfEntity piece in pieces)
                 {

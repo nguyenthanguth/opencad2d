@@ -384,14 +384,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0, Grips(document));
         }
 
-        /// <summary>
-        /// As AutoCAD 2021's EXPLODE: no construction geometry, and nothing a visibility state hides; an object of a plain block
-        /// that is invisible stays in the drawing, invisible.
-        /// </summary>
-        [Theory]
-        [InlineData(false, new[] { "0 True", "7 False" })]
-        [InlineData(true, new[] { "0 True" })]
-        public void Explode_LeavesNoConstructionGeometry_NorWhatAVisibilityStateHides(bool states, string[] left)
+        /// <summary>A block V of a line shown, one invisible and one of construction geometry, the lines at y 0, 7 and 9.</summary>
+        private static CadDocument Guided(bool states, out string insert)
         {
             var database = new DxfDatabase("AC1032") { Insunits = DxfUnits.Millimeters };
             var block = new DxfBlockTableRecord
@@ -423,11 +417,46 @@ namespace OpenCAD2D.UnitTest
                 );
             }
 
-            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
-            database.ModelSpace.AppendEntity(insert);
-            CadDocument document = CadDocument.From(database, "v.dxf");
+            var reference = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+            database.ModelSpace.AppendEntity(reference);
+            insert = reference.Handle;
+            return CadDocument.From(database, "v.dxf");
+        }
 
-            Run(Session(document), "EXPLODE", new[] { insert.Handle }, Enter);
+        /// <summary>
+        /// As AutoCAD 2021's EXPLODE: no construction geometry, and nothing a visibility state hides; an object of a plain block
+        /// that is invisible stays in the drawing, invisible. -INSERT *name, BURST and ActiveX's Explode take the same.
+        /// </summary>
+        [Theory]
+        [InlineData("EXPLODE", false, new[] { "0 True", "7 False" })]
+        [InlineData("EXPLODE", true, new[] { "0 True" })]
+        [InlineData("-INSERT", false, new[] { "0 True", "7 False" })]
+        [InlineData("-INSERT", true, new[] { "0 True" })]
+        [InlineData("BURST", false, new[] { "0 True", "7 False" })]
+        [InlineData("BURST", true, new[] { "0 True" })]
+        [InlineData("vla-explode", false, new[] { "0 True", "7 False" })]
+        [InlineData("vla-explode", true, new[] { "0 True" })]
+        public void Explode_LeavesNoConstructionGeometry_NorWhatAVisibilityStateHides(
+            string way,
+            bool states,
+            string[] left
+        )
+        {
+            CadDocument document = Guided(states, out string insert);
+            CadCommandSession session = Session(document);
+
+            if (way == "-INSERT")
+            {
+                Run(session, "-INSERT", "*V", "0,0", "1", "0");
+            }
+            else if (way == "vla-explode")
+            {
+                Run(session, "(progn (vl-load-com) (vla-explode (vlax-ename->vla-object (entlast))))");
+            }
+            else
+            {
+                Run(session, way, new[] { insert }, Enter);
+            }
 
             Assert.Equal(
                 left,
@@ -436,6 +465,188 @@ namespace OpenCAD2D.UnitTest
                     .OrderBy(l => l.StartPoint.Y)
                     .Select(l => l.StartPoint.Y.ToString(CultureInfo.InvariantCulture) + " " + l.Visible)
             );
+        }
+
+        /// <summary>A solid that EXPLODE would not keep anyway is no reason to refuse it.</summary>
+        [Theory]
+        [InlineData("construction")]
+        [InlineData("state")]
+        public void ASolidExplodeWouldNotKeep_DoesNotRefuseTheExplode(string hidden)
+        {
+            var made = new DxfDatabase("AC1032") { Insunits = DxfUnits.Millimeters };
+            var plain = new DxfBlockTableRecord { Name = "B", Origin = new GeoPoint3(0, 0, 0) };
+            made.BlockTable.Add(plain);
+            plain.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(9, 0, 0)));
+
+            // The solid goes in before the line, as a file holds it.
+            string text = made.ToText().Replace("\r\n", "\n");
+            int line0 = text.IndexOf("\nAcDbLine\n", System.StringComparison.Ordinal);
+            int at = text.LastIndexOf("\n  0\nLINE\n", line0, System.StringComparison.Ordinal);
+            string owner = plain.Handle;
+            DxfDatabase database = DxfDatabase.Parse(
+                text.Insert(
+                    at,
+                    "\n  0\n3DSOLID\n  5\nFFF0\n330\n" + owner + "\n100\nAcDbEntity\n  8\n0\n100\nAcDbModelerGeometry"
+                )
+            );
+            DxfBlockTableRecord block = database.BlockTable["B"];
+            DxfEntity solid = block.Single(e => e is DxfUnknownEntity);
+            DxfEntity line = block.Single(e => e is DxfLine);
+
+            if (hidden == "construction")
+            {
+                CadConstructionGeometry.Convert(solid);
+            }
+            else
+            {
+                block.AddVisibilityParameter(
+                    "Kind",
+                    null,
+                    new GeoPoint3(60, 0, 0),
+                    new[]
+                    {
+                        new DxfBlockVisibilityState("Bare", new[] { line }),
+                        new DxfBlockVisibilityState("Full", new[] { line, solid }),
+                    }
+                );
+            }
+
+            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+            database.ModelSpace.AppendEntity(insert);
+            CadDocument document = CadDocument.From(database, "b.dxf");
+
+            Run(Session(document), "EXPLODE", new[] { insert.Handle }, Enter);
+
+            Assert.Empty(document.ModelSpace.Block.OfType<DxfBlockReference>());
+            Assert.Single(document.ModelSpace.Block.OfType<DxfLine>());
+        }
+
+        [Fact]
+        public void AVisibilityStateRenamed_IsRenamedInTheLookupTable()
+        {
+            CadCommandSession session = States(out CadDocument document);
+            Window(session, document, table =>
+            {
+                table.AddColumn(table.Available.Single(c => c.Type == "Visibility"));
+                table.Rows[0][1] = "Closed";
+            });
+
+            Assert.True(document.RenameVisibilityState("Closed", "Shut").Succeeded);
+
+            Assert.Equal(new[] { "900|Shut|Single" }, Rows(session, document));
+        }
+
+        [Fact]
+        public void ALookupParameterCopied_TakesALookupActionOfItsOwn()
+        {
+            CadCommandSession session = Door(out CadDocument document);
+            Lookup(session, "900 = Single");
+            string parameter = Elements(document).Single(e => e.IsParameter && e.Labels[0] == "Lookup1").Handle;
+
+            Run(session, "COPY", new[] { parameter }, Enter, "0,0", "0,500", Enter);
+            Run(session, "BACTION", "Lookup", "300,900", "Distance1", "900 = Double", Enter);
+
+            Assert.Equal(2, Elements(document).Count(e => e.TypeName == "Lookup action"));
+        }
+
+        /// <summary>
+        /// A rectangle 100 by 50 with a distance that stretches it and a flip about x = 20, all of it copied by 30, 500: each
+        /// property of the INSERT is set, and each side follows its own.
+        /// </summary>
+        [Fact]
+        public void AFlipCopiedWithWhatItHolds_LocksNoProperty()
+        {
+            var database = new DxfDatabase("AC1032") { Insunits = DxfUnits.Millimeters };
+            var block = new DxfBlockTableRecord
+            {
+                Name = "R",
+                Origin = new GeoPoint3(0, 0, 0),
+                Units = DxfUnits.Millimeters,
+            };
+            database.BlockTable.Add(block);
+            (double X1, double Y1, double X2, double Y2)[] sides =
+            {
+                (0, 0, 100, 0),
+                (100, 0, 100, 50),
+                (100, 50, 0, 50),
+                (0, 50, 0, 0),
+            };
+
+            foreach (var side in sides)
+            {
+                block.AppendEntity(new DxfLine(new GeoPoint3(side.X1, side.Y1, 0), new GeoPoint3(side.X2, side.Y2, 0)));
+            }
+
+            CadDocument document = CadDocument.From(database, "r.dxf");
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "-BEDIT", "R", "BPARAMETER", "Linear", "0,0", "100,0", "50,-20");
+            Run(session, "BACTION", "sTretch", "50,-20", Enter, "90,-10", "110,60", "ALL", Enter, "120,-40");
+            Run(session, "BPARAMETER", "Flip", "20,-30", "20,80", "40,90");
+            Run(session, "BACTION", "Flip", "40,90", "ALL", Enter, "120,90");
+            Run(session, "COPY", "ALL", Enter, "0,0", "30,500", Enter);
+            Run(session, "BSAVE", "BCLOSE", "-INSERT", "R", "0,0", "1", "1", "0");
+
+            // Each flip holds as many elements and objects: the copy's its own copies of the original's.
+            string[] held = document
+                .Database.ToText()
+                .Replace("\r\n", "\n")
+                .Split(new[] { "\n  0\nBLOCKFLIPACTION\n" }, System.StringSplitOptions.None)
+                .Skip(1)
+                .Select(t =>
+                    System.Text.RegularExpressions.Regex.Match(t, "\n *70\n *(\\d+)\n(?:.|\n)*?\n *71\n *(\\d+)\n")
+                )
+                .Select(m => m.Groups[1].Value + " " + m.Groups[2].Value)
+                .ToArray();
+            Assert.Equal(2, held.Length);
+            Assert.Equal(held[0], held[1]);
+            string insert = document.ModelSpace.Block.OfType<DxfBlockReference>().Single().Handle;
+            string[] Sides(bool copy) =>
+                document
+                    .ModelSpace.Block.OfType<DxfBlockReference>()
+                    .Single()
+                    .BlockTableRecord.OfType<DxfLine>()
+                    .Where(l => (l.StartPoint.Y > 250) == copy)
+                    .Select(l =>
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            "{0:0.###},{1:0.###} {2:0.###},{3:0.###}",
+                            l.StartPoint.X,
+                            l.StartPoint.Y,
+                            l.EndPoint.X,
+                            l.EndPoint.Y
+                        )
+                    )
+                    .OrderBy(t => t, System.StringComparer.Ordinal)
+                    .ToArray();
+            string[] names = document
+                .ModelSpace.Block.OfType<DxfBlockReference>()
+                .Single()
+                .DynamicBlockReferencePropertyCollection.Where(p => !p.ReadOnly && p.PropertyName != "Origin")
+                .Select(p => p.PropertyName)
+                .ToArray();
+
+            Assert.Equal(new[] { "Distance1", "Flip state1", "Distance2", "Flip state2" }, names);
+
+            foreach (
+                (string name, string value, bool copy) in new[]
+                {
+                    ("Distance1", "150", false),
+                    ("Flip state1", "1", false),
+                    ("Distance2", "160", true),
+                    ("Flip state2", "1", true),
+                }
+            )
+            {
+                string[] moved = Sides(copy);
+                string[] stayed = Sides(!copy);
+
+                CadEditResult result = CadDynamicBlocks.SetProperty(document, new[] { insert }, name, value);
+
+                Assert.True(result.Succeeded, name + ": " + result.Message);
+                Assert.NotEqual(moved, Sides(copy));
+                Assert.Equal(stayed, Sides(!copy));
+            }
         }
 
         private static string[] Labels(CadDocument document) =>

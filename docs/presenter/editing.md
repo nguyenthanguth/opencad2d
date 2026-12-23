@@ -3507,7 +3507,8 @@ A plate 100 long with a centre line converted and a Linear parameter stretching 
 centre line following to 210 and staying hidden, here and in AutoCAD. Revert gives the object back; Hide all and Show all
 switch what the editor draws and change nothing in the block. EXPLODE of a block reference leaves no construction
 geometry, and of a block with visibility states nothing that is hidden, as AutoCAD 2021's does; an object of another block
-that is invisible comes out invisible.
+that is invisible comes out invisible. `-INSERT *name`, BURST and `vla-Explode` leave out the same, and a solid left out so
+does not stop any of them.
 
 BATTORDER, in the Block Editor, shows the Attribute Order dialog (Move Up, Move Down; Alt+Up, Alt+Down): the order of the
 attribute definitions, which is the order INSERT asks their values in once the block is saved. With no window it asks
@@ -3539,7 +3540,9 @@ input takes a value (angles in the drawing's units) or a list such as `1200, 130
 visibility state is chosen from a list; a range such as `[600,900]` is
 refused, as AutoCAD 2021 cannot read such a table back. Audit says `No errors found.`, `Empty cell found.`,
 `Invalid data for cell.` or `Duplicate row of input values found.`; it also names a visibility state the block does not
-have, and says when the table has no lookup property. OK saves no table with such a fault. Tab goes across a row and on
+have, and says when the table has no lookup property. OK saves no table with such a fault. A visibility state renamed is
+renamed in the table too. A row that names a state since deleted keeps the state an INSERT shows and sets its other inputs,
+as AutoCAD 2021: a row of the state alone changes nothing. Tab goes across a row and on
 to the next. Under a lookup column stand what it shows when no
 row fits (`Custom`) and `Allow reverse lookup` or `Read only`. With no window the command asks the input properties of a
 new table, separated by semicolons, and then a line for each row, `values = label`: with the inputs `Width; Height`,
@@ -3552,7 +3555,10 @@ names typed in order (`Distance1 end, Distance1 start`), those left out not cycl
 
 MOVE and COPY move and copy the parameters and actions selected: a parameter with its points, label and grips, an action
 its bar. A parameter copied takes the next free name and label (`Distance2`). An action copied alone follows the same
-parameter and works on the same objects; copied with its parameter and objects, it is tied to the copies. A lookup action
+parameter and works on the same objects; copied with its parameter and objects, it is tied to the copies, and so are the
+parameters and actions a copied flip carries: a rectangle 100 x 50 with a distance and a flip, all copied, has four
+properties that each move their own side. A lookup parameter copied has no lookup action until BACTION Lookup gives it
+one. A lookup action
 and a visibility, alignment, base point or block table parameter are not copied: the command copies the rest and names
 what it left out (`Not copied: Lookup1, Visibility State.`).
 

@@ -128,6 +128,7 @@ namespace OpenCAD2D
                 {
                     exploded = insert.Explode();
                     CadTableEditor.ScaleStyledWords(insert, exploded);
+                    exploded = CadConstructionGeometry.Exploded(insert, exploded);
                 }
                 catch (NotSupportedException)
                 {

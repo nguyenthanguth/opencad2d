@@ -506,8 +506,15 @@ namespace OpenCAD2D
                 return CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
 
-            // Parameters first, so that an action copied with its parameter finds the copy.
-            List<string> ordered = copied.OrderBy(h => editor.ElementOf(h).IsParameter ? 0 : 1).ToList();
+            // Parameters first, so that an action copied with its parameter finds the copy, and flips last, so that a flip that
+            // holds other actions finds theirs.
+            List<string> ordered = copied
+                .OrderBy(h =>
+                    editor.ElementOf(h).IsParameter ? 0
+                    : editor.ElementOf(h).Kind == DxfBlockElementKind.FlipAction ? 2
+                    : 1
+                )
+                .ToList();
 
             return ApplyEdit(
                 "COPY",
@@ -533,11 +540,7 @@ namespace OpenCAD2D
                             ? DxfDynamicBlockWriter.CopyParameter(source, by)
                             : DxfDynamicBlockWriter.CopyAction(source, by, nodes, objects);
 
-                        if (source.IsParameter)
-                        {
-                            nodes[source.Node] = node;
-                        }
-
+                        nodes[source.Node] = node;
                         copies.Add(DxfBlockAuthoring.Elements(block).Find(e => e.Node == node).Handle);
                     }
                 }
