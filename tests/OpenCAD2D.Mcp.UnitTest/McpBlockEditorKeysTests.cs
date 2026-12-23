@@ -160,9 +160,14 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal(2, (int)Parameter(block, "Height")["grips"]);
             JsonNode lookup = Parameter(block, "Size");
             Assert.Equal(new[] { "Width", "Height" }, Texts(lookup["lookupColumns"]));
-            Assert.Equal(new[] { "1200,1300", "80" }, Texts(lookup["lookupRows"][1]["cells"]));
+            Assert.Equal(new[] { "1200, 1300", "80" }, Texts(lookup["lookupRows"][1]["cells"]));
             Assert.Equal("Other", (string)lookup["unmatched"]);
             Assert.Null(lookup["reverseLookup"]);
+            Assert.Null(lookup["lookedUpColumns"]);
+            // A parameter with its grips taken away says so, and hands that back as it stands.
+            await Edit(harness, "[{'op': 'change', 'name': 'Width', 'grips': 0}]");
+            Assert.Equal(0, (int)Parameter(await Block(harness), "Width")["grips"]);
+            await Edit(harness, "[{'op': 'change', 'name': 'Width', 'grips': 1}]");
 
             string insert = await Place(harness);
             // The frame, the mark and the circle; nothing of the construction line under the frame.
@@ -202,7 +207,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             JsonNode lookup = Parameter(block, "Size");
             Assert.Equal(new[] { "Width", "Show", "Hand" }, Texts(lookup["lookupColumns"]));
             Assert.Equal(new[] { "900", "Round", "Not flipped" }, Texts(lookup["lookupRows"][0]["cells"]));
-            Assert.Equal(new[] { "900,1200", "Cross", "Flipped" }, Texts(lookup["lookupRows"][1]["cells"]));
+            Assert.Equal(new[] { "900, 1200", "Cross", "Flipped" }, Texts(lookup["lookupRows"][1]["cells"]));
             Assert.False((bool)lookup["reverseLookup"]);
             Assert.Equal("Other", (string)lookup["unmatched"]);
             Assert.Equal(2, (int)Parameter(block, "Width")["grips"]);
@@ -240,15 +245,19 @@ namespace OpenCAD2D.Mcp.UnitTest
                     await harness.FailAsync("edit_dynamic_block", ("block", "UNIT"), ("changes", Json(change)))
                 );
 
-            await Refused("[{'op': 'change', 'name': 'Width', 'grips': 4}]", "grips is 0, 1, 2");
+            await Refused("[{'op': 'change', 'name': 'Width', 'grips': 4}]", "Width: grips is 0, 1, 2");
             await Refused("[{'op': 'cycleOrder', 'grips': ['Width', 'Nope']}]", "no grip Nope");
+            // A grip that is not there is answered with the names of those that are.
+            await Refused("[{'op': 'cycleOrder', 'grips': ['Nope']}]", "Grips: Height end, Width, Height start");
+            await Refused("[{'op': 'change', 'name': 'Size', 'rows': []}]", "needs one at least");
+            await Refused("[{'op': 'cycleOrder', 'grips': null}]", "[] leaves none");
             await Refused(
                 "[{'op': 'change', 'name': 'Size', 'rows': [{'label': 'A', 'values': ['[1,2]', 50]}]}]",
                 "A range such as"
             );
             await Refused(
                 "[{'op': 'change', 'name': 'Size', 'inputs': ['Show'], 'rows': [{'label': 'A', 'values': ['Nope']}]}]",
-                "Show does not take Nope"
+                "There is no visibility state Nope"
             );
             await Refused("[{'op': 'change', 'name': 'Size', 'inputs': ['Width']}]", "give rows with inputs");
             await Refused(

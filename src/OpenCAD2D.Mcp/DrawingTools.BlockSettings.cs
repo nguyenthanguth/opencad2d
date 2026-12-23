@@ -126,7 +126,7 @@ namespace OpenCAD2D.Mcp
 
         [McpServerTool(Name = "test_block", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
         [Description(
-            "Tries a block, as BTESTBLOCK: places it at scale 1 once for each set of property values, side by side in one picture, and gives for each the values it took, its box around the insertion point and how many entities show. The drawing is not touched."
+            "Tries a block, as BTESTBLOCK: places it at scale 1 once for each set of property values, side by side in one picture, and gives for each the values it took, its box around the insertion point and how many entities show. A read-only lookup's label is listed with the values. The drawing is not touched."
         )]
         public CallToolResult TestBlock(
             [Description("The name of a block of the drawing (list_blocks).")] string block,

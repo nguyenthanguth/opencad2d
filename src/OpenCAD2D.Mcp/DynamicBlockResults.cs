@@ -104,9 +104,9 @@ namespace OpenCAD2D.Mcp
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public double[] EndPoint { get; set; }
 
-        /// <summary>Gets or sets the number of grips a block reference shows of the parameter; omitted for none.</summary>
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-        public int Grips { get; set; }
+        /// <summary>Gets or sets the number of grips a block reference shows of the parameter, 0 among them; omitted for a kind that takes none.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? Grips { get; set; }
 
         /// <summary>Gets or sets the value sets of the properties, parallel to the labels; omitted where none has one.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -123,6 +123,10 @@ namespace OpenCAD2D.Mcp
         /// <summary>Gets or sets the rows of a lookup table; omitted for another kind.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<LookupRowRow> LookupRows { get; set; }
+
+        /// <summary>Gets or sets those of <see cref="LookupColumns"/> that are lookup properties of the same table, their cells text; omitted for none.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<string> LookedUpColumns { get; set; }
 
         /// <summary>Gets or sets false for a lookup property that is read only on a block reference; omitted where it can be chosen.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

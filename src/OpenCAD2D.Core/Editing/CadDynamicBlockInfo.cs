@@ -289,6 +289,12 @@ namespace OpenCAD2D
                 return string.Empty;
             }
 
+            // A point's two properties are its one label with X and Y after it.
+            if (element.Kind == DxfBlockElementKind.Point && element.Labels.Count > 0)
+            {
+                return element.Labels[0] + (column.Connection == "UpdatedY" ? " Y" : " X");
+            }
+
             int which;
 
             switch (column.Connection)
@@ -389,31 +395,21 @@ namespace OpenCAD2D
         internal IReadOnlyList<string> LookupConnections { get; set; }
 
         /// <summary>
-        /// A cell of a column of <see cref="LookupColumns"/> as the spec of a lookup table gives one: an angle, which the file
-        /// holds in radians, in degrees; a flip by its state's words; another as the file holds it.
+        /// A cell of a column of <see cref="LookupColumns"/> as BLOOKUPTABLE shows it with angles in degrees, which the spec of a
+        /// lookup table takes back: 89.00000000000000 is 89, a list 150, 200, a flip's 1 Flipped.
         /// </summary>
         internal string CellShown(int column, string cell)
         {
             string connection = LookupConnections[column];
-            bool angle = connection == "UpdatedAngle";
 
-            if (
-                (!angle && connection != "UpdatedFlip")
-                || !DxfBlockLookupGridColumn.Numbers(cell, out List<double> numbers)
-            )
-            {
-                return cell;
-            }
-
-            return string.Join(
-                ",",
-                numbers.Select(n =>
-                    angle ? Math.Round(n * 180.0 / Math.PI, 6).ToString("R", CultureInfo.InvariantCulture)
-                    : n == 0.0 ? "Not flipped"
-                    : "Flipped"
-                )
-            );
+            // A state's name and a lookup's label are text, a number among them.
+            return connection == "VisibilityState" || connection == "lookupString"
+                ? cell
+                : CadLookupTableRequest.Show(connection, cell, 0);
         }
+
+        /// <summary>Whether BGRIPSET offers the parameter a number of grips.</summary>
+        internal bool TakesGrips => DxfDynamicBlockWriter.GripCounts(ElementKind).Length > 0;
 
         /// <summary>Whether the lookup property can be chosen from on an INSERT.</summary>
         internal bool ReverseLookup { get; set; }

@@ -347,10 +347,10 @@ namespace OpenCAD2D
                 );
             }
 
-            if (top.ContainsKey("construction"))
+            if (top.ContainsKey("construction") && !(top.Get("construction") is JsonArray none && none.Count == 0))
             {
                 spec.Converts = true;
-                spec.Construction = Entities(top, "construction", "The spec");
+                spec.Construction = Entities(top, "construction", "The spec", false);
             }
 
             if (top.ContainsKey("cycling"))
@@ -681,26 +681,6 @@ namespace OpenCAD2D
 
             foreach (RowSpec row in p.Rows)
             {
-                foreach (object cell in row.Values)
-                {
-                    foreach (object item in ItemsOf(cell))
-                    {
-                        if (item is string text)
-                        {
-                            CheckNoRange(text, p.Where);
-
-                            if (!DxfBlockLookupGridColumn.Numbers(text, out _))
-                            {
-                                throw new ArgumentException(p.Where + ": the values of a row are numbers.");
-                            }
-                        }
-                        else
-                        {
-                            AsNumber(item, p.Where + ": the values of a row are numbers.");
-                        }
-                    }
-                }
-
                 CheckCells(row, p.Inputs, p.Where);
             }
         }
@@ -777,14 +757,6 @@ namespace OpenCAD2D
         /// <summary>The values a cell holds: those of a list, else the cell itself.</summary>
         private static IEnumerable<object> ItemsOf(object cell) =>
             cell is JsonArray list && list.Count > 0 ? list.Cast<object>() : new[] { cell };
-
-        private static void CheckNoRange(string cell, string where)
-        {
-            if (cell.IndexOfAny(new[] { '[', ']', '(', ')' }) >= 0)
-            {
-                throw new ArgumentException(where + ": " + CadLookupTableRequest.RangeRefusal);
-            }
-        }
 
         private static List<StateSpec> ReadStates(JsonObject o, string where)
         {
@@ -1045,7 +1017,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The indexes of the entities a spec names, or null for "all".</summary>
-        private static List<int> Entities(JsonObject o, string key, string where)
+        private static List<int> Entities(JsonObject o, string key, string where, bool orAll = true)
         {
             object value = o.Get(key);
 
@@ -1058,9 +1030,10 @@ namespace OpenCAD2D
                 where
                 + " needs "
                 + key
-                + ", the entities it works on as a list of indexes into the entities of the block, in the order get_block lists them from 0, as [0, 2], or \"all\".";
+                + ", the entities it works on as a list of indexes into the entities of the block, in the order get_block lists them from 0, as [0, 2]"
+                + (orAll ? ", or \"all\"." : ".");
 
-            if (!(value is JsonArray list) || list.Count == 0)
+            if (!(value is JsonArray list) || (list.Count == 0 && orAll))
             {
                 throw new ArgumentException(bad);
             }
@@ -1201,11 +1174,7 @@ namespace OpenCAD2D
                     properties.Add(p.Label + " X");
                     properties.Add(p.Label + " Y");
                 }
-                else if (
-                    p.Kind != ParameterKind.Lookup
-                    && p.Kind != ParameterKind.Visibility
-                    && p.Kind != ParameterKind.Flip
-                )
+                else if (p.Kind != ParameterKind.Lookup)
                 {
                     properties.AddRange(own);
                 }
@@ -1238,22 +1207,13 @@ namespace OpenCAD2D
             {
                 foreach (string input in p.Inputs)
                 {
-                    if (
-                        kinds.TryGetValue(input, out ParameterKind unreadable)
-                        && (
-                            unreadable == ParameterKind.Visibility
-                            || unreadable == ParameterKind.Flip
-                            || unreadable == ParameterKind.Lookup
-                        )
-                    )
+                    if (kinds.TryGetValue(input, out ParameterKind unreadable) && unreadable == ParameterKind.Lookup)
                     {
                         throw new ArgumentException(
                             p.Where
                                 + " reads "
                                 + input
-                                + ", a "
-                                + unreadable.ToString().ToLowerInvariant()
-                                + " parameter: a lookup reads distances, angles and positions."
+                                + ", a lookup parameter: a table of two lookup properties is made in the Block Editor."
                         );
                     }
 
@@ -1692,11 +1652,12 @@ namespace OpenCAD2D
             {
                 Guarded(p.Where, entities, () =>
                 {
-                    // Lists, texts and the settings of the lookup column are written as BLOOKUPTABLE writes them.
+                    // Flips, states, lists, texts and the settings of the lookup column are written as BLOOKUPTABLE writes them.
                     if (
                         p.ReverseLookup == false
                         || p.Unmatched != null
-                        || p.Rows.Any(r => r.Values.Any(v => v is string || v is JsonArray))
+                        || p.Inputs.Any(i => !inputs.ContainsKey(i))
+                        || p.Rows.Any(r => r.Values.Any(v => !(v is double || v is long || v is int)))
                     )
                     {
                         AddTabled(block, p, Three(p.From));
@@ -1859,8 +1820,11 @@ namespace OpenCAD2D
                     || exception is InvalidOperationException
                 )
             {
+                string said = Said(exception.Message, entities);
+
+                // A refusal of the spec's own names the parameter already.
                 throw new InvalidOperationException(
-                    where + " is refused: " + Said(exception.Message, entities),
+                    said.StartsWith(where, StringComparison.Ordinal) ? said : where + " is refused: " + said,
                     exception
                 );
             }

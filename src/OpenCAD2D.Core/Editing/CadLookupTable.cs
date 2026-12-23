@@ -250,6 +250,12 @@ namespace OpenCAD2D
 
                 if (column.IsFlip)
                 {
+                    // AutoCAD 2021 goes by the first of two states in one cell, so a cell holds one.
+                    if (cell.IndexOf(',') >= 0)
+                    {
+                        return null;
+                    }
+
                     if (word == "0" || word.Equals("Not flipped", StringComparison.OrdinalIgnoreCase))
                     {
                         value = 0.0;
@@ -292,19 +298,25 @@ namespace OpenCAD2D
         }
 
         /// <summary>A cell of the file as the table shows it.</summary>
-        internal string Show(CadLookupColumn column, string raw)
+        internal string Show(CadLookupColumn column, string raw) =>
+            column.IsText ? raw : Show(column.Connection, raw, Aunits);
+
+        /// <summary>A cell of numbers as the table shows it, by what its column reads; another cell as it is.</summary>
+        internal static string Show(string connection, string raw, int aunits)
         {
-            if (column.IsText || !DxfBlockLookupGridColumn.Numbers(raw, out List<double> values))
+            if (!DxfBlockLookupGridColumn.Numbers(raw, out List<double> values))
             {
                 return raw;
             }
 
+            bool angle = connection == "UpdatedAngle";
+
             return string.Join(
                 ", ",
                 values.Select(v =>
-                    column.IsFlip ? (v == 0.0 ? "Not flipped" : "Flipped")
-                    : column.IsAngle && Aunits != 0 ? CadUnits.Angle(v, Aunits, 8)
-                    : (column.IsAngle ? v * 180.0 / Math.PI : v).ToString("0.########", CultureInfo.InvariantCulture)
+                    connection == "UpdatedFlip" ? (v == 0.0 ? "Not flipped" : "Flipped")
+                    : angle && aunits != 0 ? CadUnits.Angle(v, aunits, 8)
+                    : (angle ? v * 180.0 / Math.PI : v).ToString("0.########", CultureInfo.InvariantCulture)
                 )
             );
         }
