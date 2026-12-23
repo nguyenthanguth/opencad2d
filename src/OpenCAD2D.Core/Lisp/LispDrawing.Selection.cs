@@ -896,6 +896,10 @@ namespace OpenCAD2D.Lisp
             {
                 pairs = Listed(document, item, pairs, measureMText);
             }
+            else
+            {
+                LispEntityData.ListAsAutoCad(item.Type, pairs);
+            }
 
             pairs.Insert(0, LispEntityData.Pair(0, item.Type));
             return pairs;
@@ -999,6 +1003,8 @@ namespace OpenCAD2D.Lisp
                 space != null && !space.IsModel,
                 layer
             );
+
+            LispEntityData.ListAsAutoCad(item.Type, pairs);
 
             if (item.Type == "SEQEND" && item.Parent != null)
             {

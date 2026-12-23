@@ -1383,12 +1383,27 @@ As in AutoCAD 2021, `dictadd` and `dictrename` give a material the key as its na
 | `MLINESTYLE` (`AcDbMlineStyle`) | nothing more | `2` and `3` empty, `70` 0, `62` 256, `51` and `52` 90 degrees; `71` elements (`49`), each `62` 0 and `6` Continuous (an unloaded linetype too) |
 | `GROUP` (`AcDbGroup`) | `340` members that are entities | `70` 0 (its first two bits are kept), `71` 1 (0 or 1); the members get the group as a reactor |
 | `MATERIAL` (`AcDbMaterial`) | `1`, its name | every other group of a new material |
+| `IMAGEDEF` (`AcDbRasterImageDef`) | nothing more | `90` 0, `1` empty, `10` 1 by 1, `11` 0 by 0, `280` and `281` 0. AutoCAD also reads the pixels of a file it finds; here the list's are kept |
 
 The angles `51` and `52` of a multiline style are radians in `entget`, `entmake` and `entmod`, from 10 to 170 degrees (`nil`
 outside), and degrees in the file. Its elements are listed from the highest offset down, a later one first among equal
 offsets. A material's map source (`72`, `77`, `171`, `175`, `179`, `273`) is 0 or 1 here (`nil` otherwise; AutoCAD takes 2 in
 memory). VISUALSTYLE, LAYOUT, SORTENTSTABLE, PLOTSETTINGS, MLEADERSTYLE, TABLESTYLE, FIELD and DBCOLOR, which AutoCAD 2021
 makes too, and ACDBPLACEHOLDER, which it does not, are `nil`.
+
+`entmake` and `entmakex` make these entities too, from the list `entget` gives, so the usual copy, `(entmake (entget x))`,
+works for them. Each needs `(100 . "AcDbEntity")` and its own marker, and the answer is `nil`, with the drawing as it was,
+where the list lacks what is in the second column.
+
+| Entity (marker) | The list needs | What it gets when the list leaves it out |
+|---|---|---|
+| `MLINE` (`AcDbMline`) | the style, by `340` or by its name (`2`); a drawing with none gets STANDARD | `2` STANDARD, `40` 1.0, `70` to `73` 0, `10` and `210` 0 0 0. The vertices (`11`, `12`, `13`, `74`, `41`, `75`) are kept as given |
+| `WIPEOUT` (`AcDbWipeout`) | a boundary (`71` 1 with two corners `14`, or 2 with three) | `13` 1 by 1, `70` 7, `281` and `282` 50. AutoCAD makes one with no boundary too, and crashes opening the file it saves it in |
+| `TOLERANCE` (`AcDbFcf`) | nothing more | `3` the current dimension style (also for a style the drawing lacks), `1` empty, `210` 0 0 1, `11` 1 0 0 |
+| `IMAGE` (`AcDbRasterImage`) | nothing more | as a WIPEOUT but `13` 0 by 0. An image with a definition (`340`) gets an IMAGEDEF_REACTOR of its own |
+| `MULTILEADER` (`AcDbMLeader`) | the content, `(300 . "CONTEXT_DATA{")` | none; AutoCAD also makes one of the markers alone |
+| `ACAD_TABLE` (`AcDbBlockReference`) | `10` and `(100 . "AcDbTable")` | none; a copy gets a table block of its own |
+| `REGION` (`AcDbModelerGeometry`) | `70` and the lines of its solid (`1`), complete | none. A region OpenCAD2D made itself lists no solid lines in a drawing of AC1027 or later, so copying it gives `nil` |
 
 The words of a text are written to the drawing in the caret form of a DXF, as AutoCAD 2021 writes them: a line break as `^J`, a tab as
 `^I`, any other control character as the caret and the letter 64 above it, and a literal caret as `^` and a space, so that a string of

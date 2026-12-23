@@ -269,6 +269,45 @@ namespace OpenCAD2D.Lisp
         internal static bool IsTable2DPoint(string type, int code) =>
             (type == "VIEW" && code == 10) || (type == "VPORT" && code >= 10 && code <= 15);
 
+        // The clip boundary and the pixels of an IMAGE or a WIPEOUT, and the sizes of an IMAGEDEF, are points of two coordinates
+        // in DXF that entget gives with three.
+        private static bool IsPlanePoint(string type, int code) =>
+            type == "IMAGEDEF"
+                ? code == 10 || code == 11
+                : (type == "IMAGE" || type == "WIPEOUT") && (code == 13 || code == 14);
+
+        /// <summary>
+        /// Gives a listing what AutoCAD 2021's <c>entget</c> has and the record may not: the third coordinate of the points an
+        /// IMAGE, a WIPEOUT and an IMAGEDEF store with two, and the normal (210) and the direction (11) of a TOLERANCE.
+        /// </summary>
+        /// <param name="type">The type of the entity or object.</param>
+        /// <param name="pairs">The listing, which is changed.</param>
+        internal static void ListAsAutoCad(string type, List<KeyValuePair<int, object>> pairs)
+        {
+            for (int i = 0; i < pairs.Count; i++)
+            {
+                if (pairs[i].Value is double[] point && point.Length == 2 && IsPlanePoint(type, pairs[i].Key))
+                {
+                    pairs[i] = Pair(pairs[i].Key, new[] { point[0], point[1], 0.0 });
+                }
+            }
+
+            if (type == "TOLERANCE")
+            {
+                int direction = pairs.FindIndex(p => p.Key == 11);
+
+                if (!pairs.Exists(p => p.Key == 210))
+                {
+                    pairs.Insert(direction < 0 ? pairs.Count : direction, Pair(210, new[] { 0.0, 0.0, 1.0 }));
+                }
+
+                if (direction < 0)
+                {
+                    pairs.Add(Pair(11, new[] { 1.0, 0.0, 0.0 }));
+                }
+            }
+        }
+
         private static bool IsAngle(int code) => code >= 50 && code <= 58;
 
         /// <summary>
@@ -2821,6 +2860,7 @@ namespace OpenCAD2D.Lisp
                             (type == "HATCH" && (code == 11 || (code == 10 && elevated)))
                             || (type == "LWPOLYLINE" && code == 10)
                             || IsTable2DPoint(type, code)
+                            || IsPlanePoint(type, code)
                                 ? Math.Min(2, point.Length)
                                 : point.Length;
                         elevated |= code == 10;

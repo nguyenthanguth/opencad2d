@@ -677,6 +677,8 @@ namespace OpenCAD2D.Lisp
             }
             else
             {
+                LispEntityData.ListAsAutoCad(item.Type, pairs);
+
                 // A record of a table has the owner before the handle, as an entity does in AutoCAD's list.
                 int handleAt = pairs.FindIndex(p => p.Key == 5);
 
@@ -2623,7 +2625,7 @@ namespace OpenCAD2D.Lisp
                 case "HATCH":
                     return "AcDbHatch";
                 default:
-                    return null;
+                    return EntityKindOf(type)?.Marker;
             }
         }
 
@@ -2749,7 +2751,9 @@ namespace OpenCAD2D.Lisp
         )
         {
             madeHandle = null;
-            if (Array.IndexOf(Makeable, type) < 0)
+            EntityKind asGroups = EntityKindOf(type);
+
+            if (asGroups == null && Array.IndexOf(Makeable, type) < 0)
             {
                 return null;
             }
@@ -2773,7 +2777,23 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            // A kind made of its groups keeps them as they are; only its head (layer, colour, linetype ...) is settled as any is.
+            List<KeyValuePair<int, object>> body =
+                asGroups == null ? null : KindBody(session.Document, asGroups, given);
+
+            if (asGroups != null && body == null)
+            {
+                return null;
+            }
+
             List<KeyValuePair<int, object>> groups = EntityChangesOf(given);
+
+            if (asGroups != null)
+            {
+                CompletePoints(type, body);
+                groups.RemoveAll(p => !LispEntityData.IsHeadCode(p.Key));
+            }
+
             CompletePoints(type, groups);
             LeaveOutEmbedded(type, groups);
             LispEntityData.TurnMText(type, new List<KeyValuePair<int, object>>(), groups);
@@ -2882,12 +2902,16 @@ namespace OpenCAD2D.Lisp
             }
 
             groups.RemoveAll(p => p.Key == 8);
+            Func<Placement> prepare = () =>
+                asGroups == null
+                    ? Place(session, type, layer, groups)
+                    : PrepareKind(session, asGroups, layer, groups, body);
             PendingBlock block = PendingOf(document).Block;
 
             // An entity made while a BLOCK is pending is kept for its definition.
             if (block != null)
             {
-                Placement kept = Place(session, type, layer, groups);
+                Placement kept = prepare();
 
                 if (kept == null)
                 {
@@ -2916,7 +2940,7 @@ namespace OpenCAD2D.Lisp
             CadSpace space = target;
             session.OpenLispStep();
             session.HoldLispStep();
-            Placement place = Place(session, type, layer, groups);
+            Placement place = prepare();
 
             if (place == null || !Put(session, space, place, out DxfEntity created))
             {
