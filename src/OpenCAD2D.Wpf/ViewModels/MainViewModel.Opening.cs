@@ -29,6 +29,10 @@ namespace OpenCAD2D.Wpf
         > PrepareOpeningDisplay { get; set; } =
             (document, space, progress, stop) => document.PrepareDisplay(space, progress, stop);
 
+        /// <summary>What reads the file of an opening on its worker; a test keeps the document read.</summary>
+        internal Func<string, IProgress<double>, CancellationToken, CadDocument> ReadOpening { get; set; } =
+            (path, progress, stop) => CadDocument.Open(path, progress, stop);
+
         /// <summary>
         /// Gets or sets whether <see cref="Open(string)"/> opens a file in the background, as <see cref="OpenAsync(string)"/> does: false, the
         /// default, opens it before returning, as a test or a screenshot needs; the app's window sets it.
@@ -100,6 +104,9 @@ namespace OpenCAD2D.Wpf
             }
 
             opening.Cancel.Cancel();
+
+            // Let go at once: the app may be ending, and the worker's read does not need the hold.
+            opening.LetGo();
 
             // The files that wait behind it are stopped with it: Esc is meant for the whole drop.
             while (_waiting.Count > 0)
@@ -177,6 +184,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Ends an opening with its result, and starts the one that waited behind it.</summary>
         private void Finish(Opening opening, bool shown)
         {
+            // A hold no document took, as that of a file shown meanwhile, goes with the opening.
+            opening.LetGo();
             opening.Done.SetResult(shown);
             opening.Dispose();
             OpenNext();
@@ -218,14 +227,36 @@ namespace OpenCAD2D.Wpf
 
             bool readOnly = started.ReadOnly;
 
-            // A file another holds is not read before the question about it: asked here, on the worker, as a share that is
-            // slow to answer would hold the window's thread.
+            // The file is held, then read: a file another holds is not read before the question about it. Both on the worker,
+            // as a share that is slow to answer would hold the window's thread.
+            bool locks = LocksFiles && !readOnly;
             Task.Run(
                     () =>
                     {
-                        started.Taken = TakenBy(full, readOnly);
-                        started.Stamp = LocksFiles && !readOnly ? CadDrawingLock.Stamp(full) : null;
-                        return started.Taken == null ? CadDocument.Open(full, started.Reading, stop) : null;
+                        if (locks)
+                        {
+                            started.Hold();
+                        }
+
+                        if (started.Taken != null)
+                        {
+                            return null;
+                        }
+
+                        CadDocument opened = null;
+
+                        try
+                        {
+                            opened = ReadOpening(full, started.Reading, stop);
+                            return opened;
+                        }
+                        finally
+                        {
+                            if (opened == null)
+                            {
+                                started.LetGo();
+                            }
+                        }
                     },
                     stop
                 )
@@ -268,6 +299,20 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            // Opened meanwhile at once, as a plugin may open it: shown, with nothing asked of this window's own hold.
+            KnownFile already = FindOpen(opening.Path, out _);
+
+            if (already != null)
+            {
+                // Dropped unshown, and told to no extension: only what it watches is let go.
+                read.Result?.Xrefs.Dispose();
+                read.Result?.DisposeOleWatch();
+                End(opening);
+                Show(already);
+                Finish(opening, true);
+                return;
+            }
+
             if (opening.Taken != null)
             {
                 AskThenRead(opening);
@@ -281,9 +326,39 @@ namespace OpenCAD2D.Wpf
                 document.OpenedReadOnly(opening.Why);
             }
 
-            foreach (CadWorkspaceExtension extension in _extensions)
+            CadDrawingLock held = opening.Take();
+
+            if (held != null)
             {
-                extension.DocumentOpened(document);
+                document.LockFile(held);
+            }
+
+            bool told = false;
+
+            try
+            {
+                foreach (CadWorkspaceExtension extension in _extensions)
+                {
+                    extension.DocumentOpened(document);
+                }
+
+                told = true;
+            }
+            finally
+            {
+                if (!told)
+                {
+                    End(opening);
+
+                    try
+                    {
+                        TellClosed(document);
+                    }
+                    finally
+                    {
+                        Finish(opening, false);
+                    }
+                }
             }
 
             // The fonts and folders the display is drawn with, set as Attach sets them, and what the fonts say kept to be
@@ -380,7 +455,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            Finish(opening, ShowOpened(opening.Path, known, document, said, opening.Stamp));
+            Finish(opening, ShowOpened(opening.Path, known, document, said));
         }
 
         private static void Observe(Task task)
@@ -394,6 +469,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>A document read in the background and dropped before it was shown: its xref watchers are disposed and extensions told it is closed.</summary>
         private void TellClosed(CadDocument document)
         {
+            document.UnlockFile();
             document.Xrefs.Dispose();
             document.DisposeOleWatch();
 
@@ -463,8 +539,64 @@ namespace OpenCAD2D.Wpf
             /// <summary>Gets or sets why it is opened read-only, once the question about it was answered; null where it was not asked.</summary>
             public string Why { get; set; }
 
-            /// <summary>Gets or sets the time and size of the file before it was read; null where nothing is locked.</summary>
-            public (long Written, long Size)? Stamp { get; set; }
+            private readonly object _taking = new object();
+            private CadDrawingLock _held;
+            private bool _superseded;
+
+            /// <summary>
+            /// Takes the hold before the file is read, on the worker, and keeps it until the document read has it; that of an
+            /// opening stopped is let go.
+            /// </summary>
+            public void Hold()
+            {
+                lock (_taking)
+                {
+                    if (_superseded)
+                    {
+                        return;
+                    }
+
+                    CadDrawingLock held = CadDrawingLock.TryTake(Path, out string taken);
+                    Taken = taken;
+
+                    // Under the lock CancelOpening lets go under, which does not wait for a share that is slow to answer.
+                    lock (Cancel)
+                    {
+                        if (Cancel.IsCancellationRequested)
+                        {
+                            held?.Dispose();
+                        }
+                        else
+                        {
+                            _held = held;
+                        }
+                    }
+                }
+            }
+
+            /// <summary>The same file is being opened at once: the hold is let go for it, after one being taken has come.</summary>
+            public void Supersede()
+            {
+                lock (_taking)
+                {
+                    _superseded = true;
+                    LetGo();
+                }
+            }
+
+            /// <summary>Gives the hold to who shows the drawing; null where there is none.</summary>
+            public CadDrawingLock Take()
+            {
+                lock (Cancel)
+                {
+                    CadDrawingLock held = _held;
+                    _held = null;
+                    return held;
+                }
+            }
+
+            /// <summary>Lets the hold go, where it was not taken.</summary>
+            public void LetGo() => Take()?.Dispose();
 
             /// <summary>Gets or sets the meter of the status bar the opening moves.</summary>
             public CadProgressMeter Meter { get; set; }

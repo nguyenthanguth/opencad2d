@@ -370,7 +370,7 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                c.Write("Cannot save " + choice.File + ": " + exception.Message);
+                WriteNotSaved(c, choice.File, exception);
                 yield break;
             }
 
@@ -437,7 +437,7 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                c.Write("Cannot save " + file + ": " + exception.Message);
+                WriteNotSaved(c, file, exception);
                 yield break;
             }
 
@@ -501,7 +501,7 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                c.Write("Cannot save " + file + ": " + exception.Message);
+                WriteNotSaved(c, file, exception);
                 yield break;
             }
 
@@ -586,6 +586,14 @@ namespace OpenCAD2D
             }
         }
 
+        // A write-protected drawing is told in AutoCAD's sentence alone: it is what AutoCAD says, not a fault of the save.
+        private static void WriteNotSaved(CadCommandContext c, string file, Exception exception) =>
+            c.Write(
+                exception.Message == CadDrawingLock.WriteProtected
+                    ? exception.Message
+                    : "Cannot save " + file + ": " + exception.Message
+            );
+
         /// <summary>Writes the copy DXFOUT made, or says why not.</summary>
         private static void WriteCopy(CadCommandContext c, SaveChoice choice)
         {
@@ -614,7 +622,7 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                c.Write("Cannot save " + choice.File + ": " + exception.Message);
+                WriteNotSaved(c, choice.File, exception);
                 return;
             }
 

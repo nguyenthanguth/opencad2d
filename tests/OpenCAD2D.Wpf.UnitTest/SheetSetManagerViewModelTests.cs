@@ -1026,6 +1026,26 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void RenamingTheFileOfASheetOpenReadOnlyByChoice_OpensItReadOnlyAgain()
+        {
+            SheetSetManagerViewModel palette = Opened(out MainViewModel model);
+            Assert.True(model.Open(SheetFile("A-101 Ground Floor Plan.dwg"), readOnly: true));
+
+            Assert.True(
+                palette.RenameAndRenumber(
+                    Node(palette, "A-101 - Ground Floor Plan"),
+                    "A-110",
+                    "Ground Plan",
+                    null,
+                    "A-110 Ground Plan"
+                )
+            );
+
+            Assert.Equal(SheetFile("A-110 Ground Plan.dwg"), model.Document.FileName, StringComparer.OrdinalIgnoreCase);
+            Assert.True(model.Document.IsReadOnly);
+        }
+
+        [Fact]
         public void ARenameThatTheCoreRefuses_LeavesTheDrawingOpenAsItWas_AndSaysWhy()
         {
             SheetSetManagerViewModel palette = Opened(out MainViewModel model);

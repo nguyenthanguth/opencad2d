@@ -674,6 +674,38 @@ namespace OpenCAD2D
             return null;
         }
 
+        /// <summary>
+        /// The time a file was last written and its size, those of the file a link leads to (the listing of its folder tells
+        /// the link's own); null where it is not there or cannot be asked. One held exclusively is told all the same.
+        /// </summary>
+        internal static (long Written, long Size, ulong Index)? WrittenAndSize(string path)
+        {
+            try
+            {
+                if (LookupIdentity(ToExtendedPath(path), out _, out ByHandleInformation info) != IdentityLookup.Ok)
+                {
+                    return null;
+                }
+
+                long written =
+                    ((long)(uint)info.LastWriteTime.dwHighDateTime << 32) | (uint)info.LastWriteTime.dwLowDateTime;
+                return (
+                    written,
+                    ((long)info.FileSizeHigh << 32) | info.FileSizeLow,
+                    ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow
+                );
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                )
+            {
+                return null;
+            }
+        }
+
         private static bool IsNotFoundError(int error) =>
             error == ErrorFileNotFound
             || error == ErrorPathNotFound

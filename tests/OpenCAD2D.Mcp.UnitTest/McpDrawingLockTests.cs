@@ -76,6 +76,17 @@ namespace OpenCAD2D.Mcp.UnitTest
                         refused.Message,
                         StringComparison.Ordinal
                     );
+
+                    // Its own path given is its own file all the same.
+                    McpException named = Assert.ThrowsAny<McpException>(() =>
+                        second.Run("save", true, drawing => drawing.Save(path.ToUpperInvariant()))
+                    );
+                    Assert.Contains(
+                        "is currently in use by " + Environment.UserName,
+                        named.Message,
+                        StringComparison.Ordinal
+                    );
+                    Assert.Contains("Give save another path.", named.Message, StringComparison.Ordinal);
                     second.Run("save", true, drawing => drawing.Save(Path.Combine(folder, "copy.dwg")));
                 }
 

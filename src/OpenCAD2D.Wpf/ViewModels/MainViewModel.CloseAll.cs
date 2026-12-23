@@ -34,7 +34,7 @@ namespace OpenCAD2D.Wpf
                 .OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(f => f.Path, StringComparer.Ordinal)
                 .ToList();
-            List<KnownFile> failed = SaveEach(changed);
+            List<CadDocument> failed = SaveEach(changed);
             int saved = changed.Count - failed.Count;
 
             if (shown != null && shown != _current && shown.Document != null)

@@ -293,8 +293,9 @@ namespace OpenCAD2D.Wpf
             if (choice == CadSaveChoice.Save)
             {
                 // Every one that can be saved is, before the quit is refused for one that cannot.
-                List<KnownFile> failed = SaveEach(
-                    unsaved.Select(d => _files.Values.FirstOrDefault(f => f.Document == d)).Where(f => f != null)
+                List<CadDocument> failed = SaveEach(
+                    unsaved.Select(d => _files.Values.FirstOrDefault(f => f.Document == d)).Where(f => f != null),
+                    stopAtCancel: true
                 );
 
                 if (failed.Count > 0)
@@ -365,7 +366,8 @@ namespace OpenCAD2D.Wpf
             }
 
             // Each save shows its drawing, as Ctrl+S does; the drawing shown before comes back, whether or not they all saved.
-            List<KnownFile> failed = choice == CadSaveChoice.Save ? SaveEach(unsaved) : new List<KnownFile>();
+            List<CadDocument> failed =
+                choice == CadSaveChoice.Save ? SaveEach(unsaved, stopAtCancel: true) : new List<CadDocument>();
             ShowAgain(shown, null);
 
             if (failed.Count > 0)
@@ -418,12 +420,15 @@ namespace OpenCAD2D.Wpf
         /// <summary>Saves a file, shown first, as Ctrl+S does.</summary>
         private bool SaveFile(KnownFile file)
         {
+            // Kept from here: a Save As lets the window's thread run what is queued on it, which may close this drawing.
+            CadDocument document = file.Document;
+
             if (file != _current)
             {
                 Show(file);
             }
 
-            return Save() && !file.Document.IsModified;
+            return Save() && !document.IsModified;
         }
 
         private void OnFontMissing(object sender, CadFontMissingEventArgs e) => Say(e.Message);
@@ -466,6 +471,7 @@ namespace OpenCAD2D.Wpf
             StopWatchingReferences(document);
             document.Xrefs.Dispose();
             document.DisposeOleWatch();
+            document.Overwritten -= OnOverwritten;
             document.UnlockFile();
 
             // A drawing let go of normally leaves no autosave copy, as AutoCAD's .sv$ is deleted when a drawing closes.

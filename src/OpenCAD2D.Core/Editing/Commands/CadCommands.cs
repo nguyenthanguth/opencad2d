@@ -328,6 +328,9 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> QuickSave(CadCommandContext c)
         {
+            // A hold lost and the file written since makes the drawing read-only here, the window saying why.
+            c.Document.CheckHold();
+
             // AutoCAD 2021 says this alone and offers no Save As: SAVE or SAVEAS saves it elsewhere.
             if (c.Document.IsReadOnly)
             {
@@ -355,7 +358,7 @@ namespace OpenCAD2D
                         || exception is NotSupportedException
                     )
                 {
-                    c.Write("Cannot save " + c.Document.FileName + ": " + exception.Message);
+                    WriteNotSaved(c, c.Document.FileName, exception);
                     yield break;
                 }
 

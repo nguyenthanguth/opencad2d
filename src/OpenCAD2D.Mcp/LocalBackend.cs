@@ -687,6 +687,12 @@ namespace OpenCAD2D.Mcp
             }
 
             target = System.IO.Path.GetFullPath(target);
+
+            if (Path != null && CadPaths.CompareFiles(Path, target) == CadFileComparison.Same)
+            {
+                ThrowIfReadOnly();
+            }
+
             Document.SavingInGroup(() => Document.SaveAs(target, null, true));
             return target;
         }

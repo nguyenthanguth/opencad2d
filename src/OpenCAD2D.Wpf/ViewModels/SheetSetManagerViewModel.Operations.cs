@@ -433,7 +433,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            var closed = new List<(string Path, string Layout)>();
+            var closed = new List<(string Path, string Layout, bool ReadOnly)>();
 
             foreach (
                 string drawing in (drawings ?? Enumerable.Empty<string>()).Distinct(StringComparer.OrdinalIgnoreCase)
@@ -448,22 +448,25 @@ namespace OpenCAD2D.Wpf
 
                 string layout = open.CurrentSpace == null || open.CurrentSpace.IsModel ? null : open.CurrentSpace.Name;
 
+                // Read-only by choice, not for a file another had: opened so again.
+                bool chosen = open.IsReadOnly && open.ReadOnlyReason == null;
+
                 if (!_main.CloseForSheetSet(open))
                 {
                     _main.Say("The drawing " + drawing + " could not be saved, so the sheet set was not changed.");
 
-                    foreach ((string path, string previousLayout) in closed)
+                    foreach ((string path, string previousLayout, bool readOnly) in closed)
                     {
                         if (File.Exists(path))
                         {
-                            OpenDrawing(path, previousLayout);
+                            OpenDrawing(path, previousLayout, readOnly);
                         }
                     }
 
                     return false;
                 }
 
-                closed.Add((drawing, layout));
+                closed.Add((drawing, layout, chosen));
             }
 
             bool changed;
@@ -484,7 +487,7 @@ namespace OpenCAD2D.Wpf
                 _collapsed.Remove(reveal.Id);
             }
 
-            foreach ((string path, string layout) in closed)
+            foreach ((string path, string layout, bool readOnly) in closed)
             {
                 string again = path;
                 string where = layout;
@@ -502,7 +505,7 @@ namespace OpenCAD2D.Wpf
 
                 if (again != null && File.Exists(again))
                 {
-                    OpenDrawing(again, where);
+                    OpenDrawing(again, where, readOnly);
                 }
             }
 

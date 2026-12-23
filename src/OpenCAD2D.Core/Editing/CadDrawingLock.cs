@@ -1,7 +1,9 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using GeometryHelper;
 
 namespace OpenCAD2D
@@ -30,80 +32,226 @@ namespace OpenCAD2D
         private FileStream _drawing;
         private FileStream _dwl;
         private FileStream _dwl2;
+        private bool _closed;
+
+        // The time, size and index of the file as the lock last knew them: as it was taken, held or not, then as each save of
+        // the drawing left it.
+        private (long Written, long Size, ulong Index)? _held;
 
         private CadDrawingLock(string path) => Path = path;
 
         /// <summary>The full path of the drawing held.</summary>
         internal string Path { get; }
 
+        /// <summary>The handle that holds the drawing's file; null where it is not held. A test closes it, as a lost connection does.</summary>
+        internal Microsoft.Win32.SafeHandles.SafeFileHandle Handle => _drawing?.SafeFileHandle;
+
         /// <summary>
         /// Says why a drawing file cannot be opened to be written, in AutoCAD 2021's words, or null where it can or is not
         /// there: "D:\plan.dwg is currently in use by an.tran, OTHER-PC." where another holds it and its note names them,
-        /// else "D:\plan.dwg is currently in use or is read-only.".
+        /// else "D:\plan.dwg is currently in use or is read-only.", a file on a write-protected medium among them. A file
+        /// held is asked about a second time 100 ms later, so that a virus scanner that had it for a moment is not "in use".
         /// </summary>
-        internal static string TakenBy(string path)
+        /// <param name="path">The full path of the drawing.</param>
+        /// <param name="open">What opens the file to read and write it, others let read; a test answers for the disk.</param>
+        internal static string TakenBy(string path, Func<string, FileStream> open = null)
         {
-            string file = CadSettingsFile.LongIfNeeded(path);
-            string unnamed = path + " is currently in use or is read-only.";
+            string why = Probe(path, open ?? OpenToWrite, out FileStream probe);
+            probe?.Dispose();
+            return why;
+        }
 
-            try
+        /// <summary>
+        /// Takes the hold of a drawing about to be opened, before it is read, with its two notes beside a DWG: nobody can then
+        /// take or write it between the read and its showing, and of two programs that ask at once one at most gets it. Null
+        /// with <paramref name="taken"/> saying why, as <see cref="TakenBy"/>; null with no reason where the file is not there
+        /// or cannot be asked about, which the opening then says.
+        /// </summary>
+        /// <param name="path">The full path of the drawing.</param>
+        /// <param name="taken">Why the drawing may only be opened read-only; null where it may be written.</param>
+        internal static CadDrawingLock TryTake(string path, out string taken)
+        {
+            // Programs that ask at once can stand in each other's way, each finding the other's question in the file, so that
+            // none gets the hold and none a reason: asked again then, each after its own wait of 5 to 45 ms.
+            var wait = new Random(Guid.NewGuid().GetHashCode());
+
+            for (int attempt = 1; ; attempt++)
             {
-                if (!File.Exists(file))
+                taken = Probe(path, OpenToWrite, out FileStream probe);
+
+                if (probe == null)
                 {
                     return null;
                 }
 
-                if ((File.GetAttributes(file) & FileAttributes.ReadOnly) != 0)
+                probe.Dispose();
+                CadDrawingLock held = Take(path, !path.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase));
+
+                if (held._drawing != null)
                 {
-                    return unnamed;
+                    return held;
                 }
 
-                // What AutoCAD asks for: to read and write, others let read only.
-                using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.Read)) { }
+                // Another got it between the question and the hold.
+                held.Dispose();
+                taken = TakenBy(path);
 
-                return null;
-            }
-            catch (UnauthorizedAccessException)
-            {
-                return unnamed;
-            }
-            catch (IOException ex) when (IsHeld(ex))
-            {
-                string holder = Holder(path);
-                return holder == null ? unnamed : path + " is currently in use by " + holder + ".";
-            }
-            catch (IOException)
-            {
-                // A file gone or a share that does not answer: the opening says what is wrong.
-                return null;
+                if (taken != null || attempt == 8)
+                {
+                    return null;
+                }
+
+                Thread.Sleep(wait.Next(5, 46));
             }
         }
 
-        /// <summary>The time a file was last written and its size; null where it is not there or cannot be asked.</summary>
-        internal static (long Written, long Size)? Stamp(string path)
+        private static FileStream OpenToWrite(string file) =>
+            new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+
+        /// <summary>Asks for a file as AutoCAD does, to read and write it and let others read only; gives why not, else the handle.</summary>
+        private static string Probe(string path, Func<string, FileStream> open, out FileStream probe)
         {
-            try
+            probe = null;
+            string file = CadSettingsFile.LongIfNeeded(path);
+            string unnamed = path + " is currently in use or is read-only.";
+
+            for (bool again = false; ; again = true)
             {
-                var file = new FileInfo(CadSettingsFile.LongIfNeeded(path));
-                return file.Exists ? (file.LastWriteTimeUtc.Ticks, file.Length) : ((long, long)?)null;
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            {
-                return null;
+                try
+                {
+                    if (!File.Exists(file))
+                    {
+                        return null;
+                    }
+
+                    if ((File.GetAttributes(file) & FileAttributes.ReadOnly) != 0)
+                    {
+                        return unnamed;
+                    }
+
+                    probe = open(file);
+                    return null;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    return unnamed;
+                }
+                catch (IOException ex) when (IsHeld(ex))
+                {
+                    if (again)
+                    {
+                        string holder = Holder(path);
+                        return holder == null ? unnamed : path + " is currently in use by " + holder + ".";
+                    }
+
+                    Thread.Sleep(100);
+                }
+                catch (IOException ex) when (ex.HResult == unchecked((int)0x80070013))
+                {
+                    // ERROR_WRITE_PROTECT: nothing can be saved over it.
+                    return unnamed;
+                }
+                catch (IOException)
+                {
+                    // A file gone or a share that does not answer: the opening says what is wrong.
+                    return null;
+                }
             }
         }
 
         /// <summary>
-        /// Why a drawing just read must not be written over: what <see cref="TakenBy"/> says, or, where <paramref name="read"/>
-        /// is the <see cref="Stamp"/> taken before it was read, that the file has been written since. Null where neither.
+        /// The time a file was last written, its size and its index on its volume, those of the file a link leads to; null
+        /// where it is not there or cannot be asked, as on a share that does not answer. Asked of the server itself.
         /// </summary>
-        internal static string TakenSince(string path, (long Written, long Size)? read = null) =>
-            TakenBy(path)
-            ?? (
-                read != null && !read.Equals(Stamp(path))
-                    ? path + " was changed by another program while it was opened."
-                    : null
-            );
+        internal static (long Written, long Size, ulong Index)? Stamp(string path) => CadPaths.WrittenAndSize(path);
+
+        /// <summary>
+        /// Whether another has written the file since the lock last knew it (<see cref="Changed"/>). False where the file
+        /// cannot be asked about: the save then says what is wrong itself.
+        /// </summary>
+        internal bool IsOverwritten()
+        {
+            if (_held == null)
+            {
+                return false;
+            }
+
+            (long Written, long Size, ulong Index)? now = Stamp(Path);
+            return now != null && Changed(_held.Value, now.Value, Answers);
+        }
+
+        /// <summary>
+        /// Whether a file is not the one that was held. Another size, or both another time and another index, is another's
+        /// writing whatever the handle says: a file really held can be neither resized nor replaced, and Windows answers for a
+        /// handle whose connection to a share is gone out of what it kept. The time alone is so only where the handle no longer
+        /// answers: a sync client sets the time of a file held. The index alone is not: a share may number its files anew as
+        /// it starts again. An index of 0 is none to go by.
+        /// </summary>
+        internal static bool Changed(
+            (long Written, long Size, ulong Index) held,
+            (long Written, long Size, ulong Index) now,
+            Func<bool> answers
+        )
+        {
+            bool touched = now.Written != held.Written;
+            bool replaced = held.Index != 0 && now.Index != 0 && now.Index != held.Index;
+
+            if (now.Size != held.Size || (touched && replaced))
+            {
+                return true;
+            }
+
+            return touched && !answers();
+        }
+
+        /// <summary>
+        /// The stamp to go by of one asked twice: its index none where the two differ, as a file system that makes the index up
+        /// at each opening gives, so that it never tells a file replaced that was not.
+        /// </summary>
+        internal static (long Written, long Size, ulong Index)? Steady(
+            (long Written, long Size, ulong Index)? first,
+            (long Written, long Size, ulong Index)? again
+        ) =>
+            first == null || again == null || first.Value.Index == again.Value.Index
+                ? first
+                : (first.Value.Written, first.Value.Size, 0UL);
+
+        /// <summary>Takes the file as it is now for the drawing's own: it is being taken, or a save of the drawing has just written it.</summary>
+        internal void Wrote() => _held = Steady(Stamp(Path), Stamp(Path)) ?? _held;
+
+        /// <summary>What a test answers for the handle, as Windows answers for a share out of what it kept; null asks the handle.</summary>
+        internal Func<bool> Answering { get; set; }
+
+        /// <summary>Whether the file is held and the handle that holds it still reaches it.</summary>
+        internal bool Answers()
+        {
+            if (Answering != null)
+            {
+                return Answering();
+            }
+
+            if (_drawing == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                // A byte read where the handle leads: the length alone may be answered from what Windows kept of it.
+                _drawing.Position = 0;
+                _drawing.ReadByte();
+                return true;
+            }
+            catch (Exception ex)
+                when (ex is IOException
+                    || ex is UnauthorizedAccessException
+                    || ex is ObjectDisposedException
+                    || ex is NotSupportedException
+                )
+            {
+                return false;
+            }
+        }
 
         /// <summary>Whether a file could not be opened because another has it open in a way that does not let it.</summary>
         internal static bool IsHeld(IOException exception) =>
@@ -118,6 +266,9 @@ namespace OpenCAD2D
         {
             var taken = new CadDrawingLock(path);
             taken.Hold();
+
+            // Known even where it could not be held, so that a later save notices another's writing.
+            taken.Wrote();
 
             // Notes are written only beside a file this holds: those of another that holds it are theirs.
             if (notes && taken._drawing != null)
@@ -151,10 +302,10 @@ namespace OpenCAD2D
             _drawing = null;
         }
 
-        /// <summary>Holds the drawing file again after <see cref="Release"/>.</summary>
+        /// <summary>Holds the drawing file again after <see cref="Release"/>; not once the drawing is closed, as it may be during its own save.</summary>
         internal void Hold()
         {
-            if (_drawing != null)
+            if (_drawing != null || _closed)
             {
                 return;
             }
@@ -166,8 +317,14 @@ namespace OpenCAD2D
                     CadSettingsFile.LongIfNeeded(Path),
                     FileMode.Open,
                     FileAccess.Read,
-                    FileShare.Read
+                    FileShare.Read,
+                    bufferSize: 1
                 );
+
+                if (!HoldsAlone(_drawing))
+                {
+                    Release();
+                }
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
@@ -175,9 +332,33 @@ namespace OpenCAD2D
             }
         }
 
+        // Two programs may both be let read a file and share reading only, so the hold has one thing more that one alone can
+        // have: an exclusive lock on a byte far past the end of any drawing, which no reader asks for and which goes with the
+        // handle, a killed program's too. A file system that keeps no byte locks holds all the same.
+        private static bool HoldsAlone(FileStream drawing)
+        {
+            const uint failImmediately = 1;
+            const uint exclusive = 2;
+            const int lockViolation = 33;
+            var far = new System.Threading.NativeOverlapped { OffsetHigh = 0x40000000 };
+            return LockFileEx(drawing.SafeFileHandle, failImmediately | exclusive, 0, 1, 0, ref far)
+                || Marshal.GetLastWin32Error() != lockViolation;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool LockFileEx(
+            Microsoft.Win32.SafeHandles.SafeFileHandle file,
+            uint flags,
+            uint reserved,
+            uint lengthLow,
+            uint lengthHigh,
+            ref System.Threading.NativeOverlapped overlapped
+        );
+
         /// <summary>Lets the drawing go and removes the notes written for it.</summary>
         public void Dispose()
         {
+            _closed = true;
             Release();
             Remove(ref _dwl);
             Remove(ref _dwl2);
