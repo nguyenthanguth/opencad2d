@@ -1154,10 +1154,11 @@ namespace OpenCAD2D
                 {
                     sign = c;
                 }
-                else if (sign == '\0' && c == '~' && i + 1 < value.Length)
+                else if (sign == '\0' && c == '~')
                 {
+                    // A ~ with no separator after it is still the sign, and is lost, as AutoCAD 2021 explodes \S+0.2~;.
                     sign = c;
-                    point = value[++i];
+                    point = i + 1 < value.Length ? value[++i] : '\0';
                 }
                 else
                 {

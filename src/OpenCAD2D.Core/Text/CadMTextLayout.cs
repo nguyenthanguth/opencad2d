@@ -435,6 +435,9 @@ namespace OpenCAD2D
             public double[] Bar;
             public double StackHigh;
 
+            // How far the half of a stack of ~ moved to its separator reaches past the stack's width: the pen passes it, the width of the line does not count it.
+            public double Overhang;
+
             // Placed.
             public double X;
             public double Spread;
@@ -1078,12 +1081,13 @@ namespace OpenCAD2D
                                 + Math.Max(-shift, 0.0);
                             atom.UpperY = lowerTop + (h / 3.0);
                             end = Math.Max(uw + Math.Max(shift, 0.0), lw + Math.Max(-shift, 0.0));
+                            atom.Overhang = end - wide;
                         }
                     }
                 }
 
                 atom.Left = 0.0;
-                atom.Right = end;
+                atom.Right = end - atom.Overhang;
                 atom.HasInk = uInked || lInked;
                 atom.Advance =
                     end
@@ -1387,20 +1391,25 @@ namespace OpenCAD2D
                 double stackHigh = 0.0;
                 bool words = false;
                 line.InkRight = line.Left;
+                double overhang = 0.0;
 
                 foreach (Atom a in atoms)
                 {
                     if (a.Kind == Kind.Stack)
                     {
                         stackHigh = Math.Max(stackHigh, a.StackHigh);
-                        line.InkRight = Math.Max(line.InkRight, a.X + a.Right);
+                        line.InkRight = Math.Max(line.InkRight, a.X + a.Right - overhang);
+                        overhang += a.Overhang;
                         words = true;
                     }
                     else if (a.Kind == Kind.Word)
                     {
                         textTop = Math.Max(textTop, a.Top);
                         textHigh = Math.Max(textHigh, a.H);
-                        line.InkRight = Math.Max(line.InkRight, a.HasInk ? a.X + a.Right : a.X + a.Advance);
+                        line.InkRight = Math.Max(
+                            line.InkRight,
+                            (a.HasInk ? a.X + a.Right : a.X + a.Advance) - overhang
+                        );
                         words = true;
                     }
                     else if (a.Kind == Kind.Spaces)

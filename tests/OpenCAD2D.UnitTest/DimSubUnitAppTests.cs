@@ -59,5 +59,30 @@ namespace OpenCAD2D.UnitTest
             // The lower half has a digit fewer before its point, and stands a digit further right.
             Assert.True(pieces[1].Position.X > pieces[0].Position.X + 0.5);
         }
+
+        [Fact]
+        public void AStackOfDimtaln_LeavesTheMoveOfAHalfOutOfTheTextsWidth()
+        {
+            static double Width(string contents)
+            {
+                var db = new DxfDatabase("AC1032");
+                db.TextStyleTable["Standard"].FileName = "opencad2d.shx";
+                var mtext = new DxfMText
+                {
+                    Contents = contents,
+                    TextHeight = 2.5,
+                    Location = new GeoPoint3(0, 0, 0),
+                };
+                db.ModelSpace.AppendEntity(mtext);
+                CadDocument document = CadDocument.From(db);
+                document.Fonts = new CadFonts(null, CadFonts.BuiltInName, null);
+                return document.LayoutOf((DxfMText)document.FindEntity(mtext.Handle)).ActualWidth;
+            }
+
+            // 111.1 over 7.77: the lower half moves two digits right, and the stack is still as wide as its wider half.
+            double half = Width("111.1");
+
+            Assert.Equal(half, Width("\\S111.1~.7.77;"), 1);
+        }
     }
 }
