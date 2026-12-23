@@ -857,7 +857,8 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void RefcloseSaveOfAReferenceOfR12_KeepsTheLinkOfAnObjectLeftAlone()
         {
-            // The file has no $HANDLING and its records carry handles, which AutoCAD 2021 reads: the link can be written.
+            // The file has no $HANDLING and its records carry handles: the save writes $HANDSEED, by which AutoCAD 2021 reads
+            // them, and $HANDLING 1, so that the link can be written.
             const string linking = "0|LINE|5|B1|8|0|10|0|20|50|11|100|21|50|1001|FOO|1005|A0|";
             CadCommandSession session = Editing(out CadDocument document, Line + linking, tables: Appids);
             DxfLine target = Assert.Single(All<DxfLine>(document.ModelSpace), line => line.StartPoint.Y < 1);
@@ -870,10 +871,13 @@ namespace OpenCAD2D.UnitTest
             DxfLine moved = Assert.Single(lines, line => line.StartPoint.Y < 40);
             Assert.Equal(5.0, moved.StartPoint.Y, 9);
             Assert.Equal(moved.Handle, linked.XData[1].Value);
+            string text = File.ReadAllText(Path.Combine(_folder, "part.dxf")).Replace("\r\n", "\n");
+            Assert.Contains("9\n$HANDSEED\n5\n", text);
+            Assert.Contains("9\n$HANDLING\n70\n1\n", text);
         }
 
         [Fact]
-        public void RefcloseSaveOfAReferenceOfR12_LeavesHandlingOff_WhereALinkNamesNothing()
+        public void RefcloseSaveOfAReferenceOfR12_WritesTheSeed_WhereItsRecordsCarryHandles()
         {
             CadCommandSession session = Editing(out CadDocument document, Line, tables: Appids);
             Run(session, "CIRCLE", P(50, 100), "5");
@@ -885,7 +889,9 @@ namespace OpenCAD2D.UnitTest
 
             Closed(session, document);
 
-            Assert.DoesNotContain("$HANDLING", File.ReadAllText(Path.Combine(_folder, "part.dxf")));
+            // A link that names nothing asks for no handles; the file's records carry them, and are read by $HANDSEED.
+            string text = File.ReadAllText(Path.Combine(_folder, "part.dxf")).Replace("\r\n", "\n");
+            Assert.Contains("9\n$HANDSEED\n5\n", text);
         }
 
         private const string ByParts =

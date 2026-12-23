@@ -2,8 +2,10 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using GeometryHelper.Dxf;
 using Xunit;
+using static OpenCAD2D.UnitTest.EditingDrawings;
 
 namespace OpenCAD2D.UnitTest
 {
@@ -64,6 +66,47 @@ namespace OpenCAD2D.UnitTest
             {
                 Directory.Delete(folder, true);
             }
+        }
+
+        // Lacking with handles, so that it is opened as it stands.
+        private static DxfDatabase LackingWithHandles() =>
+            DxfDatabase.Parse(Lacking.Replace("0\nLINE\n", "0\nLINE\n5\nB8\n"));
+
+        // A savepoint inside a group is the drawing as it stands, not as a save would write it.
+        [Fact]
+        public void ASavepointReadBack_PutsNothingIn()
+        {
+            CadDocument document = CadDocument.From(LackingWithHandles(), "lacking");
+            CadCommandSession session = Session(document);
+            document.BeginGroup("G");
+            Run(session, "LINE", P(0, 0), P(10, 10), Enter);
+            CadGroupMark mark = document.MarkGroup();
+            Run(session, "LINE", P(20, 20), P(30, 30), Enter);
+
+            document.BackTo(mark);
+
+            Assert.Equal(2, document.Database.ModelSpace.Count());
+            Assert.DoesNotContain("OBJECTS", document.Database.ToText());
+            document.EndGroup();
+        }
+
+        // The drawing an undo leaves is known to save to the bytes of its step, and is not read again for it.
+        [Fact]
+        public async Task TheDrawingLeftByAnUndo_IsReusedWhereItLacksWhatASaveWouldPutIn()
+        {
+            CadDocument document = CadDocument.From(LackingWithHandles(), "lacking");
+            CadCommandSession session = Session(document);
+            Run(session, "LINE", P(0, 0), P(10, 10), Enter);
+            Run(session, "LINE", P(20, 20), P(30, 30), Enter);
+            Run(session, "U");
+            await document.ReadingAhead;
+            DxfDatabase first = document.Database;
+
+            Run(session, "REDO");
+            await document.ReadingAhead;
+            Run(session, "U");
+
+            Assert.Same(first, document.Database);
         }
 
         // The header's times of a save: TDCREATE to TDUSRTIMER, and the two GUIDs a save gives the file.
