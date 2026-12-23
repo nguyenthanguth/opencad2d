@@ -486,6 +486,12 @@ namespace OpenCAD2D
                 keepBackup
             );
 
+            // Saved in its own version the library tells of nothing but in its log: the person is told here.
+            if (version == null && database.UnreadEntities() is string unread)
+            {
+                said = new[] { unread };
+            }
+
             return said;
         }
 
