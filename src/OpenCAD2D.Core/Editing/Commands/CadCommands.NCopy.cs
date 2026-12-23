@@ -181,6 +181,7 @@ namespace OpenCAD2D
                     copies.Add(copy);
                 }
 
+                CadLeaderNotes.PointToNone(copies);
                 return copies;
             }
 

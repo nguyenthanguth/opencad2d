@@ -159,6 +159,8 @@ namespace OpenCAD2D
                 made.Add(piece);
             }
 
+            CadLeaderNotes.PointToNone(made);
+
             foreach (DxfEntity piece in made)
             {
                 if (string.Equals(piece.Layer, "0", StringComparison.Ordinal))

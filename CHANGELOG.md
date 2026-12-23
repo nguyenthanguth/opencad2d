@@ -4,6 +4,11 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `WBLOCK` of objects after `-XREF` Bind keeps what the bound blocks hold; the file had them as references still, and AutoCAD 2021 opened it without the dimensions and lines inside.
+- **FIXED.** `WBLOCK` of objects, and a paste into another drawing, give an object drawn in a record of an external reference left behind (a dimension in `xr|XD`) the name Bind gives it, `xr$0$XD`. AutoCAD 2021 refused the DXF: `Invalid symbol table record name`. A layer, linetype or text style of a reference that goes with the objects keeps its name, and so does everything pasted back into the drawing it was copied from.
+- **FIXED.** A drawing of R12 saved as a DWG keeps its dimensions and opens in AutoCAD 2021 with no AUDIT errors.
+- **FIXED.** `COPYCLIP` in a drawing of R12 copies text, circles and other plain objects; it was refused, whatever was selected. A selection with a dimension, or with an object that has a linetype of its own, is still refused whole.
+- **FIXED.** `ERASE` of the note of a leader leaves the leader pointing to none, as AutoCAD 2021 does; the saved drawing had 2 AUDIT errors (`Bad mtext id`). A copy of a leader points at the copy of its note, or at none where the note was not copied, as AutoCAD 2021's does.
 - **NEW.** As AutoCAD 2021's, the command line can float over the drawing and dock at its top or bottom: drag the grip in the margin left of its input. Floating, it is a bar with the last CLIPROMPTLINES lines above it for 3 seconds; F2 opens its history up to half of the drawing's height. CLIPROMPTLINES (0 to 50, 3 by default) and CLISTATE are new variables. A command line never dragged looks as before.
 - **CHANGED.** The command line shows "Type a command" only while nothing is asked: beside a prompt such as `Specify first point:` the box is empty, docked or floating, as AutoCAD 2021 has it.
 - **NEW.** The Properties of a dimension have the rows of AutoCAD 2021 (measured) that were missing: Center mark, Center mark size, Dim line and Show Ext line of a radius or diameter, Suppress zero feet and inches, and the Alternate Units and Tolerances groups. A row that cannot be set as the dimension stands is read only.

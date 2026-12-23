@@ -2375,7 +2375,10 @@ namespace OpenCAD2D
 
                 var explodedDimensions = new List<DxfDimension>();
 
-                foreach (DxfEntity piece in insert.Explode())
+                IReadOnlyList<DxfEntity> pieces = insert.Explode();
+                CadLeaderNotes.PointToNone(pieces);
+
+                foreach (DxfEntity piece in pieces)
                 {
                     s.Append(space, piece);
                     CollectExplodedDimension(insert, piece, explodedDimensions);
@@ -3222,6 +3225,7 @@ namespace OpenCAD2D
                         }
 
                         TakeDrawingStyles(target, c.Database);
+                        NameAsBound(target);
                         writtenCount = entities.Count;
                     }
 

@@ -311,6 +311,36 @@ namespace OpenCAD2D
         /// <summary>Whether a record is one an external reference brought: a | in its name.</summary>
         private static bool IsOfReference(string name) => name.IndexOf('|') >= 0;
 
+        /// <summary>
+        /// The records named after an external reference that a copy brought into a drawing without it (an object drawn in
+        /// <c>xr|XD</c>), bound as XBIND binds them, <c>xr$0$XD</c>. AutoCAD 2021 refuses a DXF with the bar in the name of a
+        /// record not marked dependent on a reference, and of a dimension style however it is marked; the layers, linetypes and
+        /// text styles of a reference that is attached in the drawing keep their names.
+        /// </summary>
+        private static void NameAsBound(DxfDatabase target)
+        {
+            Bind("LAYER", target.LayerTable);
+            Bind("LTYPE", target.LinetypeTable);
+            Bind("STYLE", target.TextStyleTable);
+            Bind("DIMSTYLE", target.DimStyleTable);
+
+            void Bind(string name, DxfSymbolTable table) =>
+                target.BindDependentSymbols(
+                    name,
+                    table
+                        .Cast<DxfSymbolTableRecord>()
+                        .Select(r => r.Name)
+                        .Where(n => IsOfReference(n) && (name == "DIMSTYLE" || !IsAttached(n)))
+                        .ToList()
+                );
+
+            bool IsAttached(string record)
+            {
+                string reference = record.Substring(0, record.IndexOf('|'));
+                return target.BlockTable.Has(reference) && target.BlockTable[reference].IsFromExternalReference;
+            }
+        }
+
         private static bool IsR12(DxfDatabase database) =>
             string.Equals(database.Version, "AC1009", StringComparison.OrdinalIgnoreCase);
 

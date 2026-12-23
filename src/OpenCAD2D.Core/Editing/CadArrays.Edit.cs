@@ -43,12 +43,14 @@ namespace OpenCAD2D
             database.BlockTable.AddAnonymous(source);
 
             var redrawDimensions = new List<DxfDimension>();
+            var copied = new List<KeyValuePair<DxfEntity, DxfEntity>>(sources.Count);
 
             foreach (DxfEntity entity in sources)
             {
                 DxfEntity copy = entity.GetTransformedCopy(toSource);
                 CadOwnerTag.Remove(copy);
                 source.AppendEntity(copy);
+                copied.Add(new KeyValuePair<DxfEntity, DxfEntity>(entity, copy));
 
                 if (entity is DxfOle2Frame frame && copy is DxfOle2Frame frameCopy)
                 {
@@ -61,6 +63,7 @@ namespace OpenCAD2D
                 }
             }
 
+            CadLeaderNotes.TieCopies(copied);
             CadCommands.RedrawDimensions(database, redrawDimensions);
 
             var block = new DxfBlockTableRecord
