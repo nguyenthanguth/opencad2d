@@ -115,11 +115,12 @@ namespace OpenCAD2D
         /// <param name="c">The command.</param>
         /// <param name="left">The objects left.</param>
         /// <param name="done">What the command does with objects, as <c>moved</c>.</param>
-        public static void Say(CadCommandContext c, IReadOnlyCollection<DxfEntity> left, string done)
+        /// <param name="out">Whether they are left out of the drawing, as by a paste, and not left in it as they are.</param>
+        public static void Say(CadCommandContext c, IReadOnlyCollection<DxfEntity> left, string done, bool @out = false)
         {
             if (left.Count > 0)
             {
-                c.Write(Sentence(left, done));
+                c.Write(Sentence(left, done, @out));
             }
         }
 
@@ -129,8 +130,9 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="left">The objects left, one or more.</param>
         /// <param name="done">What the command does with objects, as <c>moved</c>.</param>
+        /// <param name="out">Whether they are left out of the drawing: <c>it is left out.</c></param>
         /// <returns>The sentence.</returns>
-        public static string Sentence(IReadOnlyCollection<DxfEntity> left, string done)
+        public static string Sentence(IReadOnlyCollection<DxfEntity> left, string done, bool @out = false)
         {
             var kinds = new SortedDictionary<string, int>(StringComparer.Ordinal);
 
@@ -150,7 +152,12 @@ namespace OpenCAD2D
                     ", ",
                     kinds.Select(kind => kind.Key + " " + kind.Value.ToString(CultureInfo.InvariantCulture))
                 )
-                + (left.Count == 1 ? "): it is left as it is." : "): they are left as they are.");
+                + (left.Count == 1 ? "): it is left " : "): they are left ")
+                + (
+                    @out ? "out."
+                    : left.Count == 1 ? "as it is."
+                    : "as they are."
+                );
         }
     }
 }

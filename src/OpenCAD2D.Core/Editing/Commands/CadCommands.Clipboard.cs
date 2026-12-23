@@ -227,7 +227,13 @@ namespace OpenCAD2D
 
             if (cut && data != null)
             {
-                EraseAll(c, c.Selected);
+                // What no paste can put at another point stays in the drawing, said: cut, it would be lost.
+                IReadOnlyList<string> gone = CadBodies.Going(c, c.Selected, AnyMove, "cut");
+
+                if (gone.Count > 0)
+                {
+                    EraseAll(c, gone);
+                }
             }
         }
 
@@ -591,7 +597,7 @@ namespace OpenCAD2D
             if (pastedObjects.Succeeded)
             {
                 SayLeftOut(c, notPasted);
-                CadBodies.Say(c, left, "pasted");
+                CadBodies.Say(c, left, "pasted", true);
             }
         }
 

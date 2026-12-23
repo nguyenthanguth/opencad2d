@@ -992,14 +992,22 @@ namespace OpenCAD2D
             );
 
             List<RefEditPair> pairs = ReadRefEditPairs(Database, out _);
+            GeoTransform3 placing = ChainTransform(levels);
+
+            // One that cannot be put into the block stays in the drawing and is not added.
+            bool Goes(DxfEntity entity) =>
+                DxfOcsTransform.IsIdentity(placing)
+                || !placing.TryGetInverse(out GeoTransform3 inverse)
+                || CadBodies.Goes(entity, inverse);
 
             foreach (RefEditPair pair in pairs)
             {
-                bool there = !pair.Released && FindEntity(pair.Host) != null;
+                DxfEntity host = pair.Released ? null : FindEntity(pair.Host);
+                bool there = host != null;
 
                 if (pair.Original == RefEditPair.None)
                 {
-                    added += there ? 1 : 0;
+                    added += there && Goes(host) ? 1 : 0;
                 }
                 else if (!there && originals.Contains(pair.Original))
                 {
@@ -1007,7 +1015,7 @@ namespace OpenCAD2D
                 }
             }
 
-            added += ObjectsMadeDuringEdit(_refEdit.Header, HostsOf(pairs)).Count;
+            added += ObjectsMadeDuringEdit(_refEdit.Header, HostsOf(pairs)).Count(Goes);
 
             foreach (DxfBlockTableRecord record in last.Owner.BlockTable)
             {
@@ -1175,7 +1183,7 @@ namespace OpenCAD2D
             }
 
             DxfBlockTableRecord block = levels[levels.Count - 1].Insert.BlockTableRecord;
-            GeoTransform3 inverse = save ? ChainTransform(levels).Inverse() : null;
+            GeoTransform3 inverse = save ? BackFrom(ChainTransform(levels)) : null;
             var originals = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
 
             foreach (DxfEntity entity in block)
@@ -1638,7 +1646,7 @@ namespace OpenCAD2D
                 GeoTransform3 placing = ChainTransform(levels);
 
                 // What cannot be put into the file's coordinates stays in the drawing, said.
-                GeoTransform3 back = placing.Inverse();
+                GeoTransform3 back = BackFrom(placing);
                 List<DxfEntity> stay = hostEntities.Where(host => !CadBodies.Goes(host, back)).ToList();
 
                 if (stay.Count > 0)
@@ -1664,7 +1672,7 @@ namespace OpenCAD2D
                         }
                     }
 
-                    GeoTransform3 inverse = placing.Inverse();
+                    GeoTransform3 inverse = BackFrom(placing);
                     IReadOnlyList<DxfEntity> copies =
                         hostEntities.Count == 0
                             ? Array.Empty<DxfEntity>()
@@ -1762,7 +1770,7 @@ namespace OpenCAD2D
                 places[made[i].Handle] = i;
             }
 
-            GeoTransform3 inverse = placing.Inverse();
+            GeoTransform3 inverse = BackFrom(placing);
 
             try
             {
@@ -2860,6 +2868,13 @@ namespace OpenCAD2D
 
             return placing;
         }
+
+        /// <summary>
+        /// The way back into the block from where a reference draws it. That of no move at all is itself: the inverse worked
+        /// out has noughts below zero, a move to the library, which refuses one of an extruded surface REFEDIT took out.
+        /// </summary>
+        private static GeoTransform3 BackFrom(GeoTransform3 placing) =>
+            DxfOcsTransform.IsIdentity(placing) ? placing : placing.Inverse();
 
         /// <summary>The objects of a block the working set can take: those not erased, the attribute definitions only where asked.</summary>
         private static IEnumerable<DxfEntity> Candidates(DxfBlockTableRecord block, bool attributeDefinitions) =>

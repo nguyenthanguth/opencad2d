@@ -301,7 +301,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("300,0 360,40", Solid(into));
             Assert.Empty(Bodies(into.Document.ModelSpace.Block, "EXTRUDEDSURFACE"));
             Assert.Single(into.Document.ModelSpace.Block.OfType<DxfLine>());
-            Said(into, "pasted");
+            Assert.Contains("1 object cannot be pasted (EXTRUDEDSURFACE 1): it is left out.", into.History);
         }
 
         [Fact]
@@ -483,6 +483,166 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains(Bodies(session.Document.ModelSpace.Block, "3DSOLID"), body => Where(body) == "0,0 60,40");
             Assert.Equal("0,200 60,240", Extruded(session));
             Said(session, "arrayed");
+        }
+
+        // Cut, the surface could not be pasted at another point and would be lost.
+        [Fact]
+        public void CutClip_LeavesTheSurfaceInTheDrawing_AndPastesTheRest()
+        {
+            CadCommandSession session = Start();
+
+            Run(session, "CUTCLIP", Handles(session), Enter);
+
+            Assert.IsType<DxfUnknownEntity>(Assert.Single(session.Document.ModelSpace.Block));
+            Said(session, "cut");
+            Run(session, "PASTECLIP", P(300, 0));
+            Assert.Equal("0,200 60,240", Extruded(session));
+            Assert.Single(Bodies(session.Document.ModelSpace.Block, "3DSOLID"));
+        }
+
+        // The DWG writer does not write a surface: the drawing keeps it, alone or in a block, and a DXF takes it.
+        [Theory]
+        [InlineData("part.dwg", false, "EXTRUDEDSURFACE")]
+        [InlineData("part.dwg", true, "EXTRUDEDSURFACE,INSERT")]
+        [InlineData("part.dxf", false, "")]
+        public void Wblock_Delete_KeepsWhatTheFileDoesNotHold(string name, bool inBlock, string kept)
+        {
+            CadCommandSession session = Start();
+
+            if (inBlock)
+            {
+                Run(
+                    session,
+                    "COPYBASE",
+                    P(0, 0),
+                    Bodies(session.Document.ModelSpace.Block, "EXTRUDEDSURFACE").Select(e => e.Handle).ToArray(),
+                    Enter
+                );
+                Run(session, "PASTEBLOCK", P(0, 0));
+            }
+
+            string path = Path.Combine(_folder, name);
+            session.UiRequested += (sender, e) =>
+            {
+                var request = (CadWriteBlockRequest)e.Payload;
+                request.Objects = Handles(session);
+                request.ObjectAction = CadBlockObjectAction.Delete;
+                request.FileName = path;
+                request.Action = CadDialogAction.Ok;
+                e.Handled = true;
+            };
+
+            Run(session, "WBLOCK");
+
+            Assert.True(File.Exists(path));
+            Assert.Equal(
+                kept,
+                string.Join(
+                    ",",
+                    session.Document.ModelSpace.Block.Select(e => (e as DxfUnknownEntity)?.DxfName ?? "INSERT")
+                )
+            );
+
+            Assert.Equal(kept.Length > 0, session.History.Any(line => line.Contains("kept in the drawing")));
+        }
+
+        [Fact]
+        public void CopyToLayer_LeavesNoCopyOfTheSurfaceOnIt()
+        {
+            CadCommandSession session = Start();
+            session.Document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "X" });
+
+            Run(session, "-COPYTOLAYER", Handles(session), Enter, "X", P(0, 0), P(0, 500));
+
+            Assert.Equal("0,200 60,240", Extruded(session));
+            Assert.Equal(2, Bodies(session.Document.ModelSpace.Block, "3DSOLID").Count);
+            Said(session, "copied");
+        }
+
+        // A reference at (0, 0) takes the surface out, as it is moved nowhere, and is to put it back.
+        [Fact]
+        public void RefEdit_OfAReferenceAtTheOrigin_KeepsTheSurfaceInTheBlock()
+        {
+            CadCommandSession session = Start();
+            Run(session, "-BLOCK", "B", P(0, 0), Handles(session), Enter);
+            Run(session, "-INSERT", "B", P(0, 0), "1", "1", "0");
+            string insert = session.Document.ModelSpace.Block.OfType<DxfBlockReference>().Single().Handle;
+
+            Assert.True(session.Document.OpenRefEdit(new[] { insert }, null).Succeeded);
+            Extruded(session);
+            Assert.True(session.Document.CloseRefEdit(true).Succeeded);
+
+            Assert.Single(session.Document.ModelSpace.Block);
+            Assert.Single(Bodies(session.Document.Database.BlockTable["B"], "EXTRUDEDSURFACE"));
+            Assert.Empty(session.Document.RefEditNotes);
+        }
+
+        // The same of an external reference: the file written, which no undo takes back, still holds the surface.
+        [Fact]
+        public void RefEdit_OfAnExternalReferenceAtTheOrigin_KeepsTheSurfaceInItsFile()
+        {
+            string part = Path.Combine(_folder, "part.dxf");
+            string path = Path.Combine(_folder, "host.dxf");
+            Drawing().Save(part);
+            var host = new DxfDatabase("AC1032");
+            host.ModelSpace.AppendEntity(
+                new DxfBlockReference(GeoPoint3.Origin, host.AttachXref(".\\part.dxf", "PART"))
+            );
+            host.Save(path);
+            CadCommandSession session = Session(CadDocument.Open(path));
+            string insert = session.Document.ModelSpace.Block.OfType<DxfBlockReference>().Single().Handle;
+
+            Assert.True(session.Document.OpenRefEdit(new[] { insert }, null).Succeeded);
+            Extruded(session);
+            CadEditResult closed = session.Document.CloseRefEdit(true);
+
+            Assert.True(closed.Succeeded, closed.Message);
+            Assert.Single(Bodies(DxfDatabase.Open(part).ModelSpace, "EXTRUDEDSURFACE"));
+            Assert.Single(session.Document.ModelSpace.Block);
+        }
+
+        // A surface pasted during the edit is in the working set, and cannot go into the block of a reference that moves it.
+        [Fact]
+        public void RefClose_LeavesASurfaceMadeDuringTheEditInTheDrawing_AndDoesNotCountItAdded()
+        {
+            CadCommandSession session = Start();
+            string[] handles = Handles(session);
+            Run(session, "-BLOCK", "B", P(0, 0), new[] { handles[1] }, Enter);
+            Run(session, "-INSERT", "B", P(100, 100), "1", "1", "0");
+            string insert = session.Document.ModelSpace.Block.OfType<DxfBlockReference>().Single().Handle;
+            Run(session, "COPYBASE", P(0, 0), new[] { handles[2] }, Enter);
+            Assert.True(session.Document.OpenRefEdit(new[] { insert }, null).Succeeded);
+            Run(session, "PASTECLIP", P(0, 0));
+
+            Run(session, "REFCLOSE", "S");
+
+            Assert.Null(session.Document.RefEdit);
+            Assert.Equal(2, Bodies(session.Document.ModelSpace.Block, "EXTRUDEDSURFACE").Count);
+            Assert.Equal(
+                "0,0 60,40",
+                Where(Assert.IsType<DxfUnknownEntity>(Assert.Single(session.Document.Database.BlockTable["B"])))
+            );
+            Said(session, "saved back");
+            Assert.DoesNotContain(session.History, line => line.Contains("added to B"));
+        }
+
+        // The second item of an array stands 20 from the source: a surface pasted during its edit cannot go back, and is said.
+        [Fact]
+        public void ArrayClose_SaysTheSurfaceItLeavesInTheDrawing()
+        {
+            CadCommandSession session = Start();
+            string[] handles = Handles(session);
+            Run(session, "COPYBASE", P(0, 0), new[] { handles[2] }, Enter);
+            Run(session, "ARRAYRECT", new[] { handles[0] }, Enter, "AS", "Y", "COU", "2", "1", "S", "30", "15", "X");
+            string array = session.Document.ModelSpace.Block.OfType<DxfBlockReference>().Single().Handle;
+            Run(session, "ARRAYEDIT", new[] { array }, "S", P(140, 0));
+            Run(session, "PASTECLIP", P(0, 0));
+
+            Run(session, "ARRAYCLOSE");
+
+            Assert.Null(session.Document.RefEdit);
+            Assert.Equal(2, Bodies(session.Document.ModelSpace.Block, "EXTRUDEDSURFACE").Count);
+            Said(session, "saved back");
         }
 
         [Fact]

@@ -158,6 +158,11 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            foreach (string note in c.Document.RefEditNotes)
+            {
+                c.Write(note);
+            }
+
             c.Write("Regenerating model.");
         }
 

@@ -3454,13 +3454,52 @@ namespace OpenCAD2D
                 return;
             }
 
-            List<string> written = entities.Select(e => e.Handle).ToList();
+            // What the DWG does not hold stays in the drawing, said, a reference of a block that holds such an object too.
+            List<DxfEntity> kept = entities.Where(e => Holds(e, leftOut, new HashSet<string>())).ToList();
+            List<string> written = entities.Except(kept).Select(e => e.Handle).ToList();
+
+            if (kept.Count > 0)
+            {
+                c.Write(
+                    kept.Count == 1
+                        ? "1 object is kept in the drawing: the file does not hold it whole."
+                        : kept.Count.ToString(CultureInfo.InvariantCulture)
+                            + " objects are kept in the drawing: the file does not hold them whole."
+                );
+            }
+
+            if (written.Count == 0)
+            {
+                return;
+            }
+
             ErasedSet snapshot = CaptureErased(c, written);
 
             if (EraseAll(c, written))
             {
                 CommitErased(c, snapshot);
             }
+        }
+
+        /// <summary>
+        /// Whether an object is of a kind a DWG was written without (<c>3DSOLID 1, EXTRUDEDSURFACE 2</c>, as
+        /// <see cref="CadDrawingFile.Save(DxfDatabase, string, string, IList{string}, IProgress{double})"/> names them), or
+        /// places a block that holds one, at any depth.
+        /// </summary>
+        private static bool Holds(DxfEntity entity, string leftOut, HashSet<string> seen)
+        {
+            if (leftOut.Length == 0)
+            {
+                return false;
+            }
+
+            if (entity is DxfUnknownEntity unknown)
+            {
+                return (", " + leftOut).Contains(", " + unknown.DxfName + " ");
+            }
+
+            DxfBlockTableRecord block = (entity as DxfBlockReference)?.BlockTableRecord;
+            return block != null && seen.Add(block.Name) && block.Any(inner => Holds(inner, leftOut, seen));
         }
 
         /// <summary>

@@ -5343,7 +5343,9 @@ STRETCH moves one selected so whole.
 
 An extruded, revolved, lofted or swept surface cannot be moved yet, nor can a solid whose drawing holds no data of its shape.
 A command does the other objects and says which it left: `2 objects cannot be moved (EXTRUDEDSURFACE 1, SWEPTSURFACE 1):
-they are left as they are.` A block holding one keeps its objects as they stand (BLOCK, above), and EXPLODE leaves whole a
+they are left as they are.` CUTCLIP copies such an object and leaves it in the drawing, as no paste could put it at another
+point; WBLOCK with Delete keeps in the drawing what the DWG does not hold (`1 object is kept in the drawing: the file does not
+hold it whole.`), a surface or a reference of a block that holds one. A block holding one keeps its objects as they stand (BLOCK, above), and EXPLODE leaves whole a
 reference it would take such an object from, as it does one scaled unlike along its axes that holds a solid, which AutoCAD
 2021 explodes without the solid (`3 were not able to be exploded.`).
 
