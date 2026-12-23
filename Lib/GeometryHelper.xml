@@ -53717,8 +53717,6 @@
             <exception cref="T:System.InvalidOperationException">Thrown when the block is in no file, is erased, is model space, paper
             space or the block of a layout, is anonymous or of an external reference, or its drawing is older than R2010
             (AC1024), the oldest AutoCAD was seen to read such a block of.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block has a flip parameter, which is written alone in its
-            block (<see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddFlipParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3)"/>). Nothing is written then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddStretchAction(GeometryHelper.Dxf.DxfBlockLinearParameter,GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})">
             <summary>
@@ -53769,10 +53767,10 @@
             is erased, is of a kind not taken, is an attribute definition not locked in the block, has no point in the frame,
             or is an arc with one end only in it whose normal is not along z. Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block has a flip action, or an entity is also copied by an
-            array action or turned by a polar stretch, or turned or scaled by a rotate or a scale action: AutoCAD 2021 worked a flip with a stretch out from
-            each INSERT's last state and did not flip an INSERT of such a block itself (plugins v20 and v20b), and stretched a
-            line it turned or scaled from where its last set left it (plugin v21, 24e-g). Nothing is written then.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown when an entity is also copied by an array action or turned by a polar
+            stretch, or turned or scaled by a rotate or a scale action (AutoCAD 2021 stretched a line it turned or scaled from where
+            its last set left it, plugin v21, 24e-g), or when a flip of the block mirrors a part of what the action, or the actions
+            of its parameter, work on (<see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddFlipAction(GeometryHelper.Dxf.DxfBlockFlipParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/>). Nothing is written then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddStretchAction(GeometryHelper.Dxf.DxfBlockLinearParameter,GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Double,System.Double)">
             <summary>
@@ -53915,7 +53913,19 @@
             <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddStretchAction(GeometryHelper.Dxf.DxfBlockLinearParameter,GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/> says. Nothing is
             written then.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Stretch(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.String,GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Double,System.Double)">
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddStretchWithin(GeometryHelper.Dxf.DxfBlockLinearParameter,System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Double,System.Double)">
+            <summary>A stretch action of a linear parameter whose frame is a crossing polygon, as BACTION's CPolygon takes one.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddStretchWithin(GeometryHelper.Dxf.DxfBlockXYParameter,System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Double,System.Double)">
+            <summary>The same of an XY parameter.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddStretchWithin(GeometryHelper.Dxf.DxfBlockPolarParameter,System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Double,System.Double)">
+            <summary>The same of a polar parameter.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Polygon(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2})">
+            <summary>The crossing polygon of a stretch frame, of three finite points at least, which does not cross or touch itself.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Stretch(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.String,GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Double,System.Double,GeometryHelper.Geometry.GeoPolygon2)">
             <summary>Writes a stretch action of a parameter of a block, by its node, once the frame and the entities are checked.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Flat(GeometryHelper.Geometry.GeoVector3)">
@@ -53976,8 +53986,6 @@
             this block or is erased. Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block has a visibility parameter already, as AutoCAD's
             Block Editor gives a block one, or cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block has a flip parameter, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/>
-            says. Nothing is written then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddPointParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3)">
             <summary>
@@ -54007,8 +54015,6 @@
             <exception cref="T:System.ArgumentException">Thrown when the name is empty, the name or the description holds a line break,
             or a coordinate of the location is not a finite number. Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block has a flip parameter, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/>
-            says. Nothing is written then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddRotationParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,System.Double,System.Double)">
             <summary>
@@ -54043,8 +54049,6 @@
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the radius is not a finite number above the point
             tolerance of <see cref="P:GeometryHelper.Tolerance.Default"/>, or the angle is not a finite number.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block has a flip parameter, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/>
-            says. Nothing is written then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddRotationParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,System.Double,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)">
             <summary>
@@ -54082,8 +54086,6 @@
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the radius is not a finite number above the point
             tolerance of <see cref="P:GeometryHelper.Tolerance.Default"/>, or the angle is not a finite number.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block has a flip parameter, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/>
-            says. Nothing is written then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Angled(GeometryHelper.Dxf.DxfBlockParameterValueSet,System.Double,System.String)">
             <summary>
@@ -54118,10 +54120,9 @@
             element is named Flip.
             </para>
             <para>
-            A flip parameter is the only parameter of its block, either way round: AutoCAD 2021 flipped a door of the flip alone
-            both ways (plugin v20, 24d-g), but set Hand to 1 on the INSERTs of a door that also had a linear parameter of no
-            action, or of a panel whose stretch held other entities, it read 0 back each time and left the leaf as it was
-            (plugins v20b and v21, 24d-i and 24e-h).
+            A block takes a flip beside any other parameter, and more than one flip: a door with a Width its stretch follows, a
+            Hinge and a Swing. The flip's record names its grip (group 96), without which AutoCAD 2021 read a flip beside another
+            parameter back as 0 whatever it was set to.
             </para>
             </remarks>
             <exception cref="T:System.ArgumentNullException">Thrown when the name is null.</exception>
@@ -54129,8 +54130,6 @@
             coordinate is not a finite number, or the two points are within the point tolerance of <see cref="P:GeometryHelper.Tolerance.Default"/>
             of each other seen along z. Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block has a parameter already, of any kind, a flip among them.
-            Nothing is written then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddXYParameter(System.String,System.String,System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3)">
             <summary>
@@ -54166,8 +54165,6 @@
             coordinate is not a finite number, or the end point is not apart from the base point along x and along y beyond the
             point tolerance of <see cref="P:GeometryHelper.Tolerance.Default"/>. Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block has a flip parameter, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/>
-            says. Nothing is written then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddXYParameter(System.String,System.String,System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfBlockParameterValueSet,GeometryHelper.Dxf.DxfBlockParameterValueSet)">
             <summary>
@@ -54199,8 +54196,6 @@
             point tolerance of <see cref="P:GeometryHelper.Tolerance.Default"/>, or a value set does not hold its distance, the block's own.
             Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block has a flip parameter, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/>
-            says. Nothing is written then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Holding(GeometryHelper.Dxf.DxfBlockParameterValueSet,System.Double,System.String)">
             <summary>Refuses a value set of a distance that does not hold the distance given, the block's own, within the point tolerance of <see cref="P:GeometryHelper.Tolerance.Default"/>.</summary>
@@ -54255,8 +54250,6 @@
             written then.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the offset is not a finite number.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block has a flip parameter, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/>
-            says. Nothing is written then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddPolarStretchAction(GeometryHelper.Dxf.DxfBlockPolarParameter,GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})">
             <summary>
@@ -54315,6 +54308,9 @@
             <exception cref="T:System.InvalidOperationException">Thrown when the block cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
             <exception cref="T:System.NotSupportedException">Thrown when an entity is also worked on by another action of the block, other
             than a lookup: no sample of AutoCAD shows the order they would take. Nothing is written then.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddPolarStretchWithin(GeometryHelper.Dxf.DxfBlockPolarParameter,System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})">
+            <summary>A polar stretch action whose frame is a crossing polygon, as BACTION's CPolygon takes one.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Unpolar(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Boolean)">
             <summary>
@@ -54381,8 +54377,6 @@
             or an angle is not of its parameter's value set.
             Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block has a flip parameter, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/>
-            says. Nothing is written then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddBlockPropertiesTable(GeometryHelper.Geometry.GeoPoint3,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableRow})">
             <summary>
@@ -54433,8 +54427,6 @@
             value set, or two rows are the same. Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block has a block properties table already, as AutoCAD's
             Block Editor gives a block one, or cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block has a flip parameter, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/>
-            says. Nothing is written then.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfBlockTableRecord.BlockPropertiesTable">
             <summary>
@@ -54486,8 +54478,6 @@
             the point tolerance of <see cref="P:GeometryHelper.Tolerance.Default"/> of each other seen along z. Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block has an alignment parameter already, or cannot be
             dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block has a flip parameter, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/>
-            says. Nothing is written then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddBasePointParameter(GeometryHelper.Geometry.GeoPoint3)">
             <summary>
@@ -54506,8 +54496,6 @@
             <exception cref="T:System.ArgumentException">Thrown when a coordinate is not a finite number. Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block has a base point parameter already, or cannot be
             dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block has a flip parameter, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/>
-            says. Nothing is written then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddMoveAction(GeometryHelper.Dxf.DxfBlockLinearParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})">
             <summary>
@@ -54535,10 +54523,10 @@
             is of a type the library keeps as it is (<see cref="T:GeometryHelper.Dxf.DxfUnknownEntity"/>, and an OLE2FRAME, which it does not move yet).
             Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block has a flip action, or an entity is also copied by an
-            array action or turned by a polar stretch, or turned or scaled by a rotate or a scale action: AutoCAD 2021 worked a flip with a stretch out from
-            each INSERT's last state and did not flip an INSERT of such a block itself (plugins v20 and v20b), and stretched a
-            line it turned or scaled from where its last set left it (plugin v21, 24e-g). Nothing is written then.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown when an entity is also copied by an array action or turned by a polar
+            stretch, or turned or scaled by a rotate or a scale action (AutoCAD 2021 stretched a line it turned or scaled from where
+            its last set left it, plugin v21, 24e-g), or when a flip of the block mirrors a part of what the action, or the actions
+            of its parameter, work on (<see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddFlipAction(GeometryHelper.Dxf.DxfBlockFlipParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/>). Nothing is written then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddMoveAction(GeometryHelper.Dxf.DxfBlockLinearParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Double,System.Double)">
             <summary>
@@ -54715,8 +54703,8 @@
             <exception cref="T:System.ArgumentException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddMoveAction(GeometryHelper.Dxf.DxfBlockLinearParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/>
             says. Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block has a flip action, or an entity is also copied by an
-            array action or turned by a polar stretch, or held by a stretch or a move: AutoCAD 2021 scaled a line it also stretched from where its last set
+            <exception cref="T:System.NotSupportedException">Thrown when a flip of the block mirrors a part of what the action works on, or
+            an entity is also copied by an array action or turned by a polar stretch, or held by a stretch or a move: AutoCAD 2021 scaled a line it also stretched from where its last set
             left it, to (40, 20)-(180, 20) for a Width of 140 set after 120 where the block's values give (40, 20)-(200, 20)
             (plugin v21, 24e-g). Nothing is written then.</exception>
         </member>
@@ -54741,8 +54729,8 @@
             <exception cref="T:System.ArgumentException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddMoveAction(GeometryHelper.Dxf.DxfBlockLinearParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/>
             says. Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block has a flip action, or an entity is also copied by an
-            array action or turned by a polar stretch, or held by a stretch or a move: AutoCAD 2021 stretched a shaft it had turned a quarter turn along x,
+            <exception cref="T:System.NotSupportedException">Thrown when a flip of the block mirrors a part of what the action works on, or
+            an entity is also copied by an array action or turned by a polar stretch, or held by a stretch or a move: AutoCAD 2021 stretched a shaft it had turned a quarter turn along x,
             to (0, 155) for a Reach of 150 set after 200, where the block's values give (50, 105) (plugin v21, 24e-g). Nothing is
             written then.</exception>
         </member>
@@ -54754,27 +54742,43 @@
             <param name="parameter">The flip parameter of this block the action follows.</param>
             <param name="entities">The entities of the block to flip.</param>
             <remarks>
+            <para>
             A door leaf from (0, 0) to (90, 0) whose Hand runs along the y axis runs from (0, 0) to (-90, 0) as Hand is set to 1,
             and back as it is set to 0. The mirror is taken in the block's plane, about the vertical plane through the line. The
             action is written as AutoCAD saved the flip of ACadSharp's sample: the entities it flips, its connections Flip,
             UpdatedFlip, UpdatedBase and UpdatedEnd; its element named Flip1 after the parameter's Flip. An entity given twice is
-            taken once. A block of flip actions has no stretch, move, scale, rotate or array action, and its flip parameter no
-            other parameter beside it (<see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddFlipParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3)"/>): AutoCAD 2021 stretched a flipped panel from where its
-            last flip left it (plugin v20), and did not flip an INSERT of a block of a flip beside another parameter, reading
-            Hand back as 0 (plugins v20b and v21, 24d-i and 24e-h), though it flipped one of the block of the flip alone (24d-g).
+            taken once.
+            </para>
+            <para>
+            A flip goes with the block's other actions, given before or after it, as AutoCAD's Block Editor does where they are
+            selected with the objects to flip: every stretch, move, scale, rotate and array of which the flip holds all the
+            entities, and whose parameter's other actions it holds likewise, is listed by the flip with that parameter, so that
+            AutoCAD 2021 works it on the block's own shape and then flips it, whatever was set first. A door 0 to 100 wide with a
+            stretch of its right edge and a flip about x = 20: flipped, then its Width set to 150, its left edge stands at
+            x = -110, as when the Width was set first. A flip may mirror a part of what an action works on only where the two
+            give one result in either order: a move or a stretch along the reflection line, a scale about a point on it. A door
+            whose Width stretches the frame and scales the leaf and its swing about the hinge takes a flip of the leaf and the
+            swing alone about the wall line through the hinge. Two flips of one entity likewise: about one line, or two at a
+            right angle; AutoCAD 2021 worked two lines at another angle out from the last state of each INSERT.
+            </para>
+            <para>
             A locked attribute definition whose words the drawing's <see cref="P:GeometryHelper.Dxf.DxfDatabase.FontSearchPath"/> measures is flipped
-            as AutoCAD 2021 flips it, kept readable, upright and turned as before, its INSERTs' ATTRIBs moved with it (check F1b):
+            as AutoCAD 2021 flips it where the reflection line is square to its baseline, kept readable, upright and turned as before,
+            its INSERTs' ATTRIBs moved with it (check F1b):
             one aligned right, aligned or fitted on its baseline so that its first point is its second mirrored; one held by the
             middle of its words so that its second point is mirrored; any other so that the box of its ink is mirrored, "L1" of
             txt.shx 5 high at (20, 60, 0), its ink 6.67 wide, about x = 45 at (63.33, 60, 0).
+            </para>
             </remarks>
             <exception cref="T:System.ArgumentNullException">Thrown when the parameter, the entities or one of them is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddMoveAction(GeometryHelper.Dxf.DxfBlockLinearParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/>
             says, and when an entity is an attribute definition whose words the drawing's fonts do not measure, locked or not.
             Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block has a stretch, polar stretch, move, scale, rotate or array
-            action. Nothing is written then.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown when the flip mirrors a part of what another action, or the actions of
+            one parameter, work on and the order of the two tells, an arc a stretch holds by one end, an attribute definition
+            another action works on or one the flip would turn over, an entity a polar stretch works on, or an entity of another
+            flip whose line is neither this one's nor at a right angle to it. Nothing is written then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddArrayAction(GeometryHelper.Dxf.DxfBlockLinearParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Double)">
             <summary>
@@ -54810,8 +54814,8 @@
             says, and when an entity is an attribute definition, locked or not. Nothing is written then.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the spacing is not a finite number above the point tolerance.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block has a flip action, or an entity is also moved, stretched,
-            scaled, turned or copied by another action. Nothing is written then.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown when a flip of the block mirrors a part of what the array works on, or an
+            entity is also moved, stretched, scaled, turned or copied by another action. Nothing is written then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddArrayAction(GeometryHelper.Dxf.DxfBlockXYParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Double,System.Double)">
             <summary>
@@ -54860,7 +54864,7 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Placed(GeometryHelper.Geometry.GeoPoint3,System.String)">
             <summary>Refuses a point not of finite numbers.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Acted(GeometryHelper.Dxf.DxfBlockTableRecord,System.String,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.String)">
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Acted(GeometryHelper.Dxf.DxfBlockTableRecord,System.String,System.Int32,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.String,System.Double)">
             <summary>
             The entities an action works on, each once in the order given, once the parameter is found of this block and the block
             able to be dynamic: each of this block, not erased, nor of a type kept as it is, and an attribute definition only one
@@ -54875,16 +54879,6 @@
             of the library's move, scale and rotate where it was, and the ATTRIB of one a stretch moved (check D30).
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Alone(System.Boolean)">
-            <summary>
-            Refuses a flip parameter in a block of any other parameter, either way round: AutoCAD 2021 did not flip an INSERT of
-            a door whose block held a linear parameter of no action beside the flip, reading its Hand back as 0 each time it was
-            set to 1 (plugin v21, 24e-h), nor an INSERT of a panel whose stretch held other entities (plugins v20b and v21, 24d-i,
-            and AutoCAD's own save of it), though it flipped a door of the flip alone both ways (plugin v20, 24d-g). It read Hand
-            back as 0 again on the library's door of a flip beside a Width, stretching a jamb or of no action, once the library
-            kept an INSERT's history (plugin D30, x1).
-            </summary>
-        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Unturned(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Boolean)">
             <summary>
             Refuses an entity that a rotate or a scale of the block works on and a stretch or a move holds too, either way round:
@@ -54893,13 +54887,33 @@
             v21, 24e-g), so no value of such a block tells its shape.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Unflipped(System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Unflipped(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Int32,System.String,System.Double,System.Collections.Generic.List{System.String})">
             <summary>
-            Refuses a flip action in a block of a stretch, move, scale, rotate or array action, either way round: AutoCAD 2021
-            stretched the edges of a panel flipped about the y axis from where its last flip left them (to x = -250 for a Width
-            of 150, set after 200; plugin v20, 24d-i), and, the flip and the stretch holding other entities, did not flip an
-            INSERT of the block itself, reading its Hand back as 0 (plugin v20b), so such a block is not one AutoCAD works out
-            from its values.
+            Refuses an action and a flip of the block that would not give one result in either order. AutoCAD 2021 works out
+            an INSERT from the block where a flip is written holding an action and its parameter and all it works on
+            (<see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddFlipAction(GeometryHelper.Dxf.DxfBlockFlipParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/>): the action first, the flip after it. Otherwise it works from where the values were
+            set before, so a flip may mirror a part of what an action works on, or of what the actions of one parameter do,
+            only where the mirror and the action commute (<see cref="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Commutes(GeometryHelper.Geometry.GeoTransform3,System.String,GeometryHelper.Geometry.GeoPoint3,System.Nullable{GeometryHelper.Geometry.GeoVector3},System.Double)"/>): a move or a stretch along the reflection line, a scale about a point on it.
+            Two flips of one entity likewise: their lines are one, or cross at a right angle.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Chained(System.String)">
+            <summary>
+            The refusal of a flip that holds a parameter whose Chain actions is on: each flip set ran the chained actions again, so
+            that AutoCAD 2021's shape depended on the order the values were set in (check df1).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Chainable(System.Int32,System.String)">
+            <summary>Refuses Chain actions for a parameter, by its node id, that a flip of the block holds.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Parted(System.String)">
+            <summary>The refusal of a flip of a part of what an action of the kind works on, where the order of the two tells.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Offsettable(System.Int32,System.Double)">
+            <summary>
+            Refuses an angle offset for a move or a stretch, by its node id, that would turn it off the reflection line of a
+            flip mirroring a part of what it, or its parameter's actions, work on, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.Unflipped(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Int32,System.String,System.Double,System.Collections.Generic.List{System.String})"/> refuses such a
+            block when it is written; a block no flip takes such a part of, and one already past it, take any offset.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Unarrayed(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Boolean)">
@@ -57873,6 +57887,34 @@
             <param name="stop">What stops the reading anew.</param>
             <returns>The drawing.</returns>
             <exception cref="T:System.OperationCanceledException">Thrown when the token is stopped before the drawing is read anew.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.IsR12">
+            <summary>Whether the drawing is of R12: one that says AC1009, or that says no version and is not of R13 or later.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.ConvertR12(System.String,System.Collections.Generic.IReadOnlyList{System.String}@)">
+            <summary>
+            A new drawing of a later version holding what this drawing of R12 holds, as AutoCAD 2021 converts a drawing of R12
+            to its own version on opening it; this drawing stays as it is. Every entity keeps its handle, layer, colour,
+            linetype, extended data and place, and is given the subclass markers and owner the version has; a 2D polyline that
+            is neither curve nor spline fitted and has no extended data on a vertex is made a lightweight polyline; the
+            viewports keep their views. The header variables are those of the drawing, with AutoCAD's own for those a drawing
+            of R12 leaves out (TEXTSIZE 0.2, MEASUREMENT 0, INSUNITS 0); the tables get the block records, and the drawing
+            model space and paper space with the layouts Model and Layout1. A layer, linetype or application the entities name
+            and no table holds is added. Text is read in the code page of the file and kept: a DXF from R2007 on is UTF-8.
+            </summary>
+            <param name="version">The version: AC1015 (R2000), AC1018, AC1021, AC1024, AC1027 or AC1032 (R2018).</param>
+            <param name="said">What was read in another way than the file says, a sentence each; empty where nothing was.</param>
+            <returns>The drawing, its <see cref="P:GeometryHelper.Dxf.DxfDatabase.Filename"/> and <see cref="P:GeometryHelper.Dxf.DxfDatabase.OriginalFileName"/> those of this one.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the version is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the version is none of those six.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the drawing is not of R12.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown when the drawing holds an entity R12 has not and that the conversion
+            does not know, the message naming it: nothing is left out.</exception>
+            <exception cref="T:System.OverflowException">Thrown when the drawing holds a handle above FFFFFFFF00000000, which leaves no
+            room for those a later version needs. A <c>$HANDSEED</c> above it is passed over.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.ConvertR12(System.String,System.Collections.Generic.IReadOnlyList{System.String}@,System.Threading.CancellationToken)">
+            <summary>As <see cref="M:GeometryHelper.Dxf.DxfDatabase.ConvertR12(System.String,System.Collections.Generic.IReadOnlyList{System.String}@)"/>, stopped by a token.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Recover(System.String,GeometryHelper.Dxf.DxfRepairReport@)">
             <summary>
@@ -68461,6 +68503,12 @@
         <member name="P:GeometryHelper.Dxf.DxfBlockElement.AngleOffset">
             <summary>An action's angle offset in radians (move, stretch, polar stretch); nought for none.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockElement.FollowsBaseX">
+            <summary>Whether a move or a stretch takes its move along x from its parameter's base point (BaseXDelta), not from its end point.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockElement.FollowsBaseY">
+            <summary>The same along y (BaseYDelta).</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfBlockElement.RowSpacing">
             <summary>An array action's distance between rows (140), nought for none.</summary>
         </member>
@@ -68530,6 +68578,8 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.SetChainActions(GeometryHelper.Dxf.DxfBlockElement,System.Boolean)">
             <summary>Sets whether the parameter's actions work when another action edits it (281).</summary>
+            <exception cref="T:System.NotSupportedException">Thrown when it is turned on for a parameter, other than a flip parameter, that a
+            flip holds (<see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.Chainable(System.Int32,System.String)"/>); nothing is changed then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.SetMultiplier(GeometryHelper.Dxf.DxfBlockElement,System.Double)">
             <summary>Sets an action's distance multiplier.</summary>
@@ -68538,6 +68588,17 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.SetAngleOffset(GeometryHelper.Dxf.DxfBlockElement,System.Double)">
             <summary>Sets an action's angle offset in radians.</summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number is not finite.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown when the offset would turn a move or a stretch off the reflection
+            line of a flip of a part of what it works on (<see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.Offsettable(System.Int32,System.Double)"/>); nothing is changed then.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.SetFollowedPoint(GeometryHelper.Dxf.DxfBlockElement,System.Boolean,System.Boolean)">
+            <summary>
+            Sets the point of its parameter a move or a stretch follows, one point for x and one for y: both of the end point
+            (as an action is added), both of the base point (the start point of a linear or polar parameter), or one of each,
+            which is a corner of an XY parameter.
+            </summary>
+            <exception cref="T:System.NotSupportedException">Thrown when the action is no move or stretch, its parameter is not linear, polar
+            or XY, or one of each is asked of a parameter that is not XY.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.SetSpacing(GeometryHelper.Dxf.DxfBlockElement,System.Boolean,System.Double)">
             <summary>Sets an array action's distance between columns (141), and between rows (140), each above the point tolerance or nought for none.</summary>
@@ -70046,6 +70107,25 @@
             the block's own value leaves its entities as they are. Arrays are worked out after them all (<see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Copy(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfDatabase,GeometryHelper.Dxf.DxfBlockTableRecord)"/>).
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Commutes(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction)">
+            <summary>Whether a flip and another action give one result in either order, at any values.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Mirrors(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String)">
+            <summary>The mirror the flips at the values given give the parameter or the action of a node they hold; null where none mirrors it.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Show(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param,System.Boolean)">
+            <summary>
+            A position in the block's coordinates as a flip holding the parameter shows it, or back: an INSERT shows, and takes,
+            the position of a point parameter a flip holds where the flip mirrors it, while the block's actions work from where
+            it is unflipped.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Mirrored(System.Collections.Generic.KeyValuePair{System.String,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}},GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            The records of a parameter a flip holds, mirrored as AutoCAD 2021 wrote them: every point, and the direction after
+            the two points of a parameter turned up where one mirror or three have mirrored it.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Flipped(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfAttributeDefinition)">
             <summary>How far a flip at the values given moves an attribute definition of the block, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Readable(GeometryHelper.Dxf.DxfAttributeDefinition,GeometryHelper.Geometry.GeoTransform3)"/> moves it; nought where it is not flipped.</summary>
         </member>
@@ -70187,6 +70267,9 @@
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param.Chains">
             <summary>Whether the parameter chains its actions (281 of AcDbBlockParameter): moved by another action, its own follow.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param.Flips">
+            <summary>The flips that hold the parameter: its points are mirrored with what they mirror.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param.BaseNow(System.Collections.Generic.Dictionary{System.String,System.Double[]})">
             <summary>The base point now: the block's own, moved by what the moves carrying the parameter give it.</summary>
         </member>
@@ -70254,9 +70337,6 @@
             y, or the radius from its base point, the centre) and its value set; the dimensional constraint of the block's
             network it drives; and its two points as the last solution of the constraints placed them, where one did.
             </summary>
-        </member>
-        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Dimensional.Flips">
-            <summary>The flips that carry the parameter.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Dimensional.Mirrored">
             <summary>Whether a flip has mirrored the parameter's points: its record's normal is then up (0, 0, 1), as AutoCAD 2021 wrote DoorWidth's flipped.</summary>
@@ -70455,8 +70535,11 @@
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction.Rows">
             <summary>The row offset of an array (140).</summary>
         </member>
-        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction.ByBase">
-            <summary>Whether a stretch or a move follows its parameter's base point (BaseXDelta, BaseYDelta) rather than its end point.</summary>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction.ByBaseX">
+            <summary>Whether a stretch or a move takes its x from its parameter's base point (BaseXDelta) rather than its end point.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction.ByBaseY">
+            <summary>The same for y (BaseYDelta).</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction.Carried">
             <summary>The node ids of the parameters a move carries (the 91s its 70 counts), in their order; none for the others.</summary>
@@ -70658,7 +70741,7 @@
             to 148, 176), of none the flags 3, nought to a whole turn.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddPolarStretch(GeometryHelper.Dxf.DxfBlockPolarParameter,GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.DxfEntity,System.Collections.Generic.List{System.Int32}}},System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity})">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddPolarStretch(GeometryHelper.Dxf.DxfBlockPolarParameter,System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.DxfEntity,System.Collections.Generic.List{System.Int32}}},System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity})">
             <summary>
             Writes a polar stretch action driven by the end point of a polar parameter, as AutoCAD saved the polar stretch of
             ACadSharp's sample and of AutoCAD's own Annotation sample: the entities it stretches (330), its six connections
@@ -70669,7 +70752,7 @@
             named there too, and turned it alone named among the 331s only (plugin D25).
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddStretch(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.String,GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.DxfEntity,System.Collections.Generic.List{System.Int32}}},System.Double,System.Double)">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddStretch(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.String,System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.DxfEntity,System.Collections.Generic.List{System.Int32}}},System.Double,System.Double)">
             <summary>
             Writes a stretch action driven by the end point of a linear or an XY parameter (EndXDelta, EndYDelta): its frame of
             two corners, each entity with the indices of its points inside the frame, its distance multiplier and angle offset;
@@ -70796,6 +70879,64 @@
             has no graph.
             </summary>
         </member>
+        <member name="T:GeometryHelper.Dxf.DxfDynamicBlockWriter.Acting">
+            <summary>An action of a block as a flip is checked against it: see <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Actions(GeometryHelper.Dxf.DxfBlockTableRecord)"/>.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockWriter.Acting.Node">
+            <summary>Its node id.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockWriter.Acting.What">
+            <summary>"move", "stretch", "scale", "turn", "flip", "lookup", else the action's type.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockWriter.Acting.Parameter">
+            <summary>The node id of the parameter it follows.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockWriter.Acting.Entities">
+            <summary>The handles of the entities it works on.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockWriter.Acting.Angle">
+            <summary>The angle offset of a move and a stretch, in radians.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockWriter.Acting.Single">
+            <summary>Of a stretch, the handles of the entities it holds by one point (an arc by one end).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.HeldByAFlip(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32)">
+            <summary>Whether a flip action of the block lists the node of that id among what it holds (91).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Actions(GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>The actions of a block, in the order of the graph; read without writing anything.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.EntitiesOf(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfItem)">
+            <summary>The handles of the entities an action holds: its 330s but those of the graph's objects.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Commutes(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.String,System.Int32,System.Double)">
+            <summary>
+            Whether what an action of a block does gives one result before and after the flip of a flip parameter, both told by
+            their node ids, the other being another flip parameter where <paramref name="what"/> is "flip"; see
+            <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Commutes(GeometryHelper.Geometry.GeoTransform3,System.String,GeometryHelper.Geometry.GeoPoint3,System.Nullable{GeometryHelper.Geometry.GeoVector3},System.Double)"/>. Read without writing anything.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Commutes(GeometryHelper.Geometry.GeoTransform3,System.String,GeometryHelper.Geometry.GeoPoint3,System.Nullable{GeometryHelper.Geometry.GeoVector3},System.Double)">
+            <summary>
+            Whether what an action does, at any value of its parameter, gives one result before and after a mirror: worked out
+            from the matrices of the changes it can make. A move and a stretch translate, along the direction of a linear
+            parameter (<paramref name="along"/>) turned by the angle offset, or anywhere in the plane for another parameter (no
+            <paramref name="along"/>); a scale scales about the parameter's base point; a rotate turns about it. So a move along
+            the reflection line and a scale about a point on it commute, and a rotate, a polar stretch and an array do not.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Mirror(GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3)">
+            <summary>The mirror about the line through two points, upright on the block's plane.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.NodeId(GeometryHelper.Dxf.DxfItem)">
+            <summary>The node id of an object of the evaluation graph; -1 where it has none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Along(GeometryHelper.Dxf.DxfItem)">
+            <summary>The direction of a flip parameter's reflection line along x and y; null where its points cannot be read.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Nodes(GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>The objects of the nodes of a block's evaluation graph, read without writing anything.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Has(GeometryHelper.Dxf.DxfBlockTableRecord,System.String)">
             <summary>Whether the evaluation graph of a block holds a node of a type, read without writing anything.</summary>
         </member>
@@ -70893,6 +71034,12 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Remove(System.Int32)">
             <summary>Takes a node and every edge that touches it out of the graph; the ids of the others stay, and the next id is not one given before.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Unlink(System.Int32,System.Int32)">
+            <summary>Takes the edges from one node to another, by their places in the graph, out of it.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Unlink(System.Predicate{System.Int32[]})">
+            <summary>Takes the edges the test picks out of the graph, the links of the others to their pairs kept.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Name(System.String,System.Int32)">
             <summary>Gives the graph's record the extended data of an application naming a node by its id (1071), as AutoCAD names its block properties table (AcadBPTGraphNodeId).</summary>
         </member>
@@ -70918,6 +71065,43 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Write">
             <summary>Writes the record anew after its subclass marker: the last id given, twice, then the nodes and the edges.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Carrying">
+            <summary>What goes over with a flip: the node ids of the parameters and of the actions.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Carrying.Left">
+            <summary>The parameters the flip cannot hold: an action of theirs works on an entity it leaves.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.CarryInFlips">
+            <summary>
+            Gives each flip action what goes over with the entities it mirrors, as AutoCAD 2021 wrote the flips of its Door
+            sample: the parameters all of whose actions have all their entities among the flip's, those actions, and the
+            parameters' grips. The node ids of the parameters and actions are listed after the count 70 (91), their objects and
+            the grips among what the flip works on (330), and an edge leads from the flip to each action, so that the action is
+            worked before the flip. Without them AutoCAD 2021 stretched a flipped panel from where its last flip left it. An
+            action of a parameter the flip cannot hold is not listed either: AutoCAD 2021 mirrored the angle offset of one
+            that was, and not the parameter's change it turns (check df1). A flip holds another flip parameter where it
+            mirrors all that one's flip does and the two lines cross at a right angle. Only what an edit changes is written: a
+            flip AutoCAD made keeps what it was given in BEDIT where the block is edited elsewhere.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Carries">
+            <summary>What the rule of <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.CarryInFlips"/> gives each flip action of the graph as it stands, by the flip's node id.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Carry(System.Int32,System.Collections.Generic.List{System.Int32},System.Collections.Generic.List{System.Int32},System.Collections.Generic.List{System.Int32},System.Collections.Generic.List{System.Int32})">
+            <summary>
+            Writes into a flip action's record the parameters and actions it now holds, by their node ids, that it does not
+            list yet, with the edges to the actions, and takes off those it holds no more.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Uncarry(System.Collections.Generic.List{System.Int32},System.Collections.Generic.List{System.String})">
+            <summary>Takes the nodes about to be removed, by their ids and handles, off what each action left holds.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.ParameterOf(GeometryHelper.Dxf.DxfItem)">
+            <summary>The id of the parameter an action follows: the first connection (92) after its selection; -1 for none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Square(System.Int32,System.Int32)">
+            <summary>Whether the reflection lines of two flip parameters, by their ids, cross at a right angle.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.ListInStates">
             <summary>
@@ -71023,6 +71207,16 @@
             A rotation parameter: the angle of the line from its base point to its end point, from that to its base angle point
             (1011 of its own, the fourth point saved), counter-clockwise, from nought up to a whole turn.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Mirrored(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue})">
+            <summary>
+            Whether a flip has mirrored the points a parameter's record keeps: the direction after its two points, down (0, 0,
+            -1) where not, is up, as AutoCAD 2021 wrote the records of a parameter a flip holds. Every point of the record is
+            mirrored then, the base angle point of a rotation and of a polar parameter too, and an angle runs the other way round.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.PolarAngle(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Double[],System.Double[])">
+            <summary>The angle of a polar parameter from its record's points: of the line to its end point from the x axis, or, mirrored by a flip, from the fourth point back to the line.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Point(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Double,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockReferenceProperty})">
             <summary>A point parameter: its position's x and y, the label (303) with " X" and " Y" after it, both of its description (304).</summary>
@@ -72116,6 +72310,13 @@
             whatever this says.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.ReducesToR12">
+            <summary>
+            Whether what a file of R12 has no place for in an entity's own look (its lineweight, linetype scale, visibility and
+            true colour) is left out of a copy added to this one, as SAVEAS to R12 leaves it out, rather than refused: a copy
+            keeps the groups R12 has. A kind of entity R12 has not is refused all the same.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.SayDangling">
             <summary>
             Says in one Debug line the INSERTs <see cref="M:GeometryHelper.Dxf.DxfFile.Adopt(GeometryHelper.Dxf.DxfSpace,GeometryHelper.Dxf.DxfItem)"/> copied in for the call that ends that name a block their drawing
@@ -72155,6 +72356,19 @@
             <summary>
             Whether a dimension style of the origin, of R13 or later, is copied into this drawing of R12 in the form of R12, as
             <see cref="M:GeometryHelper.Dxf.DxfFile.CopyDimStyleIntoR12(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile.Rec,System.String)"/> writes it: so that a dimension copied into R12 names a style the drawing has.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.LinetypeIntoR12(GeometryHelper.Dxf.DxfFile,System.String)">
+            <summary>
+            Whether a linetype of the origin, of R13 or later, is copied into this drawing of R12 in the form of R12, as
+            <see cref="M:GeometryHelper.Dxf.DxfFile.CopyLinetypeIntoR12(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile.Rec,System.String)"/> writes it: so that what is copied into R12 keeps its linetype.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CopyLinetypeIntoR12(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile.Rec,System.String)">
+            <summary>
+            Writes a linetype of a drawing of R13 or later into this one of R12 as SAVEAS to R12 writes it: its description
+            (3), alignment (72), count (73), length (40) and dashes (49). The texts and shapes of a complex linetype, which R12
+            has not, are left out, so it is the plain dashes and gaps.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.RecordsCopy(GeometryHelper.Dxf.DxfFile)">
@@ -72284,6 +72498,9 @@
             tag, flags, length and vertical justification), or whether all go under the last (a VERTEX, whose AcDbVertex has
             none). Null for a type with no form of R13 here, as a DIMENSION.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.R13Markers(System.String,System.Func{System.Int32,System.Int32},System.Collections.Generic.HashSet{System.Int32}@,System.Boolean@)">
+            <summary>The markers <see cref="M:GeometryHelper.Dxf.DxfFile.MarkersOf(GeometryHelper.Dxf.DxfFile.Rec,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Pair},System.Collections.Generic.HashSet{System.Int32}@,System.Boolean@)"/> gives a type, its flags asked for by group code.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Written(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile.Rec,System.String,System.String,System.Boolean,System.Boolean,System.Boolean,System.Boolean)">
             <summary>A record of another file in this one's forms: given AutoCAD's markers, written in the forms of R12, or copied as it is.</summary>
@@ -73696,13 +73913,16 @@
             INSERTs, none of which an object holds.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.SetGroup(GeometryHelper.Dxf.DxfItem,System.Int32,System.String,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfFile.SetGroup(GeometryHelper.Dxf.DxfItem,System.Int32,System.String,System.Boolean,System.String)">
             <summary>
             Sets a group of the look of an entity's record: the value of the first group of its code in place, or a new group
             where AutoCAD writes it, or none where the value is null. A layer is set on the vertices and the end of a POLYLINE
             and the end of an INSERT's attributes too, where they name one; every group of the look of a POLYLINE is set on its
             vertices, as <see cref="F:GeometryHelper.Dxf.DxfFile.VertexLook"/> says.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.IsOnLayer(GeometryHelper.Dxf.DxfFile.Rec,System.String)">
+            <summary>Whether a record names a layer (group 8), letters of either case the same.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.WithGroup(GeometryHelper.Dxf.DxfFile.Rec,System.Int32,System.String,System.Boolean,GeometryHelper.Dxf.DxfFile.Rec@,System.Boolean)">
             <summary>
@@ -75563,6 +75783,9 @@
             <exception cref="T:System.ArgumentException">Thrown when the name set is empty, has a space at either end, or has a
             control character or one of &lt; &gt; / " : ; ? * | = ` in it, which AutoCAD does not take in a name.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the entity is of a block or removed.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfItem.SetLayerOfHead(System.String)">
+            <summary>Sets the layer of the entity, and of those of its parts that are on the layer it was on.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfItem.Colour">
             <summary>
@@ -78863,6 +79086,24 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Say(System.Collections.Generic.IList{System.String})">
             <summary>Tells what was left out and what was replaced, a sentence each, the kinds in order.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.FromR12(GeometryHelper.Dxf.DxfFile,System.Int32,System.String,System.Collections.Generic.IList{System.String},System.Threading.CancellationToken,System.Int32@,System.String@)">
+            <summary>
+            The drawing of an R12 file in the version, as the bytes of a DXF; <paramref name="kept"/> the text instead where
+            the bytes are not what is kept of it, as <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.ConvertToBytes(System.String,System.Int32,System.Collections.Generic.IList{System.String},System.String,System.Int32@,System.String@,System.Boolean@)"/>.
+            </summary>
+            <param name="source">The R12 drawing.</param>
+            <param name="target">The version, as 1032.</param>
+            <param name="skeleton">The text of the empty drawing of the version.</param>
+            <param name="said">What was changed in a way worth telling, a sentence each.</param>
+            <param name="stop">What stops the conversion.</param>
+            <param name="length">How many bytes of the array are the file's.</param>
+            <param name="kept">The text where the bytes are not given.</param>
+            <exception cref="T:System.NotSupportedException">Thrown when the drawing holds a record R12 has not.</exception>
+            <exception cref="T:System.OverflowException">Thrown when a handle of the drawing leaves no room for new ones.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.WithoutDimensions(System.String,System.Int32)">
+            <summary>The text of an empty drawing with no dimension variable but the current style's name.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.IsMTextAttributeEntity(System.String)">
             <summary>Whether <paramref name="entityType"/> is an attribute entity (<c>ATTDEF</c> or <c>ATTRIB</c>) that can hold an inline embedded MTEXT.</summary>
@@ -86227,6 +86468,12 @@
             <exception cref="T:System.ArgumentException">Thrown when the name set is empty, has a space at either end, or has a control
             character or one of &lt; &gt; / " : ; ? * | = ` in it, which AutoCAD does not take in a name.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the entity is erased.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfEntity.RenameLayer(System.String)">
+            <summary>
+            Sets the layer of an entity of a drawing as <see cref="P:GeometryHelper.Dxf.DxfEntity.Layer"/> does, but leaves the parts that are on layers of
+            their own (a vertex, a SEQEND) where they are: for giving an entity another name for its layer and back.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfEntity.ColorIndex">
             <summary>

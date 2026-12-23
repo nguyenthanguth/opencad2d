@@ -112,6 +112,22 @@ namespace OpenCAD2D.Mcp
         /// <summary>Gets or sets the rows of a lookup table; omitted for another kind.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<LookupRowRow> LookupRows { get; set; }
+
+        /// <summary>Gets or sets the descriptions of the properties, parallel to the labels; omitted where all are empty.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<string> Descriptions { get; set; }
+
+        /// <summary>Gets or sets false for a property the Properties palette does not show; omitted where it does.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? ShowProperties { get; set; }
+
+        /// <summary>Gets or sets true for a parameter whose actions work when another action edits it; omitted where they do not.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? ChainActions { get; set; }
+
+        /// <summary>Gets or sets where the label stands, <c>[x, y]</c>; omitted for none.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public double[] LabelAt { get; set; }
     }
 
     /// <summary>One state of a visibility parameter.</summary>
@@ -147,5 +163,17 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>Gets or sets how many entities of the block the action works on.</summary>
         public int Entities { get; set; }
+
+        /// <summary>Gets or sets the point of the parameter a move or a stretch follows: <c>start</c>, <c>xCorner</c> or <c>yCorner</c>; omitted for the end point.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string ParameterPoint { get; set; }
+
+        /// <summary>Gets or sets the distance multiplier of a move or a stretch; omitted for 1.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public double? Multiplier { get; set; }
+
+        /// <summary>Gets or sets the angle offset of a move or a stretch, in degrees; omitted for none.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public double? AngleOffset { get; set; }
     }
 }

@@ -524,6 +524,7 @@ namespace OpenCAD2D.Mcp
             if (
                 !string.IsNullOrEmpty(linetype)
                 && !records.LinetypeTable.Has(linetype)
+                && linetype.IndexOf('|') < 0
                 && !string.Equals(linetype, "BYLAYER", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(linetype, "BYBLOCK", StringComparison.OrdinalIgnoreCase)
                 && drawing.Linetypes().Any(l => string.Equals(l, linetype, StringComparison.OrdinalIgnoreCase))

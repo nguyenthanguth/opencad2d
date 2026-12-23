@@ -309,7 +309,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether a record is one an external reference brought: a | in its name.</summary>
-        private static bool IsOfReference(string name) => name.IndexOf('|') >= 0;
+        internal static bool IsOfReference(string name) => name.IndexOf('|') >= 0;
 
         /// <summary>
         /// The records named after an external reference that a copy brought into a drawing without it (an object drawn in

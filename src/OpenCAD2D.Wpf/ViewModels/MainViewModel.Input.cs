@@ -371,7 +371,17 @@ namespace OpenCAD2D.Wpf
                 : SelectColorViewModel.Text(_current.Document.Database.Cecolor);
             set
             {
-                if (_current == null || value == null || value == CurrentColor)
+                if (_current == null || value == null)
+                {
+                    return;
+                }
+
+                if (value != MoreColorsOption)
+                {
+                    CancelBoxPick(nameof(CurrentColor));
+                }
+
+                if (value == CurrentColor)
                 {
                     return;
                 }

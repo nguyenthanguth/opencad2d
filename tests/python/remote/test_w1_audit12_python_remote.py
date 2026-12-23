@@ -172,7 +172,7 @@ def test_row2_round4_polyline_text_mtext_dimension_and_queue_survival_on_remote(
 
 
 def test_row22_remote_commit_maps_handles_by_ticket_on_r12_drawing(cad_app: App, tmp_path: Path) -> None:
-    """Row #22: in an R12 drawing where MTEXT yields no handle, the subsequent LINE must still receive its real handle."""
+    """Row #22: an R12 drawing is brought to 2018 as it is opened, so an MTEXT and the LINE after it each get their own handle."""
     r12_path = tmp_path / "r12.dxf"
     db = DxfDatabase("AC1027")
     db.Save(str(r12_path), "AC1009")
@@ -182,11 +182,10 @@ def test_row22_remote_commit_maps_handles_by_ticket_on_r12_drawing(cad_app: App,
     line = drawing.add_line((0, 0), (10, 0))
     handles = drawing.commit()
 
-    # MTEXT in R12 is exploded into TEXTs and gets no single handle; LINE must get the real handle, not stay '~2'.
-    assert len(handles) == 1
-    assert line.handle == handles[0]
-    assert not line.handle.startswith("~")
+    assert handles == [mtext.handle, line.handle]
+    assert not any(handle.startswith("~") for handle in handles)
     assert mtext.handle != line.handle
+    assert drawing.entity(line.handle).net.GetType().Name == "DxfLine"
 
 
 # ---- Row #23 (MEDIUM): failed to_coco must not leak stale _snapshot to subsequent render -----------------------------

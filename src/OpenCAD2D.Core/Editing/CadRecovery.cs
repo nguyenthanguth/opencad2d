@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -59,6 +60,7 @@ namespace OpenCAD2D
             else
             {
                 database = CadDocument.AsAutoCadReads(DxfDatabase.Recover(openPath, out report));
+                lost = CadR12.Sentences(database).ToList();
             }
 
             // As a file opened is: a drawing of R2007 or later with no list of scales is given the default list.

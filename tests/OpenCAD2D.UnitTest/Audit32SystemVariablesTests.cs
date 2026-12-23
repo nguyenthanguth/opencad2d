@@ -688,11 +688,21 @@ namespace OpenCAD2D.UnitTest
             return CadDocument.Open(path);
         }
 
+        // The drawing as its file is, a DXF of R12 left of R12: opened by CadDocument.Open it is brought to AutoCAD 2018, which
+        // has the dictionary these cases are without.
+        private CadDocument UnconvertedDxfText(string fileName, string dxf)
+        {
+            Directory.CreateDirectory(_folder);
+            string path = Path.Combine(_folder, fileName);
+            File.WriteAllText(path, dxf);
+            return CadDocument.From(DxfDatabase.Open(path), fileName);
+        }
+
         private CadDocument MinimalEntitiesOnlyDxf() =>
-            OpenDxfText("minimal.dxf", "0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n");
+            UnconvertedDxfText("minimal.dxf", "0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n");
 
         private CadDocument MinimalR12Dxf() =>
-            OpenDxfText(
+            UnconvertedDxfText(
                 "r12.dxf",
                 "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n"
             );
@@ -849,7 +859,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(".", LispGet(s1, "HPLAYER"));
 
             // On an R12 DXF with a layer table and no variable dictionary, -HATCH LAyer uses StoreMemory (undoable, leaves drawing clean).
-            CadDocument r12 = OpenDxfText(
+            CadDocument r12 = UnconvertedDxfText(
                 "r12-layer.dxf",
                 "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n"
                     + "0\nSECTION\n2\nTABLES\n"

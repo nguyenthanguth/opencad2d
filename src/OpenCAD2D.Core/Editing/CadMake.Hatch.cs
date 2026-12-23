@@ -105,7 +105,7 @@ namespace OpenCAD2D
                 && !string.Equals(linetype, "CONTINUOUS", StringComparison.OrdinalIgnoreCase)
             )
             {
-                if (!document.Database.LinetypeTable.Has(linetype))
+                if (!CadLinetypes.CanBeGiven(document.Database, linetype))
                 {
                     throw new ArgumentException("The drawing has no linetype " + linetype + ".");
                 }

@@ -1331,6 +1331,304 @@ namespace OpenCAD2D
             Measured(document, table, () => table.RecomputeTableBlock());
 
         /// <summary>
+        /// Gives each table an edit added, a copy or a pasted one, a picture block of its own where it came with that of
+        /// another table, as every table of AutoCAD has: the library moves and turns the picture of a table only where no
+        /// other names it. A table that is the one the picture was drawn for moved, turned or scaled alike gets a copy of the
+        /// picture's entities carried to where it stands, another program's too: nothing is measured again, and the borders
+        /// AutoCAD drew that the library does not draw are kept. Any other is drawn anew. A table that cannot be drawn keeps
+        /// the block it came with.
+        /// </summary>
+        internal static void GiveOwnPictures(CadDocument document, CadEditScope scope)
+        {
+            List<DxfTable> added = scope
+                .Records.Where(r => r.Kind == CadEditRecordKind.Added)
+                .Select(scope.AddedEntityOf)
+                .OfType<DxfTable>()
+                .Where(t => !t.IsErased && t.BlockTableRecord != null)
+                .Distinct()
+                .ToList();
+
+            if (added.Count == 0)
+            {
+                return;
+            }
+
+            var tables = new List<DxfTable>();
+
+            foreach (DxfBlockTableRecord block in document.Database.BlockTable)
+            {
+                tables.AddRange(
+                    block.AllItems().Where(i => i.Type == "ACAD_TABLE").Select(DxfEntity.Of).OfType<DxfTable>()
+                );
+            }
+
+            var fresh = new HashSet<string>(added.Select(t => t.Handle), StringComparer.OrdinalIgnoreCase);
+
+            // For each picture, how many tables still name it, and the one it is taken to be drawn for: a table that was there
+            // before, else the first of the new.
+            var named = new Dictionary<string, (int Holders, DxfTable Drawn, bool Old)>(
+                StringComparer.OrdinalIgnoreCase
+            );
+
+            foreach (DxfTable table in tables)
+            {
+                if (table.BlockTableRecord?.Name is string name)
+                {
+                    bool old = !fresh.Contains(table.Handle);
+                    named[name] = !named.TryGetValue(name, out var known)
+                        ? (1, table, old)
+                        : (known.Holders + 1, !known.Old && old ? table : known.Drawn, known.Old || old);
+                }
+            }
+
+            foreach (DxfTable table in added)
+            {
+                DxfBlockTableRecord picture = table.BlockTableRecord;
+
+                if (!named.TryGetValue(picture.Name, out var known) || !CanDraw(table))
+                {
+                    continue;
+                }
+
+                bool shared = known.Holders > 1;
+
+                if (!shared && ReferenceEquals(known.Drawn, table))
+                {
+                    continue;
+                }
+
+                GeoTransform3 carried = Carrying(known.Drawn, table);
+
+                if (carried == null)
+                {
+                    RedrawKeepingRows(table, document);
+                }
+                else if (shared)
+                {
+                    CopyPicture(document, table, picture, carried);
+                }
+                else
+                {
+                    // The last to name the block: what is in it was drawn for another, and is carried where it lies.
+                    Carry(picture, carried);
+                }
+
+                named[picture.Name] = (known.Holders - 1, known.Drawn, known.Old);
+            }
+        }
+
+        /// <summary>
+        /// Gives a table that names a picture another table names too a block of its own holding a copy of the picture's
+        /// entities, with nothing measured; one with no picture is drawn.
+        /// </summary>
+        internal static void GiveOwnPicture(DxfTable table, CadDocument document)
+        {
+            DxfBlockTableRecord picture = table.BlockTableRecord;
+
+            if (!CanDraw(table))
+            {
+                return;
+            }
+
+            if (picture == null)
+            {
+                RedrawKeepingRows(table, document);
+            }
+            else
+            {
+                CopyPicture(document, table, picture, GeoTransform3.Identity);
+            }
+        }
+
+        // Gives the table a new block holding copies of the entities of the picture, naming it as the library's
+        // RecomputeTableBlock names the one it makes (groups 2 and 343), without drawing the table: that measures every word
+        // and looks through the whole drawing for each table.
+        private static void CopyPicture(
+            CadDocument document,
+            DxfTable table,
+            DxfBlockTableRecord picture,
+            GeoTransform3 carried
+        )
+        {
+            var own = new DxfBlockTableRecord { Name = "*T" };
+            document.Database.BlockTable.Add(own);
+            var groups = new DxfDimGroups(table.Item);
+            int[] order = { 2, 343 };
+            int cell = groups.Find(171, groups.Sub);
+            var head = new DxfDimGroups.Range(groups.Sub.From, cell < 0 ? groups.Sub.To : cell);
+            groups.Set(2, own.Name, groups.Base, order);
+            groups.Set(343, own.Handle, head, order);
+            groups.Write(order);
+
+            foreach (DxfEntity part in picture.ToList())
+            {
+                own.AppendEntity((DxfEntity)part.Clone());
+            }
+
+            own.Origin = picture.Origin;
+            Carry(own, carried);
+        }
+
+        private static void Carry(DxfBlockTableRecord picture, GeoTransform3 carried)
+        {
+            if (carried.IsIdentity(Tolerance.Default))
+            {
+                return;
+            }
+
+            foreach (DxfEntity part in picture.ToList())
+            {
+                part.TransformBy(carried);
+            }
+
+            picture.Origin = carried.Transform(picture.Origin);
+        }
+
+        // Another program's table may be of no rows or no direction, which the library cannot draw.
+        internal static bool CanDraw(DxfTable table) =>
+            table.NumRows > 0 && table.NumColumns > 0 && table.Direction.Length > Tolerance.Default.EqualPoint;
+
+        /// <summary>
+        /// Gives the cells of a copy of a table that was scaled before it was put in a drawing the words AutoCAD gives it:
+        /// a cell with no height of its own has its table style's, or the table's for its kind of row, which the library
+        /// scales only for a table it scales where it stands. A transformation that does not scale alike changes nothing.
+        /// </summary>
+        internal static void ScaleStyledWords(DxfTable source, DxfTable scaled, GeoTransform3 by)
+        {
+            double scale = by.Transform(GeoVector3.XAxis).Length;
+
+            if (
+                Math.Abs(scale - 1.0) <= 1E-9
+                || Math.Abs(by.Transform(GeoVector3.YAxis).Length - scale) > 1E-9 * scale
+                || scaled.NumRows != source.NumRows
+                || scaled.NumColumns != source.NumColumns
+            )
+            {
+                return;
+            }
+
+            var looks = new Looks(source);
+
+            for (int row = 0; row < source.NumRows; row++)
+            {
+                double height = looks.Height(source.RowType(row)) * scale;
+
+                for (int column = 0; column < source.NumColumns; column++)
+                {
+                    if (source.TextHeight(row, column) == null)
+                    {
+                        scaled.SetTextHeight(row, column, height);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// <see cref="ScaleStyledWords(DxfTable, DxfTable, GeoTransform3)"/> for the tables among the pieces a block reference
+        /// was taken apart into.
+        /// </summary>
+        internal static void ScaleStyledWords(DxfBlockReference insert, IEnumerable<DxfEntity> pieces)
+        {
+            List<DxfTable> scaled = pieces.OfType<DxfTable>().ToList();
+
+            if (scaled.Count == 0 || insert.BlockTableRecord == null)
+            {
+                return;
+            }
+
+            List<DxfTable> sources = insert.BlockTableRecord.OfType<DxfTable>().Where(t => !t.IsErased).ToList();
+
+            if (sources.Count != scaled.Count)
+            {
+                return;
+            }
+
+            for (int k = 0; k < sources.Count; k++)
+            {
+                ScaleStyledWords(sources[k], scaled[k], insert.BlockTransform);
+            }
+        }
+
+        // What carries the entities of the picture drawn for one table, within its block, to the picture of another that is
+        // the same table moved, turned or scaled alike; null where no such placement makes the one's cells the other's.
+        private static GeoTransform3 Carrying(DxfTable drawn, DxfTable table)
+        {
+            int rows = drawn.NumRows;
+            int columns = drawn.NumColumns;
+
+            if (
+                table.NumRows != rows
+                || table.NumColumns != columns
+                || table.FlowDirection != drawn.FlowDirection
+                || !CanDraw(drawn)
+            )
+            {
+                return null;
+            }
+
+            double[] widths = Sizes(columns, drawn.ColumnWidth);
+            double[] heights = Sizes(rows, drawn.RowHeight);
+            double scale = Sizes(columns, table.ColumnWidth).Sum() / widths.Sum();
+
+            if (
+                !(scale > 0.0)
+                || Enumerable
+                    .Range(0, columns)
+                    .Any(c => Math.Abs(table.ColumnWidth(c) - scale * widths[c]) > Tolerance.Default.EqualPoint)
+                || Enumerable
+                    .Range(0, rows)
+                    .Any(r => Math.Abs(table.RowHeight(r) - scale * heights[r]) > Tolerance.Default.EqualPoint)
+            )
+            {
+                return null;
+            }
+
+            GeoVector3[] from = Axes(drawn);
+            GeoVector3[] to = Axes(table);
+            var world = new double[4, 4];
+
+            for (int i = 0; i < 3; i++)
+            {
+                for (int j = 0; j < 3; j++)
+                {
+                    world[i, j] = scale * Enumerable.Range(0, 3).Sum(k => Part(to[k], i) * Part(from[k], j));
+                }
+            }
+
+            world[3, 3] = 1.0;
+            var turn = new GeoTransform3(world);
+
+            // Mirrored and the like, a table stands where no turn puts the other's cells.
+            IEnumerable<GeoVector3> Corners(DxfTable t) =>
+                t.GetCellExtents(0, 0, false)
+                    .Concat(t.GetCellExtents(rows - 1, columns - 1, false))
+                    .Select(p => p - t.Position);
+
+            if (
+                !Corners(drawn)
+                    .Zip(Corners(table), (a, b) => turn.Transform(a).IsEqualTo(b, Tolerance.Default))
+                    .All(x => x)
+            )
+            {
+                return null;
+            }
+
+            // A block's entities stand in the system of their table's normal, from its point, as the library turns them.
+            return DxfDimension.Frame(table.Normal, true) * turn * DxfDimension.Frame(drawn.Normal, false);
+
+            GeoVector3[] Axes(DxfTable t)
+            {
+                GeoVector3 along = t.Direction.Divide(t.Direction.Length);
+                return new[] { along, t.Normal.CrossProduct(along), t.Normal };
+            }
+
+            double Part(GeoVector3 v, int i) =>
+                i == 0 ? v.X
+                : i == 1 ? v.Y
+                : v.Z;
+        }
+
+        /// <summary>
         /// Draws a table anew in its block as AutoCAD lays it out: each row first grown to hold the tallest of its cells
         /// (<see cref="FitRows"/>), never shrunk, then its block drawn (<see cref="DxfTable.RecomputeTableBlock"/>), in the
         /// fonts of the document given; with none, the rows keep their heights.

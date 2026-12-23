@@ -43,6 +43,14 @@ namespace OpenCAD2D
     public static class CadLinetypes
     {
         /// <summary>
+        /// Whether the drawing's own objects, current setting and layers can be given a linetype by its name: the drawing
+        /// holds it and no external reference brought it. AutoCAD 2021 gives <c>xr|DASHED</c> to none of them
+        /// (<c>Invalid linetype name.</c>, entmod nil) and refuses a DXF whose current linetype it is.
+        /// </summary>
+        internal static bool CanBeGiven(DxfDatabase database, string name) =>
+            database.LinetypeTable.Has(name) && !CadCommands.IsOfReference(name);
+
+        /// <summary>
         /// Loads linetypes into a document as one undo step, named as given: each of a file on disk through the library's
         /// loader, each of <see cref="CadLinetypeFile.BuiltInName"/> from its definition; one the drawing has already passed
         /// over, one the drawing cannot take (its text style or shape missing) refused alone, the others loaded. DASHED of

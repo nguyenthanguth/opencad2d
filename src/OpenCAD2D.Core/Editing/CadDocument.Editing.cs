@@ -65,6 +65,9 @@ namespace OpenCAD2D
         private int _savedPosition;
         private bool _modifiedSinceSave;
         private bool _hasPath;
+
+        // The drawing was brought from a DXF of R12 and is not saved since: its file is of R12 still.
+        private bool _fromR12;
         private int? _entityCount;
         private int _ownerDepth;
         private bool _quietIfEmpty;
@@ -257,6 +260,12 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether the drawing has a file of its own to <see cref="Save()"/> to: it was opened from one or saved as one.</summary>
         public bool HasFile => _hasPath;
+
+        /// <summary>
+        /// Whether a save has to name a file: the drawing has none, or it is a DXF of R12 brought to AutoCAD 2018 on opening,
+        /// whose file AutoCAD's QSAVE does not write over but asks a name.
+        /// </summary>
+        internal bool NeedsSaveAs => !_hasPath || _fromR12;
 
         /// <summary>
         /// Gets the number of entities in model space, as the file list shows it ("DXF · 412 entities"): counted when first asked
@@ -603,6 +612,8 @@ namespace OpenCAD2D
 
                     // A framed text of a drawing older than R2018 changed takes its border polyline out with it.
                     CadTextBorders.Follow(this, planned, scope);
+
+                    CadTableEditor.GiveOwnPictures(this, scope);
 
                     // The objects constraints tie to what the edit changed move to keep them (or the edit is taken back); what they
                     // move is what the other associations then follow, as if the edit had moved it.
@@ -1551,7 +1562,8 @@ namespace OpenCAD2D
 
         /// <summary>Saves the drawing to the file it was opened from or last saved as.</summary>
         /// <exception cref="InvalidOperationException">Thrown when the drawing has no file yet (it was opened from a stream or
-        /// given in memory) or a group of edits is open; use <see cref="SaveAs(string)"/>.</exception>
+        /// given in memory), was opened from a DXF of R12 and not saved since, or a group of edits is open; use
+        /// <see cref="SaveAs(string)"/>.</exception>
         public void Save() => Save(false);
 
         /// <summary>
@@ -1567,6 +1579,13 @@ namespace OpenCAD2D
             if (!_hasPath)
             {
                 throw new InvalidOperationException("The drawing has no file yet: save it with SaveAs.");
+            }
+
+            if (_fromR12)
+            {
+                throw new InvalidOperationException(
+                    "The drawing was opened from a DXF of R12 as a drawing of AutoCAD 2018: save it with SaveAs."
+                );
             }
 
             SaveAs(
@@ -1836,6 +1855,7 @@ namespace OpenCAD2D
                     // path of an external reference is looked for from.
                     Database.Filename = full;
                     _hasPath = true;
+                    _fromR12 = false;
                     _savedPosition = _position;
                     _modifiedSinceSave = false;
                     GeometryHelperLog.Info("CadDocument: saved " + full + ".");

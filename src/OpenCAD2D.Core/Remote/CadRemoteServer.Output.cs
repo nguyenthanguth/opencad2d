@@ -172,7 +172,7 @@ namespace OpenCAD2D
                             }
                         }
 
-                        source = CadDocument.From(DxfDatabase.Parse(document.Database.ToText()), document.Title);
+                        source = CadDocument.From(CadDrawingFile.CopyOf(document.Database), document.Title);
                     }
 
                     return (CadCopyWriter.Write(source, full, kind, version), new FileInfo(full).Length);

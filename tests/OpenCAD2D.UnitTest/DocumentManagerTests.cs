@@ -342,6 +342,35 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void CloseAndSave_OfADrawingOpenedFromR12_IsRefused_AndTheFileIsLeft()
+        {
+            var host = new FakeHost();
+            string path = Path.Combine(_folder, "old.dxf");
+            File.WriteAllText(
+                path,
+                "0|SECTION|2|HEADER|9|$ACADVER|1|AC1009|0|ENDSEC|0|SECTION|2|ENTITIES|0|ENDSEC|0|EOF|".Replace(
+                    '|',
+                    '\n'
+                )
+            );
+            CadDocument old = CadDocument.Open(path);
+            host.Add(old);
+            var documents = new CadDocuments(host, null);
+            byte[] before = File.ReadAllBytes(path);
+
+            InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() =>
+                documents.CloseAndSave(old)
+            );
+
+            Assert.Equal(
+                "The drawing old.dxf was opened from a DXF of R12: save it under a name first.",
+                refused.Message
+            );
+            Assert.Empty(host.Calls);
+            Assert.Equal(before, File.ReadAllBytes(path));
+        }
+
+        [Fact]
         public void CloseAndSave_OfADrawingWithNoFile_IsRefusedAndNothingIsSavedOrClosed()
         {
             var host = new FakeHost();

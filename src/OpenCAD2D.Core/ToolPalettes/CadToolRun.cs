@@ -163,7 +163,7 @@ namespace OpenCAD2D
                     && (
                         string.Equals(linetype, "ByLayer", StringComparison.OrdinalIgnoreCase)
                         || string.Equals(linetype, "ByBlock", StringComparison.OrdinalIgnoreCase)
-                        || database.LinetypeTable.Has(linetype)
+                        || CadLinetypes.CanBeGiven(database, linetype)
                     )
                     && !string.Equals(database.Celtype, linetype, StringComparison.Ordinal)
                 )

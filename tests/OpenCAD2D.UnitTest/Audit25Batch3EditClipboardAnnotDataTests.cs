@@ -151,6 +151,9 @@ namespace OpenCAD2D.UnitTest
             AddLine(doc, 0.0, 0.0, 10.0, 0.0);
             CadCommandSession session = Start(doc);
 
+            // The document has no file of its own, so the .dxe offered is in the user's Documents: name one in the test's folder.
+            string dxe = Path.Combine(_folder, "r12.dxe");
+
             // -DATAEXTRACTION table insertion on R12 (NamedObjectsDictionary == null, AC1009 has no tables).
             Run(
                 session,
@@ -166,9 +169,10 @@ namespace OpenCAD2D.UnitTest
                 "Y",
                 "Parts",
                 Enter,
-                Enter,
+                dxe,
                 P(0.0, 0.0)
             );
+            Assert.True(File.Exists(dxe));
             Assert.Empty(All<DxfTable>(doc.ModelSpace));
             Assert.Contains(session.History, line =>
                 line.IndexOf("has no tables", StringComparison.OrdinalIgnoreCase) >= 0

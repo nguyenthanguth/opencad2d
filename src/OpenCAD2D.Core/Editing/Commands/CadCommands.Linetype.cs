@@ -475,6 +475,12 @@ namespace OpenCAD2D
                         .Database.LinetypeTable.Select(l => l.Name)
                         .FirstOrDefault(n => string.Equals(n, typed, StringComparison.OrdinalIgnoreCase));
 
+                if (name != null && IsOfReference(name))
+                {
+                    c.Write(fromCommand ? "Invalid linetype name." : "Cannot set CELTYPE to that value.");
+                    yield break;
+                }
+
                 if (name == null && fromCommand)
                 {
                     c.OpenUndoStep();

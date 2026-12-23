@@ -328,7 +328,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> QuickSave(CadCommandContext c)
         {
-            if (c.Document.HasFile)
+            if (!c.Document.NeedsSaveAs)
             {
                 try
                 {
@@ -354,13 +354,20 @@ namespace OpenCAD2D
             {
                 if (!c.Session.Request("QSAVE"))
                 {
-                    c.Write("The drawing has no file yet: save it with Save As.");
+                    c.Write(
+                        c.Document.HasFile
+                            ? "The drawing was opened from a DXF of R12: save it with Save As."
+                            : "The drawing has no file yet: save it with Save As."
+                    );
                 }
 
                 yield break;
             }
 
-            foreach (CadPrompt prompt in SaveAsTyped(c, c.Document.Title))
+            // A drawing brought from R12 is offered its own name as a DWG, as AutoCAD offers it.
+            string offered = c.Document.HasFile ? Path.ChangeExtension(c.Document.FileName, ".dwg") : c.Document.Title;
+
+            foreach (CadPrompt prompt in SaveAsTyped(c, offered))
             {
                 yield return prompt;
             }

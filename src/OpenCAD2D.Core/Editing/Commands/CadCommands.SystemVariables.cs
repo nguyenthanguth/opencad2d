@@ -1355,6 +1355,11 @@ namespace OpenCAD2D
                     .Database.LinetypeTable.Select(l => l.Name)
                     .FirstOrDefault(n => string.Equals(n, typed, StringComparison.OrdinalIgnoreCase));
 
+            if (name != null && IsOfReference(name))
+            {
+                return RefuseInvalidValue(c, "CELTYPE");
+            }
+
             if (name == null)
             {
                 return "Linetype " + typed + " not found. Use the Load option to load it.";

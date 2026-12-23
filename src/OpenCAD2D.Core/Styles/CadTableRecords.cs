@@ -236,7 +236,12 @@ namespace OpenCAD2D
                 linetypesAdded != null
                 && linetypesAdded.Any(n => string.Equals(n, wantedLinetype, StringComparison.OrdinalIgnoreCase));
 
-            if (!document.Database.LinetypeTable.Has(wantedLinetype) && !addedLinetype)
+            // A layer keeps the linetype it has, a reference's too.
+            if (
+                !addedLinetype
+                && !CadLinetypes.CanBeGiven(document.Database, wantedLinetype)
+                && !string.Equals(existing?.LinetypeName, wantedLinetype, StringComparison.OrdinalIgnoreCase)
+            )
             {
                 return "The linetype " + wantedLinetype + " is not in the drawing " + document.Title + ".";
             }

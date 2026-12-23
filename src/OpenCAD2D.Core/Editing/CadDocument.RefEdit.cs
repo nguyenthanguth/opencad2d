@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -620,7 +621,8 @@ namespace OpenCAD2D
                 RefEditAttributeDefinitions,
                 unique,
                 last.IsExternal,
-                arraySource
+                arraySource,
+                last.IsExternal ? StampOf(last.Xref.FullPath) : string.Empty
             );
             var pairs = new List<RefEditPair>();
             int skipped = 0;
@@ -1489,7 +1491,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                copy.Layer = unique;
+                copy.RenameLayer(unique);
             }
 
             foreach (string own in given.Keys.OrderBy(n => n, StringComparer.Ordinal))
@@ -1586,46 +1588,74 @@ namespace OpenCAD2D
             {
                 hostEntities.AddRange(ObjectsMadeDuringEdit(header, HostsOf(pairs)));
                 string path = last.Xref.FullPath;
-                DxfDatabase file = CadDrawingFile.Open(path);
-                var originals = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+                DxfDatabase file = CadDrawingFile.OpenAsStored(path);
 
-                foreach (DxfEntity entity in file.ModelSpace)
+                // The edit of a drawing of R12 was made on it as brought to a later version, whose handles may be new ones.
+                DxfDatabase view = CadR12.AsCurrent(file, CancellationToken.None);
+
+                // An edit taken up again from a saved drawing knows the objects of a changed file only by handles that
+                // are the file's own: without them, or where the conversion gives others, it is not written.
+                if (
+                    header.FileStamp.Length > 0
+                    && header.FileStamp != StampOf(path)
+                    && (
+                        file.ModelSpace.Any(entity => entity.Handle == null)
+                        || (CadR12.IsConverted(view) && !SameHandles(file, view))
+                    )
+                )
                 {
-                    if (entity.Handle != null)
-                    {
-                        originals[entity.Handle] = entity;
-                    }
+                    throw new InvalidOperationException(CadRefEdit.XrefChangedSinceEdit(path));
                 }
 
                 var before = SymbolNames(file);
-                GeoTransform3 inverse = ChainTransform(levels).Inverse();
-                IReadOnlyList<DxfEntity> copies =
-                    hostEntities.Count == 0
-                        ? Array.Empty<DxfEntity>()
-                        : database.WblockCloneObjects(hostEntities, file.ModelSpace);
+                GeoTransform3 placing = ChainTransform(levels);
 
-                foreach (DxfEntity copy in copies)
+                if (CadR12.IsConverted(view))
                 {
-                    if (copy.IsResident)
-                    {
-                        copy.TransformBy(inverse);
-                        (copy as DxfDimension)?.TransformDimAssoc(inverse);
-                    }
+                    file = SaveIntoR12(database, view, file, pairs, hostEntities, placing, before);
+                    notes.AddRange(AddedSymbolLines(file, before));
                 }
-
-                GiveOwnNames(file, copies, before);
-                notes.AddRange(AddedSymbolLines(file, before));
-
-                foreach (RefEditPair pair in pairs)
+                else
                 {
-                    if (
-                        pair.Original != RefEditPair.None
-                        && originals.TryGetValue(pair.Original, out DxfEntity original)
-                        && !original.IsErased
-                    )
+                    var originals = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+
+                    foreach (DxfEntity entity in file.ModelSpace)
                     {
-                        CadTextBorders.EraseWith(file, original);
-                        original.Erase();
+                        if (entity.Handle != null)
+                        {
+                            originals[entity.Handle] = entity;
+                        }
+                    }
+
+                    GeoTransform3 inverse = placing.Inverse();
+                    IReadOnlyList<DxfEntity> copies =
+                        hostEntities.Count == 0
+                            ? Array.Empty<DxfEntity>()
+                            : database.WblockCloneObjects(hostEntities, file.ModelSpace);
+
+                    foreach (DxfEntity copy in copies)
+                    {
+                        if (copy.IsResident)
+                        {
+                            copy.TransformBy(inverse);
+                            (copy as DxfDimension)?.TransformDimAssoc(inverse);
+                        }
+                    }
+
+                    GiveOwnNames(file, copies, before);
+                    notes.AddRange(AddedSymbolLines(file, before));
+
+                    foreach (RefEditPair pair in pairs)
+                    {
+                        if (
+                            pair.Original != RefEditPair.None
+                            && originals.TryGetValue(pair.Original, out DxfEntity original)
+                            && !original.IsErased
+                        )
+                        {
+                            CadTextBorders.EraseWith(file, original);
+                            original.Erase();
+                        }
                     }
                 }
 
@@ -1663,6 +1693,704 @@ namespace OpenCAD2D
             database.NamedObjectsDictionary.Remove(RefEditKey);
             return notes;
         }
+
+        /// <summary>
+        /// Saves the working set of an edit into the file of a reference of R12. The edit was made on <paramref name="view"/>,
+        /// the file as brought to a later version, so each object of the file is known by the one at its place there. An object
+        /// the edit left as it was stays as the file stores it; a changed or new one is written, a LWPOLYLINE as the POLYLINE
+        /// R12 has. Refused, nothing changed, where the objects cannot be matched or one of them has no place in R12.
+        /// </summary>
+        private DxfDatabase SaveIntoR12(
+            DxfDatabase database,
+            DxfDatabase view,
+            DxfDatabase file,
+            List<RefEditPair> pairs,
+            List<DxfEntity> hosts,
+            GeoTransform3 placing,
+            Dictionary<string, HashSet<string>> before
+        )
+        {
+            List<DxfEntity> stored = file.ModelSpace.ToList();
+            List<DxfEntity> made = view.ModelSpace.ToList();
+
+            if (stored.Count != made.Count || stored.Where((entity, i) => !StandsFor(entity, made[i])).Any())
+            {
+                throw Unmatched();
+            }
+
+            var places = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < made.Count; i++)
+            {
+                places[made[i].Handle] = i;
+            }
+
+            GeoTransform3 inverse = placing.Inverse();
+
+            try
+            {
+                var viewNames = SymbolNames(view);
+                List<DxfEntity> copies =
+                    hosts.Count == 0
+                        ? new List<DxfEntity>()
+                        : database.WblockCloneObjects(hosts, view.ModelSpace).ToList();
+
+                GiveOwnNames(view, copies, viewNames);
+                var given = new Dictionary<DxfEntity, int>();
+
+                for (int i = 0; i < hosts.Count; i++)
+                {
+                    given[hosts[i]] = i;
+                }
+
+                // The places in the file of the objects to be erased.
+                var gone = new List<int>();
+                var matched = new List<KeyValuePair<int, int>>();
+
+                foreach (RefEditPair pair in pairs)
+                {
+                    if (pair.Original == RefEditPair.None)
+                    {
+                        continue;
+                    }
+
+                    if (!places.TryGetValue(pair.Original, out int place))
+                    {
+                        throw Unmatched();
+                    }
+
+                    DxfEntity host = FindEntity(pair.Host);
+
+                    if (host != null && given.TryGetValue(host, out int at))
+                    {
+                        matched.Add(new KeyValuePair<int, int>(place, at));
+                    }
+                    else
+                    {
+                        gone.Add(place);
+                    }
+                }
+
+                // Each original put where the reference draws it, as REFEDIT made its copy, so that only what the edit did
+                // differs from the object of this drawing.
+                IReadOnlyList<DxfEntity> rounds =
+                    matched.Count == 0
+                        ? Array.Empty<DxfEntity>()
+                        : view.WblockCloneObjects(matched.Select(m => made[m.Key]).ToList(), view.ModelSpace);
+                var kept = new HashSet<DxfEntity>();
+
+                for (int i = 0; i < matched.Count; i++)
+                {
+                    DxfEntity round = rounds[i];
+                    round.TransformBy(placing);
+                    (round as DxfDimension)?.TransformDimAssoc(placing);
+
+                    if (SameGroups(view, round, copies[matched[i].Value], places))
+                    {
+                        kept.Add(copies[matched[i].Value]);
+                    }
+                    else
+                    {
+                        gone.Add(matched[i].Key);
+                    }
+                }
+
+                // The copies by the handles they have here: one converted below leaves its handle to what it becomes.
+                List<string> handles = copies.Select(copy => copy.Handle).ToList();
+
+                foreach (DxfEntity copy in copies.Where(copy => !kept.Contains(copy)))
+                {
+                    copy.TransformBy(inverse);
+                    (copy as DxfDimension)?.TransformDimAssoc(inverse);
+                }
+
+                List<int> anew = Enumerable.Range(0, copies.Count).Where(i => !kept.Contains(copies[i])).ToList();
+                List<DxfEntity> written = anew.Select(i => copies[i])
+                    .Select(copy => copy is DxfPolyline polyline ? DxfPolylineConvert.Out(polyline, true) : copy)
+                    .ToList();
+
+                IReadOnlyList<DxfEntity> saved = Array.Empty<DxfEntity>();
+
+                if (written.Count > 0)
+                {
+                    // A file without its TABLES or BLOCKS section is given them, so that what is added has its places.
+                    DxfDatabase completed = file.CompletedR12();
+
+                    if (!ReferenceEquals(completed, file))
+                    {
+                        file = completed;
+                        stored = file.ModelSpace.ToList();
+
+                        foreach (KeyValuePair<string, HashSet<string>> names in SymbolNames(file))
+                        {
+                            before[names.Key] = names.Value;
+                        }
+                    }
+
+                    GiveR12Names(view, file);
+                    GiveR12ApplicationNames(view, file, written);
+
+                    // Lineweights and the like are left out as SAVEAS to R12 leaves them out; the blocks the file is to gain
+                    // hold their polylines as R12 does.
+                    foreach (DxfBlockTableRecord block in view.BlockTable.Where(b => !file.BlockTable.Has(b.Name)))
+                    {
+                        foreach (DxfPolyline polyline in block.OfType<DxfPolyline>().ToList())
+                        {
+                            DxfPolylineConvert.Out(polyline, true);
+                        }
+                    }
+
+                    file.File.ReducesToR12 = true;
+                    saved = view.WblockCloneObjects(written, file.ModelSpace);
+                    file.File.ReducesToR12 = false;
+                    GiveOwnNames(file, saved, before);
+                    GiveTextStyleOverrides(file, written, saved);
+
+                    foreach (KeyValuePair<int, int> match in matched)
+                    {
+                        int at = anew.IndexOf(match.Value);
+
+                        if (at >= 0)
+                        {
+                            GiveVertexLayers(stored[match.Key], saved[at]);
+                        }
+                    }
+                }
+
+                // What each object a link of extended data can name stands for: the one of the file it came from.
+                var origins = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (KeyValuePair<int, int> match in matched)
+                {
+                    origins[handles[match.Value]] = stored[match.Key];
+                }
+
+                List<DxfEntity> replaced = gone.Select(place => stored[place]).ToList();
+                GiveLinks(written, saved, origins, matched, copies, handles, made, places, stored, replaced);
+
+                foreach (DxfEntity original in replaced)
+                {
+                    if (!original.IsErased)
+                    {
+                        original.Erase();
+                    }
+                }
+
+                return file;
+            }
+            catch (Exception exception) when (exception is ArgumentException || exception is NotSupportedException)
+            {
+                throw new InvalidOperationException(CadRefEdit.XrefSaveFailed + " " + exception.Message, exception);
+            }
+        }
+
+        // The layers, linetypes, styles and blocks the file of R12 is to gain take names R12 holds, as SAVEAS to R12 gives
+        // them: "New layer" is NEW_LAYER, with a number after it where the file or the edit has that name already. AutoCAD
+        // 2021 refuses a file with a name it does not allow.
+        private static void GiveR12Names(DxfDatabase view, DxfDatabase file)
+        {
+            Rename(view.LayerTable, file.LayerTable);
+            Rename(view.LinetypeTable, file.LinetypeTable);
+            Rename(view.TextStyleTable, file.TextStyleTable);
+            Rename(view.DimStyleTable, file.DimStyleTable);
+            Rename(view.BlockTable, file.BlockTable);
+
+            static void Rename(DxfSymbolTable held, DxfSymbolTable stored)
+            {
+                foreach (DxfSymbolTableRecord record in held.Cast<DxfSymbolTableRecord>().ToList())
+                {
+                    string name = record.Name;
+
+                    // A block without a name of its own, and a name of the reference's linetype or layer, are no user's.
+                    if (name.Length == 0 || name[0] == '*' || name.IndexOf('|') >= 0 || stored.Has(name))
+                    {
+                        continue;
+                    }
+
+                    string cleaned = DxfVersionConverter.CleanR12Name(name, false);
+
+                    if (string.Equals(cleaned, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    string made = cleaned;
+
+                    for (int number = 0; held.Has(made) || stored.Has(made); number++)
+                    {
+                        made = cleaned + number.ToString(CultureInfo.InvariantCulture);
+                    }
+
+                    record.Name = made;
+                }
+            }
+        }
+
+        // The handles the extended data of an object names (1005) outside AutoCAD's own, whose overrides name records of
+        // the tables and go with their names.
+        private static List<string> LinksOf(DxfEntity entity)
+        {
+            var links = new List<string>();
+            bool own = false;
+
+            foreach (DxfTypedValue group in entity.XData)
+            {
+                if (group.TypeCode == 1001)
+                {
+                    own = string.Equals(group.Value, "ACAD", StringComparison.OrdinalIgnoreCase);
+                }
+                else if (group.TypeCode == 1005 && !own)
+                {
+                    links.Add(group.Value);
+                }
+            }
+
+            return links;
+        }
+
+        // Gives an object the handles of the objects its links are to name, one for one in the order it holds them; null
+        // leaves a link as it is.
+        private static void Relink(DxfEntity entity, List<string> names)
+        {
+            List<DxfTypedValue> data = entity.XData.ToList();
+            bool own = false;
+            bool changed = false;
+            int at = 0;
+
+            for (int i = 0; i < data.Count; i++)
+            {
+                if (data[i].TypeCode == 1001)
+                {
+                    own = string.Equals(data[i].Value, "ACAD", StringComparison.OrdinalIgnoreCase);
+                }
+                else if (data[i].TypeCode == 1005 && !own)
+                {
+                    if (at < names.Count && names[at] != null && names[at] != data[i].Value)
+                    {
+                        data[i] = new DxfTypedValue(1005, names[at]);
+                        changed = true;
+                    }
+
+                    at++;
+                }
+            }
+
+            if (changed)
+            {
+                entity.XData = data;
+            }
+        }
+
+        // The links of the objects of the set, in the file: one to an object written anew names the new one, and one to an
+        // object outside the set, which the copy of REFEDIT holds as null, names it still.
+        private static void GiveLinks(
+            List<DxfEntity> written,
+            IReadOnlyList<DxfEntity> saved,
+            Dictionary<string, DxfEntity> origins,
+            List<KeyValuePair<int, int>> matched,
+            List<DxfEntity> copies,
+            List<string> handles,
+            List<DxfEntity> made,
+            Dictionary<string, int> places,
+            List<DxfEntity> stored,
+            List<DxfEntity> replaced
+        )
+        {
+            var now = new Dictionary<string, DxfEntity>(origins, StringComparer.OrdinalIgnoreCase);
+
+            var holders = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < copies.Count; i++)
+            {
+                holders[handles[i]] = copies[i];
+            }
+
+            for (int i = 0; i < written.Count; i++)
+            {
+                now[written[i].Handle] = saved[i];
+                holders[written[i].Handle] = written[i];
+            }
+
+            var source = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (KeyValuePair<int, int> match in matched)
+            {
+                source[handles[match.Value]] = match.Key;
+            }
+
+            var dropped = new HashSet<DxfEntity>(replaced);
+            var anew = new HashSet<DxfEntity>(saved);
+            var inSet = new HashSet<int>(matched.Select(m => m.Key));
+
+            foreach (KeyValuePair<string, DxfEntity> pair in now)
+            {
+                if (pair.Value.IsErased || !pair.Value.IsResident)
+                {
+                    continue;
+                }
+
+                List<string> names = LinksOf(holders[pair.Key]);
+
+                if (names.Count == 0)
+                {
+                    continue;
+                }
+
+                List<string> originals = source.TryGetValue(pair.Key, out int place)
+                    ? LinksOf(made[place])
+                    : new List<string>();
+
+                for (int i = 0; i < names.Count; i++)
+                {
+                    if (now.TryGetValue(names[i], out DxfEntity target))
+                    {
+                        // A file with $HANDLING off gives a new object no handle: a link to or from one cannot be written.
+                        // One between objects left as they are stays as the file has it.
+                        if (target.Handle == null && (anew.Contains(pair.Value) || anew.Contains(target)))
+                        {
+                            throw Unlinkable();
+                        }
+
+                        names[i] = target.Handle;
+                    }
+                    else if (
+                        names[i] == "0"
+                        && i < originals.Count
+                        && places.TryGetValue(originals[i], out int other)
+                        && !inSet.Contains(other)
+                        && !dropped.Contains(stored[other])
+                    )
+                    {
+                        names[i] = stored[other].Handle ?? throw Unlinkable();
+                    }
+                    else
+                    {
+                        names[i] = null;
+                    }
+                }
+
+                Relink(pair.Value, names);
+            }
+        }
+
+        // A copy into a file of R12 leaves out the text style of one dimension (the override 340), R12 having no variable
+        // for it. AutoCAD keeps it there all the same, so it is written back where the style of the file has a handle to name
+        // it by; where it has none, as in the files AutoCAD writes itself, it is left out as SAVEAS leaves it out.
+        private static void GiveTextStyleOverrides(
+            DxfDatabase file,
+            List<DxfEntity> from,
+            IReadOnlyList<DxfEntity> copies
+        )
+        {
+            for (int i = 0; i < from.Count; i++)
+            {
+                if (
+                    !(from[i] is DxfDimension dimension)
+                    || !copies[i].IsResident
+                    || !(dimension.TextStyle is DxfTextStyleTableRecord style)
+                    || !file.TextStyleTable.Has(style.Name)
+                    || !(file.TextStyleTable[style.Name].Handle is string handle)
+                )
+                {
+                    continue;
+                }
+
+                List<DxfTypedValue> data = (
+                    copies[i].GetXDataForApplication("ACAD") ?? Array.Empty<DxfTypedValue>()
+                ).ToList();
+                int list = data.FindIndex(g => g.TypeCode == 1000 && g.Value == "DSTYLE") + 1;
+
+                // The text style of the dimension's own style is no override.
+                if (
+                    list == 0
+                    || string.Equals(
+                        dimension.DimensionStyle?.Dimtxsty?.Name,
+                        style.Name,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                {
+                    continue;
+                }
+
+                data.InsertRange(list + 1, new[] { new DxfTypedValue(1070, "340"), new DxfTypedValue(1005, handle) });
+                copies[i].XData = data;
+            }
+        }
+
+        // The length and the SHA-256 of what a file holds: a copy of it, or one only touched, is the same file.
+        private static string StampOf(string path)
+        {
+            using (
+                var stream = new System.IO.FileStream(
+                    path,
+                    System.IO.FileMode.Open,
+                    System.IO.FileAccess.Read,
+                    System.IO.FileShare.ReadWrite
+                )
+            )
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                long length = stream.Length;
+                return length.ToString(CultureInfo.InvariantCulture)
+                    + ","
+                    + BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", string.Empty);
+            }
+        }
+
+        private static bool SameHandles(DxfDatabase file, DxfDatabase view) =>
+            file
+                .ModelSpace.Select(entity => entity.Handle)
+                .SequenceEqual(view.ModelSpace.Select(entity => entity.Handle), StringComparer.OrdinalIgnoreCase);
+
+        // A LWPOLYLINE of the edit holds no layer for each vertex: those of a POLYLINE of the file that were on another
+        // layer than the polyline go back onto theirs, by their places, where it has as many vertices as before.
+        private static void GiveVertexLayers(DxfEntity old, DxfEntity written)
+        {
+            if (!(old is DxfPolyline2d from && written is DxfPolyline2d to))
+            {
+                return;
+            }
+
+            List<DxfVertex2d> before = from.ToList();
+            List<DxfVertex2d> after = to.ToList();
+
+            for (int i = 0; before.Count == after.Count && i < before.Count; i++)
+            {
+                if (!string.Equals(before[i].Layer, from.Layer, StringComparison.OrdinalIgnoreCase))
+                {
+                    after[i].Layer = before[i].Layer;
+                }
+            }
+        }
+
+        private static InvalidOperationException Unlinkable() =>
+            new InvalidOperationException(
+                CadRefEdit.XrefSaveFailed
+                    + " An object of this drawing of R12 links to another by its handle, and the file keeps no handles."
+            );
+
+        // AutoCAD 2021 discards a file of R12 whose extended data names an application R12 does not take: what is added
+        // names it as SAVEAS to R12 does, "My App" as MY_APP, with a number after it where that is the name of another.
+        private static void GiveR12ApplicationNames(DxfDatabase view, DxfDatabase file, List<DxfEntity> written)
+        {
+            List<DxfDBObject> added = written
+                .Concat(view.BlockTable.Where(block => !file.BlockTable.Has(block.Name)).SelectMany(block => block))
+                .SelectMany(WithParts)
+                .Concat(view.LayerTable.Where(layer => !file.LayerTable.Has(layer.Name)))
+                .Where(o => o.XData.Count > 0)
+                .ToList();
+
+            List<string> names = added
+                .SelectMany(o => o.XData)
+                .Where(value => value.TypeCode == 1001)
+                .Select(value => value.Value)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToList();
+
+            var taken = new HashSet<string>(
+                names.Where(name => Same(name, DxfVersionConverter.CleanR12Name(name, true))),
+                StringComparer.OrdinalIgnoreCase
+            );
+            var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string name in names.Where(name => !taken.Contains(name)))
+            {
+                string clean = DxfVersionConverter.CleanR12Name(name, true);
+                string unique = clean;
+
+                for (int i = 0; !taken.Add(unique); i++)
+                {
+                    unique = clean + i.ToString(CultureInfo.InvariantCulture);
+                }
+
+                renamed[name] = unique;
+            }
+
+            foreach (DxfDBObject item in added)
+            {
+                List<DxfTypedValue> data = item.XData.ToList();
+                var changed = new List<DxfTypedValue>();
+                var old = new List<DxfTypedValue>();
+                bool taking = false;
+
+                foreach (DxfTypedValue value in data)
+                {
+                    if (value.TypeCode == 1001)
+                    {
+                        taking = renamed.TryGetValue(value.Value, out string to);
+
+                        if (taking)
+                        {
+                            // A 1001 with nothing after it takes the application's data off the object.
+                            old.Add(value);
+                            changed.Add(new DxfTypedValue(1001, to));
+                            continue;
+                        }
+                    }
+
+                    if (taking)
+                    {
+                        changed.Add(value);
+                    }
+                }
+
+                if (changed.Count > 0)
+                {
+                    item.XData = old.Concat(changed).ToList();
+                }
+            }
+
+            // The applications the file's objects name already are put in its table, which it may have just been given.
+            foreach (
+                string name in file
+                    .ModelSpace.Concat(file.BlockTable.SelectMany(block => block))
+                    .SelectMany(WithParts)
+                    .SelectMany(o => o.XData)
+                    .Where(value => value.TypeCode == 1001)
+                    .Select(value => value.Value)
+                    .Where(name => Same(name, DxfVersionConverter.CleanR12Name(name, true)))
+                    .ToList()
+            )
+            {
+                file.File.EnsureApplication(name);
+            }
+
+            bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // An object and the objects written after it in a file: the attributes of an INSERT, the vertices of a POLYLINE.
+        private static IEnumerable<DxfDBObject> WithParts(DxfEntity entity)
+        {
+            yield return entity;
+
+            System.Collections.IEnumerable parts = entity is DxfBlockReference insert
+                ? insert.AttributeCollection
+                : entity as System.Collections.IEnumerable;
+
+            foreach (object part in parts ?? Array.Empty<object>())
+            {
+                if (part is DxfDBObject owned)
+                {
+                    yield return owned;
+                }
+            }
+        }
+
+        private static InvalidOperationException Unmatched() =>
+            new InvalidOperationException(
+                CadRefEdit.XrefSaveFailed
+                    + " The objects of this drawing of R12 cannot be matched to those the edit was made on."
+            );
+
+        // Whether an object of a file of R12 is the one that stands for another once the file is brought to a later version.
+        private static bool StandsFor(DxfEntity stored, DxfEntity made) =>
+            string.Equals(stored.Layer, made.Layer, StringComparison.OrdinalIgnoreCase)
+            && (stored.GetType() == made.GetType() || (stored is DxfPolyline2d && made is DxfPolyline));
+
+        // Twice the same computation gives the same number but for its last digits.
+        private const double SameNumber = 1e-14;
+
+        // Whether two objects of a drawing are written alike, but for their handles. A real number is compared as a number
+        // ("10" is "10.0"), everything else character by character (the text "10" is not "10.0"), and a handle of the
+        // extended data by what it names. The second is a copy REFEDIT made, whose link to an object left out of the set is
+        // null; the first, made within its own drawing, keeps that link, to an object of outside.
+        private static bool SameGroups(
+            DxfDatabase database,
+            DxfEntity first,
+            DxfEntity second,
+            Dictionary<string, int> outside
+        )
+        {
+            List<DxfTypedValue> one = OwnData(first);
+            List<DxfTypedValue> other = OwnData(second);
+
+            if (first.GetType() != second.GetType() || one.Count != other.Count)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < one.Count; i++)
+            {
+                int code = one[i].TypeCode;
+
+                if (code != other[i].TypeCode)
+                {
+                    return false;
+                }
+
+                string a = one[i].Value;
+                string b = other[i].Value;
+
+                if (string.Equals(a, b, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (code == 1005)
+                {
+                    if (
+                        (b == "0" && outside.ContainsKey(a))
+                        || (NamedBy(database, a) is string named && named == NamedBy(database, b))
+                    )
+                    {
+                        continue;
+                    }
+
+                    return false;
+                }
+
+                bool real =
+                    (code >= 10 && code <= 59)
+                    || (code >= 140 && code <= 149)
+                    || (code >= 210 && code <= 239)
+                    || (code >= 1010 && code <= 1059);
+
+                if (
+                    !real
+                    || !double.TryParse(a, NumberStyles.Float, CultureInfo.InvariantCulture, out double x)
+                    || !double.TryParse(b, NumberStyles.Float, CultureInfo.InvariantCulture, out double y)
+                    || Math.Abs(x - y) > SameNumber * Math.Max(1.0, Math.Max(Math.Abs(x), Math.Abs(y)))
+                )
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // What a handle of a drawing stands for, to compare two of them: a table record by its table and name, an object by
+        // its type, for each copy of it has a handle of its own. Null where it names nothing.
+        private static string NamedBy(DxfDatabase database, string handle) =>
+            !database.TryGetObject(handle, out DxfDBObject named) ? null
+            : named is DxfSymbolTableRecord record ? record.GetType().Name + " " + record.Name.ToUpperInvariant()
+            : named.GetType().Name;
+
+        private static List<DxfTypedValue> OwnData(DxfEntity entity) =>
+            entity
+                .Item.Groups.Where(g =>
+                    g.TypeCode != 5
+                    && g.TypeCode != 105
+                    && g.TypeCode != 102
+                    && !(g.TypeCode >= 320 && g.TypeCode <= 399)
+                    && !(g.TypeCode >= 480 && g.TypeCode <= 481)
+                    // The block of a dimension is made anew for each copy.
+                    && !(g.TypeCode == 2 && entity is DxfDimension)
+                )
+                // Nor does bit 32 of its 70 say more than whether the block is the dimension's own.
+                .Select(g =>
+                    g.TypeCode == 70 && entity is DxfDimension
+                        ? new DxfTypedValue(
+                            70,
+                            (int.Parse(g.Value, CultureInfo.InvariantCulture) & ~32).ToString(
+                                CultureInfo.InvariantCulture
+                            )
+                        )
+                        : g
+                )
+                .ToList();
 
         /// <summary>
         /// Discards an in-place edit: the copies of its objects erased, any unique XREF layers with them, and the XRECORD removed.
@@ -1828,7 +2556,7 @@ namespace OpenCAD2D
 
                     if (!string.Equals(copy.Layer, layer, StringComparison.Ordinal) && file.LayerTable.Has(layer))
                     {
-                        copy.Layer = layer;
+                        copy.RenameLayer(layer);
                     }
                 }
 
@@ -2287,15 +3015,17 @@ namespace OpenCAD2D
             }
 
             string flags = data[3].Value ?? string.Empty;
+            string letters = flags.Split('-')[0];
             return new RefEditHeader(
                 data[0].Value,
                 first,
                 (data[2].Value ?? string.Empty).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries),
-                flags.IndexOf('L') >= 0,
-                flags.IndexOf('A') >= 0,
-                flags.IndexOf('U') >= 0,
-                flags.IndexOf('X') >= 0,
-                flags.IndexOf('S') >= 0
+                letters.IndexOf('L') >= 0,
+                letters.IndexOf('A') >= 0,
+                letters.IndexOf('U') >= 0,
+                letters.IndexOf('X') >= 0,
+                letters.IndexOf('S') >= 0,
+                flags.IndexOf('-') < 0 ? string.Empty : flags.Substring(flags.IndexOf('-') + 1)
             );
         }
 
@@ -2338,6 +3068,7 @@ namespace OpenCAD2D
                         + (header.External ? "X" : string.Empty)
                         + (header.ArraySource ? "S" : string.Empty)
                         + "-"
+                        + header.FileStamp
                 ),
             };
 
@@ -2383,9 +3114,11 @@ namespace OpenCAD2D
             bool attributeDefinitions,
             bool uniqueNames,
             bool external,
-            bool arraySource = false
+            bool arraySource = false,
+            string fileStamp = ""
         )
         {
+            FileStamp = fileStamp;
             Name = name;
             FirstNewHandle = first;
             Chain = chain;
@@ -2411,6 +3144,10 @@ namespace OpenCAD2D
         internal bool External { get; }
 
         internal bool ArraySource { get; }
+
+        // The length and time of an external reference's file as the edit found it, "1024,638000000000000000"; empty for
+        // another edit.
+        internal string FileStamp { get; }
     }
 
     /// <summary>One reference the Reference Edit dialog lists: its block's name and the chain of references that reach it.</summary>
@@ -2477,6 +3214,15 @@ namespace OpenCAD2D
 
         /// <summary>What REFEDIT says of an external reference whose file changed on disk since it was read.</summary>
         internal static string XrefChanged(string path) => "Xref may have changed and must be reloaded: " + path;
+
+        /// <summary>
+        /// What REFCLOSE says of an external reference of R12 whose file changed since an edit of a saved drawing began, so
+        /// that its objects can no longer be told: discarding the edit and editing the reference again takes them anew.
+        /// </summary>
+        internal static string XrefChangedSinceEdit(string path) =>
+            "Xref has changed since the edit of it began: "
+            + path
+            + "\nDiscard the changes with REFCLOSE Discard, then edit the reference again.";
 
         /// <summary>What REFEDIT says of an external reference whose file another AutoCAD holds open (a .dwl file beside it).</summary>
         internal static string XrefLocked(string path) =>

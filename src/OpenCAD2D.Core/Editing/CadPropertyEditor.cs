@@ -487,7 +487,7 @@ namespace OpenCAD2D
                             ? "ByLayer"
                             : "ByBlock";
                     }
-                    else if (text.Length > 0 && db.LinetypeTable.Has(text))
+                    else if (text.Length > 0 && CadLinetypes.CanBeGiven(db, text))
                     {
                         name = text;
                     }
@@ -1010,7 +1010,7 @@ namespace OpenCAD2D
                         : string.Equals(text, "ByBlock", StringComparison.OrdinalIgnoreCase) ? "ByBlock"
                         : text;
                     error =
-                        name == "ByLayer" || name == "ByBlock" || (name.Length > 0 && db.LinetypeTable.Has(name))
+                        name == "ByLayer" || name == "ByBlock" || (name.Length > 0 && CadLinetypes.CanBeGiven(db, name))
                             ? null
                             : "The drawing has no linetype \"" + text + "\".";
                     write = d => d.Celtype = name;

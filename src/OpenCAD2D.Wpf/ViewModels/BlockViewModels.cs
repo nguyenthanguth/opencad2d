@@ -983,9 +983,29 @@ namespace OpenCAD2D.Wpf
             || change.Records?.Any(r => r.AddsBlock || r.RedrawsUsersOfBlock || r.RedefinesBlock) == true;
 
         /// <summary>
+        /// Whether an edit changes how a tile made before is drawn: a block defined again or its objects changed, or a table
+        /// written that drawn things read, as a layer's colour or a text style's font. A layer or a block added under a new
+        /// name, a draw order and a layout change none.
+        /// </summary>
+        internal static bool Redraws(CadEditRecord record) =>
+            record.RedrawsUsersOfBlock
+            || record.RedefinesBlock
+            || (
+                record.Kind == CadEditRecordKind.TableChanged
+                && !record.AddsBlock
+                && !record.AddsLayer
+                && !record.DrawsNothing
+                && !record.ReordersSpace
+                && !record.ChangesLayouts
+                && !record.ForgetsNames
+                // Something new under a name, as a block or a style loaded, which nothing drawn before reads.
+                && (record.OldValue != null || record.NewValue == null || record.IsLayerLook || record.Redrawn != null)
+            );
+
+        /// <summary>
         /// Lists the blocks of the drawing again, keeping the tile and the picture of each block that has the record and the
         /// name it was listed with. Every tile is made again where a block was defined again, as the blocks that place it
-        /// are drawn anew with it. A tile made is drawn from a copy of its block alone.
+        /// are drawn anew with it, or a layer or a style they are drawn by was changed. A tile made is drawn from a copy of its block alone.
         /// </summary>
         /// <param name="redefined">Whether a block of the drawing was defined again.</param>
         internal void Refresh(bool redefined)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -30,6 +31,10 @@ namespace OpenCAD2D.Wpf
             public bool HiddenByCommand;
             public Action Refresh;
 
+            // The strip side and left edge a drop gave the window, kept until the window moves.
+            public string DroppedSide;
+            public double DroppedLeft;
+
             public bool Hidden => HiddenByCleanScreen || HiddenByCommand;
         }
 
@@ -40,10 +45,13 @@ namespace OpenCAD2D.Wpf
         private Point _draggedFrom;
         private Point _dragOffset;
         private bool _paletteDragging;
-        private bool _hostClosing;
+        private CancelEventArgs _closing;
         private bool _switching;
         private bool _detaching;
         private QuickCalcWindow _hiddenQuickCalc;
+
+        /// <summary>Whether the host window is closing and no handler has cancelled it.</summary>
+        private bool HostClosing => _closing != null && !_closing.Cancel;
 
         /// <summary>Shows a floating palette's window; a test sets one that gives it a handle and shows nothing.</summary>
         internal Action<Window> ShowPaletteWindow { get; set; }
@@ -101,7 +109,7 @@ namespace OpenCAD2D.Wpf
             DockArea.SizeChanged += (s, e) => ArrangePalettes();
             Loaded += (s, e) =>
             {
-                _hostClosing = false;
+                _closing = null;
                 ArrangePalettes();
                 OpenParkedPalettes();
             };
@@ -145,6 +153,7 @@ namespace OpenCAD2D.Wpf
         internal void PresentPalette(string name, Window window, Action refresh = null)
         {
             PaletteSlot slot = _slots[name];
+            bool opened = false;
 
             if (!ReferenceEquals(slot.Window, window))
             {
@@ -165,6 +174,7 @@ namespace OpenCAD2D.Wpf
                 slot.Refresh = refresh;
                 window.ShowActivated = false;
                 FollowFloating(slot, window);
+                opened = true;
                 window.Closed += (s, e) =>
                 {
                     if (ReferenceEquals(slot.Window, window))
@@ -172,6 +182,13 @@ namespace OpenCAD2D.Wpf
                         slot.Window = null;
                         slot.Frame = null;
                         slot.Refresh = null;
+
+                        // Closed by the user, not with the app or a switch of workspace.
+                        if (slot.Name == "DesignCenter" && !_switching && !((ICadWorkspaceHost)this).IsClosing)
+                        {
+                            _model?.RestoreDesignCenterWidth();
+                        }
+
                         ArrangePalettes();
                         _model?.NoteArrangementChanged();
                     }
@@ -187,6 +204,12 @@ namespace OpenCAD2D.Wpf
             else
             {
                 Unhide(slot);
+
+                // Opened in the column it was docked in last: widened again.
+                if (opened && name == "DesignCenter" && !_switching && _model != null)
+                {
+                    WidenForDesignCenter(_model.Settings.PaletteState(name).Dock);
+                }
             }
 
             ArrangePalettes();
@@ -348,7 +371,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Puts each palette where the settings, the room and the commands say.</summary>
         private void ArrangePalettes(Point? floatAt = null)
         {
-            if (_model == null || _hostClosing || _switching)
+            if (_model == null || HostClosing || _switching)
             {
                 return;
             }
@@ -467,7 +490,7 @@ namespace OpenCAD2D.Wpf
 
                 if (at.HasValue)
                 {
-                    PlaceUnder(window, at.Value);
+                    PlaceUnder(slot, at.Value);
                 }
             }
 
@@ -483,15 +506,20 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Puts a window floated by a drag under the pointer, its strip there to be dragged on: at the window's right edge
-        /// where the strip will stand right, else at its left.
+        /// Puts a window floated by a drag under the pointer, its strip there to be dragged on: on the side of the drawing's
+        /// middle the pointer is, at the window's right edge where that is right, else at its left. Near the middle the
+        /// window's own middle is across it, so the side is kept until the window moves: a window of 334 dropped 60 right of
+        /// the middle keeps its strip under the pointer instead of 312 away.
         /// </summary>
-        private void PlaceUnder(Window window, Point pointer)
+        private void PlaceUnder(PaletteSlot slot, Point pointer)
         {
-            double right = pointer.X - window.Width + 11.0;
+            Window window = slot.Window;
+            string side = StripSideAt(pointer.X);
             window.WindowStartupLocation = WindowStartupLocation.Manual;
-            window.Left = StripSideAt(right + window.Width / 2.0) == CadPaletteState.Right ? right : pointer.X - 11.0;
+            window.Left = side == CadPaletteState.Right ? pointer.X - window.Width + 11.0 : pointer.X - 11.0;
             window.Top = pointer.Y - 60.0;
+            slot.DroppedSide = side;
+            slot.DroppedLeft = window.Left;
         }
 
         /// <summary>The side of the strip of a window with its middle there; Left while the drawing is not on the screen.</summary>
@@ -505,7 +533,12 @@ namespace OpenCAD2D.Wpf
 
         private void ShowStrip(PaletteSlot slot)
         {
-            string side = StripSideAt(slot.Window.Left + slot.Window.Width / 2.0);
+            if (slot.DroppedSide != null && Math.Abs(slot.Window.Left - slot.DroppedLeft) >= 0.5)
+            {
+                slot.DroppedSide = null;
+            }
+
+            string side = slot.DroppedSide ?? StripSideAt(slot.Window.Left + slot.Window.Width / 2.0);
 
             if (!slot.Frame.IsStrip || slot.Frame.StripSide != side)
             {
@@ -609,7 +642,7 @@ namespace OpenCAD2D.Wpf
             _detaching = false;
         }
 
-        bool ICadWorkspaceHost.IsClosing => _hostClosing || _detaching || Dispatcher.HasShutdownStarted;
+        bool ICadWorkspaceHost.IsClosing => HostClosing || _detaching || Dispatcher.HasShutdownStarted;
 
         bool ICadWorkspaceHost.IsPaletteOpen(string name) => name != Properties && _slots[name].Window != null;
 
@@ -678,9 +711,10 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            if (_layerManagerWindow != null && settings.LayerManagerBounds != null)
+            if (settings.LayerManagerBounds != null)
             {
-                _layerManagerWindow.Place(settings.LayerManagerBounds, CanvasTopLeftOnScreen());
+                _model.LayerManagerHiddenPlace = null;
+                _layerManagerWindow?.Place(settings.LayerManagerBounds, CanvasTopLeftOnScreen());
             }
 
             ApplyPanelLayout();
@@ -807,6 +841,32 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        bool ICadWorkspaceHost.ShowHiddenPalette(string name)
+        {
+            if (name == "QuickCalc")
+            {
+                if (_hiddenQuickCalc == null || !ReferenceEquals(_hiddenQuickCalc, QuickCalcWindow.Current))
+                {
+                    return false;
+                }
+
+                FollowQuickCalc(hide: false);
+                return true;
+            }
+
+            PaletteSlot slot = _slots[name];
+
+            // By HIDEPALETTES or by Clean Screen: hidden is hidden.
+            if (slot.Window == null || !slot.Hidden)
+            {
+                return false;
+            }
+
+            Unhide(slot);
+            ArrangePalettes();
+            return true;
+        }
+
         private void RefreshDockedPalettes()
         {
             foreach (PaletteSlot slot in _slots.Values)
@@ -870,10 +930,20 @@ namespace OpenCAD2D.Wpf
 
             if (name == "DesignCenter")
             {
-                WidenForDesignCenter(dock);
+                if (_model.Settings.PaletteState(name).Dock != where)
+                {
+                    _model.RestoreDesignCenterWidth();
+                }
             }
-
             ArrangePalettes(floatAt);
+
+            // The room is measured with the palette where it now is: the column it left takes none of it.
+            if (name == "DesignCenter")
+            {
+                UpdateLayout();
+                WidenForDesignCenter(dock);
+                ArrangePalettes();
+            }
         }
 
         /// <summary>
@@ -884,7 +954,11 @@ namespace OpenCAD2D.Wpf
         {
             PaletteSlot slot = _slots["DesignCenter"];
 
-            if (_model.Settings.PaletteState(slot.Name).Dock != side || side == CadPaletteState.Float)
+            if (
+                _model.Settings.PaletteState(slot.Name).Dock != side
+                || side == CadPaletteState.Float
+                || _model.IsDesignCenterWidthSet(side == CadPaletteState.Right)
+            )
             {
                 return;
             }
@@ -897,7 +971,7 @@ namespace OpenCAD2D.Wpf
 
             if (wider > width)
             {
-                _model.KeepPaletteWidth(side == CadPaletteState.Right, wider);
+                _model.WidenColumnForDesignCenter(side == CadPaletteState.Right, wider);
             }
         }
 

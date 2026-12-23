@@ -1628,9 +1628,11 @@ namespace OpenCAD2D
             });
 
         /// <summary>
-        /// Saves only the keys that changed since this instance was last loaded or saved: acquires the settings file lock, reads
-        /// the current file on disk, merges only the changed keys (with additive counts for <c>commandUses</c>), and writes the
-        /// merged file back so another running copy's changes to other keys are never lost.
+        /// Saves what changed since this instance was last loaded or saved: acquires the settings file lock, reads the current
+        /// file on disk, applies only those changes to it and writes it back, so that what another running copy saved stays. A
+        /// value is merged by itself, a section key by key (the counts of <c>commandUses</c> added up), a list entry by entry,
+        /// and a list of what was used last keeps the newest first: with LINE used in one copy and CIRCLE then saved by another,
+        /// Recent Commands holds CIRCLE, LINE.
         /// </summary>
         /// <param name="path">The file.</param>
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
@@ -1736,12 +1738,14 @@ namespace OpenCAD2D
             StringComparer.Ordinal
         );
 
-        // The lists of the file whose entries have names, each merged entry by entry: the workspaces, ETRANSMIT's setups
-        // and the content types of Input Search Options.
-        private static readonly HashSet<string> NamedLists = new HashSet<string>(
-            new[] { "list", "setups", "contentTypes" },
+        // The lists of what was used last, the newest first. Every other list of the file is merged entry by entry.
+        private static readonly HashSet<string> LastUsedLists = new HashSet<string>(
+            new[] { "recentCommands", "recentSheetSets", "customPixelSizes" },
             StringComparer.Ordinal
         );
+
+        // The sections the file leaves out while they hold nothing: one that is not there is empty, not taken away.
+        private static readonly string[] SectionsLeftOutWhenEmpty = { "systemVariables", "windowColors" };
 
         private static string FindKey(JsonObject obj, string key, bool ignoreCase)
         {
@@ -1769,6 +1773,14 @@ namespace OpenCAD2D
             bool ignoreCase
         )
         {
+            foreach (string section in SectionsLeftOutWhenEmpty)
+            {
+                if (baseline.ContainsKey(section) && !current.ContainsKey(section))
+                {
+                    current.Set(section, new JsonObject());
+                }
+            }
+
             foreach (KeyValuePair<string, object> member in current.Members)
             {
                 string key = member.Key;
@@ -1784,6 +1796,12 @@ namespace OpenCAD2D
                 }
 
                 string diskKey = FindKey(disk, key, ignoreCase);
+
+                if (diskKey == null && SectionsLeftOutWhenEmpty.Contains(key))
+                {
+                    disk.Set(key, new JsonObject());
+                    diskKey = key;
+                }
 
                 if (additiveCounters && curVal is long curCount)
                 {
@@ -1820,13 +1838,25 @@ namespace OpenCAD2D
                     );
                 }
                 else if (
-                    NamedLists.Contains(key)
-                    && curVal is JsonArray curList
+                    key == "trustedPaths"
+                    && curVal is string folders
                     && diskKey != null
-                    && disk.Get(diskKey) is JsonArray diskList
+                    && disk.Get(diskKey) is string theirs
+                    && !JsonEquals(baseVal, theirs)
                 )
                 {
-                    disk.Set(key, MergeByName(baseVal as JsonArray ?? new JsonArray(), curList, diskList));
+                    JsonArray merged = MergeByName(key, Folders(baseVal), Folders(folders), Folders(theirs), 0);
+                    disk.Set(key, string.Join(";", merged.OfType<string>()));
+                }
+                else if (curVal is JsonArray curList && diskKey != null && disk.Get(diskKey) is JsonArray diskList)
+                {
+                    JsonArray baseList = baseVal as JsonArray ?? new JsonArray();
+                    disk.Set(
+                        key,
+                        LastUsedLists.Contains(key)
+                            ? MergeLastUsed(key, baseList, curList, diskList)
+                            : MergeByName(key, baseList, curList, diskList, RecentFilesRoom(current))
+                    );
                 }
                 else
                 {
@@ -1854,32 +1884,75 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Merges a list of named entries, the letters of either case the same, against what this running copy read last: an
+        /// Merges a list entry by entry, each known by <see cref="NameOf"/>, against what this running copy read last: an
         /// entry it added or changed is written, one it deleted goes, and every other one stays as the file has it, those
         /// this copy has never seen among them. The order is the file's, an entry added here standing after the one it
-        /// follows here; where the order was changed here it is this copy's, and the entries unknown here come last.
+        /// follows here; where the order was changed here it is this copy's, and the entries unknown here come last. Of a
+        /// recent file or a correction both changed, each field is merged, so that a file pinned in one copy stays pinned
+        /// when another opens it. Both lists also drop entries by themselves as they fill up: a correction that another copy
+        /// counted since it was read here stays, and so does a recent file pushed out of this copy's full list
+        /// (<paramref name="room"/> files not pinned); any other recent file gone from the list here was taken off by hand.
         /// </summary>
-        private static JsonArray MergeByName(JsonArray baseline, JsonArray current, JsonArray disk)
+        private static JsonArray MergeByName(
+            string list,
+            JsonArray baseline,
+            JsonArray current,
+            JsonArray disk,
+            int room
+        )
         {
-            Dictionary<string, object> was = ByName(baseline);
-            Dictionary<string, object> here = ByName(current);
-            Dictionary<string, object> there = ByName(disk);
-            var kept = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            List<string> wasNames = baseline.Select(e => NameOf(list, e)).ToList();
+            List<string> hereNames = current.Select(e => NameOf(list, e)).ToList();
+            List<string> thereNames = disk.Select(e => NameOf(list, e)).ToList();
+            Dictionary<string, object> was = ByName(wasNames, baseline);
+            Dictionary<string, object> here = ByName(hereNames, current);
+            Dictionary<string, object> there = ByName(thereNames, disk);
+            bool records = list == "recentFiles" || list == "autoCorrections";
+            var kept = new Dictionary<string, object>(StringComparer.Ordinal);
+            List<string> unpinned = current
+                .OfType<JsonObject>()
+                .Where(f => !IsPinned(f))
+                .Select(f => f.Get("opened") as string)
+                .ToList();
 
-            foreach (string name in disk.Select(NameOf))
+            // Pushed out: not pinned, this copy's list full, and older than every file not pinned that is still in it.
+            bool PushedOut(object entry) =>
+                entry is JsonObject file
+                && !IsPinned(file)
+                && unpinned.Count >= room
+                && unpinned.All(o => string.CompareOrdinal(file.Get("opened") as string, o) < 0);
+
+            foreach (string name in thereNames)
             {
+                bool known = was.TryGetValue(name, out object before);
+
                 if (here.TryGetValue(name, out object mine))
                 {
-                    bool unchanged = was.TryGetValue(name, out object before) && JsonEquals(before, mine);
-                    kept[name] = unchanged ? there[name] : mine;
+                    if (known && JsonEquals(before, mine))
+                    {
+                        kept[name] = there[name];
+                    }
+                    else if (records && before is JsonObject old && there[name] is JsonObject theirs)
+                    {
+                        MergeChanged(old, (JsonObject)mine, theirs, additiveCounters: false, ignoreCase: false);
+                        kept[name] = theirs;
+                    }
+                    else
+                    {
+                        kept[name] = mine;
+                    }
                 }
-                else if (!was.ContainsKey(name))
+                else if (
+                    !known
+                    || (list == "recentFiles" && PushedOut(before))
+                    || (list == "autoCorrections" && !JsonEquals(before, there[name]))
+                )
                 {
                     kept[name] = there[name];
                 }
             }
 
-            foreach (string name in current.Select(NameOf).Where(n => !there.ContainsKey(n)))
+            foreach (string name in hereNames.Where(n => !there.ContainsKey(n)))
             {
                 // Added here, or changed here after another copy deleted it.
                 if (!was.TryGetValue(name, out object before) || !JsonEquals(before, here[name]))
@@ -1888,47 +1961,150 @@ namespace OpenCAD2D
                 }
             }
 
-            bool reordered = !baseline
-                .Select(NameOf)
-                .Where(here.ContainsKey)
-                .SequenceEqual(current.Select(NameOf).Where(was.ContainsKey), StringComparer.OrdinalIgnoreCase);
-            var order = (reordered ? current : disk).Select(NameOf).Where(kept.ContainsKey).ToList();
-            var placed = new HashSet<string>(order, StringComparer.OrdinalIgnoreCase);
-
-            if (reordered)
+            if (list == "recentFiles")
             {
-                order.AddRange(disk.Select(NameOf).Where(n => kept.ContainsKey(n) && !placed.Contains(n)));
+                // Only the order of the pinned files is the user's: the reader orders the others by date. A file pinned
+                // here goes after the pins of the file, unless the pins were put in another order here.
+                List<string> wasPins = wasNames.Where(n => IsPinned(was[n])).ToList();
+                List<string> herePins = hereNames.Where(n => IsPinned(here[n])).ToList();
+                List<string> added = herePins.Except(wasPins).ToList();
+                bool moved = !wasPins.Where(herePins.Contains).SequenceEqual(herePins.Where(wasPins.Contains));
+                IEnumerable<string> pins = moved ? herePins : thereNames.Except(added).Concat(added);
+                return new JsonArray(
+                    pins.Concat(thereNames).Concat(hereNames).Where(kept.ContainsKey).Distinct().Select(n => kept[n])
+                );
             }
-            else
+
+            bool reordered = !wasNames.Where(here.ContainsKey).SequenceEqual(hereNames.Where(was.ContainsKey));
+            var order = new LinkedList<string>();
+            var placed = new Dictionary<string, LinkedListNode<string>>(StringComparer.Ordinal);
+
+            foreach (string name in (reordered ? hereNames.Concat(thereNames) : thereNames).Where(kept.ContainsKey))
             {
-                int after = 0;
-
-                foreach (string name in current.Select(NameOf).Where(kept.ContainsKey))
+                if (!placed.ContainsKey(name))
                 {
-                    int at = order.FindIndex(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+                    placed.Add(name, order.AddLast(name));
+                }
+            }
 
-                    if (at < 0)
+            if (!reordered)
+            {
+                LinkedListNode<string> after = null;
+
+                foreach (string name in hereNames.Where(kept.ContainsKey))
+                {
+                    if (!placed.TryGetValue(name, out LinkedListNode<string> node))
                     {
-                        order.Insert(after, name);
-                        at = after;
+                        node = after == null ? order.AddFirst(name) : order.AddAfter(after, name);
+                        placed.Add(name, node);
                     }
 
-                    after = at + 1;
+                    after = node;
                 }
             }
 
             return new JsonArray(order.Select(n => kept[n]));
         }
 
-        private static string NameOf(object entry) => (entry as JsonObject)?.Get("name") as string ?? string.Empty;
-
-        private static Dictionary<string, object> ByName(JsonArray list)
+        /// <summary>
+        /// Merges a list of what was used last, the newest first (the commands, the sheet sets, the sizes of an image): what
+        /// this running copy used since it read the file goes to the head of the file's list, each once. That is what stands
+        /// before the part of its list still in the order read. The reader then cuts the list to its length; nothing is taken
+        /// out of these lists by hand.
+        /// </summary>
+        private static JsonArray MergeLastUsed(string list, JsonArray baseline, JsonArray current, JsonArray disk)
         {
-            var entries = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            var was = new Dictionary<string, int>(StringComparer.Ordinal);
+
+            foreach (object entry in baseline)
+            {
+                was[NameOf(list, entry)] = was.Count;
+            }
+
+            List<object> here = current.ToList();
+            int head = here.Count;
+            int below = was.Count;
+
+            while (head > 0 && was.TryGetValue(NameOf(list, here[head - 1]), out int at) && at < below)
+            {
+                below = at;
+                head--;
+            }
+
+            List<object> used = here.GetRange(0, head);
+            var names = new HashSet<string>(used.Select(e => NameOf(list, e)), StringComparer.Ordinal);
+            return new JsonArray(used.Concat(disk.Where(e => !names.Contains(NameOf(list, e)))));
+        }
+
+        // What an entry of a list is known by, in capitals where the letters of either case are the same: the name of a
+        // workspace, a setup or a content type, the path of a recent file or of a file always loaded (as CadLoadSecurity
+        // tells files apart), the two words of a correction, the keyword of a plugin's snap, the plugin and setting of a
+        // plugin's setting (the setting's own letters kept), a trusted folder, else the whole text.
+        private static string NameOf(string list, object entry)
+        {
+            if (entry is JsonObject item)
+            {
+                string named = item.Get("name") as string ?? item.Get("path") as string;
+                return (named ?? item.Get("typed") + "\n" + item.Get("command")).ToUpperInvariant();
+            }
+
+            string text = entry as string ?? string.Empty;
+
+            if (list == "alwaysLoaded")
+            {
+                string file = CadLoadSecurity.StripExtendedPrefix(text.Substring(text.IndexOf('|') + 1));
+                return CadRemoteServer.LongPath(CadLoadSecurity.Full(file) ?? file).ToUpperInvariant();
+            }
+
+            if (list == "trustedPaths")
+            {
+                // "C:\" keeps its backslash, as the option page keeps it.
+                return (text.Length > 3 ? text.TrimEnd('\\') : text).ToUpperInvariant();
+            }
+
+            if (list == "pluginSnaps")
+            {
+                return text.Split('=')[0].Trim().ToUpperInvariant();
+            }
+
+            if (list != "pluginSettings")
+            {
+                return text.ToUpperInvariant();
+            }
+
+            // The plugin's name may hold an equals sign, never a slash: the setting's value starts after the first one past it.
+            int slash = text.IndexOf('/');
+            int equals = text.IndexOf('=', slash + 1);
+            string key = equals < 0 ? text : text.Substring(0, equals);
+            return slash < 0
+                ? key.ToUpperInvariant()
+                : key.Substring(0, slash).ToUpperInvariant() + key.Substring(slash);
+        }
+
+        private static bool IsPinned(object file) => (file as JsonObject)?.Get("pinned") is true;
+
+        // The folders of TRUSTEDPATHS, which parts them with semicolons.
+        private static JsonArray Folders(object text) =>
+            new JsonArray((text as string ?? string.Empty).Split(';').Select(f => f.Trim()).Where(f => f.Length > 0));
+
+        // How many files not pinned the copy whose settings these are keeps: GlobalSettings.RecentFilesKept of them.
+        private static int RecentFilesRoom(JsonObject settings) =>
+            settings.Get("options") is JsonObject options
+                ? (int)
+                    Math.Max(
+                        Convert.ToInt64(options.Get("recentFilesCount"), CultureInfo.InvariantCulture),
+                        Convert.ToInt64(options.Get("recentFilesInMenu"), CultureInfo.InvariantCulture)
+                    )
+                : 0;
+
+        private static Dictionary<string, object> ByName(List<string> names, JsonArray list)
+        {
+            var entries = new Dictionary<string, object>(StringComparer.Ordinal);
+            int index = 0;
 
             foreach (object entry in list)
             {
-                entries[NameOf(entry)] = entry;
+                entries[names[index++]] = entry;
             }
 
             return entries;
@@ -2772,6 +2948,16 @@ namespace OpenCAD2D
                     Flag(group, "allowDocking", v => allow = v);
                     _s.KeepPaletteState(name, new CadPaletteState(dock, side, order, share, allow));
                 }
+
+                double from = 0.0;
+                bool ofProperties = false;
+                Number("designCenterWidened", "from", v => from = v);
+                Flag("designCenterWidened", "ofProperties", v => ofProperties = v);
+                // A width outside what a column can have would be refused when it is put back: it is not taken.
+                _s.DesignCenterWidened =
+                    from >= 180.0 && from <= 600.0 ? ((double, bool)?)(from, ofProperties) : _s.DesignCenterWidened;
+                Flag("designCenterWidthSet", "properties", v => _s.PropertiesWidthSetWithDesignCenter = v);
+                Flag("designCenterWidthSet", "column", v => _s.PaletteColumnWidthSetWithDesignCenter = v);
             }
 
             // Each value of the command line is taken alone; its place is taken where the group says where it is docked.

@@ -58,6 +58,11 @@ namespace OpenCAD2D
                             NameOfNode(elements, element.ParameterNode),
                             element.Entities.Count
                         )
+                        {
+                            ParameterPoint = PointFollowed(element),
+                            Multiplier = element.Multiplier,
+                            AngleOffset = element.AngleOffset,
+                        }
                     );
                     continue;
                 }
@@ -83,11 +88,23 @@ namespace OpenCAD2D
                         columns,
                         rows
                     )
+                    {
+                        Descriptions = element.Descriptions,
+                        ShowProperties = element.ShowProperties,
+                        ChainActions = element.ChainActions,
+                        LabelAt = element.At,
+                    }
                 );
             }
 
             return new CadDynamicBlockInfo(block.Name, parameters, actions);
         }
+
+        /// <summary>The point of its parameter a move or a stretch follows where it is not the end point: start, xCorner or yCorner; else null.</summary>
+        private static string PointFollowed(DxfBlockElement action) =>
+            action.FollowsBaseX
+                ? (action.FollowsBaseY ? "start" : "yCorner")
+                : (action.FollowsBaseY ? "xCorner" : null);
 
         /// <summary>The name of the element whose node is a number; null where none, as for an action that follows no parameter.</summary>
         private static string NameOfNode(List<DxfBlockElement> elements, int node)
@@ -271,6 +288,18 @@ namespace OpenCAD2D
 
         /// <summary>Gets the rows of a lookup parameter's table; none for another kind.</summary>
         public IReadOnlyList<CadDynamicLookupRow> LookupRows { get; }
+
+        /// <summary>The descriptions of the properties, parallel to <see cref="Labels"/>.</summary>
+        internal IReadOnlyList<string> Descriptions { get; set; }
+
+        /// <summary>Whether the Properties palette of an INSERT shows the property.</summary>
+        internal bool ShowProperties { get; set; }
+
+        /// <summary>Whether the parameter's actions work when another action edits it.</summary>
+        internal bool ChainActions { get; set; }
+
+        /// <summary>Where the label stands, in the block's coordinates; null for a parameter with none.</summary>
+        internal GeoPoint3? LabelAt { get; set; }
     }
 
     /// <summary>One row of a lookup parameter's table: the cells it reads and the text it gives.</summary>
@@ -311,5 +340,14 @@ namespace OpenCAD2D
 
         /// <summary>Gets how many entities of the block the action works on: the stretch of a door's right edge holds 3.</summary>
         public int Entities { get; }
+
+        /// <summary>The point of its parameter a move or a stretch follows where it is not the end point: start, xCorner or yCorner.</summary>
+        internal string ParameterPoint { get; set; }
+
+        /// <summary>The distance multiplier of a move or a stretch; 1 for the others.</summary>
+        internal double Multiplier { get; set; }
+
+        /// <summary>The angle offset of a move or a stretch, in radians; nought for the others.</summary>
+        internal double AngleOffset { get; set; }
     }
 }

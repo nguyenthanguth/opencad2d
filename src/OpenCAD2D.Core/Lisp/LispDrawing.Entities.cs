@@ -1749,7 +1749,7 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            if (!Fits(document, item.Type, changes))
+            if (!Fits(document, item.Type, changes, DxfEntity.Of(item)?.Linetype))
             {
                 return null;
             }
@@ -2274,7 +2274,12 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>Whether the layer, linetype and text style a list names are in the drawing (a layer that is not is made later, as AutoCAD makes one); false for a linetype or a text style that is not.</summary>
-        private static bool Fits(CadDocument document, string type, List<KeyValuePair<int, object>> changes)
+        private static bool Fits(
+            CadDocument document,
+            string type,
+            List<KeyValuePair<int, object>> changes,
+            string keeps = null
+        )
         {
             DxfDatabase database = document.Database;
 
@@ -2291,7 +2296,9 @@ namespace OpenCAD2D.Lisp
                     pair.Key == 6
                     && !string.Equals(text, "BYLAYER", StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(text, "BYBLOCK", StringComparison.OrdinalIgnoreCase)
-                    && !database.LinetypeTable.Has(text)
+                    && !CadLinetypes.CanBeGiven(database, text)
+                    // A list written back keeps the linetype the object has.
+                    && !string.Equals(text, keeps, StringComparison.OrdinalIgnoreCase)
                 )
                 {
                     return false;
@@ -3677,7 +3684,7 @@ namespace OpenCAD2D.Lisp
                 && !string.Equals(linetype, "ByLayer", StringComparison.OrdinalIgnoreCase)
                 && (
                     string.Equals(linetype, "ByBlock", StringComparison.OrdinalIgnoreCase)
-                    || database.LinetypeTable.Has(linetype)
+                    || CadLinetypes.CanBeGiven(database, linetype)
                 )
             )
             {
