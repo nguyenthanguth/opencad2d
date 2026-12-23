@@ -43,6 +43,12 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>Gets or sets why the drawing is open read-only, so that <c>save</c> needs another path; null where it is not.</summary>
         public string DrawingReadOnly { get; set; }
+
+        /// <summary>
+        /// Gets or sets what <c>save</c> says of the file it wrote, a sentence each, as what it put in that AutoCAD needs; null
+        /// where there is nothing to say, and for a drawing of an app, which says it at its command line.
+        /// </summary>
+        public IReadOnlyList<string> LeftOut { get; set; }
     }
 
     /// <summary>What <c>info</c> answers.</summary>

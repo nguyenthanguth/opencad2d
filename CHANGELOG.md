@@ -4,6 +4,7 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A DXF that AutoCAD 2021 refuses for what it lacks, such as a table, a handle, or a layer or style that is named and not there, opens there once saved here: of 142 such files 136 open after a save, 3 before. A save that puts something in says so (SAVE, QSAVE, SAVEAS, and the MCP `save`, in `leftOut`); opening a drawing, and copying it to read back, put nothing in.
 - **FIXED.** Entities of a DWG that OpenCAD2D does not read, such as surfaces, are no longer lost without a word: a DWG saved keeps them. A DXF saved, a layout copied, and a block or objects written or copied to another drawing say how many there are. A block defined again drops them, LAYDEL erases them, LAYMRG moves them, PURGE keeps what they use, and undo brings them back.
 - **CHANGED.** EXPLODE, BURST, `-INSERT *name` and ActiveX `Explode` leave a block reference whole, and say why, where exploding it would lose objects of the block: solids, surfaces, helixes, meshes, lights and section planes, also in a drawing opened from DXF. They were dropped without a word.
 - **FIXED.** A DWG copy that the MCP server or Remote writes of an open drawing keeps the objects of AutoCAD that a save keeps.

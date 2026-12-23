@@ -643,7 +643,7 @@ namespace OpenCAD2D
             {
                 // The carrier that takes a dynamic block along is put into a copy of the drawing, not into the drawing.
                 using var memory = new MemoryStream();
-                Database.Save(memory);
+                Database.SaveState(memory);
                 memory.Position = 0;
                 read = DxfDatabase.Open(memory);
             }

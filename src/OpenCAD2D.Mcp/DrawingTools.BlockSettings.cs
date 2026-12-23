@@ -278,10 +278,8 @@ namespace OpenCAD2D.Mcp
         {
             CadDocument shown = McpOutput.Current(drawing);
 
-            using var memory = new MemoryStream();
-            shown.Database.Save(memory);
-            memory.Position = 0;
-            DxfDatabase copy = DxfDatabase.Open(memory);
+            // Read back from itself and not from a save of it, which puts in what a file needs to be opened.
+            DxfDatabase copy = CadDrawingFile.StateOf(shown.Database);
 
             foreach (DxfEntity entity in copy.ModelSpace.ToList())
             {
