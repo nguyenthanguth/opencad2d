@@ -841,7 +841,8 @@ namespace OpenCAD2D
             var replacement = new List<KeyValuePair<int, string>>(contextLines.Count + (record.Count - end));
             replacement.AddRange(contextLines);
 
-            for (int i = end; i < record.Count; i++)
+            // ReplaceTail keeps the extended data where it is, so none of it is given here.
+            for (int i = end; i < record.Count && record[i].TypeCode < 1000; i++)
             {
                 replacement.Add(new KeyValuePair<int, string>(record[i].TypeCode, record[i].Value));
             }
