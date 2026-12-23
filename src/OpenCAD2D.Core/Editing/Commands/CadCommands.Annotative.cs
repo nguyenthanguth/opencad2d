@@ -1283,7 +1283,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static Dictionary<int, string> ReadContextValues(DxfItem context, string targetMarker, int[] codes)
+        internal static Dictionary<int, string> ReadContextValues(DxfItem context, string targetMarker, int[] codes)
         {
             var wanted = new HashSet<int>(codes);
             var values = new Dictionary<int, string>();
@@ -1308,7 +1308,7 @@ namespace OpenCAD2D
             return values;
         }
 
-        private static void WriteContextValues(DxfItem context, string targetMarker, Dictionary<int, string> values)
+        internal static void WriteContextValues(DxfItem context, string targetMarker, Dictionary<int, string> values)
         {
             IReadOnlyList<DxfTypedValue> groups = context.File.GroupsOf(context);
             var written = new HashSet<int>();

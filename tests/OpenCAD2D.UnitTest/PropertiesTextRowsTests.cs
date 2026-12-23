@@ -559,8 +559,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(1.6421, after.WidthFactor, 3);
         }
 
+        /// <summary>CHANGE leaves a plain text plain, whatever the style given, as AutoCAD 2021 does (accoreconsole).</summary>
         [Fact]
-        public void ChangeGivesATextTheHeightOfAnAnnotativeStyleAtTheScale()
+        public void ChangeGivesAPlainTextTheFixedHeightOfAnAnnotativeStyleAndLeavesItPlain()
         {
             CadDocument document = Annotated();
             var text = new DxfDBText { TextString = "Note", Height = 125.0 };
@@ -569,8 +570,8 @@ namespace OpenCAD2D.UnitTest
             Run(Session(document), "CHANGE", new[] { text.Handle }, Enter, Enter, Enter, "AF", Enter, Enter);
 
             var after = Entity<DxfDBText>(document, text.Handle);
-            Assert.Equal(150.0, after.Height, 9);
-            Assert.Equal(DxfAnnotativeStates.True, after.Annotative);
+            Assert.Equal(3.0, after.Height, 9);
+            Assert.NotEqual(DxfAnnotativeStates.True, after.Annotative);
         }
 
         [Theory]
@@ -938,13 +939,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("29", Row(document, after, "Rotation").Value);
         }
 
-        // The Style row, CHANGE and MCP's edit_text give a style the same.
+        // The Style row and MCP's edit_text give a style the same. CHANGE does not: see PropertiesOtherKindsRowsTests.
         [Theory]
-        [InlineData("P7", "CHANGE")]
-        [InlineData("P7", "edit_text")]
-        [InlineData("AF", "CHANGE")]
-        [InlineData("AF", "edit_text")]
-        public void AStyleGivenByChangeOrEditTextIsTheStyleRows(string style, string by)
+        [InlineData("P7")]
+        [InlineData("AF")]
+        public void AStyleGivenByEditTextIsTheStyleRows(string style)
         {
             CadDocument rows = TwoScales(out DxfDBText wanted);
             Set(rows, wanted, "Justify", "Right");
@@ -953,14 +952,7 @@ namespace OpenCAD2D.UnitTest
             Set(document, text, "Justify", "Right");
             string before = document.Database.ToText();
 
-            if (by == "CHANGE")
-            {
-                Run(Session(document), by, new[] { text.Handle }, Enter, Enter, Enter, style, Enter, Enter);
-            }
-            else
-            {
-                CadMake.Run(document, by, new CadMakeArgs().Set("handle", text.Handle).Set("style", style));
-            }
+            CadMake.Run(document, "edit_text", new CadMakeArgs().Set("handle", text.Handle).Set("style", style));
 
             var expected = Entity<DxfDBText>(rows, wanted.Handle);
             var after = Entity<DxfDBText>(document, text.Handle);
@@ -975,6 +967,29 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal("2 (5.394, 100) (30, 100)", Context(document, after, "1:2"));
                 Assert.Equal("0 (10, 100) (0, 0)", Context(document, after, "1:1"));
             }
+
+            Assert.True(document.Undo());
+            Assert.Equal(before, document.Database.ToText());
+        }
+
+        // CHANGE keeps an annotative text annotative, the style's height the model's at the current scale: 3 is 1.5 at 1:1.
+        [Fact]
+        public void CHANGEOfARightJustifiedTextOfTwoScalesHoldsItsWordsByTheirPoint()
+        {
+            CadDocument document = TwoScales(out DxfDBText text);
+            Set(document, text, "Justify", "Right");
+            string before = document.Database.ToText();
+
+            Run(Session(document), "CHANGE", new[] { text.Handle }, Enter, Enter, Enter, "AF", Enter, Enter);
+
+            var after = Entity<DxfDBText>(document, text.Handle);
+            Assert.Equal("AF", after.TextStyleName);
+            Assert.Equal(DxfAnnotativeStates.True, after.Annotative);
+            Assert.Equal(1.5, after.Height, 9);
+            Assert.Equal(0.8, after.WidthFactor, 9);
+            Assert.Equal("2 (17.697, 100) (30, 100)", Context(document, after, "1:2"));
+            Assert.Equal("0 (10, 100) (0, 0)", Context(document, after, "1:1"));
+            Assert.Equal("0 (10, 100) (0, 0)", Record(after));
 
             Assert.True(document.Undo());
             Assert.Equal(before, document.Database.ToText());

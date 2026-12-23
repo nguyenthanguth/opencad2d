@@ -510,7 +510,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     .Where(b => b.CommandParameter is string)
                     .ToList();
                 Assert.Equal(
-                    new[] { "PLOT", "PUBLISH", "PREVIEW", "PAGESETUP", "PLOTSTAMP", "EXPORTPDF" },
+                    new[] { "PLOT", "PUBLISH", "PREVIEW", "PAGESETUP", "PLOTSTAMP", "ETRANSMIT", "EXPORTPDF" },
                     buttons.Select(b => (string)b.CommandParameter)
                 );
 

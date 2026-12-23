@@ -140,6 +140,7 @@ namespace OpenCAD2D.Wpf
             );
             DockedLayerManagerPanel.EscapeRequested += (s, e) => CanvasView.Focus();
             StartHistory();
+            StartCommandLine();
             StartPalettes();
             DataContextChanged += OnDataContextChanged;
             CanvasView.CursorMoved += (s, e) =>
@@ -646,6 +647,11 @@ namespace OpenCAD2D.Wpf
                 // Cells of a table selected: Ctrl+X, Ctrl+C and Ctrl+V cut, copy and paste the cells, not objects.
                 e.Handled = true;
             }
+            else if (key == Key.Escape && !inEditor && _floatHistoryOpen)
+            {
+                ToggleCommandHistory();
+                e.Handled = true;
+            }
             else if (key == Key.Escape && (!inEditor || Keyboard.FocusedElement is RichTextBox))
             {
                 if (!CanvasView.CancelGesture())
@@ -654,6 +660,19 @@ namespace OpenCAD2D.Wpf
                 }
 
                 ReturnKeyboardFromRibbonCombo();
+                e.Handled = true;
+            }
+            else if (
+                !inEditor
+                && modifiers == ModifierKeys.None
+                && key == Key.F2
+                && IsCommandLineFloating
+                && _model.IsCommandLineShown
+                && _model.IsTextWindowKey(Gesture(key, modifiers))
+            )
+            {
+                // Floating, F2 opens and closes the history over the bar in place of the text window.
+                ToggleCommandHistory();
                 e.Handled = true;
             }
             else if (
@@ -1203,6 +1222,8 @@ namespace OpenCAD2D.Wpf
                 _model.ShowHatchSettings = settings => HatchSettingsWindow.Show(Window.GetWindow(this), settings);
                 _model.ShowMissingShx = dialog => MissingShxWindow.Show(Window.GetWindow(this), dialog);
                 _model.ConfirmHideCommandLine = () => CommandLineCloseWindow.Ask(Window.GetWindow(this));
+                _model.AskCommandLineTransparency = percent =>
+                    CommandLineTransparencyWindow.Ask(Window.GetWindow(this), percent);
                 _model.ConfirmDeleteLayouts = names =>
                     CadQuestionWindow.ConfirmDeleteLayouts(Window.GetWindow(this), names);
                 _model.ShowMoveCopyLayout = dialog => MoveCopyLayoutWindow.Show(Window.GetWindow(this), dialog);
@@ -1379,6 +1400,7 @@ namespace OpenCAD2D.Wpf
                 _model.SpaceTabs.CollectionChanged += OnSpaceTabsChanged;
                 ApplyPanelLayout();
                 SyncSpaceTabsPlacement();
+                ArrangeCommandLine();
 
                 if (CanvasView.PixelWidth > 0 && CanvasView.PixelHeight > 0)
                 {
@@ -2095,6 +2117,7 @@ namespace OpenCAD2D.Wpf
             GlobalSettings settings = _model.Settings;
             ApplyPanelLayout();
             ApplyHistoryLines();
+            ArrangeCommandLine();
             CanvasView.Options.Background = settings.CanvasBackground;
             CanvasView.Options.Paper = settings.Paper;
             CanvasView.Options.BlockEditorBackground = settings.BlockEditorBackground;
@@ -2555,6 +2578,19 @@ namespace OpenCAD2D.Wpf
 
             FollowPalettes(e.PropertyName);
 
+            if (
+                e.PropertyName == nameof(MainViewModel.IsCommandLineShown)
+                || e.PropertyName == nameof(MainViewModel.Settings)
+            )
+            {
+                ArrangeCommandLine();
+            }
+
+            if (e.PropertyName == nameof(MainViewModel.IsSuggestionListAtCommandLine))
+            {
+                PlaceSuggestionList();
+            }
+
             switch (e.PropertyName)
             {
                 case nameof(MainViewModel.IsDynamicInputShown):
@@ -2652,7 +2688,7 @@ namespace OpenCAD2D.Wpf
         {
             if (_model != null)
             {
-                ShowMenu(_model.CommandLineMenu(CommandBox.SelectedText), CommandInput);
+                ShowMenu(CommandRightClickMenu((DependencyObject)e.OriginalSource), CommandInput);
                 e.Handled = true;
             }
         }

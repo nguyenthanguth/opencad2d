@@ -264,7 +264,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                box = box.Union(item.VisibleBounds);
+                box = box.Union(CadTextExtents.Of(item));
 
                 if (item is DisplayViewport2 viewport)
                 {

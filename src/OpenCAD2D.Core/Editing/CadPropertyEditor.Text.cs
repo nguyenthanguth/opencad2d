@@ -9,13 +9,15 @@ namespace OpenCAD2D
     public static partial class CadPropertyEditor
     {
         /// <summary>
-        /// Gives a text a style as the Style row of AutoCAD 2021's Properties, CHANGE and MCP's edit_text do: the style's width
+        /// Gives a text a style as the Style row of AutoCAD 2021's Properties and MCP's edit_text do: the style's width
         /// factor, obliquing angle, backwards and upside down, and its height where the style has a fixed one. A text 5 high of
         /// width factor 0.5 given a style 7 high of width factor 0.8 is 7 high and 0.8 wide. An annotative style makes the text
         /// annotative and its height a paper height, 3 being 150 in the model at 1:50; a plain style makes an annotative text
-        /// plain.
+        /// plain. With <paramref name="keepAnnotative"/>, as CHANGE gives a style, the text stays plain or annotative as it
+        /// was: a plain one takes the style's fixed height as its height, an annotative style's too, and the height of an
+        /// annotative one is left to the caller.
         /// </summary>
-        internal static void ApplyStyle(DxfDatabase db, DxfDBText text, string name)
+        internal static void ApplyStyle(DxfDatabase db, DxfDBText text, string name, bool keepAnnotative = false)
         {
             text.TextStyleName = name;
 
@@ -36,11 +38,14 @@ namespace OpenCAD2D
 
             text.Oblique = style.ObliquingAngle;
 
-            if (style.Annotative == DxfAnnotativeStates.True || text.Annotative == DxfAnnotativeStates.True)
+            if (
+                !keepAnnotative
+                && (style.Annotative == DxfAnnotativeStates.True || text.Annotative == DxfAnnotativeStates.True)
+            )
             {
                 CadCommands.TryUpdateFromStyle(db, text, Tolerance.Default, true);
             }
-            else if (style.TextSize > 0.0)
+            else if (style.TextSize > 0.0 && !(keepAnnotative && text.Annotative == DxfAnnotativeStates.True))
             {
                 text.Height = style.TextSize;
             }
@@ -60,6 +65,35 @@ namespace OpenCAD2D
             Action<DxfEntity> each = e => ApplyStyle(document.Database, (DxfDBText)e, name);
 
             if (!WriteAnnotative(document, "Style", name, text, each))
+            {
+                each(text);
+            }
+        }
+
+        /// <summary>
+        /// Gives a text a style as AutoCAD 2021's CHANGE does: it stays plain or annotative as it was whatever the style, an
+        /// annotative one at every scale, where the Style row follows the style.
+        /// </summary>
+        internal static void GiveStyleKeepingAnnotative(CadDocument document, DxfDBText text, string name)
+        {
+            Action<DxfEntity> each = e => ApplyStyle(document.Database, (DxfDBText)e, name, true);
+
+            if (!WriteShownText(document, text, "Style", each))
+            {
+                each(text);
+            }
+        }
+
+        /// <summary>
+        /// Gives an annotative text its height on the model at the current scale, as the Model text height row does: 8 typed
+        /// at 1:2 on a text of 1:1 is 8 there and 4 on paper.
+        /// </summary>
+        internal static void GiveModelHeight(CadDocument document, DxfDBText text, double height)
+        {
+            CadProperties.TryAnnotativeTextHeights(document.Database, text, out _, out _, out double factor, out _);
+            Action<DxfEntity> each = e => ((DxfDBText)e).Height = height / factor;
+
+            if (!WriteShownText(document, text, "Model text height", each))
             {
                 each(text);
             }

@@ -120,6 +120,12 @@ namespace OpenCAD2D
                         continue;
                     }
 
+                    // The diameter sign a font lacks is its own U+00D8, as it is drawn (CadTextInk.DrawnDot).
+                    if (number == 0x2205 && file.GlyphOf(number) == null && file.GlyphOf(0x00D8) != null)
+                    {
+                        number = 0x00D8;
+                    }
+
                     DxfTrueTypeFont from = file;
                     DxfFont.Glyph glyph = file.GlyphOf(number);
 

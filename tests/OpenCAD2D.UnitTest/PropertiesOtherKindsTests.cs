@@ -75,7 +75,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ASplineShowsItsPointsDegreeLengthAndClosed_ReadOnly()
+        public void ASplineShowsItsPointsDegreeAndLength_ReadOnly_AndMethodAndClosed()
         {
             CadDocument document = Blank();
             DxfSpline spline = Add(
@@ -100,7 +100,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Control vertices", Shown(document, spline.Handle, "Method"));
             Assert.True(double.Parse(Shown(document, spline.Handle, "Length")) > 100.0);
 
-            foreach (string label in new[] { "Control points", "Fit points", "Degree", "Closed", "Method", "Length" })
+            foreach (string label in new[] { "Control points", "Fit points", "Degree", "Length" })
             {
                 Assert.True(Row(document, spline.Handle, label).IsReadOnly, label);
             }
@@ -183,7 +183,7 @@ namespace OpenCAD2D.UnitTest
             );
 
             Assert.Equal(
-                new[] { "Current vertex", "Vertex X", "Vertex Y", "Vertex Z" },
+                new[] { "Current vertex", "Vertex X", "Vertex Y", "Vertex Z", "Elevation" },
                 Labels(document, solid.Handle, "Geometry")
             );
             Assert.Equal("1", Shown(document, solid.Handle, "Current vertex"));

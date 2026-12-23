@@ -471,7 +471,7 @@ namespace OpenCAD2D
         {
             DisplayList2 list = document.GetDisplay(shown);
             OffLayerBounds offLayers = OffLayerExtents(document, shown, list);
-            return CadBlockAuthoring.WithGlyphs(document, shown, list.Bounds.Union(offLayers.Box));
+            return CadBlockAuthoring.WithGlyphs(document, shown, list.ExtentsBounds.Union(offLayers.Box));
         }
 
         /// <summary>What ZOOM Extents fits for a space: its objects' extents, falling back to its limits when empty.</summary>
@@ -563,7 +563,7 @@ namespace OpenCAD2D
             bool isPaper = !space.IsModel;
             DisplayList2 list = document.GetDisplay(space);
             OffLayerBounds off = OffLayerExtents(document, space, list);
-            DisplayBox objects = list.Bounds.Union(off.Box);
+            DisplayBox objects = list.ExtentsBounds.Union(off.Box);
             GeoPoint3 extMin;
             GeoPoint3 extMax;
 

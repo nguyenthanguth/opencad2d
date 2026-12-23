@@ -27,6 +27,7 @@
         <Compile Include="..\Shared\FakeShareServer.cs" Link="FakeShareServer.cs" />
         <Compile Include="..\Shared\FakeUpdateServer.cs" Link="FakeUpdateServer.cs" />
         <Compile Include="..\Shared\TrueTypeFile.cs" Link="TrueTypeFile.cs" />
+        <Compile Include="..\Shared\DamagedDwg.cs" Link="DamagedDwg.cs" />
         <Compile Include="..\Shared\SpeedGuard.cs" Link="SpeedGuard.cs" />
         <Compile Include="..\Shared\PluginLikeHandler.cs" Link="PluginLikeHandler.cs" />
         <Compile Include="..\Shared\TestHandlerOwner.cs" Link="TestHandlerOwner.cs" />

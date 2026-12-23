@@ -98,10 +98,18 @@ namespace OpenCAD2D.Wpf
             double horizontal = box.HorizontalOffset;
             bool atEnd = vertical + box.ViewportHeight >= box.ExtentHeight - 1.0;
 
-            // The lines that go, as the box lays them out (a line written with line breaks in it is more than one).
-            int gone = box.GetLineIndexFromCharacterIndex(length);
-            double line = box.LineCount > 0 ? box.ExtentHeight / box.LineCount : 0.0;
-            double shifted = gone > 0 ? Math.Max(0.0, vertical - gone * line) : vertical;
+            // Where the reader had left the view somewhere else than at the end, the lines that go, as the box lays them out (a
+            // line written with line breaks in it is more than one). Asking costs the box a layout, as putting the view back
+            // does below, which a script of a thousand commands would ask for a thousand times; a view at the end is followed
+            // to the new end by the window as it is for every line written.
+            double shifted = vertical;
+
+            if (!atEnd)
+            {
+                int gone = box.GetLineIndexFromCharacterIndex(length);
+                double line = box.LineCount > 0 ? box.ExtentHeight / box.LineCount : 0.0;
+                shifted = gone > 0 ? Math.Max(0.0, vertical - gone * line) : vertical;
+            }
 
             // The text of the box is looked at through the selection, a piece of it, never the whole of it.
             box.Select(0, length);
@@ -116,8 +124,13 @@ namespace OpenCAD2D.Wpf
             int newStart = Moved(selectionStart, 0, length, 0, false);
             int newEnd = Moved(selectionEnd, 0, length, 0, selectionEnd > selectionStart);
             box.Select(newStart, newEnd - newStart);
-            box.UpdateLayout();
-            PutBack(box, atEnd, shifted, horizontal);
+
+            if (!atEnd)
+            {
+                box.UpdateLayout();
+                PutBack(box, false, shifted, horizontal);
+            }
+
             HoldCaretScroll(box, atEnd, shifted, horizontal);
             return true;
         }

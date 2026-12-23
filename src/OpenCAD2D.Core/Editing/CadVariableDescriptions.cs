@@ -255,6 +255,8 @@ namespace OpenCAD2D
                 "The properties an object must share to be selected by SELECTSIMILAR, as a sum of bits.",
             ["SETBYLAYERMODE"] =
                 "What SETBYLAYER changes, as a sum of bits: colour, linetype, lineweight, material, plot style, transparency.",
+            ["CLIPROMPTLINES"] = "How many of the last lines stand above the floating command line, 0 to 50.",
+            ["CLISTATE"] = "1 while the command line is shown, floating or docked, 0 while it is hidden.",
             ["INPUTSEARCHDELAY"] =
                 "The milliseconds the command line waits before it lists what matches the text typed, 100 to 10000.",
             ["INPUTSEARCHOPTIONFLAGS"] =

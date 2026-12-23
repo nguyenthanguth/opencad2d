@@ -509,6 +509,15 @@ namespace OpenCAD2D
                 lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(chord + u * arrow, chord + u * (2.0 * arrow)));
             }
 
+            // A radius or a diameter with both its dimension lines suppressed, DIMSD1 and DIMSD2 (the palette's Dim line Off),
+            // keeps neither line nor arrowhead, its words inside or outside, as AutoCAD 2021 draws it.
+            if (style.Dimsd1 && style.Dimsd2)
+            {
+                lines.Clear();
+                nearArrow = false;
+                farArrow = false;
+            }
+
             foreach (KeyValuePair<GeoPoint2, GeoPoint2> line in lines)
             {
                 if (radius <= 1E-12 && (line.Value - line.Key).Length <= 1E-12)
@@ -704,6 +713,14 @@ namespace OpenCAD2D
                 }
             }
 
+            // Both dimension lines suppressed leave the words, their frame and the centre mark alone here too.
+            bool bare = style.Dimsd1 && style.Dimsd2;
+
+            if (bare)
+            {
+                lines.Clear();
+            }
+
             foreach (KeyValuePair<GeoPoint2, GeoPoint2> line in lines)
             {
                 if ((chord - center).Length <= 1E-12 && (line.Value - line.Key).Length <= 1E-12)
@@ -719,11 +736,14 @@ namespace OpenCAD2D
                 );
             }
 
-            AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, chord, pushed ? -u : u, arrow);
-
-            if (diameter)
+            if (!bare)
             {
-                AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, far, pushed ? u : -u, arrow);
+                AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, chord, pushed ? -u : u, arrow);
+
+                if (diameter)
+                {
+                    AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, far, pushed ? u : -u, arrow);
+                }
             }
 
             text.Location = P3(location);

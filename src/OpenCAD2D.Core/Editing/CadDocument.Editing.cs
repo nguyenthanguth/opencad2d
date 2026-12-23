@@ -2184,6 +2184,12 @@ namespace OpenCAD2D
         /// <summary>The name of an entity's kind for a message: LINE, CIRCLE.</summary>
         internal static string KindName(DxfEntity entity)
         {
+            // A multiline is kept as a record the library reads through a builder, not as a class of its own.
+            if (entity is DxfUnknownEntity mline && mline.DxfName == "MLINE")
+            {
+                return "multiline";
+            }
+
             string name = entity.GetType().Name;
             return name.StartsWith("Dxf", StringComparison.Ordinal) ? name.Substring(3).ToLowerInvariant() : name;
         }

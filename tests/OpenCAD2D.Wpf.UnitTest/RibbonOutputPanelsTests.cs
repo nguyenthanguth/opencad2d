@@ -48,7 +48,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void PlotHoldsPlotBatchPlotAndPreviewLarge_ThenPageSetupManagerAndPlotStamp_AndHasNoLauncher()
+        public void PlotHoldsPlotBatchPlotAndPreviewLarge_ThenPageSetupManagerPlotStampAndETransmit_AndHasNoLauncher()
         {
             OnTab(
                 m => m.OutputTab,
@@ -66,16 +66,19 @@ namespace OpenCAD2D.Wpf.UnitTest
                             "Preview|PREVIEW",
                             "Page Setup Manager|PAGESETUP",
                             "Plot Stamp|PLOTSTAMP",
+                            "eTransmit|ETRANSMIT",
                         },
                         controls
                     );
 
-                    // The first three are large with their labels, side by side; the last two are small with text, 24 apart.
+                    // The first three are large with their labels, side by side; the last three are small with text, 24 apart.
                     Assert.All(controls.Take(3), c => Assert.Equal(LargeHeight, c.ActualHeight, 0.5));
                     Assert.All(controls, c => Assert.True(HasText(c), NameOf(c) + " shows no text."));
                     Assert.All(controls.Skip(3), c => Assert.Equal(TileHeight, c.ActualHeight, 0.5));
                     Assert.Equal(Pitch, Top(controls[4], plot.Body) - Top(controls[3], plot.Body), 0.5);
+                    Assert.Equal(Pitch, Top(controls[5], plot.Body) - Top(controls[4], plot.Body), 0.5);
                     Assert.Equal(Left(controls[3], plot.Body), Left(controls[4], plot.Body), 0.5);
+                    Assert.Equal(Left(controls[3], plot.Body), Left(controls[5], plot.Body), 0.5);
                     Assert.True(Left(controls[1], plot.Body) > Left(controls[0], plot.Body));
                     Assert.True(Left(controls[2], plot.Body) > Left(controls[1], plot.Body));
                     Assert.True(Left(controls[3], plot.Body) > Left(controls[2], plot.Body));
@@ -190,6 +193,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal(
                         new[]
                         {
+                            "ETRANSMIT",
                             "EXPORT",
                             "EXPORTDWF",
                             "EXPORTPDF",

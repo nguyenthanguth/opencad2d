@@ -418,25 +418,49 @@ namespace OpenCAD2D.UnitTest
                 Assert.Empty(dBoth.DimBlock.OfType<DxfSolid>());
             }
 
-            // 5. Matches row 9: Diameter and Radius with text OUTSIDE keep their dim line and arrowhead even with DIMSD1/DIMSD2.
+            // 5. AutoCAD 2021 draws no dimension line and no arrowhead for a radius or a diameter with both suppressed, its
+            // words outside too, under DIMTMOVE 2 and DIMTOFL 1 alike; the two lines of the centre mark stay. DIMSD1 alone
+            // keeps the line.
+            foreach ((int move, bool forced) in new[] { (0, false), (2, false), (0, true) })
             {
                 CadCommandSession s = AcadStandard(
                     (_, st) =>
                     {
                         st.Dimsd1 = true;
                         st.Dimsd2 = true;
+                        st.Dimtmove = move;
+                        st.Dimtofl = forced;
                     }
                 );
                 string c = AddCircle(s, 0, 40, 10);
-                Run(s, "DRA", new[] { c }, P(16, 40));
-                DxfDimension radOut = Assert.IsType<DxfRadialDimension>(LastDim(s));
-                Assert.Single(radOut.DimBlock.OfType<DxfSolid>());
-                Assert.Contains(radOut.DimBlock.OfType<DxfLine>(), l => Math.Max(l.StartPoint.X, l.EndPoint.X) > 10.0);
 
-                Run(s, "DDI", new[] { c }, P(16, 40));
-                DxfDimension diaOut = Assert.IsType<DxfDiametricDimension>(LastDim(s));
-                Assert.Single(diaOut.DimBlock.OfType<DxfSolid>());
-                Assert.Contains(diaOut.DimBlock.OfType<DxfLine>(), l => Math.Max(l.StartPoint.X, l.EndPoint.X) > 10.0);
+                foreach (string command in new[] { "DRA", "DDI" })
+                {
+                    Run(s, command, new[] { c }, P(16, 40));
+                    DxfDimension outside = LastDim(s);
+                    Assert.Empty(outside.DimBlock.OfType<DxfSolid>());
+                    List<DxfLine> mark = outside.DimBlock.OfType<DxfLine>().ToList();
+                    // The two lines of the centre mark stay; none is drawn under DIMTOFL, or by words put freely under DIMTMOVE 2,
+                    // as AutoCAD 2021 has none there.
+                    Assert.Equal(forced || move == 2 ? 0 : 2, mark.Count);
+                    Assert.All(mark, l =>
+                    {
+                        AssertClose(0.0, (l.StartPoint.X + l.EndPoint.X) / 2.0);
+                        AssertClose(40.0, (l.StartPoint.Y + l.EndPoint.Y) / 2.0);
+                    });
+                    Assert.DoesNotContain(outside.DimBlock.OfType<DxfLine>(), l =>
+                        Math.Max(l.StartPoint.X, l.EndPoint.X) > 10.0
+                    );
+                }
+            }
+
+            {
+                CadCommandSession s = AcadStandard((_, st) => st.Dimsd1 = true);
+                string c = AddCircle(s, 0, 40, 10);
+                Run(s, "DRA", new[] { c }, P(16, 40));
+                DxfDimension one = Assert.IsType<DxfRadialDimension>(LastDim(s));
+                Assert.Single(one.DimBlock.OfType<DxfSolid>());
+                Assert.Contains(one.DimBlock.OfType<DxfLine>(), l => Math.Max(l.StartPoint.X, l.EndPoint.X) > 10.0);
             }
 
             // 6. Linear DIMTAD=1 + DIMJUST=1/2 with DIMSD1=1 runs under the justified text; DIA_IN with DIMTAD=1 & SD1 alone keeps line+arrows.

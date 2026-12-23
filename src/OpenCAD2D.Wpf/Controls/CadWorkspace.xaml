@@ -26,6 +26,22 @@
             <local:LayoutOverflowLabelConverter x:Key="LayoutOverflowLabel" />
             <local:RgbBrushConverter x:Key="RgbBrush" />
 
+            <!-- The stripes of the command line's grip: 1 px of #5A6472 every 4 px on #2E343D. -->
+            <LinearGradientBrush
+                x:Key="CommandLineStripes"
+                StartPoint="0,0"
+                EndPoint="0,4"
+                MappingMode="Absolute"
+                SpreadMethod="Repeat"
+            >
+                <GradientStop Offset="0" Color="#5A6472" />
+                <GradientStop Offset="0.25" Color="#5A6472" />
+                <GradientStop Offset="0.25" Color="#2E343D" />
+                <GradientStop Offset="1" Color="#2E343D" />
+            </LinearGradientBrush>
+            <ControlTemplate x:Key="CommandLineGripStripes" TargetType="Thumb">
+                <Border Margin="0,1" Background="{StaticResource CommandLineStripes}" />
+            </ControlTemplate>
             <!-- Flat icon button of the command line (close cross and Recent Commands prompt mark, UI-07). -->
             <Style x:Key="CommandLineIconButton" TargetType="Button">
                 <Setter Property="Background" Value="Transparent" />
@@ -5414,6 +5430,15 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     CommandParameter="PLOTSTAMP"
                                     ToolTip="Plot Stamp (PLOTSTAMP)"
                                 />
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconEtransmit.Color}"
+                                    Content="eTransmit"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="ETRANSMIT"
+                                    ToolTip="eTransmit (ETRANSMIT): the drawing and what it needs in one zip or folder"
+                                />
                             </WrapPanel>
                         </StackPanel>
                     </local:RibbonPanel>
@@ -10156,6 +10181,7 @@ widths are those of the content: no panel has a floor of its own.
                                                                         Visibility="Collapsed"
                                                                         ItemsSource="{Binding Options}"
                                                                         SelectedItem="{Binding Value, Mode=TwoWay}"
+                                                                        local:CadPickAgain.IsEnabled="True"
                                                                     />
                                                                     <CheckBox
                                                                         x:Name="Tick"
@@ -10397,6 +10423,154 @@ widths are those of the content: no panel has a floor of its own.
                                 Margin="10,8,0,0"
                                 IsHitTestVisible="False"
                             />
+                            <!-- The command line floating, or docked at the top (design CommandLineFloating). It covers the whole drawing area, over the canvas and under dynamic input and the in-place editors; the pointer goes through it where nothing of the command line is. The bar is one element, which stands here while it floats and in the docked command line at the top; the input box and the history are moved into it, not made twice. -->
+                            <Canvas
+                                x:Name="CommandFloatLayer"
+                                Panel.ZIndex="1"
+                                TextElement.FontFamily="{StaticResource GhMonoFont}"
+                                TextElement.FontSize="12"
+                                Visibility="Collapsed"
+                            >
+                                <!-- The last CLIPROMPTLINES lines, see-through, gone 3 s after the last one. -->
+                                <Border
+                                    x:Name="CommandLines"
+                                    Padding="8,3"
+                                    Background="#8C262B33"
+                                    IsHitTestVisible="False"
+                                    Visibility="Collapsed"
+                                >
+                                    <TextBlock
+                                        x:Name="CommandLinesText"
+                                        VerticalAlignment="Bottom"
+                                        Foreground="{StaticResource GhText}"
+                                        TextTrimming="CharacterEllipsis"
+                                    />
+                                </Border>
+                                <!-- The history F2 opens. -->
+                                <Border
+                                    x:Name="CommandHistoryPanel"
+                                    Background="{StaticResource GhPanel}"
+                                    BorderBrush="{StaticResource GhBorder}"
+                                    BorderThickness="1"
+                                    Visibility="Collapsed"
+                                />
+                                <Grid x:Name="CommandFloatSlot">
+                                    <Grid
+                                        x:Name="CommandBar"
+                                        Height="Auto"
+                                        PreviewMouseRightButtonUp="OnCommandBarRightUp"
+                                    >
+                                        <Border
+                                            x:Name="CommandBarShadow"
+                                            Background="{StaticResource GhPanel}"
+                                            CornerRadius="2"
+                                        >
+                                            <Border.Effect>
+                                                <DropShadowEffect
+                                                    BlurRadius="14"
+                                                    ShadowDepth="4"
+                                                    Opacity="0.5"
+                                                    Color="Black"
+                                                />
+                                            </Border.Effect>
+                                        </Border>
+                                        <Border
+                                            Background="{StaticResource GhPanel}"
+                                            BorderBrush="{StaticResource GhBorder}"
+                                            BorderThickness="1"
+                                            CornerRadius="2"
+                                        >
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Thumb
+                                                    x:Name="CommandBarGrip"
+                                                    Width="10"
+                                                    Cursor="SizeAll"
+                                                    Focusable="False"
+                                                    ToolTip="Drag to move or dock"
+                                                    Template="{StaticResource CommandLineGripStripes}"
+                                                    DragStarted="OnCommandLineGripStarted"
+                                                    DragDelta="OnCommandLineGripDelta"
+                                                    DragCompleted="OnCommandLineGripCompleted"
+                                                />
+                                                <Button
+                                                    x:Name="CommandBarClose"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource CommandLineIconButton}"
+                                                    Width="22"
+                                                    Height="22"
+                                                    VerticalAlignment="Center"
+                                                    Click="OnCommandLineCloseClick"
+                                                    ToolTip="Close (COMMANDLINEHIDE) · Ctrl+9 shows it again"
+                                                    AutomationProperties.Name="Close the command line (COMMANDLINEHIDE, Ctrl+9)"
+                                                >
+                                                    <local:IconView
+                                                        Size="14"
+                                                        StrokeThickness="2"
+                                                        Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                        Data="{StaticResource GhIconClose}"
+                                                    />
+                                                </Button>
+                                                <Button
+                                                    x:Name="CommandBarCustomize"
+                                                    Grid.Column="2"
+                                                    Style="{StaticResource CommandLineIconButton}"
+                                                    Width="22"
+                                                    Height="22"
+                                                    VerticalAlignment="Center"
+                                                    Click="OnCommandBarCustomize"
+                                                    ToolTip="Customize"
+                                                    AutomationProperties.Name="Customize"
+                                                >
+                                                    <local:IconView
+                                                        Size="14"
+                                                        StrokeThickness="1.8"
+                                                        Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                        Data="M14 7a4 4 0 0 1 6-3l-3 3 1 2 2 1 2-3a5 5 0 0 1-7 5L7 20l-3-3 8-8a4 4 0 0 1 2-2z"
+                                                    />
+                                                </Button>
+                                                <Decorator x:Name="CommandBarSlot" Grid.Column="3" Margin="0,2" />
+                                                <Button
+                                                    x:Name="CommandBarHistory"
+                                                    Grid.Column="4"
+                                                    Style="{StaticResource CommandLineIconButton}"
+                                                    Width="22"
+                                                    Height="22"
+                                                    VerticalAlignment="Center"
+                                                    Click="OnCommandBarHistory"
+                                                    ToolTip="Command history (F2)"
+                                                    AutomationProperties.Name="Command history (F2)"
+                                                >
+                                                    <TextBlock Text="▴" FontSize="10" />
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                        <!-- The right edge, dragged for the width. -->
+                                        <Thumb
+                                            x:Name="CommandBarEdge"
+                                            Width="5"
+                                            HorizontalAlignment="Right"
+                                            Cursor="SizeWE"
+                                            Focusable="False"
+                                            DragStarted="OnCommandBarEdgeStarted"
+                                            DragDelta="OnCommandBarEdgeDelta"
+                                            DragCompleted="OnCommandBarEdgeCompleted"
+                                        >
+                                            <Thumb.Template>
+                                                <ControlTemplate TargetType="Thumb">
+                                                    <Border Background="Transparent" />
+                                                </ControlTemplate>
+                                            </Thumb.Template>
+                                        </Thumb>
+                                    </Grid>
+                                </Grid>
+                            </Canvas>
                             <!--
                     Dynamic input (DYN, F12), design DynInputCursor: at the Command prompt what is typed, with the AutoComplete list
                     under it; in a command the prompt, the ↓ of its options and the X and Y fields in one box 18 px right of the
@@ -10405,6 +10579,7 @@ widths are those of the content: no panel has a floor of its own.
                     -->
                             <Canvas
                                 x:Name="DynamicInputLayer"
+                                Panel.ZIndex="2"
                                 Visibility="{Binding IsDynamicInputShown, Converter={StaticResource Shown}}"
                                 TextElement.FontFamily="{StaticResource GhMonoFont}"
                                 TextElement.FontSize="11"
@@ -10804,7 +10979,7 @@ widths are those of the content: no panel has a floor of its own.
                                 </StackPanel>
                             </Canvas>
                             <!-- Text edited in place: TEXTEDIT's box over a single-line text, the MTEXT editor's frame over an MTEXT. -->
-                            <Canvas x:Name="InPlaceLayer">
+                            <Canvas x:Name="InPlaceLayer" Panel.ZIndex="2">
                                 <TextBox
                                     x:Name="InPlaceTextBox"
                                     Visibility="Collapsed"
@@ -11070,6 +11245,7 @@ widths are those of the content: no panel has a floor of its own.
                             </ScrollViewer>
                         </Grid>
                         <Border
+                            x:Name="CommandPanel"
                             Grid.Row="2"
                             Background="{StaticResource GhInput}"
                             BorderBrush="{StaticResource GhBorder}"
@@ -11078,7 +11254,7 @@ widths are those of the content: no panel has a floor of its own.
                             TextElement.FontSize="12"
                             Visibility="{Binding IsCommandLineShown, Converter={StaticResource Shown}}"
                         >
-                            <StackPanel>
+                            <StackPanel x:Name="CommandStack">
                                 <DockPanel x:Name="HistoryRow" Margin="12,6,12,4">
                                     <Button
                                         x:Name="HistoryCloseButton"
@@ -11354,15 +11530,32 @@ widths are those of the content: no panel has a floor of its own.
                                             </ItemsControl>
                                             <TextBox
                                                 x:Name="CommandBox"
-                                                Style="{StaticResource GhTextBox}"
-                                                Tag="Type a command"
                                                 MinWidth="80"
                                                 VerticalAlignment="Bottom"
                                                 FontFamily="{StaticResource GhMonoFont}"
                                                 FontSize="12"
                                                 Text="{Binding CommandText, UpdateSourceTrigger=PropertyChanged}"
                                                 PreviewKeyDown="OnCommandKeyDown"
-                                            />
+                                            >
+                                                <!-- "Type a command" only while nothing is asked: beside a prompt, a command's or AutoLISP's, the box is empty. -->
+                                                <TextBox.Style>
+                                                    <Style TargetType="TextBox" BasedOn="{StaticResource GhTextBox}">
+                                                        <Setter Property="Tag" Value="" />
+                                                        <Style.Triggers>
+                                                            <MultiDataTrigger>
+                                                                <MultiDataTrigger.Conditions>
+                                                                    <Condition
+                                                                        Binding="{Binding IsCommandRunning}"
+                                                                        Value="False"
+                                                                    />
+                                                                    <Condition Binding="{Binding Prompt}" Value="" />
+                                                                </MultiDataTrigger.Conditions>
+                                                                <Setter Property="Tag" Value="Type a command" />
+                                                            </MultiDataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBox.Style>
+                                            </TextBox>
                                         </DockPanel>
                                     </Grid>
                                 </Border>
@@ -11415,6 +11608,49 @@ widths are those of the content: no panel has a floor of its own.
                                 </ControlTemplate>
                             </Thumb.Template>
                         </Thumb>
+                        <!-- The grip of the command line docked at the bottom, in the margin left of its input: unseen until the pointer is on it, so that the command line looks as it did. -->
+                        <Thumb
+                            x:Name="CommandLineGrip"
+                            Grid.Row="2"
+                            Width="8"
+                            HorizontalAlignment="Left"
+                            Cursor="SizeAll"
+                            Focusable="False"
+                            ToolTip="Drag to move or dock"
+                            Visibility="{Binding IsCommandLineShown, Converter={StaticResource Shown}}"
+                            DragStarted="OnCommandLineGripStarted"
+                            DragDelta="OnCommandLineGripDelta"
+                            DragCompleted="OnCommandLineGripCompleted"
+                        >
+                            <Thumb.Template>
+                                <ControlTemplate TargetType="Thumb">
+                                    <Grid Background="Transparent">
+                                        <Border x:Name="Stripes" Width="6" Margin="0,4" Visibility="Collapsed">
+                                            <Border.Background>
+                                                <StaticResource ResourceKey="CommandLineStripes" />
+                                            </Border.Background>
+                                        </Border>
+                                    </Grid>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Stripes" Property="Visibility" Value="Visible" />
+                                        </Trigger>
+                                        <Trigger Property="IsDragging" Value="True">
+                                            <Setter TargetName="Stripes" Property="Visibility" Value="Visible" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Thumb.Template>
+                        </Thumb>
+                        <Border
+                            x:Name="CommandDockHint"
+                            Grid.RowSpan="3"
+                            Background="#404C9BE8"
+                            BorderBrush="{StaticResource GhAccent}"
+                            BorderThickness="1"
+                            IsHitTestVisible="False"
+                            Visibility="Collapsed"
+                        />
                         <!-- The count by the pointer while the edge is dragged: "5 lines". -->
                         <Popup
                             x:Name="HistoryTip"

@@ -379,10 +379,11 @@ namespace OpenCAD2D
                 .Append("</text>\n");
         }
 
-        // The letters as the face draws them (CadTextInk.DrawnDot): a viewer draws U+00B7 of a TCVN font from another font.
+        // The letters as the face draws them (CadTextInk.DrawnDot): a viewer draws U+00B7 of a TCVN font, and U+2205 of a
+        // font without it, from another font.
         private static string Drawn(CadVectorText text)
         {
-            if (text.Text.IndexOf('\u00B7') < 0)
+            if (text.Text.IndexOfAny(CadTextInk.Redrawn) < 0)
             {
                 return text.Text;
             }

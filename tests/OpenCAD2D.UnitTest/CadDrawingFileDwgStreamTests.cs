@@ -37,7 +37,8 @@ namespace OpenCAD2D.UnitTest
     /// <c>DxfWriter</c>'s default <c>*Active</c> VPORT group 72 from 100 to AutoCAD 2021's 1000, after
     /// <see cref="CadTemplate.CreateMetric"/> began writing <c>$PLIMMIN</c>/<c>$PLIMMAX</c> in step with Layout1's A3
     /// sheet, and after <see cref="CadTemplate.CreateMetric"/> aligned <c>XCLIPFRAME = 2</c> and <c>CENTEREXE = 3.5</c>
-    /// with AutoCAD 2021's <c>acadiso.dwt</c>), verifies progress reporting, error messages and <c>.bak</c> rules, and (when
+    /// with AutoCAD 2021's <c>acadiso.dwt</c>, and after a DWG of R2018 began naming maintenance release 174, as AutoCAD
+    /// 2021's does, in bytes 0x3C and 0x40, the only two that changed), verifies progress reporting, error messages and <c>.bak</c> rules, and (when
     /// <c>OPENCAD2D_DWG_CEILING_TEST=1</c> is set) verifies saving past the .NET string limit.
     /// </summary>
     public class CadDrawingFileDwgStreamTests
@@ -203,14 +204,14 @@ namespace OpenCAD2D.UnitTest
         [InlineData(
             null,
             ".dwg",
-            "88003EB9EA8A9E41B8A5B27DFD432D258D0C0D7CC8D0F2B79C2EA160847A80FA",
-            "44422240ADC5F9082F3046A845FB06566CBE3706D358B6C5ABA448BE9FC24AAE"
+            "7303306CD3C25561C098E732C38852C275D6723738564A89C7D22B3068F3EBD0",
+            "2F3ED84EDDB265D0A107F169F42702AC139CF2D6E20EB507B7A27C2B1D9111F9"
         )]
         [InlineData(
             "AC1032",
             ".dwg",
-            "88003EB9EA8A9E41B8A5B27DFD432D258D0C0D7CC8D0F2B79C2EA160847A80FA",
-            "44422240ADC5F9082F3046A845FB06566CBE3706D358B6C5ABA448BE9FC24AAE"
+            "7303306CD3C25561C098E732C38852C275D6723738564A89C7D22B3068F3EBD0",
+            "2F3ED84EDDB265D0A107F169F42702AC139CF2D6E20EB507B7A27C2B1D9111F9"
         )]
         [InlineData(
             "AC1027",
@@ -245,14 +246,14 @@ namespace OpenCAD2D.UnitTest
         [InlineData(
             "AC1032",
             ".dwt",
-            "88003EB9EA8A9E41B8A5B27DFD432D258D0C0D7CC8D0F2B79C2EA160847A80FA",
-            "44422240ADC5F9082F3046A845FB06566CBE3706D358B6C5ABA448BE9FC24AAE"
+            "7303306CD3C25561C098E732C38852C275D6723738564A89C7D22B3068F3EBD0",
+            "2F3ED84EDDB265D0A107F169F42702AC139CF2D6E20EB507B7A27C2B1D9111F9"
         )]
         [InlineData(
             "AC1032",
             ".dws",
-            "88003EB9EA8A9E41B8A5B27DFD432D258D0C0D7CC8D0F2B79C2EA160847A80FA",
-            "44422240ADC5F9082F3046A845FB06566CBE3706D358B6C5ABA448BE9FC24AAE"
+            "7303306CD3C25561C098E732C38852C275D6723738564A89C7D22B3068F3EBD0",
+            "2F3ED84EDDB265D0A107F169F42702AC139CF2D6E20EB507B7A27C2B1D9111F9"
         )]
         public void CadDrawingFileSave_MatchesGoldenSha256FromMainF39c2102AndReportsProgress(
             string version,
@@ -320,7 +321,7 @@ namespace OpenCAD2D.UnitTest
                 CadDrawingFile.Save(database, dwtPath, "AC1032", null, null, "Metric standard template", false);
 
                 Assert.Equal(
-                    "F94B81FF58E941DCDBBCADF55BD54815EBA6A41CB47DBF1C61B2ACE2E5174812",
+                    "49D4E5D2E0C0CD5FA787FC5EBA9AD3AA783CA6ED256225EFAA85519A0966B5B8",
                     Sha256(File.ReadAllBytes(dwtPath))
                 );
                 Assert.Equal("Metric standard template", CadTemplate.DescriptionOf(dwtPath));

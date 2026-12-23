@@ -45,15 +45,31 @@ namespace OpenCAD2D.SheetSets
         internal static CadTransmittalScan Read(string path) => Of(CadDrawingFile.Open(path));
 
         /// <summary>Lists what a drawing in memory names outside itself.</summary>
-        internal static CadTransmittalScan Of(DxfDatabase database)
+        internal static CadTransmittalScan Of(DxfDatabase database) => Of(database, true, false);
+
+        /// <summary>
+        /// Lists what a drawing names, with its unloaded references only where <paramref name="unloaded"/> is true, and with
+        /// <paramref name="bareShx"/> a font named with no extension taken as the .shx file it names.
+        /// </summary>
+        internal static CadTransmittalScan Of(DxfDatabase database, bool unloaded, bool bareShx)
         {
             var references = new List<Reference>();
 
             foreach (DxfBlockTableRecord block in database.BlockTable)
             {
-                if (block.IsFromExternalReference && !block.IsLayout && !string.IsNullOrWhiteSpace(block.PathName))
+                if (
+                    block.IsFromExternalReference
+                    && !block.IsLayout
+                    && !string.IsNullOrWhiteSpace(block.PathName)
+                    && (unloaded || !CadXrefLayers.IsBlockUnloaded(database, block.Name))
+                )
                 {
-                    references.Add(new Reference(CadTransmittalFileKind.ExternalReference, block.PathName));
+                    references.Add(
+                        new Reference(CadTransmittalFileKind.ExternalReference, block.PathName)
+                        {
+                            IsOverlay = block.IsFromOverlayReference,
+                        }
+                    );
                 }
             }
 
@@ -62,7 +78,11 @@ namespace OpenCAD2D.SheetSets
             {
                 foreach (DxfDBDictionaryEntry entry in images)
                 {
-                    if (entry.Value is DxfRasterImageDef image && !string.IsNullOrWhiteSpace(image.SourceFileName))
+                    if (
+                        entry.Value is DxfRasterImageDef image
+                        && !string.IsNullOrWhiteSpace(image.SourceFileName)
+                        && (unloaded || image.IsLoaded)
+                    )
                     {
                         references.Add(new Reference(CadTransmittalFileKind.Image, image.SourceFileName));
                     }
@@ -74,7 +94,11 @@ namespace OpenCAD2D.SheetSets
             {
                 foreach (DxfDBDictionaryEntry entry in pdfs)
                 {
-                    if (entry.Value is DxfPdfDefinition pdf && !string.IsNullOrWhiteSpace(pdf.SourceFileName))
+                    if (
+                        entry.Value is DxfPdfDefinition pdf
+                        && !string.IsNullOrWhiteSpace(pdf.SourceFileName)
+                        && (unloaded || pdf.IsLoaded)
+                    )
                     {
                         references.Add(new Reference(CadTransmittalFileKind.PdfUnderlay, pdf.SourceFileName));
                     }
@@ -127,6 +151,11 @@ namespace OpenCAD2D.SheetSets
                 {
                     unique.Add(item);
                 }
+                else
+                {
+                    // A path attached by one block and overlaid by another is attached.
+                    unique[unique.Count - 1].IsOverlay &= item.IsOverlay;
+                }
             }
 
             references = unique;
@@ -134,8 +163,8 @@ namespace OpenCAD2D.SheetSets
             var fonts = new List<string>();
             foreach (DxfTextStyleTableRecord style in database.TextStyleTable)
             {
-                AddFont(fonts, style.FileName);
-                AddFont(fonts, style.BigFontFileName);
+                AddFont(fonts, bareShx ? WithShx(style.FileName) : style.FileName);
+                AddFont(fonts, bareShx ? WithShx(style.BigFontFileName) : style.BigFontFileName);
             }
 
             fonts.Sort(
@@ -207,6 +236,9 @@ namespace OpenCAD2D.SheetSets
             return string.IsNullOrWhiteSpace(found?.StyleTable) ? null : found.StyleTable.Trim();
         }
 
+        private static string WithShx(string name) =>
+            string.IsNullOrWhiteSpace(name) || name.IndexOf('.') >= 0 ? name : name.Trim() + ".shx";
+
         private static void AddFont(List<string> fonts, string fileName)
         {
             if (string.IsNullOrWhiteSpace(fileName))
@@ -243,6 +275,9 @@ namespace OpenCAD2D.SheetSets
 
             /// <summary>An external reference, an image, a PDF underlay or a data link.</summary>
             internal CadTransmittalFileKind Kind { get; }
+
+            /// <summary>Whether every block that names it overlays it.</summary>
+            internal bool IsOverlay { get; set; }
 
             /// <summary>The path as written, full or relative to the drawing.</summary>
             internal string Text { get; }

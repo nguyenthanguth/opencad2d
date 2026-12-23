@@ -65,6 +65,48 @@ namespace OpenCAD2D.UnitTest
             AssertReopens(other);
         }
 
+        /// <summary>
+        /// A drawing older than R2018 keeps the frame of an MTEXT as a polyline the text names; one of R2018 has the frame in
+        /// the text alone, so the polyline copied with the text is not pasted beside it.
+        /// </summary>
+        [Fact]
+        public void AFramedTextOfAnOlderDrawing_IsPastedIntoR2018_WithoutItsBorderPolyline()
+        {
+            var db = new DxfDatabase("AC1024");
+            var text = new DxfMText { Contents = "AB", TextHeight = 10.0 };
+            db.ModelSpace.AppendEntity(text);
+            var border = new DxfPolyline { Closed = true };
+            border.AddVertexAt(0, new GeoPoint2(-5, -15), 0, 0, 0);
+            border.AddVertexAt(1, new GeoPoint2(25, -15), 0, 0, 0);
+            border.AddVertexAt(2, new GeoPoint2(25, 5), 0, 0, 0);
+            border.AddVertexAt(3, new GeoPoint2(-5, 5), 0, 0, 0);
+            db.ModelSpace.AppendEntity(border);
+            text.XData = new[]
+            {
+                new DxfTypedValue(1001, "ACAD"),
+                new DxfTypedValue(1000, "ACAD_MTEXT_TEXT_BORDERS_BEGIN"),
+                new DxfTypedValue(1070, "80"),
+                new DxfTypedValue(1070, "16"),
+                new DxfTypedValue(1070, "46"),
+                new DxfTypedValue(1040, "1.5"),
+                new DxfTypedValue(1070, "81"),
+                new DxfTypedValue(1070, "1"),
+                new DxfTypedValue(1070, "5"),
+                new DxfTypedValue(1005, border.Handle),
+                new DxfTypedValue(1000, "ACAD_MTEXT_TEXT_BORDERS_END"),
+            };
+            var clipboard = new CadMemoryClipboard();
+            Run(Session(CadDocument.From(db), clipboard), "COPYCLIP", new[] { text.Handle, border.Handle }, Enter);
+            CadDocument target = CadDocument.From(new DxfDatabase("AC1032"));
+
+            Run(Session(target, clipboard), "PASTECLIP", P(100, 100));
+
+            Assert.True(Assert.Single(All<DxfMText>(target.ModelSpace)).ShowBorders);
+            Assert.Empty(All<DxfPolyline>(target.ModelSpace));
+            Assert.True(target.Undo());
+            Assert.Empty(All<DxfMText>(target.ModelSpace));
+        }
+
         [Fact]
         public void CutClip_ErasesWhatItCopies_InOneUndoStep_AndPasteBringsItBack()
         {

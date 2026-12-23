@@ -162,6 +162,7 @@
                                     AutomationProperties.Name="{Binding Label}"
                                     ItemsSource="{Binding Options}"
                                     SelectedItem="{Binding Value, Mode=TwoWay}"
+                                    local:CadPickAgain.IsEnabled="True"
                                     DropDownClosed="OnComboDropDownClosed"
                                 />
                                 <CheckBox

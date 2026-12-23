@@ -1677,7 +1677,7 @@ sample = synth.generate(7, crowding=0.5, image="plate7.png")   # a plate with 6 
 round(sample.score, 4)                              # 0.9524
 sample.overlaps                                      # 16
 sorted(rule for rule, score in sample.scores.items() if score < 1.0)   # ['gap-word-line', 'gap-word-word']
-len(sample.coco["annotations"]), sample.coco["images"][0]["height"]   # (33, 1599)
+len(sample.coco["annotations"]), sample.coco["images"][0]["height"]   # (33, 1607)
 sample.drawing.layouts["Plate A3"].viewports         # 1
 sheet = synth.generate(7, crowding=0.5, image="sheet7.png", layout=synth.SHEET, masks=True)
 sheet.masks.classes.shape, sheet.coco["images"][0]["height"]   # ((905, 1280), 905)
@@ -1711,7 +1711,7 @@ not installed there, as the app brings its own copy of the package. [Python comm
 The wheel carries the stubs of the library, so an editor completes the .NET names and checks a script that uses them. They
 are a PEP 561 stub package per top-level namespace, `GeometryHelper-stubs` and `OpenCAD2D-stubs` (an `__init__.pyi` for each
 of the 19 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
-`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 985 types and 20 016 members (a member is one stub
+`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 990 types and 20 059 members (a member is one stub
 entry, each overload once), and the summary of each type and member as its docstring, so hovering `GeoPoint3(` in Pylance
 shows its overloads and what each does. A class written in several files shows all its summaries joined in the hover.
 The same text is on the docs site as the [Python API](../docfx/python-api/index.md), a page for each type with

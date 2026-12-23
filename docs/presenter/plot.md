@@ -83,10 +83,30 @@ CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, 
 | Not centred | the area's lower left corner at the printable corner plus the offset: (3, 4) puts (120, 60) at (8, 21) |
 | Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless fitted: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet |
 | Window | the window given; an empty one or one narrower or lower than AutoCAD 2021's `1e-6` limit gives an empty page, which plots nothing, as AutoCAD's -PLOT answers it with `Invalid Window` |
-| Extents | the extents of the space's display list; when the space has nothing drawn, a blank page of the chosen sheet is laid out (using Model's drawing limits, a layout's paper bounds, or the sheet's printable size), matching AutoCAD 2021 |
+| Extents | the extents of what is drawn in the space, its texts taken by their letters ([below](#the-extents-of-texts)); objects on a layer that is off are left out, where EXTMIN and EXTMAX hold them; when the space has nothing drawn, a blank page of the chosen sheet is laid out (using Model's drawing limits, a layout's paper bounds, or the sheet's printable size), matching AutoCAD 2021 |
 | Limits | LIMMIN to LIMMAX in model space, `$PLIMMIN` to `$PLIMMAX` on the current paper-space layout (`*Paper_Space`) and the layout's own limits on other layouts |
 | Display | what the view shows, the extents where no view is given, or a blank page of the chosen sheet where those are empty too (using Model's drawing limits, a layout's paper bounds, or the sheet's printable size, matching AutoCAD 2021); PLOT, -PLOT, -EXPORT, EXPORTPDF, PUBLISH, -PUBLISH, multi-layout tab-menu Publish, and attached-app `CadLiveOutput` (`plotPdf` / `publishPdf` through the app host) share one lookup that takes the open drawing's live view first (the canvas's view of the current space, else the window's kept view of another space — Model from Layout1 plots Model's live view, Layout1 from Model or Layout2 plots Layout1's live view), else for a layout its paper-space viewport 1's saved view (centre via `CadViewports.FromView`, height and aspect) where the window has not shown it, in a windowless session, or for a closed drawing read from disk, else its extents; headless `CadOutputJobs.PlotPdf` (`CadPlot.WritePdf`), `CadOutputJobs.PublishPdf`, and `CadRender.WritePdf` reuse the same lookup with no session, so they use paper-space viewport 1's saved view (or extents) |
 | View | the window of a named view of the space's kind (`CadPlotSettings.ViewName`): a view 2 000 wide and 1 000 high about (3 000, 2 000) plots (2 000, 1 500) to (4 000, 2 500), at 0.205 on A3 fitted; a view the drawing lacks plots the extents; a twist is not applied |
+
+### The extents of texts
+
+Extents, ZOOM Extents, EXTMIN and EXTMAX, and the page of WMFOUT, SVGOUT and PSOUT take a text as AutoCAD 2021 does, so
+that a drawing whose outermost objects are texts is neither cut nor set in an empty margin:
+
+- A text of an SHX font is the box of its strokes. The space after its last letter, and the depth under its baseline that
+  none of its letters reaches, are left out.
+- A text of a TrueType font goes along its baseline from its start (or from the ink of its first letter, where that
+  reaches further left) to the end of its letters' advances (or the ink, where that reaches further), and up and down the
+  font's own cell, the descenders' room included, whatever the letters. "AgWMWq jyf_|" of arial.ttf 10 high at (100, 100)
+  is (99.98, 97.04) to (192.11, 112.65), and "illil." is (100, 97.04) to (119.40, 112.65).
+- The box leans, turns and mirrors with the text. An MTEXT is its words, not its defined width; dimensions, leaders and
+  tables are the words they draw.
+
+STATUS, and PNGOUT, JPGOUT and the like with no window, take the same box. A text on a layer that is off, which EXTMIN
+and EXTMAX still count, enters them by its insertion point only. A diameter sign (`%%c`) in a TrueType font that has no
+U+2205 is drawn as the font's own U+00D8, as AutoCAD 2021 draws and measures it: Ø in most fonts, but another letter in
+the TCVN and VNI fonts, where `%%c40` reads "ỉ40" (`.VnTime`) or "Ĩ40" (VNArchitechH) in AutoCAD and here. Picking, windows
+and ZOOM Object are not changed by this.
 
 [`CadPlotScale.ListFor`](xref:OpenCAD2D.CadPlotScale) gives the Scale list: 1:1, 1:2, 1:5, 1:10, 1:20,
 1:50, 1:100, 1:200, 1:500 and 1:1000, then the scales of the drawing's own list that are none of those.
@@ -669,8 +689,10 @@ are `moveto`, `lineto` and `stroke` with their colour, line weight in points and
 one of the base fonts (Helvetica, Times or Courier, in the look of its bold and italic) at its height, angle, width
 factor and slant, aligned by `stringwidth`; everything is clipped to the box. When a text contains Latin-1 characters (codes
 128 to 255), the prolog re-encodes that base font with `ISOLatin1Encoding` (`/<Font>-Latin1`) and writes each character outside printable ASCII in octal so
-Latin-1 glyphs print as written (`café` writes `(caf\351)` in `/Helvetica-Latin1`); characters above code 255 are replaced by
-`?` (`\077`).
+Latin-1 glyphs print as written (`café` writes `(caf\351)` in `/Helvetica-Latin1`); a diameter sign is written as the slashed O. A
+text with a letter above code 255, or one beyond ASCII in a TCVN (`.Vn...`) or VNI font, is written as the outlines of its
+own font, filled (AutoCAD 2021 writes every text as geometry); only where that font cannot be read is it set in the base
+font, a letter above code 255 then `?` (`\077`).
 
 **STLOUT** asks `Select solids or watertight meshes:` and, as the presenter has no solids, answers what is selected with
 `2 were filtered out` (`1 was filtered out`) and asks again, as AutoCAD 2021's console does for a drawing of no solids
@@ -829,6 +851,70 @@ AutoCAD 2021's own string table). With no window, or CMDDIA 0, PUBLISH asks the 
 [`CadPublishList`](xref:OpenCAD2D.CadPublishList) (the sheets, the options, `Load`, `Save`, `Plan`),
 [`CadPublishOptions`](xref:OpenCAD2D.CadPublishOptions) and
 [`CadDsdFile`](xref:OpenCAD2D.CadDsdFile); the window's `CadPublisher` carries the plan out.
+
+## ETRANSMIT and -ETRANSMIT
+
+ETRANSMIT (the **eTransmit** button of Output's Plot panel) packages the open drawing and the files it needs into one zip
+or folder, as AutoCAD 2021's Create Transmittal does. A drawing with changes, or one never saved, is asked to be saved
+first; No or Cancel ends the command. It is refused while a reference is being edited (REFEDIT). Apart from that save,
+the drawing and the files it needs are only read: everything a setup does is done to copies, and a package that would be
+written over one of them, the drawing included, is refused.
+
+**What goes in.** The drawing; its external references and theirs, each file once; images; PDF underlays; data-link
+files; the plot style tables the drawing's layouts name; and the .shx, big font and .ttf files the text styles name, but
+not those of Windows' own Fonts folder. They are found by the program's own search rules. An overlay of a reference is
+left out, as AutoCAD leaves it out, unless the drawing needs that file itself. Plot style tables that are built into
+OpenCAD2D (`monochrome.ctb` and so on) are not sent. A file that is not found is listed unticked and named in the report;
+it does not stop the package, but a drawing that is not found does. A shape font AutoCAD supplies (`txt.shx`,
+`romans.shx` and so on) is sent where it is found, and where it is not the report says `Not sent, supplied with AutoCAD`.
+
+**Create Transmittal.** Files Tree groups the files by kind; Files Table gives each one's folder, version, size and date.
+Clear a box to leave a file out, or a group's box for the whole group. **Add File...** adds any other file. Choose a setup
+in the list, type notes for the report, and **View Report** shows the report with **Save As...**. OK asks for the zip's
+name, or the folder the files go into, where the setup says so. Esc stops a long run with nothing left behind.
+
+**Setups.** **Transmittal Setups...** lists them: New, Rename, Modify, Delete. `Standard` is always there and cannot be
+renamed or deleted. The setups are kept with your settings. A setup has:
+
+| Setting | Choices |
+|---|---|
+| Package type | Zip (*.zip), or a folder (set of files) |
+| File format | Keep existing drawing file formats (each drawing in the version of its file), or a version SAVEAS offers; a DXF stays a DXF and a DWG a DWG |
+| Folder | where the package goes; the drawing's folder where none is given |
+| File name | Prompt for a filename, Overwrite if necessary, or Increment file name if necessary (`Ground floor - Standard1.zip`) |
+| Path options | Use organized folder structure (from a root folder you give), Place all files in one folder (the start), Keep files and folders as is (the drive letter becomes the top folder) |
+| Actions | Set default plotter to 'None' (ticked at first), Bind external references (Bind or Insert), Purge drawings |
+| Include options | Include fonts (ticked at first), Include unloaded file references |
+
+The paths of references, images and underlays in the copies are written to fit the structure, so that the package opens
+from another folder; the paths of data links are not rewritten. What was done to the copies is listed on the command line
+and under `Changes made in the copies` in the report. A drawing that cannot be saved in the version of the setup is saved
+in its own, and one that cannot be changed at all is sent as it is; both are listed there. A drawing with fields that FIELDEVAL evaluates on opening, saving or
+eTransmit has them updated in the copy.
+
+**Files that are there already.** A folder package asks before it replaces a file: the window once, with the names, and
+the command line file by file, `Overwrite file ... with file ...? [Yes/No/yes to All/Cancel]`. **Overwrite if
+necessary** does not ask, except for a read-only file. A package is made under a temporary name and then put in its
+place; where a folder cannot be written, the files that were there are put back, and if one of them cannot be, all that
+were set aside are kept in a folder the message names.
+
+One run at a time writes into a folder: another is refused with `Another transmittal is being written into <folder>.`
+Where the folder picker is given the drawing's own folder, the files go into a folder of the package's name inside it.
+
+**-ETRANSMIT** asks the same on the command line, and so do scripts, AutoLISP (`(command "-ETRANSMIT" ...)`), programs
+and ETRANSMIT with FILEDIA 0; a run started by one of those, or with FILEDIA 0, is not stopped by Esc:
+
+```
+Command: -ETRANSMIT
+Current transmittal setup: Standard
+Enter an option [Create transmittal package/Report only/CUrrent setup/CHoose setup] <Report only>: C
+Transmittal name and location: <D:\Projects\Tower\Ground floor - Standard.zip>:
+Transmittal created: D:\Projects\Tower\Ground floor - Standard.zip.
+```
+
+**CHoose setup** asks `Choose Transmittal Setup or [?]`; `?` lists the setups, and the one chosen is kept at once.
+AutoCAD's Sheet set option is not offered (see [eTransmit](sheet-sets.md#etransmit) of the Sheet Set Manager). AutoCAD's
+e-mail, visual fidelity, textures and photometric web settings are left out.
 
 ## PLOTSTAMP and -PLOTSTAMP
 

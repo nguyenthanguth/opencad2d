@@ -109,6 +109,7 @@ namespace OpenCAD2D.Wpf
                         Math.Max(0, TilesView.ActualHeight - place.Bottom)
                     );
             TilesView.Refresh();
+            PlaceCommandBar();
         }
 
         /// <summary>The Quick Properties panel shown by cursor quadrant and distance (QPLOCATION 0) or at its static location (QPLOCATION 1), clamped to the monitor work area, or hidden.</summary>

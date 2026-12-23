@@ -202,6 +202,42 @@ namespace OpenCAD2D.Mcp.UnitTest
         }
 
         [Fact]
+        public async Task Edit_dimension_applies_the_rows_others_depend_on_first_whatever_the_order()
+        {
+            await using Bench bench = await Bench.Start("file");
+
+            string dim = await bench.Add(
+                "add_linear_dim",
+                ("first", new[] { 0.0, 0.0 }),
+                ("second", new[] { 100.0, 0.0 }),
+                ("location", new[] { 50.0, -20.0 })
+            );
+
+            // Each of these is read only until the one it depends on is set, and "Dim style" takes overrides away.
+            await bench.Call(
+                "edit_dimension",
+                ("handle", dim),
+                (
+                    "overrides",
+                    new Dictionary<string, string>
+                    {
+                        ["Alt Tolerance precision"] = "0.000",
+                        ["Arrow size"] = "4",
+                        ["Tolerance display"] = "Deviation",
+                        ["Dim style"] = "Standard",
+                        ["Alt enabled"] = "On",
+                    }
+                )
+            );
+
+            DxfDimension dimension = Entity<DxfDimension>(bench, dim);
+            Assert.Equal(3, dimension.Dimalttd);
+            Assert.True(dimension.Dimalt);
+            Assert.True(dimension.Dimtol);
+            Near(4.0, dimension.Dimasz);
+        }
+
+        [Fact]
         public async Task Add_linear_dim_without_angle_follows_dimlinear_span_rule_in_corners_and_sides()
         {
             await using Bench bench = await Bench.Start("file");

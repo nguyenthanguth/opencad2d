@@ -98,7 +98,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The object left as the current scale shows it, its contexts taken off, then given its style; a dimension takes the
-        /// overall scale of that style and no longer the one of its last scale. A multileader given another style is left as
+        /// overall scale of that style and no longer the one of its last scale, its overrides taken away with the old style. A multileader given another style is left as
         /// its default scale shows it, which its record holds, as AutoCAD 2021 leaves it.
         /// </summary>
         private static void EndAnnotative(CadDocument document, string label, DxfEntity entity, Action<DxfEntity> each)
@@ -119,20 +119,9 @@ namespace OpenCAD2D
             shown?.Invoke();
             each(entity);
 
+            // Its new style has taken the overrides, the overall scale of its last scale among them.
             if (entity is DxfDimension dimension)
             {
-                // The overall scale of the last scale is the one override where the dimension had no other of its own.
-                if (dimension.OverriddenVariables().All(o => o.Key.Name == "Dimscale"))
-                {
-                    dimension.SetFromStyle();
-                }
-                else
-                {
-                    DxfDimStyleTableRecord data = dimension.GetDimstyleData();
-                    data.Dimscale = document.Database.DimStyleTable[dimension.DimensionStyleName].Dimscale;
-                    dimension.SetDimstyleData(data);
-                }
-
                 CadCommands.Redraw(dimension);
             }
         }

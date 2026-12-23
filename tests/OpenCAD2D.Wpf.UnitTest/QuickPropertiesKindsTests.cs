@@ -546,7 +546,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                     new[] { "Color", "Layer", "Linetype", "Knot parameterization", "CV frame", "Method", "Closed" },
                     QuickPropertyLists.For("Spline")
                 );
-                Assert.Equal(new[] { "Color", "Layer", "Linetype", "Method", "Closed" }, RowLabels(model));
+                Assert.Equal(
+                    new[] { "Color", "Layer", "Linetype", "Knot parameterization", "Method", "Closed" },
+                    RowLabels(model)
+                );
             }
         }
 

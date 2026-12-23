@@ -69,16 +69,27 @@
                 </DockPanel>
             </Border>
             <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,10">
-                <Button
-                    Style="{StaticResource GhCloseButton}"
-                    Content="Close"
-                    Padding="14,5"
-                    MinWidth="75"
-                    HorizontalAlignment="Right"
-                    IsDefault="True"
-                    IsCancel="True"
-                    Click="OnClose"
-                />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button
+                        x:Name="SaveAsButton"
+                        Style="{StaticResource GhDialogButton}"
+                        Content="Save As..."
+                        Padding="14,5"
+                        MinWidth="75"
+                        Margin="0,0,8,0"
+                        Visibility="Collapsed"
+                        Click="OnSaveAs"
+                    />
+                    <Button
+                        Style="{StaticResource GhCloseButton}"
+                        Content="Close"
+                        Padding="14,5"
+                        MinWidth="75"
+                        IsDefault="True"
+                        IsCancel="True"
+                        Click="OnClose"
+                    />
+                </StackPanel>
             </Border>
             <TextBox
                 x:Name="Text"

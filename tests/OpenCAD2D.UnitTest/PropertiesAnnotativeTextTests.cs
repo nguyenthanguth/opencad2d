@@ -203,8 +203,12 @@ namespace OpenCAD2D.UnitTest
                     "Line space factor",
                     "Line space distance",
                     "Line space style",
+                    "Background mask",
                     "Defined width",
+                    "Paper defined height",
+                    "Model defined height",
                     "Columns",
+                    "Text frame",
                 },
                 Labels(document, handle)
             );

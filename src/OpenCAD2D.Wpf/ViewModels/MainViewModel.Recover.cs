@@ -160,6 +160,8 @@ namespace OpenCAD2D.Wpf
             {
                 Say(line);
             }
+
+            SayReadLosses(recovered);
         }
 
         /// <summary>Shows the drawing RECOVER opened, as a document of its own in the list.</summary>

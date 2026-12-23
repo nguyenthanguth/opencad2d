@@ -11,7 +11,7 @@ namespace OpenCAD2D
     internal static partial class CadCommands
     {
         private const double DefaultSplineFitTolerance = 1E-10;
-        private static readonly string[] SplineKnotNames = { "Chord", "Square root", "Uniform" };
+        internal static readonly string[] SplineKnotNames = { "Chord", "Square root", "Uniform" };
 
         /// <summary>
         /// SPLINE: "Current settings: Method=Fit   Knots=Chord" and "Specify first point or [Method/Knots/Object]:", or for the

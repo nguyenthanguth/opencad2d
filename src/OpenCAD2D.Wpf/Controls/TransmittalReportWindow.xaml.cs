@@ -1,6 +1,8 @@
 using System;
+using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using GeometryHelper;
 
 namespace OpenCAD2D.Wpf
 {
@@ -21,6 +23,56 @@ namespace OpenCAD2D.Wpf
             InitializeComponent();
             Heading.Text = string.IsNullOrEmpty(title) ? "Transmittal Report" : "Transmittal Report - " + title;
             Text.Text = report;
+        }
+
+        private string _saveName;
+        private Action<string> _refuse;
+
+        /// <summary>
+        /// Makes ETRANSMIT's View Transmittal Report: the report with Save As..., which offers the name given.
+        /// </summary>
+        /// <param name="report">The text of the report.</param>
+        /// <param name="saveName">The path Save As... offers.</param>
+        /// <param name="refuse">Throws an <see cref="IOException"/> for a path that must not be written; null for none.</param>
+        /// <returns>The window, not shown.</returns>
+        public static TransmittalReportWindow ForTransmittal(
+            string report,
+            string saveName,
+            Action<string> refuse = null
+        )
+        {
+            var window = new TransmittalReportWindow(null, report) { _saveName = saveName, _refuse = refuse };
+            window.Heading.Text = "View Transmittal Report";
+            window.SaveAsButton.Visibility = Visibility.Visible;
+            window.Text.VerticalAlignment = VerticalAlignment.Stretch;
+            return window;
+        }
+
+        private void OnSaveAs(object sender, RoutedEventArgs e)
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Save Report File As",
+                Filter = "Text file (*.txt)|*.txt",
+                DefaultExt = ".txt",
+            };
+            CadGetFileDialog.ApplyInitialPath(dialog, _saveName, setDirectory: true);
+
+            if (dialog.ShowDialog(this) != true)
+            {
+                return;
+            }
+
+            try
+            {
+                _refuse?.Invoke(dialog.FileName);
+                File.WriteAllText(dialog.FileName, Text.Text);
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                GeometryHelperLog.Warn("ETRANSMIT: the report was not saved.", error);
+                Heading.Text = "View Transmittal Report - not saved: " + error.Message;
+            }
         }
 
         /// <summary>Gets the window's content, so that a screenshot can draw it with no window shown.</summary>

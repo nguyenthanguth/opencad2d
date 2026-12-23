@@ -1925,7 +1925,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            if (session != null && session.IsRunning)
+            if (session != null && (session.IsRunning || session.IsAwaitingLisp))
             {
                 session.Escape();
             }

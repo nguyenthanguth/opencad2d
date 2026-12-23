@@ -97,7 +97,15 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            if (!TryMeasureBox(Document, copy, out GeoAabb3 box))
+            // The drawing's font entities measure no font of symbols and no words with a letter their TrueType font lacks,
+            // of which AutoCAD 2021 gives a box: those are measured as the picture is.
+            if (
+                !TryMeasureBox(Document, copy, out GeoAabb3 box)
+                && !(
+                    Document.IsTrueTypeText(copy)
+                    && TryMeasureTextLocalBox(Document, PlainText(copy), out box, out _, out _, out _)
+                )
+            )
             {
                 return null;
             }
@@ -513,6 +521,26 @@ namespace OpenCAD2D.Lisp
             }
 
             return false;
+        }
+
+        // The words to be measured as a plain text of the same look. The picture of an attribute definition is of its tag, which
+        // takes no space, where the words to be measured, a list's tag, may have one.
+        private DxfDBText PlainText(DxfDBText words)
+        {
+            if (!(words is DxfAttributeDefinition))
+            {
+                return words;
+            }
+
+            var plain = (DxfDBText)DxfEntity.Of(Document.Database.File.CopyOf(new DxfDBText().Item));
+            plain.TextString = words.TextString;
+            plain.Height = words.Height;
+            plain.TextStyleName = words.TextStyleName;
+            plain.WidthFactor = words.WidthFactor;
+            plain.Oblique = words.Oblique;
+            plain.Normal = words.Normal;
+            plain.Position = words.Position;
+            return plain;
         }
 
         private static void NormalizeForTextBox(DxfDBText text)
