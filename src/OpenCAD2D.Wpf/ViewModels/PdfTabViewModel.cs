@@ -164,6 +164,7 @@ namespace OpenCAD2D.Wpf
             (CreateClipCommand as DelegateCommand)?.RaiseCanExecuteChanged();
             (RemoveClipCommand as DelegateCommand)?.RaiseCanExecuteChanged();
             (LayersCommand as DelegateCommand)?.RaiseCanExecuteChanged();
+            (ImportCommand as DelegateCommand)?.RaiseCanExecuteChanged();
         }
 
         private void Level(string option, int value)
