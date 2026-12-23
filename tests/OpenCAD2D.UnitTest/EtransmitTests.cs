@@ -1169,6 +1169,9 @@ namespace OpenCAD2D.UnitTest
             string path = Path.Combine(Project, "plan.dxf");
             Directory.CreateDirectory(Project);
             CadDocument.From(plan, "plan.dxf").SaveAs(path, "AC1009", null);
+
+            // An R14 drawing, which no save writes: the plan of R12, its header naming R14.
+            File.WriteAllText(path, File.ReadAllText(path).Replace("AC1009", "AC1014"));
             CadTransmittalSetup setup = AsFolder();
             setup.FileVersion = "AC1018";
             CadTransmittal transmittal = Transmittal(path, setup);

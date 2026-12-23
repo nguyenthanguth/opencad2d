@@ -103,7 +103,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Reads a drawing file as a database: a DWG by <see cref="DwgReader.Open(string)"/>, any other file by
-        /// <see cref="DxfDatabase.Open(string)"/>.
+        /// <see cref="DxfDatabase.Open(string)"/>. A DXF of R12 is brought to AutoCAD 2018, as AutoCAD 2021 brings one on
+        /// opening it; the file is left as it is.
         /// </summary>
         /// <param name="path">The path of the file.</param>
         /// <returns>The drawing.</returns>
@@ -141,6 +142,24 @@ namespace OpenCAD2D
 
         /// <summary>As <see cref="Open(string, IProgress{double}, CancellationToken)"/>, also reporting whether the file was read as a DWG.</summary>
         internal static DxfDatabase Open(
+            string path,
+            IProgress<double> progress,
+            CancellationToken stop,
+            out bool isDwg
+        )
+        {
+            DxfDatabase database = OpenAsStored(path, progress, stop, out isDwg);
+            return isDwg ? database : CadR12.AsCurrent(database, stop);
+        }
+
+        /// <summary>
+        /// Reads a drawing file in the version it is stored in, a DXF of R12 left of R12: what writes the drawing back to a
+        /// file of its own, as REFCLOSE and eTransmit do, reads it so.
+        /// </summary>
+        internal static DxfDatabase OpenAsStored(string path) =>
+            OpenAsStored(path, null, CancellationToken.None, out _);
+
+        internal static DxfDatabase OpenAsStored(
             string path,
             IProgress<double> progress,
             CancellationToken stop,

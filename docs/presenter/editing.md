@@ -4544,9 +4544,11 @@ be renamed only into a style of its own (names with `$` are refused), and renami
 makes the parent current with the child's values as overrides, as `-DIMSTYLE Restore` of the child does; New starts from
 the parent. Styles in use lists a child only where something is drawn in it.
 
-A drawing of R12 is dimensioned as any other (DIMLINEAR under a restored style draws in it). It has no dictionary, so its
-dimensions are tied to no object (DIMREASSOCIATE says so), and DIMARC, DIMJOGGED, LEADER and multileaders are refused,
-the format having none of them. A drawing older than R2000 that leaves MEASUREMENT out, or a file with no header, reads it
+A DXF of R12 is brought to AutoCAD 2018 as it is opened (see [Drawings of R12](app.md#drawings-of-r12)), so that
+DIMARC, DIMJOGGED, LEADER and multileaders work in it. A drawing still of R12, one that could not be converted or one a
+host gives to `CadDocument.From`, is dimensioned as any other (DIMLINEAR under a restored style draws in it). It has no
+dictionary, so its dimensions are tied to no object (DIMREASSOCIATE says so), and DIMARC, DIMJOGGED, LEADER and
+multileaders are refused, the format having none of them. A drawing older than R2000 that leaves MEASUREMENT out, or a file with no header, reads it
 as 0, as AutoCAD 2021 reads it: CENTER loaded into one has dashes of 1.25, not 31.75, and a hatch pattern is the inch one.
 MEASUREMENT is not written into its header. The dimension variables the header of a drawing older than R2000 leaves out
 are AutoCAD 2021's own (measured): an R12 file of LINEs alone reads DIMTXT and DIMASZ 0.18, DIMZIN 0 and the style

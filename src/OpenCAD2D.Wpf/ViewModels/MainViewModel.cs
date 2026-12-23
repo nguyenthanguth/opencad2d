@@ -2008,11 +2008,15 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            if (!_current.Document.HasFile)
+            if (_current.Document.NeedsSaveAs)
             {
                 if (SaveAsRequested == null)
                 {
-                    Say("The drawing has no file yet: save it with Save As.");
+                    Say(
+                        _current.Document.HasFile
+                            ? "The drawing was opened from a DXF of R12: save it with Save As."
+                            : "The drawing has no file yet: save it with Save As."
+                    );
                     return false;
                 }
 
@@ -2345,8 +2349,8 @@ namespace OpenCAD2D.Wpf
             string own = document.SaveVersion ?? document.Database.Version;
             string dxf = CadExportJob.DxfTypeOfVersion(own);
             bool isTemplate = CadDrawingFile.IsTemplateName(document.FileName ?? document.Title);
-            // A drawing with no file yet is offered the type of Options' File Save "Save as".
-            string offered = !document.HasFile && !isTemplate ? _settings.DefaultSaveFormat : null;
+            // A drawing with no file yet, or brought from R12, is offered the type of Options' File Save "Save as".
+            string offered = document.NeedsSaveAs && !isTemplate ? _settings.DefaultSaveFormat : null;
             bool dwg =
                 isTemplate
                 || (

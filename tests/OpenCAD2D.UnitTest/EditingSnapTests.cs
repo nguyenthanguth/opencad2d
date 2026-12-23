@@ -273,7 +273,10 @@ namespace OpenCAD2D.UnitTest
                 "  0\nSECTION\n  2\nHEADER\n  9\n$ACADVER\n  1\nAC1009\n  9\n$HANDLING\n 70\n     0\n  0\nENDSEC\n"
                 + HandleLessRoom
             ).Replace("\n", "\r\n");
-            CadDocument document = CadDocument.Open(new MemoryStream(Encoding.ASCII.GetBytes(text)), "room.dxf");
+            CadDocument document = CadDocument.From(
+                DxfDatabase.Open(new MemoryStream(Encoding.ASCII.GetBytes(text))),
+                "room.dxf"
+            );
 
             string saved = document.Database.ToText();
             Assert.Contains("$HANDLING\r\n 70\r\n     1\r\n", saved, StringComparison.Ordinal);
@@ -284,7 +287,19 @@ namespace OpenCAD2D.UnitTest
                 document.ModelSpace.Block.OfType<DxfEntity>().Select(e => e.Handle)
             );
             Assert.Equal(4, saved.Split(new[] { "\r\n  5\r\n" }, StringSplitOptions.None).Length - 2);
+
+            // Opened, the drawing is brought to AutoCAD 2018: every entity has a handle of its own, the line ends still its own.
+            CadDocument opened = CadDocument.Open(new MemoryStream(Encoding.ASCII.GetBytes(text)), "room.dxf");
+            string[] handles = opened.ModelSpace.Block.OfType<DxfEntity>().Select(e => e.Handle).ToArray();
+            Assert.Equal("AC1032", opened.Database.Version);
+            Assert.DoesNotContain(null, handles);
+            Assert.Equal(handles.Length, handles.Distinct().Count());
+            Assert.DoesNotContain("\r\r", opened.Database.ToText(), StringComparison.Ordinal);
+            Assert.Equal(0, Count(opened.Database.ToText().Replace("\r\n", string.Empty), "\n"));
         }
+
+        private static int Count(string text, string part) =>
+            (text.Length - text.Replace(part, string.Empty).Length) / part.Length;
 
         /// <summary>The one object picked at a point is the line between two points, found by its handle in the drawing as it stands.</summary>
         private static void PickedIs(CadDocument document, GeoPoint2 at, double x1, double y1, double x2, double y2)

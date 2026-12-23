@@ -1369,8 +1369,17 @@ namespace OpenCAD2D.UnitTest
                 string path = Path.Combine(_folder, testCase.Name);
                 File.WriteAllText(path, testCase.Content);
                 CadDocument document = CadDocument.Open(path);
-                Assert.Equal(testCase.Version, document.Database.Version);
-                Assert.Null(document.Database.NamedObjectsDictionary);
+                // A drawing of R12, with a version or without one, is brought to AutoCAD 2018 and has the dictionary.
+                if (testCase.Version == "AC1015")
+                {
+                    Assert.Equal(testCase.Version, document.Database.Version);
+                    Assert.Null(document.Database.NamedObjectsDictionary);
+                }
+                else
+                {
+                    Assert.Equal("AC1032", document.Database.Version);
+                    Assert.NotNull(document.Database.NamedObjectsDictionary);
+                }
 
                 var written = new List<object>();
                 var asked = new List<CadExportJob>();
@@ -1388,8 +1397,12 @@ namespace OpenCAD2D.UnitTest
                 Assert.False(session.IsRunning);
                 CadPlotJob job = Assert.IsType<CadPlotJob>(Assert.Single(written));
                 Assert.Equal(CadPlotArea.Extents, job.Settings.Area);
-                Assert.False(document.IsModified);
-                UndoSteps.AssertNoEdit(document);
+                // With no dictionary there is nowhere to keep the export's variables, and the drawing is not changed.
+                if (document.Database.NamedObjectsDictionary == null)
+                {
+                    Assert.False(document.IsModified);
+                    UndoSteps.AssertNoEdit(document);
+                }
 
                 var added = session.History.Skip(historyBefore).ToList();
                 Assert.DoesNotContain(added, line =>

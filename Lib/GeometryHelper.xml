@@ -57874,6 +57874,34 @@
             <returns>The drawing.</returns>
             <exception cref="T:System.OperationCanceledException">Thrown when the token is stopped before the drawing is read anew.</exception>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.IsR12">
+            <summary>Whether the drawing is of R12: one that says AC1009, or that says no version and is not of R13 or later.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.ConvertR12(System.String,System.Collections.Generic.IReadOnlyList{System.String}@)">
+            <summary>
+            A new drawing of a later version holding what this drawing of R12 holds, as AutoCAD 2021 converts a drawing of R12
+            to its own version on opening it; this drawing stays as it is. Every entity keeps its handle, layer, colour,
+            linetype, extended data and place, and is given the subclass markers and owner the version has; a 2D polyline that
+            is neither curve nor spline fitted and has no extended data on a vertex is made a lightweight polyline; the
+            viewports keep their views. The header variables are those of the drawing, with AutoCAD's own for those a drawing
+            of R12 leaves out (TEXTSIZE 0.2, MEASUREMENT 0, INSUNITS 0); the tables get the block records, and the drawing
+            model space and paper space with the layouts Model and Layout1. A layer, linetype or application the entities name
+            and no table holds is added. Text is read in the code page of the file and kept: a DXF from R2007 on is UTF-8.
+            </summary>
+            <param name="version">The version: AC1015 (R2000), AC1018, AC1021, AC1024, AC1027 or AC1032 (R2018).</param>
+            <param name="said">What was read in another way than the file says, a sentence each; empty where nothing was.</param>
+            <returns>The drawing, its <see cref="P:GeometryHelper.Dxf.DxfDatabase.Filename"/> and <see cref="P:GeometryHelper.Dxf.DxfDatabase.OriginalFileName"/> those of this one.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the version is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the version is none of those six.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the drawing is not of R12.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown when the drawing holds an entity R12 has not and that the conversion
+            does not know, the message naming it: nothing is left out.</exception>
+            <exception cref="T:System.OverflowException">Thrown when the drawing holds a handle above FFFFFFFF00000000, which leaves no
+            room for those a later version needs. A <c>$HANDSEED</c> above it is passed over.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.ConvertR12(System.String,System.Collections.Generic.IReadOnlyList{System.String}@,System.Threading.CancellationToken)">
+            <summary>As <see cref="M:GeometryHelper.Dxf.DxfDatabase.ConvertR12(System.String,System.Collections.Generic.IReadOnlyList{System.String}@)"/>, stopped by a token.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Recover(System.String,GeometryHelper.Dxf.DxfRepairReport@)">
             <summary>
             Opens a damaged DXF file from a path, as AutoCAD's RECOVER opens one: what can be read of it, repaired, with a report
@@ -72116,6 +72144,13 @@
             whatever this says.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.ReducesToR12">
+            <summary>
+            Whether what a file of R12 has no place for in an entity's own look (its lineweight, linetype scale, visibility and
+            true colour) is left out of a copy added to this one, as SAVEAS to R12 leaves it out, rather than refused: a copy
+            keeps the groups R12 has. A kind of entity R12 has not is refused all the same.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.SayDangling">
             <summary>
             Says in one Debug line the INSERTs <see cref="M:GeometryHelper.Dxf.DxfFile.Adopt(GeometryHelper.Dxf.DxfSpace,GeometryHelper.Dxf.DxfItem)"/> copied in for the call that ends that name a block their drawing
@@ -72155,6 +72190,19 @@
             <summary>
             Whether a dimension style of the origin, of R13 or later, is copied into this drawing of R12 in the form of R12, as
             <see cref="M:GeometryHelper.Dxf.DxfFile.CopyDimStyleIntoR12(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile.Rec,System.String)"/> writes it: so that a dimension copied into R12 names a style the drawing has.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.LinetypeIntoR12(GeometryHelper.Dxf.DxfFile,System.String)">
+            <summary>
+            Whether a linetype of the origin, of R13 or later, is copied into this drawing of R12 in the form of R12, as
+            <see cref="M:GeometryHelper.Dxf.DxfFile.CopyLinetypeIntoR12(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile.Rec,System.String)"/> writes it: so that what is copied into R12 keeps its linetype.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CopyLinetypeIntoR12(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile.Rec,System.String)">
+            <summary>
+            Writes a linetype of a drawing of R13 or later into this one of R12 as SAVEAS to R12 writes it: its description
+            (3), alignment (72), count (73), length (40) and dashes (49). The texts and shapes of a complex linetype, which R12
+            has not, are left out, so it is the plain dashes and gaps.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.RecordsCopy(GeometryHelper.Dxf.DxfFile)">
@@ -72284,6 +72332,9 @@
             tag, flags, length and vertical justification), or whether all go under the last (a VERTEX, whose AcDbVertex has
             none). Null for a type with no form of R13 here, as a DIMENSION.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.R13Markers(System.String,System.Func{System.Int32,System.Int32},System.Collections.Generic.HashSet{System.Int32}@,System.Boolean@)">
+            <summary>The markers <see cref="M:GeometryHelper.Dxf.DxfFile.MarkersOf(GeometryHelper.Dxf.DxfFile.Rec,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Pair},System.Collections.Generic.HashSet{System.Int32}@,System.Boolean@)"/> gives a type, its flags asked for by group code.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Written(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile.Rec,System.String,System.String,System.Boolean,System.Boolean,System.Boolean,System.Boolean)">
             <summary>A record of another file in this one's forms: given AutoCAD's markers, written in the forms of R12, or copied as it is.</summary>
@@ -73696,13 +73747,16 @@
             INSERTs, none of which an object holds.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.SetGroup(GeometryHelper.Dxf.DxfItem,System.Int32,System.String,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfFile.SetGroup(GeometryHelper.Dxf.DxfItem,System.Int32,System.String,System.Boolean,System.String)">
             <summary>
             Sets a group of the look of an entity's record: the value of the first group of its code in place, or a new group
             where AutoCAD writes it, or none where the value is null. A layer is set on the vertices and the end of a POLYLINE
             and the end of an INSERT's attributes too, where they name one; every group of the look of a POLYLINE is set on its
             vertices, as <see cref="F:GeometryHelper.Dxf.DxfFile.VertexLook"/> says.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.IsOnLayer(GeometryHelper.Dxf.DxfFile.Rec,System.String)">
+            <summary>Whether a record names a layer (group 8), letters of either case the same.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.WithGroup(GeometryHelper.Dxf.DxfFile.Rec,System.Int32,System.String,System.Boolean,GeometryHelper.Dxf.DxfFile.Rec@,System.Boolean)">
             <summary>
@@ -75563,6 +75617,9 @@
             <exception cref="T:System.ArgumentException">Thrown when the name set is empty, has a space at either end, or has a
             control character or one of &lt; &gt; / " : ; ? * | = ` in it, which AutoCAD does not take in a name.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the entity is of a block or removed.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfItem.SetLayerOfHead(System.String)">
+            <summary>Sets the layer of the entity, and of those of its parts that are on the layer it was on.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfItem.Colour">
             <summary>
@@ -78863,6 +78920,24 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Say(System.Collections.Generic.IList{System.String})">
             <summary>Tells what was left out and what was replaced, a sentence each, the kinds in order.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.FromR12(GeometryHelper.Dxf.DxfFile,System.Int32,System.String,System.Collections.Generic.IList{System.String},System.Threading.CancellationToken,System.Int32@,System.String@)">
+            <summary>
+            The drawing of an R12 file in the version, as the bytes of a DXF; <paramref name="kept"/> the text instead where
+            the bytes are not what is kept of it, as <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.ConvertToBytes(System.String,System.Int32,System.Collections.Generic.IList{System.String},System.String,System.Int32@,System.String@,System.Boolean@)"/>.
+            </summary>
+            <param name="source">The R12 drawing.</param>
+            <param name="target">The version, as 1032.</param>
+            <param name="skeleton">The text of the empty drawing of the version.</param>
+            <param name="said">What was changed in a way worth telling, a sentence each.</param>
+            <param name="stop">What stops the conversion.</param>
+            <param name="length">How many bytes of the array are the file's.</param>
+            <param name="kept">The text where the bytes are not given.</param>
+            <exception cref="T:System.NotSupportedException">Thrown when the drawing holds a record R12 has not.</exception>
+            <exception cref="T:System.OverflowException">Thrown when a handle of the drawing leaves no room for new ones.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.WithoutDimensions(System.String,System.Int32)">
+            <summary>The text of an empty drawing with no dimension variable but the current style's name.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.IsMTextAttributeEntity(System.String)">
             <summary>Whether <paramref name="entityType"/> is an attribute entity (<c>ATTDEF</c> or <c>ATTRIB</c>) that can hold an inline embedded MTEXT.</summary>
@@ -86227,6 +86302,12 @@
             <exception cref="T:System.ArgumentException">Thrown when the name set is empty, has a space at either end, or has a control
             character or one of &lt; &gt; / " : ; ? * | = ` in it, which AutoCAD does not take in a name.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the entity is erased.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfEntity.RenameLayer(System.String)">
+            <summary>
+            Sets the layer of an entity of a drawing as <see cref="P:GeometryHelper.Dxf.DxfEntity.Layer"/> does, but leaves the parts that are on layers of
+            their own (a vertex, a SEQEND) where they are: for giving an entity another name for its layer and back.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfEntity.ColorIndex">
             <summary>

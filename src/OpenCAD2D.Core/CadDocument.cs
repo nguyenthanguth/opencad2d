@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -568,6 +569,7 @@ namespace OpenCAD2D
             Database = database;
             FileName = fileName;
             _hasPath = hasPath;
+            _fromR12 = CadR12.IsConverted(database);
             Selection = new CadSelection();
             _builder = new DisplayBuilder(database, this);
             ShowDatabase(database);
@@ -699,12 +701,27 @@ namespace OpenCAD2D
             return OpenCore(filePath, null, System.Threading.CancellationToken.None, displayPath, hasPath);
         }
 
+        /// <summary>
+        /// Opens a drawing in the version its file is of, a DXF of R12 left of R12: what writes a copy of the drawing in that
+        /// version, as eTransmit does, opens it so.
+        /// </summary>
+        internal static CadDocument OpenAsStored(string path) =>
+            OpenCore(
+                path,
+                null,
+                System.Threading.CancellationToken.None,
+                CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path)),
+                hasPath: true,
+                asStored: true
+            );
+
         private static CadDocument OpenCore(
             string path,
             IProgress<double> progress,
             System.Threading.CancellationToken cancellationToken,
             string fileName,
-            bool hasPath
+            bool hasPath,
+            bool asStored = false
         )
         {
             DxfDatabase database;
@@ -713,14 +730,16 @@ namespace OpenCAD2D
 
             using (var loss = new CadReadLoss())
             {
-                database = CadDrawingFile.Open(path, progress, cancellationToken, out isDwg);
+                database = asStored
+                    ? CadDrawingFile.OpenAsStored(path, progress, cancellationToken, out isDwg)
+                    : CadDrawingFile.Open(path, progress, cancellationToken, out isDwg);
                 lost = loss.Sentences();
             }
 
             // A DXF's header values left out read as AutoCAD's own drawing has them; a DWG's header is whole.
             if (!isDwg)
             {
-                database = AsAutoCadReads(database, cancellationToken);
+                database = AsAutoCadReads(database, cancellationToken, asStored);
             }
 
             // A drawing of R2007 or later with no list of scales, of either kind of file, is given the default list.
@@ -737,6 +756,8 @@ namespace OpenCAD2D
                 database.File.ReadDrawingAhead(cancellationToken);
             }
 
+            // What the conversion of a drawing of R12 said is told with what could not be read.
+            lost = lost.Concat(CadR12.Sentences(database)).ToArray();
             var document = new CadDocument(WithHandles(database), fileName, hasPath) { ReadLosses = lost };
 
             // A template opened to be edited keeps its description: QSAVE writes it again, and Save As shows it.
@@ -769,7 +790,7 @@ namespace OpenCAD2D
             DxfDatabase database = AsAutoCadReads(DxfDatabase.Open(stream));
             CadAnnotationScale.EnsureList(database);
             CadCommands.SyncRasterVariablesUnit(database);
-            return new CadDocument(WithHandles(database), name);
+            return new CadDocument(WithHandles(database), name) { ReadLosses = CadR12.Sentences(database) };
         }
 
         /// <summary>

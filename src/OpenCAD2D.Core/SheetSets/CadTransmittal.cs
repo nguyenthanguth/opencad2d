@@ -1025,7 +1025,7 @@ namespace OpenCAD2D.SheetSets
                 if (UpdateFields)
                 {
                     // Opened and saved as the program does, so that the fields are evaluated as FIELDEVAL asks for each of them.
-                    CadDocument document = CadDocument.Open(file.Source);
+                    CadDocument document = CadDocument.OpenAsStored(file.Source);
                     const int transmittalEval =
                         CadFieldContexts.Open | CadFieldContexts.Save | CadFieldContexts.Etransmit;
                     bool canEval =
@@ -1054,7 +1054,7 @@ namespace OpenCAD2D.SheetSets
                 }
                 else
                 {
-                    DxfDatabase database = CadDrawingFile.Open(file.Source);
+                    DxfDatabase database = CadDrawingFile.OpenAsStored(file.Source);
                     Apply(database, repoints);
 
                     left = CadDrawingFile.Save(database, copy);

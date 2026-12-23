@@ -501,6 +501,11 @@ namespace OpenCAD2D
                 throw new Refusal("The drawing " + document.Title + " has no file yet: use SaveAs.");
             }
 
+            if (document.NeedsSaveAs)
+            {
+                throw new Refusal("The drawing " + document.Title + " was opened from a DXF of R12: use SaveAs.");
+            }
+
             try
             {
                 _host.Save(document);

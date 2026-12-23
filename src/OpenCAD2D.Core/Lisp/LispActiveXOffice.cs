@@ -207,6 +207,11 @@ namespace OpenCAD2D.Lisp
                 throw Automation("The drawing has no file yet: save it with SaveAs.");
             }
 
+            if (Document.NeedsSaveAs)
+            {
+                throw Automation("The drawing was opened from a DXF of R12: save it with SaveAs.");
+            }
+
             return Write(() =>
             {
                 Document.Save(CadCommands.KeepsBackup(Session), CadCommands.VariableLookup(Session));
