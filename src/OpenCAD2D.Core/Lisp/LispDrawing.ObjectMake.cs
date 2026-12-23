@@ -7,7 +7,7 @@ namespace OpenCAD2D.Lisp
 {
     /// <summary>
     /// The other objects <c>entmake</c> and <c>entmakex</c> make (see <see cref="TryMakeObject"/>): a SCALE, a DICTIONARYVAR, a
-    /// MLINESTYLE, a GROUP and a MATERIAL, each from the list AutoCAD 2021's console took (2026-12-22), with the defaults it
+    /// MLINESTYLE, a GROUP, a MATERIAL and an IMAGEDEF, each from the list AutoCAD 2021's console took (2026-12-22), with the defaults it
     /// gave what the list left out. Like an XRECORD each is made with no owner, and <c>dictadd</c> puts it in its dictionary.
     /// </summary>
     internal static partial class LispDrawing
@@ -22,6 +22,7 @@ namespace OpenCAD2D.Lisp
             new[] { "MLINESTYLE", "AcDbMlineStyle" },
             new[] { "GROUP", "AcDbGroup" },
             new[] { "MATERIAL", "AcDbMaterial" },
+            new[] { "IMAGEDEF", "AcDbRasterImageDef" },
         };
 
         /// <summary>The groups of an object made of the body of a list, its marker apart; null for a list that makes nothing.</summary>
@@ -58,6 +59,7 @@ namespace OpenCAD2D.Lisp
                 : type == "DICTIONARYVAR" ? VariableGroups(given)
                 : type == "MLINESTYLE" ? MlineStyleGroups(document, given)
                 : type == "GROUP" ? GroupGroups(document, state, given)
+                : type == "IMAGEDEF" ? ImageDefinitionGroups(given)
                 : MaterialGroups(given);
             return made == null ? null : LispEntityData.ToGroups(type, made);
         }
@@ -219,6 +221,21 @@ namespace OpenCAD2D.Lisp
             return made;
         }
 
+        // An IMAGEDEF takes the path (1), the pixels (10), the size of a pixel (11), and the flags (280, 281) its list gives;
+        // AutoCAD 2021 gives an empty path, 1 by 1 pixels of no size and flags of nought to what it does not. It also reads the
+        // pixels of a file it finds, which the list's are kept in place of here.
+        private static List<KeyValuePair<int, object>> ImageDefinitionGroups(List<KeyValuePair<int, object>> given)
+        {
+            var made = new List<KeyValuePair<int, object>>();
+            Take(made, given, 90, 0);
+            Take(made, given, 1, string.Empty);
+            Take(made, given, 10, new[] { 1.0, 1.0 });
+            Take(made, given, 11, new[] { 0.0, 0.0 });
+            Take(made, given, 280, 0);
+            Take(made, given, 281, 0);
+            return made;
+        }
+
         // The groups that say where each of a material's maps comes from.
         private static readonly int[] MapSources = { 72, 77, 171, 175, 179, 273 };
 
@@ -344,6 +361,9 @@ namespace OpenCAD2D.Lisp
                     break;
                 case "DICTIONARYVAR":
                     file.AddClass("DICTIONARYVAR", "AcDbDictionaryVar", 0);
+                    break;
+                case "IMAGEDEF":
+                    file.AddClass("IMAGEDEF", "AcDbRasterImageDef", 0);
                     break;
                 case "MATERIAL":
                     file.AddClass("MATERIAL", "AcDbMaterial", 1153);

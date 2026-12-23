@@ -570,13 +570,13 @@ namespace OpenCAD2D.Lisp
                 .Append('\n');
 
         /// <summary>The text of a DXF whose only entity is made of the records given.</summary>
-        private static string Wrap(string records)
+        private static string Wrap(string records, string version = "AC1027")
         {
             var text = new StringBuilder();
             WriteGroup(text, 0, "SECTION");
             WriteGroup(text, 2, "HEADER");
             WriteGroup(text, 9, "$ACADVER");
-            WriteGroup(text, 1, "AC1027");
+            WriteGroup(text, 1, version);
             WriteGroup(text, 0, "ENDSEC");
             WriteGroup(text, 0, "SECTION");
             WriteGroup(text, 2, "ENTITIES");

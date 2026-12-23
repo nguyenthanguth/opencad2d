@@ -896,6 +896,10 @@ namespace OpenCAD2D.Lisp
             {
                 pairs = Listed(document, item, pairs, measureMText);
             }
+            else
+            {
+                LispEntityData.ListAsAutoCad(item.Type, pairs);
+            }
 
             pairs.Insert(0, LispEntityData.Pair(0, item.Type));
             return pairs;
@@ -1000,12 +1004,47 @@ namespace OpenCAD2D.Lisp
                 layer
             );
 
+            LispEntityData.ListAsAutoCad(item.Type, pairs);
+            ListSolid(item, pairs);
+
             if (item.Type == "SEQEND" && item.Parent != null)
             {
                 pairs.Add(LispEntityData.Pair(-2, new LispEntityName(item.Parent.Handle)));
             }
 
             return pairs;
+        }
+
+        // A REGION of AC1027 or later has its solid in the data store of its file; AutoCAD 2021's entget lists it as the lines
+        // of a drawing before that (70, then 1 with 3 for a long line), ahead of the 290.
+        private static void ListSolid(DxfItem item, List<KeyValuePair<int, object>> pairs)
+        {
+            if (item.Type != "REGION" || pairs.Exists(p => p.Key == 1))
+            {
+                return;
+            }
+
+            byte[] sab = item.File.AcisData(item.Handle);
+            string sat = sab == null ? null : GeometryHelper.Dwg.DwgSat.ToSat(sab);
+
+            if (sat == null)
+            {
+                return;
+            }
+
+            var solid = new List<KeyValuePair<int, object>> { LispEntityData.Pair(70, 1) };
+
+            foreach (
+                KeyValuePair<int, string> line in DxfUnknownEntity.SatGroups(
+                    sat.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                )
+            )
+            {
+                solid.Add(LispEntityData.Pair(line.Key, line.Value.Replace("^ ", "^")));
+            }
+
+            int at = pairs.FindIndex(p => p.Key == 290);
+            pairs.InsertRange(at < 0 ? pairs.Count : at, solid);
         }
 
         /// <summary>

@@ -161,9 +161,9 @@ namespace OpenCAD2D.Lisp
         /// Whether a group of a record holds the words of a text, which a file writes in caret form (<c>a^Jb</c> for a line break, a
         /// tab <c>^I</c>, a caret as <c>^</c> and a space) and AutoCAD's list gives back as the characters: group 1 of a TEXT and a
         /// TOLERANCE, groups 1 and 2 of an ATTRIB, groups 1, 2 and 3 of an ATTDEF, groups 1 and 3 of an MTEXT, group 304 of a
-        /// MULTILEADER, groups 1, 3 and 300 to 309 of an XRECORD, and the strings of extended data (<paramref name="type"/> empty,
-        /// group 1000). Groups 1 and 3 of the other records hold names and paths (an IMAGEDEF's file, a DIMENSION's style, a font
-        /// file), which are kept as they are.
+        /// MULTILEADER, groups 1, 3 and 300 to 309 of an XRECORD, the lines of a REGION's solid (1 and 3), and the strings of
+        /// extended data (<paramref name="type"/> empty, group 1000). Groups 1 and 3 of the other records hold names and paths
+        /// (an IMAGEDEF's file, a DIMENSION's style, a font file), which are kept as they are.
         /// </summary>
         private static bool IsText(string type, int code)
         {
@@ -184,6 +184,8 @@ namespace OpenCAD2D.Lisp
                 case "TEXT":
                 case "TOLERANCE":
                     return code == 1;
+                case "REGION":
+                    return code == 1 || code == 3;
                 default:
                     return false;
             }
@@ -268,6 +270,45 @@ namespace OpenCAD2D.Lisp
         /// <summary>Whether a point group of a table record is stored as 2D in DXF and <c>tblsearch</c>/<c>tblnext</c>, and returned as 3D by <c>entget</c>.</summary>
         internal static bool IsTable2DPoint(string type, int code) =>
             (type == "VIEW" && code == 10) || (type == "VPORT" && code >= 10 && code <= 15);
+
+        // The clip boundary and the pixels of an IMAGE or a WIPEOUT, and the sizes of an IMAGEDEF, are points of two coordinates
+        // in DXF that entget gives with three.
+        private static bool IsPlanePoint(string type, int code) =>
+            type == "IMAGEDEF"
+                ? code == 10 || code == 11
+                : (type == "IMAGE" || type == "WIPEOUT") && (code == 13 || code == 14);
+
+        /// <summary>
+        /// Gives a listing what AutoCAD 2021's <c>entget</c> has and the record may not: the third coordinate of the points an
+        /// IMAGE, a WIPEOUT and an IMAGEDEF store with two, and the normal (210) and the direction (11) of a TOLERANCE.
+        /// </summary>
+        /// <param name="type">The type of the entity or object.</param>
+        /// <param name="pairs">The listing, which is changed.</param>
+        internal static void ListAsAutoCad(string type, List<KeyValuePair<int, object>> pairs)
+        {
+            for (int i = 0; i < pairs.Count; i++)
+            {
+                if (pairs[i].Value is double[] point && point.Length == 2 && IsPlanePoint(type, pairs[i].Key))
+                {
+                    pairs[i] = Pair(pairs[i].Key, new[] { point[0], point[1], 0.0 });
+                }
+            }
+
+            if (type == "TOLERANCE")
+            {
+                int direction = pairs.FindIndex(p => p.Key == 11);
+
+                if (!pairs.Exists(p => p.Key == 210))
+                {
+                    pairs.Insert(direction < 0 ? pairs.Count : direction, Pair(210, new[] { 0.0, 0.0, 1.0 }));
+                }
+
+                if (direction < 0)
+                {
+                    pairs.Add(Pair(11, new[] { 1.0, 0.0, 0.0 }));
+                }
+            }
+        }
 
         private static bool IsAngle(int code) => code >= 50 && code <= 58;
 
@@ -1578,6 +1619,12 @@ namespace OpenCAD2D.Lisp
                 changes.RemoveAll(p => IsOfAnotherDimension(record, p.Key) && !record.Exists(r => r.Key == p.Key));
             }
 
+            // The solid of a region of AC1027 or later is in the data store: what entget lists of it is not the record's.
+            if (type == "REGION" && !record.Exists(p => p.Key == 1))
+            {
+                changes.RemoveAll(p => p.Key == 1 || p.Key == 3 || p.Key == 70);
+            }
+
             var read = new List<KeyValuePair<int, object>>(changes);
             var done = new List<int>();
 
@@ -2821,6 +2868,7 @@ namespace OpenCAD2D.Lisp
                             (type == "HATCH" && (code == 11 || (code == 10 && elevated)))
                             || (type == "LWPOLYLINE" && code == 10)
                             || IsTable2DPoint(type, code)
+                            || IsPlanePoint(type, code)
                                 ? Math.Min(2, point.Length)
                                 : point.Length;
                         elevated |= code == 10;
