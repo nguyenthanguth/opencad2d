@@ -1813,6 +1813,11 @@ namespace OpenCAD2D.Wpf
             {
                 if (IsQuickCalcShown && CloseQuickCalc != null)
                 {
+                    if (ShowHiddenPalette("QuickCalc"))
+                    {
+                        return true;
+                    }
+
                     CloseQuickCalc();
                     return true;
                 }
@@ -1860,6 +1865,11 @@ namespace OpenCAD2D.Wpf
 
                 if (IsExternalReferencesShown && CloseExternalReferences != null)
                 {
+                    if (ShowHiddenPalette("ExternalReferences"))
+                    {
+                        return true;
+                    }
+
                     CloseExternalReferences();
                     return true;
                 }

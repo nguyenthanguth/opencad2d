@@ -31,6 +31,22 @@ namespace OpenCAD2D
             set => _paletteColumnWidth = Range(value, 180.0, 600.0, nameof(PaletteColumnWidth));
         }
 
+        /// <summary>
+        /// Gets or sets the width a column had before it was widened for DesignCenter, and whether that is
+        /// <see cref="PropertiesWidth"/> rather than <see cref="PaletteColumnWidth"/>; null once it is back, or the column was
+        /// resized since.
+        /// </summary>
+        internal (double From, bool OfProperties)? DesignCenterWidened { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether the user has given <see cref="PropertiesWidth"/>'s column a width with DesignCenter in it:
+        /// DesignCenter does not widen it again.
+        /// </summary>
+        internal bool PropertiesWidthSetWithDesignCenter { get; set; }
+
+        /// <summary>Gets or sets the same of the other column, <see cref="PaletteColumnWidth"/> wide.</summary>
+        internal bool PaletteColumnWidthSetWithDesignCenter { get; set; }
+
         /// <summary>Gets or sets where the floating Properties palette stood, as <see cref="DesignCenterWindow"/>.</summary>
         internal CadWindowPlacement PropertiesPaletteWindow { get; set; }
 
@@ -75,8 +91,13 @@ namespace OpenCAD2D
             }
         }
 
-        private void CopyPalettesTo(GlobalSettings copy) =>
+        private void CopyPalettesTo(GlobalSettings copy)
+        {
             copy._palettes = new Dictionary<string, CadPaletteState>(_palettes, StringComparer.Ordinal);
+            copy.DesignCenterWidened = DesignCenterWidened;
+            copy.PropertiesWidthSetWithDesignCenter = PropertiesWidthSetWithDesignCenter;
+            copy.PaletteColumnWidthSetWithDesignCenter = PaletteColumnWidthSetWithDesignCenter;
+        }
 
         /// <summary>Writes a group for each palette that was moved, in the order of <see cref="PaletteNames"/>.</summary>
         private void WritePalettes(JsonText w)
@@ -93,6 +114,22 @@ namespace OpenCAD2D
                     w.Value("allowDocking", state.AllowDocking);
                     w.Close();
                 }
+            }
+
+            if (DesignCenterWidened is (double from, bool ofProperties))
+            {
+                w.Open("designCenterWidened");
+                w.Value("from", from);
+                w.Value("ofProperties", ofProperties);
+                w.Close();
+            }
+
+            if (PropertiesWidthSetWithDesignCenter || PaletteColumnWidthSetWithDesignCenter)
+            {
+                w.Open("designCenterWidthSet");
+                w.Value("properties", PropertiesWidthSetWithDesignCenter);
+                w.Value("column", PaletteColumnWidthSetWithDesignCenter);
+                w.Close();
             }
         }
     }

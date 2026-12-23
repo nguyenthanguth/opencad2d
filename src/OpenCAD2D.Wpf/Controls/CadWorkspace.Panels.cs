@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -120,7 +121,12 @@ namespace OpenCAD2D.Wpf
 
             if (sender is FrameworkElement side && (Equals(side.Tag, "Left") || Equals(side.Tag, "Right")))
             {
-                _model.KeepPaletteWidth(Equals(side.Tag, "Right"), PanelOf(side.Tag).Width);
+                CadPaletteColumn column = Equals(side.Tag, "Right") ? RightPalettes : LeftPalettes;
+                _model.KeepPaletteWidth(
+                    Equals(side.Tag, "Right"),
+                    PanelOf(side.Tag).Width,
+                    column.Frames.Contains(PaletteFrame("DesignCenter"))
+                );
                 return;
             }
 

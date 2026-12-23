@@ -51,9 +51,12 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public string CurrentTextStyle
         {
-            get => StyleBoxValue(SelectedGeneral()?.TextStyle, CadTextStyleEditor.Current);
+            get =>
+                EntryShown(nameof(CurrentTextStyle))
+                ?? StyleBoxValue(SelectedGeneral()?.TextStyle, CadTextStyleEditor.Current);
             set =>
                 SetStyleBox(
+                    nameof(CurrentTextStyle),
                     value,
                     CurrentTextStyle,
                     ManageTextStyles,
@@ -143,9 +146,12 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public string CurrentDimStyle
         {
-            get => StyleBoxValue(SelectedGeneral()?.DimStyle, CadDimStyleEditor.Current);
+            get =>
+                EntryShown(nameof(CurrentDimStyle))
+                ?? StyleBoxValue(SelectedGeneral()?.DimStyle, CadDimStyleEditor.Current);
             set =>
                 SetStyleBox(
+                    nameof(CurrentDimStyle),
                     value,
                     CurrentDimStyle,
                     ManageDimensionStyles,
@@ -225,9 +231,12 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public string CurrentTableStyle
         {
-            get => StyleBoxValue(SelectedGeneral()?.TableStyle, CadTableStyleEditor.Current);
+            get =>
+                EntryShown(nameof(CurrentTableStyle))
+                ?? StyleBoxValue(SelectedGeneral()?.TableStyle, CadTableStyleEditor.Current);
             set =>
                 SetStyleBox(
+                    nameof(CurrentTableStyle),
                     value,
                     CurrentTableStyle,
                     ManageTableStyles,
@@ -264,9 +273,12 @@ namespace OpenCAD2D.Wpf
         public string CurrentMLeaderStyle
         {
             // Standard where the drawing has none, as the list ticks it: a box showing nothing for a style the list shows is blank.
-            get => StyleBoxValue(SelectedGeneral()?.MLeaderStyle, CadMLeaderStyleEditor.Current);
+            get =>
+                EntryShown(nameof(CurrentMLeaderStyle))
+                ?? StyleBoxValue(SelectedGeneral()?.MLeaderStyle, CadMLeaderStyleEditor.Current);
             set =>
                 SetStyleBox(
+                    nameof(CurrentMLeaderStyle),
                     value,
                     CurrentMLeaderStyle,
                     ManageMLeaderStyles,
@@ -377,6 +389,7 @@ namespace OpenCAD2D.Wpf
         /// current style otherwise.
         /// </summary>
         private void SetStyleBox(
+            string property,
             string value,
             string currentShown,
             string manageItem,
@@ -392,6 +405,7 @@ namespace OpenCAD2D.Wpf
             if (
                 _current == null
                 || value == null
+                || EntryShown(property) != null
                 || (value != manageItem && string.Equals(value, currentShown, StringComparison.Ordinal))
             )
             {
@@ -401,6 +415,11 @@ namespace OpenCAD2D.Wpf
             if (value == manageItem)
             {
                 RequestStyleDialog(dialogName);
+                RaiseStyles();
+
+                // The box stays on the item it was picked to, blank, while its value reads as before: it is moved off it.
+                PickBoxEntry(property, manageItem, () => { });
+                return;
             }
             else if (StyleHandles(kind) is IReadOnlyList<string> handles && handles.Count > 0)
             {

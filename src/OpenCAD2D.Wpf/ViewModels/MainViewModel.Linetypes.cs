@@ -40,7 +40,17 @@ namespace OpenCAD2D.Wpf
                 : _current.Document.Database.Celtype;
             set
             {
-                if (_current == null || value == null || value == CurrentLinetype)
+                if (_current == null || value == null)
+                {
+                    return;
+                }
+
+                if (value != OtherLinetypeOption)
+                {
+                    CancelBoxPick(nameof(CurrentLinetype));
+                }
+
+                if (value == CurrentLinetype)
                 {
                     return;
                 }

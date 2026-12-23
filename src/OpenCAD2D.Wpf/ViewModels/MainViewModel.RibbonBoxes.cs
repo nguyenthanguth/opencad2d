@@ -233,7 +233,17 @@ namespace OpenCAD2D.Wpf
             }
             set
             {
-                if (_current == null || value == null || value == CurrentPlotStyle)
+                if (_current == null || value == null)
+                {
+                    return;
+                }
+
+                if (value != SelectPlotStyleItem)
+                {
+                    CancelBoxPick(nameof(CurrentPlotStyle));
+                }
+
+                if (value == CurrentPlotStyle)
                 {
                     return;
                 }
@@ -260,48 +270,78 @@ namespace OpenCAD2D.Wpf
         /// <param name="open">What the entry opens.</param>
         private void PickBoxEntry(string property, string entry, Action open)
         {
-            // The box can pick it again before it is opened.
-            if (_boxEntryPending)
+            // The box can pick it again while it is opened.
+            if (_boxOpening == property)
             {
                 return;
             }
 
-            _boxEntryPending = true;
-            (System.Windows.Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher).BeginInvoke(
-                new Action(() =>
+            CancelBoxPick(property);
+            _boxPicks.Add((property, entry, open));
+
+            if (!_boxPicksQueued)
+            {
+                _boxPicksQueued = true;
+                (System.Windows.Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher).BeginInvoke(
+                    new Action(OpenBoxPicks)
+                );
+            }
+        }
+
+        /// <summary>A value picked in a box after one of its entries, before that opened: the last pick wins.</summary>
+        private void CancelBoxPick(string property) => _boxPicks.RemoveAll(p => p.Property == property);
+
+        /// <summary>Opens the entries picked, each after the one before it is closed, in the order they were picked.</summary>
+        private void OpenBoxPicks()
+        {
+            _boxPicksQueued = false;
+
+            // Run from inside a dialog opened here, the loop that opened it takes what was added.
+            if (_boxOpening != null)
+            {
+                return;
+            }
+
+            while (_boxPicks.Count > 0)
+            {
+                (string property, string entry, Action open) = _boxPicks[0];
+                _boxPicks.RemoveAt(0);
+                _boxOpening = property;
+
+                try
                 {
+                    // A box does not move for a value that reads as it did before its pick: the value is read as the entry
+                    // once, then as it is, which moves the box back to it.
+                    _boxProperty = property;
+                    _boxEntry = entry;
+
                     try
                     {
-                        // A box does not move for a value that reads as it did before its pick: the value is read as the entry
-                        // once, then as it is, which moves the box back to it.
-                        _boxProperty = property;
-                        _boxEntry = entry;
-
-                        try
-                        {
-                            Raise(property);
-                        }
-                        finally
-                        {
-                            _boxProperty = null;
-                        }
-
-                        Raise(property);
-                        open();
                         Raise(property);
                     }
                     finally
                     {
-                        _boxEntryPending = false;
+                        _boxProperty = null;
                     }
-                })
-            );
+
+                    Raise(property);
+                    open();
+                    Raise(property);
+                }
+                finally
+                {
+                    _boxOpening = null;
+                }
+            }
         }
 
         /// <summary>The entry a box's property reads while <see cref="PickBoxEntry"/> moves the box off it; null otherwise.</summary>
         private string EntryShown(string property) => _boxProperty == property ? _boxEntry : null;
 
-        private bool _boxEntryPending;
+        private readonly List<(string Property, string Entry, Action Open)> _boxPicks =
+            new List<(string Property, string Entry, Action Open)>();
+        private bool _boxPicksQueued;
+        private string _boxOpening;
         private string _boxProperty;
         private string _boxEntry;
 

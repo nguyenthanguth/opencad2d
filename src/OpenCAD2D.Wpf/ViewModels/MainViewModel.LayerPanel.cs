@@ -74,6 +74,13 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether HIDEPALETTES has put the Layer Properties Manager, still open, out of sight.</summary>
         internal bool IsLayerManagerHidden { get; private set; }
 
+        /// <summary>
+        /// Gets or sets where the floating Layer Properties Manager stood when it was put out of sight, still open, so that it
+        /// is shown there again with "Remember position" off too; null once it is shown, closed, docked, floated or placed by
+        /// a workspace.
+        /// </summary>
+        internal CadWindowPlacement LayerManagerHiddenPlace { get; set; }
+
         private void SetLayerManagerHidden(bool hidden)
         {
             if (IsLayerManagerHidden == hidden)
@@ -85,9 +92,15 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(IsLayerManagerDocked));
             Raise(nameof(IsLayerManagerFloating));
 
+            // Shown again as from the ribbon: the drawing keeps the keyboard.
+            ReshowLayerManager();
+        }
+
+        /// <summary>Asks for the Layer Properties Manager again, still open, the drawing keeping the keyboard.</summary>
+        internal void ReshowLayerManager()
+        {
             if (_isLayerManagerShown && HasDocument)
             {
-                // Shown again as from the ribbon: the drawing keeps the keyboard.
                 LayerManagerOpenedFromRibbon = true;
                 LayerManagerRequested?.Invoke(this, EventArgs.Empty);
                 LayerManagerOpenedFromRibbon = false;
@@ -149,6 +162,7 @@ namespace OpenCAD2D.Wpf
             DisposeLayerManager();
             IsLayerManagerShown = false;
             IsLayerManagerHidden = false;
+            LayerManagerHiddenPlace = null;
 
             if (_settings.LayerManagerOpen)
             {
@@ -171,6 +185,12 @@ namespace OpenCAD2D.Wpf
             }
 
             CancelRunningCommand();
+
+            if (_isLayerManagerShown && IsLayerManagerHidden)
+            {
+                SetLayerManagerHidden(false);
+                return true;
+            }
 
             if (_isLayerManagerShown)
             {
@@ -238,6 +258,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _carriedLayerFilterTreeExpanded = !docked;
+            LayerManagerHiddenPlace = null;
 
             if (_layerManager != null)
             {
@@ -462,6 +483,8 @@ namespace OpenCAD2D.Wpf
                         PickBoxEntry(nameof(SelectedLayerState), value, () => StartCommand("LAYERSTATE"));
                         return;
                     }
+
+                    CancelBoxPick(nameof(SelectedLayerState));
 
                     if (!RefusedWhileOpening("-LAYER"))
                     {

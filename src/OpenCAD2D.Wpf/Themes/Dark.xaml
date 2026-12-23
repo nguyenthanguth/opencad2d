@@ -292,6 +292,49 @@
         </Setter>
     </Style>
 
+    <!-- The arrows at the ends of a ribbon tab row that does not fit: greyed where the row is at that end. -->
+    <Style x:Key="GhTabArrow" TargetType="RepeatButton">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Background" Value="{StaticResource GhBg}" />
+        <Setter Property="Foreground" Value="#C9D1DB" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RepeatButton">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="2">
+                        <Path
+                            Width="16"
+                            Height="16"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Data="{TemplateBinding Tag}"
+                            Stroke="{TemplateBinding Foreground}"
+                            StrokeThickness="1.8"
+                        />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="#59626F" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="GhTabArrowLeft" TargetType="RepeatButton" BasedOn="{StaticResource GhTabArrow}">
+        <Setter Property="Tag">
+            <Setter.Value>
+                <Geometry>M10 4L6 8L10 12</Geometry>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="GhTabArrowRight" TargetType="RepeatButton" BasedOn="{StaticResource GhTabArrow}">
+        <Setter Property="Tag">
+            <Setter.Value>
+                <Geometry>M6 4L10 8L6 12</Geometry>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- A toggle of the status bar (GRID, SNAP, ...) and of the ribbon: filled when on. A click on it leaves the keyboard where it was. -->
     <Style x:Key="GhStatusToggle" TargetType="ToggleButton" BasedOn="{StaticResource GhFlatButton}">
         <Setter Property="Focusable" Value="False" />

@@ -60,6 +60,11 @@ namespace OpenCAD2D.Wpf
         {
             if (IsExternalReferencesShown && CloseExternalReferences != null)
             {
+                if (ShowHiddenPalette("ExternalReferences"))
+                {
+                    return;
+                }
+
                 CloseExternalReferences();
                 return;
             }

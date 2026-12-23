@@ -458,6 +458,7 @@
 
             <!-- The arrow of a split button of the ribbon: a click drops its menu (OnRibbonMenu), as AutoCAD's does. -->
             <Style x:Key="SplitArrow" TargetType="Button" BasedOn="{StaticResource GhFlatButton}">
+                <Setter Property="local:CadSplitButtons.KeepsChoice" Value="True" />
                 <Setter Property="Focusable" Value="False" />
                 <Setter Property="Width" Value="13" />
                 <Setter Property="Height" Value="22" />
@@ -829,6 +830,7 @@
 
             <!-- The bottom of a big split button: the name of the command picked last and ▾, which drops the others (OnRibbonMenu). -->
             <Style x:Key="BigSplitArrow" TargetType="Button" BasedOn="{StaticResource GhFlatButton}">
+                <Setter Property="local:CadSplitButtons.KeepsChoice" Value="True" />
                 <Setter Property="Focusable" Value="False" />
                 <Setter Property="Padding" Value="3,0" />
                 <Setter Property="Height" Value="37" />
@@ -2646,7 +2648,7 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                                     Header="Single"
                                                     Tag="{StaticResource GhIconEditAttribute.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Edit&#10;Attribute"
+                                                    local:CadSplitButtons.TopLabel="Edit&#10;Attribute"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="EATTEDIT"
                                                     ToolTip="Edit Attribute, Single (EATTEDIT)"
@@ -2656,7 +2658,7 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                                     Header="Multiple"
                                                     Tag="{StaticResource GhIconAttEditMultiple.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Edit&#10;Attribute"
+                                                    local:CadSplitButtons.TopLabel="Edit&#10;Attribute"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="-ATTEDIT"
                                                     ToolTip="Edit Attribute, Multiple (-ATTEDIT)"
@@ -2733,7 +2735,7 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                                     Header="Create Block"
                                                     Tag="{StaticResource GhIconCreateBlock.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Create&#10;Block"
+                                                    local:CadSplitButtons.TopLabel="Create&#10;Block"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="BLOCK"
                                                     ToolTip="Create Block (BLOCK)"
@@ -2743,7 +2745,7 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                                     Header="Write Block"
                                                     Tag="{StaticResource GhIconWriteBlock.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Write&#10;Block"
+                                                    local:CadSplitButtons.TopLabel="Write&#10;Block"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="WBLOCK"
                                                     ToolTip="Write Block (WBLOCK)"
@@ -2841,7 +2843,7 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                                     Header="Attach DWG"
                                                     Tag="{StaticResource GhIconAttach.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Attach&#10;DWG"
+                                                    local:CadSplitButtons.TopLabel="Attach&#10;DWG"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="XATTACH"
                                                     ToolTip="Attach DWG/DXF (XATTACH)"
@@ -2851,7 +2853,7 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                                     Header="Attach Image"
                                                     Tag="{StaticResource GhIconImageFrame.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Attach&#10;Image"
+                                                    local:CadSplitButtons.TopLabel="Attach&#10;Image"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="IMAGEATTACH"
                                                     ToolTip="Attach Image (IMAGEATTACH)"
@@ -2861,7 +2863,7 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                                                     Header="Attach PDF"
                                                     Tag="{StaticResource GhIconExportPdf.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Attach&#10;PDF"
+                                                    local:CadSplitButtons.TopLabel="Attach&#10;PDF"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="PDFATTACH"
                                                     ToolTip="Attach PDF (PDFATTACH)"
@@ -3257,7 +3259,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Header="Multiline Text"
                                                     Tag="{StaticResource GhIconMText.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Multiline&#10;Text"
+                                                    local:CadSplitButtons.TopLabel="Multiline&#10;Text"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="MTEXT"
                                                     ToolTip="Multiline Text (MTEXT)"
@@ -3267,7 +3269,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Header="Single Line"
                                                     Tag="{StaticResource GhIconText.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Single&#10;Line"
+                                                    local:CadSplitButtons.TopLabel="Single&#10;Line"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="TEXT"
                                                     ToolTip="Single Line Text (TEXT)"
@@ -3967,7 +3969,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Header="Rectangular"
                                                     Tag="{StaticResource GhIconRevCloudRect.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Revision&#10;Cloud"
+                                                    local:CadSplitButtons.TopLabel="Revision&#10;Cloud"
                                                     Command="{Binding Model.StartCommandWithOptionCommand}"
                                                     CommandParameter="REVCLOUD Rectangular"
                                                     ToolTip="Revision Cloud, Rectangular (REVCLOUD)"
@@ -3977,7 +3979,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Header="Polygonal"
                                                     Tag="{StaticResource GhIconRevCloudPoly.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Revision&#10;Cloud"
+                                                    local:CadSplitButtons.TopLabel="Revision&#10;Cloud"
                                                     Command="{Binding Model.StartCommandWithOptionCommand}"
                                                     CommandParameter="REVCLOUD Polygonal"
                                                     ToolTip="Revision Cloud, Polygonal (REVCLOUD)"
@@ -3987,7 +3989,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Header="Freehand"
                                                     Tag="{StaticResource GhIconRevCloudFreehand.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Revision&#10;Cloud"
+                                                    local:CadSplitButtons.TopLabel="Revision&#10;Cloud"
                                                     Command="{Binding Model.StartCommandWithOptionCommand}"
                                                     CommandParameter="REVCLOUD Freehand"
                                                     ToolTip="Revision Cloud, Freehand (REVCLOUD)"
@@ -4033,7 +4035,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Header="Add Current Scale"
                                                     Tag="{StaticResource GhIconAnnoScaleAdd.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Add Current&#10;Scale"
+                                                    local:CadSplitButtons.TopLabel="Add Current&#10;Scale"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="AIOBJECTSCALEADD"
                                                     ToolTip="Add Current Scale (AIOBJECTSCALEADD)"
@@ -4043,7 +4045,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Header="Delete Current Scale"
                                                     Tag="{StaticResource GhIconAnnoScaleDelete.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Delete Current&#10;Scale"
+                                                    local:CadSplitButtons.TopLabel="Delete Current&#10;Scale"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="AIOBJECTSCALEREMOVE"
                                                     ToolTip="Delete Current Scale (AIOBJECTSCALEREMOVE)"
@@ -4175,7 +4177,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Header="Rectangular"
                                                     Tag="{StaticResource GhIconVpSingle.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Rectangular"
+                                                    local:CadSplitButtons.TopLabel="Rectangular"
                                                     Command="{Binding Model.StartCommandWithOptionCommand}"
                                                     CommandParameter="-VPORTS"
                                                     ToolTip="Rectangular (-VPORTS): a viewport by two corners, or Fit"
@@ -4185,7 +4187,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Header="Polygonal"
                                                     Tag="{StaticResource GhIconPolygon.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Polygonal"
+                                                    local:CadSplitButtons.TopLabel="Polygonal"
                                                     Command="{Binding Model.StartCommandWithOptionCommand}"
                                                     CommandParameter="-VPORTS Polygonal"
                                                     ToolTip="Polygonal (-VPORTS, Polygonal): a viewport with a border of points"
@@ -4195,7 +4197,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Header="Object"
                                                     Tag="{StaticResource GhIconRegion.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Object"
+                                                    local:CadSplitButtons.TopLabel="Object"
                                                     Command="{Binding Model.StartCommandWithOptionCommand}"
                                                     CommandParameter="-VPORTS Object"
                                                     ToolTip="Object (-VPORTS, Object): a closed object made a viewport"
@@ -4254,7 +4256,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Header="Lock"
                                                     Tag="{StaticResource GhIconLayerLock.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Lock"
+                                                    local:CadSplitButtons.TopLabel="Lock"
                                                     Command="{Binding Model.StartCommandWithOptionCommand}"
                                                     CommandParameter="-VPORTS Lock ON"
                                                     ToolTip="Lock (-VPORTS, Lock, ON): keep the scale of the viewports"
@@ -4264,7 +4266,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Header="Unlock"
                                                     Tag="{StaticResource GhIconLayerUnlock.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Unlock"
+                                                    local:CadSplitButtons.TopLabel="Unlock"
                                                     Command="{Binding Model.StartCommandWithOptionCommand}"
                                                     CommandParameter="-VPORTS Lock OFF"
                                                     ToolTip="Unlock (-VPORTS, Lock, OFF)"
@@ -5481,7 +5483,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                 Header="Export PDF"
                                                 Tag="{StaticResource GhIconExportPdf.Color}"
                                                 Click="OnSplitChoice"
-                                                AutomationProperties.Name="Export"
+                                                local:CadSplitButtons.TopLabel="Export"
                                                 Command="{Binding Model.StartCommandCommand}"
                                                 CommandParameter="EXPORTPDF"
                                                 ToolTip="Export PDF (EXPORTPDF)"
@@ -5491,7 +5493,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                 Header="Export DWF"
                                                 Tag="{StaticResource GhIconExportDwf.Color}"
                                                 Click="OnSplitChoice"
-                                                AutomationProperties.Name="Export"
+                                                local:CadSplitButtons.TopLabel="Export"
                                                 Command="{Binding Model.StartCommandCommand}"
                                                 CommandParameter="EXPORTDWF"
                                                 IsEnabled="False"
@@ -5503,7 +5505,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                 Header="Export"
                                                 Tag="{StaticResource GhIconExport.Color}"
                                                 Click="OnSplitChoice"
-                                                AutomationProperties.Name="Export"
+                                                local:CadSplitButtons.TopLabel="Export"
                                                 Command="{Binding Model.StartCommandCommand}"
                                                 CommandParameter="EXPORT"
                                                 ToolTip="Export (EXPORT)"
@@ -5572,7 +5574,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                     <local:RibbonPanel Title="Text" RibbonIcon="{StaticResource GhIconExplodeText.Color}">
                         <StackPanel Orientation="Horizontal">
                             <Border Style="{StaticResource BigSplitFrame}">
-                                <StackPanel DataContextChanged="OnModifyTextShown">
+                                <StackPanel>
                                     <Button
                                         Style="{StaticResource BigSplitTop}"
                                         Tag="{StaticResource GhIconExplodeText.Color}"
@@ -5602,7 +5604,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     InputGestureText="TXTEXP"
                                                     Tag="{StaticResource GhIconExplodeText.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Modify&#10;Text"
+                                                    local:CadSplitButtons.TopLabel="Modify&#10;Text"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="TXTEXP"
                                                     ToolTip="Explode Text (TXTEXP)"
@@ -5613,7 +5615,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     InputGestureText="TORIENT"
                                                     Tag="{StaticResource GhIconRotateText.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Modify&#10;Text"
+                                                    local:CadSplitButtons.TopLabel="Modify&#10;Text"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="TORIENT"
                                                     ToolTip="Rotate Text (TORIENT)"
@@ -5624,7 +5626,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     InputGestureText="JUSTIFYTEXT"
                                                     Tag="{StaticResource GhIconJustifyText.Color}"
                                                     Click="OnSplitChoice"
-                                                    AutomationProperties.Name="Modify&#10;Text"
+                                                    local:CadSplitButtons.TopLabel="Modify&#10;Text"
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="JUSTIFYTEXT"
                                                     ToolTip="Justify Text (JUSTIFYTEXT)"
@@ -6444,446 +6446,448 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
             BorderThickness="0,1"
         >
             <StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="12,4,12,0">
-                    <ToggleButton
-                        Style="{StaticResource GhRibbonTab}"
-                        Content="Home"
-                        IsChecked="{Binding IsHomeTabSelected, Mode=OneWay}"
-                        Command="{Binding SelectTabCommand}"
-                        Margin="0,0,4,0"
-                    />
-                    <!-- The tabs extensions add after Home, as a tab for one kind of document, in the light accent of a contextual tab. -->
-                    <ItemsControl ItemsSource="{Binding Extensions}" Focusable="False">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="{x:Type local:CadWorkspaceExtension}">
-                                <ToggleButton
-                                    x:Name="Tab"
-                                    Style="{StaticResource GhRibbonTab}"
-                                    Content="{Binding TabHeader}"
-                                    Foreground="#6CB6FF"
-                                    IsChecked="{Binding IsTabSelected, Mode=OneWay}"
-                                    Margin="0,0,4,0"
-                                    Command="{Binding DataContext.SelectTabCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                    CommandParameter="{Binding}"
-                                    Visibility="{Binding IsTabVisible, Converter={StaticResource Shown}}"
-                                />
-                                <DataTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding IsTabSelected}" Value="True">
-                                        <Setter
-                                            TargetName="Tab"
-                                            Property="Foreground"
-                                            Value="{StaticResource GhText}"
-                                        />
-                                    </DataTrigger>
-                                </DataTemplate.Triggers>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <ToggleButton
-                        Style="{StaticResource GhRibbonTab}"
-                        Content="Insert"
-                        IsChecked="{Binding InsertTab.IsTabSelected, Mode=OneWay}"
-                        Command="{Binding SelectTabCommand}"
-                        CommandParameter="{Binding InsertTab}"
-                        Margin="0,0,4,0"
-                    />
-                    <ToggleButton
-                        Style="{StaticResource GhRibbonTab}"
-                        Content="Annotate"
-                        IsChecked="{Binding AnnotateTab.IsTabSelected, Mode=OneWay}"
-                        Command="{Binding SelectTabCommand}"
-                        CommandParameter="{Binding AnnotateTab}"
-                        Margin="0,0,4,0"
-                    />
-                    <ToggleButton
-                        Style="{StaticResource GhRibbonTab}"
-                        Content="Parametric"
-                        IsChecked="{Binding ParametricTab.IsTabSelected, Mode=OneWay}"
-                        Command="{Binding SelectTabCommand}"
-                        CommandParameter="{Binding ParametricTab}"
-                        Margin="0,0,4,0"
-                    />
-                    <ToggleButton
-                        Style="{StaticResource GhRibbonTab}"
-                        Content="View"
-                        IsChecked="{Binding ViewTab.IsTabSelected, Mode=OneWay}"
-                        Command="{Binding SelectTabCommand}"
-                        CommandParameter="{Binding ViewTab}"
-                        Margin="0,0,4,0"
-                    />
-                    <ToggleButton
-                        Style="{StaticResource GhRibbonTab}"
-                        Content="Manage"
-                        IsChecked="{Binding ManageTab.IsTabSelected, Mode=OneWay}"
-                        Command="{Binding SelectTabCommand}"
-                        CommandParameter="{Binding ManageTab}"
-                        Margin="0,0,4,0"
-                    />
-                    <ToggleButton
-                        Style="{StaticResource GhRibbonTab}"
-                        Content="Output"
-                        IsChecked="{Binding OutputTab.IsTabSelected, Mode=OneWay}"
-                        Command="{Binding SelectTabCommand}"
-                        CommandParameter="{Binding OutputTab}"
-                        Margin="0,0,4,0"
-                    />
-                    <ToggleButton
-                        Style="{StaticResource GhRibbonTab}"
-                        Content="Plugins"
-                        IsChecked="{Binding PluginsTab.IsTabSelected, Mode=OneWay}"
-                        Command="{Binding SelectTabCommand}"
-                        CommandParameter="{Binding PluginsTab}"
-                        Visibility="{Binding PluginsTab.IsTabVisible, Converter={StaticResource Shown}}"
-                        Margin="0,0,4,0"
-                    />
-                    <!-- The tabs plugins add (CadPluginHost.AddRibbonTab), in the colours of the other tabs. -->
-                    <ContentControl Content="{Binding PluginTabs}" Focusable="False">
-                        <ContentControl.ContentTemplate>
-                            <DataTemplate>
-                                <ItemsControl ItemsSource="{Binding}" Focusable="False">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <StackPanel Orientation="Horizontal" />
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate DataType="{x:Type local:CadWorkspaceExtension}">
-                                            <ToggleButton
-                                                Style="{StaticResource GhRibbonTab}"
-                                                Content="{Binding TabHeader}"
-                                                IsChecked="{Binding IsTabSelected, Mode=OneWay}"
-                                                Margin="0,0,4,0"
-                                                Command="{Binding DataContext.SelectTabCommand, RelativeSource={RelativeSource AncestorType=local:CadWorkspace}}"
-                                                CommandParameter="{Binding}"
+                <local:RibbonTabRow Margin="12,4,12,0">
+                    <StackPanel Orientation="Horizontal">
+                        <ToggleButton
+                            Style="{StaticResource GhRibbonTab}"
+                            Content="Home"
+                            IsChecked="{Binding IsHomeTabSelected, Mode=OneWay}"
+                            Command="{Binding SelectTabCommand}"
+                            Margin="0,0,4,0"
+                        />
+                        <!-- The tabs extensions add after Home, as a tab for one kind of document, in the light accent of a contextual tab. -->
+                        <ItemsControl ItemsSource="{Binding Extensions}" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type local:CadWorkspaceExtension}">
+                                    <ToggleButton
+                                        x:Name="Tab"
+                                        Style="{StaticResource GhRibbonTab}"
+                                        Content="{Binding TabHeader}"
+                                        Foreground="#6CB6FF"
+                                        IsChecked="{Binding IsTabSelected, Mode=OneWay}"
+                                        Margin="0,0,4,0"
+                                        Command="{Binding DataContext.SelectTabCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}"
+                                        Visibility="{Binding IsTabVisible, Converter={StaticResource Shown}}"
+                                    />
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsTabSelected}" Value="True">
+                                            <Setter
+                                                TargetName="Tab"
+                                                Property="Foreground"
+                                                Value="{StaticResource GhText}"
                                             />
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </DataTemplate>
-                        </ContentControl.ContentTemplate>
-                    </ContentControl>
-                    <ToggleButton
-                        Style="{StaticResource GhRibbonTab}"
-                        Content="Express Tools"
-                        IsChecked="{Binding ExpressToolsTab.IsTabSelected, Mode=OneWay}"
-                        Command="{Binding SelectTabCommand}"
-                        CommandParameter="{Binding ExpressToolsTab}"
-                        Margin="0,0,4,0"
-                    />
-                    <ToggleButton
-                        Style="{StaticResource GhRibbonTab}"
-                        Content="Settings"
-                        IsChecked="{Binding SettingsTab.IsTabSelected, Mode=OneWay}"
-                        Command="{Binding SelectTabCommand}"
-                        CommandParameter="{Binding SettingsTab}"
-                    />
-                    <!-- The Layout tab, in the colours of the others, while a layout is current. -->
-                    <ToggleButton
-                        Style="{StaticResource GhRibbonTab}"
-                        Content="Layout"
-                        IsChecked="{Binding LayoutTab.IsTabSelected, Mode=OneWay}"
-                        Command="{Binding SelectTabCommand}"
-                        CommandParameter="{Binding LayoutTab}"
-                        Visibility="{Binding LayoutTab.IsTabVisible, Converter={StaticResource Shown}}"
-                        Margin="4,0,0,0"
-                    />
-                    <!-- The contextual Text Editor tab, green, while an MTEXT is written or edited. -->
-                    <ToggleButton
-                        Content="Text Editor"
-                        IsChecked="{Binding TextEditorTab.IsTabSelected, Mode=OneWay}"
-                        Margin="4,0,0,0"
-                        Command="{Binding SelectTabCommand}"
-                        CommandParameter="{Binding TextEditorTab}"
-                        Visibility="{Binding TextEditorTab.IsTabVisible, Converter={StaticResource Shown}}"
-                    >
-                        <ToggleButton.Style>
-                            <Style TargetType="ToggleButton" BasedOn="{StaticResource GhRibbonTab}">
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ToggleButton">
-                                            <Border
-                                                x:Name="Chrome"
-                                                Background="#2F8F4E"
-                                                CornerRadius="2,2,0,0"
-                                                Padding="{TemplateBinding Padding}"
-                                            >
-                                                <ContentPresenter
-                                                    TextElement.Foreground="White"
-                                                    TextElement.FontWeight="SemiBold"
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ToggleButton
+                            Style="{StaticResource GhRibbonTab}"
+                            Content="Insert"
+                            IsChecked="{Binding InsertTab.IsTabSelected, Mode=OneWay}"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="{Binding InsertTab}"
+                            Margin="0,0,4,0"
+                        />
+                        <ToggleButton
+                            Style="{StaticResource GhRibbonTab}"
+                            Content="Annotate"
+                            IsChecked="{Binding AnnotateTab.IsTabSelected, Mode=OneWay}"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="{Binding AnnotateTab}"
+                            Margin="0,0,4,0"
+                        />
+                        <ToggleButton
+                            Style="{StaticResource GhRibbonTab}"
+                            Content="Parametric"
+                            IsChecked="{Binding ParametricTab.IsTabSelected, Mode=OneWay}"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="{Binding ParametricTab}"
+                            Margin="0,0,4,0"
+                        />
+                        <ToggleButton
+                            Style="{StaticResource GhRibbonTab}"
+                            Content="View"
+                            IsChecked="{Binding ViewTab.IsTabSelected, Mode=OneWay}"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="{Binding ViewTab}"
+                            Margin="0,0,4,0"
+                        />
+                        <ToggleButton
+                            Style="{StaticResource GhRibbonTab}"
+                            Content="Manage"
+                            IsChecked="{Binding ManageTab.IsTabSelected, Mode=OneWay}"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="{Binding ManageTab}"
+                            Margin="0,0,4,0"
+                        />
+                        <ToggleButton
+                            Style="{StaticResource GhRibbonTab}"
+                            Content="Output"
+                            IsChecked="{Binding OutputTab.IsTabSelected, Mode=OneWay}"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="{Binding OutputTab}"
+                            Margin="0,0,4,0"
+                        />
+                        <ToggleButton
+                            Style="{StaticResource GhRibbonTab}"
+                            Content="Plugins"
+                            IsChecked="{Binding PluginsTab.IsTabSelected, Mode=OneWay}"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="{Binding PluginsTab}"
+                            Visibility="{Binding PluginsTab.IsTabVisible, Converter={StaticResource Shown}}"
+                            Margin="0,0,4,0"
+                        />
+                        <!-- The tabs plugins add (CadPluginHost.AddRibbonTab), in the colours of the other tabs. -->
+                        <ContentControl Content="{Binding PluginTabs}" Focusable="False">
+                            <ContentControl.ContentTemplate>
+                                <DataTemplate>
+                                    <ItemsControl ItemsSource="{Binding}" Focusable="False">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type local:CadWorkspaceExtension}">
+                                                <ToggleButton
+                                                    Style="{StaticResource GhRibbonTab}"
+                                                    Content="{Binding TabHeader}"
+                                                    IsChecked="{Binding IsTabSelected, Mode=OneWay}"
+                                                    Margin="0,0,4,0"
+                                                    Command="{Binding DataContext.SelectTabCommand, RelativeSource={RelativeSource AncestorType=local:CadWorkspace}}"
+                                                    CommandParameter="{Binding}"
                                                 />
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ToggleButton.Style>
-                    </ToggleButton>
-                    <!-- The contextual Table Cell tab, green as the Text Editor's, while cells of a table are selected. -->
-                    <ToggleButton
-                        Content="Table Cell"
-                        IsChecked="{Binding TableCellTab.IsTabSelected, Mode=OneWay}"
-                        Margin="4,0,0,0"
-                        Command="{Binding SelectTabCommand}"
-                        CommandParameter="{Binding TableCellTab}"
-                        Visibility="{Binding TableCellTab.IsTabVisible, Converter={StaticResource Shown}}"
-                    >
-                        <ToggleButton.Style>
-                            <Style TargetType="ToggleButton" BasedOn="{StaticResource GhRibbonTab}">
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ToggleButton">
-                                            <Border
-                                                Background="#2F8F4E"
-                                                CornerRadius="2,2,0,0"
-                                                Padding="{TemplateBinding Padding}"
-                                            >
-                                                <ContentPresenter
-                                                    TextElement.Foreground="White"
-                                                    TextElement.FontWeight="SemiBold"
-                                                />
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ToggleButton.Style>
-                    </ToggleButton>
-                    <!-- The contextual Array tab, green as the others, while one associative array is selected. -->
-                    <ToggleButton
-                        Content="Array"
-                        IsChecked="{Binding ArrayTab.IsTabSelected, Mode=OneWay}"
-                        Margin="4,0,0,0"
-                        Command="{Binding SelectTabCommand}"
-                        CommandParameter="{Binding ArrayTab}"
-                        Visibility="{Binding ArrayTab.IsTabVisible, Converter={StaticResource Shown}}"
-                    >
-                        <ToggleButton.Style>
-                            <Style TargetType="ToggleButton" BasedOn="{StaticResource GhRibbonTab}">
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ToggleButton">
-                                            <Border
-                                                Background="#2F8F4E"
-                                                CornerRadius="2,2,0,0"
-                                                Padding="{TemplateBinding Padding}"
-                                            >
-                                                <ContentPresenter
-                                                    TextElement.Foreground="White"
-                                                    TextElement.FontWeight="SemiBold"
-                                                />
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ToggleButton.Style>
-                    </ToggleButton>
-                    <!-- The contextual Hatch Creation tab, green as the others, while HATCH runs (HPDLGMODE 2). -->
-                    <ToggleButton
-                        Content="Hatch Creation"
-                        IsChecked="{Binding HatchCreationTab.IsTabSelected, Mode=OneWay}"
-                        Margin="4,0,0,0"
-                        Command="{Binding SelectTabCommand}"
-                        CommandParameter="{Binding HatchCreationTab}"
-                        Visibility="{Binding HatchCreationTab.IsTabVisible, Converter={StaticResource Shown}}"
-                    >
-                        <ToggleButton.Style>
-                            <Style TargetType="ToggleButton" BasedOn="{StaticResource GhRibbonTab}">
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ToggleButton">
-                                            <Border
-                                                Background="#2F8F4E"
-                                                CornerRadius="2,2,0,0"
-                                                Padding="{TemplateBinding Padding}"
-                                            >
-                                                <ContentPresenter
-                                                    TextElement.Foreground="White"
-                                                    TextElement.FontWeight="SemiBold"
-                                                />
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ToggleButton.Style>
-                    </ToggleButton>
-                    <!-- The contextual Hatch Editor tab, green as the others, while hatches are selected. -->
-                    <ToggleButton
-                        Content="Hatch Editor"
-                        IsChecked="{Binding HatchEditorTab.IsTabSelected, Mode=OneWay}"
-                        Margin="4,0,0,0"
-                        Command="{Binding SelectTabCommand}"
-                        CommandParameter="{Binding HatchEditorTab}"
-                        Visibility="{Binding HatchEditorTab.IsTabVisible, Converter={StaticResource Shown}}"
-                    >
-                        <ToggleButton.Style>
-                            <Style TargetType="ToggleButton" BasedOn="{StaticResource GhRibbonTab}">
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ToggleButton">
-                                            <Border
-                                                Background="#2F8F4E"
-                                                CornerRadius="2,2,0,0"
-                                                Padding="{TemplateBinding Padding}"
-                                            >
-                                                <ContentPresenter
-                                                    TextElement.Foreground="White"
-                                                    TextElement.FontWeight="SemiBold"
-                                                />
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ToggleButton.Style>
-                    </ToggleButton>
-                    <!-- The contextual Image tab, green as the others, while images are selected. -->
-                    <ToggleButton
-                        Content="Image"
-                        IsChecked="{Binding ImageTab.IsTabSelected, Mode=OneWay}"
-                        Margin="4,0,0,0"
-                        Command="{Binding SelectTabCommand}"
-                        CommandParameter="{Binding ImageTab}"
-                        Visibility="{Binding ImageTab.IsTabVisible, Converter={StaticResource Shown}}"
-                    >
-                        <ToggleButton.Style>
-                            <Style TargetType="ToggleButton" BasedOn="{StaticResource GhRibbonTab}">
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ToggleButton">
-                                            <Border
-                                                Background="#2F8F4E"
-                                                CornerRadius="2,2,0,0"
-                                                Padding="{TemplateBinding Padding}"
-                                            >
-                                                <ContentPresenter
-                                                    TextElement.Foreground="White"
-                                                    TextElement.FontWeight="SemiBold"
-                                                />
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ToggleButton.Style>
-                    </ToggleButton>
-                    <!-- The contextual PDF Underlay tab, green as the others, while PDF underlays are selected. -->
-                    <ToggleButton
-                        Content="PDF Underlay"
-                        IsChecked="{Binding PdfTab.IsTabSelected, Mode=OneWay}"
-                        Margin="4,0,0,0"
-                        Command="{Binding SelectTabCommand}"
-                        CommandParameter="{Binding PdfTab}"
-                        Visibility="{Binding PdfTab.IsTabVisible, Converter={StaticResource Shown}}"
-                    >
-                        <ToggleButton.Style>
-                            <Style TargetType="ToggleButton" BasedOn="{StaticResource GhRibbonTab}">
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ToggleButton">
-                                            <Border
-                                                Background="#2F8F4E"
-                                                CornerRadius="2,2,0,0"
-                                                Padding="{TemplateBinding Padding}"
-                                            >
-                                                <ContentPresenter
-                                                    TextElement.Foreground="White"
-                                                    TextElement.FontWeight="SemiBold"
-                                                />
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ToggleButton.Style>
-                    </ToggleButton>
-                    <!-- The contextual Block Editor tab, green as the others, while a block is open in the Block Editor. -->
-                    <ToggleButton
-                        Content="Block Editor"
-                        IsChecked="{Binding BlockEditorTab.IsTabSelected, Mode=OneWay}"
-                        Margin="4,0,0,0"
-                        Command="{Binding SelectTabCommand}"
-                        CommandParameter="{Binding BlockEditorTab}"
-                        Visibility="{Binding BlockEditorTab.IsTabVisible, Converter={StaticResource Shown}}"
-                    >
-                        <ToggleButton.Style>
-                            <Style TargetType="ToggleButton" BasedOn="{StaticResource GhRibbonTab}">
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ToggleButton">
-                                            <Border
-                                                Background="#2F8F4E"
-                                                CornerRadius="2,2,0,0"
-                                                Padding="{TemplateBinding Padding}"
-                                            >
-                                                <ContentPresenter
-                                                    TextElement.Foreground="White"
-                                                    TextElement.FontWeight="SemiBold"
-                                                />
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ToggleButton.Style>
-                    </ToggleButton>
-                    <!-- The contextual tabs plugins add (a ShowWhen), green as the built-in ones, shown while their predicate is true. -->
-                    <ContentControl Content="{Binding PluginContextTabs}" Focusable="False">
-                        <ContentControl.ContentTemplate>
-                            <DataTemplate>
-                                <ItemsControl ItemsSource="{Binding}" Focusable="False">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <StackPanel Orientation="Horizontal" />
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate DataType="{x:Type local:CadWorkspaceExtension}">
-                                            <ToggleButton
-                                                Content="{Binding TabHeader}"
-                                                IsChecked="{Binding IsTabSelected, Mode=OneWay}"
-                                                Margin="4,0,0,0"
-                                                Command="{Binding DataContext.SelectTabCommand, RelativeSource={RelativeSource AncestorType=local:CadWorkspace}}"
-                                                CommandParameter="{Binding}"
-                                                Visibility="{Binding IsTabVisible, Converter={StaticResource Shown}}"
-                                            >
-                                                <ToggleButton.Style>
-                                                    <Style
-                                                        TargetType="ToggleButton"
-                                                        BasedOn="{StaticResource GhRibbonTab}"
-                                                    >
-                                                        <Setter Property="Template">
-                                                            <Setter.Value>
-                                                                <ControlTemplate TargetType="ToggleButton">
-                                                                    <Border
-                                                                        Background="#2F8F4E"
-                                                                        CornerRadius="2,2,0,0"
-                                                                        Padding="{TemplateBinding Padding}"
-                                                                    >
-                                                                        <ContentPresenter
-                                                                            TextElement.Foreground="White"
-                                                                            TextElement.FontWeight="SemiBold"
-                                                                        />
-                                                                    </Border>
-                                                                </ControlTemplate>
-                                                            </Setter.Value>
-                                                        </Setter>
-                                                    </Style>
-                                                </ToggleButton.Style>
-                                            </ToggleButton>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </DataTemplate>
-                        </ContentControl.ContentTemplate>
-                    </ContentControl>
-                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </DataTemplate>
+                            </ContentControl.ContentTemplate>
+                        </ContentControl>
+                        <ToggleButton
+                            Style="{StaticResource GhRibbonTab}"
+                            Content="Express Tools"
+                            IsChecked="{Binding ExpressToolsTab.IsTabSelected, Mode=OneWay}"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="{Binding ExpressToolsTab}"
+                            Margin="0,0,4,0"
+                        />
+                        <ToggleButton
+                            Style="{StaticResource GhRibbonTab}"
+                            Content="Settings"
+                            IsChecked="{Binding SettingsTab.IsTabSelected, Mode=OneWay}"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="{Binding SettingsTab}"
+                        />
+                        <!-- The Layout tab, in the colours of the others, while a layout is current. -->
+                        <ToggleButton
+                            Style="{StaticResource GhRibbonTab}"
+                            Content="Layout"
+                            IsChecked="{Binding LayoutTab.IsTabSelected, Mode=OneWay}"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="{Binding LayoutTab}"
+                            Visibility="{Binding LayoutTab.IsTabVisible, Converter={StaticResource Shown}}"
+                            Margin="4,0,0,0"
+                        />
+                        <!-- The contextual Text Editor tab, green, while an MTEXT is written or edited. -->
+                        <ToggleButton
+                            Content="Text Editor"
+                            IsChecked="{Binding TextEditorTab.IsTabSelected, Mode=OneWay}"
+                            Margin="4,0,0,0"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="{Binding TextEditorTab}"
+                            Visibility="{Binding TextEditorTab.IsTabVisible, Converter={StaticResource Shown}}"
+                        >
+                            <ToggleButton.Style>
+                                <Style TargetType="ToggleButton" BasedOn="{StaticResource GhRibbonTab}">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border
+                                                    x:Name="Chrome"
+                                                    Background="#2F8F4E"
+                                                    CornerRadius="2,2,0,0"
+                                                    Padding="{TemplateBinding Padding}"
+                                                >
+                                                    <ContentPresenter
+                                                        TextElement.Foreground="White"
+                                                        TextElement.FontWeight="SemiBold"
+                                                    />
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ToggleButton.Style>
+                        </ToggleButton>
+                        <!-- The contextual Table Cell tab, green as the Text Editor's, while cells of a table are selected. -->
+                        <ToggleButton
+                            Content="Table Cell"
+                            IsChecked="{Binding TableCellTab.IsTabSelected, Mode=OneWay}"
+                            Margin="4,0,0,0"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="{Binding TableCellTab}"
+                            Visibility="{Binding TableCellTab.IsTabVisible, Converter={StaticResource Shown}}"
+                        >
+                            <ToggleButton.Style>
+                                <Style TargetType="ToggleButton" BasedOn="{StaticResource GhRibbonTab}">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border
+                                                    Background="#2F8F4E"
+                                                    CornerRadius="2,2,0,0"
+                                                    Padding="{TemplateBinding Padding}"
+                                                >
+                                                    <ContentPresenter
+                                                        TextElement.Foreground="White"
+                                                        TextElement.FontWeight="SemiBold"
+                                                    />
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ToggleButton.Style>
+                        </ToggleButton>
+                        <!-- The contextual Array tab, green as the others, while one associative array is selected. -->
+                        <ToggleButton
+                            Content="Array"
+                            IsChecked="{Binding ArrayTab.IsTabSelected, Mode=OneWay}"
+                            Margin="4,0,0,0"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="{Binding ArrayTab}"
+                            Visibility="{Binding ArrayTab.IsTabVisible, Converter={StaticResource Shown}}"
+                        >
+                            <ToggleButton.Style>
+                                <Style TargetType="ToggleButton" BasedOn="{StaticResource GhRibbonTab}">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border
+                                                    Background="#2F8F4E"
+                                                    CornerRadius="2,2,0,0"
+                                                    Padding="{TemplateBinding Padding}"
+                                                >
+                                                    <ContentPresenter
+                                                        TextElement.Foreground="White"
+                                                        TextElement.FontWeight="SemiBold"
+                                                    />
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ToggleButton.Style>
+                        </ToggleButton>
+                        <!-- The contextual Hatch Creation tab, green as the others, while HATCH runs (HPDLGMODE 2). -->
+                        <ToggleButton
+                            Content="Hatch Creation"
+                            IsChecked="{Binding HatchCreationTab.IsTabSelected, Mode=OneWay}"
+                            Margin="4,0,0,0"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="{Binding HatchCreationTab}"
+                            Visibility="{Binding HatchCreationTab.IsTabVisible, Converter={StaticResource Shown}}"
+                        >
+                            <ToggleButton.Style>
+                                <Style TargetType="ToggleButton" BasedOn="{StaticResource GhRibbonTab}">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border
+                                                    Background="#2F8F4E"
+                                                    CornerRadius="2,2,0,0"
+                                                    Padding="{TemplateBinding Padding}"
+                                                >
+                                                    <ContentPresenter
+                                                        TextElement.Foreground="White"
+                                                        TextElement.FontWeight="SemiBold"
+                                                    />
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ToggleButton.Style>
+                        </ToggleButton>
+                        <!-- The contextual Hatch Editor tab, green as the others, while hatches are selected. -->
+                        <ToggleButton
+                            Content="Hatch Editor"
+                            IsChecked="{Binding HatchEditorTab.IsTabSelected, Mode=OneWay}"
+                            Margin="4,0,0,0"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="{Binding HatchEditorTab}"
+                            Visibility="{Binding HatchEditorTab.IsTabVisible, Converter={StaticResource Shown}}"
+                        >
+                            <ToggleButton.Style>
+                                <Style TargetType="ToggleButton" BasedOn="{StaticResource GhRibbonTab}">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border
+                                                    Background="#2F8F4E"
+                                                    CornerRadius="2,2,0,0"
+                                                    Padding="{TemplateBinding Padding}"
+                                                >
+                                                    <ContentPresenter
+                                                        TextElement.Foreground="White"
+                                                        TextElement.FontWeight="SemiBold"
+                                                    />
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ToggleButton.Style>
+                        </ToggleButton>
+                        <!-- The contextual Image tab, green as the others, while images are selected. -->
+                        <ToggleButton
+                            Content="Image"
+                            IsChecked="{Binding ImageTab.IsTabSelected, Mode=OneWay}"
+                            Margin="4,0,0,0"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="{Binding ImageTab}"
+                            Visibility="{Binding ImageTab.IsTabVisible, Converter={StaticResource Shown}}"
+                        >
+                            <ToggleButton.Style>
+                                <Style TargetType="ToggleButton" BasedOn="{StaticResource GhRibbonTab}">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border
+                                                    Background="#2F8F4E"
+                                                    CornerRadius="2,2,0,0"
+                                                    Padding="{TemplateBinding Padding}"
+                                                >
+                                                    <ContentPresenter
+                                                        TextElement.Foreground="White"
+                                                        TextElement.FontWeight="SemiBold"
+                                                    />
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ToggleButton.Style>
+                        </ToggleButton>
+                        <!-- The contextual PDF Underlay tab, green as the others, while PDF underlays are selected. -->
+                        <ToggleButton
+                            Content="PDF Underlay"
+                            IsChecked="{Binding PdfTab.IsTabSelected, Mode=OneWay}"
+                            Margin="4,0,0,0"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="{Binding PdfTab}"
+                            Visibility="{Binding PdfTab.IsTabVisible, Converter={StaticResource Shown}}"
+                        >
+                            <ToggleButton.Style>
+                                <Style TargetType="ToggleButton" BasedOn="{StaticResource GhRibbonTab}">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border
+                                                    Background="#2F8F4E"
+                                                    CornerRadius="2,2,0,0"
+                                                    Padding="{TemplateBinding Padding}"
+                                                >
+                                                    <ContentPresenter
+                                                        TextElement.Foreground="White"
+                                                        TextElement.FontWeight="SemiBold"
+                                                    />
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ToggleButton.Style>
+                        </ToggleButton>
+                        <!-- The contextual Block Editor tab, green as the others, while a block is open in the Block Editor. -->
+                        <ToggleButton
+                            Content="Block Editor"
+                            IsChecked="{Binding BlockEditorTab.IsTabSelected, Mode=OneWay}"
+                            Margin="4,0,0,0"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="{Binding BlockEditorTab}"
+                            Visibility="{Binding BlockEditorTab.IsTabVisible, Converter={StaticResource Shown}}"
+                        >
+                            <ToggleButton.Style>
+                                <Style TargetType="ToggleButton" BasedOn="{StaticResource GhRibbonTab}">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border
+                                                    Background="#2F8F4E"
+                                                    CornerRadius="2,2,0,0"
+                                                    Padding="{TemplateBinding Padding}"
+                                                >
+                                                    <ContentPresenter
+                                                        TextElement.Foreground="White"
+                                                        TextElement.FontWeight="SemiBold"
+                                                    />
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ToggleButton.Style>
+                        </ToggleButton>
+                        <!-- The contextual tabs plugins add (a ShowWhen), green as the built-in ones, shown while their predicate is true. -->
+                        <ContentControl Content="{Binding PluginContextTabs}" Focusable="False">
+                            <ContentControl.ContentTemplate>
+                                <DataTemplate>
+                                    <ItemsControl ItemsSource="{Binding}" Focusable="False">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type local:CadWorkspaceExtension}">
+                                                <ToggleButton
+                                                    Content="{Binding TabHeader}"
+                                                    IsChecked="{Binding IsTabSelected, Mode=OneWay}"
+                                                    Margin="4,0,0,0"
+                                                    Command="{Binding DataContext.SelectTabCommand, RelativeSource={RelativeSource AncestorType=local:CadWorkspace}}"
+                                                    CommandParameter="{Binding}"
+                                                    Visibility="{Binding IsTabVisible, Converter={StaticResource Shown}}"
+                                                >
+                                                    <ToggleButton.Style>
+                                                        <Style
+                                                            TargetType="ToggleButton"
+                                                            BasedOn="{StaticResource GhRibbonTab}"
+                                                        >
+                                                            <Setter Property="Template">
+                                                                <Setter.Value>
+                                                                    <ControlTemplate TargetType="ToggleButton">
+                                                                        <Border
+                                                                            Background="#2F8F4E"
+                                                                            CornerRadius="2,2,0,0"
+                                                                            Padding="{TemplateBinding Padding}"
+                                                                        >
+                                                                            <ContentPresenter
+                                                                                TextElement.Foreground="White"
+                                                                                TextElement.FontWeight="SemiBold"
+                                                                            />
+                                                                        </Border>
+                                                                    </ControlTemplate>
+                                                                </Setter.Value>
+                                                            </Setter>
+                                                        </Style>
+                                                    </ToggleButton.Style>
+                                                </ToggleButton>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </DataTemplate>
+                            </ContentControl.ContentTemplate>
+                        </ContentControl>
+                    </StackPanel>
+                </local:RibbonTabRow>
                 <Border x:Name="RibbonBody" Padding="12,6">
                     <Border.Style>
                         <Style TargetType="Border">
@@ -7181,7 +7185,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Center, Radius"
                                                             Tag="{StaticResource GhIconCircle.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Circle"
+                                                            local:CadSplitButtons.TopLabel="Circle"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="CIRCLE"
                                                             ToolTip="Circle, Center, Radius (CIRCLE)"
@@ -7191,7 +7195,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Center, Diameter"
                                                             Tag="{StaticResource GhIconCircleCenterDiameter.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Circle"
+                                                            local:CadSplitButtons.TopLabel="Circle"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="CIRCLE D"
                                                             ToolTip="Circle, Center, Diameter (CIRCLE, Diameter)"
@@ -7202,7 +7206,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="2-Point"
                                                             Tag="{StaticResource GhIconCircle2P.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Circle"
+                                                            local:CadSplitButtons.TopLabel="Circle"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="CIRCLE 2P"
                                                             ToolTip="Circle, 2 Points (CIRCLE, 2P)"
@@ -7212,7 +7216,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="3-Point"
                                                             Tag="{StaticResource GhIconCircle3P.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Circle"
+                                                            local:CadSplitButtons.TopLabel="Circle"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="CIRCLE 3P"
                                                             ToolTip="Circle, 3 Points (CIRCLE, 3P)"
@@ -7223,7 +7227,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Tan, Tan, Radius"
                                                             Tag="{StaticResource GhIconCircleTtr.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Circle"
+                                                            local:CadSplitButtons.TopLabel="Circle"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="CIRCLE TTR"
                                                             ToolTip="Circle, Tan, Tan, Radius (CIRCLE, Ttr)"
@@ -7233,7 +7237,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Tan, Tan, Tan"
                                                             Tag="{StaticResource GhIconCircleTtt.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Circle"
+                                                            local:CadSplitButtons.TopLabel="Circle"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="CIRCLE 3P TAN \ TAN \ TAN \"
                                                             ToolTip="Circle, Tan, Tan, Tan (CIRCLE, 3P): pick a line, arc or circle three times; the circle touches all three"
@@ -7272,7 +7276,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="3-Point"
                                                             Tag="{StaticResource GhIconArc3P.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Arc"
+                                                            local:CadSplitButtons.TopLabel="Arc"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="ARC"
                                                             ToolTip="Arc, 3 Points (ARC)"
@@ -7283,7 +7287,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Start, Center, End"
                                                             Tag="{StaticResource GhIconArcSce.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Arc"
+                                                            local:CadSplitButtons.TopLabel="Arc"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="ARC \ C"
                                                             ToolTip="Arc, Start, Center, End (ARC)"
@@ -7293,7 +7297,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Start, Center, Angle"
                                                             Tag="{StaticResource GhIconArcSca.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Arc"
+                                                            local:CadSplitButtons.TopLabel="Arc"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="ARC \ C A"
                                                             ToolTip="Arc, Start, Center, Angle (ARC)"
@@ -7303,7 +7307,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Start, Center, Length"
                                                             Tag="{StaticResource GhIconArcScl.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Arc"
+                                                            local:CadSplitButtons.TopLabel="Arc"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="ARC \ C L"
                                                             ToolTip="Arc, Start, Center, Length (ARC)"
@@ -7314,7 +7318,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Start, End, Angle"
                                                             Tag="{StaticResource GhIconArcSea.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Arc"
+                                                            local:CadSplitButtons.TopLabel="Arc"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="ARC \ E A"
                                                             ToolTip="Arc, Start, End, Angle (ARC)"
@@ -7324,7 +7328,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Start, End, Direction"
                                                             Tag="{StaticResource GhIconArcSed.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Arc"
+                                                            local:CadSplitButtons.TopLabel="Arc"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="ARC \ E D"
                                                             ToolTip="Arc, Start, End, Direction (ARC)"
@@ -7334,7 +7338,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Start, End, Radius"
                                                             Tag="{StaticResource GhIconArcSer.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Arc"
+                                                            local:CadSplitButtons.TopLabel="Arc"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="ARC \ E R"
                                                             ToolTip="Arc, Start, End, Radius (ARC)"
@@ -7345,7 +7349,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Center, Start, End"
                                                             Tag="{StaticResource GhIconArcCse.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Arc"
+                                                            local:CadSplitButtons.TopLabel="Arc"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="ARC C"
                                                             ToolTip="Arc, Center, Start, End (ARC)"
@@ -7355,7 +7359,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Center, Start, Angle"
                                                             Tag="{StaticResource GhIconArcCsa.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Arc"
+                                                            local:CadSplitButtons.TopLabel="Arc"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="ARC C A"
                                                             ToolTip="Arc, Center, Start, Angle (ARC)"
@@ -7365,7 +7369,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Center, Start, Length"
                                                             Tag="{StaticResource GhIconArcCsl.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Arc"
+                                                            local:CadSplitButtons.TopLabel="Arc"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="ARC C L"
                                                             ToolTip="Arc, Center, Start, Length (ARC)"
@@ -7376,7 +7380,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Continue"
                                                             Tag="{StaticResource GhIconArcContinue.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Arc"
+                                                            local:CadSplitButtons.TopLabel="Arc"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="ARC ;"
                                                             ToolTip="Arc, Continue from the last line or arc (ARC)"
@@ -8020,7 +8024,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Rectangular Array"
                                                             Tag="{StaticResource GhIconArrayRect.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Array"
+                                                            local:CadSplitButtons.TopLabel="Array"
                                                             Command="{Binding StartCommandCommand}"
                                                             CommandParameter="ARRAYRECT"
                                                             ToolTip="Rectangular Array (ARRAYRECT)"
@@ -8030,7 +8034,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Path Array"
                                                             Tag="{StaticResource GhIconArrayPath.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Array"
+                                                            local:CadSplitButtons.TopLabel="Array"
                                                             Command="{Binding StartCommandCommand}"
                                                             CommandParameter="ARRAYPATH"
                                                             ToolTip="Path Array (ARRAYPATH)"
@@ -8040,7 +8044,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Polar Array"
                                                             Tag="{StaticResource GhIconArrayPolar.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Array"
+                                                            local:CadSplitButtons.TopLabel="Array"
                                                             Command="{Binding StartCommandCommand}"
                                                             CommandParameter="ARRAYPOLAR"
                                                             ToolTip="Polar Array (ARRAYPOLAR)"
@@ -8216,7 +8220,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Multiline Text"
                                                             Tag="{StaticResource GhIconMText.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Text"
+                                                            local:CadSplitButtons.TopLabel="Text"
                                                             Command="{Binding StartCommandCommand}"
                                                             CommandParameter="MTEXT"
                                                             ToolTip="Multiline Text (MTEXT)"
@@ -8226,7 +8230,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Single Line"
                                                             Tag="{StaticResource GhIconText.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Text"
+                                                            local:CadSplitButtons.TopLabel="Text"
                                                             Command="{Binding StartCommandCommand}"
                                                             CommandParameter="TEXT"
                                                             ToolTip="Single Line Text (TEXT)"
@@ -8843,7 +8847,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Single"
                                                             Tag="{StaticResource GhIconEditAttribute.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Edit Attributes"
+                                                            local:CadSplitButtons.TopLabel="Edit Attributes"
                                                             Command="{Binding StartCommandCommand}"
                                                             CommandParameter="EATTEDIT"
                                                             ToolTip="Edit Attribute, Single (EATTEDIT)"
@@ -8853,7 +8857,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Multiple"
                                                             Tag="{StaticResource GhIconAttEditMultiple.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Edit Attributes"
+                                                            local:CadSplitButtons.TopLabel="Edit Attributes"
                                                             Command="{Binding StartCommandCommand}"
                                                             CommandParameter="-ATTEDIT"
                                                             ToolTip="Edit Attributes, Multiple (-ATTEDIT)"
@@ -9159,7 +9163,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Quick"
                                                             Tag="{StaticResource GhIconMeasureQuick.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Measure"
+                                                            local:CadSplitButtons.TopLabel="Measure"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="MEASUREGEOM Quick"
                                                             ToolTip="Quick Measure (MEASUREGEOM, Quick)"
@@ -9169,7 +9173,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Distance"
                                                             Tag="{StaticResource GhIconDistance.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Measure"
+                                                            local:CadSplitButtons.TopLabel="Measure"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="MEASUREGEOM Distance"
                                                             ToolTip="Measure Distance (MEASUREGEOM, Distance)"
@@ -9179,7 +9183,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Radius"
                                                             Tag="{StaticResource GhIconRadius.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Measure"
+                                                            local:CadSplitButtons.TopLabel="Measure"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="MEASUREGEOM Radius"
                                                             ToolTip="Measure Radius (MEASUREGEOM, Radius)"
@@ -9189,7 +9193,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Angle"
                                                             Tag="{StaticResource GhIconAngular.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Measure"
+                                                            local:CadSplitButtons.TopLabel="Measure"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="MEASUREGEOM Angle"
                                                             ToolTip="Measure Angle (MEASUREGEOM, Angle)"
@@ -9199,7 +9203,7 @@ widths are those of the content: no panel has a floor of its own.
                                                             Header="Area"
                                                             Tag="{StaticResource GhIconArea.Color}"
                                                             Click="OnSplitChoice"
-                                                            AutomationProperties.Name="Measure"
+                                                            local:CadSplitButtons.TopLabel="Measure"
                                                             Command="{Binding StartCommandWithOptionCommand}"
                                                             CommandParameter="MEASUREGEOM Area"
                                                             ToolTip="Measure Area (MEASUREGEOM, Area)"
@@ -9276,7 +9280,6 @@ widths are those of the content: no panel has a floor of its own.
                                                             Style="{StaticResource GhMenuItem}"
                                                             Header="Paste"
                                                             Tag="{StaticResource GhIconPaste.Color}"
-                                                            AutomationProperties.Name="Paste"
                                                             Command="{Binding StartCommandCommand}"
                                                             CommandParameter="PASTECLIP"
                                                             ToolTip="Paste (PASTECLIP)  Ctrl+V"
@@ -9285,7 +9288,6 @@ widths are those of the content: no panel has a floor of its own.
                                                             Style="{StaticResource GhMenuItem}"
                                                             Header="Paste as Block"
                                                             Tag="{StaticResource GhIconPasteBlock.Color}"
-                                                            AutomationProperties.Name="Paste"
                                                             Command="{Binding StartCommandCommand}"
                                                             CommandParameter="PASTEBLOCK"
                                                             ToolTip="Paste as Block (PASTEBLOCK)  Ctrl+Shift+V"
@@ -9294,7 +9296,6 @@ widths are those of the content: no panel has a floor of its own.
                                                             Style="{StaticResource GhMenuItem}"
                                                             Header="Paste to Original Coordinates"
                                                             Tag="{StaticResource GhIconPasteOriginal.Color}"
-                                                            AutomationProperties.Name="Paste"
                                                             IsEnabled="{Binding CanPasteToOriginalCoordinates}"
                                                             Command="{Binding StartCommandCommand}"
                                                             CommandParameter="PASTEORIG"
@@ -9305,7 +9306,6 @@ widths are those of the content: no panel has a floor of its own.
                                                             Style="{StaticResource GhMenuItem}"
                                                             Header="Paste Special…"
                                                             Tag="{StaticResource GhIconPasteSpecial.Color}"
-                                                            AutomationProperties.Name="Paste"
                                                             Command="{Binding StartCommandCommand}"
                                                             CommandParameter="PASTESPEC"
                                                             ToolTip="Paste Special (PASTESPEC)"

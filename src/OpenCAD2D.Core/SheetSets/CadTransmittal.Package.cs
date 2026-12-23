@@ -624,6 +624,10 @@ namespace OpenCAD2D.SheetSets
             string folder = IoPath.GetDirectoryName(file.Source);
             var done = new List<string>();
             var boundAway = new List<CadTransmittalFile>();
+
+            // The drawing's own pictures and underlays, and the paths a bound reference's were given in place of theirs.
+            var drawn = new HashSet<DxfDBObject>();
+            var written = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             string copy = IoPath.Combine(
                 work,
                 number.ToString(CultureInfo.InvariantCulture) + IoPath.GetExtension(file.Source)
@@ -652,7 +656,8 @@ namespace OpenCAD2D.SheetSets
 
                 if (Setup.BindExternalReferences && CadSheetSetDrawings.Same(file.Source, _drawingPath))
                 {
-                    boundAway = Bind(document, files, byPath, folders, done);
+                    drawn.UnionWith(Pictures(document.Database).Select(p => p.Definition));
+                    boundAway = Bind(document, files, byPath, folders, written, done);
                 }
 
                 if (Setup.Purge)
@@ -721,6 +726,7 @@ namespace OpenCAD2D.SheetSets
                 }
 
                 Apply(document.Database, repoints);
+                RestoreUnsent(document.Database, drawn, written, folder, zipFolder, byPath);
 
                 if (versioned)
                 {
@@ -808,6 +814,7 @@ namespace OpenCAD2D.SheetSets
             IReadOnlyList<CadTransmittalFile> files,
             Dictionary<string, CadTransmittalFile> byPath,
             List<string> folders,
+            Dictionary<string, string> written,
             List<string> done
         )
         {
@@ -841,7 +848,8 @@ namespace OpenCAD2D.SheetSets
                     document.Xrefs,
                     table[name].PathName,
                     folder,
-                    new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                    new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                    written
                 );
             }
 
@@ -932,7 +940,13 @@ namespace OpenCAD2D.SheetSets
         /// Gives each picture and underlay of a reference about to be bound, and of those it places, the full path of the
         /// file it shows, in memory only: bound, two drawings' <c>logo.png</c> would else be one path for two files.
         /// </summary>
-        private static void FullPaths(CadXrefManager xrefs, string path, string folder, HashSet<string> seen)
+        private static void FullPaths(
+            CadXrefManager xrefs,
+            string path,
+            string folder,
+            HashSet<string> seen,
+            Dictionary<string, string> written
+        )
         {
             string found = xrefs.Locate(path, folder);
 
@@ -943,19 +957,16 @@ namespace OpenCAD2D.SheetSets
 
             string own = IoPath.GetDirectoryName(found);
 
-            foreach (DxfDBDictionaryEntry entry in Entries(CadXrefManager.Images(database)))
+            foreach ((DxfDBObject definition, string text) in Pictures(database))
             {
-                if (entry.Value is DxfRasterImageDef image && xrefs.Locate(image.SourceFileName, own) is string picture)
+                if (xrefs.Locate(text, own) is string shown)
                 {
-                    image.SourceFileName = picture;
-                }
-            }
+                    SetPicturePath(definition, shown);
 
-            foreach (DxfDBDictionaryEntry entry in Entries(CadXrefManager.Pdfs(database)))
-            {
-                if (entry.Value is DxfPdfDefinition pdf && xrefs.Locate(pdf.SourceFileName, own) is string underlay)
-                {
-                    pdf.SourceFileName = underlay;
+                    if (!written.ContainsKey(shown))
+                    {
+                        written.Add(shown, text);
+                    }
                 }
             }
 
@@ -963,8 +974,100 @@ namespace OpenCAD2D.SheetSets
             {
                 if (block.IsFromExternalReference && !block.IsLayout && !block.IsFromOverlayReference)
                 {
-                    FullPaths(xrefs, block.PathName, own, seen);
+                    FullPaths(xrefs, block.PathName, own, seen, written);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Gives a bound reference's picture or underlay that the package does not carry the path it had again, as the
+        /// drawing's own keep theirs: the full path of the sender's disk is not to travel. Where that path would find
+        /// another file of the package from the copy, it is named so that nothing is found.
+        /// </summary>
+        private void RestoreUnsent(
+            DxfDatabase database,
+            HashSet<DxfDBObject> drawn,
+            Dictionary<string, string> written,
+            string folder,
+            string zipFolder,
+            Dictionary<string, CadTransmittalFile> byPath
+        )
+        {
+            var sentAs = new HashSet<string>(
+                byPath.Values.Where(f => f.IsIncluded).Select(f => Virtual(f.PathInZip)),
+                StringComparer.OrdinalIgnoreCase
+            );
+
+            foreach ((DxfDBObject definition, string text) in Pictures(database).ToList())
+            {
+                if (
+                    !drawn.Contains(definition)
+                    && written.TryGetValue(text, out string before)
+                    && !(
+                        Locate(text, folder) is string found
+                        && byPath.TryGetValue(found, out CadTransmittalFile sent)
+                        && sent.IsIncluded
+                    )
+                )
+                {
+                    SetPicturePath(definition, UnsentPath(before, text, zipFolder, sentAs));
+                }
+            }
+        }
+
+        // The path a file left out keeps: the one it had, unless a program opening the copy would find another file of
+        // the package by it, as written or by its name beside the drawing. Then its folder and name, "Model\logo.png",
+        // and where the name alone still finds one, "Model\logo (not sent).png".
+        private static string UnsentPath(string before, string full, string zipFolder, HashSet<string> sentAs)
+        {
+            bool Finds(string path) =>
+                (!IoPath.IsPathRooted(path) && sentAs.Contains(IoPath.GetFullPath(IoPath.Combine(zipFolder, path))))
+                || sentAs.Contains(IoPath.Combine(zipFolder, IoPath.GetFileName(path)));
+
+            if (!Finds(before))
+            {
+                return before;
+            }
+
+            string folder = IoPath.GetFileName(IoPath.GetDirectoryName(full));
+            string told = IoPath.Combine(folder, IoPath.GetFileName(full));
+            return Finds(told)
+                ? IoPath.Combine(
+                    folder,
+                    IoPath.GetFileNameWithoutExtension(full) + " (not sent)" + IoPath.GetExtension(full)
+                )
+                : told;
+        }
+
+        /// <summary>The picture and underlay definitions of a drawing, each with the path it has.</summary>
+        private static IEnumerable<(DxfDBObject Definition, string Path)> Pictures(DxfDatabase database)
+        {
+            foreach (DxfDBDictionaryEntry entry in Entries(CadXrefManager.Images(database)))
+            {
+                if (entry.Value is DxfRasterImageDef image)
+                {
+                    yield return (image, image.SourceFileName);
+                }
+            }
+
+            foreach (DxfDBDictionaryEntry entry in Entries(CadXrefManager.Pdfs(database)))
+            {
+                if (entry.Value is DxfPdfDefinition pdf)
+                {
+                    yield return (pdf, pdf.SourceFileName);
+                }
+            }
+        }
+
+        private static void SetPicturePath(DxfDBObject definition, string path)
+        {
+            if (definition is DxfRasterImageDef image)
+            {
+                image.SourceFileName = path;
+            }
+            else
+            {
+                ((DxfPdfDefinition)definition).SourceFileName = path;
             }
         }
 

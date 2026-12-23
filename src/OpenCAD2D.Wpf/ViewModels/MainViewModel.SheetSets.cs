@@ -44,6 +44,11 @@ namespace OpenCAD2D.Wpf
         {
             if (_isSheetSetShown)
             {
+                if (ShowHiddenPalette("SheetSetManager"))
+                {
+                    return true;
+                }
+
                 if (_current == null)
                 {
                     Execute("SHEETSETHIDE");

@@ -15,12 +15,6 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the window's view model, whose commands the buttons run.</summary>
         public MainViewModel Model { get; }
-
-        /// <summary>
-        /// The command of the item picked last from the Modify Text split, as "TORIENT", null before a pick: the tab's buttons are
-        /// made anew each time the tab is shown, and the split takes its top half from this.
-        /// </summary>
-        internal string ModifyTextChoice { get; set; }
     }
 
     /// <summary>The Express Tools ribbon tab.</summary>

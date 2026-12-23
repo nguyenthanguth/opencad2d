@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Microsoft.Win32;
@@ -242,12 +243,14 @@ namespace OpenCAD2D.Wpf
             {
                 _autosave.Stop();
                 _suggest.Stop();
+                _closingWatch?.Stop();
 
                 if (_deactivatedOn != null)
                 {
                     _deactivatedOn.Deactivated -= OnWindowDeactivated;
                     _deactivatedOn.Activated -= OnWindowActivated;
                     _deactivatedOn.Closing -= OnHostWindowClosing;
+                    _deactivatedOn.Closed -= OnHostWindowClosed;
                     _deactivatedOn = null;
                 }
             };
@@ -270,11 +273,13 @@ namespace OpenCAD2D.Wpf
                         _deactivatedOn.Deactivated -= OnWindowDeactivated;
                         _deactivatedOn.Activated -= OnWindowActivated;
                         _deactivatedOn.Closing -= OnHostWindowClosing;
+                        _deactivatedOn.Closed -= OnHostWindowClosed;
                     }
 
                     window.Deactivated += OnWindowDeactivated;
                     window.Activated += OnWindowActivated;
                     window.Closing += OnHostWindowClosing;
+                    window.Closed += OnHostWindowClosed;
                     _deactivatedOn = window;
                 }
             };
@@ -366,6 +371,7 @@ namespace OpenCAD2D.Wpf
 
             if (_model.IsLayerManagerHidden)
             {
+                KeepLayerManagerPlace();
                 CloseFloatingLayerManager();
                 return;
             }
@@ -403,12 +409,25 @@ namespace OpenCAD2D.Wpf
 
             bool fromRibbon = _model.LayerManagerOpenedFromRibbon;
             LayerManagerWindow palette = CreateFloatingLayerManager(Window.GetWindow(this), fromRibbon);
-            palette.Place(_model.Settings.LayerManagerBounds, CanvasTopLeftOnScreen());
+            palette.Place(
+                _model.LayerManagerHiddenPlace ?? _model.Settings.LayerManagerBounds,
+                CanvasTopLeftOnScreen()
+            );
+            _model.LayerManagerHiddenPlace = null;
             ShowFloating(palette);
 
             if (fromRibbon)
             {
                 CanvasView.Focus();
+            }
+        }
+
+        /// <summary>Notes where the floating Layer Properties Manager stands before it is put out of sight.</summary>
+        private void KeepLayerManagerPlace()
+        {
+            if (_layerManagerWindow != null)
+            {
+                _model.LayerManagerHiddenPlace = CadWindowPlacer.Capture(_layerManagerWindow);
             }
         }
 
@@ -452,6 +471,8 @@ namespace OpenCAD2D.Wpf
             return palette;
         }
 
+        private DispatcherTimer _closingWatch;
+
         private void OnHostWindowClosing(object sender, CancelEventArgs e) => OnHostWindowClosing(e);
 
         /// <summary>
@@ -465,10 +486,52 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            _hostClosing = true;
+            CancelEventArgs closing = e ?? new CancelEventArgs();
+            _closing = closing;
+
+            if (_model != null)
+            {
+                KeepLayerManagerPlace();
+            }
+
             CloseFloatingLayerManager();
             CloseFloatingProperties();
+
+            // A handler of the host run after this one may still cancel it: seen once they all have run.
+            Dispatcher.BeginInvoke(new Action(() => ResumeAfterCancelledClosing(closing)));
         }
+
+        /// <summary>
+        /// Puts the palettes back where the window stays open after all. A host asking in a dialog runs this before it has
+        /// answered, and nothing tells that a closing was given up: it is looked at again until the window has closed or
+        /// the closing is cancelled.
+        /// </summary>
+        private void ResumeAfterCancelledClosing(CancelEventArgs closing)
+        {
+            _closingWatch?.Stop();
+
+            if (!ReferenceEquals(_closing, closing))
+            {
+                return;
+            }
+
+            if (!closing.Cancel)
+            {
+                _closingWatch = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+                {
+                    Interval = TimeSpan.FromMilliseconds(200),
+                };
+                _closingWatch.Tick += (s, e) => ResumeAfterCancelledClosing(closing);
+                _closingWatch.Start();
+                return;
+            }
+
+            _closing = null;
+            ArrangePalettes();
+            _model?.ReshowLayerManager();
+        }
+
+        private void OnHostWindowClosed(object sender, EventArgs e) => _closingWatch?.Stop();
 
         /// <summary>Closes the modeless Layer Properties Manager palette (floating or docked).</summary>
         public void CloseLayerManager()
@@ -2041,62 +2104,9 @@ namespace OpenCAD2D.Wpf
         /// An item of a split button's menu picked: the button beside the arrow takes its label, icon and command, as AutoCAD's
         /// split buttons show the one used last, until another is picked. Extend picked from Trim's arrow leaves the button
         /// reading Extend and running EXTEND; Radius picked from Linear's arrow leaves the big button's label reading Radius ▾.
-        /// Kept for the window's session only.
+        /// Kept until the app closes (<see cref="CadSplitButtons"/>).
         /// </summary>
-        private void OnSplitChoice(object sender, RoutedEventArgs e)
-        {
-            var item = (MenuItem)sender;
-
-            if (
-                item.Parent is ContextMenu menu
-                && menu.PlacementTarget is Button arrow
-                && arrow.Parent is Panel split
-                && split.Children.Count > 0
-                && split.Children[0] is Button main
-            )
-            {
-                ShowSplitChoice(main, item);
-
-                if (split.DataContext is ExpressToolsRibbonViewModel express)
-                {
-                    express.ModifyTextChoice = item.CommandParameter as string;
-                }
-            }
-        }
-
-        /// <summary>Puts a split menu's item on the split's top half.</summary>
-        private static void ShowSplitChoice(Button main, MenuItem item)
-        {
-            string name = AutomationProperties.GetName(item);
-            main.Content = string.IsNullOrEmpty(name) ? item.Header : name;
-            main.Tag = item.Tag;
-            main.CommandParameter = item.CommandParameter;
-            main.ToolTip = item.ToolTip;
-        }
-
-        /// <summary>
-        /// The Modify Text split of Express Tools made anew, as it is each time its tab is shown: the item picked last is put
-        /// back on its top half.
-        /// </summary>
-        private void OnModifyTextShown(object sender, DependencyPropertyChangedEventArgs e)
-        {
-            if (
-                e.NewValue is ExpressToolsRibbonViewModel express
-                && sender is Panel split
-                && split.Children.Count == 2
-                && split.Children[0] is Button main
-                && split.Children[1] is Button arrow
-            )
-            {
-                foreach (MenuItem item in arrow.ContextMenu.Items.OfType<MenuItem>())
-                {
-                    if (Equals(item.CommandParameter, express.ModifyTextChoice))
-                    {
-                        ShowSplitChoice(main, item);
-                    }
-                }
-            }
-        }
+        private void OnSplitChoice(object sender, RoutedEventArgs e) => CadSplitButtons.Choose((MenuItem)sender);
 
         /// <summary>Opens a menu of a view model's items at the mouse.</summary>
         private static void ShowMenu(
