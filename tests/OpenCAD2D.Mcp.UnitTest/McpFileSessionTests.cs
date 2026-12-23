@@ -83,6 +83,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 "delete_layout",
                 "describe_kinds",
                 "dump_drawing",
+                "edit_block",
                 "edit_dimension",
                 "edit_dynamic_block",
                 "edit_table",
@@ -155,6 +156,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 "run_plan",
                 "save",
                 "save_as",
+                "save_block_as",
                 "scale",
                 "select",
                 "select_similar",
@@ -176,6 +178,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 "set_viewport_scale",
                 "snapshot",
                 "stretch",
+                "test_block",
                 "timings",
                 "trim",
                 "undo",
@@ -245,6 +248,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 "select",
                 "select_similar",
                 "server_status",
+                "test_block",
                 "timings",
             };
 

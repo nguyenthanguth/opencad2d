@@ -839,32 +839,7 @@ namespace OpenCAD2D
                     () => record.BlockScaling = uniform ? DxfBlockScaling.Uniform : DxfBlockScaling.Any,
                     record.BlockScaling != (uniform ? DxfBlockScaling.Uniform : DxfBlockScaling.Any)
                 );
-                // -BLOCK's Annotative: a drawing older than R2007 holds no annotative blocks, and the block is made all the same.
-                if (request.Annotative)
-                {
-                    Keep(
-                        () => record.Annotative = DxfAnnotativeStates.True,
-                        record.Annotative != DxfAnnotativeStates.True
-                    );
-                }
-                else
-                {
-                    // GeometryHelper throws NotSupportedException on setting Annotative = False on a block; AutoCAD 2021 clears
-                    // it by setting the second 1070 of AcadAnnotative's AnnotativeData to 0 (and removing AcadAnnoPO below).
-                    Keep(
-                        () =>
-                            record.XData = new[]
-                            {
-                                new DxfTypedValue(1001, "AcadAnnotative"),
-                                new DxfTypedValue(1000, "AnnotativeData"),
-                                new DxfTypedValue(1002, "{"),
-                                new DxfTypedValue(1070, "1"),
-                                new DxfTypedValue(1070, "0"),
-                                new DxfTypedValue(1002, "}"),
-                            },
-                        record.Annotative == DxfAnnotativeStates.True
-                    );
-                }
+                KeepAnnotative(record, request.Annotative);
 
                 bool orient = request.Annotative && request.OrientToLayout;
                 Keep(() => SetPaperOrientation(record, orient), HasBlockOrientXData(record) != orient);
@@ -1810,7 +1785,7 @@ namespace OpenCAD2D
         /// old entities erased, the other's copied in with what they bring, its base point (the other's $INSBASE for a whole
         /// drawing) and unit taken. A block the copies bring that the drawing has already stays the drawing's own.
         /// </summary>
-        private static void Redefine(DxfBlockTableRecord record, DxfDatabase other, DxfBlockTableRecord from)
+        internal static void Redefine(DxfBlockTableRecord record, DxfDatabase other, DxfBlockTableRecord from)
         {
             foreach (DxfEntity old in record.ToList())
             {
@@ -1840,6 +1815,32 @@ namespace OpenCAD2D
             Keep(() => to.Units = from.Units, to.Units != from.Units);
             Keep(() => to.Explodable = from.Explodable, to.Explodable != from.Explodable);
             Keep(() => to.BlockScaling = from.BlockScaling, to.BlockScaling != from.BlockScaling);
+        }
+
+        /// <summary>Makes a block annotative, or not; a drawing older than R2007 holds no annotative blocks and is left as it is.</summary>
+        internal static void KeepAnnotative(DxfBlockTableRecord record, bool annotative)
+        {
+            if (annotative)
+            {
+                Keep(() => record.Annotative = DxfAnnotativeStates.True, record.Annotative != DxfAnnotativeStates.True);
+                return;
+            }
+
+            // GeometryHelper throws NotSupportedException on setting Annotative = False on a block; AutoCAD 2021 clears
+            // it by setting the second 1070 of AcadAnnotative's AnnotativeData to 0 (and removing AcadAnnoPO).
+            Keep(
+                () =>
+                    record.XData = new[]
+                    {
+                        new DxfTypedValue(1001, "AcadAnnotative"),
+                        new DxfTypedValue(1000, "AnnotativeData"),
+                        new DxfTypedValue(1002, "{"),
+                        new DxfTypedValue(1070, "1"),
+                        new DxfTypedValue(1070, "0"),
+                        new DxfTypedValue(1002, "}"),
+                    },
+                record.Annotative == DxfAnnotativeStates.True
+            );
         }
 
         /// <summary>

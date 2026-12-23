@@ -174,6 +174,10 @@ namespace OpenCAD2D.Mcp
         /// <summary>Gets or sets the places of those entities in the block, from 0, as <c>get_block</c> lists them.</summary>
         public IReadOnlyList<int> Indexes { get; set; }
 
+        /// <summary>Gets or sets the places of the entities a polar stretch turns and does not stretch, counted in neither <see cref="Entities"/> nor <see cref="Indexes"/>; omitted for none.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<int> TurnOnly { get; set; }
+
         /// <summary>Gets or sets the frame of a stretch, <c>[x1, y1, x2, y2]</c>, or its crossing polygon <c>[[x, y], ...]</c>; omitted for another action.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public object Frame { get; set; }

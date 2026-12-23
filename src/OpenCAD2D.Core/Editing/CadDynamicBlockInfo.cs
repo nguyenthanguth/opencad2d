@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -60,6 +61,7 @@ namespace OpenCAD2D
                         )
                         {
                             Handles = element.Entities,
+                            TurnedOnly = TurnedOnlyBy(element),
                             Frame = FrameOf(element),
                             ParameterPoint = PointFollowed(element),
                             Multiplier = element.Multiplier,
@@ -102,6 +104,16 @@ namespace OpenCAD2D
 
             return new CadDynamicBlockInfo(block.Name, parameters, actions);
         }
+
+        /// <summary>The handles of the entities a polar stretch turns and does not stretch (its 331s); none for another action.</summary>
+        private static IReadOnlyList<string> TurnedOnlyBy(DxfBlockElement action) =>
+            action.Kind == DxfBlockElementKind.PolarStretch
+                ? DxfDynamicProperties
+                    .Section(action.Item.Groups, "AcDbBlockPolarStretchAction")
+                    .Where(g => g.TypeCode == 331)
+                    .Select(g => g.Value?.Trim())
+                    .ToList()
+                : new List<string>();
 
         /// <summary>The corners of the stretch frame or crossing polygon of a stretch or a polar stretch (1011 of its subclass); none for another action.</summary>
         internal static IReadOnlyList<GeoPoint2> FrameOf(DxfBlockElement action)
@@ -396,6 +408,8 @@ namespace OpenCAD2D
 
         /// <summary>The handles of the entities of the block the action works on.</summary>
         internal IReadOnlyList<string> Handles { get; set; }
+
+        internal IReadOnlyList<string> TurnedOnly { get; set; }
 
         /// <summary>The corners of the frame of a stretch or a polar stretch; none for another action.</summary>
         internal IReadOnlyList<GeoPoint2> Frame { get; set; }

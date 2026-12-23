@@ -15,7 +15,7 @@ namespace OpenCAD2D.Mcp.UnitTest
     /// <c>close_block_editor</c>, and <c>edit_dynamic_block</c>'s parameters, actions and visibility states. DOOR is four
     /// lines, 900 by 50, placed twice.
     /// </summary>
-    public class McpBlockEditorTests
+    public partial class McpBlockEditorTests
     {
         private static readonly Tolerance Tol = new Tolerance(0.01, 1E-4);
 
@@ -38,7 +38,11 @@ namespace OpenCAD2D.Mcp.UnitTest
             }
         }
 
-        private static async Task<Drawn> Start(bool attached, bool readOnly = false)
+        private static async Task<Drawn> Start(
+            bool attached,
+            bool readOnly = false,
+            Action<DxfBlockTableRecord> more = null
+        )
         {
             var database = new DxfDatabase("AC1032");
             var block = new DxfBlockTableRecord { Name = "DOOR", Origin = new GeoPoint3(0, 0, 0) };
@@ -52,6 +56,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 block.AppendEntity(new DxfLine(new GeoPoint3(a[0], a[1], 0), new GeoPoint3(b[0], b[1], 0)));
             }
 
+            more?.Invoke(block);
             var first = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
             var second = new DxfBlockReference(new GeoPoint3(0, 2000, 0), block);
             database.ModelSpace.AppendEntity(first);

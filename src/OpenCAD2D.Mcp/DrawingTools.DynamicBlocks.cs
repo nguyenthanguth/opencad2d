@@ -396,6 +396,7 @@ namespace OpenCAD2D.Mcp
                         Parameter = a.Parameter,
                         Entities = a.Handles == null || a.Handles.Count == 0 ? a.Entities : Places(a.Handles).Count,
                         Indexes = Places(a.Handles),
+                        TurnOnly = a.TurnedOnly == null || a.TurnedOnly.Count == 0 ? null : Places(a.TurnedOnly),
                         Frame = FrameRow(a.Frame),
                         ParameterPoint = a.ParameterPoint,
                         Multiplier = a.Multiplier == 1.0 ? (double?)null : EntityDescriber.R(a.Multiplier),
