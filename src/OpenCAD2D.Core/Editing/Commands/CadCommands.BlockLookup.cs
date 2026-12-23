@@ -32,10 +32,11 @@ namespace OpenCAD2D
                 CadAuthoringElement found = CadBlockAuthoring.ElementAt(
                     editor,
                     c.Input.Point,
-                    c.Session.PickAperture * 2.0
+                    c.Session.PickAperture * 2.0,
+                    wanted
                 );
 
-                if (found != null && wanted(found))
+                if (found != null)
                 {
                     got(found);
                     yield break;
@@ -52,17 +53,10 @@ namespace OpenCAD2D
             Action<DxfBlockTableRecord> change
         )
         {
-            CadEditResult result = c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, title, null, null) },
-                s => change(s.Database.BlockTable[blockName])
+            // A refusal is written to the command line by Apply.
+            return c.Apply(new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, title, null, null) }, s =>
+                change(s.Database.BlockTable[blockName])
             );
-
-            if (!result.Succeeded)
-            {
-                c.Write(result.Message);
-            }
-
-            return result;
         }
 
         /// <summary>

@@ -444,25 +444,28 @@ namespace OpenCAD2D
         /// <summary>
         /// COPY of parameters and actions of the block open. A parameter is copied with its grips, under the next free name and
         /// labels; an action follows the copy of its parameter where that was copied too, and works on the copies of its
-        /// objects, else on what it did before. One undo step.
+        /// objects, else on what it did before. What a block has one of (visibility, alignment, base point, block table) and a
+        /// lookup action are not copied; the rest are. One undo step.
         /// </summary>
         /// <param name="handles">The handles of the parameters and actions.</param>
         /// <param name="by">How far the copies stand from them, millimetres.</param>
         /// <param name="objects">The handles of the objects copied with them, each to its copy's.</param>
         /// <param name="made">The handles of the copies.</param>
-        /// <returns>
-        /// What came of it: refused where the editor is not open on a block, or an element is one a block has one of or a lookup
-        /// action.
-        /// </returns>
+        /// <param name="left">The names of the elements asked for that are not copied.</param>
+        /// <returns>What came of it: refused where the editor is not open on a block or a handle is of no element.</returns>
         internal CadEditResult CopyBlockElements(
             IReadOnlyList<string> handles,
             GeoVector3 by,
             IReadOnlyDictionary<string, string> objects,
-            out List<string> made
+            out List<string> made,
+            out List<string> left
         )
         {
             var copies = new List<string>();
             made = copies;
+            var skipped = new List<string>();
+            var copied = new List<string>();
+            left = skipped;
             CadBlockEditor editor = _blockEditor;
 
             if (editor == null || editor.IsCurrentDrawing)
@@ -490,12 +493,21 @@ namespace OpenCAD2D
                     case DxfBlockElementKind.OtherParameter:
                     case DxfBlockElementKind.LookupAction:
                     case DxfBlockElementKind.OtherAction:
-                        return CadEditResult.Refuse(element.TypeName + " " + element.Name + " cannot be copied.");
+                        skipped.Add(element.Name);
+                        break;
+                    default:
+                        copied.Add(handle);
+                        break;
                 }
             }
 
+            if (copied.Count == 0)
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
             // Parameters first, so that an action copied with its parameter finds the copy.
-            List<string> ordered = handles.OrderBy(h => editor.ElementOf(h).IsParameter ? 0 : 1).ToList();
+            List<string> ordered = copied.OrderBy(h => editor.ElementOf(h).IsParameter ? 0 : 1).ToList();
 
             return ApplyEdit(
                 "COPY",
@@ -505,7 +517,7 @@ namespace OpenCAD2D
                         CadEditRecordKind.TableChanged,
                         null,
                         "Copy parameters and actions",
-                        string.Join(",", handles),
+                        string.Join(",", copied),
                         null
                     ),
                 },

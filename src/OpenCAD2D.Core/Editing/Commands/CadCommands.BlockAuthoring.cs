@@ -1177,13 +1177,12 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                CadAuthoringElement found = CadBlockAuthoring.ElementAt(
-                    editor,
-                    c.Input.Point,
-                    c.Session.PickAperture * 2.0
-                );
+                // A parameter the action can follow before another, and a parameter before an action's bar.
+                CadAuthoringElement At(Func<CadAuthoringElement, bool> wanted) =>
+                    CadBlockAuthoring.ElementAt(editor, c.Input.Point, c.Session.PickAperture * 2.0, wanted);
+                CadAuthoringElement found = At(e => e.IsParameter && Follows(kind, e.Kind)) ?? At(e => e.IsParameter);
 
-                if (found == null || !found.IsParameter)
+                if (found == null)
                 {
                     c.Write("Object selected is not a parameter object");
                     continue;

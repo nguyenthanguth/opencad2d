@@ -92,12 +92,18 @@ namespace OpenCAD2D
                     elements,
                     move.Transform(origin) - origin,
                     objects,
-                    out List<string> copies
+                    out List<string> copies,
+                    out List<string> left
                 );
 
                 if (!copied.Succeeded)
                 {
                     c.Write(copied.Message);
+                }
+
+                if (left.Count > 0)
+                {
+                    c.Write("Not copied: " + string.Join(", ", left) + ".");
                 }
 
                 made.AddRange(copies);
@@ -768,7 +774,10 @@ namespace OpenCAD2D
                     }
                 }
 
-                return pieces != null && pieces.Count > 0 ? pieces : null;
+                // A reference of construction geometry alone leaves nothing, and is exploded all the same.
+                return pieces == null || pieces.Count == 0 ? null
+                    : entity is DxfBlockReference reference ? CadConstructionGeometry.Exploded(reference, pieces)
+                    : pieces;
             }
             catch (NotSupportedException)
             {

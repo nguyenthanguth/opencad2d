@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Windows;
+using System.Windows.Controls;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -115,6 +116,91 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Run(model, "BLOOKUPTABLE", "390,310");
 
                 Assert.Equal(new[] { "900|Narrow", "|" }, rows);
+            });
+
+        // The cells of a table's window, those of the input and of the lookup properties alike.
+        private static Control[] Cells(LookupTableWindow window) =>
+            new[] { "Inputs", "Lookups" }
+                .SelectMany(side => ((Grid)window.FindName(side)).Children.OfType<Control>())
+                .Where(c => c.Tag is ValueTuple<int, int>)
+                .ToArray();
+
+        // What fails inside the window's work is caught by the command: it is kept, and thrown after the command.
+        private static void Show(MainViewModel model, Action<LookupTableViewModel> work)
+        {
+            Exception failure = new InvalidOperationException("The table was not shown.");
+            model.ShowLookupTable = dialog =>
+            {
+                try
+                {
+                    work(dialog);
+                    failure = null;
+                }
+                catch (Exception exception)
+                {
+                    failure = exception;
+                }
+            };
+            Run(model, "BACTION", "Lookup", "300,400");
+
+            if (failure != null)
+            {
+                ExceptionDispatchInfo.Capture(failure).Throw();
+            }
+        }
+
+        [Fact]
+        public void TabGoesAcrossTheRow_AndARowAddedKeepsTheCellsThere() => OnSta(() => Show(Edit(), dialog =>
+                {
+                    dialog.Add(dialog.Available.Where(c => !c.IsLookup));
+                    dialog.Add(dialog.Available.Where(c => c.IsLookup));
+                    var window = new LookupTableWindow(dialog);
+                    dialog.SetCell(0, 0, "900");
+                    Control[] had = Cells(window);
+                    dialog.SetCell(1, 0, "1200");
+                    Draw(window.Body, window, dialog, 560, 360);
+
+                    Assert.Equal(
+                        new[] { "(0, 0)", "(0, 1)", "(1, 0)", "(1, 1)", "(2, 0)", "(2, 1)" },
+                        Cells(window).OrderBy(c => c.TabIndex).Select(c => c.Tag.ToString())
+                    );
+                    Assert.All(had, cell => Assert.Contains(cell, Cells(window)));
+
+                    dialog.DeleteRow(0);
+
+                    Assert.Equal(
+                        new[] { "1200", "" },
+                        Cells(window)
+                            .OfType<TextBox>()
+                            .Where(b => (((int, int))b.Tag).Item2 == 0)
+                            .OrderBy(b => (((int, int))b.Tag).Item1)
+                            .Select(b => b.Text)
+                    );
+                }));
+
+        [Fact]
+        public void AVisibilityStateIsChosenFromAList_AndATableWithNoLookupIsNotSaved() =>
+            OnSta(() =>
+            {
+                MainViewModel model = Edit();
+                Run(model, "BPARAMETER", "Visibility", "0,300", "BVSTATE", "New", "Closed", "Show all");
+                Show(model, dialog =>
+                {
+                    dialog.Add(dialog.Available.Where(c => c.Type == "Visibility"));
+                    var window = new LookupTableWindow(dialog);
+                    dialog.DeleteColumn(dialog.Columns.Count - 1);
+                    Assert.False(dialog.Ok());
+                    Assert.StartsWith("A lookup table needs a lookup property", dialog.Status);
+                    dialog.Add(dialog.Available.Where(c => c.IsLookup));
+                    ComboBox list = Cells(window).OfType<ComboBox>().First();
+                    Assert.Equal(new[] { "VisibilityState0", "Closed" }, list.Items.Cast<string>());
+
+                    list.SelectedItem = "Closed";
+                    dialog.SetCell(0, 1, "Shut");
+
+                    Assert.Equal("Closed", dialog.Rows[0][0]);
+                    Assert.True(dialog.Ok());
+                });
             });
 
         [Fact]

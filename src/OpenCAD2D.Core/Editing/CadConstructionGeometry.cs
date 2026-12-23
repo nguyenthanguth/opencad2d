@@ -14,6 +14,17 @@ namespace OpenCAD2D
     {
         private const string Application = "ACAD_BCONSTRUCTION";
 
+        /// <summary>
+        /// What AutoCAD 2021's EXPLODE leaves of the pieces of a block reference: no construction geometry, and of a block with
+        /// visibility states nothing invisible; an invisible object of another block stays, invisible.
+        /// </summary>
+        internal static IReadOnlyList<DxfEntity> Exploded(DxfBlockReference insert, IReadOnlyList<DxfEntity> pieces)
+        {
+            bool states =
+                (insert.DynamicBlockTableRecord ?? insert.BlockTableRecord)?.GetVisibilityStates().Any() == true;
+            return pieces.Where(piece => !Is(piece) && (piece.Visible || !states)).ToList();
+        }
+
         /// <summary>Whether an object is construction geometry.</summary>
         internal static bool Is(DxfEntity entity)
         {

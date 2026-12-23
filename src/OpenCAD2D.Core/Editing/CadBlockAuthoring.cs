@@ -557,8 +557,16 @@ namespace OpenCAD2D
             return box;
         }
 
-        /// <summary>The element nearest a point within an aperture of the block open; null where none is.</summary>
-        internal static CadAuthoringElement ElementAt(CadBlockEditor editor, GeoPoint2 point, double aperture)
+        /// <summary>
+        /// The element nearest a point within an aperture of the block open, of those wanted where a prompt asks for one kind
+        /// alone (an action's bar often stands on a grip of its parameter); null where none is.
+        /// </summary>
+        internal static CadAuthoringElement ElementAt(
+            CadBlockEditor editor,
+            GeoPoint2 point,
+            double aperture,
+            Func<CadAuthoringElement, bool> wanted = null
+        )
         {
             if (editor == null)
             {
@@ -577,12 +585,14 @@ namespace OpenCAD2D
                 // The nearest wins, an action ahead of a parameter where the two stand as near.
                 if (distance <= nearest && (best == null || distance < nearest || !glyph.IsParameter))
                 {
-                    nearest = distance;
-
                     foreach (CadAuthoringElement element in elements)
                     {
-                        if (string.Equals(element.Handle, glyph.Handle, StringComparison.OrdinalIgnoreCase))
+                        if (
+                            string.Equals(element.Handle, glyph.Handle, StringComparison.OrdinalIgnoreCase)
+                            && (wanted == null || wanted(element))
+                        )
                         {
+                            nearest = distance;
                             best = element;
                             break;
                         }

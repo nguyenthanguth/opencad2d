@@ -665,7 +665,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             CadDocument document = Mixed(6000);
             var view = new CadView(Width, Height);
             view.ZoomTo(document.GetDisplay(document.ModelSpace).Bounds);
-            var bitmap = new SKBitmap(new SKImageInfo(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul));
+            using var bitmap = new SKBitmap(new SKImageInfo(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul));
 
             using (var renderer = new SkiaCanvasRenderer())
             {
@@ -748,7 +748,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             var view = new CadView(Width, Height);
             view.ZoomTo(document.GetDisplay(space).Bounds);
-            var bitmap = new SKBitmap(new SKImageInfo(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul));
+            using var bitmap = new SKBitmap(new SKImageInfo(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul));
 
             using (var renderer = new SkiaCanvasRenderer { ForceBands = 4 })
             {

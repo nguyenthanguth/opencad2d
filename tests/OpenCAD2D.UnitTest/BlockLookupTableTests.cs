@@ -277,6 +277,167 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { 1000.0, 1200.0 }, Ends());
         }
 
+        /// <summary>The door with a lookup of its length, and a visibility parameter of two states beside them.</summary>
+        private static CadCommandSession States(out CadDocument document)
+        {
+            CadCommandSession session = Door(out document);
+            Lookup(session, "900 = Single");
+            Run(session, "BPARAMETER", "Visibility", "0,300");
+            return Run(session, "BVSTATE", "New", "Closed", "Show all");
+        }
+
+        // BLOOKUPTABLE with the window's work done by hand: what it did to the table, then OK.
+        private static void Window(
+            CadCommandSession session,
+            CadDocument document,
+            System.Action<CadLookupTableRequest> work
+        )
+        {
+            void Change(object sender, CadUiRequestEventArgs e)
+            {
+                var table = (CadLookupTableRequest)e.Payload;
+                work(table);
+                table.Action = CadDialogAction.Ok;
+                e.Handled = true;
+            }
+
+            session.UiRequested += Change;
+            Run(session, "BLOOKUPTABLE", ActionAt(document));
+            session.UiRequested -= Change;
+        }
+
+        [Fact]
+        public void AVisibilityStateNotThere_AndATableWithNoLookup_AreRefusedByAudit()
+        {
+            CadCommandSession session = States(out CadDocument document);
+            var seen = new List<string>();
+
+            Window(session, document, table =>
+            {
+                table.AddColumn(table.Available.Single(c => c.Type == "Visibility"));
+                table.Rows[0][1] = "Closed";
+                seen.Add(table.Audit(out int row, out int column) + " " + row + "," + column);
+                table.Rows[0][1] = "Open";
+                seen.Add(table.Audit(out row, out column) + " " + row + "," + column);
+                table.Rows[0][1] = "Closed";
+                table.RemoveColumn(table.Columns.Single(c => c.IsLookup));
+                seen.Add(table.Audit(out row, out column) + " " + row + "," + column);
+                table.AddColumn(table.Available.Single(c => c.IsLookup));
+                table.Rows[0][2] = "Single";
+            });
+
+            Assert.Equal(
+                new[]
+                {
+                    "No errors found. -1,-1",
+                    "There is no visibility state Open. 0,1",
+                    "A lookup table needs a lookup property: add one with Add Properties. 0,-1",
+                },
+                seen
+            );
+        }
+
+        [Fact]
+        public void ATableTheBlockDoesNotTake_IsRefusedOnTheCommandLineOnce()
+        {
+            CadCommandSession session = States(out CadDocument document);
+
+            Window(session, document, table => table.RemoveColumn(table.Columns.Single(c => c.IsLookup)));
+
+            Assert.Single(session.History, l => l.Contains("has a lookup column"));
+            Assert.Equal(new[] { "900|Single" }, Rows(session, document));
+        }
+
+        [Fact]
+        public void CopyOfEverything_LeavesOutWhatABlockHasOneOf_AndNamesIt()
+        {
+            CadCommandSession session = States(out CadDocument document);
+            Run(session, "BACTION", "sTretch", "450,0", Enter, "800,-100", "1000,100", "ALL", Enter, "700,-300");
+            string[] had = Elements(document).Select(e => e.Name).ToArray();
+
+            Run(session, "COPY", "ALL", Enter, "0,0", "0,2000", Enter);
+
+            Assert.Equal(
+                new[] { "Linear1", "Lookup2", "Stretch1" },
+                Elements(document).Select(e => e.Name).Except(had).OrderBy(n => n)
+            );
+            Assert.Equal(
+                "Not copied: Lookup1, Visibility State.",
+                session.History.Single(l => l.StartsWith("Not copied"))
+            );
+        }
+
+        /// <summary>An action's bar standing on a grip of its parameter is nearer, and is not what these prompts ask for.</summary>
+        [Fact]
+        public void APromptForAParameter_FindsItUnderAnActionsBar()
+        {
+            CadCommandSession session = Door(out CadDocument document);
+            string line = document.BlockEditor.Space.Block.OfType<DxfLine>().Single().Handle;
+            Run(session, "BACTION", "Move", "900,0", Enter, new[] { line }, Enter, "900,0");
+
+            Run(session, "BACTION", "Move", "900,0", Enter, new[] { line }, Enter, "1100,0");
+
+            Assert.Equal(2, Elements(document).Count(e => e.TypeName == "Move action"));
+
+            Run(session, "BGRIPSET", "900,0", "0");
+
+            Assert.Equal(0, Grips(document));
+        }
+
+        /// <summary>
+        /// As AutoCAD 2021's EXPLODE: no construction geometry, and nothing a visibility state hides; an object of a plain block
+        /// that is invisible stays in the drawing, invisible.
+        /// </summary>
+        [Theory]
+        [InlineData(false, new[] { "0 True", "7 False" })]
+        [InlineData(true, new[] { "0 True" })]
+        public void Explode_LeavesNoConstructionGeometry_NorWhatAVisibilityStateHides(bool states, string[] left)
+        {
+            var database = new DxfDatabase("AC1032") { Insunits = DxfUnits.Millimeters };
+            var block = new DxfBlockTableRecord
+            {
+                Name = "V",
+                Origin = new GeoPoint3(0, 0, 0),
+                Units = DxfUnits.Millimeters,
+            };
+            database.BlockTable.Add(block);
+            DxfLine Line(double y, bool visible)
+            {
+                var line = new DxfLine(new GeoPoint3(0, y, 0), new GeoPoint3(10, y, 0)) { Visible = visible };
+                block.AppendEntity(line);
+                return line;
+            }
+
+            DxfLine shown = Line(0, true);
+            Line(7, false);
+            DxfLine guide = Line(9, false);
+            guide.XData = new[] { new DxfTypedValue(1001, "ACAD_BCONSTRUCTION"), new DxfTypedValue(1070, "1") };
+
+            if (states)
+            {
+                block.AddVisibilityParameter(
+                    "Kind",
+                    null,
+                    new GeoPoint3(60, 0, 0),
+                    new[] { new DxfBlockVisibilityState("One", new DxfEntity[] { shown, guide }) }
+                );
+            }
+
+            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+            database.ModelSpace.AppendEntity(insert);
+            CadDocument document = CadDocument.From(database, "v.dxf");
+
+            Run(Session(document), "EXPLODE", new[] { insert.Handle }, Enter);
+
+            Assert.Equal(
+                left,
+                document
+                    .ModelSpace.Block.OfType<DxfLine>()
+                    .OrderBy(l => l.StartPoint.Y)
+                    .Select(l => l.StartPoint.Y.ToString(CultureInfo.InvariantCulture) + " " + l.Visible)
+            );
+        }
+
         private static string[] Labels(CadDocument document) =>
             Elements(document).Where(e => e.IsParameter).Select(e => e.Labels[0]).OrderBy(l => l).ToArray();
 

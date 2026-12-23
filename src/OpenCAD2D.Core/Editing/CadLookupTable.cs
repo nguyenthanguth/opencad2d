@@ -46,6 +46,9 @@ namespace OpenCAD2D
 
         internal DxfBlockParameterValueSet ValueSet { get; set; }
 
+        // What a cell is chosen from, for a flip and the visibility state; null for a cell typed.
+        internal IReadOnlyList<string> Choices { get; set; }
+
         // The text each cell was shown with, and what the file holds for it: an unchanged cell is written back as it was.
         internal Dictionary<string, string> Read { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -139,13 +142,21 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The Audit button: "No errors found.", "Empty cell found.", "Invalid data for cell.", "Duplicate row of input values
-        /// found." or why a range is refused, and the cell at fault. Rows with every cell empty are passed over.
+        /// found.", why a range is refused, a visibility state the block does not have, or that the table has no lookup property,
+        /// and the cell at fault. Rows with every cell empty are passed over.
         /// </summary>
         /// <param name="row">The row of the cell at fault, -1 for none.</param>
-        /// <param name="column">The column of the cell at fault, -1 for none.</param>
+        /// <param name="column">The column of the cell at fault, -1 for none; a fault of the whole table is at row 0, column -1.</param>
         /// <returns>The line the window shows.</returns>
         public string Audit(out int row, out int column)
         {
+            if (!ColumnList.Any(c => c.IsLookup))
+            {
+                row = 0;
+                column = -1;
+                return "A lookup table needs a lookup property: add one with Add Properties.";
+            }
+
             var inputs = new HashSet<string>(StringComparer.Ordinal);
             var labels = new List<HashSet<string>>();
             ColumnList.ForEach(c => labels.Add(new HashSet<string>(StringComparer.OrdinalIgnoreCase)));
@@ -182,6 +193,12 @@ namespace OpenCAD2D
                     if (!of.IsText && !of.IsFlip && cell.IndexOfAny(new[] { '[', ']', '(', ')' }) >= 0)
                     {
                         return RangeRefusal;
+                    }
+
+                    // A state taken out of the block since, or typed wrong.
+                    if (of.Connection == "VisibilityState" && !of.Choices.Contains(cell))
+                    {
+                        return "There is no visibility state " + cell + ".";
                     }
 
                     string raw = Raw(of, cell);
@@ -318,6 +335,10 @@ namespace OpenCAD2D
                     lookup
                 )
                 {
+                    Choices =
+                        connection == "UpdatedFlip" ? new[] { "Not flipped", "Flipped" }
+                        : connection == "VisibilityState" ? block.GetVisibilityStates().Select(v => v.Name).ToArray()
+                        : null,
                     ValueSet = inputs.Find(i => i.Node == node && i.Connection == connection)?.ValueSet,
                 };
             }
