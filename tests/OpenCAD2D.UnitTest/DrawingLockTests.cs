@@ -387,6 +387,13 @@ namespace OpenCAD2D.UnitTest
         // The connection lost: the handle that held the file is closed behind the lock's back, so that others may write it.
         private static void LoseTheHold(CadDocument document) => document.FileLock.Handle.Close();
 
+        // A share with its connection gone: the file is free for others, and Windows still answers for the handle.
+        private static void LoseTheHoldUnnoticed(CadDocument document)
+        {
+            LoseTheHold(document);
+            document.FileLock.Answering = () => true;
+        }
+
         private static void SavedByAnother(string path)
         {
             CadDocument other = CadDocument.Open(path);
@@ -433,6 +440,122 @@ namespace OpenCAD2D.UnitTest
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
+        public void AFileReplacedThoughTheHandleStillAnswers_IsNotSavedOver(bool sameSize)
+        {
+            string path = Drawing();
+            CadDocument document = CadDocument.Open(path);
+            document.LockFile();
+            Draw(document);
+            LoseTheHoldUnnoticed(document);
+
+            if (sameSize)
+            {
+                string theirCopy = path + ".theirs";
+                File.Copy(path, theirCopy);
+                File.SetLastWriteTimeUtc(theirCopy, DateTime.UtcNow.AddHours(1));
+                File.Replace(theirCopy, path, null);
+            }
+            else
+            {
+                SavedByAnother(path);
+            }
+
+            byte[] theirs = File.ReadAllBytes(path);
+
+            Assert.Throws<UnauthorizedAccessException>(() => document.Save());
+
+            Assert.Equal(theirs, File.ReadAllBytes(path));
+            Assert.True(document.IsReadOnly);
+            document.UnlockFile();
+        }
+
+        [Theory]
+        // Held, size, time and index as they were.
+        [InlineData(10, 1, 5, 10, 1, 5, false, false)]
+        // Another size, or another time and another index: overwritten whatever the handle says.
+        [InlineData(10, 1, 5, 11, 1, 5, true, true)]
+        [InlineData(10, 1, 5, 10, 2, 6, true, true)]
+        // The time alone, as a sync client changes it: the handle is asked.
+        [InlineData(10, 1, 5, 10, 2, 5, true, false)]
+        [InlineData(10, 1, 5, 10, 2, 5, false, true)]
+        // A file system with no index to trust: by size and time, and never refused while the handle answers.
+        [InlineData(10, 1, 0, 10, 2, 6, true, false)]
+        [InlineData(10, 1, 5, 10, 2, 0, true, false)]
+        [InlineData(10, 1, 0, 10, 2, 0, false, true)]
+        public void WhatTellsAFileOverwritten(
+            long size,
+            long written,
+            ulong index,
+            long sizeNow,
+            long writtenNow,
+            ulong indexNow,
+            bool answers,
+            bool overwritten
+        ) =>
+            Assert.Equal(
+                overwritten,
+                CadDrawingLock.Changed((written, size, index), (writtenNow, sizeNow, indexNow), () => answers)
+            );
+
+        [Fact]
+        public void AnIndexThatIsNotTheSameAskedTwice_IsNotTrusted()
+        {
+            Assert.Equal((1L, 10L, 0UL), CadDrawingLock.Steady((1, 10, 5), (1, 10, 6)));
+            Assert.Equal((1L, 10L, 5UL), CadDrawingLock.Steady((1, 10, 5), (1, 10, 5)));
+        }
+
+        [Fact]
+        public void ALockThatCouldNotHold_StillNoticesAnothersSave()
+        {
+            string path = Drawing();
+            CadDocument document = CadDocument.Open(path);
+
+            using (AsAutoCadHolds(path))
+            {
+                document.LockFile();
+            }
+
+            Draw(document);
+            SavedByAnother(path);
+            byte[] theirs = File.ReadAllBytes(path);
+
+            Assert.Throws<UnauthorizedAccessException>(() => document.Save());
+
+            Assert.Equal(theirs, File.ReadAllBytes(path));
+            document.UnlockFile();
+        }
+
+        private sealed class While : IProgress<double>
+        {
+            private readonly Action _told;
+
+            public While(Action told) => _told = told;
+
+            public void Report(double value) => _told();
+        }
+
+        [Theory]
+        [InlineData("plan.dwg")]
+        [InlineData("plan.dxf")]
+        public void TheFileIsHeldWhileASaveWritesIt(string name)
+        {
+            string path = Drawing(name);
+            CadDocument document = CadDocument.Open(path);
+            document.LockFile();
+            Draw(document);
+            bool free = false;
+
+            document.SaveAs(path, new While(() => free |= CanWrite(path)));
+
+            Assert.False(free);
+            Assert.False(CanWrite(path));
+            Assert.Equal(2, CadDocument.Open(path).EntityCount);
+            document.UnlockFile();
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
         public void AHoldLost_OrATimeChanged_Alone_SavesAsEver(bool lost)
         {
             string path = Drawing();
@@ -468,7 +591,7 @@ namespace OpenCAD2D.UnitTest
             document.LockFile();
             Draw(document);
             document.SaveCopy(path, null);
-            LoseTheHold(document);
+            LoseTheHoldUnnoticed(document);
             Draw(document);
 
             document.Save();
@@ -511,20 +634,21 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TwoProgramsAskingAtOnce_NeverBothHoldADrawing()
+        public void ProgramsAskingAtOnce_OneHoldsTheDrawing_AndTheOthersAreToldWhyNot()
         {
             string path = Drawing();
 
-            for (int round = 0; round < 40; round++)
+            for (int round = 0; round < 60; round++)
             {
-                var held = new CadDrawingLock[2];
-                using var start = new System.Threading.Barrier(2);
+                var held = new CadDrawingLock[4];
+                var why = new string[4];
+                using var start = new System.Threading.Barrier(4);
                 System.Threading.Thread[] programs = Enumerable
-                    .Range(0, 2)
+                    .Range(0, 4)
                     .Select(i => new System.Threading.Thread(() =>
                     {
                         start.SignalAndWait();
-                        held[i] = CadDrawingLock.TryTake(path, out _);
+                        held[i] = CadDrawingLock.TryTake(path, out why[i]);
                     }))
                     .ToArray();
 
@@ -538,9 +662,13 @@ namespace OpenCAD2D.UnitTest
                     program.Join();
                 }
 
-                Assert.False(held[0] != null && held[1] != null, "Both hold it, round " + round);
-                held[0]?.Dispose();
-                held[1]?.Dispose();
+                Assert.True(held.Count(h => h != null) == 1, held.Count(h => h != null) + " hold it, round " + round);
+                Assert.All(Enumerable.Range(0, 4).Where(i => held[i] == null), i => Assert.NotNull(why[i]));
+
+                foreach (CadDrawingLock one in held)
+                {
+                    one?.Dispose();
+                }
             }
 
             Assert.True(CanWrite(path));

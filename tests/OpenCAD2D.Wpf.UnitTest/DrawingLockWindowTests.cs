@@ -311,6 +311,43 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void AnExtensionThatThrows_WhileADrawingOpensInTheBackground_LetsItGo()
+        {
+            OnWindowThread(() =>
+            {
+                using (var folder = new TestFolder())
+                {
+                    string path = Drawing(folder);
+                    MainViewModel model = Window(folder);
+                    model.AddExtension(
+                        new Meanwhile { Opened = d => throw new InvalidOperationException("The extension's fault.") }
+                    );
+                    var frame = new DispatcherFrame();
+                    Exception thrown = null;
+                    Dispatcher.CurrentDispatcher.UnhandledException += (s, e) =>
+                    {
+                        thrown = e.Exception;
+                        e.Handled = true;
+                        frame.Continue = false;
+                    };
+                    var timeout = new DispatcherTimer(
+                        TimeSpan.FromSeconds(30),
+                        DispatcherPriority.Normal,
+                        (s, e) => frame.Continue = false,
+                        Dispatcher.CurrentDispatcher
+                    );
+                    model.OpenAsync(path);
+                    Dispatcher.PushFrame(frame);
+                    timeout.Stop();
+
+                    Assert.IsType<InvalidOperationException>(thrown);
+                    Assert.False(File.Exists(Path.ChangeExtension(path, ".dwl")));
+                    AsAutoCadHolds(path).Dispose();
+                }
+            });
+        }
+
+        [Fact]
         public void AStoppedOpening_LetsGo()
         {
             OnWindowThread(() =>
@@ -339,11 +376,17 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     string path = Drawing(folder);
                     MainViewModel model = Window(folder);
+                    CadDocument behind = null;
+                    Func<string, IProgress<double>, CancellationToken, CadDocument> read = model.ReadOpening;
+                    model.ReadOpening = (p, progress, stop) => behind = read(p, progress, stop);
                     Task<bool> opened = model.OpenAsync(path);
 
                     Assert.True(model.Open(path));
 
                     Assert.True(Wait(opened));
+
+                    // The document read in the background and dropped watches no folder.
+                    Assert.True(behind == null || behind.Xrefs.IsDisposed);
                     Assert.False(model.Document.IsReadOnly);
                     Assert.True(model.CloseDocument());
                     Assert.False(File.Exists(Path.ChangeExtension(path, ".dwl")));
@@ -378,7 +421,13 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Contains("Use Save As", Assert.Single(shown), StringComparison.Ordinal);
                 Assert.Equal("plan.dwg - Read Only*", model.Title);
                 Assert.True(Row(model, "plan.dwg").IsReadOnly);
-                Assert.True(model.SaveAs(Path.Combine(folder.FullPath, "mine.dwg")));
+
+                // Read again, it is their drawing, held anew and written like any other.
+                Assert.True(model.Reload(path, discardChanges: true));
+                Assert.False(model.Document.IsReadOnly);
+                Assert.Equal("plan.dwg", model.Title);
+                Draw(model.Document);
+                Assert.True(model.Save());
                 Assert.True(model.CloseDocument());
             }
         }

@@ -460,6 +460,9 @@ namespace OpenCAD2D
                 : CadPathType.None;
         }
 
+        /// <summary>Whether the references have been let go, their folders watched no more.</summary>
+        internal bool IsDisposed => Volatile.Read(ref _disposed);
+
         /// <summary>Stops watching every folder.</summary>
         public void Dispose()
         {

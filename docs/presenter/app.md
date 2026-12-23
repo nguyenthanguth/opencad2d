@@ -521,10 +521,14 @@ not by the notes, and so does the app: the `.dwl` an app that was killed left be
 the next open.
 
 A hold can be lost while the drawing is open: the machine sleeps, or a network share drops the connection, and another
-program then opens the file and saves it. A save does not take that work away. Where the hold no longer answers and the
-file's time or size is not what the app left, the command line says "D:\plan.dwg was changed by another program after the
-hold on it was lost.", the drawing is read-only from then on, and Save As keeps your changes in another file. A file the
-app still holds is saved as ever, whatever its time says.
+program then opens the file and saves it. A save does not take that work away. Before it writes, the app asks for the
+file's size, time and identity (the volume's number for the file, which a save that puts a new file in place changes).
+Another size, or another time and identity, or, where the hold no longer answers, another of either, means that another
+program wrote the file: the command line says "D:\plan.dwg was changed by another program after the hold on it was
+lost.", the drawing is read-only from then on, and Save As keeps your changes in another file. Reading the drawing again
+from its file makes it writable. A file the app still holds is saved as ever, whatever its time says. On a volume that
+gives no lasting identity (FAT, some network storage), a share that was cut can hide a change that leaves the size as it
+was. A save keeps the file held while it writes the new one and lets it go only as that takes its place.
 
 A drawing opened read-only has "- Read Only" after its name in the title bar and a lock on its row of the Drawings list.
 It can be edited. QSAVE (and Ctrl+S) says `Drawing file is write protected.`, in a box as AutoCAD's that adds that Save

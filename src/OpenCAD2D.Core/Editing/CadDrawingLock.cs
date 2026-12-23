@@ -33,8 +33,9 @@ namespace OpenCAD2D
         private FileStream _dwl;
         private FileStream _dwl2;
 
-        // The time and size of the file as the hold last knew them: as it was held, then as each save of the drawing left it.
-        private (long Written, long Size)? _held;
+        // The time, size and index of the file as the lock last knew them: as it was taken, held or not, then as each save of
+        // the drawing left it.
+        private (long Written, long Size, ulong Index)? _held;
 
         private CadDrawingLock(string path) => Path = path;
 
@@ -69,25 +70,38 @@ namespace OpenCAD2D
         /// <param name="taken">Why the drawing may only be opened read-only; null where it may be written.</param>
         internal static CadDrawingLock TryTake(string path, out string taken)
         {
-            taken = Probe(path, OpenToWrite, out FileStream probe);
+            // Programs that ask at once can stand in each other's way, each finding the other's question in the file, so that
+            // none gets the hold and none a reason: asked again then, each after its own wait of 5 to 45 ms.
+            var wait = new Random(Guid.NewGuid().GetHashCode());
 
-            if (probe == null)
+            for (int attempt = 1; ; attempt++)
             {
-                return null;
+                taken = Probe(path, OpenToWrite, out FileStream probe);
+
+                if (probe == null)
+                {
+                    return null;
+                }
+
+                probe.Dispose();
+                CadDrawingLock held = Take(path, !path.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase));
+
+                if (held._drawing != null)
+                {
+                    return held;
+                }
+
+                // Another got it between the question and the hold.
+                held.Dispose();
+                taken = TakenBy(path);
+
+                if (taken != null || attempt == 8)
+                {
+                    return null;
+                }
+
+                Thread.Sleep(wait.Next(5, 46));
             }
-
-            probe.Dispose();
-            CadDrawingLock held = Take(path, !path.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase));
-
-            if (held._drawing != null)
-            {
-                return held;
-            }
-
-            // Another got it between the question and the hold.
-            held.Dispose();
-            taken = TakenBy(path);
-            return null;
         }
 
         private static FileStream OpenToWrite(string file) =>
@@ -145,33 +159,75 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The time a file was last written and its size, those of the file a link leads to; null where it is not there or
-        /// cannot be asked.
+        /// The time a file was last written, its size and its index on its volume, those of the file a link leads to; null
+        /// where it is not there or cannot be asked, as on a share that does not answer. Asked of the server itself.
         /// </summary>
-        internal static (long Written, long Size)? Stamp(string path) => CadPaths.WrittenAndSize(path);
+        internal static (long Written, long Size, ulong Index)? Stamp(string path) => CadPaths.WrittenAndSize(path);
 
         /// <summary>
-        /// Whether the hold was lost and the file written since: the handle no longer answers, as after the machine slept or a
-        /// share dropped the connection, and the file's time or size are not those the hold knew. Never so by the time alone: a
-        /// file still held cannot have been written by another.
+        /// Whether another has written the file since the lock last knew it (<see cref="Changed"/>). False where the file
+        /// cannot be asked about: the save then says what is wrong itself.
         /// </summary>
         internal bool IsOverwritten()
         {
-            if (_held == null || Answers())
+            if (_held == null)
             {
                 return false;
             }
 
-            (long, long)? now = Stamp(Path);
-            return now != null && !now.Equals(_held);
+            (long Written, long Size, ulong Index)? now = Stamp(Path);
+            return now != null && Changed(_held.Value, now.Value, Answers);
         }
 
-        /// <summary>Takes the file as it is now for the drawing's own: a save of the drawing has just written it.</summary>
-        internal void Wrote() => _held = Stamp(Path) ?? _held;
+        /// <summary>
+        /// Whether a file is not the one that was held. Another size, or both another time and another index, is another's
+        /// writing whatever the handle says: a file really held can be neither resized nor replaced, and Windows answers for a
+        /// handle whose connection to a share is gone out of what it kept. The time alone, or the index alone, is so only where
+        /// the handle no longer answers: a sync client sets the time of a file held. An index of 0 is none to go by.
+        /// </summary>
+        internal static bool Changed(
+            (long Written, long Size, ulong Index) held,
+            (long Written, long Size, ulong Index) now,
+            Func<bool> answers
+        )
+        {
+            bool touched = now.Written != held.Written;
+            bool replaced = held.Index != 0 && now.Index != 0 && now.Index != held.Index;
+
+            if (now.Size != held.Size || (touched && replaced))
+            {
+                return true;
+            }
+
+            return (touched || replaced) && !answers();
+        }
+
+        /// <summary>
+        /// The stamp to go by of one asked twice: its index none where the two differ, as a file system that makes the index up
+        /// at each opening gives, so that it never tells a file replaced that was not.
+        /// </summary>
+        internal static (long Written, long Size, ulong Index)? Steady(
+            (long Written, long Size, ulong Index)? first,
+            (long Written, long Size, ulong Index)? again
+        ) =>
+            first == null || again == null || first.Value.Index == again.Value.Index
+                ? first
+                : (first.Value.Written, first.Value.Size, 0UL);
+
+        /// <summary>Takes the file as it is now for the drawing's own: it is being taken, or a save of the drawing has just written it.</summary>
+        internal void Wrote() => _held = Steady(Stamp(Path), Stamp(Path)) ?? _held;
+
+        /// <summary>What a test answers for the handle, as Windows answers for a share out of what it kept; null asks the handle.</summary>
+        internal Func<bool> Answering { get; set; }
 
         /// <summary>Whether the file is held and the handle that holds it still reaches it.</summary>
         internal bool Answers()
         {
+            if (Answering != null)
+            {
+                return Answering();
+            }
+
             if (_drawing == null)
             {
                 return false;
@@ -209,10 +265,8 @@ namespace OpenCAD2D
             var taken = new CadDrawingLock(path);
             taken.Hold();
 
-            if (taken._drawing != null)
-            {
-                taken.Wrote();
-            }
+            // Known even where it could not be held, so that a later save notices another's writing.
+            taken.Wrote();
 
             // Notes are written only beside a file this holds: those of another that holds it are theirs.
             if (notes && taken._drawing != null)

@@ -29,6 +29,10 @@ namespace OpenCAD2D.Wpf
         > PrepareOpeningDisplay { get; set; } =
             (document, space, progress, stop) => document.PrepareDisplay(space, progress, stop);
 
+        /// <summary>What reads the file of an opening on its worker; a test keeps the document read.</summary>
+        internal Func<string, IProgress<double>, CancellationToken, CadDocument> ReadOpening { get; set; } =
+            (path, progress, stop) => CadDocument.Open(path, progress, stop);
+
         /// <summary>
         /// Gets or sets whether <see cref="Open(string)"/> opens a file in the background, as <see cref="OpenAsync(string)"/> does: false, the
         /// default, opens it before returning, as a test or a screenshot needs; the app's window sets it.
@@ -243,7 +247,7 @@ namespace OpenCAD2D.Wpf
 
                         try
                         {
-                            opened = CadDocument.Open(full, started.Reading, stop);
+                            opened = ReadOpening(full, started.Reading, stop);
                             return opened;
                         }
                         finally
@@ -300,6 +304,9 @@ namespace OpenCAD2D.Wpf
 
             if (already != null)
             {
+                // Dropped unshown, and told to no extension: only what it watches is let go.
+                read.Result?.Xrefs.Dispose();
+                read.Result?.DisposeOleWatch();
                 End(opening);
                 Show(already);
                 Finish(opening, true);
@@ -326,9 +333,23 @@ namespace OpenCAD2D.Wpf
                 document.LockFile(held);
             }
 
-            foreach (CadWorkspaceExtension extension in _extensions)
+            bool told = false;
+
+            try
             {
-                extension.DocumentOpened(document);
+                foreach (CadWorkspaceExtension extension in _extensions)
+                {
+                    extension.DocumentOpened(document);
+                }
+
+                told = true;
+            }
+            finally
+            {
+                if (!told)
+                {
+                    document.UnlockFile();
+                }
             }
 
             // The fonts and folders the display is drawn with, set as Attach sets them, and what the fonts say kept to be

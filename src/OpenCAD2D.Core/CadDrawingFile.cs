@@ -882,6 +882,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// What a save on this thread is told just before a finished file is put in the place of the one at a path, so that a
+        /// drawing held is let go for that alone; what it gives is disposed once the file is there. Null for nothing.
+        /// </summary>
+        [ThreadStatic]
+        internal static Func<string, IDisposable> Replacing;
+
+        /// <summary>
         /// Writes a file so that it is never half written: <paramref name="write"/> writes it to a temporary file beside it (a
         /// GUID in its name, ending in .tmp), which is flushed to the disk, then put in the place of the file at the path, as
         /// <see cref="CadSettingsFile"/> puts the app's own files: a file that is a symbolic link is written where the link
@@ -937,7 +944,11 @@ namespace OpenCAD2D
                 }
 
                 finished = true;
-                PutInPlace(temporary, target, keepBackup, replace, ref keepTemporary);
+
+                using (Replacing?.Invoke(resolved))
+                {
+                    PutInPlace(temporary, target, keepBackup, replace, ref keepTemporary);
+                }
 
                 // Explorer can miss the notices of the replace and show the old names until it is refreshed.
                 ShellNotice.FolderChanged(CadSettingsFile.DirectoryOf(target));

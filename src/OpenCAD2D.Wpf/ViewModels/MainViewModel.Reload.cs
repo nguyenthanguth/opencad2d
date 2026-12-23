@@ -77,7 +77,8 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            if (old.IsReadOnly)
+            // A drawing whose hold was lost is read here as the other left it: written like any other again.
+            if (old.IsReadOnly && !old.HoldWasLost)
             {
                 document.OpenedReadOnly(old.ReadOnlyReason);
             }
@@ -108,8 +109,8 @@ namespace OpenCAD2D.Wpf
             file.Views.Clear();
             PluginDocuments.RaiseDestroyed(old);
 
-            // A hold that was lost is let go, and the file held anew below.
-            if (held != null && held.Answers())
+            // A hold that was lost, or one of the file as it was before another wrote it, is let go and the file held anew.
+            if (held != null && !held.IsOverwritten() && held.Answers())
             {
                 document.LockFile(held);
             }
