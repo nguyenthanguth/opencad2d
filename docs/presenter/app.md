@@ -1421,11 +1421,22 @@ this copy last loaded or saved under an exclusive file lock (`settings.json.lock
 may be changed but none created, it falls back after a short retry to a path-keyed named mutex
 `Local\OpenCAD2D.Settings.<SHA-256>` so saves still serialize and write over the file via `CadSettingsFile.Replacing`),
 merging `commandUses` counts additively so settings saved by another running copy of OpenCAD2D (or a hand edit made while
-the app runs) are preserved per key. Options' Apply and OK also diff the dialog's values against what it opened with
+the app runs) are preserved per key. A list is merged entry by entry: an entry this copy added or changed is written, one it
+removed goes, and the entries the file holds besides stay (the workspaces, ETRANSMIT setups and content types by their name,
+plugin settings by plugin and setting, plugin snaps by keyword, corrections by the two words, files always loaded by their
+path (so that one forgotten goes whichever version of it was approved, and of two approvals the later save wins),
+`TRUSTEDPATHS` folder by folder, the folder, startup, status bar and palette lists by the entry, upper and lower case the
+same). Recent Commands, the recent sheet sets
+and the custom image sizes keep the newest first: what this copy used since its last save goes to the top, and each list is
+cut to its usual length. A command or sheet set used again that was already this copy's newest is not moved in the file.
+Recent files are merged by path and ordered by the date opened, the pinned ones first in the order they were pinned; a file
+taken off the list by hand in one copy goes, even where another opened or pinned it since, one that only dropped out of a
+copy's full list stays while the file has room, and one pinned in one copy stays pinned when another opens it. Where two
+copies change the same value or the same entry, the one that saves last wins. A copy does not read what the others saved
+while it runs: it shows it from its next start. Options' Apply and OK also diff the dialog's values against what it opened with
 (or last applied) and overlay only the keys the dialog changed onto the live window settings, so palette bounds, status bar
 items, toggles and records changed by another path while the dialog is open are kept immediately without waiting for a
-restart; when both copies change any list (for example `recentFiles`, `recentCommands`,
-`autoCorrections`), the last writer's whole array wins. The lock runs on the UI thread for `SettingsChanged`, DYN/OSNAP
+restart. The lock runs on the UI thread for `SettingsChanged`, DYN/OSNAP
 toggles and dialog saves, waiting up to 3 seconds while another copy holds it before throwing (and throwing on access denied
 to an existing `.lock` rather than writing without a lock), in which case callers log the error; that save is skipped, and
 the change goes out with the next save that succeeds. Where there is no file yet or where the file does not read
