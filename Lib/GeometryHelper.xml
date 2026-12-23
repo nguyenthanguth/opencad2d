@@ -73324,7 +73324,8 @@
             the log; in a target of R12 an arrow block's (DIMBLK, DIMBLK1, DIMBLK2) names the block by its name, a 1070 of 5, 6 or
             7 then a 1000, as R12 writes it, where the target has a block of that name. A pointer to an entity copied with the one being added, as a table cell's to an attribute definition (331) of the block
             copied with the table, names its copy; such a pointer left out takes its value (300) with it, the cell's count (179)
-            made to agree. A LEADER whose annotation (340) is left out points to none (73 of 3). While blocks are being copied
+            made to agree. A LEADER whose annotation (340) is left out points to none (73 of 3), and a 3DSOLID whose history
+            (350) is left out names none (350 of 0). While blocks are being copied
             with an entity, a pointer to an entity of the drawing copied from, and a HATCH's handle of a boundary object (330),
             is held back, marked, to be taken to its copy once every entity is written (<see cref="M:GeometryHelper.Dxf.DxfFile.TranslateDeferred"/>), and
             <paramref name="deferred"/> says so. A MULTILEADER's attribute definition (its 330 after its own marker) names the
@@ -75520,6 +75521,9 @@
             are taken out in that order.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.ByteRange.Zero">
+            <summary>Whether a 0, the handle of nothing, is written where the bytes left out stood.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.SaveWithoutSkipped(System.String,System.Collections.Generic.HashSet{System.UInt64})">
             <summary>
             Saves the file to <paramref name="path"/> while streaming out paired dictionary entries (name 3 + pointer
@@ -75599,7 +75603,9 @@
             <summary>
             Finds the exact byte ranges of pairs to omit from <paramref name="record"/>: paired dictionary entries
             (name 3 + pointer 350/360) in OBJECTS and <c>330</c> reactor entries inside <c>{ACAD_REACTORS</c> (plus the
-            opening and closing 102 lines when emptied) pointing at handles in <paramref name="absent"/>. Stops at group
+            opening and closing 102 lines when emptied) pointing at handles in <paramref name="absent"/>, and the value of the
+            history pointer (350) of a 3DSOLID that names one, which is written as 0: AutoCAD reads no solid without the group,
+            and EXPLODE of a block gave nothing for one that named a history the file lacked. Stops at group
             1001 so extended data (including 1005 handles) is never altered.
             </summary>
         </member>
@@ -76860,6 +76866,12 @@
             would be taken for one of the drawing it was copied from; null for any other item. Only
             <c>DxfBlockTableRecord.AppendEntity</c> brings such a copy in: the copies <c>DxfDatabase.Insert</c> and
             <c>WblockCloneObjects</c> make, and those of the entities of a block copied, are the library's own and given none.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfItem.PlacedInSpace">
+            <summary>
+            Whether a copy in no file of an ATTDEF was placed in model space or paper space, where it is fitted by its tag, or
+            in a block, where by its value; null for any other item.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfItem.Piece">
@@ -81945,6 +81957,9 @@
         <member name="M:GeometryHelper.Dxf.DxfAttributeDefinition.Appending(GeometryHelper.Dxf.DxfBlockTableRecord)">
             <summary>Refuses a definition with no tag, which AutoCAD and ezdxf do not keep, or with a text style the file has not.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfAttributeDefinition.Copied(GeometryHelper.Dxf.DxfEntity)">
+            <inheritdoc/>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfAttributeDefinition.GroupOrder">
             <inheritdoc/>
         </member>
@@ -82702,6 +82717,11 @@
             which has no such type.
             </para>
             <para>
+            An attribute definition of the block that comes out of an INSERT of model space or paper space is placed by its tag
+            before it is moved, where the drawing has its fonts, as AutoCAD 2021 does: held by the right at -20 and inserted at a
+            scale of -1, 1, it comes out held at 20 and reads from there on.
+            </para>
+            <para>
             What exploding makes is counted before any INSERT of the block is exploded in its turn, and held to the bound the reader
             holds the INSERTs it places to, <see cref="P:GeometryHelper.Dxf.DxfReadOptions.MaxPlacedEntities"/>'s 2 000 000: each entity given, and each
             INSERT moved or exploded on the way through the nest; past it, nothing is given. A block of 100 INSERTs, each turned by 20 degrees, of a block of 100 INSERTs turned by 10
@@ -82919,10 +82939,10 @@
         <member name="P:GeometryHelper.Dxf.DxfBlockReference.CellCount">
             <summary>How many cells the INSERT places its block in: 1, a MINSERT's columns by its rows.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.FirstCell">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.FirstCell(System.Boolean)">
             <summary>The entities of the block placed where the INSERT puts its first cell, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> gives those of an INSERT.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.ExplodeKeeping(System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean})">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.ExplodeKeeping(System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean},System.Boolean)">
             <summary>
             The entities <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> gives of an INSERT, but only of those entities of its block that a test keeps, so
             that the others are neither copied nor moved. The test is given each entity as the block holds it, in the block's
@@ -82943,7 +82963,7 @@
             them. An INSERT that stays one keeps what its block has. An entity that makes nothing for having nothing to show, as
             an empty TEXT, is not counted. Empty where exploding loses nothing. An explode is made and thrown away where the
             block, or one it places, holds anything that could be lost. A test given leaves out of the count the entities of the
-            block it turns down, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.ExplodeKeeping(System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean})"/> leaves them out of the pieces.
+            block it turns down, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.ExplodeKeeping(System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean},System.Boolean)"/> leaves them out of the pieces.
             </summary>
             <exception cref="T:System.ArgumentException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> throws it.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> throws it.</exception>
@@ -83034,7 +83054,7 @@
             carried with it, before its record is written.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32,System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean},System.Collections.Generic.List{System.String})">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32,System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean},System.Collections.Generic.List{System.String},System.Boolean)">
             <summary>
             The entities of the INSERT's block placed where it puts them, its ATTDEFs among them, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> gives
             them: its block found in a file where the INSERT is a copy in none.
@@ -83046,7 +83066,7 @@
             of the text, which AutoCAD 2021 has no object for once the drawing is open. Gives how many were taken out.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{System.String})">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{System.String},System.Boolean)">
             <summary>
             Places entities of the block, in its coordinates, where the INSERT puts them: each one a copy of itself moved, where
             its class holds the placing; an INSERT that cannot hold it exploded in its turn and its parts placed so; any other,
@@ -83055,14 +83075,14 @@
             before any of them is exploded.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.TransformExploded(GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3)">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.TransformExploded(GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean)">
             <summary>
             Transforms a block entity into its exploded placement: resets group 51 (<see cref="P:GeometryHelper.Dxf.DxfDimension.HorizontalRotation"/>)
             to 0 on non-ordinate dimensions exploded from a 3D-uniform insert, matching AutoCAD 2021, and unlinks any MTEXT
             columns.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceShearedNested(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.List{System.String})">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceShearedNested(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.List{System.String},System.Boolean)">
             <summary>
             Explodes a nested INSERT that could not hold <paramref name="outerPlacing"/> (sheared). A dimension in it is
             transformed once by the composed transform <c>outerPlacing * innerPlacing</c>, so its horizontal direction (51)
@@ -83081,20 +83101,20 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.Counted(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfBlockReference.Walk)">
             <summary>
-            Counts what <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32,System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean},System.Collections.Generic.List{System.String})"/> gives of the INSERT's block without making it: the INSERTs among the parts, each moved,
+            Counts what <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32,System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean},System.Collections.Generic.List{System.String},System.Boolean)"/> gives of the INSERT's block without making it: the INSERTs among the parts, each moved,
             are given back to be placed again; every other part is counted alone.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.CountPlaced(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockReference})">
             <summary>
-            Counts entities of a block placed as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{System.String})"/> places them: one for each that is not an INSERT, one for
+            Counts entities of a block placed as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{System.String},System.Boolean)"/> places them: one for each that is not an INSERT, one for
             each INSERT moved, kept in the list to be placed again, and one for each INSERT exploded in its turn, whose parts are
             counted so; an INSERT exploded of a block already on the walk's path refused.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.CountExploded(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockReference})">
             <summary>
-            Counts an INSERT of the block exploded in its turn, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{System.String})"/> explodes it: one for it, and its parts
+            Counts an INSERT of the block exploded in its turn, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{System.String},System.Boolean)"/> explodes it: one for it, and its parts
             placed so; refused when its block is already on the walk's path, being exploded further out.
             </summary>
         </member>
@@ -85072,6 +85092,9 @@
             <see cref="P:GeometryHelper.Dxf.DxfDBText.Position"/>.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDBText.HasFonts">
+            <summary>Whether the text has fonts to be measured by: its drawing's, or those of the drawing it was copied from.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDBText.DrawingFonts">
             <summary>The font resolver of the drawing holding this text (or the drawing it was copied from).</summary>
         </member>
@@ -85084,7 +85107,7 @@
             (<see cref="P:GeometryHelper.Dxf.DxfDBText.IsMeasured"/>).
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDBText.Words(System.Double,System.Double,GeometryHelper.Dxf.DxfFont@,GeometryHelper.Dxf.DxfFonts.Big@,System.Boolean@)">
+        <member name="M:GeometryHelper.Dxf.DxfDBText.Words(System.Double,System.Double,GeometryHelper.Dxf.DxfFont@,GeometryHelper.Dxf.DxfFonts.Big@,System.Boolean@,System.String)">
             <summary>
             The text's words measured in the SHX or TrueType font of its style at a height and width factor, where its drawing's
             <see cref="P:GeometryHelper.Dxf.DxfDatabase.FontSearchPath"/> finds it, a copy in no file measured in the drawing it was copied from; null
@@ -85093,7 +85116,7 @@
             2021 draws from the big font by its two bytes, whatever its code page (check F1a), and the words read in their own.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDBText.Realign">
+        <member name="M:GeometryHelper.Dxf.DxfDBText.Realign(System.Boolean)">
             <summary>
             Puts the text where its words stand about its second point, as AutoCAD 2021's <c>AdjustAlignment</c> puts it, where the
             drawing's <see cref="P:GeometryHelper.Dxf.DxfDatabase.FontSearchPath"/> finds the SHX or TrueType font of its style; nothing elsewhere, or for a text
@@ -85132,7 +85155,7 @@
             3 high at (20, 40), its ink 8.445 wide, mirrored across x = 40 stands at (51.555, 40), still reading along x, and
             mirrored across the plane it lies in at (28.445, 40) on the normal (0, 0, -1), its first point (-28.445, 40) there.
             A text held by a second point is turned over with its first point (10) worked out from that point as
-            <see cref="M:GeometryHelper.Dxf.DxfDBText.Realign"/> works it out, and both points carried, as AutoCAD 2021 carries them (probed on 196 texts, 14
+            <see cref="M:GeometryHelper.Dxf.DxfDBText.Realign(System.Boolean)"/> works it out, and both points carried, as AutoCAD 2021 carries them (probed on 196 texts, 14
             modes, in 4 planes at 3 angles, under 7 mirrors): those held by the left, the centre or the right of their ink at the
             baseline, the bottom, the middle or the top (72 of 0 to 2, 73 of 1 to 3, and 1 with 73 of nought) as one aligned left
             on its baseline is, "ABC" centred on (30, 45), its first point (26, 45), across x = 40 standing at (45.555, 45)
@@ -85173,19 +85196,19 @@
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.Refit">
-            <summary>The height of an aligned text, or the width factor of a fitted one, worked out anew after its first point is set, as <see cref="M:GeometryHelper.Dxf.DxfDBText.Realign"/> works it out; nothing for a text of another justification, whose first point is its own.</summary>
+            <summary>The height of an aligned text, or the width factor of a fitted one, worked out anew after its first point is set, as <see cref="M:GeometryHelper.Dxf.DxfDBText.Realign(System.Boolean)"/> works it out; nothing for a text of another justification, whose first point is its own.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.Placed(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Int32,System.Int32,System.Double,System.Double,System.Double,System.Double,System.Double,GeometryHelper.Dxf.DxfTextLine,System.Boolean)">
             <summary>
             Where a text's first point stands, in the system of its plane, for its words held by its second point as its modes
-            say, turned by an angle in degrees, as <see cref="M:GeometryHelper.Dxf.DxfDBText.Realign"/> works it out; null for modes AutoCAD has no place for, for
+            say, turned by an angle in degrees, as <see cref="M:GeometryHelper.Dxf.DxfDBText.Realign(System.Boolean)"/> works it out; null for modes AutoCAD has no place for, for
             words of no box, and for one at the bottom with a big font that is not read. One at the bottom with a big font that is
             stands on the big font's depth, as AutoCAD 2021 stands it whatever its letters (checks F1a and F3): txt and gbcbig 4
             high 32 up, its depth 64 over its height 8. The words measured already at the height and width factor are given where
             they are.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDBText.Fit(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.Int32,System.Double,System.Double,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfDBText.Fit(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Int32,System.Double,System.Double,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Boolean)">
             <summary>
             The height of an aligned text, or the width factor of a fitted one, its two points apart over the right of the box of
             its words (or over the downward reach <c>-bottom</c> for a vertical aligned text) gives the one it has, as AutoCAD 2021
@@ -87706,7 +87729,7 @@
             <exception cref="T:System.NotSupportedException">Thrown for a <see cref="T:GeometryHelper.Dxf.DxfUnknownEntity"/> other than an MLINE or a REGION given another transformation
             than the identity.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfEntity.TransformedCopy(GeometryHelper.Geometry.GeoTransform3,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfEntity.TransformedCopy(GeometryHelper.Geometry.GeoTransform3,System.Boolean,System.Nullable{System.Boolean})">
             <summary>
             A copy of the entity moved by a transformation, as <see cref="M:GeometryHelper.Dxf.DxfEntity.GetTransformedCopy(GeometryHelper.Geometry.GeoTransform3)"/> gives one where
             <paramref name="shownAlone"/> is true; where it is false, every context of an annotative text moved with it, as its
