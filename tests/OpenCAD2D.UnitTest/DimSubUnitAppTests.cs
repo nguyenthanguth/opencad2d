@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -83,6 +84,49 @@ namespace OpenCAD2D.UnitTest
             double half = Width("111.1");
 
             Assert.Equal(half, Width("\\S111.1~.7.77;"), 1);
+        }
+
+        [Fact]
+        public void AStackOfDimtaln_BreaksTheLinesAsAToleranceStackDoes()
+        {
+            static (double Width, double Height) Laid(string contents, double width, bool columns)
+            {
+                var db = new DxfDatabase("AC1032");
+                db.TextStyleTable["Standard"].FileName = "opencad2d.shx";
+                var mtext = new DxfMText
+                {
+                    Contents = contents,
+                    TextHeight = 2.5,
+                    Width = width,
+                    Location = new GeoPoint3(0, 0, 0),
+                };
+
+                if (columns)
+                {
+                    mtext.ColumnType = DxfColumnType.StaticColumns;
+                    mtext.ColumnCount = 2;
+                    mtext.ColumnWidth = width;
+                    mtext.ColumnGutterWidth = 1;
+                }
+
+                db.ModelSpace.AppendEntity(mtext);
+                CadDocument document = CadDocument.From(db);
+                document.Fonts = new CadFonts(null, CadFonts.BuiltInName, null);
+                CadMTextLayout layout = document.LayoutOf((DxfMText)document.FindEntity(mtext.Handle));
+                return (Math.Round(layout.ActualWidth, 2), Math.Round(layout.ActualHeight, 1));
+            }
+
+            const string Words = "AA BB \\S111.1~.1.111; CC DD \\S2~.111.1; EE";
+
+            for (double width = 4; width <= 90; width += 0.25)
+            {
+                foreach (bool columns in new[] { false, true })
+                {
+                    var a = Laid(Words.Replace("~.", "^"), width, columns);
+                    var b = Laid(Words, width, columns);
+                    Assert.Equal((width, columns, a.Width, a.Height), (width, columns, b.Width, b.Height));
+                }
+            }
         }
     }
 }

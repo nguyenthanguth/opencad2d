@@ -886,7 +886,10 @@ namespace OpenCAD2D.Lisp
                         }
                         else
                         {
-                            liveBlock.AppendEntity(piece);
+                            using (CadDefinitionWords.Measuring(Document, s.Database, new[] { piece }))
+                            {
+                                liveBlock.AppendEntity(piece);
+                            }
                         }
 
                         addedHandles.Add(piece.Handle);
@@ -1041,7 +1044,7 @@ namespace OpenCAD2D.Lisp
 
             try
             {
-                pieces = source.Explode();
+                pieces = CadDefinitionWords.Explode(Document, source);
 
                 if (source is DxfBlockReference insert)
                 {

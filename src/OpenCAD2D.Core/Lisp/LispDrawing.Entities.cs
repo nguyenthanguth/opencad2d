@@ -2438,11 +2438,7 @@ namespace OpenCAD2D.Lisp
             {
                 if (text.IsMeasured)
                 {
-                    // An attribute definition is placed by its tag.
-                    if (!CadCommands.RealignByTag(document, text))
-                    {
-                        text.Realign();
-                    }
+                    CadCommands.Realign(document, text);
 
                     return;
                 }

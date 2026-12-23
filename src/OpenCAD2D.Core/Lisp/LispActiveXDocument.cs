@@ -1176,7 +1176,10 @@ namespace OpenCAD2D.Lisp
                         }
                         else
                         {
-                            liveBlock.AppendEntity(entity);
+                            using (CadDefinitionWords.Measuring(Document, s.Database, new DxfEntity[] { entity }))
+                            {
+                                liveBlock.AppendEntity(entity);
+                            }
                         }
 
                         afterAppend?.Invoke(s, liveSpace, entity);

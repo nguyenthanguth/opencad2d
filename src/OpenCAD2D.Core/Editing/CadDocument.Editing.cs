@@ -4784,7 +4784,11 @@ namespace OpenCAD2D
                 throw new ArgumentException("The space is one of another drawing.", nameof(space));
             }
 
-            space.Block.AppendEntity(entity);
+            using (CadDefinitionWords.Measuring(Document, Database, new DxfEntity[] { entity }))
+            {
+                space.Block.AppendEntity(entity);
+            }
+
             Added(space, entity);
             return entity;
         }
