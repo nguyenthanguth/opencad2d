@@ -3338,12 +3338,12 @@ namespace OpenCAD2D
                     }
 
                     var told = new List<string>();
-                    // AutoCAD 2021 writes the version of Options' "Save as", whatever the drawing was saved as.
-                    string version = c.Document.OptionsSaveVersion();
+                    // AutoCAD 2021 writes a DWG in the version of Options' "Save as", whatever the drawing was saved as, and a
+                    // DXF in that version only where the type there is a DXF's.
+                    bool dwg = CadDrawingFile.IsDwgName(full);
+                    string version = dwg ? c.Document.OptionsSaveVersion() : c.Document.OptionsDxfBlockVersion();
 
-                    if (
-                        CadDrawingFile.IsDwgName(full) && (version == "AC1032" || !CadDrawingFile.IsDwgVersion(version))
-                    )
+                    if (dwg && (version == "AC1032" || !CadDrawingFile.IsDwgVersion(version)))
                     {
                         version = null;
                     }

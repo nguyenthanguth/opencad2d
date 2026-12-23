@@ -60,6 +60,56 @@ namespace OpenCAD2D.UnitTest
             Assert.True(File.Exists(read.KeptAsidePath));
         }
 
+        private byte[] Locked()
+        {
+            new GlobalSettings { TrustedPaths = @"D:\one;D:\two", SecureLoad = 2 }.Save(File_);
+            return File.ReadAllBytes(File_);
+        }
+
+        [Fact]
+        public void AFileGoodAgainBeforeTheFirstSaveKeepsWhatItHolds()
+        {
+            byte[] whole = Locked();
+            File.WriteAllBytes(File_, whole.Take(whole.Length / 2).ToArray());
+            GlobalSettings read = GlobalSettings.Load(File_);
+            File.WriteAllBytes(File_, whole);
+
+            read.SaveChanged(File_);
+
+            Assert.Equal(@"D:\one;D:\two", Saved().TrustedPaths);
+            Assert.Equal(2, Saved().SecureLoad);
+        }
+
+        [Fact]
+        public void AWriterThatFinishesAfterTheLastReadKeepsWhatItWrote_WithOurChangeOnTop()
+        {
+            byte[] whole = Locked();
+            File.WriteAllBytes(File_, whole.Take(whole.Length / 2).ToArray());
+            int pauses = 0;
+            GlobalSettings read = GlobalSettings.LoadWithRetry(File_, () => pauses++);
+            Assert.Equal(3, pauses);
+            File.WriteAllBytes(File_, whole);
+
+            read.TrustedPaths = @"D:\three";
+            read.SaveChanged(File_);
+
+            Assert.Equal(@"D:\three;D:\one;D:\two", Saved().TrustedPaths);
+            Assert.Equal(2, Saved().SecureLoad);
+        }
+
+        [Fact]
+        public void AFileThatStaysBrokenIsWrittenWhole()
+        {
+            File.WriteAllText(File_, "{ \"security\": {", new UTF8Encoding(false));
+            GlobalSettings read = GlobalSettings.Load(File_);
+            read.TrustedPaths = @"D:\three";
+
+            read.SaveChanged(File_);
+
+            Assert.False(Saved().DidNotParse);
+            Assert.Equal(@"D:\three", Saved().TrustedPaths);
+        }
+
         [Theory]
         [InlineData(@"D:/share", @"D:\share")]
         [InlineData(@"d:/share/", @"D:\Share")]

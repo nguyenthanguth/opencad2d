@@ -89,6 +89,23 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void AFileGoodAgainAfterTheStart_KeepsItsTrustWhenTheWindowSaves()
+        {
+            new GlobalSettings { TrustedPaths = @"D:\one;D:\two", SecureLoad = 2 }.Save(SettingsFile);
+            byte[] whole = File.ReadAllBytes(SettingsFile);
+            File.WriteAllText(SettingsFile, "{ \"security\": {", new UTF8Encoding(false));
+            MainViewModel model = Model(GlobalSettings.Load(SettingsFile));
+            File.WriteAllBytes(SettingsFile, whole);
+
+            Assert.True(model.Open(_folder.Write("room.dxf", TestFiles.Room(out _, out _))));
+            model.Session.LoadSecurity.TrustedPaths = @"D:\more";
+
+            GlobalSettings saved = GlobalSettings.Load(SettingsFile);
+            Assert.Equal(@"D:\more;D:\one;D:\two", saved.TrustedPaths);
+            Assert.Equal(2, saved.SecureLoad);
+        }
+
+        [Fact]
         public void ASettingsFileThatDoesNotRead_IsSaidOnceWithItsCopy()
         {
             File.WriteAllText(SettingsFile, "{ \"security\": {", new UTF8Encoding(false));

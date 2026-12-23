@@ -82,6 +82,31 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("AC1018", Version(InFolder("whole.dwg")));
         }
 
+        [Theory]
+        [InlineData(Dwg2010, "AC1032")]
+        [InlineData(Dxf2004, "AC1018")]
+        [InlineData("AutoCAD R12/LT2 DXF (*.dxf)", "AC1009")]
+        public void Wblock_ToADxfName_WritesADxfOf2018UnderADwgType_AndOfADxfTypeItsVersion(string type, string version)
+        {
+            CadDocument document = Named("master.dwg");
+            document.DefaultSaveType = () => type;
+
+            Run(Session(document), "-WBLOCK", InFolder("whole.dxf"), "*");
+
+            Assert.Equal(version, DxfVersion(InFolder("whole.dxf")));
+        }
+
+        [Fact]
+        public void Dxfout_UnderADwgType_WritesADxfOfItsVersion_WhereWblockWrites2018()
+        {
+            CadDocument document = Named("master.dwg");
+            document.DefaultSaveType = () => Dwg2010;
+
+            Run(Session(document), "DXFOUT", InFolder("out.dxf"), Enter);
+
+            Assert.Equal("AC1024", DxfVersion(InFolder("out.dxf")));
+        }
+
         [Fact]
         public void Dxfout_WritesTheVersionOfSaveAs_AndAfterASaveAsItsVersion()
         {

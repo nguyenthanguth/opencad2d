@@ -2137,13 +2137,23 @@ namespace OpenCAD2D
         internal Func<string> DefaultSaveType { get; set; }
 
         /// <summary>
-        /// The version of the type Options' "Save as" holds, a DWG's or a DXF's, which WBLOCK and DXFOUT write as AutoCAD 2021
-        /// does (with "Save as" at AutoCAD 2004 DXF both write AC1018, WBLOCK as a DWG); null for no window.
+        /// The version of the type Options' "Save as" holds, a DWG's or a DXF's, which DXFOUT writes and WBLOCK writes a DWG in, as
+        /// AutoCAD 2021 does (with "Save as" at AutoCAD 2004 DXF both write AC1018, WBLOCK as a DWG); null for no window.
         /// </summary>
         internal string OptionsSaveVersion()
         {
             string type = DefaultSaveType?.Invoke();
             return CadExportJob.DwgVersionOfType(type) ?? CadExportJob.DxfVersionOfType(type);
+        }
+
+        /// <summary>
+        /// The version WBLOCK writes a file of a DXF name in, as AutoCAD 2021 does: that of a DXF type of Options' "Save as",
+        /// and 2018 (AC1032) under a DWG type, whichever it is; null for no window.
+        /// </summary>
+        internal string OptionsDxfBlockVersion()
+        {
+            string type = DefaultSaveType?.Invoke();
+            return type == null ? null : CadExportJob.DxfVersionOfType(type) ?? "AC1032";
         }
 
         /// <summary>

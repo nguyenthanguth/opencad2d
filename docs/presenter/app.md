@@ -634,7 +634,8 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   drawing opened from a DWG writes it back as a DWG, of the DWG type of Options' Save as (File Save, "Save as") where the drawing
   was not saved as another version in this session, as AutoCAD 2021 does (measured in accoreconsole: with Save as at AutoCAD 2010,
   QSAVE of a drawing of 2018 writes AC1024, and SAVEAS offers 2010); the version a SAVEAS chose is kept over it (SAVEAS 2000 and
-  QSAVE write AC1015), Options' own version is not kept as the one the drawing was saved as (QSAVE at 2010, then Save as 2018 and QSAVE, writes AC1032), and a DXF type of Save as leaves a DWG at AutoCAD 2018. A drawing of R14, which the list has no type for, is offered "DXF (*.dxf)"
+  QSAVE write AC1015), Options' own version is not kept as the one the drawing was saved as (QSAVE at 2010, then Save as 2018 and QSAVE, writes AC1032), and under a DXF type of Save as a DWG is written and offered as AutoCAD 2018, where AutoCAD offers the DXF type (a
+  difference). A drawing of R14, which the list has no type for, is offered "DXF (*.dxf)"
   as well, its own. With FILEDIA 0 SAVEAS asks on the command line what the dialog would, in AutoCAD 2021's words:
   "Current file format: AutoCAD 2018 Drawing" (or "AutoCAD Drawing Template (*.dwt)" for a `.dwt`, "AutoCAD Drawing
   Standards (*.dws)" for a `.dws`, or "AutoCAD 2018 DXF Format" for a DXF) and "Enter file format
@@ -665,7 +666,8 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   changes not saved): the window's Create DXF File dialog listing the DXF types (`CadDocument.SaveCopy(path,
   version)`), or with FILEDIA 0 "Save drawing as &lt;Drawing1.dxf&gt;:" then the settings as above, Enter taking the
   version a SAVEAS chose, else that of Options' Save as, a DWG type's or a DXF type's, as AutoCAD 2021 does (with
-  "AutoCAD 2004 DXF" there, DXFOUT and WBLOCK write AC1018). With no window there is no such option, and the drawing's own
+  "AutoCAD 2004 DXF" there, DXFOUT and WBLOCK write AC1018). WBLOCK to a `.dxf` name differs from DXFOUT under a DWG type:
+  it writes a DXF of 2018 (AC1032), whatever that type, as AutoCAD does. With no window there is no such option, and the drawing's own
   version is taken (2018 for a drawing that is a DWG, template or standards file).
 - A save writes the file to a temporary file beside it (`plan.dxf.<guid>.tmp`) first and puts it in the place of the old one only
   when it is whole, so that a save that fails part way (a disk that fills, a share that drops) leaves the old file as it was; every save
@@ -1501,8 +1503,8 @@ plugin settings by plugin and setting, plugin snaps by keyword, corrections by t
 path (so that one forgotten goes whichever version of it was approved, and of two approvals the later save wins),
 `TRUSTEDPATHS` folder by folder, the folder, startup, status bar and palette lists by the entry, upper and lower case the
 same). Two entries of TRUSTEDPATHS are one folder where they name it once their `%VARIABLES%` are expanded, `/` is read as
-`\` and a `\` or `\...` at the end is set aside (`%USERPROFILE%/Lisp` and the same folder written out); the text kept is
-the one written. A column width DesignCenter gave and the width it widened it from are written together. A settings file
+`\` and a `\` at the end is set aside (`%USERPROFILE%/Lisp` and the same folder written out); `D:\Lisp\...`, which trusts the
+folders below too, is another entry than `D:\Lisp`. The text kept is the one written. A column width DesignCenter gave and the width it widened it from are written together. A settings file
 that does not read at start, such as one half written, is read again for a moment; where it still does not, it is copied
 aside under another name, the defaults are used and the command line says which copy to look at. Recent Commands, the recent sheet sets
 and the custom image sizes keep the newest first: what this copy used since its last save goes to the top, and each list is

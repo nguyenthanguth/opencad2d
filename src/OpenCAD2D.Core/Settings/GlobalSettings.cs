@@ -1584,6 +1584,10 @@ namespace OpenCAD2D
                 {
                     settings.DidNotParse = true;
                     settings.KeptAsidePath = aside;
+
+                    // The defaults are what a change is told from: the file may be good again when the first save comes, and
+                    // only what was changed since goes into it.
+                    settings._savedJson = settings.ToJson();
                 }
 
                 return settings;
