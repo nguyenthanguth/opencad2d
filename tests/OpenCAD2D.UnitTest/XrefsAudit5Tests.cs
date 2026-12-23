@@ -384,10 +384,15 @@ namespace OpenCAD2D.UnitTest
                 r12Path,
                 "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n"
             );
-            CadDocument r12 = CadDocument.Open(r12Path);
+            CadDocument r12 = CadDocument.From(DxfDatabase.Open(r12Path), "r12.dxf");
             CadCommandSession s1 = Session(r12);
             Run(s1, "-IMAGE", "A", png, "0,0", "1", "0");
             Assert.Empty(All<DxfRasterImage>(r12.ModelSpace));
+
+            // Opened, the drawing is brought to AutoCAD 2018 and takes the image.
+            CadDocument opened = CadDocument.Open(r12Path);
+            Run(Session(opened), "-IMAGE", "A", png, "0,0", "1", "0");
+            Assert.Single(All<DxfRasterImage>(opened.ModelSpace));
 
             // Invalid name (blank after '=') and invalid scale when !SpecifyScaleOnScreen
             CadDocument doc = CadDocument.Open(SaveDrawing(Path.Combine(folder, "host.dxf")));

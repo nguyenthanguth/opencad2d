@@ -21,6 +21,9 @@ namespace OpenCAD2D.UnitTest
         private static CadDocument Open(string groups) =>
             CadDocument.Open(new MemoryStream(Encoding.ASCII.GetBytes(groups.Replace('|', '\n') + "\n")), "r12.dxf");
 
+        // The drawing as its file is, a DXF of R12 left of R12, completed as AutoCAD reads one.
+        private static CadDocument Unconverted(string groups) => CadDocument.OpenAsStored(FileOf(groups));
+
         // What a form gives, as the line after it.
         private static string Value(CadCommandSession session, string form)
         {
@@ -94,9 +97,24 @@ namespace OpenCAD2D.UnitTest
                     + Entities
             );
 
-            Assert.Equal(new[] { "MINE", "Standard" }, document.Database.DimStyleTable.Select(s => s.Name));
+            Assert.Equal(new[] { "Standard", "MINE" }, document.Database.DimStyleTable.Select(s => s.Name));
             Assert.Equal("Standard", Dimension(Session(document)).DimensionStyleName);
             AssertKeptWithItsBlock(document);
+        }
+
+        // Left of R12, a table of dimension styles that is there gets Standard after its own.
+        [Fact]
+        public void ATableThatIsThere_IsGivenStandard_WhereTheDrawingIsLeftOfR12()
+        {
+            CadDocument document = Unconverted(
+                Header
+                    + "0|ENDSEC|0|SECTION|2|TABLES|0|TABLE|2|DIMSTYLE|70|1|0|DIMSTYLE|2|MINE|70|0|3||4||5||6||7||0|ENDTAB|"
+                    + "0|ENDSEC|"
+                    + Entities
+            );
+
+            Assert.Equal("AC1009", document.Database.Version);
+            Assert.Equal(new[] { "MINE", "Standard" }, document.Database.DimStyleTable.Select(s => s.Name));
         }
 
         [Fact]
@@ -132,7 +150,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void TheStandardStyleMade_NamesItsArrows_AsAutoCadRequiresOfR12()
         {
-            CadDocument document = Open(Entities);
+            CadDocument document = Unconverted(Entities);
 
             string[] lines = document.Database.ToText().Replace("\r", "").Split('\n');
             var pairs = Enumerable
@@ -238,7 +256,9 @@ namespace OpenCAD2D.UnitTest
                 + "0|SECTION|2|ENTITIES|0|LINE|5|20|8|0|10|0|20|0|11|100|21|0|0|ENDSEC|0|EOF|"
             ).Replace('|', '\n');
 
-            CadDocument document = CadDocument.Open(new MemoryStream(Encoding.ASCII.GetBytes(file)), "r12.dxf");
+            string path = Path.Combine(TestRun.Folder("r12", System.Guid.NewGuid().ToString("N")), "r12.dxf");
+            File.WriteAllText(path, file);
+            CadDocument document = CadDocument.OpenAsStored(path);
             var saved = new MemoryStream();
             document.Database.Save(saved);
 
@@ -261,11 +281,13 @@ namespace OpenCAD2D.UnitTest
         public void ATableWhoseNameStandsAfterAnotherGroup_IsNotAddedAgain(string before)
         {
             string tables = Tables("LTYPE", "LAYER", "STYLE", "APPID", "DIMSTYLE")
-                .Replace("TABLE|2|LAYER|", "TABLE|" + before + "2|LAYER|");
+                .Replace("TABLE|2|LAYER|", "TABLE|" + before + "2|LAYER|")
+                .Replace("62|7|6|Continuous|", "62|7|6|Continuous|0|LAYER|2|W|70|0|62|1|6|Continuous|");
             CadDocument document = Open(Header + "0|ENDSEC|" + tables + Entities);
 
-            Assert.Equal(1, Count(Saved(document), "\nLAYER\n 70\n") + Count(Saved(document), "\n2\nLAYER\n70\n"));
+            Assert.Equal(1, Count(Saved(document), "0\nTABLE\n  2\nLAYER\n"));
             Assert.Single(document.Database.LayerTable, l => l.Name == "0");
+            Assert.Single(document.Database.LayerTable, l => l.Name == "W");
         }
 
         [Fact]

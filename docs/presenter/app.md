@@ -532,6 +532,41 @@ using (CadProgressMeter meter = context.Progress.Start("Checking blocks"))   // 
   a DXF, read or written at once from its bytes, tells 0 and 1. Told or not, the files read and written are the same to
   the byte, and the times the same: that DWG saved in 0.67 s and opened in 0.6 s, before and after.
 
+## Drawings of R12
+
+A DXF of R12 is brought to AutoCAD 2018 as it is opened, as AutoCAD 2021 brings one: every entity keeps its handle,
+layer, colour, linetype, extended data and place, a 2D polyline that is neither curve nor spline fitted becomes a
+lightweight polyline, and the header values the file leaves out are AutoCAD's own (see
+`DxfDatabase.ConvertR12` in the library's drawing guide). So PLINE, RECTANG, LEADER, TABLE and the other commands of
+a later version work in it, and a dimension copies out of it. A file of 200 000 entities opens in about 1.5 s where it
+took 0.9 s.
+
+- The file is left as it is. The drawing is not marked changed and keeps its name.
+- Save (Ctrl+S, QSAVE) asks for a name, offering the same one as a .dwg, as AutoCAD 2021 does for any DXF it opened.
+  `CadDocument.Save()`, and Save from LISP or Remote, are refused: use SaveAs. Save As may name the R12 file itself,
+  and then asks "Do you want to replace it?" first.
+- INSERT, the Blocks palette, DesignCenter and references read an R12 file the same way.
+- REFCLOSE Save writes into an R12 reference and leaves it of R12. An object the edit did not change stays as the file
+  stores it; every change is written, a move of 0.4 in a reference scaled 1000 (0.0004 of its file) among them, and the
+  text 10.0 typed over as 10.00. What is written holds what R12 holds, as SAVEAS to R12 writes it: a lineweight, a
+  linetype scale, a visibility or a true colour of its own is left out, a lightweight polyline (in a new block too) is a
+  POLYLINE with its bulges, widths, elevation and thickness, an MTEXT is TEXT, and a new name R12 does not hold takes the
+  form it does (`New layer` is NEW_LAYER, the application `My App` is MY_APP). A linetype goes with the object or layer
+  that has it, a complex one as its plain dashes. A vertex of a POLYLINE that was on another layer than the polyline
+  stays on it, unless vertices were added or taken out. A file without a TABLES or BLOCKS section is given them when
+  something is to be written.
+- REFCLOSE Save is refused, the file left as it is and the edit open: for a kind R12 has not (SPLINE, ELLIPSE, HATCH,
+  LEADER and the like), named; for a file whose objects cannot be matched to the drawing edited (one with objects in a
+  `$MODEL_SPACE` block); for a new link from one object to another by its handle, in a file that keeps no handles; and
+  for an edit of a saved drawing, taken up again after the file's content changed, where its objects can no longer be
+  told by their handles. In that last case use REFCLOSE Discard and edit the reference again.
+- A dimension of R12 whose picture block is its own takes the block with it when moved, turned or scaled.
+- eTransmit keeps the copy of an R12 drawing of R12, its names as they are, unless a later transmittal version is set.
+- A file that cannot be converted, such as an R12 one holding a LWPOLYLINE another program put there, opens of R12 as
+  before, and the command line says why.
+- An R12 drawing with a handle above FFFFFFFF00000000 leaves no room for the handles a later version needs, and is
+  not opened; the message names the handle. RECOVER gives that object a new one and says so.
+
 ## DWG files
 
 The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the library's own

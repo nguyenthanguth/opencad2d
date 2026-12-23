@@ -632,7 +632,13 @@ namespace OpenCAD2D.SheetSets
 
             try
             {
-                CadDocument document = CadDocument.Open(file.Source);
+                // Where the copy keeps the file's version, or takes R12, a drawing of R12 is worked on as it is stored: brought
+                // to a later version and written back as R12, its names would be cut to what R12 holds.
+                CadDocument document =
+                    Setup.FileVersion.Length == 0
+                    || string.Equals(Setup.FileVersion, "AC1009", StringComparison.OrdinalIgnoreCase)
+                        ? CadDocument.OpenAsStored(file.Source)
+                        : CadDocument.Open(file.Source);
                 document.SupportFolders = _supportFolders;
                 const int transmittalEval = CadFieldContexts.Open | CadFieldContexts.Save | CadFieldContexts.Etransmit;
 

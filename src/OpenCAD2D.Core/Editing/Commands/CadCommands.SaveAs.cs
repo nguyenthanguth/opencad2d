@@ -736,7 +736,7 @@ namespace OpenCAD2D
         /// Where the file is there already, says "A drawing with this name already exists." and asks
         /// "Do you want to replace it? &lt;N&gt;" (without colon), repeating with "Yes or No, please." on invalid input,
         /// as AutoCAD 2021 asks it before a typed save writes over a file; only a Yes replaces it. The drawing's own file is
-        /// written over without asking where <paramref name="ownFileSaved"/> is set, as a save of the drawing does.
+        /// written over without asking where <paramref name="ownFileSaved"/> is set, as a save of the drawing does. The file of R12 a drawing was opened from is not its own in that sense, and is asked about.
         /// <paramref name="expertSkips"/> is set for SAVEAS, SAVE and DXFOUT, which an <c>EXPERT</c> of 2 or more lets write over a file without asking, as AutoCAD 2021 does (the PDF export still asks).
         /// <paramref name="replace"/> is true where the file may be written: none is there, or Yes was said.
         /// </summary>
@@ -755,7 +755,7 @@ namespace OpenCAD2D
                 || (expertSkips && ExpertAtLeast(c, 2))
                 || (
                     ownFileSaved
-                    && c.Document.HasFile
+                    && !c.Document.NeedsSaveAs
                     && CadPaths.CompareFiles(c.Document.FileName, file) == CadFileComparison.Same
                 )
             )

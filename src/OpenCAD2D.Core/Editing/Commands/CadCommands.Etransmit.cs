@@ -60,9 +60,11 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (!document.HasFile)
+                if (document.NeedsSaveAs)
                 {
-                    foreach (CadPrompt prompt in SaveAsTyped(c, document.Title))
+                    string dwg = document.HasFile ? Path.ChangeExtension(document.FileName, ".dwg") : document.Title;
+
+                    foreach (CadPrompt prompt in SaveAsTyped(c, dwg))
                     {
                         yield return prompt;
                     }

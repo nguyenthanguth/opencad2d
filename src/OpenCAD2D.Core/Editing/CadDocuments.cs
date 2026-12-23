@@ -382,7 +382,7 @@ namespace OpenCAD2D
         /// <param name="document">The drawing, open, with a file.</param>
         /// <exception cref="ArgumentNullException">Thrown when the drawing is null.</exception>
         /// <exception cref="ArgumentException">Thrown when the drawing is not open.</exception>
-        /// <exception cref="InvalidOperationException">Thrown, and nothing changes, where the drawing has no file yet, where a command runs in it, or with no window; also when it cannot be written (the message says why), and it stays open.</exception>
+        /// <exception cref="InvalidOperationException">Thrown, and nothing changes, where the drawing has no file yet or was opened from a DXF of R12 and not saved since, where a command runs in it, or with no window; also when it cannot be written (the message says why), and it stays open.</exception>
         public void CloseAndSave(CadDocument document)
         {
             document?.ThrowIfInObjectHandler(nameof(CloseAndSave));
@@ -394,10 +394,16 @@ namespace OpenCAD2D
                 throw new InvalidOperationException(refusal);
             }
 
-            if (!document.HasFile)
+            if (document.NeedsSaveAs)
             {
                 throw new InvalidOperationException(
-                    "The drawing " + document.Title + " has no file yet: save it to a file first."
+                    "The drawing "
+                        + document.Title
+                        + (
+                            document.HasFile
+                                ? " was opened from a DXF of R12: save it under a name first."
+                                : " has no file yet: save it to a file first."
+                        )
                 );
             }
 

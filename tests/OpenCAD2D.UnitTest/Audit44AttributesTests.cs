@@ -381,6 +381,17 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(document, "-ATTDEF", "M");
 
             Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+
+            // A drawing of R12 is brought to AutoCAD 2018 as it is opened, and takes an attribute of several lines.
+            if (version == "AC1009")
+            {
+                Assert.Equal(
+                    "Invisible=N  Constant=N  Verify=N  Preset=N  Lock position=Y  Annotative=N  Multiple line=Y",
+                    session.History.Last()
+                );
+                return;
+            }
+
             Assert.Contains(
                 "A DXF older than R2000 (AC1015) has no attribute of several lines: an MTEXT embedded in an ATTRIB or ATTDEF needs R2000 (AC1015) or later.",
                 session.History
