@@ -226,7 +226,7 @@ namespace OpenCAD2D
             : " " + ((int)weight / 100.0).ToString("0.000", CultureInfo.InvariantCulture) + " mm.";
 
         /// <summary>The lineweight of AutoCAD's nearest a width in hundredths of a millimetre; the thinner of two as near.</summary>
-        private static int NearestLineweight(double hundredths)
+        internal static int NearestLineweight(double hundredths)
         {
             int best = Lineweights[0];
 

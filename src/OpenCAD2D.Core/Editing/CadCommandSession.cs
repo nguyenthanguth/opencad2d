@@ -2351,6 +2351,9 @@ namespace OpenCAD2D
             FileDialogsOn
             && (_initDialogsRunning || (!RunsForLisp && !_lispFeeding && !_scriptFeeding && !_programFeeding));
 
+        /// <summary>Gets or sets PDFIMPORTIMAGEPATH, where PDFIMPORT writes the pictures of a page: beside the drawing where it names no drive.</summary>
+        internal string PdfImageFolder { get; set; } = "PDF Images";
+
         /// <summary>Gets FILEDIA as it was set, 1 unless it was set to 0, which <see cref="FileDialogs"/> goes by except while a routine, a script or a program runs a command.</summary>
         internal bool FileDialogsOn => !(Remembered.TryGetValue("filedia", out double value) && value == 0.0);
 

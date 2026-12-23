@@ -366,6 +366,14 @@ namespace OpenCAD2D
             ["WIPEOUTFRAME"] = "Whether the frame of a wipeout is shown (1), hidden (0) or shown but not plotted (2).",
             ["XCLIPFRAME"] = "Whether the boundary of a clipped reference is shown (1) or hidden (0).",
             ["PDFFRAME"] = "Whether the frame of an attached PDF underlay is shown (1) or hidden (0).",
+            ["PDFIMPORTFILTER"] =
+                "What PDFIMPORT leaves out, added up: 1 vector geometry and fills, 2 TrueType text, 4 solid fills, 8 raster images.",
+            ["PDFIMPORTIMAGEPATH"] =
+                "The folder PDFIMPORT writes the pictures of a page into; a name with no drive is beside the drawing.",
+            ["PDFIMPORTLAYERS"] =
+                "The layers of what PDFIMPORT makes: 0 those of the PDF, 1 one for each kind of object, 2 the current layer.",
+            ["PDFIMPORTMODE"] =
+                "How PDFIMPORT makes objects, added up: 1 as a block, 2 lineweights, 4 joined, 8 fills as hatches, 16 linetypes.",
             ["PDFOSNAP"] = "1 lets object snaps find the geometry of an attached PDF underlay, 0 does not.",
             ["PDFSHX"] = "1 turns the text of a PDF you create from SHX fonts into text objects, 0 into plain shapes.",
             ["PLOTTRANSPARENCYOVERRIDE"] =

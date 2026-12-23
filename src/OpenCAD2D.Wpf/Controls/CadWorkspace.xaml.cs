@@ -1363,6 +1363,8 @@ namespace OpenCAD2D.Wpf
                     );
                 _model.CloseExternalReferences = ExternalReferencesWindow.ClosePalette;
                 _model.ShowAttachReference = dialog => AttachReferenceWindow.Show(Window.GetWindow(this), dialog);
+                _model.ShowImportPdf = dialog => ImportPdfWindow.Show(Window.GetWindow(this), dialog);
+                _model.ShowPdfImportSettings = chosen => PdfImportSettingsWindow.Show(Window.GetWindow(this), chosen);
                 _model.ShowLayerWalk = dialog => LayerWalkWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowLayerTranslator = dialog => LayerTranslatorWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowDesignCenter = palette =>

@@ -145,6 +145,10 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "LISPINIT", "0", 0, true };
             yield return new object[] { "ACADLSPASDOC", "1", 1, true };
             yield return new object[] { "PDFOSNAP", "0", 0, true };
+            yield return new object[] { "PDFIMPORTMODE", "2", 2, true };
+            yield return new object[] { "PDFIMPORTFILTER", "0", 0, true };
+            yield return new object[] { "PDFIMPORTLAYERS", "1", 1, true };
+            yield return new object[] { "PDFIMPORTIMAGEPATH", "Pics", "Pics", true };
             yield return new object[] { "REFPATHTYPE", "2", 2, true };
             yield return new object[] { "IMAGEHLT", "1", 1, true };
             yield return new object[] { "UOSNAP", "0", 0, true };

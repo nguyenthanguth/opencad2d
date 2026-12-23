@@ -124,6 +124,23 @@
             </DockPanel>
         </Border>
 
+        <!-- Import: PDFIMPORT on the underlay selected. -->
+        <Border Style="{DynamicResource GroupBorder}">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Import" />
+                <StackPanel Orientation="Horizontal">
+                    <Button
+                        Style="{DynamicResource BigButton}"
+                        Tag="{DynamicResource GhIconExportPdf.Color}"
+                        Content="PDF Import"
+                        IsEnabled="True"
+                        Command="{Binding ImportCommand}"
+                        ToolTip="PDFIMPORT: an area of the underlay made into objects (one underlay at a time)"
+                    />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
         <!-- Options: Show Underlay, the drawing's PDF frames (PDFFRAME) and the layers of the PDF. -->
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
