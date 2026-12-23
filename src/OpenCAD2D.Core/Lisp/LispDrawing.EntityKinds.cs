@@ -145,7 +145,12 @@ namespace OpenCAD2D.Lisp
 
                 if (pair.Key >= 0 && !LispEntityData.IsHeadCode(pair.Key))
                 {
-                    body.Add(pair);
+                    // A flag (290 to 299) is 0 or 1 in a file: AutoCAD 2021 refuses a DXF with any other.
+                    body.Add(
+                        pair.Key >= 290 && pair.Key <= 299 && pair.Value is int flag && flag != 0
+                            ? new KeyValuePair<int, object>(pair.Key, 1)
+                            : pair
+                    );
                 }
             }
 
@@ -398,9 +403,14 @@ namespace OpenCAD2D.Lisp
 
         // Whether a table's list names a block of its own that is in the drawing, by name (2) and record (343).
         private static bool HasTableBlock(CadDocument document, List<KeyValuePair<int, object>> body) =>
-            body.Exists(p => p.Key == 2)
-            && body.Find(p => p.Key == 343).Value is LispEntityName record
-            && FindItem(document, record.Handle)?.Type == "BLOCK_RECORD";
+            body.Find(p => p.Key == 343).Value is LispEntityName record
+            && FindItem(document, record.Handle) is DxfItem named
+            && named.Type == "BLOCK_RECORD"
+            && string.Equals(
+                named.Groups.FirstOrDefault(g => g.TypeCode == 2).Value?.Trim(),
+                body.Find(p => p.Key == 2).Value as string,
+                StringComparison.OrdinalIgnoreCase
+            );
 
         // AutoCAD 2021 reads the groups of a MLINE's vertices in order, as many as the counts say: each of the 72 vertices has
         // its point, its two directions (11, 12, 13) and for each of the 73 elements the parameters of its line (74 and as
@@ -559,6 +569,16 @@ namespace OpenCAD2D.Lisp
             try
             {
                 var trial = new DxfDatabase(document.Database.File.Version ?? "AC1032");
+
+                // The trial has no linetypes but its own: that of the entity is asked of the drawing when it is placed.
+                foreach (DxfEntity entity in fragment.ModelSpace)
+                {
+                    if (!string.IsNullOrEmpty(entity.Linetype) && !trial.LinetypeTable.Has(entity.Linetype))
+                    {
+                        trial.LinetypeTable.Add(new DxfLinetypeTableRecord { Name = entity.Linetype });
+                    }
+                }
+
                 fragment.WblockCloneObjects(fragment.ModelSpace.ToList(), trial.ModelSpace);
 
                 foreach (DxfTable table in trial.ModelSpace.OfType<DxfTable>().ToList())
@@ -606,7 +626,9 @@ namespace OpenCAD2D.Lisp
 
             try
             {
-                fragment = DxfDatabase.Parse(Wrap(text.ToString()));
+                // The solid of a region is lines, which a DXF of R2010 has and the copy turns into what the drawing's version
+                // holds: from one of R2013, a drawing of R2013 would keep the lines, and AutoCAD 2021 refuse the file.
+                fragment = DxfDatabase.Parse(Wrap(text.ToString(), kind.Type == "REGION" ? "AC1024" : "AC1027"));
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {

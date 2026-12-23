@@ -309,6 +309,62 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
+        [Theory]
+        [InlineData("(command \"_.MLINE\" \"0,0\" \"10,0\" \"10,10\" \"\")")]
+        [InlineData("(command \"_.WIPEOUT\" \"20,0\" \"30,0\" \"30,10\" \"\")")]
+        [InlineData("(command \"_.MLEADER\" \"40,0\" \"50,10\" \"hello\" \"\")")]
+        [InlineData("(command \"_.-TABLE\" \"3\" \"2\" \"80,0\")")]
+        [InlineData("(command \"_.CIRCLE\" \"100,0\" \"5\") (command \"_.REGION\" (entlast) \"\")")]
+        public void ACopyOfAnEntityWithALinetypeOfItsOwn_IsMadeWithIt(string maker)
+        {
+            CadCommandSession session = NewSession();
+            session.Feed(
+                "(entmake '((0 . \"LTYPE\") (100 . \"AcDbSymbolTableRecord\") (100 . \"AcDbLinetypeTableRecord\") (2 . \"DD\") (70 . 0) (3 . \"dd\") (72 . 65) (73 . 2) (40 . 3.0) (49 . 2.0) (74 . 0) (49 . -1.0) (74 . 0)))"
+            );
+            session.Feed(maker);
+            session.Feed("(entmod (append (entget (entlast)) '((6 . \"DD\"))))");
+            session.Feed("(setq old (entlast))");
+            Assert.Equal("(6 . \"DD\")", Ask(session, "(assoc 6 (entget old))"));
+
+            Assert.Equal("T", Ask(session, "(if (entmake (entget old)) T)"));
+
+            Assert.Equal("nil", Ask(session, "(equal old (entlast))"));
+            Assert.Equal("(6 . \"DD\")", Ask(session, "(assoc 6 (entget (entlast)))"));
+        }
+
+        [Fact]
+        public void ATableOfABlockNameTheDrawingLacks_GetsABlockOfItsOwn()
+        {
+            CadCommandSession session = NewSession();
+            session.Feed("(command \"_.-TABLE\" \"3\" \"2\" \"80,0\")");
+            session.Feed("(setq l (entget (entlast)))");
+
+            session.Feed("(entmake (subst '(2 . \"*T99\") (assoc 2 l) l))");
+
+            Assert.Equal("2", Count(session));
+            Assert.Equal(
+                "T",
+                Ask(
+                    session,
+                    "(= (cdr (assoc 2 (entget (entlast)))) (cdr (assoc 2 (entget (cdr (assoc 343 (entget (entlast))))))))"
+                )
+            );
+        }
+
+        // AutoCAD 2021 makes such a flag 1, and refuses a DXF that holds the other number.
+        [Fact]
+        public void AFlagOtherThanNoughtOrOne_IsMadeOne()
+        {
+            CadCommandSession session = NewSession();
+            session.Feed("(command \"_.MLEADER\" \"40,0\" \"50,10\" \"hello\" \"\")");
+            session.Feed("(setq l (entget (entlast)))");
+            Assert.Equal("T", Ask(session, "(if (assoc 290 l) T)"));
+
+            Assert.Equal("T", Ask(session, "(if (entmake (subst '(290 . 7) (assoc 290 l) l)) T)"));
+
+            Assert.Equal("(290 . 1)", Ask(session, "(assoc 290 (entget (entlast)))"));
+        }
+
         [Fact]
         public void ACopyMadeInPaperSpace_IsInPaperSpaceWhenTheDrawingIsReadAgain()
         {
@@ -363,6 +419,7 @@ namespace OpenCAD2D.UnitTest
 
         [Theory]
         [InlineData("AC1024")]
+        [InlineData("AC1027")]
         [InlineData("AC1032")]
         public void ARegionOfItsList_IsWrittenAsItsDrawingsVersionWritesIt(string version)
         {

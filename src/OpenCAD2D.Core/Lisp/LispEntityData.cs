@@ -161,9 +161,9 @@ namespace OpenCAD2D.Lisp
         /// Whether a group of a record holds the words of a text, which a file writes in caret form (<c>a^Jb</c> for a line break, a
         /// tab <c>^I</c>, a caret as <c>^</c> and a space) and AutoCAD's list gives back as the characters: group 1 of a TEXT and a
         /// TOLERANCE, groups 1 and 2 of an ATTRIB, groups 1, 2 and 3 of an ATTDEF, groups 1 and 3 of an MTEXT, group 304 of a
-        /// MULTILEADER, groups 1, 3 and 300 to 309 of an XRECORD, and the strings of extended data (<paramref name="type"/> empty,
-        /// group 1000), and the lines of a REGION's solid (1 and 3). Groups 1 and 3 of the other records hold names and paths (an IMAGEDEF's file, a DIMENSION's style, a font
-        /// file), which are kept as they are.
+        /// MULTILEADER, groups 1, 3 and 300 to 309 of an XRECORD, the lines of a REGION's solid (1 and 3), and the strings of
+        /// extended data (<paramref name="type"/> empty, group 1000). Groups 1 and 3 of the other records hold names and paths
+        /// (an IMAGEDEF's file, a DIMENSION's style, a font file), which are kept as they are.
         /// </summary>
         private static bool IsText(string type, int code)
         {
