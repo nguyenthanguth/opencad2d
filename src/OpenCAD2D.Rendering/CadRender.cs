@@ -524,6 +524,11 @@ namespace OpenCAD2D
                 return document.CurrentSpace;
             }
 
+            if (document.EditorSpaceNamed(layout) is CadSpace edited)
+            {
+                return edited;
+            }
+
             foreach (CadSpace space in document.Spaces)
             {
                 if (string.Equals(space.Name, layout, StringComparison.OrdinalIgnoreCase))

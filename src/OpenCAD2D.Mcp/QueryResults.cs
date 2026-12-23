@@ -483,6 +483,10 @@ namespace OpenCAD2D.Mcp
 
         public DrawingResult Drawing { get; set; }
 
+        /// <summary>Gets or sets the block the Block Editor is open on, which the tools with no layout work in; omitted where it is closed.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string BlockEditor { get; set; }
+
         public string CurrentLayout { get; set; }
 
         public string CurrentLayer { get; set; }

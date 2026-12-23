@@ -414,7 +414,7 @@ namespace OpenCAD2D.Mcp
                         return null;
                     }
 
-                    string space = Layout(drawing, layout);
+                    string space = WriteLayout(drawing, layout);
                     List<string> given = Handles(handles);
                     CadHatchOutlines.NotTwice(handles);
                     IReadOnlyList<string> made = Editing(drawing)
@@ -641,7 +641,7 @@ namespace OpenCAD2D.Mcp
                 }
 
                 DxfEntity entity = EntityFactory.Looks(make(drawing), layer, color, linetype, drawing.CurrentLayer);
-                string space = Layout(drawing, layout);
+                string space = WriteLayout(drawing, layout);
                 IReadOnlyList<string> handles = drawing.Add(new[] { entity }, space == "Model" ? null : space);
                 return new AddedResult { Handle = handles.FirstOrDefault(), Kind = entity.DxfName };
             });

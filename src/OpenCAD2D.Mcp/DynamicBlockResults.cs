@@ -97,6 +97,10 @@ namespace OpenCAD2D.Mcp
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public double[] EndPoint { get; set; }
 
+        /// <summary>Gets or sets the number of grips a block reference shows of the parameter; omitted for none.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int Grips { get; set; }
+
         /// <summary>Gets or sets the value sets of the properties, parallel to the labels; omitted where none has one.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<ValueSetRow> ValueSets { get; set; }
@@ -137,6 +141,9 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>Gets or sets how many entities of the block the state shows.</summary>
         public int Entities { get; set; }
+
+        /// <summary>Gets or sets the places of those entities in the block, from 0, as <c>get_block</c> lists them.</summary>
+        public IReadOnlyList<int> Indexes { get; set; }
     }
 
     /// <summary>One row of a lookup parameter's table.</summary>
@@ -163,6 +170,13 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>Gets or sets how many entities of the block the action works on.</summary>
         public int Entities { get; set; }
+
+        /// <summary>Gets or sets the places of those entities in the block, from 0, as <c>get_block</c> lists them.</summary>
+        public IReadOnlyList<int> Indexes { get; set; }
+
+        /// <summary>Gets or sets the frame of a stretch, <c>[x1, y1, x2, y2]</c>, or its crossing polygon <c>[[x, y], ...]</c>; omitted for another action.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public object Frame { get; set; }
 
         /// <summary>Gets or sets the point of the parameter a move or a stretch follows: <c>start</c>, <c>xCorner</c> or <c>yCorner</c>; omitted for the end point.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

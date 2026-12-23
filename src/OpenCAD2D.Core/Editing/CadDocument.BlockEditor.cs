@@ -76,6 +76,12 @@ namespace OpenCAD2D
             && !_blockEditor.IsCurrentDrawing
             && string.Equals(_blockEditor.Name, block, StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>The Block Editor's space where the name is its own (<c>Block Editor: DOOR</c>), which no tab has; else null.</summary>
+        internal CadSpace EditorSpaceNamed(string name) =>
+            _blockEditor != null && string.Equals(_blockEditor.Space.Name, name, StringComparison.OrdinalIgnoreCase)
+                ? _blockEditor.Space
+                : null;
+
         /// <summary>The space of a name, the Block Editor's among them; null for none or a null name.</summary>
         private CadSpace SpaceNamed(string name) =>
             name == null ? null : AllSpaces.Find(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
@@ -189,6 +195,7 @@ namespace OpenCAD2D
                     CurrentSpace
                 )
             );
+            _blockEditor.WasDynamic = !whole && space.Block.IsDynamicBlock;
             Ucs.EnterBlockEditor();
             GeometryHelperLog.Info("CadDocument: the Block Editor opened " + _blockEditor.Name + ".");
             return CadEditResult.Done(Array.Empty<CadEditRecord>());
@@ -314,10 +321,14 @@ namespace OpenCAD2D
         /// </summary>
         private void UpdateAnonymousBlocks(CadBlockEditor editor)
         {
-            if (editor.IsCurrentDrawing || !editor.Space.Block.IsDynamicBlock)
+            bool dynamic = !editor.IsCurrentDrawing && editor.Space.Block.IsDynamicBlock;
+
+            if (editor.IsCurrentDrawing || !dynamic && !editor.WasDynamic)
             {
                 return;
             }
+
+            editor.WasDynamic = true;
 
             string name = editor.Name;
             ApplyEdit(
@@ -330,6 +341,13 @@ namespace OpenCAD2D
                 {
                     try
                     {
+                        if (!dynamic)
+                        {
+                            // Every parameter was taken out: the block references place the block itself again.
+                            DxfDynamicBlockRepresentation.Release(s.Database.BlockTable[name]);
+                            return;
+                        }
+
                         // The objects erased in the editor are no longer governed by the visibility parameter nor shown by a state.
                         DxfBlockVisibility.Prune(s.Database.BlockTable[name]);
                         List<string> made = DxfDynamicBlockRepresentation.UpdateAnonymous(s.Database.BlockTable[name]);
@@ -433,6 +451,9 @@ namespace OpenCAD2D
                         if (CopyDynamicBlock(s.Database, edited, from, editor.Name, name))
                         {
                             DxfBlockTableRecord savedBlock = s.Database.BlockTable[name];
+
+                            // The objects added in this session are tagged as a save tags them, else AutoCAD draws it no more.
+                            DxfDynamicBlockWriter.Tag(savedBlock);
                             KeepValue(
                                 () => savedBlock.Comments = description,
                                 description.Length > 0 && savedBlock.Comments != description
@@ -1008,6 +1029,12 @@ namespace OpenCAD2D
         /// Undoing back to where it was opened leaves none.
         /// </summary>
         public bool HasUnsavedChanges => IsNew || _document.HasEditsSince(Floor) || _document.IsInGroup;
+
+        /// <summary>
+        /// Gets or sets whether the block has been a dynamic block since it was opened: a save that leaves it none gives its
+        /// block references the block itself again.
+        /// </summary>
+        internal bool WasDynamic { get; set; }
 
         /// <summary>The undo position before BEDIT, which the session's steps are merged from.</summary>
         internal int Start { get; }

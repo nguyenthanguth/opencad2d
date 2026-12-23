@@ -82,7 +82,8 @@ namespace OpenCAD2D.Mcp
                 return Document.ModelSpace;
             }
 
-            return Spaces().FirstOrDefault(s => string.Equals(s.Name, layout, StringComparison.OrdinalIgnoreCase))
+            return Document.EditorSpaceNamed(layout)
+                ?? Spaces().FirstOrDefault(s => string.Equals(s.Name, layout, StringComparison.OrdinalIgnoreCase))
                 ?? throw new ArgumentException("The drawing " + Name + " has no layout named " + layout + ".");
         }
 

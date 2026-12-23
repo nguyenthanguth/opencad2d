@@ -54,6 +54,7 @@ namespace OpenCAD2D.Mcp
             [Description("True for the long side across; false for the sheet turned.")] bool landscape = true
         ) => _session.Run("create_layout", true, drawing =>
             {
+                RequireNotInEditor(drawing);
                 string label = LayoutName(name);
 
                 if (drawing.Layouts.Any(l => string.Equals(l, label, StringComparison.OrdinalIgnoreCase)))
@@ -94,6 +95,7 @@ namespace OpenCAD2D.Mcp
             [Description("The new name.")] string new_name
         ) => _session.Run("rename_layout", true, drawing =>
             {
+                RequireNotInEditor(drawing);
                 string sheet = LayoutNamed(drawing, name);
                 string next = LayoutName(new_name);
                 Editing(drawing).Make("rename_layout", new CadMakeArgs().Set("name", sheet).Set("new_name", next));
@@ -116,6 +118,7 @@ namespace OpenCAD2D.Mcp
         public LayoutResult DeleteLayout([Description("The layout to delete.")] string name) =>
             _session.Run("delete_layout", true, drawing =>
             {
+                RequireNotInEditor(drawing);
                 string sheet = LayoutNamed(drawing, name);
                 Editing(drawing).Make("delete_layout", new CadMakeArgs().Set("name", sheet));
                 return new LayoutResult { Name = sheet };
@@ -161,6 +164,7 @@ namespace OpenCAD2D.Mcp
                 string layer = null
         ) => _session.Run("add_viewport", true, drawing =>
             {
+                RequireNotInEditor(drawing);
                 string sheet = LayoutNamed(drawing, layout);
                 DisplayBox box = Box("frame", frame)
                     ?? throw new ArgumentException("frame is [x1, y1, x2, y2], four numbers.");
@@ -272,6 +276,7 @@ namespace OpenCAD2D.Mcp
                 double[] center = null
         ) => _session.Run("set_viewport_scale", true, drawing =>
             {
+                RequireNotInEditor(drawing);
                 double[] at = center == null ? null : new[] { Point("center", center).X, Point("center", center).Y };
                 Editing(drawing)
                     .Make(
@@ -312,6 +317,7 @@ namespace OpenCAD2D.Mcp
             [Description("The layout the viewport is on, as a check; any layout where left out.")] string layout = null
         ) => _session.Run("edit_viewport", true, drawing =>
             {
+                RequireNotInEditor(drawing);
                 double[] cleanFrame = null;
 
                 if (frame != null)
@@ -360,6 +366,7 @@ namespace OpenCAD2D.Mcp
             [Description("True to lock, false to unlock.")] bool locked = true
         ) => _session.Run("lock_viewport", true, drawing =>
             {
+                RequireNotInEditor(drawing);
                 string trimmed = handle?.Trim();
 
                 if (string.IsNullOrEmpty(trimmed))

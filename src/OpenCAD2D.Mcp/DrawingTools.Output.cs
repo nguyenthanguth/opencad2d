@@ -43,7 +43,9 @@ namespace OpenCAD2D.Mcp
         )]
         public PlotResult PlotPdf(
             [Description("The PDF file to write; .pdf is added where there is no extension.")] string path,
-            [Description("The layout, or Model; model space where left out, as in the other tools.")]
+            [Description(
+                "The layout, or Model; model space where left out (the open block while the Block Editor is open), as in the other tools."
+            )]
                 string layout = null,
             [Description("The sheet, as A3 or ISO A3.")] string paper = null,
             [Description("The scale, as 1:10 (paper millimetres to drawing units).")] string scale = null,
@@ -56,6 +58,7 @@ namespace OpenCAD2D.Mcp
             [Description(PlotStyleText)] string plot_style = null
         ) => _session.Run("plot_pdf", true, drawing =>
             {
+                RequireEditorClosed(drawing);
                 // What the plot needs is checked before the file's folder is made: a plot that is refused leaves no folder behind.
                 (string space, DisplayBox? window) = CheckPlot(drawing, layout, box, paper, scale, fit);
                 string style = PlotStyleOf(drawing, plot_style);
@@ -253,6 +256,7 @@ namespace OpenCAD2D.Mcp
             [Description(PlotStyleText + " A sheet's own plot_style wins over this one.")] string plot_style = null
         ) => _session.Run("publish_pdf", true, drawing =>
             {
+                RequireEditorClosed(drawing);
                 if (sheets == null || sheets.Length == 0)
                 {
                     throw new ArgumentException(
@@ -401,7 +405,8 @@ namespace OpenCAD2D.Mcp
                 "The part to draw, [minX, minY, maxX, maxY] in millimetres; all of the layout where left out."
             )]
                 double[] box = null,
-            [Description("The layout; model space where left out.")] string layout = null,
+            [Description("The layout; model space where left out (the open block while the Block Editor is open).")]
+                string layout = null,
             [Description("Width of the picture in pixels.")] int width = 0,
             [Description("Height of the picture in pixels.")] int height = 0,
             [Description(
@@ -452,6 +457,7 @@ namespace OpenCAD2D.Mcp
             [Description(OverwriteText)] bool overwrite = false
         ) => _session.Run("save_as", true, drawing =>
             {
+                RequireEditorClosed(drawing);
                 string kind = Format(path, format);
                 string code = McpKit.VersionCode(version);
 
@@ -707,7 +713,10 @@ namespace OpenCAD2D.Mcp
         )]
         public ZoomResult ZoomWindow(
             [Description("The window, [minX, minY, maxX, maxY] in millimetres.")] double[] box,
-            [Description("The layout, on a drawing file; model space where left out.")] string layout = null
+            [Description(
+                "The layout, on a drawing file; model space where left out (the open block while the Block Editor is open)."
+            )]
+                string layout = null
         ) => _session.Run("zoom_window", false, drawing =>
             {
                 DisplayBox window = Box("box", box)
@@ -745,7 +754,10 @@ namespace OpenCAD2D.Mcp
         )]
         public ZoomResult ZoomObject(
             [Description(HandlesText)] string[] handles,
-            [Description("The layout, on a drawing file; model space where left out.")] string layout = null
+            [Description(
+                "The layout, on a drawing file; model space where left out (the open block while the Block Editor is open)."
+            )]
+                string layout = null
         ) => _session.Run("zoom_object", false, drawing =>
             {
                 List<string> list = Handles(handles);

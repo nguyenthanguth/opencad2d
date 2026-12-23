@@ -4,6 +4,12 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** The MCP server edits a block that is there, dynamic or not, without defining it again: `open_block_editor` and `close_block_editor` (between them every drawing, reading and modifying tool works in the block, and closing is one undo step), and `edit_dynamic_block`, which adds, changes or removes one parameter or action and makes, renames, orders, fills or deletes visibility states, all or none. The block references keep their values. `get_block` of a dynamic block also gives the `indexes` of an action and of a visibility state, the `frame` of a stretch and the number of `grips` of a parameter.
+- **FIXED.** With the Block Editor open, the MCP tools that draw, read and render work in the block, where they worked in model space; `save`, `save_as` and `plot_pdf` are refused until it is closed.
+- **FIXED.** Properties of a parameter in the Block Editor shows the number of grips the parameter has: 2 for a linear parameter, where it showed 1, and 4 for an XY parameter, where it showed 3.
+- **FIXED.** The block references that showed a visibility state since renamed or deleted (BVSTATE, then BSAVE) show the first state, as in AutoCAD.
+- **FIXED.** A dynamic block saved with every parameter erased: its block references show the block itself again, with their attributes, and follow it.
+- **FIXED.** Objects added in the Block Editor to a dynamic block saved with BSAVEAS follow the properties of the new block, and a copy whose source was erased there no longer leaves errors for AutoCAD's AUDIT.
 - **FIXED.** After HIDEPALETTES, a toggle such as Ctrl+3 or the ribbon's Layer Properties shows the palette it asks for, where it closed it unseen; SHOWPALETTES then brings back the others. The Layer Properties Manager keeps its place over HIDEPALETTES with "Remember position" off too.
 - **FIXED.** A column of docked palettes widened to 500 for DesignCenter goes back to the width it had when DesignCenter leaves it, unless you have resized it since, and it widens no column you have given a width with DesignCenter in it. A palette dragged off a side and dropped near the middle of the drawing has its strip under the pointer, where it could be up to 312 from it.
 - **FIXED.** A host whose own handler cancels the closing of the window keeps its palettes: they were no longer arranged. The place of a System Variables window left open at quit is kept.

@@ -1410,8 +1410,12 @@ namespace OpenCAD2D
             {
                 IndexHandlesLocked();
 
+                // A handle typed with leading zeros names the same object, as for AutoCAD.
                 return
-                    _byHandle.TryGetValue(handle, out DxfItem item)
+                    (
+                        _byHandle.TryGetValue(handle, out DxfItem item)
+                        || handle[0] == '0' && _byHandle.TryGetValue(handle.TrimStart('0'), out item)
+                    )
                     && DxfEntity.Of(item) is DxfEntity found
                     && !found.IsErased
                     ? found

@@ -92,7 +92,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Linear", Row(info, "Name"));
             Assert.Equal("Yes", Row(info, "Show properties"));
             Assert.Equal("No", Row(info, "Chain actions"));
-            Assert.Equal("1", Row(info, "Number of grips"));
+            Assert.Equal("2", Row(info, "Number of grips"));
             Assert.Equal("100.0000", Row(info, "Distance"));
             Assert.Equal("Distance1", Row(info, "Distance name"));
             Assert.Equal("None", Row(info, "Dist type"));

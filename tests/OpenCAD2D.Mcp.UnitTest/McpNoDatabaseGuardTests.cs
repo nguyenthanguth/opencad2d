@@ -325,6 +325,9 @@ namespace OpenCAD2D.Mcp.UnitTest
                 // Destructive edits run after reads/adds
                 ["define_block"] = 600,
                 ["define_dynamic_block"] = 606,
+                ["edit_dynamic_block"] = 607,
+                ["open_block_editor"] = 608,
+                ["close_block_editor"] = 609,
                 ["match_properties"] = 601,
                 ["offset"] = 602,
                 ["lengthen"] = 603,
@@ -647,6 +650,17 @@ namespace OpenCAD2D.Mcp.UnitTest
                         ("parameters", JsonNode.Parse("[{\"kind\": \"point\", \"label\": \"Tag\", \"at\": [120, 0]}]")),
                         ("actions", JsonNode.Parse("[]")),
                     },
+                ["edit_dynamic_block"] = () =>
+                    new (string, object)[]
+                    {
+                        ("block", "NEWBLK"),
+                        (
+                            "changes",
+                            JsonNode.Parse("[{\"op\": \"change\", \"name\": \"Tag\", \"description\": \"A tag\"}]")
+                        ),
+                    },
+                ["open_block_editor"] = () => new (string, object)[] { ("block", "NEWBLK") },
+                ["close_block_editor"] = () => new (string, object)[] { ("save", false) },
                 ["insert_block_with_attributes"] = () =>
                     new (string, object)[]
                     {

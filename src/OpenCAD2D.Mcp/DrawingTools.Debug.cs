@@ -481,7 +481,10 @@ namespace OpenCAD2D.Mcp
         public TimingResult Timings(
             [Description("regen, render or open.")] string what,
             [Description("How many times, 1 to 20.")] int runs = 1,
-            [Description("The layout a render is of; model space where left out.")] string layout = null
+            [Description(
+                "The layout a render is of; model space where left out (the open block while the Block Editor is open)."
+            )]
+                string layout = null
         ) => _session.Run("timings", false, drawing =>
             {
                 string kind = (what ?? string.Empty).Trim().ToLowerInvariant();

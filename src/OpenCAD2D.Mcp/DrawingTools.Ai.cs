@@ -373,7 +373,8 @@ namespace OpenCAD2D.Mcp
             [Description("Clear room kept round each thing, in millimetres, 0 or more.")] double margin = 0.0,
             [Description("Keep only rectangles at least this wide, in millimetres.")] double min_width = 0.0,
             [Description("Keep only rectangles at least this high, in millimetres.")] double min_height = 0.0,
-            [Description("The layout; model space where left out.")] string layout = null,
+            [Description("The layout; model space where left out (the open block while the Block Editor is open).")]
+                string layout = null,
             [Description("How little still counts as touching, in millimetres.")] double tolerance = 0.001,
             [Description("The page, numbered from 1.")] int page = 1,
             [Description("The rows of a page, 1 to 500.")] int page_size = DefaultPageSize
@@ -428,7 +429,8 @@ namespace OpenCAD2D.Mcp
                 JsonElement candidate,
             [Description("DXF kinds that take room; every kind where left out.")] string[] kinds = null,
             [Description("Clear room to leave round the candidate, in millimetres, 0 or more.")] double margin = 0.0,
-            [Description("The layout; model space where left out.")] string layout = null,
+            [Description("The layout; model space where left out (the open block while the Block Editor is open).")]
+                string layout = null,
             [Description("How little still counts as touching, in millimetres.")] double tolerance = 0.001
         ) => _session.Run("fits", false, drawing =>
             {
@@ -648,7 +650,7 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>The layout of an export: null for model space and every layout, else the name the drawing has.</summary>
         private static string ExportLayout(IDrawingBackend drawing, string layout) =>
-            layout == null ? null : Layout(drawing, layout);
+            layout == null ? EditorSpace(drawing) : Layout(drawing, layout);
 
         /// <summary>
         /// Reads an export document (the JSON text) into what the answer holds: its members that are not lists, the rows of each list,
