@@ -1771,9 +1771,26 @@ namespace OpenCAD2D.Lisp
 
             DefaultRadius(lisp, item.Type, changes);
 
+            // What entget listed and the list gives back as it was is left out where putting it back would change the record.
+            if (item.Type != "BLOCK")
+            {
+                List<KeyValuePair<int, object>> listed = EntityChangesOf(
+                    Listed(document, item, LispEntityData.Read(item.Groups, item.Type))
+                );
+                CompletePoints(item.Type, listed);
+                LispEntityData.LeaveOutListed(item.Type, record, listed, changes);
+            }
+
             LispEntityData.TurnMText(item.Type, record, changes);
             var recordBefore = new List<KeyValuePair<int, object>>(record);
             LispEntityData.Apply(item.Type, record, changes);
+            LispEntityData.KeepFlatPoints(recordBefore, record);
+
+            // Knots that fall make no spline: AutoCAD 2021 refuses a file that has them ("Bad spline data").
+            if (item.Type == "SPLINE" && !LispEntityData.KnotsRise(record))
+            {
+                return null;
+            }
 
             if (item.Type == "SPLINE" && !FitSplineAgain(entity as DxfSpline, recordBefore, record, given))
             {
@@ -2202,7 +2219,8 @@ namespace OpenCAD2D.Lisp
                     continue;
                 }
 
-                if (depth > 0 || pair.Key < 0 || pair.Key == 0 || pair.Key == 5 || pair.Key == 330)
+                // Not nought in a list turned end for end, where a list of reactors closes before it opens.
+                if (depth != 0 || pair.Key < 0 || pair.Key == 0 || pair.Key == 5 || pair.Key == 330)
                 {
                     continue;
                 }

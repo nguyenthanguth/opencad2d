@@ -4,6 +4,7 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** AutoLISP `entmod` no longer makes a drawing that AutoCAD 2021 refuses to open. `(entmod (entget e))` of an attribute definition or an attribute, with or without extended data added, wrote the text groups (50, 41, 51, 7 ...) after its subclass ("Unexpected DXF group code: 50"). A group `entget` filled in by default is now not written when the list gives it back, a group the entity has none of goes into its subclass, `(reverse (entget e))` leaves tables, multilines and multileaders as they were, and `entmod` gives `nil` for a spline list whose knots fall.
 - **FIXED.** DIMMZF, DIMMZS, DIMALTMZF and DIMALTMZS are not variables, as in AutoCAD ("Unknown command"), and -DIMSTYLE STatus lists them with AutoCAD's words.
 - **FIXED.** The tolerances of DIMTALN 1 are drawn and exploded stacked with their decimal points one over the other, where they were drawn as one line of text.
 - **FIXED.** EXPLODE of a block and -INSERT *name no longer drop a multiline or a region of the block. A multiline scaled unevenly comes out as its lines and arcs.

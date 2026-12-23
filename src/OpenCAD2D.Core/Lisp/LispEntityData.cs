@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -1548,6 +1549,220 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
+        /// Takes out of the changes of an <c>entmod</c> what <c>entget</c> listed and the list gives back as it was, so that
+        /// only what the list changes is written. A text written without its angle lists <c>(50 . 0.0)</c>; given back, it
+        /// leaves the record without a group 50, where one put at the end of an ATTDEF was after its subclass and AutoCAD
+        /// opened no such file. A code is unchanged when its groups have the listed values in the listed order, whatever
+        /// order the codes come in among themselves; a list turned end for end, as <c>(reverse (entget e))</c>, is read back to
+        /// front. The colour, the layer and the other groups of the head are left in. Codes that are read together go
+        /// together: an MTEXT's 1 and 3 and its 11 and 50, a SPLINE's points, knots and counts, the vertices of an
+        /// LWPOLYLINE. A DIMENSION loses the points and angles its kind has none of (a radial one has no group 13).
+        /// </summary>
+        /// <param name="type">The type of the entity.</param>
+        /// <param name="record">The groups the entity has; not changed.</param>
+        /// <param name="listed">The groups as <c>entget</c> lists them, prepared as the changes are.</param>
+        /// <param name="changes">The groups of the list, which this takes from.</param>
+        internal static void LeaveOutListed(
+            string type,
+            List<KeyValuePair<int, object>> record,
+            List<KeyValuePair<int, object>> listed,
+            List<KeyValuePair<int, object>> changes
+        )
+        {
+            if (type == "DIMENSION")
+            {
+                changes.RemoveAll(p => IsOfAnotherDimension(record, p.Key) && !record.Exists(r => r.Key == p.Key));
+            }
+
+            var read = new List<KeyValuePair<int, object>>(changes);
+
+            if (!InListedOrder(read, listed))
+            {
+                read.Reverse();
+
+                if (!InListedOrder(read, listed))
+                {
+                    read.Reverse();
+                }
+            }
+
+            var done = new List<int>();
+
+            foreach (int code in read.ConvertAll(p => p.Key))
+            {
+                if (done.Contains(code) || IsHeadCode(code))
+                {
+                    continue;
+                }
+
+                int[] together = ReadTogether(type, code);
+                done.AddRange(together);
+
+                // A code of the set the list leaves out says nothing.
+                if (together.All(c => !read.Exists(p => p.Key == c) || SameGroups(read, listed, c)))
+                {
+                    changes.RemoveAll(p => together.Contains(p.Key));
+                }
+            }
+        }
+
+        /// <summary>The codes whose groups say one thing with those of <paramref name="code"/>, itself among them.</summary>
+        private static int[] ReadTogether(string type, int code)
+        {
+            int[][] sets =
+                type == "MTEXT" ? new[] { new[] { 1, 3 }, new[] { 11, 50 } }
+                : type == "SPLINE" ? new[] { new[] { 10, 11, 40, 41, 72, 73, 74 } }
+                : type == "LEADER" ? new[] { new[] { 10, 76 } }
+                : type == "LWPOLYLINE" ? new[] { new[] { 10, 40, 41, 42, 91, 90 } }
+                : type == "ATTRIB" || type == "ATTDEF" ? new[] { new[] { 2, 280 } }
+                : new int[0][];
+
+            return Array.Find(sets, set => set.Contains(code)) ?? new[] { code };
+        }
+
+        /// <summary>
+        /// Whether the body groups of a list come in the order <c>entget</c> gives them, some perhaps left out: the colour, the
+        /// layer and the other groups of the head may be anywhere.
+        /// </summary>
+        private static bool InListedOrder(List<KeyValuePair<int, object>> given, List<KeyValuePair<int, object>> listed)
+        {
+            int at = 0;
+
+            foreach (KeyValuePair<int, object> pair in given)
+            {
+                if (IsHeadCode(pair.Key))
+                {
+                    continue;
+                }
+
+                while (at < listed.Count && listed[at].Key != pair.Key)
+                {
+                    at++;
+                }
+
+                if (at++ >= listed.Count)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Whether the knots (group 40) of a SPLINE's groups never fall from one to the next.</summary>
+        /// <param name="record">The groups of the spline.</param>
+        /// <returns>True when each knot is the one before or more.</returns>
+        internal static bool KnotsRise(List<KeyValuePair<int, object>> record)
+        {
+            double before = double.NegativeInfinity;
+
+            foreach (KeyValuePair<int, object> pair in record)
+            {
+                if (pair.Key == 40)
+                {
+                    double knot = ToDouble(pair.Value, before);
+
+                    if (knot < before - Tolerance.Default.EqualPoint)
+                    {
+                        return false;
+                    }
+
+                    before = knot;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Whether a DIMENSION's record is of a kind that has no group of a code entget lists for every kind.</summary>
+        private static bool IsOfAnotherDimension(List<KeyValuePair<int, object>> record, int code)
+        {
+            if (code != 13 && code != 14 && code != 15 && code != 16 && code != 40 && code != 50)
+            {
+                return false;
+            }
+
+            switch (FlagsOf(record) & 15)
+            {
+                case 0:
+                    return code != 13 && code != 14 && code != 50;
+                case 1:
+                case 6:
+                    return code != 13 && code != 14;
+                case 2:
+                    return code != 13 && code != 14 && code != 15 && code != 16;
+                case 3:
+                case 4:
+                    return code != 15 && code != 40;
+                case 5:
+                    return code != 13 && code != 14 && code != 15;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>Whether two lists have the same values of a code, as many of them and in the same order.</summary>
+        private static bool SameGroups(
+            List<KeyValuePair<int, object>> given,
+            List<KeyValuePair<int, object>> listed,
+            int code
+        )
+        {
+            var a = given.FindAll(p => p.Key == code);
+            var b = listed.FindAll(p => p.Key == code);
+            return a.Count == b.Count && a.Zip(b, (x, y) => SameValue(y.Value, x.Value)).All(equal => equal);
+        }
+
+        /// <summary>
+        /// Keeps a point of two coordinates so: where the record held a point of a code with two (the clip boundary of an IMAGE
+        /// or a WIPEOUT, the centres of a VIEWPORT), the list's third coordinate is not written.
+        /// </summary>
+        /// <param name="before">The groups the entity had.</param>
+        /// <param name="record">The groups it has after the changes.</param>
+        internal static void KeepFlatPoints(
+            List<KeyValuePair<int, object>> before,
+            List<KeyValuePair<int, object>> record
+        )
+        {
+            for (int i = 0; i < record.Count; i++)
+            {
+                if (
+                    record[i].Value is double[] point
+                    && point.Length == 3
+                    && before.Exists(p => p.Key == record[i].Key && p.Value is double[] flat && flat.Length == 2)
+                )
+                {
+                    record[i] = Pair(record[i].Key, new[] { point[0], point[1] });
+                }
+            }
+        }
+
+        /// <summary>Whether a value of a list is the very value listed: a default given back, not a measure near it.</summary>
+        private static bool SameValue(object listed, object given)
+        {
+            if (listed is double[] a && given is double[] b)
+            {
+                return a.SequenceEqual(b);
+            }
+
+            if (listed is int || listed is double)
+            {
+                return (given is int || given is double)
+                    && Convert
+                        .ToDouble(listed, CultureInfo.InvariantCulture)
+                        .Equals(Convert.ToDouble(given, CultureInfo.InvariantCulture));
+            }
+
+            // Each entget makes its entity names anew: two are one where their handles are.
+            if (listed is LispEntityName x && given is LispEntityName y)
+            {
+                return string.Equals(x.Handle, y.Handle, StringComparison.OrdinalIgnoreCase);
+            }
+
+            return Equals(listed, given);
+        }
+
+        /// <summary>
         /// Puts the groups of a list into the groups of a record, as <c>entmod</c> does: a group replaces the first group of its
         /// code the record has, a group the record lacks is put where AutoCAD's list has it (a header group such as the colour
         /// after the layer, a group of the body before the first group the order of its type puts after it). A code the list gives
@@ -2026,7 +2241,7 @@ namespace OpenCAD2D.Lisp
             }
 
             var body = record.GetRange(start, record.Count - start);
-            List<Slot> slots = SlotsOf(type, body);
+            List<Slot> slots = ListingSlotsOf(type, body);
             int slotOf = slots.FindIndex(s => s.Code == pair.Key);
 
             if (slotOf < 0)
@@ -2075,6 +2290,18 @@ namespace OpenCAD2D.Lisp
                     record.Insert(start + i, pair);
                     return start + i;
                 }
+            }
+
+            // A group of a subclass the record has no marker of yet brings it: the second AcDbText of a text before its 73.
+            int mark = slots.FindLastIndex(slotOf, s => s.Code == 100);
+
+            if (
+                mark >= 0
+                && body.Count(p => p.Key == 100 && Same(p.Value, (string)slots[mark].Value))
+                    < slots.Take(mark + 1).Count(s => s.Code == 100 && Equals(s.Value, slots[mark].Value))
+            )
+            {
+                record.Add(Pair(100, slots[mark].Value));
             }
 
             record.Add(pair);
