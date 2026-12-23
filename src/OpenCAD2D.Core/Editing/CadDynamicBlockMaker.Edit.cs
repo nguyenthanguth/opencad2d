@@ -732,7 +732,11 @@ namespace OpenCAD2D
 
             if (column.IsText)
             {
-                string text = value as string ?? throw new ArgumentException(Refused());
+                string text =
+                    value as string
+                    ?? throw new ArgumentException(
+                        where + ": " + column.Name + " takes a text, as \"7\", not " + RemoteJson.Write(value) + "."
+                    );
                 return column.Choices?.FirstOrDefault(n =>
                     string.Equals(n, text.Trim(), StringComparison.OrdinalIgnoreCase)
                 )

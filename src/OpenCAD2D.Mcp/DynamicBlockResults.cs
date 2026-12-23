@@ -104,7 +104,7 @@ namespace OpenCAD2D.Mcp
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public double[] EndPoint { get; set; }
 
-        /// <summary>Gets or sets the number of grips a block reference shows of the parameter, 0 among them; omitted for a kind that takes none.</summary>
+        /// <summary>Gets or sets the number of grips a block reference shows of the parameter, 0 among them; omitted for a kind that has none.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public int? Grips { get; set; }
 

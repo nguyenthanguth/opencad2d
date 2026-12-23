@@ -411,7 +411,7 @@ namespace OpenCAD2D.Mcp
                         LookedUpColumns = LookedUp(p),
                         ReverseLookup = p.LookupRows.Count == 0 || p.ReverseLookup ? (bool?)null : false,
                         Unmatched = p.LookupRows.Count == 0 || p.Unmatched == "Custom" ? null : p.Unmatched,
-                        Grips = p.TakesGrips ? p.Grips : (int?)null,
+                        Grips = p.TakesGrips || p.Grips > 0 ? p.Grips : (int?)null,
                         Descriptions = p.Descriptions.All(string.IsNullOrEmpty) ? null : p.Descriptions,
                         ShowProperties = p.ShowProperties ? (bool?)null : false,
                         ChainActions = p.ChainActions ? true : (bool?)null,

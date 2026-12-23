@@ -372,10 +372,8 @@ namespace OpenCAD2D
                     CadLookupColumn column = request.ColumnList[c];
                     string shown = request.Show(column, cells[c]);
 
-                    if (!column.IsLookup)
-                    {
-                        column.Read[shown] = cells[c];
-                    }
+                    // A lookup's text is read trimmed: "440 lbs " goes back with its space.
+                    column.Read[column.IsLookup ? shown.Trim() : shown] = cells[c];
 
                     row.Add(shown);
                 }
@@ -447,7 +445,7 @@ namespace OpenCAD2D
                             (column, c) =>
                             {
                                 string cell = (row[c] ?? string.Empty).Trim();
-                                return column.IsLookup ? cell : Raw(column, cell) ?? cell;
+                                return Raw(column, cell) ?? cell;
                             }
                         )
                         .ToArray()

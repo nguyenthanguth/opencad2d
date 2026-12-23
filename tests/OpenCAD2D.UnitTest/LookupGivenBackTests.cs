@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -255,11 +257,47 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void TheGripsGoBackToTheirPlaces_WithResetGrips()
         {
-            CadDocument document = Block(Width);
+            // Both grips of W moved to x 7000, as MOVE of a grip leaves one.
+            string text = Block(Width).Database.ToText().Replace("\r\n", "\n");
+            CadDocument document = CadDocument.From(
+                DxfDatabase.Parse(GripX.Replace(text, m => m.Groups[1].Value + "7000")),
+                "b.dxf"
+            );
+            Assert.Equal(new[] { 7000.0, 7000.0 }, GripsX(document));
 
             Edit(document, "[{'op': 'change', 'name': 'W', 'resetGrips': true}]");
 
-            Assert.Equal(new[] { "Own=89", "Big=200" }, Rows(document, "Size"));
+            Assert.Equal(new[] { 0.0, 89.0 }, GripsX(document));
+        }
+
+        // A linear grip's record up to its location's x.
+        private static readonly Regex GripX = new Regex(
+            "(\n *0\nBLOCKLINEARGRIP\n.*?\n1010\n)([^\n]*)",
+            RegexOptions.Singleline
+        );
+
+        private static double[] GripsX(CadDocument document) =>
+            GripX
+                .Matches(document.Database.ToText().Replace("\r\n", "\n"))
+                .Cast<Match>()
+                .Select(m => double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture))
+                .OrderBy(x => x)
+                .ToArray();
+
+        [Fact]
+        public void ALabelWithASpaceAfterIt_IsGivenBackWithIt()
+        {
+            // AutoCAD's Roller Bearing - Metric has the label "440 lbs ".
+            string text = Block(Width).Database.ToText().Replace("\r\n", "\n");
+            CadDocument document = CadDocument.From(
+                DxfDatabase.Parse(text.Replace("\n302\nBig\n", "\n302\nBig \n")),
+                "b.dxf"
+            );
+            Assert.Equal(new[] { "Own=89", "Big =200" }, Rows(document, "Size"));
+
+            Edit(document, GivenBack(document, "Size"));
+
+            Assert.Equal(new[] { "Own=89", "Big =200" }, Rows(document, "Size"));
         }
 
         [Fact]
