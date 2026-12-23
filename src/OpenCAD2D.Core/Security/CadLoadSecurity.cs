@@ -691,6 +691,60 @@ namespace OpenCAD2D
             return trusted;
         }
 
+        /// <summary>
+        /// What tells one folder of TRUSTEDPATHS from another: the entry with its variables replaced, either slash as a
+        /// backslash, no closing backslash and no regard to the case of letters, so <c>D:/share</c>, <c>d:\Share\</c> and
+        /// <c>%DATA%</c> set to <c>D:\share</c> are one folder. The closing <c>\...</c> of subfolders is part of it; written
+        /// <c>/...</c> it trusts the folder alone, and is that folder.
+        /// </summary>
+        /// <param name="entry">One entry.</param>
+        /// <returns>The key, in capitals.</returns>
+        internal static string FolderKey(string entry)
+        {
+            string text = Environment.ExpandEnvironmentVariables(entry ?? string.Empty).Trim();
+            text = text.EndsWith("/...", StringComparison.Ordinal) ? text.Substring(0, text.Length - 4) : text;
+            text = text.Replace('/', '\\');
+
+            // "C:\" keeps its backslash, as the option page keeps it.
+            return (text.Length > 3 ? text.TrimEnd('\\') : text).ToUpperInvariant();
+        }
+
+        /// <summary>
+        /// The entries of <paramref name="now"/> with each folder that <paramref name="written"/> holds spelled as it is spelled
+        /// there, so that a list given back with its variables replaced keeps the user's text; <paramref name="written"/> itself
+        /// where both hold the same folders in the same order.
+        /// </summary>
+        /// <param name="written">The list as the user wrote it.</param>
+        /// <param name="now">The list as it is now.</param>
+        /// <returns>The list to keep.</returns>
+        internal static string AsWritten(string written, string now)
+        {
+            List<string> old = Entries(written);
+            List<string> current = Entries(now);
+
+            if (old.Select(FolderKey).SequenceEqual(current.Select(FolderKey)))
+            {
+                return written ?? string.Empty;
+            }
+
+            var spelled = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            foreach (string entry in old)
+            {
+                string key = FolderKey(entry);
+
+                if (!spelled.ContainsKey(key))
+                {
+                    spelled.Add(key, entry);
+                }
+            }
+
+            return string.Join(";", current.Select(e => spelled.TryGetValue(FolderKey(e), out string s) ? s : e));
+        }
+
+        private static List<string> Entries(string list) =>
+            (list ?? string.Empty).Split(';').Select(e => e.Trim()).Where(e => e.Length > 0).ToList();
+
         private readonly struct Trusted
         {
             internal Trusted(string folder, bool below)

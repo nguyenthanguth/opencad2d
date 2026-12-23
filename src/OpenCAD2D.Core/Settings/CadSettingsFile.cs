@@ -1160,15 +1160,17 @@ namespace OpenCAD2D
         /// <summary>
         /// Reads a file the app's own settings sit in, trying again a few times where another program holds it for a moment (an
         /// antivirus scan, a sync client, a second copy of the app writing): four tries 150 ms apart at most, 450 ms. A file that is
-        /// not there is not tried again.
+        /// not there is not tried again. A file that reads but not yet whole (another program is writing it) is read again too where
+        /// <paramref name="alsoRetry"/> says so of the exception its parsing gave.
         /// </summary>
         /// <typeparam name="T">What is read.</typeparam>
         /// <param name="read">Reads the file.</param>
         /// <param name="onRetry">Optional callback run instead of sleeping between retries (for deterministic tests).</param>
+        /// <param name="alsoRetry">Which other exceptions are tried again; none where it is null.</param>
         /// <returns>What <paramref name="read"/> gave.</returns>
         /// <exception cref="IOException">Thrown when the file could not be read at the last try.</exception>
         /// <exception cref="UnauthorizedAccessException">Thrown when the file might not be read at the last try.</exception>
-        internal static T ReadWithRetry<T>(Func<T> read, Action onRetry = null)
+        internal static T ReadWithRetry<T>(Func<T> read, Action onRetry = null, Func<Exception, bool> alsoRetry = null)
         {
             for (int attempt = 1; ; attempt++)
             {
@@ -1178,9 +1180,14 @@ namespace OpenCAD2D
                 }
                 catch (Exception exception)
                     when (attempt < ReadTries
-                        && (exception is IOException || exception is UnauthorizedAccessException)
-                        && !(exception is FileNotFoundException)
-                        && !(exception is DirectoryNotFoundException)
+                        && (
+                            (
+                                (exception is IOException || exception is UnauthorizedAccessException)
+                                && !(exception is FileNotFoundException)
+                                && !(exception is DirectoryNotFoundException)
+                            )
+                            || alsoRetry?.Invoke(exception) == true
+                        )
                     )
                 {
                     if (onRetry != null)
@@ -1234,7 +1241,8 @@ namespace OpenCAD2D
         /// on), unless a copy of the same bytes is there already or the file is empty. It never throws: a copy that cannot be made is said in the log.
         /// </summary>
         /// <param name="path">The file that did not read.</param>
-        internal static void KeepAside(string path)
+        /// <returns>The copy that holds the file's bytes, or null where the file is empty or no copy could be made.</returns>
+        internal static string KeepAside(string path)
         {
             try
             {
@@ -1243,7 +1251,7 @@ namespace OpenCAD2D
 
                 if (bytes.Length == 0)
                 {
-                    return;
+                    return null;
                 }
 
                 string target = null;
@@ -1259,7 +1267,7 @@ namespace OpenCAD2D
 
                     if (FilesEqual(target, source))
                     {
-                        return;
+                        return CadLoadSecurity.StripExtendedPrefix(target);
                     }
                 }
 
@@ -1267,6 +1275,7 @@ namespace OpenCAD2D
                 GeometryHelperLog.Warn(
                     "CadSettingsFile: " + path + " does not read; a copy is kept as " + target + "."
                 );
+                return CadLoadSecurity.StripExtendedPrefix(target);
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
@@ -1274,6 +1283,7 @@ namespace OpenCAD2D
                     "CadSettingsFile: " + path + " does not read and no copy of it could be kept.",
                     exception
                 );
+                return null;
             }
         }
 

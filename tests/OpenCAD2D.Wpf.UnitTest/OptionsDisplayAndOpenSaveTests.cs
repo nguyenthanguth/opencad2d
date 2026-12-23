@@ -405,7 +405,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void ADrawingThatHasAFile_IsOfferedItsOwnTypeNotTheOneChosen()
+        public void ADxfDrawing_IsOfferedTheTypeChosen()
         {
             GlobalSettings settings = new GlobalSettings { DefaultSaveFormat = "AutoCAD 2013/LT2013 Drawing (*.dwg)" };
             MainViewModel model = Model(settings);
@@ -413,8 +413,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             CadExportJob job = model.CreateSaveAsDialogJob();
 
-            Assert.EndsWith(".dxf", job.FileName);
-            Assert.Contains("DXF", job.FileType);
+            Assert.EndsWith(".dwg", job.FileName);
+            Assert.Equal("AutoCAD 2013/LT2013 Drawing (*.dwg)", job.FileType);
         }
 
         [Fact]

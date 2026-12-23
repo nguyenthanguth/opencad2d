@@ -55,7 +55,8 @@ namespace OpenCAD2D.Wpf
                 s =>
                 {
                     s.SecureLoad = _loadSecurity.SecureLoad;
-                    s.TrustedPaths = _loadSecurity.TrustedPaths;
+                    // The gate holds the variables replaced: a folder the user wrote with one stays as written.
+                    s.TrustedPaths = CadLoadSecurity.AsWritten(s.TrustedPaths, _loadSecurity.TrustedPaths);
                     s.LegacyCodeSearch = _loadSecurity.LegacyCodeSearch;
                     s.AlwaysLoadedFiles = _loadSecurity.AlwaysLoaded;
                 },

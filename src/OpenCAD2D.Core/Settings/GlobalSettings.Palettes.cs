@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D
 {
@@ -99,6 +100,73 @@ namespace OpenCAD2D
             copy.PaletteColumnWidthSetWithDesignCenter = PaletteColumnWidthSetWithDesignCenter;
         }
 
+        /// <summary>
+        /// Merges what is remembered of the two columns of palettes with the width it describes, after
+        /// <see cref="MergeChanged"/> took the rest: where this copy changed a column's width, the file's note that the column
+        /// was widened for DesignCenter and its mark of a width given with DesignCenter in it are this copy's. With one copy
+        /// widening 312 to 500 and another then dragging the column to 350, the file holds 350 and no note.
+        /// </summary>
+        /// <param name="baseline">What this copy read last.</param>
+        /// <param name="current">What it holds now.</param>
+        /// <param name="disk">The file's content, before <see cref="MergeChanged"/>.</param>
+        /// <param name="merged">The file's content, after it.</param>
+        private static void MergeColumnNotes(
+            JsonObject baseline,
+            JsonObject current,
+            (object Note, object Marks) disk,
+            JsonObject merged
+        )
+        {
+            var was = baseline.Get("designCenterWidened") as JsonObject;
+            var mine = current.Get("designCenterWidened") as JsonObject;
+            var theirs = disk.Note as JsonObject;
+            var marks = new JsonObject();
+
+            foreach (bool ofProperties in new[] { true, false })
+            {
+                string width = ofProperties ? "propertiesWidth" : "paletteColumnWidth";
+                string mark = ofProperties ? "properties" : "column";
+                bool resized = !JsonEquals(
+                    (baseline.Get("panels") as JsonObject)?.Get(width),
+                    (current.Get("panels") as JsonObject)?.Get(width)
+                );
+                bool Describes(JsonObject note) => note?.Get("ofProperties") is bool of && of == ofProperties;
+
+                // A note of a width this copy wrote over goes, unless it is this copy's own; one this copy put back goes too.
+                if (Describes(theirs) && (resized || (Describes(was) && mine == null)) && !Describes(mine))
+                {
+                    theirs = null;
+                }
+
+                if (Describes(mine) && (resized || !JsonEquals(was, mine)))
+                {
+                    theirs = mine;
+                }
+
+                bool before = (baseline.Get("designCenterWidthSet") as JsonObject)?.Get(mark) is true;
+                bool now = (current.Get("designCenterWidthSet") as JsonObject)?.Get(mark) is true;
+                bool onDisk = (disk.Marks as JsonObject)?.Get(mark) is true;
+
+                if (resized || before != now ? now : onDisk)
+                {
+                    marks.Set(mark, true);
+                }
+            }
+
+            merged.Remove("designCenterWidened");
+            merged.Remove("designCenterWidthSet");
+
+            if (theirs != null)
+            {
+                merged.Set("designCenterWidened", theirs);
+            }
+
+            if (marks.Members.Count > 0)
+            {
+                merged.Set("designCenterWidthSet", marks);
+            }
+        }
+
         /// <summary>Writes a group for each palette that was moved, in the order of <see cref="PaletteNames"/>.</summary>
         private void WritePalettes(JsonText w)
         {
@@ -126,9 +194,19 @@ namespace OpenCAD2D
 
             if (PropertiesWidthSetWithDesignCenter || PaletteColumnWidthSetWithDesignCenter)
             {
+                // Only the marks that hold: an app that has one of them says nothing of the other column.
                 w.Open("designCenterWidthSet");
-                w.Value("properties", PropertiesWidthSetWithDesignCenter);
-                w.Value("column", PaletteColumnWidthSetWithDesignCenter);
+
+                if (PropertiesWidthSetWithDesignCenter)
+                {
+                    w.Value("properties", true);
+                }
+
+                if (PaletteColumnWidthSetWithDesignCenter)
+                {
+                    w.Value("column", true);
+                }
+
                 w.Close();
             }
         }

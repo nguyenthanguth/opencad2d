@@ -56,6 +56,7 @@ namespace OpenCAD2D.Wpf
         private IReadOnlyList<CadSourceInfo> _sources = Array.Empty<CadSourceInfo>();
         private bool _settingsApplied;
         private bool _notifiedSettingsSaveSkipped;
+        private bool _notifiedSettingsNotRead;
         private readonly ConditionalWeakTable<CadCommandRegistry, AppliedShortcuts> _appliedShortcuts =
             new ConditionalWeakTable<CadCommandRegistry, AppliedShortcuts>();
 
@@ -740,6 +741,7 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(IsLayerManagerDocked));
             Raise(nameof(IsLayerManagerFloating));
             RaiseSpaceTabsLayout();
+            NoteSettingsNotRead();
             SettingsApplied?.Invoke(this, EventArgs.Empty);
 
             // PROPOBJLIMIT changed: the palette shows or leaves out the properties of the selection now.
@@ -1771,6 +1773,24 @@ namespace OpenCAD2D.Wpf
         }
 
         private void OnSettingsSaveSkipped(object sender, string path) => NoteSettingsSaveSkipped(path);
+
+        // Tells the user, once, that the settings file did not read: the defaults are in use, and where the file's copy is.
+        private void NoteSettingsNotRead()
+        {
+            if (_notifiedSettingsNotRead || !_settings.DidNotParse)
+            {
+                return;
+            }
+
+            _notifiedSettingsNotRead = true;
+            string copy = _settings.KeptAsidePath;
+            Say(
+                "The settings file "
+                    + SettingsPath
+                    + " does not read (it is damaged or cut off); the defaults are used."
+                    + (copy == null ? string.Empty : " A copy of it is kept as " + copy + ".")
+            );
+        }
 
         /// <summary>
         /// The aliases acad.pgp gives the command lines: those of the first acad.pgp of the support folders, then those of
