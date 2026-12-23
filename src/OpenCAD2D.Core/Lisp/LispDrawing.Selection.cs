@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -1395,6 +1396,12 @@ namespace OpenCAD2D.Lisp
                 }
 
                 all.Add(item.Handle);
+            }
+
+            // The Block Editor's parameters and actions are objects of its space to (ssget "A"), as to AutoCAD 2021's.
+            if (ReferenceEquals(document.BlockEditor?.Space, document.WorkingSpace))
+            {
+                all.AddRange(document.BlockEditor.Elements.Select(e => e.Handle));
             }
 
             return CadCommandSession.SortHandlesByNumber(all, newestFirst: true);

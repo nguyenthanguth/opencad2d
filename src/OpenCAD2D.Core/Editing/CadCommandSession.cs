@@ -1235,7 +1235,7 @@ namespace OpenCAD2D
                     }
 
                     // In the Block Editor a parameter or an action is picked by its glyph, as an object is.
-                    if (picked.Count == 0 && Prompt.Kind == CadPromptKind.Selection)
+                    if (picked.Count == 0 && Prompt.Kind == CadPromptKind.Selection && !Prompt.ObjectsOnly)
                     {
                         CadAuthoringElement element = CadBlockAuthoring.ElementAt(
                             Document.BlockEditor,

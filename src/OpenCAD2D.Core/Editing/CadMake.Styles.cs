@@ -487,7 +487,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Runs edits as one undo step; a refusal part way takes back what was made, as the caller's own edits stay.</summary>
-        private static IReadOnlyList<string> InOneStep(
+        internal static IReadOnlyList<string> InOneStep(
             CadDocument document,
             string name,
             Func<IReadOnlyList<string>> work

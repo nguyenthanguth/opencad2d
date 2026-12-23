@@ -17,32 +17,37 @@ namespace OpenCAD2D.Mcp
             [Description("The name of the block, either case.")] string name,
             [Description("The page of entities, numbered from 1.")] int page = 1,
             [Description("The entities of a page, 1 to 500.")] int page_size = DefaultPageSize
-        ) => _session.Run("get_block", false, drawing =>
+        ) => _session.Run("get_block", false, drawing => Detail(drawing, BlockName(name), page, page_size));
+
+        /// <summary>A block's definition with a page of its entities, as <c>get_block</c> and <c>edit_block</c> give it.</summary>
+        private static BlockDetail Detail(IDrawingBackend drawing, string wanted, int page, int page_size)
+        {
+            CheckPage(page, page_size);
+            BlockSlice slice = drawing.BlockPage(
+                wanted,
+                (int)Math.Min((long)(page - 1) * page_size, int.MaxValue),
+                page_size
+            ) ?? throw NoBlock(wanted);
+            DxfBlockTableRecord block = slice.Block;
+            var result = new BlockDetail
             {
-                string wanted = BlockName(name);
-                CheckPage(page, page_size);
-                BlockSlice slice = drawing.BlockPage(
-                    wanted,
-                    (int)Math.Min((long)(page - 1) * page_size, int.MaxValue),
-                    page_size
-                ) ?? throw NoBlock(wanted);
-                DxfBlockTableRecord block = slice.Block;
-                var result = new BlockDetail
-                {
-                    Name = block.Name,
-                    BasePoint = new[] { EntityDescriber.R(block.Origin.X), EntityDescriber.R(block.Origin.Y) },
-                    Units = block.Units.ToString(),
-                    Explodable = block.Explodable,
-                    AttributeDefinitions = slice.Definitions.Select(DefinitionRow).ToList(),
-                    Dynamic = DynamicRow(slice.Dynamic),
-                    Total = slice.Total,
-                    Page = page,
-                    PageSize = page_size,
-                    Pages = (slice.Total + page_size - 1) / page_size,
-                    Entities = slice.Entities.Select(e => EntityDescriber.Describe(new EntityRef(null, e))).ToList(),
-                };
-                return result;
-            });
+                Name = block.Name,
+                BasePoint = new[] { EntityDescriber.R(block.Origin.X), EntityDescriber.R(block.Origin.Y) },
+                Units = block.Units.ToString(),
+                Explodable = block.Explodable,
+                Description = string.IsNullOrEmpty(block.Comments) ? null : block.Comments,
+                ScaleUniformly = block.BlockScaling == DxfBlockScaling.Uniform ? true : (bool?)null,
+                Annotative = block.Annotative == DxfAnnotativeStates.True ? true : (bool?)null,
+                AttributeDefinitions = slice.Definitions.Select(DefinitionRow).ToList(),
+                Dynamic = DynamicRow(slice.Dynamic),
+                Total = slice.Total,
+                Page = page,
+                PageSize = page_size,
+                Pages = (slice.Total + page_size - 1) / page_size,
+                Entities = slice.Entities.Select(e => EntityDescriber.Describe(new EntityRef(null, e))).ToList(),
+            };
+            return result;
+        }
 
         /// <summary>The name of a block as given: trimmed, and not empty.</summary>
         private static string BlockName(string name)
@@ -63,6 +68,19 @@ namespace OpenCAD2D.Mcp
         private static AttributeRow DefinitionRow(DxfAttributeDefinition definition) =>
             new AttributeRow
             {
+                Verify = definition.Verifiable ? true : (bool?)null,
+                Preset = definition.Preset ? true : (bool?)null,
+                LockPosition = definition.LockPositionInBlock ? true : (bool?)null,
+                Rotation = definition.Rotation == 0.0 ? (double?)null : EntityDescriber.R(Degrees(definition.Rotation)),
+                Oblique = definition.Oblique == 0.0 ? (double?)null : EntityDescriber.R(Degrees(definition.Oblique)),
+                WidthFactor = definition.WidthFactor == 1.0 ? (double?)null : EntityDescriber.R(definition.WidthFactor),
+                TextStyle = definition.TextStyleName,
+                Justify = definition.Justify.ToString(),
+                Layer = definition.Layer,
+                Color =
+                    definition.Color.IsByLayer ? (int?)null
+                    : definition.Color.IsByBlock ? 0
+                    : definition.Color.ColorIndex,
                 Tag = definition.Tag,
                 Value = definition.TextString,
                 Prompt = definition.Prompt,

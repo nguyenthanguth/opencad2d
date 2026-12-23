@@ -272,6 +272,17 @@ namespace OpenCAD2D
             return previous;
         }
 
+        /// <summary>
+        /// The parameters and actions that ALL takes besides the objects: those of the block open in the Block Editor, at
+        /// "Select objects:", as AutoCAD's ALL takes them.
+        /// </summary>
+        private IEnumerable<string> ElementsInAll() =>
+            Prompt.Kind == CadPromptKind.Selection
+            && !Prompt.ObjectsOnly
+            && ReferenceEquals(Document.BlockEditor?.Space, Document.WorkingSpace)
+                ? Document.BlockEditor.Elements.Select(e => e.Handle)
+                : Enumerable.Empty<string>();
+
         /// <summary>An option typed at "Select objects:", by its capital letters or whole.</summary>
         private bool SelectOption(string option, string echo)
         {
@@ -281,7 +292,7 @@ namespace OpenCAD2D
             {
                 case "ALL":
                     // The object made last comes first in the set, as AutoCAD counts the set of ALL (runs/hhh, runs/nnn).
-                    List<string> all = NewestFirst(SelectableWorkingSpaceHandles());
+                    List<string> all = NewestFirst(SelectableWorkingSpaceHandles().Concat(ElementsInAll()));
 
                     if (!_removing)
                     {

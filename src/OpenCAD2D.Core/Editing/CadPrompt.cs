@@ -551,6 +551,19 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Whether "Select objects:" takes objects alone: in the Block Editor neither ALL nor a click takes a parameter or
+        /// an action, as at BVHIDE's and BVSHOW's.
+        /// </summary>
+        internal bool ObjectsOnly { get; private set; }
+
+        /// <summary>Leaves the Block Editor's parameters and actions out of "Select objects:" (<see cref="ObjectsOnly"/>).</summary>
+        internal CadPrompt TakingObjectsOnly()
+        {
+            ObjectsOnly = true;
+            return this;
+        }
+
+        /// <summary>
         /// Whether a point fed on empty space at a prompt for one object is the first point of a fence, as AutoCAD 2021's TRIM
         /// and EXTEND in Quick mode take it: "Select object to trim ...:" then a click on nothing asks "Specify next fence
         /// point or [Undo]:", and a path dragged on nothing (<see cref="CadCommandSession.FeedPath"/>) is a fence at once.

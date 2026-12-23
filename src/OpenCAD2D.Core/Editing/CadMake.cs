@@ -226,6 +226,15 @@ namespace OpenCAD2D
                     return OpenBlockEditor(document, args);
                 case "close_block_editor":
                     return CloseBlockEditor(document, args);
+                case "edit_block":
+                    return CadDynamicBlockMaker.EditBlock(document, Required(args, "block"), args.Text("settings"));
+                case "save_block_as":
+                    return CadDynamicBlockMaker.SaveCopy(
+                        document,
+                        Required(args, "block"),
+                        Required(args, "new_name"),
+                        args.Flag("replace")
+                    );
                 case "edit_dynamic_block":
                     return CadDynamicBlockMaker.Edit(document, Required(args, "block"), args.Text("changes"));
                 case "insert_block":

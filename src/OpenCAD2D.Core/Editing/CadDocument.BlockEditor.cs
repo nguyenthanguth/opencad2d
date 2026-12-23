@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -420,13 +421,7 @@ namespace OpenCAD2D
             List<DxfEntity> content = editor.Space.Block.Where(e => !e.IsErased).ToList();
             GeoPoint3 origin = editor.IsCurrentDrawing ? Database.Insbase : editor.Space.Block.Origin;
             DxfBlockTableRecord from = editor.IsCurrentDrawing ? null : editor.Space.Block;
-            string description = from?.Comments ?? string.Empty;
             DxfUnits units = from?.Units ?? Database.Insunits;
-            bool explodable = from?.Explodable ?? true;
-            DxfBlockScaling scaling = from?.BlockScaling ?? DxfBlockScaling.Any;
-            bool annotative = from != null && from.Annotative == DxfAnnotativeStates.True;
-            var annotativeXData = annotative ? from.GetXDataForApplication("AcadAnnotative") : null;
-            bool isDynamic = from != null && from.IsDynamicBlock;
 
             // Preserve pre-discard undo stack references (no DXF serialization) so a failed ApplyEdit of an existing
             // block restores all unsaved edits intact.
@@ -444,54 +439,7 @@ namespace OpenCAD2D
             CadEditResult result = ApplyEdit(
                 "BSAVEAS",
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New block", null, name) },
-                s =>
-                {
-                    if (isDynamic && !s.Database.BlockTable.Has(name))
-                    {
-                        if (CopyDynamicBlock(s.Database, edited, from, editor.Name, name))
-                        {
-                            DxfBlockTableRecord savedBlock = s.Database.BlockTable[name];
-
-                            // The objects added in this session are tagged as a save tags them, else AutoCAD draws it no more.
-                            DxfDynamicBlockWriter.Tag(savedBlock);
-                            KeepValue(
-                                () => savedBlock.Comments = description,
-                                description.Length > 0 && savedBlock.Comments != description
-                            );
-                            KeepValue(() => savedBlock.Units = units, savedBlock.Units != units);
-                            KeepValue(() => savedBlock.Explodable = explodable, savedBlock.Explodable != explodable);
-                            KeepValue(() => savedBlock.BlockScaling = scaling, savedBlock.BlockScaling != scaling);
-
-                            if (
-                                annotative
-                                && savedBlock.Annotative != DxfAnnotativeStates.True
-                                && annotativeXData != null
-                            )
-                            {
-                                savedBlock.XData = annotativeXData;
-                            }
-
-                            return;
-                        }
-                    }
-
-                    var record = new DxfBlockTableRecord { Name = name, Origin = origin };
-                    s.Database.BlockTable.Add(record);
-                    KeepValue(() => record.Comments = description, description.Length > 0);
-                    KeepValue(() => record.Units = units, record.Units != units);
-                    KeepValue(() => record.Explodable = explodable, record.Explodable != explodable);
-                    KeepValue(() => record.BlockScaling = scaling, record.BlockScaling != scaling);
-
-                    if (annotative && annotativeXData != null)
-                    {
-                        record.XData = annotativeXData;
-                    }
-
-                    if (content.Count > 0)
-                    {
-                        edited.WblockCloneObjects(content, record);
-                    }
-                }
+                s => AddBlockCopy(s.Database, edited, from, editor.Name, name, content, origin, units)
             );
 
             if (!result.Succeeded)
@@ -679,6 +627,108 @@ namespace OpenCAD2D
         /// <summary>A new space of the Block Editor over the block of a name in the drawing as it stands.</summary>
         private CadSpace SpaceOf(string name) =>
             new CadSpace(this, CadBlockEditor.SpacePrefix + name, true, Database.BlockTable[name], null);
+
+        /// <summary>
+        /// Saves a copy of a block of the drawing under a new name with the Block Editor closed, as BSAVEAS saves one, its
+        /// parameters and actions with it: one undo step, which a group of edits takes in too.
+        /// </summary>
+        /// <param name="source">The block copied, one the drawing has.</param>
+        /// <param name="name">The copy's name, which no block has.</param>
+        /// <returns>What came of it.</returns>
+        internal CadEditResult CopyBlock(string source, string name)
+        {
+            DxfDatabase read = Database;
+
+            if (Database.BlockTable[source].IsDynamicBlock)
+            {
+                // The carrier that takes a dynamic block along is put into a copy of the drawing, not into the drawing.
+                using var memory = new MemoryStream();
+                Database.Save(memory);
+                memory.Position = 0;
+                read = DxfDatabase.Open(memory);
+            }
+
+            DxfBlockTableRecord from = read.BlockTable[source];
+            return ApplyEdit(
+                "BSAVEAS",
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New block", null, name) },
+                s =>
+                    AddBlockCopy(
+                        s.Database,
+                        read,
+                        from,
+                        from.Name,
+                        name,
+                        from.Where(e => !e.IsErased).ToList(),
+                        from.Origin,
+                        from.Units
+                    )
+            );
+        }
+
+        /// <summary>
+        /// Adds a block of a new name holding the content of a block read from <paramref name="source"/>, with its description,
+        /// unit and flags; a dynamic block is taken whole, parameters and actions with it.
+        /// </summary>
+        private static void AddBlockCopy(
+            DxfDatabase database,
+            DxfDatabase source,
+            DxfBlockTableRecord from,
+            string sourceName,
+            string name,
+            List<DxfEntity> content,
+            GeoPoint3 origin,
+            DxfUnits units
+        )
+        {
+            string description = from?.Comments ?? string.Empty;
+            bool explodable = from?.Explodable ?? true;
+            DxfBlockScaling scaling = from?.BlockScaling ?? DxfBlockScaling.Any;
+            bool annotative = from != null && from.Annotative == DxfAnnotativeStates.True;
+            var annotativeXData = annotative ? from.GetXDataForApplication("AcadAnnotative") : null;
+
+            if (from != null && from.IsDynamicBlock && !database.BlockTable.Has(name))
+            {
+                if (CopyDynamicBlock(database, source, from, sourceName, name))
+                {
+                    DxfBlockTableRecord savedBlock = database.BlockTable[name];
+
+                    // The objects added in this session are tagged as a save tags them, else AutoCAD draws it no more.
+                    DxfDynamicBlockWriter.Tag(savedBlock);
+                    KeepValue(
+                        () => savedBlock.Comments = description,
+                        description.Length > 0 && savedBlock.Comments != description
+                    );
+                    KeepValue(() => savedBlock.Units = units, savedBlock.Units != units);
+                    KeepValue(() => savedBlock.Explodable = explodable, savedBlock.Explodable != explodable);
+                    KeepValue(() => savedBlock.BlockScaling = scaling, savedBlock.BlockScaling != scaling);
+
+                    if (annotative && savedBlock.Annotative != DxfAnnotativeStates.True && annotativeXData != null)
+                    {
+                        savedBlock.XData = annotativeXData;
+                    }
+
+                    return;
+                }
+            }
+
+            var record = new DxfBlockTableRecord { Name = name, Origin = origin };
+            database.BlockTable.Add(record);
+            KeepValue(() => record.Comments = description, description.Length > 0);
+            KeepValue(() => record.Units = units, record.Units != units);
+            KeepValue(() => record.Explodable = explodable, record.Explodable != explodable);
+            KeepValue(() => record.BlockScaling = scaling, record.BlockScaling != scaling);
+
+            if (annotative && annotativeXData != null)
+            {
+                record.XData = annotativeXData;
+            }
+
+            if (content.Count > 0)
+            {
+                source.WblockCloneObjects(content, record);
+            }
+        }
 
         /// <summary>
         /// Copies a single dynamic block definition (including ACAD_ENHANCEDBLOCK) into <paramref name="target"/> under
