@@ -180,6 +180,7 @@ namespace OpenCAD2D.Wpf
 
             ApplyToggles();
             SyncStatusBarVisibility();
+            StartWorkspaces();
             PropertyChanged += OnInputSourceChanged;
             PropertyChanged += (_, e) =>
             {
@@ -2610,6 +2611,7 @@ namespace OpenCAD2D.Wpf
             AddCloseAllWindowCommands(registry);
             AddWindowCommands(registry);
             AddWindowVariables(registry);
+            AddWorkspaceVariables(registry);
             AddPythonCommands(registry);
             AttachPlugins(registry);
 
@@ -3213,6 +3215,9 @@ namespace OpenCAD2D.Wpf
                 case "ETRANSMITRUN":
                     OnEtransmitRunRequested(e);
                     break;
+                case "PDFIMPORTRUN":
+                    OnPdfImportRunRequested(e);
+                    break;
                 case "-PLOT":
                     OnPlotFileRequested(sender, e);
                     break;
@@ -3289,6 +3294,8 @@ namespace OpenCAD2D.Wpf
                 case "IMAGEATTACH":
                 case "PDFATTACH":
                 case "PDFLAYERS":
+                case "PDFIMPORT":
+                case "PDFIMPORTSETTINGS":
                     OnXrefRequested(e);
                     break;
                 case "LAYWALK":

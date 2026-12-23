@@ -44,6 +44,10 @@ namespace OpenCAD2D.Wpf
                 _ => _model.RunOnSelectedImages("PDFLAYERS"),
                 _ => _handles.Length == 1
             );
+            ImportCommand = new DelegateCommand(
+                _ => _model.RunOnSelectedImages("PDFIMPORT"),
+                _ => _handles.Length == 1
+            );
             CloseCommand = new DelegateCommand(_ => Document?.Selection.Clear());
             Refresh();
         }
@@ -59,6 +63,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the command of Underlay Layers: PDFLAYERS on the underlay.</summary>
         public ICommand LayersCommand { get; }
+
+        /// <summary>Gets the command of PDF Import: PDFIMPORT on the underlay, which asks for the area on the canvas.</summary>
+        public ICommand ImportCommand { get; }
 
         /// <summary>Gets the command of Close Underlay: lets go of the underlays selected, which hides the tab.</summary>
         public ICommand CloseCommand { get; }
@@ -157,6 +164,7 @@ namespace OpenCAD2D.Wpf
             (CreateClipCommand as DelegateCommand)?.RaiseCanExecuteChanged();
             (RemoveClipCommand as DelegateCommand)?.RaiseCanExecuteChanged();
             (LayersCommand as DelegateCommand)?.RaiseCanExecuteChanged();
+            (ImportCommand as DelegateCommand)?.RaiseCanExecuteChanged();
         }
 
         private void Level(string option, int value)

@@ -81,6 +81,22 @@
                     Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
                     AutomationProperties.Name="Name"
                 />
+                <TextBlock
+                    Text="{Binding Error}"
+                    Foreground="{StaticResource GhProblem}"
+                    TextWrapping="Wrap"
+                    Margin="0,6,0,0"
+                >
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasError}" Value="False">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
             </StackPanel>
         </DockPanel>
     </Border>

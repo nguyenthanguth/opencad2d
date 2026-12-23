@@ -1173,6 +1173,7 @@ namespace OpenCAD2D
                 }
 
                 var redrawDimensions = new List<DxfDimension>();
+                var moved = new List<KeyValuePair<DxfEntity, DxfEntity>>();
 
                 foreach (string h in chosen)
                 {
@@ -1186,6 +1187,7 @@ namespace OpenCAD2D
                     DxfEntity copy = entity.GetTransformedCopy(into);
                     CadOwnerTag.Remove(copy);
                     targetBlock.AppendEntity(copy);
+                    moved.Add(new KeyValuePair<DxfEntity, DxfEntity>(entity, copy));
 
                     if (copy is DxfDimension dimension && dimension.HasFlatNormal)
                     {
@@ -1194,6 +1196,8 @@ namespace OpenCAD2D
 
                     entity.Erase();
                 }
+
+                CadLeaderNotes.TieCopies(moved);
 
                 RedrawDimensions(s.Database, redrawDimensions);
 

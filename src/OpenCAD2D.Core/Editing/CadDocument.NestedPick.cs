@@ -195,6 +195,11 @@ namespace OpenCAD2D
 
                 foreach ((DxfEntity candidate, GeoAabb3? known) in pool)
                 {
+                    if (CadTextBorders.IsBorder(candidate))
+                    {
+                        continue;
+                    }
+
                     if (
                         _grids.Count == 0
                         && !(candidate is DxfBlockReference)
@@ -796,6 +801,11 @@ namespace OpenCAD2D
 
                 foreach ((DxfEntity candidate, GeoAabb3? known) in pool)
                 {
+                    if (CadTextBorders.IsBorder(candidate))
+                    {
+                        continue;
+                    }
+
                     if (known is GeoAabb3 kept)
                     {
                         GeoAabb3 coarse = kept.IsEmpty ? kept : kept.TransformBy(into);

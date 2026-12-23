@@ -61,7 +61,7 @@ namespace OpenCAD2D.UnitTest
 
         /// <summary>
         /// AutoCAD 2021 writes the frame of an MTEXT into a drawing older than R2018 as a polyline the text's extended data name:
-        /// the frame is drawn once, by the polyline while it stands and by the text when it is gone.
+        /// the frame is drawn once, by the text, the polyline being part of it.
         /// </summary>
         [Fact]
         public void AFrameThatStandsAsAPolyline_IsDrawnOnce()
@@ -91,7 +91,10 @@ namespace OpenCAD2D.UnitTest
             };
             Assert.True(mtext.ShowBorders);
 
-            Assert.Empty(Rings(CadDocument.From(db)));
+            // The text draws it, and the polyline is not drawn beside it.
+            CadDocument document = CadDocument.From(db);
+            Assert.Single(Rings(document));
+            Assert.DoesNotContain(document.GetDisplay(document.ModelSpace).Items, i => i.Handle == border.Handle);
 
             border.Erase();
 

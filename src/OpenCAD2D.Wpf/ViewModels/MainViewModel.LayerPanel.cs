@@ -113,7 +113,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Opens the modeless Layer Properties Manager palette for the current drawing, or brings it to front if already open.</summary>
         /// <param name="fromRibbon">True when opened from a ribbon button or start-up so focus stays on the canvas.</param>
-        internal void OpenLayerManager(bool fromRibbon = false)
+        /// <param name="hidden">True to open it out of sight, as HIDEPALETTES has the other palettes.</param>
+        internal void OpenLayerManager(bool fromRibbon = false, bool hidden = false)
         {
             if (_current == null)
             {
@@ -127,7 +128,7 @@ namespace OpenCAD2D.Wpf
                 RebuildLayerManager();
             }
 
-            IsLayerManagerHidden = false;
+            IsLayerManagerHidden = hidden;
             IsLayerManagerShown = true;
             Raise(nameof(IsLayerManagerDocked));
             Raise(nameof(IsLayerManagerFloating));
@@ -207,7 +208,7 @@ namespace OpenCAD2D.Wpf
 
             if (!_isLayerManagerShown && _settings.LayerManagerOpen)
             {
-                OpenLayerManager(fromRibbon: true);
+                OpenLayerManager(fromRibbon: true, hidden: ArePalettesHidden);
                 return;
             }
 

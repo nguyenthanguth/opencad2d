@@ -596,6 +596,9 @@ namespace OpenCAD2D
                 taken = taken.Where(e => wanted.Contains(e.Handle)).ToList();
             }
 
+            // A framed text's border polyline is part of it and joins no working set.
+            taken.RemoveAll(CadTextBorders.IsBorder);
+
             if (taken.Count == 0)
             {
                 return CadEditResult.Refuse(CadRefEdit.NoObjects);
@@ -635,6 +638,8 @@ namespace OpenCAD2D
                     }
                     else
                     {
+                        var copied = new List<KeyValuePair<DxfEntity, DxfEntity>>(taken.Count);
+
                         foreach (DxfEntity source in taken)
                         {
                             DxfEntity copy;
@@ -654,8 +659,11 @@ namespace OpenCAD2D
                             }
 
                             s.Append(host, copy);
+                            copied.Add(new KeyValuePair<DxfEntity, DxfEntity>(source, copy));
                             pairs.Add(new RefEditPair(copy.Handle, source.Handle, false));
                         }
+
+                        CadLeaderNotes.TieCopies(copied);
                     }
 
                     if (pairs.Count == 0)
@@ -1168,6 +1176,7 @@ namespace OpenCAD2D
             }
 
             var seenHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var saved = new List<KeyValuePair<DxfEntity, DxfEntity>>();
 
             foreach (RefEditPair pair in ReadRefEditPairs(database, out _))
             {
@@ -1188,7 +1197,9 @@ namespace OpenCAD2D
                 {
                     if (!pair.Released && host != null)
                     {
-                        block.AppendEntity(host.GetTransformedCopy(inverse));
+                        DxfEntity back = host.GetTransformedCopy(inverse);
+                        block.AppendEntity(back);
+                        saved.Add(new KeyValuePair<DxfEntity, DxfEntity>(host, back));
                         host.Erase();
                         erased?.Add(host.Handle);
                     }
@@ -1209,13 +1220,16 @@ namespace OpenCAD2D
             {
                 if (save)
                 {
-                    block.AppendEntity(added.GetTransformedCopy(inverse));
+                    DxfEntity back = added.GetTransformedCopy(inverse);
+                    block.AppendEntity(back);
+                    saved.Add(new KeyValuePair<DxfEntity, DxfEntity>(added, back));
                 }
 
                 added.Erase();
                 erased?.Add(added.Handle);
             }
 
+            CadLeaderNotes.TieCopies(saved);
             database.NamedObjectsDictionary.Remove(RefEditKey);
             return null;
         }
@@ -1610,6 +1624,7 @@ namespace OpenCAD2D
                         && !original.IsErased
                     )
                     {
+                        CadTextBorders.EraseWith(file, original);
                         original.Erase();
                     }
                 }

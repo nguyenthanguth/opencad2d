@@ -171,7 +171,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            if (!entity.Visible)
+            if (!entity.Visible || CadTextBorders.IsBorder(entity))
             {
                 return false;
             }

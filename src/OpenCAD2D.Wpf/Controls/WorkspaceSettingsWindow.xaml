@@ -1,0 +1,197 @@
+<Window
+    x:Class="OpenCAD2D.Wpf.WorkspaceSettingsWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Workspace Settings"
+    Width="440"
+    SizeToContent="Height"
+    WindowStyle="None"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner"
+    Background="#262B33"
+>
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/StyleDialogs.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="WorkspaceRadio" TargetType="RadioButton">
+                <Setter Property="Foreground" Value="{StaticResource GhText}" />
+                <Setter Property="Margin" Value="0,0,0,6" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <StackPanel Orientation="Horizontal" Background="Transparent">
+                                <Grid Width="13" Height="13" VerticalAlignment="Center">
+                                    <Ellipse
+                                        x:Name="Ring"
+                                        Fill="{StaticResource GhInput}"
+                                        Stroke="{StaticResource GhTextMuted}"
+                                        StrokeThickness="1"
+                                    />
+                                    <Ellipse x:Name="Dot" Width="5" Height="5" Fill="White" Visibility="Collapsed" />
+                                </Grid>
+                                <ContentPresenter Margin="6,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Ring" Property="Fill" Value="{StaticResource GhAccent}" />
+                                    <Setter TargetName="Ring" Property="Stroke" Value="{StaticResource GhAccent}" />
+                                    <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Border
+        x:Name="Root"
+        Background="{StaticResource GhPanel}"
+        BorderBrush="{StaticResource GhBorder}"
+        BorderThickness="1"
+        TextElement.FontFamily="{StaticResource GhFont}"
+        TextElement.FontSize="12"
+        TextElement.Foreground="{StaticResource GhText}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+    >
+        <DockPanel>
+            <Border
+                DockPanel.Dock="Top"
+                Background="{StaticResource GhHeader}"
+                Padding="12,8"
+                MouseLeftButtonDown="OnHeaderDown"
+            >
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource GhTitleCloseButton}"
+                        Click="OnCancel"
+                        ToolTip="Close"
+                    />
+                    <TextBlock
+                        Text="Workspace Settings"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
+                </DockPanel>
+            </Border>
+
+            <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="12,8">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button
+                        Style="{StaticResource StylePrimaryButton}"
+                        Content="OK"
+                        Padding="14,5"
+                        MinWidth="75"
+                        Margin="0,0,8,0"
+                        Click="OnOk"
+                        IsDefault="True"
+                    />
+                    <Button
+                        Style="{StaticResource GhDialogButton}"
+                        Content="Cancel"
+                        Padding="14,5"
+                        MinWidth="75"
+                        Click="OnCancel"
+                        IsCancel="True"
+                    />
+                </StackPanel>
+            </Border>
+
+            <StackPanel Margin="12,10">
+                <TextBlock Style="{StaticResource StyleGroup}" FontSize="12" Text="My Workspace" />
+                <ComboBox
+                    Style="{StaticResource GhComboBox}"
+                    ItemsSource="{Binding Rows}"
+                    SelectedItem="{Binding Mine, Mode=TwoWay}"
+                    AutomationProperties.Name="My Workspace"
+                    Margin="0,0,0,10"
+                >
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Name}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Style="{StaticResource StyleGroup}" FontSize="12" Text="Menu Display and Order" />
+                <DockPanel Margin="0,0,0,10">
+                    <StackPanel DockPanel.Dock="Right" Width="96" Margin="10,0,0,0">
+                        <Button
+                            Style="{StaticResource StyleSideButton}"
+                            Content="Move Up"
+                            Click="OnMoveUp"
+                            IsEnabled="{Binding CanMoveUp}"
+                        />
+                        <Button
+                            Style="{StaticResource StyleSideButton}"
+                            Content="Move Down"
+                            Click="OnMoveDown"
+                            IsEnabled="{Binding CanMoveDown}"
+                        />
+                        <Button
+                            Style="{StaticResource StyleSideButton}"
+                            Content="Rename..."
+                            Click="OnRename"
+                            IsEnabled="{Binding CanRename}"
+                        />
+                        <Button
+                            Style="{StaticResource StyleSideButton}"
+                            Content="{Binding DeleteText}"
+                            Click="OnDelete"
+                            IsEnabled="{Binding CanDelete}"
+                        />
+                    </StackPanel>
+                    <ListBox
+                        Height="120"
+                        Background="{StaticResource GhInput}"
+                        BorderBrush="{StaticResource GhBorder}"
+                        BorderThickness="1"
+                        ItemsSource="{Binding Rows}"
+                        SelectedItem="{Binding Selected, Mode=TwoWay}"
+                        ItemContainerStyle="{StaticResource StyleListItem}"
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                        AutomationProperties.Name="Menu Display and Order"
+                    >
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal">
+                                    <CheckBox
+                                        Style="{StaticResource StyleCheck}"
+                                        IsChecked="{Binding InMenu, Mode=TwoWay}"
+                                        AutomationProperties.Name="{Binding Name}"
+                                    />
+                                    <TextBlock
+                                        Text="{Binding Name}"
+                                        Margin="6,0,0,0"
+                                        Foreground="{StaticResource GhText}"
+                                        TextTrimming="CharacterEllipsis"
+                                    />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+                <TextBlock Style="{StaticResource StyleGroup}" FontSize="12" Text="When Switching Workspaces" />
+                <RadioButton
+                    Style="{StaticResource WorkspaceRadio}"
+                    GroupName="Switching"
+                    Content="Do not save changes to workspace"
+                    IsChecked="{Binding DoNotSave, Mode=TwoWay}"
+                />
+                <RadioButton
+                    Style="{StaticResource WorkspaceRadio}"
+                    GroupName="Switching"
+                    Content="Automatically save workspace changes"
+                    IsChecked="{Binding AutoSave, Mode=TwoWay}"
+                />
+            </StackPanel>
+        </DockPanel>
+    </Border>
+</Window>

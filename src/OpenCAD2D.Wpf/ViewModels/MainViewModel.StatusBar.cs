@@ -8,7 +8,7 @@ namespace OpenCAD2D.Wpf
 {
     /// <summary>
     /// The status bar controls and menus (U7 M3 and M4, D-D6..D-D13): toggle menus (GRID, SNAP, POLAR, ISODRAFT, OTRACK,
-    /// DYN, LWT, SC), annotation visibility and AutoScale toggles, Isolate Objects menu and indicator, Clean Screen button,
+    /// DYN, LWT, SC), annotation visibility and AutoScale toggles, the workspace gear, Isolate Objects menu and indicator, Clean Screen button,
     /// Customization menu (≡) backed by <see cref="GlobalSettings.StatusBarItems"/>, and narrow-width hiding order.
     /// </summary>
     public sealed partial class MainViewModel
@@ -17,8 +17,8 @@ namespace OpenCAD2D.Wpf
         private static readonly double[] PolarMenuAngles = { 90.0, 45.0, 30.0, 22.5, 18.0, 15.0, 10.0, 5.0 };
 
         /// <summary>
-        /// The 19 checkable rows of the status bar Customization (≡) menu in spec order (D-D11). Transparency and Workspace
-        /// are omitted because nothing backs them yet.
+        /// The 20 checkable rows of the status bar Customization (≡) menu in spec order (D-D11). Transparency is omitted
+        /// because nothing backs it yet.
         /// </summary>
         public static readonly IReadOnlyList<string> StatusBarCustomizationItems = new[]
         {
@@ -37,6 +37,7 @@ namespace OpenCAD2D.Wpf
             "Annotation Visibility",
             "AutoScale",
             "Annotation Scale",
+            "Workspace Switching",
             "Quick Properties",
             "Lock",
             "Isolate Objects",
@@ -53,6 +54,7 @@ namespace OpenCAD2D.Wpf
             "AutoScale",
             "Annotation Visibility",
             "Isolate Objects",
+            "Workspace Switching",
             "LineWeight",
         };
 
@@ -161,7 +163,8 @@ namespace OpenCAD2D.Wpf
         public bool IsCleanScreenStatusShown => HasDocument && IsStatusBarItemVisible("Clean Screen");
 
         /// <summary>Gets whether the vertical divider before Isolate/Lock/Clean Screen is shown.</summary>
-        public bool IsRightDividerShown => IsIsolateStatusShown || IsLockStatusShown || IsCleanScreenStatusShown;
+        public bool IsRightDividerShown =>
+            IsWorkspaceStatusShown || IsIsolateStatusShown || IsLockStatusShown || IsCleanScreenStatusShown;
 
         /// <summary>Gets the right-click menu of GRID: Grid Settings… opening Drafting Settings on Snap and Grid transparently.</summary>
         /// <returns>The menu items.</returns>
@@ -434,6 +437,7 @@ namespace OpenCAD2D.Wpf
             );
             SyncStatusBarVisibility();
             Raise(nameof(Settings));
+            NoteArrangementChanged();
         }
 
         /// <summary>Applies Customization and auto-hide visibility to every status toggle and icon control.</summary>
@@ -460,6 +464,7 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(IsAnnotationVisibilityStatusShown));
             Raise(nameof(IsAutoScaleStatusShown));
             Raise(nameof(IsScaleStatusShown));
+            Raise(nameof(IsWorkspaceStatusShown));
             Raise(nameof(IsAnnotationDividerShown));
             Raise(nameof(IsIsolateStatusShown));
             Raise(nameof(IsLockStatusShown));

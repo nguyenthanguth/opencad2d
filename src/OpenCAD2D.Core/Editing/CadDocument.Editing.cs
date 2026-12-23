@@ -268,7 +268,11 @@ namespace OpenCAD2D
             {
                 if (_entityCount == null)
                 {
-                    _entityCount = Database.ModelSpace.Count;
+                    // The border polyline of a framed text is no object of its own.
+                    _entityCount =
+                        CadTextBorders.HandlesOf(Database).Count == 0
+                            ? Database.ModelSpace.Count
+                            : Database.ModelSpace.Count(entity => !CadTextBorders.IsBorder(entity));
                 }
 
                 return _entityCount.Value;
@@ -593,7 +597,12 @@ namespace OpenCAD2D
                         planned
                     );
                     HashSet<string> closedPolylinesBefore = CadHatchAssociation.CaptureClosedPolylines(this, planned);
+                    // Read before the edit: a text it erases is no longer found to read.
+                    CadTextBorders.HandlesOf(Database);
                     apply(scope);
+
+                    // A framed text of a drawing older than R2018 changed takes its border polyline out with it.
+                    CadTextBorders.Follow(this, planned, scope);
 
                     // The objects constraints tie to what the edit changed move to keep them (or the edit is taken back); what they
                     // move is what the other associations then follow, as if the edit had moved it.
@@ -624,6 +633,9 @@ namespace OpenCAD2D
                     // A dimension or multileader broken at objects follows them: the breaks are made again where they cross it now.
                     followed.AddRange(CadBreakFollow.Follow(this, planned, seen));
 
+                    // A leader whose annotation the edit erased points to none.
+                    followed.AddRange(CadLeaderNotes.Follow(this, planned, seen));
+
                     // An associative hatch follows edits to its boundary objects, or drops associativity when erased/opened or moved alone.
                     followed.AddRange(
                         CadHatchAssociation.Follow(this, planned, seen, notices, insertBefore, closedPolylinesBefore)
@@ -634,6 +646,7 @@ namespace OpenCAD2D
                     records.AddRange(scope.Records);
                     records.AddRange(followed);
                     KeepHandlesLocked(records, scope);
+                    CadTextBorders.Note(this, records, scope);
                     EndLayerCapture(layersBefore);
                     _entityCount = null;
 

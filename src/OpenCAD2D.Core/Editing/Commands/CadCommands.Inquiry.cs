@@ -640,7 +640,7 @@ namespace OpenCAD2D
             {
                 foreach (DxfEntity entity in space.Block)
                 {
-                    if (!string.IsNullOrEmpty(entity.Handle))
+                    if (!string.IsNullOrEmpty(entity.Handle) && !CadTextBorders.IsBorder(entity))
                     {
                         WriteListedEntity(c, entity, entity.Handle, space);
                     }

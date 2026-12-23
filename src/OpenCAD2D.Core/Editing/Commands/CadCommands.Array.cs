@@ -1328,11 +1328,16 @@ namespace OpenCAD2D
 
                 foreach (GeoTransform3 move in moves)
                 {
+                    var copies = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+
                     foreach (string handle in handles)
                     {
                         DxfEntity copy = AppendCopy(s, handle, move);
+                        copies[handle] = copy;
                         CollectTurnedDimension(copy, move, c.Session.Tolerance, redrawDimensions);
                     }
+
+                    CadLeaderNotes.TieCopies(s, copies);
                 }
 
                 RedrawDimensions(s.Database, redrawDimensions);

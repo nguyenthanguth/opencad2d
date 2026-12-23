@@ -265,7 +265,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 RibbonPanel import = Panel(strip, "Import");
                 List<FrameworkElement> controls = BodyControls(import);
 
-                AssertControls(new[] { "Import|IMPORT", "Combine Text|TXT2MTXT" }, controls);
+                AssertControls(new[] { "PDF Import|PDFIMPORT", "Import|IMPORT", "Combine Text|TXT2MTXT" }, controls);
                 Assert.All(controls, c =>
                 {
                     Assert.Null(SplitArrowOf((ButtonBase)c));

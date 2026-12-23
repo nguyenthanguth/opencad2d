@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D.Wpf
@@ -68,6 +69,28 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets or sets how the workspace shows the attach dialog; the action it closed with is in its request.</summary>
         public Func<AttachReferenceViewModel, bool> ShowAttachReference { get; set; }
+
+        /// <summary>Shows the dialog Import PDF; true when the request is answered.</summary>
+        internal Func<PdfImportViewModel, bool> ShowImportPdf { get; set; }
+
+        /// <summary>Shows PDF Import Settings; true for OK.</summary>
+        internal Func<PdfImportSettings, bool> ShowPdfImportSettings { get; set; }
+
+        /// <summary>The long part of PDFIMPORT, run so that Esc stops it.</summary>
+        private void OnPdfImportRunRequested(CadUiRequestEventArgs e)
+        {
+            if (RunStoppable == null || !(e.Payload is Action<IProgress<double>, CancellationToken> work))
+            {
+                return;
+            }
+
+            e.Handled = true;
+
+            using (CadProgressMeter meter = Progress.Start("Importing PDF"))
+            {
+                RunStoppable(work, meter);
+            }
+        }
 
         /// <summary>Gets or sets how the workspace shows the PDF Layers dialog of PDFLAYERS; the action it closed with is in its request.</summary>
         public Func<PdfLayersViewModel, bool> ShowPdfLayers { get; set; }
@@ -448,6 +471,27 @@ namespace OpenCAD2D.Wpf
                         }
 
                         e.Handled = ShowAttachReference(new AttachReferenceViewModel(request));
+                    }
+
+                    break;
+                case "PDFIMPORT":
+                    if (e.Payload is CadPdfImportRequest importing && ShowImportPdf != null)
+                    {
+                        e.Handled = ShowImportPdf(new PdfImportViewModel(importing));
+                    }
+
+                    break;
+                case "PDFIMPORTSETTINGS":
+                    if (e.Payload is CadCommandSession asking && ShowPdfImportSettings != null)
+                    {
+                        PdfImportSettings chosen = PdfImportSettings.Of(asking);
+
+                        if (ShowPdfImportSettings(chosen))
+                        {
+                            chosen.Keep(asking);
+                        }
+
+                        e.Handled = true;
                     }
 
                     break;

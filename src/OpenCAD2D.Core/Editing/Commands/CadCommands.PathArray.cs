@@ -600,11 +600,16 @@ namespace OpenCAD2D
 
                 for (int k = 1; k < moves.Count; k++)
                 {
+                    var copies = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+
                     foreach (string handle in handles)
                     {
                         DxfEntity copy = AppendCopy(s, handle, moves[k]);
+                        copies[handle] = copy;
                         CollectTurnedDimension(copy, moves[k], c.Session.Tolerance, redrawDimensions);
                     }
+
+                    CadLeaderNotes.TieCopies(s, copies);
                 }
 
                 if (moveFirst)

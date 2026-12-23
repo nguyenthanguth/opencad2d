@@ -280,7 +280,7 @@ namespace OpenCAD2D
             }
             DisplayStyle plain = PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha);
 
-            bool framed = text.ShowBorders && !HasBorderPolyline(text);
+            bool framed = text.ShowBorders;
 
             if (text.BackgroundFill || framed)
             {
@@ -457,33 +457,6 @@ namespace OpenCAD2D
             return rgb == style.Rgb && index == style.ColorIndex
                 ? plain
                 : PlainStyleOf(rgb, style.LineWeight, index, style.Alpha);
-        }
-
-        /// <summary>
-        /// Whether the frame of an MTEXT stands in the drawing as a polyline of its own, which draws it already: AutoCAD writes one
-        /// into a drawing older than R2018 and names it in the extended data of the text (<c>ACAD_MTEXT_TEXT_BORDERS</c>).
-        /// </summary>
-        private bool HasBorderPolyline(DxfMText text)
-        {
-            IReadOnlyList<DxfTypedValue> data = text.GetXDataForApplication("ACAD");
-            bool borders = false;
-
-            for (int i = 0; data != null && i < data.Count; i++)
-            {
-                if (data[i].TypeCode == 1000)
-                {
-                    borders = data[i].Value == "ACAD_MTEXT_TEXT_BORDERS_BEGIN";
-                }
-                else if (borders && data[i].TypeCode == 1005)
-                {
-                    return _database != null
-                        && _database.TryGetObject(data[i].Value.Trim(), out DxfDBObject border)
-                        && border is DxfPolyline
-                        && !border.IsErased;
-                }
-            }
-
-            return false;
         }
 
         /// <summary>The colour index an MTEXT run is set by, as <see cref="RgbOf"/> finds its colour: nought for a true colour, and where an editor gives the layer's colour in place of the layer's own.</summary>

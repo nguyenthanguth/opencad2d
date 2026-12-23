@@ -210,6 +210,7 @@ namespace OpenCAD2D
                         CadConstraints.TieCopies(s, copies, transform);
                         CadViewportClips.TieCopies(s, copies, transform, how);
                         CadHatchAssociation.TieCopies(s, copies);
+                        CadLeaderNotes.TieCopies(s, copies);
                         CadCommands.TieCopiedGroups(s, copies);
 
                         foreach (string handle in handles)

@@ -15,7 +15,7 @@ namespace OpenCAD2D.Wpf
     /// window, by its menu, by dragging its title or by double-clicking it. The five that are windows of their own keep
     /// their window, which is shown while they float and hidden while they are docked.
     /// </summary>
-    public partial class CadWorkspace
+    public partial class CadWorkspace : ICadWorkspaceHost
     {
         private const string Properties = "Properties";
         private const double DesignCenterWidth = 500.0;
@@ -41,6 +41,8 @@ namespace OpenCAD2D.Wpf
         private Point _dragOffset;
         private bool _paletteDragging;
         private bool _hostClosing;
+        private bool _switching;
+        private bool _detaching;
         private QuickCalcWindow _hiddenQuickCalc;
 
         /// <summary>Shows a floating palette's window; a test sets one that gives it a handle and shows nothing.</summary>
@@ -101,6 +103,7 @@ namespace OpenCAD2D.Wpf
             {
                 _hostClosing = false;
                 ArrangePalettes();
+                OpenParkedPalettes();
             };
         }
 
@@ -170,12 +173,24 @@ namespace OpenCAD2D.Wpf
                         slot.Frame = null;
                         slot.Refresh = null;
                         ArrangePalettes();
+                        _model?.NoteArrangementChanged();
                     }
                 };
             }
 
-            Unhide(slot);
+            if (_model?.IsOpeningParked == true)
+            {
+                // No command of the user asks for it: it is as hidden as the others are.
+                slot.HiddenByCommand = _model.ArePalettesHidden;
+                slot.HiddenByCleanScreen = _model.IsCleanScreen && !_model.Settings.PaletteState(name).IsFloating;
+            }
+            else
+            {
+                Unhide(slot);
+            }
+
             ArrangePalettes();
+            _model?.NoteArrangementChanged();
         }
 
         private static void Unhide(PaletteSlot slot)
@@ -327,14 +342,18 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets a palette's frame; null while a palette that is a window of its own is closed.</summary>
         internal CadPaletteFrame PaletteFrame(string name) => _slots[name].Frame;
 
+        /// <summary>Gets how often the palettes were arranged: a switch arranges them once.</summary>
+        internal int PaletteArrangements { get; private set; }
+
         /// <summary>Puts each palette where the settings, the room and the commands say.</summary>
         private void ArrangePalettes(Point? floatAt = null)
         {
-            if (_model == null || _hostClosing)
+            if (_model == null || _hostClosing || _switching)
             {
                 return;
             }
 
+            PaletteArrangements++;
             GlobalSettings settings = _model.Settings;
             int capacity = CadPaletteLayout.Capacity(DockArea.ActualHeight);
             List<PaletteSlot> left = DockedAt(CadPaletteState.Left).Take(capacity).ToList();
@@ -573,6 +592,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>The view model is let go: its docked palettes leave the columns.</summary>
         private void DetachPalettes()
         {
+            // What closes here is not the user's: it is no change to keep.
+            _detaching = true;
             CloseFloatingProperties();
 
             foreach (PaletteSlot slot in _slots.Values.Where(s => s.Name != Properties && s.Window != null).ToList())
@@ -585,6 +606,147 @@ namespace OpenCAD2D.Wpf
 
             LeftPalettes.Show(Array.Empty<CadPaletteFrame>(), Array.Empty<double>());
             RightPalettes.Show(Array.Empty<CadPaletteFrame>(), Array.Empty<double>());
+            _detaching = false;
+        }
+
+        bool ICadWorkspaceHost.IsClosing => _hostClosing || _detaching || Dispatcher.HasShutdownStarted;
+
+        bool ICadWorkspaceHost.IsPaletteOpen(string name) => name != Properties && _slots[name].Window != null;
+
+        void ICadWorkspaceHost.CapturePlaces(GlobalSettings arrangement)
+        {
+            foreach (PaletteSlot slot in _slots.Values)
+            {
+                // A window put away, docked or hidden, keeps the place the palette floats at.
+                if (slot.Window == null)
+                {
+                    continue;
+                }
+
+                CadWindowPlacement placement = CadWindowPlacer.Capture(slot.Window);
+
+                if (placement != null)
+                {
+                    SetPlace(arrangement, slot.Name, placement);
+                }
+            }
+
+            if (_layerManagerWindow != null && _model.LayerManagerRememberPosition)
+            {
+                arrangement.LayerManagerBounds = CadWindowPlacer.Capture(_layerManagerWindow)
+                    ?? arrangement.LayerManagerBounds;
+            }
+        }
+
+        void ICadWorkspaceHost.BeginSwitch(GlobalSettings target)
+        {
+            _switching = true;
+
+            // A window closed writes where it stood: after the new settings are in, that would be over the new place.
+            if (_model.ArePalettesHidden || !target.PropertiesShown || !target.PaletteState(Properties).IsFloating)
+            {
+                CloseFloatingProperties();
+            }
+
+            if (_model.ArePalettesHidden || target.LayerManagerDock != CadPaletteState.Float)
+            {
+                CloseFloatingLayerManager();
+            }
+        }
+
+        void ICadWorkspaceHost.EndSwitch()
+        {
+            _switching = false;
+
+            if (_model == null)
+            {
+                return;
+            }
+
+            GlobalSettings settings = _model.Settings;
+
+            foreach (PaletteSlot slot in _slots.Values)
+            {
+                bool open = IsOpen(slot);
+                slot.HiddenByCommand = _model.ArePalettesHidden && open;
+                slot.HiddenByCleanScreen = _model.IsCleanScreen && open && !settings.PaletteState(slot.Name).IsFloating;
+
+                // A window open already takes the place kept, brought inside the screens where it was outside them.
+                if (slot.Window != null)
+                {
+                    CadWindowPlacer.Restore(slot.Window, PlaceOf(settings, slot.Name));
+                }
+            }
+
+            if (_layerManagerWindow != null && settings.LayerManagerBounds != null)
+            {
+                _layerManagerWindow.Place(settings.LayerManagerBounds, CanvasTopLeftOnScreen());
+            }
+
+            ApplyPanelLayout();
+            ArrangeCommandLine();
+        }
+
+        private static CadWindowPlacement PlaceOf(GlobalSettings settings, string name)
+        {
+            switch (name)
+            {
+                case Properties:
+                    return settings.PropertiesPaletteWindow;
+                case "ToolPalettes":
+                    return settings.ToolPalettesWindow;
+                case "DesignCenter":
+                    return settings.DesignCenterWindow;
+                case "ExternalReferences":
+                    return settings.ExternalReferencesWindow;
+                case "SheetSetManager":
+                    return settings.SheetSetWindow;
+                case "Blocks":
+                    return settings.BlocksPaletteWindow;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(name), name, "No such palette.");
+            }
+        }
+
+        private static void SetPlace(GlobalSettings settings, string name, CadWindowPlacement placement)
+        {
+            switch (name)
+            {
+                case Properties:
+                    settings.PropertiesPaletteWindow = placement;
+                    break;
+                case "ToolPalettes":
+                    settings.ToolPalettesWindow = placement;
+                    break;
+                case "DesignCenter":
+                    settings.DesignCenterWindow = placement;
+                    break;
+                case "ExternalReferences":
+                    settings.ExternalReferencesWindow = placement;
+                    break;
+                case "SheetSetManager":
+                    settings.SheetSetWindow = placement;
+                    break;
+                case "Blocks":
+                    settings.BlocksPaletteWindow = placement;
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(name), name, "No such palette.");
+            }
+        }
+
+        /// <summary>Opens the palettes kept open, once there is a drawing and a window that may own them.</summary>
+        private void OpenParkedPalettes()
+        {
+            if (ShowPaletteWindow == null && !(IsLoaded && Window.GetWindow(this)?.IsVisible == true))
+            {
+                return;
+            }
+
+            Dispatcher.BeginInvoke(
+                new Action(() => _model?.OpenParkedPalettes()),
+                System.Windows.Threading.DispatcherPriority.Loaded
+            );
         }
 
         /// <summary>Follows PROPERTIES, Ctrl+1, Clean Screen and HIDEPALETTES.</summary>

@@ -289,6 +289,7 @@ namespace OpenCAD2D
                     entity.IsErased
                     || string.IsNullOrEmpty(entity.Handle)
                     || (entity is DxfViewport viewport && viewport.Number == 1)
+                    || CadTextBorders.IsBorder(entity)
                 )
                 {
                     continue;

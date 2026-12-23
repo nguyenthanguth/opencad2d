@@ -86,7 +86,8 @@ namespace OpenCAD2D.Wpf
         /// recent files) and what lets code load or other programs in, SECURELOAD, the trusted folders, LEGACYCODESEARCH, the files
         /// always loaded, the Python, the startup suites, the support file search folders (where AutoLISP files are looked for)
         /// and whether other programs may connect, are kept as they are: a file passed from another machine cannot widen what is
-        /// trusted or let a program drive the app. The window layout and the panel sizes come from the file.
+        /// trusted or let a program drive the app. The workspaces of this machine are kept too. The window layout and the panel
+        /// sizes come from the file, while what is shown or open stays as it is.
         /// </summary>
         /// <param name="path">The file, a .json.</param>
         /// <returns>Whether it was read; false, said in the notice, where it was not, and nothing changes.</returns>
@@ -127,7 +128,7 @@ namespace OpenCAD2D.Wpf
             Load(imported);
             Notice =
                 name
-                + " is read; Apply or OK takes it. The security settings, the Python, the startup suites, the support search folders and whether other programs may connect are kept as on this machine; the window layout and panel sizes come from the file.";
+                + " is read; Apply or OK takes it. The security settings, the Python, the startup suites, the support search folders and whether other programs may connect are kept as on this machine. The workspaces of this machine are kept too; the window layout and panel sizes come from the file, while whether the ribbon, Properties, the Drawings list, the command line and the palettes that float or dock are shown stays as it is now.";
             return true;
         }
     }

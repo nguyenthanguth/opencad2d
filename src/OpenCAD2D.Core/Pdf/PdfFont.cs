@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using GeometryHelper;
 
 namespace OpenCAD2D
 {
@@ -491,6 +492,60 @@ namespace OpenCAD2D
         /// <summary>Gets whether the font has outlines to draw: an embedded TrueType program.</summary>
         public bool HasOutlines => _program != null;
 
+        // A simple font that gives no widths, as only one of the fourteen standard fonts may.
+        private bool _noWidths;
+
+        /// <summary>
+        /// Takes the widths of a font that gives none from the Windows font of its family, which has the measures of the standard
+        /// font (Arial those of Helvetica): PDFIMPORT's words stand by them. The underlay keeps its own.
+        /// </summary>
+        public void TakeStandardWidths()
+        {
+            if (!_noWidths)
+            {
+                return;
+            }
+
+            _noWidths = false;
+            bool bold = BaseFont.IndexOf("Bold", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool italic =
+                BaseFont.IndexOf("Italic", StringComparison.OrdinalIgnoreCase) >= 0
+                || BaseFont.IndexOf("Oblique", StringComparison.OrdinalIgnoreCase) >= 0;
+            string path = CadTrueTypeFonts.PathOf(Family, bold, italic);
+
+            if (path == null || !path.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            PdfTrueType face;
+
+            try
+            {
+                face = PdfTrueType.Read(System.IO.File.ReadAllBytes(path));
+            }
+            catch (Exception exception)
+                when (exception is System.IO.IOException || exception is UnauthorizedAccessException)
+            {
+                GeometryHelperLog.Warn("PdfFont: " + path + " could not be read.", exception);
+                return;
+            }
+
+            for (int code = 0; face != null && face.UnitsPerEm > 0 && code < 256; code++)
+            {
+                string text = TextOf(code);
+                int glyph = text.Length == 1 ? face.GlyphOfUnicode(text[0]) : 0;
+
+                if (glyph > 0)
+                {
+                    _widths[code] = face.Advance(glyph) * 1000.0 / face.UnitsPerEm;
+                }
+            }
+        }
+
+        /// <summary>Gets whether the characters its codes stand for are known: a ToUnicode map, or an encoding that names them.</summary>
+        public bool SaysCharacters => _toUnicode.Count > 0 || (IsTwoByte ? _unicodeCodes : !_symbolic);
+
         /// <summary>Gets the size of an em in the units of <see cref="Outline"/>.</summary>
         public double UnitsPerEm => _program == null ? 1000.0 : _program.UnitsPerEm;
 
@@ -559,6 +614,7 @@ namespace OpenCAD2D
                 }
             }
 
+            _noWidths = widths == null;
             ReadEncoding(_file.Get(dictionary, "Encoding"));
             ReadToUnicode(dictionary);
             LoadProgram(descriptor);

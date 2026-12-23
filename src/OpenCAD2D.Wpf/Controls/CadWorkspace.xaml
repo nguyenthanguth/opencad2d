@@ -3010,6 +3010,15 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                         <StackPanel Orientation="Horizontal">
                             <Button
                                 Style="{StaticResource BigButton}"
+                                Tag="{StaticResource GhIconExportPdf.Color}"
+                                Content="PDF&#10;Import"
+                                IsEnabled="{Binding Model.HasDocument}"
+                                Command="{Binding Model.StartCommandCommand}"
+                                CommandParameter="PDFIMPORT"
+                                ToolTip="PDF Import (PDFIMPORT)"
+                            />
+                            <Button
+                                Style="{StaticResource BigButton}"
                                 Tag="{StaticResource GhIconImport.Color}"
                                 Content="Import"
                                 IsEnabled="{Binding Model.HasDocument}"
@@ -12520,6 +12529,54 @@ widths are those of the content: no panel has a floor of its own.
                         VerticalAlignment="Center"
                         Visibility="{Binding IsRightDividerShown, Converter={StaticResource Shown}}"
                     />
+                    <!-- The gear: the workspaces; with Display Workspace Label the name of the current one beside it. -->
+                    <Button
+                        x:Name="WorkspaceButton"
+                        Style="{StaticResource GhFlatButton}"
+                        Height="18"
+                        Margin="1,0"
+                        Padding="3,0"
+                        VerticalAlignment="Center"
+                        Focusable="False"
+                        Click="OnWorkspaceClick"
+                        MouseRightButtonUp="OnWorkspaceClick"
+                        Visibility="{Binding IsWorkspaceStatusShown, Converter={StaticResource Shown}}"
+                        ToolTip="Workspace switching (WORKSPACE, WSSAVE, WSSETTINGS)"
+                        AutomationProperties.Name="Workspace Switching"
+                    >
+                        <StackPanel Orientation="Horizontal">
+                            <Path
+                                Width="13"
+                                Height="13"
+                                Stretch="Uniform"
+                                Data="{StaticResource GhIconGear}"
+                                Stroke="{StaticResource GhTextMuted}"
+                                StrokeThickness="1.2"
+                                StrokeLineJoin="Round"
+                                VerticalAlignment="Center"
+                            />
+                            <TextBlock
+                                x:Name="WorkspaceLabel"
+                                Text="{Binding WorkspaceLabelText}"
+                                FontSize="11"
+                                Foreground="{StaticResource GhText}"
+                                Margin="5,0,0,0"
+                                MaxWidth="180"
+                                TextTrimming="CharacterEllipsis"
+                                VerticalAlignment="Center"
+                                Visibility="{Binding IsWorkspaceLabelShown, Converter={StaticResource Shown}}"
+                            />
+                            <Path
+                                Data="M1,1.5 4,4.5 7,1.5"
+                                Stroke="{StaticResource GhTextMuted}"
+                                StrokeThickness="1.4"
+                                StrokeStartLineCap="Round"
+                                StrokeEndLineCap="Round"
+                                Margin="4,0,0,0"
+                                VerticalAlignment="Center"
+                            />
+                        </StackPanel>
+                    </Button>
                     <Button
                         x:Name="IsolateButton"
                         Width="20"

@@ -1168,7 +1168,9 @@ namespace OpenCAD2D
                 new KeyValuePair<int, string>(47, "1.0"),
             };
 
-            for (int i = insertAt; i < groups.Count; i++)
+            // ReplaceTail keeps the extended data where it is: given here too, each application would stand twice, and AutoCAD
+            // refuses a DWG that holds it so.
+            for (int i = insertAt; i < groups.Count && groups[i].TypeCode < 1000; i++)
             {
                 tail.Add(new KeyValuePair<int, string>(groups[i].TypeCode, groups[i].Value));
             }

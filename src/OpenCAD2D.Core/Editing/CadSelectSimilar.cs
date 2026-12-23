@@ -115,7 +115,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            if (hidden != null && hidden.Contains(entity.Layer ?? "0"))
+            if (CadTextBorders.IsBorder(entity) || (hidden != null && hidden.Contains(entity.Layer ?? "0")))
             {
                 return false;
             }
