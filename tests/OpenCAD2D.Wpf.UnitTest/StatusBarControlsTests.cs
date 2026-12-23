@@ -180,7 +180,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         ContextMenu menu = workspace.BuildStatusCustomizationMenu();
                         Assert.NotNull(menu);
                         List<MenuItem> items = menu.Items.OfType<MenuItem>().ToList();
-                        Assert.Equal(19, items.Count);
+                        Assert.Equal(20, items.Count);
                         Assert.Equal(MainViewModel.StatusBarCustomizationItems, items.Select(i => (string)i.Header));
                         Assert.All(items, i => Assert.True(i.StaysOpenOnClick));
 

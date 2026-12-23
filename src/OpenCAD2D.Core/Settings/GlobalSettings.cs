@@ -1501,6 +1501,7 @@ namespace OpenCAD2D
             copy._systemVariables = Copy(_systemVariables);
             CopyOptionsTo(copy);
             CopyPalettesTo(copy);
+            copy._openPalettes = new List<string>(_openPalettes);
             copy._aliases = Copy(_aliases);
             copy._keys = Copy(_keys);
             CopyRecordsInto(copy);
@@ -1735,6 +1736,13 @@ namespace OpenCAD2D
             StringComparer.Ordinal
         );
 
+        // The lists of the file whose entries have names, each merged entry by entry: the workspaces, ETRANSMIT's setups
+        // and the content types of Input Search Options.
+        private static readonly HashSet<string> NamedLists = new HashSet<string>(
+            new[] { "list", "setups", "contentTypes" },
+            StringComparer.Ordinal
+        );
+
         private static string FindKey(JsonObject obj, string key, bool ignoreCase)
         {
             if (!ignoreCase)
@@ -1811,6 +1819,15 @@ namespace OpenCAD2D
                         childIgnoreCase
                     );
                 }
+                else if (
+                    NamedLists.Contains(key)
+                    && curVal is JsonArray curList
+                    && diskKey != null
+                    && disk.Get(diskKey) is JsonArray diskList
+                )
+                {
+                    disk.Set(key, MergeByName(baseVal as JsonArray ?? new JsonArray(), curList, diskList));
+                }
                 else
                 {
                     if (diskKey != null && !string.Equals(diskKey, key, StringComparison.Ordinal))
@@ -1834,6 +1851,87 @@ namespace OpenCAD2D
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// Merges a list of named entries, the letters of either case the same, against what this running copy read last: an
+        /// entry it added or changed is written, one it deleted goes, and every other one stays as the file has it, those
+        /// this copy has never seen among them. The order is the file's, an entry added here standing after the one it
+        /// follows here; where the order was changed here it is this copy's, and the entries unknown here come last.
+        /// </summary>
+        private static JsonArray MergeByName(JsonArray baseline, JsonArray current, JsonArray disk)
+        {
+            Dictionary<string, object> was = ByName(baseline);
+            Dictionary<string, object> here = ByName(current);
+            Dictionary<string, object> there = ByName(disk);
+            var kept = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string name in disk.Select(NameOf))
+            {
+                if (here.TryGetValue(name, out object mine))
+                {
+                    bool unchanged = was.TryGetValue(name, out object before) && JsonEquals(before, mine);
+                    kept[name] = unchanged ? there[name] : mine;
+                }
+                else if (!was.ContainsKey(name))
+                {
+                    kept[name] = there[name];
+                }
+            }
+
+            foreach (string name in current.Select(NameOf).Where(n => !there.ContainsKey(n)))
+            {
+                // Added here, or changed here after another copy deleted it.
+                if (!was.TryGetValue(name, out object before) || !JsonEquals(before, here[name]))
+                {
+                    kept[name] = here[name];
+                }
+            }
+
+            bool reordered = !baseline
+                .Select(NameOf)
+                .Where(here.ContainsKey)
+                .SequenceEqual(current.Select(NameOf).Where(was.ContainsKey), StringComparer.OrdinalIgnoreCase);
+            var order = (reordered ? current : disk).Select(NameOf).Where(kept.ContainsKey).ToList();
+            var placed = new HashSet<string>(order, StringComparer.OrdinalIgnoreCase);
+
+            if (reordered)
+            {
+                order.AddRange(disk.Select(NameOf).Where(n => kept.ContainsKey(n) && !placed.Contains(n)));
+            }
+            else
+            {
+                int after = 0;
+
+                foreach (string name in current.Select(NameOf).Where(kept.ContainsKey))
+                {
+                    int at = order.FindIndex(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+
+                    if (at < 0)
+                    {
+                        order.Insert(after, name);
+                        at = after;
+                    }
+
+                    after = at + 1;
+                }
+            }
+
+            return new JsonArray(order.Select(n => kept[n]));
+        }
+
+        private static string NameOf(object entry) => (entry as JsonObject)?.Get("name") as string ?? string.Empty;
+
+        private static Dictionary<string, object> ByName(JsonArray list)
+        {
+            var entries = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (object entry in list)
+            {
+                entries[NameOf(entry)] = entry;
+            }
+
+            return entries;
         }
 
         private static bool JsonEquals(object left, object right, bool ignoreCase = false)
@@ -2177,6 +2275,7 @@ namespace OpenCAD2D
             WritePalettes(w);
             WriteCommandLine(w);
             WriteMainWindow(w);
+            WriteWindowStateAndWorkspaces(w);
             WriteInputAndRecords(w);
             w.Close();
             return w.ToString();
@@ -2268,7 +2367,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Reads the values of the JSON file, each on its own: a value that is not valid falls back to its default with a Warn.</summary>
-        private sealed class Reader
+        private sealed partial class Reader
         {
             private readonly JsonObject _root;
             private readonly string _path;
@@ -2409,13 +2508,7 @@ namespace OpenCAD2D
                 Text("security", "trustedPaths", v => _s.TrustedPaths = v);
                 Flag("security", "legacyCodeSearch", v => _s.LegacyCodeSearch = v);
                 Strings("security", "alwaysLoaded", v => _s.AlwaysLoadedFiles = v);
-                Number("panels", "fileListWidth", v => _s.FileListWidth = v);
-                Number("panels", "propertiesWidth", v => _s.PropertiesWidth = v);
-                Number("panels", "sidePanelWidth", v => _s.SidePanelWidth = v);
-                Flag("panels", "fileListOnRight", v => _s.FileListOnRight = v);
-                Flag("panels", "propertiesOnLeft", v => _s.PropertiesOnLeft = v);
                 Flag("panels", "drawingsShowOpenOnly", v => _s.DrawingsShowOpenOnly = v);
-                Strings("panels", "statusBarItems", v => _s.StatusBarItems = v);
                 Flag("panels", "quickPropertiesCollapse", v => _s.QuickPropertiesCollapse = v);
                 Number("panels", "quickPropertiesMinRows", v => _s.QuickPropertiesMinRows = Whole(v));
                 Text("panels", "quickPropertiesQuadrant", v => _s.QuickPropertiesQuadrant = v);
@@ -2424,16 +2517,11 @@ namespace OpenCAD2D
                 Number("panels", "selectionCyclingDistance", v => _s.SelectionCyclingDistance = Whole(v));
                 Flag("panels", "selectionCyclingStatic", v => _s.SelectionCyclingStatic = v);
                 Flag("panels", "selectionCyclingTitleBar", v => _s.SelectionCyclingTitleBar = v);
-                Text("panels", "layerManagerDock", v => _s.LayerManagerDock = v);
-                Number("panels", "layerManagerWidth", v => _s.LayerManagerWidth = v);
-                Flag("panels", "layerManagerOpen", v => _s.LayerManagerOpen = v);
                 ReadMainWindow();
                 ReadSystemVariablesWindow();
-                ReadLayerManagerBounds();
-                ReadPaletteWindows();
-                Number("panels", "paletteColumnWidth", v => _s.PaletteColumnWidth = v);
-                ReadPalettes();
-                ReadCommandLine();
+                ReadArrangement();
+                ReadWindowState();
+                ReadWorkspaces();
                 Flag("input", "autoComplete", v => _s.AutoComplete = v);
                 Flag("input", "autoCorrect", v => _s.AutoCorrect = v);
                 Flag("input", "searchSystemVariables", v => _s.SearchSystemVariables = v);
@@ -2455,6 +2543,25 @@ namespace OpenCAD2D
 
                 _s.ReadRecords(_root, _path);
                 _s.ReadTransmittal(_root, _path);
+            }
+
+            // The values of the window, under the same groups in the file and in a workspace's entry.
+            private void ReadArrangement()
+            {
+                Number("panels", "fileListWidth", v => _s.FileListWidth = v);
+                Number("panels", "propertiesWidth", v => _s.PropertiesWidth = v);
+                Number("panels", "sidePanelWidth", v => _s.SidePanelWidth = v);
+                Flag("panels", "fileListOnRight", v => _s.FileListOnRight = v);
+                Flag("panels", "propertiesOnLeft", v => _s.PropertiesOnLeft = v);
+                Strings("panels", "statusBarItems", v => _s.StatusBarItems = v);
+                Text("panels", "layerManagerDock", v => _s.LayerManagerDock = v);
+                Number("panels", "layerManagerWidth", v => _s.LayerManagerWidth = v);
+                Flag("panels", "layerManagerOpen", v => _s.LayerManagerOpen = v);
+                ReadLayerManagerBounds();
+                ReadPaletteWindows();
+                Number("panels", "paletteColumnWidth", v => _s.PaletteColumnWidth = v);
+                ReadPalettes();
+                ReadCommandLine();
             }
 
             private static int Whole(double value) =>

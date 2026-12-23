@@ -48,7 +48,7 @@ namespace OpenCAD2D.Wpf
 
         private void OnOk(object sender, RoutedEventArgs e)
         {
-            if (Model.CanOk)
+            if (Model.Accept())
             {
                 DialogResult = true;
             }

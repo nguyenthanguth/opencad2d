@@ -1192,6 +1192,7 @@ namespace OpenCAD2D.Wpf
                 _model.SpaceTabs.CollectionChanged -= OnSpaceTabsChanged;
                 DetachViewUtility(_model);
                 DetachPalettes();
+                _model.WorkspaceHost = null;
                 ForgetHistory();
             }
 
@@ -1396,8 +1397,12 @@ namespace OpenCAD2D.Wpf
                 _model.WatchReferenceFiles = true;
                 _model.ReadClipboardText = CadWindowsClipboard.TryGetText;
                 _model.WriteClipboardText = CadWindowsClipboard.SetText;
+                _model.ShowSaveWorkspace = dialog => SaveWorkspaceWindow.Show(Window.GetWindow(this), dialog);
+                _model.ShowWorkspaceSettings = dialog => WorkspaceSettingsWindow.Show(Window.GetWindow(this), dialog);
                 _model.PropertyChanged += OnModelPropertyChanged;
                 _model.SpaceTabs.CollectionChanged += OnSpaceTabsChanged;
+                _model.WorkspaceHost = this;
+                OpenParkedPalettes();
                 ApplyPanelLayout();
                 SyncSpaceTabsPlacement();
                 ArrangeCommandLine();
@@ -1691,6 +1696,31 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>Builds the menu of the status bar's gear, opened upwards.</summary>
+        internal ContextMenu BuildWorkspaceMenu()
+        {
+            if (_model == null)
+            {
+                return null;
+            }
+
+            ContextMenu menu = CadMenus.Make(_model.WorkspaceMenu());
+            menu.PlacementTarget = WorkspaceButton;
+            menu.Placement = PlacementMode.Top;
+            return menu;
+        }
+
+        private void OnWorkspaceClick(object sender, RoutedEventArgs e)
+        {
+            ContextMenu menu = BuildWorkspaceMenu();
+
+            if (menu != null)
+            {
+                menu.IsOpen = true;
+                e.Handled = true;
+            }
+        }
+
         /// <summary>Builds the Customization (≡) menu opened upwards from the status bar, keeping it open across clicks (D-D11).</summary>
         internal ContextMenu BuildStatusCustomizationMenu()
         {
@@ -1805,6 +1835,7 @@ namespace OpenCAD2D.Wpf
 
         private void CaptureStatusHideWidths()
         {
+            CaptureWidth("Workspace Switching", WorkspaceButton);
             CaptureWidth("Clean Screen", CleanScreenButton);
             CaptureWidth("AutoScale", AutoScaleButton);
             CaptureWidth("Annotation Visibility", AnnotationVisibilityButton);
@@ -1826,7 +1857,9 @@ namespace OpenCAD2D.Wpf
                 return w;
             }
 
-            return string.Equals(name, "LineWeight", StringComparison.OrdinalIgnoreCase) ? 38.0 : 22.0;
+            return string.Equals(name, "LineWeight", StringComparison.OrdinalIgnoreCase) ? 38.0
+                : name == "Workspace Switching" ? 34.0
+                : 22.0;
         }
 
         private bool IsHideableStatusItemApplicable(string name)
@@ -2633,6 +2666,11 @@ namespace OpenCAD2D.Wpf
                     UpdatePromptExtraLines();
                     return;
                 case nameof(MainViewModel.HasDocument):
+                    OpenParkedPalettes();
+                    ScheduleStatusBarOverflowFit();
+                    return;
+                case nameof(MainViewModel.IsWorkspaceLabelShown):
+                case nameof(MainViewModel.WorkspaceLabelText):
                 case nameof(MainViewModel.HasStatusScale):
                 case nameof(MainViewModel.IsProgressShown):
                 case nameof(MainViewModel.Settings):

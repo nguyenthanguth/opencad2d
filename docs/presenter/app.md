@@ -1501,6 +1501,71 @@ Whether each floats or on which side it is docked, its place and size, its share
 the settings file, and a place on a monitor that is gone comes back on the screen. A settings file of an older version gives
 the arrangement above.
 
+### Workspaces
+
+A workspace is the arrangement of the window kept under a name, as AutoCAD 2021's Workspace Switching has it. It keeps:
+
+- whether the ribbon, Properties, the Drawings list and the command line are shown;
+- where the command line is (docked at the top or the bottom, or floating) and how wide it floats;
+- each of the [palettes that float or dock](#palettes-that-float-or-dock) and the Layer Properties Manager: open or
+  closed, floating or docked, at which side, its order, share, place, size and column widths;
+- the controls the status bar shows.
+
+It keeps nothing of the drawing, and no option, colour, shortcut key or number of command-line lines. QuickCalc, the
+Parameters Manager, the block authoring palette and the palettes of plugins are not part of one, and a switch leaves them
+as they are.
+
+**Drafting & Annotation** is the window as first installed. It is always in the list and cannot be renamed or deleted;
+saving over it is allowed, and Reset in Workspace Settings puts it back.
+
+The **gear** on the status bar, between the annotation scale and Isolate Objects, opens a menu: the workspaces with the
+current one ticked, Save Current As..., Workspace Settings..., Customize... (the Shortcuts page of the app) and Display
+Workspace Label, which writes the name of the current workspace beside the gear. The gear can be left out in
+Customization.
+
+| Command | What it does |
+|---|---|
+| WORKSPACE | `Enter workspace option [setCurrent/SAveas/Edit/Rename/Delete/SEttings/?] <setCurrent>:`; `?` lists the names |
+| WSSAVE | opens Save Workspace; a name picked from its list replaces that workspace |
+| -WSSAVE | `Save Workspace as <...>:` at the command line, asking before it replaces a name |
+| WSSETTINGS | opens Workspace Settings: My Workspace (the one WORKSPACE offers first), which workspaces the menu lists and in what order (the one in use always shows), Rename, Delete, and whether changes are saved on a switch |
+
+| Variable | Value |
+|---|---|
+| `WSCURRENT` | the name of the current workspace; setting it switches to it, and an unknown name is refused |
+| `WSAUTOSAVE` | 0 or 1: with 1, the current workspace follows each change of the arrangement |
+| `RIBBONSTATE` | read only: 1 while the ribbon is shown, else 0 |
+| `WORKSPACELABEL` | 0 or 1: Display Workspace Label |
+| `MENUBAR` | 0 or 1, kept; the app has no menu bar |
+
+With `WSAUTOSAVE` 0, moving a palette changes the window but not the workspace, and picking the workspace again brings
+back what it keeps. The window still opens as it was left.
+
+A switch happens at once: a running command goes on and the drawing is not touched. The gear leaves undo as it is. A
+command typed (WORKSPACE, -WSSAVE, or a variable set with SETVAR) is a step that U names, as RIBBONCLOSE is, and REDO
+has nothing left after it.
+
+Under Clean Screen and HIDEPALETTES they stay on, and what they give back is the new workspace's; a palette that waited
+for a drawing opens as hidden as the others. WSSAVE there keeps the arrangement as it was before them, with the place of
+each floating palette that is hidden. With no drawing open the palettes wait and open when one is shown.
+
+A palette whose place is on no screen comes back on one. With `WSAUTOSAVE` 1 the workspace then keeps the new place: one
+made for two monitors and used on a laptop loses the places on the second. The panel of a
+plugin stands beside the Drawings list; a workspace keeps its width.
+
+A name that cannot be used is said under the box of Save Workspace and of Rename, in the words of the command line.
+
+With more than one app running, an app writes only what it changed, and the list of workspaces is merged name by name,
+upper and lower case the same: a workspace saved, changed or deleted in one app is so in the file, and those another app
+saved stay. Where two apps change the same workspace, or one deletes what another changes, the one that saves last wins
+for that workspace alone. An app does not read the others' workspaces again while it runs: its menu lists them at its
+next start, and saving one of the same name before that replaces it without asking. A workspace saved again with nothing
+changed since this app last read or saved it is not written again. Import... on the Profiles tab of
+Options keeps the workspaces of the machine it is read on.
+
+A script, AutoLISP, Remote and MCP get no dialog: there WSSAVE asks at the command line, WSSETTINGS and Edit say what to
+use instead.
+
 ### Open drawings only
 
 A button in the header of DRAWINGS, 20 by 20 pixels and left of Open (the buttons an extension adds stand left of it), turns
