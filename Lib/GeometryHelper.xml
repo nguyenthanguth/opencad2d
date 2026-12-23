@@ -69929,10 +69929,20 @@
             and held by an action) are made anew from it as the new block holds it, their words kept: their place, height,
             rotation, colour and the rest are the definition's again, whatever the user gave them, and an ATTDEF added or erased
             makes or takes away none; the others are left as they were (plugin GhFm2f, a panel whose TAG ATTDEF was taller, turned
-            and moved, and whose NOTE ATTDEF was moved and made oblique).
+            and moved, and whose NOTE ATTDEF was moved and made oblique). The entities added since the block was made dynamic
+            are tagged first, as AutoCAD's Block Editor tags them when it saves: AutoCAD 2021 opens a block with an entity left
+            untagged, but a property set there then no longer draws it anew.
             </summary>
             <returns>The names of the anonymous blocks made, in the order of the table of those they take the place of.</returns>
             <exception cref="T:System.NotSupportedException">Thrown when the block is one the library does not work out.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Release(GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>
+            Gives the INSERTs of a block that is dynamic no more the block itself again: every INSERT that places one of its
+            anonymous *U blocks places it, and each INSERT of it gives up the values it saved; its attributes are kept. They
+            follow the block from then on, as the INSERTs of a plain block do.
+            </summary>
+            <param name="block">The block, its evaluation graph taken out.</param>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.AttributesFromDefinitions(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block)">
             <summary>
@@ -70990,6 +71000,32 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Factor(System.Double)">
             <summary>A distance multiplier or an angle offset: 1 and nought as AutoCAD writes them (1.0, 0.0), another as a real.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Reselect(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.Collections.Generic.IReadOnlyList{System.String},GeometryHelper.Dxf.DxfItem,System.Boolean)">
+            <summary>
+            Gives an action of a dynamic block other entities, and a stretch another frame, in its record itself, as the Block
+            Editor's Modify Selection Set of an action does: its node, name, place, offsets, multiplier, independent base, the
+            parameters and actions it carries and the attribute definitions it holds stay as they were. Nothing is written where
+            the entities are those the action holds and the frame is not asked for.
+            </summary>
+            <param name="block">The block.</param>
+            <param name="node">The id of the action's node.</param>
+            <param name="entities">The handles of the entities it is to hold, attribute definitions not among them.</param>
+            <param name="written">The same action written anew on a copy of the drawing over those entities (and the frame), for
+            the points a stretch holds of each and the frame's points; null where nothing is added and no frame is asked.</param>
+            <param name="frame">Whether the frame of <paramref name="written"/> is taken, with the points it holds.</param>
+            <exception cref="T:System.NotSupportedException">Thrown when what is asked cannot be patched without losing what the action
+            holds; nothing is changed then.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Stretched(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.String,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,GeometryHelper.Dxf.DxfItem,System.Collections.Generic.List{System.String},System.Boolean,System.Func{System.String,System.Boolean},System.Func{System.String,System.Boolean})">
+            <summary>
+            The part of a stretch or a polar stretch after the 330s with the entries of its entities (the handle, the count of
+            its points and their numbers) those of the entities kept, as they were, and of the entities added; with another frame
+            the frame and every entry are those of the action written anew.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Tag(GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>Tags the entities of a dynamic block that have no tag of their own, as AutoCAD's Block Editor does when it saves.</summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph">
             <summary>
             The evaluation graph of a dynamic block, its nodes and edges as its record holds them, to which nodes and edges are
@@ -71012,7 +71048,8 @@
             <summary>
             The extended data of the dynamic block on its BLOCK_RECORD, and a tag on each of its entities that has none: the
             application AcDbBlockRepETag with 1070 1, the tag (1071) and the entity's own handle (1005), as AutoCAD tags them;
-            the record's 1071 the tag after the last.
+            the record's 1071 the tag after the last. A copy that still holds the tag of the entity it was copied from is
+            given one of its own.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Tagged(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue})">
@@ -71334,6 +71371,15 @@
             ACAD_ENHANCEDBLOCKDATA under AppDataCache under AcDbBlockRepresentation of its extension dictionary; none where it
             has none, as an INSERT of the dynamic block itself.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Restate(GeometryHelper.Dxf.DxfBlockTableRecord,System.String,System.String)">
+            <summary>
+            Gives the INSERTs of a dynamic block that saved a visibility state under a name it has given up, renamed or
+            deleted, the first state instead, as AutoCAD 2021's BEDIT leaves them.
+            </summary>
+            <param name="block">The dynamic block, its visibility parameter written already.</param>
+            <param name="was">The name the INSERTs saved.</param>
+            <param name="now">The name they are given.</param>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.SavedBases(GeometryHelper.Dxf.DxfBlockReference)">
             <summary>
