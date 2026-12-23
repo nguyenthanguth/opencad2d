@@ -2373,16 +2373,17 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>
         /// The list of an <c>entmod</c> the way round <c>entget</c> gives it. One turned end for end, as
-        /// <c>(reverse (entget e))</c>, has its type (0) before its name (-1): what stands up to the name is read back to front,
-        /// so that a vertex moved in such a list of an LWPOLYLINE stays where it was in the polyline; groups put after the name
-        /// stay after. AutoCAD 2021 answers nil for such a list of an entity with a code repeated.
+        /// <c>(reverse (entget e))</c>, has its type (0) right before its name (-1): what stands up to the name is read back to
+        /// front, so that a vertex moved in such a list of an LWPOLYLINE stays where it was in the polyline; groups put after the
+        /// name stay after. A list with its name merely put last is taken as it stands. AutoCAD 2021 answers nil for a list
+        /// turned end for end of an entity with a code repeated.
         /// </summary>
         private static List<KeyValuePair<int, object>> Forwards(List<KeyValuePair<int, object>> given)
         {
             int kind = given.FindIndex(p => p.Key == 0);
             int name = given.FindIndex(p => p.Key == -1);
 
-            if (kind < 0 || name < kind)
+            if (kind < 0 || name != kind + 1)
             {
                 return given;
             }

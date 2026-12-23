@@ -1102,7 +1102,7 @@ leaves such a record without it; a group the entity has none of goes into its su
 into `AcDbText`. The groups of the body are read by code, so a list sorted by code, or without its `100` markers, changes
 nothing it does not change (AutoCAD 2021 gives `nil` for most such lists). Repeated groups of one code, the vertices of a
 polyline, are taken in the order the list has them. A list turned end for end, as `(reverse (entget e))` gives it (its type
-`0` before its name `-1`), is read back to front up to the name, so a vertex moved in it keeps its place; AutoCAD 2021
+`0` right before its name `-1`), is read back to front up to the name, so a vertex moved in it keeps its place; AutoCAD 2021
 answers `nil` for such a list of an LWPOLYLINE, an MTEXT, a SPLINE and others with a code repeated.
 
 A list that gives the points (`10`) of an LWPOLYLINE, or the words (`1`) of an MTEXT, and lacks another code of theirs that

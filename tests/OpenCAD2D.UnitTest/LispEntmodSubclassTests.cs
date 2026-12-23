@@ -380,6 +380,15 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void EntmodOfAListWithItsNamePutLast_LeavesTheVerticesInTheirOrder()
+        {
+            CadCommandSession session = Made();
+            List<string> before = Record(session, "pl");
+            Modify(session, "(entmod (append (cdr (entget pl)) (list (assoc -1 (entget pl)))))");
+            Assert.Equal(before, Record(session, "pl"));
+        }
+
+        [Fact]
         public void EntmodOfAShortListOfTheVerticesInAnotherOrder_WritesThemInThatOrder()
         {
             CadCommandSession session = Made();
