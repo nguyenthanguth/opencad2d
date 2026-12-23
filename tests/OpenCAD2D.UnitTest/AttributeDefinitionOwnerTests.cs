@@ -237,6 +237,95 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(InBlock(), pasted.Position.X - pasted.AlignmentPoint.X, 6);
         }
 
+        // A definition held by the right at (-20, 0) in a block inserted mirrored, as AutoCAD 2021 explodes it: placed by its
+        // tag and then mirrored, its words readable, so that it starts where the mirror of its end stands.
+        private static DxfBlockReference Mirrored(DxfDatabase database, DxfBlockTableRecord block)
+        {
+            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block)
+            {
+                ScaleFactors = new GeoVector3(-1, 1, 1),
+            };
+            database.ModelSpace.AppendEntity(insert);
+            return insert;
+        }
+
+        private static DxfAttributeDefinition Right(DxfDatabase database, DxfBlockTableRecord owner)
+        {
+            DxfAttributeDefinition definition = Centred(database, owner);
+            database.FontSearchPath = Fonts;
+            definition.Justify = DxfAttachmentPoint.BaseRight;
+            definition.AlignmentPoint = new GeoPoint3(-20, 0, 0);
+            database.FontSearchPath = string.Empty;
+            return definition;
+        }
+
+        // What a definition of model space held so stands at once mirrored: the answer of AutoCAD for the exploded one.
+        private static DxfAttributeDefinition RightMirrored()
+        {
+            DxfDatabase database = Drawing();
+            DxfAttributeDefinition definition = Right(database, database.ModelSpace);
+            database.FontSearchPath = Fonts;
+            definition.TransformBy(GeoTransform3.Scaling(-1, 1, 1));
+            return definition;
+        }
+
+        [Theory]
+        [InlineData("EXPLODE")]
+        [InlineData("vla-Explode")]
+        public void AnExplodeThroughAMirroredInsert_PlacesTheDefinitionFirstAndMirrorsAfter(string how)
+        {
+            DxfDatabase database = Drawing();
+            DxfBlockTableRecord block = Block(database, "B");
+            Right(database, block);
+            DxfBlockReference insert = Mirrored(database, block);
+            CadDocument document = Open(database);
+            CadCommandSession session = Session(document);
+            LispEntityTests.Value(session, "(vl-load-com)");
+
+            switch (how)
+            {
+                case "EXPLODE":
+                    Run(session, "EXPLODE", new[] { insert.Handle }, Enter);
+                    break;
+                case "vla-Explode":
+                    LispEntityTests.Value(session, "(vla-Explode (vlax-ename->vla-object (entlast)))");
+                    break;
+                default:
+                    Assert.Fail(how);
+                    break;
+            }
+
+            DxfAttributeDefinition expected = RightMirrored();
+            DxfAttributeDefinition made = Only(document.Database.ModelSpace);
+            Assert.Equal(expected.Position.X, made.Position.X, 6);
+            Assert.Equal(expected.AlignmentPoint.X, made.AlignmentPoint.X, 6);
+        }
+
+        [Fact]
+        public void RefEditThroughAMirroredInsert_SavedUntouchedTwice_LeavesTheDefinitionWhereItStood()
+        {
+            DxfDatabase database = Drawing();
+            DxfBlockTableRecord block = Block(database, "B");
+            DxfAttributeDefinition held = Right(database, block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 50, 0), new GeoPoint3(100, 50, 0)));
+            double first = held.Position.X;
+            double second = held.AlignmentPoint.X;
+            Mirrored(database, block);
+            CadDocument document = Open(database);
+            document.RefEditAttributeDefinitions = true;
+            CadCommandSession session = Session(document);
+
+            for (int i = 0; i < 2; i++)
+            {
+                Run(session, "-REFEDIT", P(-50, 50), "A", "Y");
+                Assert.Equal(RightMirrored().Position.X, Only(document.Database.ModelSpace).Position.X, 6);
+                Run(session, "REFCLOSE", "Save");
+
+                Assert.Equal(first, Only(document, "B").Position.X, 6);
+                Assert.Equal(second, Only(document, "B").AlignmentPoint.X, 6);
+            }
+        }
+
         [Fact]
         public void TheBlockEditor_PlacesAChangedANewAndAPastedDefinitionByTheirValues()
         {

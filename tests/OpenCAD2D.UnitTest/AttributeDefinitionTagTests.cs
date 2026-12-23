@@ -181,6 +181,71 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { "FTAG" }, Words(document));
         }
 
+        /// <summary>How often the mark AutoCAD draws a definition's tag by stands in the drawing's DXF, with its value.</summary>
+        private static int Marks(CadDocument document)
+        {
+            using (var stream = new MemoryStream())
+            {
+                document.Database.Save(stream);
+                string[] lines = Encoding.UTF8.GetString(stream.ToArray()).Split('\n').Select(l => l.Trim()).ToArray();
+                return Enumerable
+                    .Range(0, lines.Length - 8)
+                    .Count(i =>
+                        lines[i] == "6"
+                        && lines[i + 1] == "ACFD_FIELDTEXT_ATTDEF"
+                        && lines[i + 4] == "90"
+                        && lines[i + 5] == "1"
+                        && lines[i + 6] == "91"
+                        && lines[i + 7] == "1"
+                        && Array.IndexOf(lines, "ACFD_FIELDTEXT_CHECKSUM", i) > i
+                    );
+            }
+        }
+
+        [Fact]
+        public void ADefinitionThatTakesAField_IsMarkedAsAutoCADsAndStaysSoThroughAnUpdateAndTheFiles()
+        {
+            CadDocument document = With(new DxfDBText { TextString = "SEED", Height = 10 });
+            CadCommandSession session = Session(document);
+            Run(session, "-ATTDEF", Enter, "FTAG", "p", "%<\\AcExpr 12345+1>%", "0,0", "10", "0");
+            DxfAttributeDefinition definition = document.ModelSpace.Block.OfType<DxfAttributeDefinition>().Single();
+
+            Assert.Equal("12346", definition.TextString);
+            Assert.Equal(1, Marks(document));
+            Run(session, "UPDATEFIELD", new[] { definition.Handle }, Enter);
+            Assert.Equal(1, Marks(document));
+
+            foreach (string extension in new[] { ".dxf", ".dwg" })
+            {
+                string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + extension);
+
+                try
+                {
+                    document.SaveAs(path);
+                    CadDocument read = CadDocument.Open(path);
+                    Assert.Equal(1, Marks(read));
+                    Assert.Contains("FTAG", Words(read));
+                }
+                finally
+                {
+                    File.Delete(path);
+                }
+            }
+        }
+
+        [Fact]
+        public void ADefinitionWhoseFieldHasNoMark_IsDrawnByItsValue()
+        {
+            CadDocument document = With(Definition("FTAG", "12346"));
+            DxfAttributeDefinition definition = document.ModelSpace.Block.OfType<DxfAttributeDefinition>().Single();
+            definition.SetField(new DxfField("%<\\AcExpr 12345+1>%", true));
+
+            Assert.Equal(new[] { "12346" }, Words(document));
+            Run(Session(document), "UPDATEFIELD", new[] { definition.Handle }, Enter);
+            Assert.Equal(0, Marks(document));
+            Assert.Equal(new[] { "12346" }, Words(document));
+        }
+
         [Fact]
         public void ADefinitionOfSeveralLines_IsDrawnAndMeasuredByItsTagOnOne()
         {

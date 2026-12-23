@@ -2464,7 +2464,7 @@ namespace OpenCAD2D
 
                 var explodedDimensions = new List<DxfDimension>();
 
-                IReadOnlyList<DxfEntity> pieces = insert.Explode();
+                IReadOnlyList<DxfEntity> pieces = CadDefinitionWords.Explode(c.Document, insert);
                 CadLeaderNotes.PointToNone(pieces);
                 CadTableEditor.ScaleStyledWords(insert, pieces);
 

@@ -2,19 +2,26 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
     /// <summary>
     /// What an attribute definition of a space shows, as AutoCAD 2021 does: its tag, whether it is constant, invisible, of an
-    /// empty default or holds a field (AutoCAD plots the tag FT, not the field's number). Inside an INSERT it is not this: a constant definition shows its value
+    /// empty default or holds a field (AutoCAD plots the tag FT, not the field's number). Only one whose field has no mark for
+    /// it, as entmake makes it, shows its value (12346 of 12345+1). Inside an INSERT it is not this: a constant definition shows its value
     /// and the others nothing. <see cref="DxfDBText.TextString"/> stays the default value, for all that reads the value.
     /// </summary>
     internal static class CadDefinitionWords
     {
-        /// <summary>The words a text of a space shows: the tag of an attribute definition, else <see cref="DxfDBText.TextString"/>.</summary>
+        /// <summary>
+        /// The words a text of a space shows: the tag of an attribute definition, else <see cref="DxfDBText.TextString"/>, which
+        /// is what a definition shows too where its field has no mark (<see cref="CadFields.HasUnmarkedField"/>).
+        /// </summary>
         internal static string Of(DxfDBText text) =>
-            text is DxfAttributeDefinition definition ? definition.Tag : text.TextString;
+            text is DxfAttributeDefinition definition && !CadFields.HasUnmarkedField(definition)
+                ? definition.Tag
+                : text.TextString;
 
         /// <summary>
         /// Lends a drawing the fonts while entities go into it, where an attribute definition is among them: one that goes from
@@ -29,6 +36,56 @@ namespace OpenCAD2D
             entities.Any(e => e is DxfAttributeDefinition)
                 ? new Lisp.LispActiveX.MeasuringScope(document, database)
                 : null;
+
+        /// <summary>
+        /// What EXPLODE makes of an entity. The attribute definitions of an INSERT of a space are placed by their tags before
+        /// they are moved, as AutoCAD 2021 does: held by the right at -20 and inserted at a scale of -1, 1, the definition
+        /// stands held at 20 and reads from there on. Only they are measured in the fonts: the other objects come out as
+        /// <see cref="DxfEntity.Explode"/> gives them.
+        /// </summary>
+        internal static IReadOnlyList<DxfEntity> Explode(CadDocument document, DxfEntity entity)
+        {
+            IReadOnlyList<DxfEntity> pieces = entity.Explode();
+
+            if (
+                !(entity is DxfBlockReference insert && insert.Owner is DxfBlockTableRecord { IsLayout: true })
+                || !pieces.Any(p => p is DxfAttributeDefinition)
+            )
+            {
+                return pieces;
+            }
+
+            using (new Lisp.LispActiveX.MeasuringScope(document))
+            {
+                IReadOnlyList<DxfEntity> placed = insert.ExplodeKeeping((e, t) => e is DxfAttributeDefinition, true);
+
+                // Those of a block inside the block, which a sheared INSERT takes apart too, are left as they come.
+                if (placed.Count != pieces.Count(p => p is DxfAttributeDefinition))
+                {
+                    return pieces;
+                }
+
+                var definitions = new Queue<DxfEntity>(placed);
+                return pieces.Select(p => p is DxfAttributeDefinition ? definitions.Dequeue() : p).ToList();
+            }
+        }
+
+        /// <summary>
+        /// A copy of an entity moved, to go into a space or a block: an attribute definition that goes from one to the other is
+        /// placed by the words of where it goes before it is moved, so that a mirror turns it over by them.
+        /// </summary>
+        internal static DxfEntity Moved(CadDocument document, DxfEntity entity, GeoTransform3 into, bool space)
+        {
+            if (!(entity is DxfAttributeDefinition))
+            {
+                return entity.GetTransformedCopy(into);
+            }
+
+            using (new Lisp.LispActiveX.MeasuringScope(document))
+            {
+                return entity.TransformedCopy(into, true, space);
+            }
+        }
 
         /// <summary>
         /// The longer of a text's words and, for an attribute definition, its tag: for a box that only has to reach far enough,

@@ -648,7 +648,7 @@ namespace OpenCAD2D
 
                             try
                             {
-                                copy = source.GetTransformedCopy(placing);
+                                copy = CadDefinitionWords.Moved(this, source, placing, host.Block.IsLayout);
                             }
                             catch (Exception exception)
                                 when (exception is ArgumentException

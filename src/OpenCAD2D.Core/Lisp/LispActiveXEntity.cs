@@ -1044,7 +1044,7 @@ namespace OpenCAD2D.Lisp
 
             try
             {
-                pieces = source.Explode();
+                pieces = CadDefinitionWords.Explode(Document, source);
 
                 if (source is DxfBlockReference insert)
                 {
