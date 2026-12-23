@@ -1202,7 +1202,9 @@ namespace OpenCAD2D
             Database.SaveState(saved);
             saved.Complete();
             _savedLength = (int)saved.Length;
-            return new CadGroupMark(PackedDrawing.Pack(saved), kept);
+            PackedDrawing packed = PackedDrawing.Pack(saved);
+            packed.Unread = Database.UnreadState;
+            return new CadGroupMark(packed, kept);
         }
 
         /// <summary>Reads the drawing back to a savepoint <see cref="MarkGroup"/> took in the group still open, the records made since dropped.</summary>
@@ -2087,6 +2089,36 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>The drawing as a copy of it is written, to be saved without changing this one: see <see cref="CadCopyWriter"/>.</summary>
+        internal DxfDatabase StateForCopy()
+        {
+            ThrowIfDryRun();
+
+            if (_groupDepth > 0)
+            {
+                throw new InvalidOperationException("A command is running: end it before saving.");
+            }
+
+            _ucs?.WriteTo(Database);
+            _tiles?.WriteTo(Database);
+            List<DxfEntity> hidden = ShowIsolated();
+
+            try
+            {
+                using (MinimizedForOutput())
+                {
+                    return CadDrawingFile.StateOf(Database);
+                }
+            }
+            finally
+            {
+                foreach (DxfEntity entity in hidden)
+                {
+                    entity.Visible = false;
+                }
+            }
+        }
+
         /// <summary>
         /// Gets the version the drawing was last saved as by <see cref="SaveAs(string, string, IProgress{double})"/> and is saved
         /// as again: AC1032 for AutoCAD 2018, and so on; null where it was not saved so, its own version then, which a DWG is
@@ -2123,8 +2155,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets what the last save as a DXF of another version could not write, a sentence each: the kinds of record left out and
-        /// those written another way, as <see cref="DxfDatabase.Save(string, string)"/> says them. Empty where nothing was, or the
-        /// drawing was last saved as a DWG or in its own version.
+        /// those written another way, as <see cref="DxfDatabase.Save(string, string)"/> says them. A DXF saved in its own version says too which entities of a DWG the
+        /// library does not read it does not hold. Empty where nothing was, or the drawing was last saved as a DWG.
         /// </summary>
         public IReadOnlyList<string> LeftOutOfDxf { get; private set; } = Array.Empty<string>();
 
@@ -2498,7 +2530,9 @@ namespace OpenCAD2D
             MemoryStream raw = SaveBuffer();
             Database.SaveState(raw);
             _savedLength = (int)raw.Length;
-            return PackedDrawing.Pack(raw.GetBuffer(), _savedLength);
+            PackedDrawing packed = PackedDrawing.Pack(raw.GetBuffer(), _savedLength);
+            packed.Unread = Database.UnreadState;
+            return packed;
         }
 
         /// <summary>
@@ -2513,7 +2547,7 @@ namespace OpenCAD2D
             Database.SaveState(saved);
             saved.Complete();
             _savedLength = (int)saved.Length;
-            return new KeptState(saved, _savedLength > LargeDrawingLimit);
+            return new KeptState(saved, _savedLength > LargeDrawingLimit, Database.UnreadState);
         }
 
         // The bytes of the drawing the last save for undo wrote: a savepoint or a snapshot is about as long.
@@ -2585,10 +2619,17 @@ namespace OpenCAD2D
 
             /// <param name="saved">The drawing saved.</param>
             /// <param name="background">Whether it is packed on a few threads of low priority, as a large drawing is.</param>
-            public KeptState(SavedSlices saved, bool background)
+            /// <param name="unread">What the drawing keeps of its DWG without reading it (<see cref="DxfDatabase.UnreadState"/>).</param>
+            public KeptState(SavedSlices saved, bool background, object unread)
             {
                 Length = (int)saved.Length;
-                Func<PackedDrawing> pack = () => PackedDrawing.Pack(saved, background);
+                Unread = unread;
+                Func<PackedDrawing> pack = () =>
+                {
+                    PackedDrawing packed = PackedDrawing.Pack(saved, background);
+                    packed.Unread = unread;
+                    return packed;
+                };
                 _packing = background ? PackedDrawing.InTurn(pack) : Task.Run(pack);
             }
 
@@ -2596,6 +2637,9 @@ namespace OpenCAD2D
             public int Length { get; }
 
             public PackedDrawing Bytes => _packing.GetAwaiter().GetResult();
+
+            /// <summary>Gets what the drawing of this state keeps of its DWG without reading it, beside its bytes.</summary>
+            public object Unread { get; }
 
             /// <summary>Gets what the state counts in the budget of the undo list: an eighth of its text, packed or not yet.</summary>
             public long Weight => Length / TextPerWeight;
@@ -2633,6 +2677,7 @@ namespace OpenCAD2D
             if (taken != null && taken.Begun && taken.Wait())
             {
                 Rebind(taken.Database, records, taken);
+                Database.UnreadState = state.Unread;
             }
             else
             {
@@ -2982,6 +3027,9 @@ namespace OpenCAD2D
         {
             byte[] bytes = state.Unpack();
             Rebind(DxfDatabase.Open(bytes, bytes.Length), records);
+
+            // Rebind handed on what the drawing replaced keeps unread; the state's own says what it kept then.
+            Database.UnreadState = state.Unread;
         }
 
         /// <summary>
@@ -4283,6 +4331,9 @@ namespace OpenCAD2D
 
         private readonly Part[] _parts;
         private readonly int _length;
+
+        // What the drawing packed keeps of its DWG without reading it: not part of its bytes, and never changed in place.
+        internal object Unread { get; set; }
 
         private PackedDrawing(Part[] parts, int length)
         {

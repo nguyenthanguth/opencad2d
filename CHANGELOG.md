@@ -4,6 +4,9 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Entities of a DWG that OpenCAD2D does not read, such as surfaces, are no longer lost without a word: a DWG saved keeps them. A DXF saved, a layout copied, and a block or objects written or copied to another drawing say how many there are. A block defined again drops them, LAYDEL erases them, LAYMRG moves them, PURGE keeps what they use, and undo brings them back.
+- **CHANGED.** EXPLODE, BURST, `-INSERT *name` and ActiveX `Explode` leave a block reference whole, and say why, where exploding it would lose objects of the block: solids, surfaces, helixes, meshes, lights and section planes, also in a drawing opened from DXF. They were dropped without a word.
+- **FIXED.** A DWG copy that the MCP server or Remote writes of an open drawing keeps the objects of AutoCAD that a save keeps.
 - **FIXED.** DIMMZF, DIMMZS, DIMALTMZF and DIMALTMZS are not variables, as in AutoCAD ("Unknown command"), and -DIMSTYLE STatus lists them with AutoCAD's words.
 - **FIXED.** The tolerances of DIMTALN 1 are drawn and exploded stacked with their decimal points one over the other, where they were drawn as one line of text.
 - **FIXED.** EXPLODE of a block and -INSERT *name no longer drop a multiline or a region of the block. A multiline scaled unevenly comes out as its lines and arcs.
