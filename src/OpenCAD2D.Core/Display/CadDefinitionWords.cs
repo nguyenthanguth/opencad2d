@@ -88,6 +88,23 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// A copy of an entity of a REFEDIT moved back into its block, the inverse of <see cref="Moved"/>: an attribute
+        /// definition is measured in the same fonts, so that a mirror turns it back as it was turned over.
+        /// </summary>
+        internal static DxfEntity MovedBack(CadDocument document, DxfEntity entity, GeoTransform3 inverse)
+        {
+            if (!(entity is DxfAttributeDefinition))
+            {
+                return entity.GetTransformedCopy(inverse);
+            }
+
+            using (new Lisp.LispActiveX.MeasuringScope(document))
+            {
+                return entity.GetTransformedCopy(inverse);
+            }
+        }
+
+        /// <summary>
         /// The longer of a text's words and, for an attribute definition, its tag: for a box that only has to reach far enough,
         /// whether the text is met in a space or in an INSERT.
         /// </summary>

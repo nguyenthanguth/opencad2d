@@ -1208,7 +1208,7 @@ namespace OpenCAD2D
                 {
                     if (!pair.Released && host != null)
                     {
-                        DxfEntity back = host.GetTransformedCopy(inverse);
+                        DxfEntity back = CadDefinitionWords.MovedBack(this, host, inverse);
                         AppendBack(database, block, back);
                         saved.Add(new KeyValuePair<DxfEntity, DxfEntity>(host, back));
                         host.Erase();
@@ -1231,7 +1231,7 @@ namespace OpenCAD2D
             {
                 if (save)
                 {
-                    DxfEntity back = added.GetTransformedCopy(inverse);
+                    DxfEntity back = CadDefinitionWords.MovedBack(this, added, inverse);
                     AppendBack(database, block, back);
                     saved.Add(new KeyValuePair<DxfEntity, DxfEntity>(added, back));
                 }

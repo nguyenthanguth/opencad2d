@@ -326,6 +326,59 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        public static TheoryData<DxfAttachmentPoint, bool> Justifications()
+        {
+            var data = new TheoryData<DxfAttachmentPoint, bool>();
+
+            foreach (DxfAttachmentPoint justify in Enum.GetValues(typeof(DxfAttachmentPoint)))
+            {
+                string name = justify.ToString();
+
+                // A text is aligned and fitted on its baseline only.
+                if (
+                    name.StartsWith("Base", StringComparison.Ordinal)
+                    || !(name.EndsWith("Align") || name.EndsWith("Fit"))
+                )
+                {
+                    data.Add(justify, true);
+                    data.Add(justify, false);
+                }
+            }
+
+            return data;
+        }
+
+        [Theory]
+        [MemberData(nameof(Justifications))]
+        public void RefEditThroughAMirroredInsert_SavedUntouched_LeavesADefinitionOfAnyJustification(
+            DxfAttachmentPoint justify,
+            bool inX
+        )
+        {
+            DxfDatabase database = Drawing();
+            DxfBlockTableRecord block = Block(database, "B");
+            DxfAttributeDefinition held = Right(database, block);
+            database.FontSearchPath = Fonts;
+            held.Justify = justify;
+            database.FontSearchPath = string.Empty;
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 50, 0), new GeoPoint3(100, 50, 0)));
+            string before = Placed(held);
+            Mirrored(database, block).ScaleFactors = inX ? new GeoVector3(-1, 1, 1) : new GeoVector3(1, -1, 1);
+            CadDocument document = Open(database);
+            document.RefEditAttributeDefinitions = true;
+            CadCommandSession session = Session(document);
+
+            Run(session, "-REFEDIT", inX ? P(-50, 50) : P(50, -50), "A", "Y");
+            Run(session, "REFCLOSE", "Save");
+
+            Assert.Equal(before, Placed(Only(document, "B")));
+        }
+
+        private static string Placed(DxfAttributeDefinition definition) =>
+            FormattableString.Invariant(
+                $"{definition.Position.X + 0.0:F4},{definition.Position.Y + 0.0:F4} {definition.AlignmentPoint.X + 0.0:F4},{definition.AlignmentPoint.Y + 0.0:F4} {definition.Normal.Z:F1} {definition.IsMirroredInX} {definition.IsMirroredInY}"
+            );
+
         [Fact]
         public void TheBlockEditor_PlacesAChangedANewAndAPastedDefinitionByTheirValues()
         {
