@@ -4,6 +4,12 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** DIMMZF, DIMMZS, DIMALTMZF and DIMALTMZS are not variables, as in AutoCAD ("Unknown command"), and -DIMSTYLE STatus lists them with AutoCAD's words.
+- **FIXED.** The tolerances of DIMTALN 1 are drawn and exploded stacked with their decimal points one over the other, where they were drawn as one line of text.
+- **FIXED.** EXPLODE of a block and -INSERT *name no longer drop a multiline or a region of the block. A multiline scaled unevenly comes out as its lines and arcs.
+- **FIXED.** Multilines with cuts are drawn and exploded as AutoCAD draws them after another scale or justification.
+- **FIXED.** A stack aligned at the decimal point (`~.`) in centred or right-justified text stands where AutoCAD puts it, and `\S+0.2~;` is written without the `~`.
+- **CHANGED.** WBLOCK * writes no groups, as AutoCAD 2021.
 - **NEW.** The MCP server edits a block that is there, dynamic or not, without defining it again: `open_block_editor` and `close_block_editor` (between them every drawing, reading and modifying tool works in the block, and closing is one undo step), and `edit_dynamic_block`, which adds, changes or removes one parameter or action and makes, renames, orders, fills or deletes visibility states, all or none. The block references keep their values. `get_block` of a dynamic block also gives the `indexes` of an action and of a visibility state, the `frame` of a stretch and the number of `grips` of a parameter.
 - **NEW.** The MCP server changes a block itself with `edit_block` (units, description, allow exploding, scale uniformly, annotative, the base point of a plain block, the attribute definitions, their order and ATTSYNC, one undo step), copies it with `save_block_as`, and draws it at several values with `test_block`, the drawing untouched. `get_block` also gives the description, `scaleUniformly`, `annotative`, the modes and text properties of each attribute definition, and the `turnOnly` entities of a polar stretch.
 - **FIXED.** Reordering the attribute definitions of a dynamic block (BATTMAN) keeps each one's handle: a stretch or a visibility state that holds a definition went without it. The block's draw order stays as it was too.

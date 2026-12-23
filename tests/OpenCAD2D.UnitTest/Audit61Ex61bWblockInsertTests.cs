@@ -103,6 +103,26 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void DashWblockOfTheWholeDrawing_WritesNoGroups()
+        {
+            DxfDatabase db = CadTemplate.CreateMetric();
+            var line = new DxfLine(GeoPoint3.Origin, new GeoPoint3(10.0, 0.0, 0.0));
+            db.ModelSpace.AppendEntity(line);
+            var group = new DxfGroup("described", true);
+            db.GroupDictionary.SetAt("NAMED", group);
+            group.Append(line);
+            CadDocument document = CadDocument.From(db, Path.Combine(_folder, "grouped.dwg"));
+            string output = Path.Combine(_folder, "wb_groups.dwg");
+
+            Run(Start(document), "-WBLOCK", output, "*");
+
+            DxfDatabase written = DwgReader.Open(output);
+            Assert.Single(written.ModelSpace);
+            Assert.False(written.GroupDictionary?.Contains("NAMED") ?? false);
+            Assert.True(document.Database.GroupDictionary.Contains("NAMED"));
+        }
+
+        [Fact]
         public void H3_DashWblock_OverwritePromptRejectsInvalidInputAndCancelsOnNo()
         {
             DxfDatabase db = CadTemplate.CreateMetric();

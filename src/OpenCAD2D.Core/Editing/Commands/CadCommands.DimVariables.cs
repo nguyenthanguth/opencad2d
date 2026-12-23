@@ -26,12 +26,23 @@ namespace OpenCAD2D
             ["Dimarcsym"] = new[] { 0, 2 },
         };
 
+        // The sub-units, which AutoCAD 2021 has as no command and no variable ("Unknown command \"DIMMZF\"", and getvar gives
+        // nil): they are the style's and the dimension's own, and are not typed. Nor is DIMTALN, which the list of all the
+        // variables does not hold.
+        private static readonly HashSet<string> NotTyped = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Dimaltmzf",
+            "Dimaltmzs",
+            "Dimmzf",
+            "Dimmzs",
+        };
+
         private static void AddDimVariablesTo(CadCommandRegistry registry)
         {
             foreach (DxfDimVariable variable in DxfDimVariable.All)
             {
                 // DIMSCALE is kept with the dimensions and text, which register it after these.
-                if (variable.Name != "Dimscale")
+                if (variable.Name != "Dimscale" && !NotTyped.Contains(variable.Name))
                 {
                     registry.AddVariable(DimVariable(variable));
                 }
