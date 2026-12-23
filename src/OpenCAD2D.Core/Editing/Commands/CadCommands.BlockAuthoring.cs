@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -49,6 +50,11 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("-BVSTATE", BlockVisibilityStatesTyped));
             registry.Add(new CadCommand("BVHIDE", c => BlockVisibilityObjects(c, false)));
             registry.Add(new CadCommand("BVSHOW", c => BlockVisibilityObjects(c, true)));
+            registry.Add(new CadCommand("BCONSTRUCTION", BlockConstruction));
+            registry.Add(new CadCommand("BATTORDER", BlockAttributeOrder));
+            registry.Add(new CadCommand("BLOOKUPTABLE", BlockLookupTable));
+            registry.Add(new CadCommand("BGRIPSET", BlockGripSet));
+            registry.Add(new CadCommand("BCYCLEORDER", BlockCycleOrder));
             registry.Add(new CadCommand("BTESTBLOCK", BlockTest));
             registry.Add(new CadCommand("BAUTHORPALETTE", BlockPalette));
             registry.Add(new CadCommand("BAUTHORPALETTECLOSE", BlockPaletteClose));
@@ -152,6 +158,8 @@ namespace OpenCAD2D
                     return new[] { "Flip" };
                 case "Visibility":
                     return new[] { "visibility" };
+                case "looKup":
+                    return new[] { "lookup" };
                 default:
                     return new string[0];
             }
@@ -176,6 +184,8 @@ namespace OpenCAD2D
                     return new[] { "Flip state" };
                 case "Visibility":
                     return new[] { "Visibility" };
+                case "looKup":
+                    return new[] { "Lookup" };
                 default:
                     return new string[0];
             }
@@ -194,6 +204,8 @@ namespace OpenCAD2D
                     return "Visibility State";
                 case "Base":
                     return "Base Point";
+                case "looKup":
+                    return "Lookup";
                 default:
                     return kind;
             }
@@ -288,9 +300,11 @@ namespace OpenCAD2D
 
                     break;
                 default:
-                    c.Write(
-                        "A lookup parameter works with its lookup table, which the Block Editor of this version does not make."
-                    );
+                    foreach (CadPrompt prompt in LookupParameter(c, editor))
+                    {
+                        yield return prompt;
+                    }
+
                     break;
             }
         }
@@ -433,7 +447,10 @@ namespace OpenCAD2D
         {
             string word = angle ? "angle" : "distance";
             yield return CadPrompt.ForKeyword(
-                "Enter " + (property == "rotation" ? "angle" : property) + " value set type",
+                // AutoCAD names an XY parameter's by their direction alone: "Enter horizontal value set type".
+                "Enter "
+                    + (property == "rotation" ? "angle" : property.Replace(" distance", string.Empty))
+                    + " value set type",
                 new[] { "None", "List", "Increment" },
                 "None"
             );
@@ -952,7 +969,7 @@ namespace OpenCAD2D
                         // The first state shows every object of the block, as AutoCAD's VisibilityState0 does.
                         var first = new DxfBlockVisibilityState(
                             "VisibilityState0",
-                            target.Where(e => !e.IsErased).ToList()
+                            target.Where(e => !e.IsErased && !CadConstructionGeometry.Is(e)).ToList()
                         );
                         target.AddVisibilityParameter(
                             name,
@@ -1140,9 +1157,11 @@ namespace OpenCAD2D
 
             if (kind == "Lookup")
             {
-                c.Write(
-                    "A lookup action works with its lookup table, which the Block Editor of this version does not make."
-                );
+                foreach (CadPrompt prompt in LookupAction(c, editor))
+                {
+                    yield return prompt;
+                }
+
                 yield break;
             }
 
@@ -1158,13 +1177,12 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                CadAuthoringElement found = CadBlockAuthoring.ElementAt(
-                    editor,
-                    c.Input.Point,
-                    c.Session.PickAperture * 2.0
-                );
+                // A parameter the action can follow before another, and a parameter before an action's bar.
+                CadAuthoringElement At(Func<CadAuthoringElement, bool> wanted) =>
+                    CadBlockAuthoring.ElementAt(editor, c.Input.Point, c.Session.PickAperture * 2.0, wanted);
+                CadAuthoringElement found = At(e => e.IsParameter && Follows(kind, e.Kind)) ?? At(e => e.IsParameter);
 
-                if (found == null || !found.IsParameter)
+                if (found == null)
                 {
                     c.Write("Object selected is not a parameter object");
                     continue;
@@ -1393,6 +1411,7 @@ namespace OpenCAD2D
             string followed
         )
         {
+            c.Write("Specify selection set for action");
             yield return CadPrompt.ForSelection("Select objects");
             IReadOnlyList<string> picked = c.Input.Handles;
 
@@ -1420,7 +1439,7 @@ namespace OpenCAD2D
             double z = editor.Space.Block.Origin.Z;
             GeoPoint2? where = at;
 
-            c.Apply(
+            CadEditResult made = c.Apply(
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, kind + " action", null, null) },
                 s =>
                 {
@@ -1473,6 +1492,11 @@ namespace OpenCAD2D
                     PlaceLast(block, where, z);
                 }
             );
+
+            if (!made.Succeeded)
+            {
+                c.Write(made.Message);
+            }
         }
 
         /// <summary>The newest action of a block put at the point given, at AutoCAD's action location.</summary>
@@ -1571,7 +1595,13 @@ namespace OpenCAD2D
 
             c.Write("Specify objects to stretch");
             yield return CadPrompt.ForSelection("Select objects");
-            IReadOnlyList<string> stretched = c.Input.Handles;
+
+            if (c.Input.Handles.Count == 0)
+            {
+                yield break;
+            }
+
+            List<string> stretched = Reached(c, c.Input.Handles, corner, opposite, polygon);
 
             if (stretched.Count == 0)
             {
@@ -1607,7 +1637,7 @@ namespace OpenCAD2D
             double z = editor.Space.Block.Origin.Z;
             GeoPoint2? where = at;
 
-            c.Apply(
+            CadEditResult made = c.Apply(
                 new[]
                 {
                     new CadEditRecord(
@@ -1657,6 +1687,70 @@ namespace OpenCAD2D
                     PlaceLast(block, where, z);
                 }
             );
+
+            if (!made.Succeeded)
+            {
+                c.Write(made.Message);
+            }
+        }
+
+        /// <summary>
+        /// The objects of a selection a stretch action can hold: those with a point in the frame, of a kind it takes. ALL and a
+        /// window take others too, which are left out and counted on the command line rather than refusing the whole action.
+        /// </summary>
+        private static List<string> Reached(
+            CadCommandContext c,
+            IReadOnlyList<string> selected,
+            GeoPoint2 corner,
+            GeoPoint2 opposite,
+            List<GeoPoint2> polygon
+        )
+        {
+            double slack = Tolerance.Default.EqualPoint;
+            var area = polygon == null ? null : new GeoPolygon2(polygon);
+            var reached = new List<string>();
+            int left = 0;
+
+            foreach (string handle in selected)
+            {
+                DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity == null || entity.IsErased)
+                {
+                    continue;
+                }
+
+                bool inside =
+                    DxfBlockTableRecord
+                        .StretchPoints(entity, true)
+                        ?.Any(p =>
+                            area == null
+                                ? p.X >= Math.Min(corner.X, opposite.X) - slack
+                                    && p.X <= Math.Max(corner.X, opposite.X) + slack
+                                    && p.Y >= Math.Min(corner.Y, opposite.Y) - slack
+                                    && p.Y <= Math.Max(corner.Y, opposite.Y) + slack
+                                : area.Contains(new GeoPoint2(p.X, p.Y), Tolerance.Default)
+                        ) == true;
+
+                if (inside)
+                {
+                    reached.Add(handle);
+                }
+                else
+                {
+                    left++;
+                }
+            }
+
+            if (left > 0)
+            {
+                c.Write(
+                    left.ToString(CultureInfo.InvariantCulture)
+                        + " objects with no point a stretch moves in the frame were left out of the action."
+                );
+            }
+
+            return reached;
         }
 
         /// <summary>Array: the objects, the distance between rows (an XY parameter) and between columns.</summary>
@@ -1667,6 +1761,7 @@ namespace OpenCAD2D
             DxfBlockElementKind pkind
         )
         {
+            c.Write("Specify selection set for action");
             yield return CadPrompt.ForSelection("Select objects");
             IReadOnlyList<string> picked = c.Input.Handles;
 
@@ -1776,28 +1871,36 @@ namespace OpenCAD2D
             double rowDistance = rows.Value;
             double columnDistance = columns.Value;
 
-            c.Apply(new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Array action", null, null) }, s =>
-            {
-                DxfBlockTableRecord block = s.Database.BlockTable[blockName];
-                DxfBlockElement parameter = CadBlockAuthoring.Find(block, handle);
-                object typed = parameter?.Parameter
-                    ?? throw new InvalidOperationException("The parameter is no longer in the block.");
+            CadEditResult made = c.Apply(
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Array action", null, null) },
+                s =>
+                {
+                    DxfBlockTableRecord block = s.Database.BlockTable[blockName];
+                    DxfBlockElement parameter = CadBlockAuthoring.Find(block, handle);
+                    object typed = parameter?.Parameter
+                        ?? throw new InvalidOperationException("The parameter is no longer in the block.");
 
-                if (typed is DxfBlockXYParameter xy)
-                {
-                    block.AddArrayAction(xy, entities, columnDistance, rowDistance);
+                    if (typed is DxfBlockXYParameter xy)
+                    {
+                        block.AddArrayAction(xy, entities, columnDistance, rowDistance);
+                    }
+                    else if (typed is DxfBlockLinearParameter linear)
+                    {
+                        block.AddArrayAction(linear, entities, columnDistance);
+                    }
+                    else
+                    {
+                        throw new NotSupportedException(
+                            "An array action follows a linear or an XY parameter in this version."
+                        );
+                    }
                 }
-                else if (typed is DxfBlockLinearParameter linear)
-                {
-                    block.AddArrayAction(linear, entities, columnDistance);
-                }
-                else
-                {
-                    throw new NotSupportedException(
-                        "An array action follows a linear or an XY parameter in this version."
-                    );
-                }
-            });
+            );
+
+            if (!made.Succeeded)
+            {
+                c.Write(made.Message);
+            }
         }
 
         /// <summary>Asks a strictly positive finite distance above the point tolerance, repeating until one is given or the command is cancelled.</summary>
@@ -1837,6 +1940,145 @@ namespace OpenCAD2D
 
                 got(c.Input.Number);
                 yield break;
+            }
+        }
+
+        // ----- BCONSTRUCTION -----
+
+        /// <summary>
+        /// BCONSTRUCTION: "Select objects or [Show all/Hide all]:", then "Enter an option [Convert/Revert] &lt;Convert&gt;:", in
+        /// AutoCAD 2021's words.
+        /// </summary>
+        private static IEnumerable<CadPrompt> BlockConstruction(CadCommandContext c)
+        {
+            CadBlockEditor editor = AuthoringEditor(c);
+
+            if (editor == null)
+            {
+                yield break;
+            }
+
+            yield return CadPrompt.ForSelection("Select objects", new[] { "Show all", "Hide all" });
+
+            if (c.Input.Kind == CadInputKind.Keyword)
+            {
+                if (CadConstructionGeometry.Of(editor.Space.Block).Count == 0)
+                {
+                    c.Write("No construction geometry exists in the block definition");
+                }
+                else
+                {
+                    c.Document.ShowConstructionGeometry(c.Input.Is("Show all"));
+                }
+
+                yield break;
+            }
+
+            if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
+            {
+                yield break;
+            }
+
+            // The parameters and actions picked with the objects are no geometry.
+            List<string> picked = c.Input.Handles.Where(h => editor.ElementOf(h) == null).ToList();
+            yield return CadPrompt.ForKeyword("Enter an option", new[] { "Convert", "Revert" }, "Convert");
+            bool convert = !c.Input.Is("Revert");
+            CadEditResult result = c.Document.SetConstructionGeometry(picked, convert, out int changed);
+
+            if (!result.Succeeded)
+            {
+                c.Write(result.Message);
+                yield break;
+            }
+
+            c.Write(
+                changed.ToString(CultureInfo.InvariantCulture)
+                    + (convert ? " objects converted to construction geometry" : " objects reverted.")
+            );
+        }
+
+        // ----- BATTORDER -----
+
+        /// <summary>
+        /// BATTORDER: the Attribute Order dialog, the order INSERT asks the values in; with no window, the tags typed in the
+        /// order wanted, separated by commas, those left out following as they stand.
+        /// </summary>
+        private static IEnumerable<CadPrompt> BlockAttributeOrder(CadCommandContext c)
+        {
+            CadBlockEditor editor = AuthoringEditor(c);
+
+            if (editor == null)
+            {
+                yield break;
+            }
+
+            // A constant attribute is asked no value, and AutoCAD does not list it.
+            List<DxfAttributeDefinition> definitions = editor
+                .Space.Block.OfType<DxfAttributeDefinition>()
+                .Where(d => !d.IsErased && !d.Constant)
+                .ToList();
+
+            if (definitions.Count == 0)
+            {
+                c.Write("The block has no attribute definitions.");
+                yield break;
+            }
+
+            var request = new CadAttributeOrderRequest(editor.Name);
+
+            foreach (DxfAttributeDefinition definition in definitions)
+            {
+                request.Rows.Add(new CadAttributeOrderRow(definition.Handle, definition.Tag));
+            }
+
+            List<string> order;
+
+            if (c.Session.Request("BATTORDER", c.Document, request))
+            {
+                // A row the window took out keeps its definition, which follows the rows left.
+                order =
+                    request.Action == CadDialogAction.Ok
+                        ? request.Rows.Select(r => r.Handle).ToList()
+                        : new List<string>();
+            }
+            else
+            {
+                yield return CadPrompt.ForString(
+                    "Enter attribute tags in order",
+                    string.Join(",", definitions.Select(d => d.Tag))
+                );
+                order = new List<string>();
+
+                if (c.Input.IsNone || c.Input.Text == null)
+                {
+                    yield break;
+                }
+
+                foreach (string part in c.Input.Text.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string tag = part.Trim();
+                    DxfAttributeDefinition named = definitions.FirstOrDefault(d =>
+                        !order.Contains(d.Handle) && string.Equals(d.Tag, tag, StringComparison.OrdinalIgnoreCase)
+                    );
+
+                    if (named == null)
+                    {
+                        c.Write("The block has no attribute " + tag.ToUpperInvariant() + ".");
+                        yield break;
+                    }
+
+                    order.Add(named.Handle);
+                }
+            }
+
+            if (order.Count > 0)
+            {
+                CadEditResult result = c.Document.SetAttributeOrder(order);
+
+                if (!result.Succeeded)
+                {
+                    c.Write(result.Message);
+                }
             }
         }
 
@@ -2026,6 +2268,43 @@ namespace OpenCAD2D
 
         /// <summary>Gets the document the dialog works on.</summary>
         public CadDocument Document { get; }
+    }
+
+    /// <summary>
+    /// The Attribute Order dialog of BATTORDER, as data the command hands the window: a row for each attribute definition of
+    /// the block open that is not constant, in the block's order. The window moves the rows and answers OK or Cancel.
+    /// </summary>
+    public sealed class CadAttributeOrderRequest
+    {
+        internal CadAttributeOrderRequest(string block)
+        {
+            Block = block;
+        }
+
+        /// <summary>Gets the name of the block.</summary>
+        public string Block { get; }
+
+        /// <summary>Gets the rows, in the order INSERT asks the values in; the window moves them.</summary>
+        public IList<CadAttributeOrderRow> Rows { get; } = new List<CadAttributeOrderRow>();
+
+        /// <summary>Gets or sets what the dialog was closed with: OK or Cancel; Cancel until set.</summary>
+        public CadDialogAction Action { get; set; } = CadDialogAction.Cancel;
+    }
+
+    /// <summary>A row of the Attribute Order dialog: an attribute definition by its handle, shown by its tag.</summary>
+    public sealed class CadAttributeOrderRow
+    {
+        internal CadAttributeOrderRow(string handle, string tag)
+        {
+            Handle = handle;
+            Tag = tag;
+        }
+
+        /// <summary>Gets the handle of the definition.</summary>
+        public string Handle { get; }
+
+        /// <summary>Gets the tag.</summary>
+        public string Tag { get; }
     }
 
     /// <summary>

@@ -1046,6 +1046,7 @@ namespace OpenCAD2D.Lisp
                 if (source is DxfBlockReference insert)
                 {
                     CadTableEditor.ScaleStyledWords(insert, pieces);
+                    pieces = CadConstructionGeometry.Exploded(insert, pieces);
                 }
             }
             catch (Exception exception)

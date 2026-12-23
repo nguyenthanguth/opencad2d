@@ -138,6 +138,10 @@ namespace OpenCAD2D
         /// <summary>The handles of the objects of blocks no INSERT draws while a reference is edited in place, the ones the copies in the drawing stand for; null for none.</summary>
         private HashSet<string> _refHidden;
 
+        // Building the Block Editor's space: how its construction geometry is drawn, and whether Hide all has taken it out.
+        private DisplayStyle _constructionStyle;
+        private bool _constructionHidden;
+
         /// <summary>The handles of the layout's other viewports that VPMAX turned off while a viewport is maximized; null when no viewport of the space is maximized.</summary>
         private HashSet<string> _maximizedOff;
 
@@ -985,6 +989,7 @@ namespace OpenCAD2D
                 hidden = null;
             _document?.StateSetsOf(space, out shown, out hidden);
             _refHidden = _document?.RefEditHiddenOriginals();
+            ReadConstructionStyle(space);
 
             try
             {
@@ -1217,6 +1222,7 @@ namespace OpenCAD2D
             {
                 _spaceName = previousSpace;
                 _maximizedOff = previousMaximizedOff;
+                _constructionStyle = null;
                 _psltscale = previousPsltscale;
                 _msLtFactor = previousMsLtFactor;
                 _building = null;
@@ -3485,7 +3491,30 @@ namespace OpenCAD2D
         private void Draw(DxfEntity entity, Frame frame, DisplayList2 list, string forcedHandle, bool shown = false)
         {
             int from = list.Items.Count;
+
+            // Construction geometry is kept invisible, and only the Block Editor draws it, dashed and grey.
+            bool construction =
+                _constructionStyle != null && frame.Depth == 0 && entity != null && CadConstructionGeometry.Is(entity);
+
+            if (construction)
+            {
+                if (_constructionHidden)
+                {
+                    return;
+                }
+
+                shown = true;
+            }
+
             DrawEntity(entity, frame, list, forcedHandle, shown);
+
+            if (construction)
+            {
+                for (int k = from; k < list.Items.Count; k++)
+                {
+                    list.Items[k].Restyle(_constructionStyle);
+                }
+            }
 
             if (System.Threading.Volatile.Read(ref s_anyLinetypeText) != 0)
             {
@@ -3519,6 +3548,25 @@ namespace OpenCAD2D
                 }
             }
         }
+
+        // The dashes follow the size of the block, so that a plate 100 long and a wall 10 000 long both show them.
+        private void ReadConstructionStyle(DxfBlockTableRecord space)
+        {
+            CadBlockEditor editor = _document?.BlockEditor;
+            _constructionStyle = null;
+
+            if (editor == null || editor.IsCurrentDrawing || !ReferenceEquals(editor.Space.Block, space))
+            {
+                return;
+            }
+
+            double extent = CadBlockAuthoring.ExtentOf(space);
+            double dash = extent > 0.0 ? extent / 100.0 : 1.0;
+            _constructionStyle = new DisplayStyle(ConstructionGrey, 0.0, new[] { dash, dash });
+            _constructionHidden = editor.ConstructionHidden;
+        }
+
+        private const int ConstructionGrey = 0x8A94A3;
 
         /// <summary>Draws an entity under a frame; <paramref name="shown"/> where its block has found it shown already, so that it is not read again.</summary>
         private void DrawEntity(DxfEntity entity, Frame frame, DisplayList2 list, string forcedHandle, bool shown)

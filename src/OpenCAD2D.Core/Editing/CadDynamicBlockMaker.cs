@@ -654,6 +654,11 @@ namespace OpenCAD2D
 
                 foreach (object cell in ListOf(row, "values", p.Where, "numbers"))
                 {
+                    if (cell is string range && range.IndexOfAny(new[] { '[', ']', '(', ')' }) >= 0)
+                    {
+                        throw new ArgumentException(p.Where + ": " + CadLookupTableRequest.RangeRefusal);
+                    }
+
                     made.Values.Add(AsNumber(cell, p.Where + ": the values of a row are numbers."));
                 }
 

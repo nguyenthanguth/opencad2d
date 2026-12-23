@@ -118,18 +118,18 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
-        [InlineData("MOVE", 1)]
-        [InlineData("COPY", 2)]
-        public void ACommandThatWorksOnObjectsAloneStillWorksOnThemWithAll(string command, int lines)
+        [InlineData("MOVE", 1, 2)]
+        [InlineData("COPY", 2, 4)]
+        public void MoveAndCopyOfAll_TakeTheObjectsAndTheParametersAndActions(string command, int lines, int elements)
         {
             CadCommandSession session = Editor();
 
             Type(session, command, "ALL", "", "0,0", "0,100", "");
 
-            // The line is moved or copied; MOVE and COPY leave a parameter and an action where they are, picked or not.
+            // As AutoCAD 2021's: the line, the parameter and the action are moved or copied together.
             Assert.Equal(lines, Lines(session).Count());
             Assert.Contains(Lines(session), l => l.StartPoint.Y == 100.0);
-            Assert.Equal(2, session.Document.BlockEditor.Elements.Count);
+            Assert.Equal(elements, session.Document.BlockEditor.Elements.Count);
         }
     }
 }

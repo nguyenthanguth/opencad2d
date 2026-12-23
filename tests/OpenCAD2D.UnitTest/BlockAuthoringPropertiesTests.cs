@@ -277,21 +277,19 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ALookupParameterAndAction_AreRefusedWithTheirReason_AsTheirTableIsNotInThisVersion()
+        public void ALookupParameterAndAction_AreMade()
         {
             CadDocument document = Panel(out _);
             CadCommandSession session = Start(document, "-BEDIT", "PANEL");
 
-            Run(session, "BPARAMETER", "looKup");
-            Run(session, "BACTION", "Lookup");
+            // No window and no other parameter: the action is made, and its table has nothing to read.
+            Run(session, "BPARAMETER", "looKup", P(20, -10), "1");
+            Run(session, "BACTION", "Lookup", P(20, -10));
 
             Assert.Equal(
-                2,
-                session.History.Count(h =>
-                    h.Contains("lookup table, which the Block Editor of this version does not make")
-                )
+                new[] { "Lookup parameter", "Lookup action" },
+                document.BlockEditor.Elements.Select(e => e.TypeName)
             );
-            Assert.Empty(document.BlockEditor.Elements);
         }
 
         [Fact]
@@ -356,15 +354,18 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AnElementClickedAtASelectionPrompt_IsTakenLikeAnObject_AndMoveLeavesItBe()
+        public void AnElementClickedAtASelectionPrompt_IsTakenLikeAnObject_AndMoveMovesIt()
         {
             CadCommandSession session = WithWidth(out CadDocument document, out _);
             string handle = Of(document, 0).Handle;
+            double Y() => document.BlockEditor.Glyphs.First(g => g.Handle == handle).Grips[0].Y;
+            double before = Y();
             document.Selection.Set(new[] { handle });
 
-            Run(session, "MOVE");
+            Run(session, "MOVE", P(0, 0), P(0, 30));
 
             Assert.False(session.IsRunning);
+            Assert.Equal(before + 30, Y(), 6);
             Assert.Equal(2, document.BlockEditor.Elements.Count);
         }
     }

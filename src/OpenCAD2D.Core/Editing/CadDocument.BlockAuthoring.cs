@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
@@ -310,9 +311,7 @@ namespace OpenCAD2D
             if (result.Succeeded)
             {
                 // The editor shows the state again, as the entities it hides or shows have changed.
-                _displays.Remove(editor.Space);
-                _indexes.Remove(editor.Space);
-                _stale.Remove(editor.Space);
+                RedrawBlockEditor(editor);
             }
 
             return result;
@@ -380,6 +379,360 @@ namespace OpenCAD2D
                     }
                 }
             );
+        }
+
+        /// <summary>
+        /// MOVE of parameters and actions of the block open: a parameter with its points, its label and its grips, an action its
+        /// bar. One undo step.
+        /// </summary>
+        /// <param name="handles">The handles of the parameters and actions.</param>
+        /// <param name="by">How far they are moved, millimetres.</param>
+        /// <returns>What came of it: refused where the editor is not open on a block or a handle is of no element.</returns>
+        internal CadEditResult MoveBlockElements(IReadOnlyList<string> handles, GeoVector3 by)
+        {
+            CadBlockEditor editor = _blockEditor;
+
+            if (editor == null || editor.IsCurrentDrawing)
+            {
+                return CadEditResult.Refuse("The Block Editor is not open on a block.");
+            }
+
+            string blockName = editor.Name;
+
+            foreach (string handle in handles)
+            {
+                if (editor.ElementOf(handle) == null)
+                {
+                    return CadEditResult.Refuse("The block has no parameter or action " + handle + ".");
+                }
+            }
+
+            return ApplyEdit(
+                "MOVE",
+                new[]
+                {
+                    new CadEditRecord(
+                        CadEditRecordKind.TableChanged,
+                        null,
+                        "Move parameters and actions",
+                        string.Join(",", handles),
+                        null
+                    ),
+                },
+                s =>
+                {
+                    DxfBlockTableRecord block = s.Database.BlockTable[blockName];
+
+                    List<DxfBlockElement> moved = handles.Select(h => CadBlockAuthoring.Find(block, h)).ToList();
+                    var parameters = new HashSet<int>(moved.Where(e => e.IsParameter).Select(e => e.Node));
+
+                    foreach (string handle in handles)
+                    {
+                        DxfBlockElement element = CadBlockAuthoring.Find(block, handle);
+                        DxfDynamicBlockWriter.Move(element, by);
+
+                        // A stretch moved with its parameter takes its frame with it; its bar moved alone leaves it.
+                        if (!element.IsParameter && parameters.Contains(element.ParameterNode))
+                        {
+                            DxfDynamicBlockWriter.MoveFrame(CadBlockAuthoring.Find(block, handle), by);
+                        }
+                    }
+                }
+            );
+        }
+
+        /// <summary>
+        /// COPY of parameters and actions of the block open. A parameter is copied with its grips, under the next free name and
+        /// labels; an action follows the copy of its parameter where that was copied too, and works on the copies of its
+        /// objects, else on what it did before. What a block has one of (visibility, alignment, base point, block table) and a
+        /// lookup action are not copied; the rest are. One undo step.
+        /// </summary>
+        /// <param name="handles">The handles of the parameters and actions.</param>
+        /// <param name="by">How far the copies stand from them, millimetres.</param>
+        /// <param name="objects">The handles of the objects copied with them, each to its copy's.</param>
+        /// <param name="made">The handles of the copies.</param>
+        /// <param name="left">The names of the elements asked for that are not copied.</param>
+        /// <returns>What came of it: refused where the editor is not open on a block or a handle is of no element.</returns>
+        internal CadEditResult CopyBlockElements(
+            IReadOnlyList<string> handles,
+            GeoVector3 by,
+            IReadOnlyDictionary<string, string> objects,
+            out List<string> made,
+            out List<string> left
+        )
+        {
+            var copies = new List<string>();
+            made = copies;
+            var skipped = new List<string>();
+            var copied = new List<string>();
+            left = skipped;
+            CadBlockEditor editor = _blockEditor;
+
+            if (editor == null || editor.IsCurrentDrawing)
+            {
+                return CadEditResult.Refuse("The Block Editor is not open on a block.");
+            }
+
+            string blockName = editor.Name;
+
+            foreach (string handle in handles)
+            {
+                CadAuthoringElement element = editor.ElementOf(handle);
+
+                if (element == null)
+                {
+                    return CadEditResult.Refuse("The block has no parameter or action " + handle + ".");
+                }
+
+                switch (element.Kind)
+                {
+                    case DxfBlockElementKind.Visibility:
+                    case DxfBlockElementKind.Alignment:
+                    case DxfBlockElementKind.BasePoint:
+                    case DxfBlockElementKind.BlockTable:
+                    case DxfBlockElementKind.OtherParameter:
+                    case DxfBlockElementKind.LookupAction:
+                    case DxfBlockElementKind.OtherAction:
+                        // A block of a sample drawing may hold an element with no name; it is named by its kind.
+                        skipped.Add(element.Name.Length > 0 ? element.Name : element.TypeName);
+                        break;
+                    default:
+                        copied.Add(handle);
+                        break;
+                }
+            }
+
+            if (copied.Count == 0)
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
+            // Parameters first, so that an action copied with its parameter finds the copy, and flips last, so that a flip that
+            // holds other actions finds theirs.
+            List<string> ordered = copied
+                .OrderBy(h =>
+                    editor.ElementOf(h).IsParameter ? 0
+                    : editor.ElementOf(h).Kind == DxfBlockElementKind.FlipAction ? 2
+                    : 1
+                )
+                .ToList();
+
+            return ApplyEdit(
+                "COPY",
+                new[]
+                {
+                    new CadEditRecord(
+                        CadEditRecordKind.TableChanged,
+                        null,
+                        "Copy parameters and actions",
+                        string.Join(",", copied),
+                        null
+                    ),
+                },
+                s =>
+                {
+                    DxfBlockTableRecord block = s.Database.BlockTable[blockName];
+                    var nodes = new Dictionary<int, int>();
+
+                    foreach (string handle in ordered)
+                    {
+                        DxfBlockElement source = CadBlockAuthoring.Find(block, handle);
+                        int node = source.IsParameter
+                            ? DxfDynamicBlockWriter.CopyParameter(source, by)
+                            : DxfDynamicBlockWriter.CopyAction(source, by, nodes, objects);
+
+                        nodes[source.Node] = node;
+                        copies.Add(DxfBlockAuthoring.Elements(block).Find(e => e.Node == node).Handle);
+                    }
+                }
+            );
+        }
+
+        /// <summary>
+        /// BCONSTRUCTION's Convert and Revert: makes objects of the block open construction geometry, or gives it back as
+        /// ordinary geometry. One undo step; objects that are so already are passed over.
+        /// </summary>
+        /// <param name="handles">The handles of the objects.</param>
+        /// <param name="convert">Whether to convert them, else to revert them.</param>
+        /// <param name="changed">How many objects were changed.</param>
+        /// <returns>What came of it: refused where the editor is not open on a block or an object is not in it.</returns>
+        internal CadEditResult SetConstructionGeometry(IReadOnlyList<string> handles, bool convert, out int changed)
+        {
+            changed = 0;
+            CadBlockEditor editor = _blockEditor;
+
+            if (editor == null || editor.IsCurrentDrawing)
+            {
+                return CadEditResult.Refuse("The Block Editor is not open on a block.");
+            }
+
+            var wanted = new List<string>();
+
+            foreach (string handle in handles)
+            {
+                DxfEntity entity = FindEntity(handle);
+
+                if (
+                    entity == null
+                    || !string.Equals(entity.OwnerHandle, editor.Space.Block.Handle, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    return CadEditResult.Refuse("The entity " + handle + " is not in the block.");
+                }
+
+                if (CadConstructionGeometry.Is(entity) != convert && !wanted.Contains(handle))
+                {
+                    wanted.Add(handle);
+                }
+            }
+
+            if (wanted.Count == 0)
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
+            string blockName = editor.Name;
+            CadEditResult result = ApplyEdit(
+                "BCONSTRUCTION",
+                new[]
+                {
+                    new CadEditRecord(
+                        CadEditRecordKind.TableChanged,
+                        null,
+                        "Construction geometry",
+                        null,
+                        convert ? "Convert" : "Revert"
+                    ),
+                },
+                s =>
+                {
+                    foreach (string handle in wanted)
+                    {
+                        DxfEntity entity = s.Document.FindEntity(handle);
+
+                        if (convert)
+                        {
+                            CadConstructionGeometry.Convert(entity);
+                        }
+                        else
+                        {
+                            CadConstructionGeometry.Revert(entity);
+                        }
+                    }
+
+                    if (!convert)
+                    {
+                        DxfBlockVisibility.KeepFirstState(s.Database.BlockTable[blockName]);
+                    }
+                }
+            );
+
+            if (result.Succeeded)
+            {
+                changed = wanted.Count;
+                RedrawBlockEditor(editor);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// BATTORDER's OK: the attribute definitions of the block open put in the order of the handles, those not named
+        /// following as they stand, constant ones left where they are. One undo step; the same order writes nothing.
+        /// </summary>
+        /// <param name="handles">The handles of definitions of the block that are not constant.</param>
+        /// <returns>What came of it: refused where the editor is not open on a block.</returns>
+        internal CadEditResult SetAttributeOrder(IReadOnlyList<string> handles)
+        {
+            CadBlockEditor editor = _blockEditor;
+
+            if (editor == null || editor.IsCurrentDrawing)
+            {
+                return CadEditResult.Refuse("The Block Editor is not open on a block.");
+            }
+
+            List<string> held = editor
+                .Space.Block.OfType<DxfAttributeDefinition>()
+                .Where(d => !d.IsErased && !d.Constant)
+                .Select(d => d.Handle)
+                .ToList();
+            List<string> order = handles
+                .Where(h => held.Contains(h, StringComparer.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            order.AddRange(held.Where(h => !order.Contains(h, StringComparer.OrdinalIgnoreCase)));
+
+            if (order.SequenceEqual(held, StringComparer.OrdinalIgnoreCase))
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
+            string blockName = editor.Name;
+            CadEditResult result = ApplyEdit(
+                "BATTORDER",
+                new[]
+                {
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Attribute order", null, blockName)
+                    {
+                        RedefinesBlock = true,
+                    },
+                },
+                s =>
+                {
+                    DxfBlockTableRecord block = s.Database.BlockTable[blockName];
+                    List<DxfAttributeDefinition> now = block.OfType<DxfAttributeDefinition>().ToList();
+                    MoveToEndOfBlock(
+                        order.Select(h =>
+                            now.First(d => string.Equals(d.Handle, h, StringComparison.OrdinalIgnoreCase))
+                        )
+                    );
+                }
+            );
+
+            if (result.Succeeded)
+            {
+                RedrawBlockEditor(editor);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Moves definitions to the end of the block they are in already, one after the other, which keeps each one's handle,
+        /// all that hangs on it and its place in the block's draw order.
+        /// </summary>
+        internal static void MoveToEndOfBlock(IEnumerable<DxfAttributeDefinition> definitions)
+        {
+            foreach (DxfAttributeDefinition definition in definitions)
+            {
+                definition.Bind(definition.Item.File.Move(definition.Item, definition.Item.Space));
+            }
+        }
+
+        /// <summary>BCONSTRUCTION's Show all and Hide all: whether the editor draws the construction geometry. No edit.</summary>
+        internal void ShowConstructionGeometry(bool show)
+        {
+            CadBlockEditor editor = _blockEditor;
+            editor.ConstructionHidden = !show;
+            RedrawBlockEditor(editor);
+            Selection.Clear();
+            RaiseChanged(
+                new CadDocumentChangedEventArgs(
+                    CadChangeKind.Regen,
+                    null,
+                    Array.Empty<string>(),
+                    new[] { editor.Space },
+                    false
+                )
+            );
+        }
+
+        // The editor's space drawn again whole, where what it shows of the block has changed.
+        private void RedrawBlockEditor(CadBlockEditor editor)
+        {
+            _displays.Remove(editor.Space);
+            _indexes.Remove(editor.Space);
+            _stale.Remove(editor.Space);
         }
     }
 }
