@@ -1926,6 +1926,18 @@ namespace OpenCAD2D
                 placing.Scale = new GeoVector3(placing.Scale.X, placing.Scale.X, placing.Scale.X);
             }
 
+            // Insertion cycling: the place reached with Ctrl, kept from one drag of the insertion point to the next.
+            int cycle = 0;
+            GeoVector3 given = shift;
+            var cyclingPoints = new Lazy<List<GeoPoint3>>(() => CadInsertionCycling.PointsOf(record));
+
+            CadBlockDrag PointDrag()
+            {
+                CadBlockDrag drag = DragOf(CadBlockDragMode.Point);
+                drag?.SetCycle(new[] { given }.Concat(cyclingPoints.Value.Select(p => origin - p)).ToList(), cycle);
+                return drag;
+            }
+
             if (askPoint && placing.StarExplode)
             {
                 yield return CadPrompt
@@ -1946,9 +1958,14 @@ namespace OpenCAD2D
                     string[] insertKeywords = uniform
                         ? (placing.Wmf || placing.Options ? InsertUniformKeywordsWithExplode : InsertUniformKeywords)
                         : (placing.Wmf || placing.Options ? InsertKeywordsWithExplode : InsertKeywords);
-                    yield return CadPrompt
-                        .ForPoint("Specify insertion point", null, insertKeywords)
-                        .Dragging(DragOf(CadBlockDragMode.Point));
+                    CadBlockDrag dragged = PointDrag();
+                    yield return CadPrompt.ForPoint("Specify insertion point", null, insertKeywords).Dragging(dragged);
+
+                    if (dragged != null)
+                    {
+                        cycle = dragged.CycleIndex;
+                        shift = dragged.Shift;
+                    }
 
                     if (c.Input.IsPoint)
                     {
@@ -1999,6 +2016,8 @@ namespace OpenCAD2D
                         {
                             // The point of the block that comes to the insertion point, in place of its origin.
                             shift = record.Origin - InputPoint3(c);
+                            given = shift;
+                            cycle = 0;
                         }
 
                         continue;

@@ -41,6 +41,7 @@ namespace OpenCAD2D
                 {
                     DxfBlockTableRecord target = s.Database.BlockTable[name];
                     Apply(target, changes);
+                    CadConstructionGeometry.KeepHidden(target);
 
                     if (dynamic && !target.IsDynamicBlock)
                     {
@@ -48,7 +49,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        UpdateAnonymous(target);
+                        UpdateAnonymous(s.Database, target);
                     }
                 }
             );

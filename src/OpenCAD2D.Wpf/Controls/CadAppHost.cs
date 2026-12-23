@@ -2137,7 +2137,8 @@ namespace OpenCAD2D.Wpf
         /// Definition, the attribute GRID), <c>eattedit[:Tab]</c> (the Enhanced Attribute Editor of the first INSERT with
         /// attributes, on a tab), <c>bedit[:Name]</c> (Edit Block Definition on a block, the first by default),
         /// <c>bsaveas[:Name]</c> (the same window titled Save Block As), <c>bvstate</c> (the Visibility States dialog over the Block Editor
-        /// the lines opened), <c>bauthorpalette</c> (the Block Authoring Palettes) and <c>bclose[:Name]</c> (BCLOSE's question about the
+        /// the lines opened), <c>battorder</c> (the Attribute Order dialog
+        /// over it), <c>bauthorpalette</c> (the Block Authoring Palettes) and <c>bclose[:Name]</c> (BCLOSE's question about the
         /// block open, else the name given).
         /// </summary>
         private static bool BlockDialog(
@@ -2164,6 +2165,7 @@ namespace OpenCAD2D.Wpf
                 && kind != "bsaveas"
                 && kind != "bclose"
                 && kind != "bvstate"
+                && kind != "battorder"
                 && kind != "bauthorpalette"
             )
             {
@@ -2285,6 +2287,18 @@ namespace OpenCAD2D.Wpf
                     var states = new VisibilityStatesWindow(new VisibilityStatesViewModel(document));
                     (window, root) = (states, states.Body);
                     return true;
+                case "battorder":
+                    // The Attribute Order dialog over the Block Editor the --run lines opened.
+                    Window ordering = null;
+                    FrameworkElement ordered = null;
+                    model.ShowAttributeOrder = shown =>
+                    {
+                        var dialog = new AttributeOrderWindow(shown);
+                        (ordering, ordered) = (dialog, dialog.Body);
+                    };
+                    model.Execute("BATTORDER");
+                    (window, root) = (ordering, ordered);
+                    return ordering != null;
                 case "bauthorpalette":
                     // The Block Authoring Palettes, on the Parameters tab.
                     var authoring = new AuthoringPaletteWindow(new AuthoringPaletteViewModel(model));

@@ -221,6 +221,33 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void CtrlTappedWhileInsertDragsADynamicBlock_TakesTheInsertionPointToTheNextCyclingGrip()
+        {
+            OnCanvas(
+                (model, canvas, polyline) =>
+                {
+                    var bar = new DxfBlockTableRecord
+                    {
+                        Name = "BAR",
+                        Origin = new GeoPoint3(0, 0, 0),
+                        Units = DxfUnits.Millimeters,
+                    };
+                    model.Document.Database.BlockTable.Add(bar);
+                    bar.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)));
+                    bar.AddLinearParameter("Length", "", new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0), -10, null);
+                    model.Execute("-INSERT");
+                    model.Execute("BAR");
+                    double before = model.Session.Prompt.Drag.Transform(new GeoPoint2(0, 0)).X(0, 0);
+
+                    Assert.True(Tap(canvas));
+
+                    double factor = before - model.Session.Prompt.Drag.Transform(new GeoPoint2(0, 0)).X(0, 0);
+                    Assert.NotEqual(0.0, factor);
+                }
+            );
+        }
+
+        [Fact]
         public void CtrlHeldForAClick_DoesNotCycle_AndTheClickStretchesTheVertex()
         {
             OnCanvas(

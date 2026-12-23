@@ -3202,6 +3202,7 @@ namespace OpenCAD2D.Wpf
                 case "BVSTATE":
                 case "BAUTHORPALETTE":
                 case "BTESTBLOCK":
+                case "BATTORDER":
                     OnBlockEditorRequested(e);
                     break;
                 case "BLOCKSPALETTE":

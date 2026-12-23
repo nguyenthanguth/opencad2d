@@ -82,6 +82,14 @@ namespace OpenCAD2D.Wpf
             items.Add(CadMenuItemViewModel.Separator());
             items.Add(IsolateMenu());
             items.Add(CadMenuItemViewModel.Separator());
+
+            if (document.BlockEditor != null && !document.BlockEditor.IsCurrentDrawing)
+            {
+                items.Add(MenuCommand("Attribute Order...", "BATTORDER"));
+                items.Add(MenuCommand("Insertion Cycling Order...", "BCYCLEORDER"));
+                items.Add(CadMenuItemViewModel.Separator());
+            }
+
             items.Add(new CadMenuItemViewModel("Undo", () => Undo(), accessKey: 'U'));
             items.Add(new CadMenuItemViewModel("Redo", () => Redo(), accessKey: 'd'));
             items.Add(MenuCommand("Pan", "PAN", 'a'));

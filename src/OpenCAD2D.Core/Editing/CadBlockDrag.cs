@@ -20,7 +20,10 @@ namespace OpenCAD2D
         private readonly GeoPoint2 _point;
         private readonly GeoVector3 _scale;
         private readonly double _rotation;
-        private readonly GeoVector3 _shift;
+        private GeoVector3 _shift;
+
+        // Insertion cycling: the shift of each point the insertion point goes through, the command's own first.
+        private IReadOnlyList<GeoVector3> _cycle = Array.Empty<GeoVector3>();
         private readonly GeoPoint2 _origin;
         private readonly double _factor;
         private readonly CadCommandSession _session;
@@ -48,6 +51,38 @@ namespace OpenCAD2D
             _origin = new GeoPoint2(origin.X, origin.Y);
             _factor = factor;
             _session = session;
+        }
+
+        /// <summary>Gets the place in the insertion cycle shown, nought for the command's own insertion point.</summary>
+        internal int CycleIndex { get; private set; }
+
+        /// <summary>Gets what brings the point of the block shown to the insertion point, in place of its origin.</summary>
+        internal GeoVector3 Shift => _shift;
+
+        /// <summary>Gives the drag the points insertion cycling goes through, at a place of the cycle reached before.</summary>
+        internal void SetCycle(IReadOnlyList<GeoVector3> shifts, int index)
+        {
+            _cycle = shifts;
+            CycleIndex = index;
+            _shift = shifts.Count > index ? shifts[index] : _shift;
+        }
+
+        /// <summary>
+        /// AutoCAD's insertion cycling, Ctrl while a dynamic block is dragged: the insertion point goes to the block's next
+        /// cycling grip, and after the last back to the point it started at. A bar 100 long whose grip at its end cycles,
+        /// cycled once with the cursor at (500, 500), is placed at (400, 500).
+        /// </summary>
+        /// <returns>Whether there was a point to go to: false while a scale or a rotation is dragged, and for a block of no
+        /// cycling grip.</returns>
+        public bool CycleInsertionPoint()
+        {
+            if (_mode != CadBlockDragMode.Point || _cycle.Count < 2)
+            {
+                return false;
+            }
+
+            SetCycle(_cycle, (CycleIndex + 1) % _cycle.Count);
+            return true;
         }
 
         /// <summary>Gets the name of the block dragged.</summary>

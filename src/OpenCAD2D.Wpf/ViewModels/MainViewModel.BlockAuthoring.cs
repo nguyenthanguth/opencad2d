@@ -288,4 +288,85 @@ namespace OpenCAD2D.Wpf
             new[] { "Lookup", "Lookup" },
         };
     }
+
+    /// <summary>
+    /// The logic of the Attribute Order dialog of BATTORDER, as AutoCAD 2021's: the attribute definitions of the block open by
+    /// their tags, the one chosen, Move Up and Move Down, then OK. The block is changed by OK alone, one undo step.
+    /// </summary>
+    public sealed class AttributeOrderViewModel : ObservableObject
+    {
+        private readonly CadAttributeOrderRequest _request;
+        private IReadOnlyList<CadAttributeOrderRow> _rows;
+        private CadAttributeOrderRow _selected;
+
+        /// <summary>Makes the dialog's logic over the request of BATTORDER.</summary>
+        /// <param name="request">The request.</param>
+        /// <exception cref="ArgumentNullException">Thrown when the request is null.</exception>
+        public AttributeOrderViewModel(CadAttributeOrderRequest request)
+        {
+            _request = request ?? throw new ArgumentNullException(nameof(request));
+            _rows = request.Rows.ToList();
+            _selected = _rows.FirstOrDefault();
+            MoveUpCommand = new DelegateCommand(_ => Move(-1), _ => Index > 0);
+            MoveDownCommand = new DelegateCommand(_ => Move(1), _ => Index >= 0 && Index < _rows.Count - 1);
+        }
+
+        /// <summary>Gets the title of the dialog.</summary>
+        public string Title => "Attribute Order";
+
+        /// <summary>Gets the rows, in the order INSERT asks the values in.</summary>
+        public IReadOnlyList<CadAttributeOrderRow> Rows => _rows;
+
+        /// <summary>Gets or sets the row chosen.</summary>
+        public CadAttributeOrderRow Selected
+        {
+            get => _selected;
+            set
+            {
+                if (Set(ref _selected, value))
+                {
+                    RaiseCommands();
+                }
+            }
+        }
+
+        /// <summary>Gets Move Up: the chosen row one place earlier.</summary>
+        public ICommand MoveUpCommand { get; }
+
+        /// <summary>Gets Move Down: the chosen row one place later.</summary>
+        public ICommand MoveDownCommand { get; }
+
+        private int Index => _selected == null ? -1 : _rows.ToList().IndexOf(_selected);
+
+        /// <summary>OK: the block takes the order shown, when the command has its answer.</summary>
+        public void Ok() => _request.Action = CadDialogAction.Ok;
+
+        private void Move(int by)
+        {
+            int from = Index;
+            int to = from + by;
+
+            if (from < 0 || to < 0 || to >= _rows.Count)
+            {
+                return;
+            }
+
+            CadAttributeOrderRow moved = _selected;
+            _request.Rows.RemoveAt(from);
+            _request.Rows.Insert(to, moved);
+            _rows = _request.Rows.ToList();
+            Raise(nameof(Rows));
+
+            // The list lets its choice go when its rows are replaced.
+            _selected = moved;
+            Raise(nameof(Selected));
+            RaiseCommands();
+        }
+
+        private void RaiseCommands()
+        {
+            (MoveUpCommand as DelegateCommand)?.RaiseCanExecuteChanged();
+            (MoveDownCommand as DelegateCommand)?.RaiseCanExecuteChanged();
+        }
+    }
 }

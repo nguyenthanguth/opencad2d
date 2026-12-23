@@ -49,6 +49,8 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("-BVSTATE", BlockVisibilityStatesTyped));
             registry.Add(new CadCommand("BVHIDE", c => BlockVisibilityObjects(c, false)));
             registry.Add(new CadCommand("BVSHOW", c => BlockVisibilityObjects(c, true)));
+            registry.Add(new CadCommand("BCONSTRUCTION", BlockConstruction));
+            registry.Add(new CadCommand("BATTORDER", BlockAttributeOrder));
             registry.Add(new CadCommand("BTESTBLOCK", BlockTest));
             registry.Add(new CadCommand("BAUTHORPALETTE", BlockPalette));
             registry.Add(new CadCommand("BAUTHORPALETTECLOSE", BlockPaletteClose));
@@ -433,7 +435,10 @@ namespace OpenCAD2D
         {
             string word = angle ? "angle" : "distance";
             yield return CadPrompt.ForKeyword(
-                "Enter " + (property == "rotation" ? "angle" : property) + " value set type",
+                // AutoCAD names an XY parameter's by their direction alone: "Enter horizontal value set type".
+                "Enter "
+                    + (property == "rotation" ? "angle" : property.Replace(" distance", string.Empty))
+                    + " value set type",
                 new[] { "None", "List", "Increment" },
                 "None"
             );
@@ -952,7 +957,7 @@ namespace OpenCAD2D
                         // The first state shows every object of the block, as AutoCAD's VisibilityState0 does.
                         var first = new DxfBlockVisibilityState(
                             "VisibilityState0",
-                            target.Where(e => !e.IsErased).ToList()
+                            target.Where(e => !e.IsErased && !CadConstructionGeometry.Is(e)).ToList()
                         );
                         target.AddVisibilityParameter(
                             name,
@@ -1393,6 +1398,7 @@ namespace OpenCAD2D
             string followed
         )
         {
+            c.Write("Specify selection set for action");
             yield return CadPrompt.ForSelection("Select objects");
             IReadOnlyList<string> picked = c.Input.Handles;
 
@@ -1667,6 +1673,7 @@ namespace OpenCAD2D
             DxfBlockElementKind pkind
         )
         {
+            c.Write("Specify selection set for action");
             yield return CadPrompt.ForSelection("Select objects");
             IReadOnlyList<string> picked = c.Input.Handles;
 
@@ -1837,6 +1844,145 @@ namespace OpenCAD2D
 
                 got(c.Input.Number);
                 yield break;
+            }
+        }
+
+        // ----- BCONSTRUCTION -----
+
+        /// <summary>
+        /// BCONSTRUCTION: "Select objects or [Show all/Hide all]:", then "Enter an option [Convert/Revert] &lt;Convert&gt;:", in
+        /// AutoCAD 2021's words.
+        /// </summary>
+        private static IEnumerable<CadPrompt> BlockConstruction(CadCommandContext c)
+        {
+            CadBlockEditor editor = AuthoringEditor(c);
+
+            if (editor == null)
+            {
+                yield break;
+            }
+
+            yield return CadPrompt.ForSelection("Select objects", new[] { "Show all", "Hide all" });
+
+            if (c.Input.Kind == CadInputKind.Keyword)
+            {
+                if (CadConstructionGeometry.Of(editor.Space.Block).Count == 0)
+                {
+                    c.Write("No construction geometry exists in the block definition");
+                }
+                else
+                {
+                    c.Document.ShowConstructionGeometry(c.Input.Is("Show all"));
+                }
+
+                yield break;
+            }
+
+            if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
+            {
+                yield break;
+            }
+
+            // The parameters and actions picked with the objects are no geometry.
+            List<string> picked = c.Input.Handles.Where(h => editor.ElementOf(h) == null).ToList();
+            yield return CadPrompt.ForKeyword("Enter an option", new[] { "Convert", "Revert" }, "Convert");
+            bool convert = !c.Input.Is("Revert");
+            CadEditResult result = c.Document.SetConstructionGeometry(picked, convert, out int changed);
+
+            if (!result.Succeeded)
+            {
+                c.Write(result.Message);
+                yield break;
+            }
+
+            c.Write(
+                changed.ToString(CultureInfo.InvariantCulture)
+                    + (convert ? " objects converted to construction geometry" : " objects reverted.")
+            );
+        }
+
+        // ----- BATTORDER -----
+
+        /// <summary>
+        /// BATTORDER: the Attribute Order dialog, the order INSERT asks the values in; with no window, the tags typed in the
+        /// order wanted, separated by commas, those left out following as they stand.
+        /// </summary>
+        private static IEnumerable<CadPrompt> BlockAttributeOrder(CadCommandContext c)
+        {
+            CadBlockEditor editor = AuthoringEditor(c);
+
+            if (editor == null)
+            {
+                yield break;
+            }
+
+            // A constant attribute is asked no value, and AutoCAD does not list it.
+            List<DxfAttributeDefinition> definitions = editor
+                .Space.Block.OfType<DxfAttributeDefinition>()
+                .Where(d => !d.IsErased && !d.Constant)
+                .ToList();
+
+            if (definitions.Count == 0)
+            {
+                c.Write("The block has no attribute definitions.");
+                yield break;
+            }
+
+            var request = new CadAttributeOrderRequest(editor.Name);
+
+            foreach (DxfAttributeDefinition definition in definitions)
+            {
+                request.Rows.Add(new CadAttributeOrderRow(definition.Handle, definition.Tag));
+            }
+
+            List<string> order;
+
+            if (c.Session.Request("BATTORDER", c.Document, request))
+            {
+                // A row the window took out keeps its definition, which follows the rows left.
+                order =
+                    request.Action == CadDialogAction.Ok
+                        ? request.Rows.Select(r => r.Handle).ToList()
+                        : new List<string>();
+            }
+            else
+            {
+                yield return CadPrompt.ForString(
+                    "Enter attribute tags in order",
+                    string.Join(",", definitions.Select(d => d.Tag))
+                );
+                order = new List<string>();
+
+                if (c.Input.IsNone || c.Input.Text == null)
+                {
+                    yield break;
+                }
+
+                foreach (string part in c.Input.Text.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string tag = part.Trim();
+                    DxfAttributeDefinition named = definitions.FirstOrDefault(d =>
+                        !order.Contains(d.Handle) && string.Equals(d.Tag, tag, StringComparison.OrdinalIgnoreCase)
+                    );
+
+                    if (named == null)
+                    {
+                        c.Write("The block has no attribute " + tag.ToUpperInvariant() + ".");
+                        yield break;
+                    }
+
+                    order.Add(named.Handle);
+                }
+            }
+
+            if (order.Count > 0)
+            {
+                CadEditResult result = c.Document.SetAttributeOrder(order);
+
+                if (!result.Succeeded)
+                {
+                    c.Write(result.Message);
+                }
             }
         }
 
@@ -2026,6 +2172,43 @@ namespace OpenCAD2D
 
         /// <summary>Gets the document the dialog works on.</summary>
         public CadDocument Document { get; }
+    }
+
+    /// <summary>
+    /// The Attribute Order dialog of BATTORDER, as data the command hands the window: a row for each attribute definition of
+    /// the block open that is not constant, in the block's order. The window moves the rows and answers OK or Cancel.
+    /// </summary>
+    public sealed class CadAttributeOrderRequest
+    {
+        internal CadAttributeOrderRequest(string block)
+        {
+            Block = block;
+        }
+
+        /// <summary>Gets the name of the block.</summary>
+        public string Block { get; }
+
+        /// <summary>Gets the rows, in the order INSERT asks the values in; the window moves them.</summary>
+        public IList<CadAttributeOrderRow> Rows { get; } = new List<CadAttributeOrderRow>();
+
+        /// <summary>Gets or sets what the dialog was closed with: OK or Cancel; Cancel until set.</summary>
+        public CadDialogAction Action { get; set; } = CadDialogAction.Cancel;
+    }
+
+    /// <summary>A row of the Attribute Order dialog: an attribute definition by its handle, shown by its tag.</summary>
+    public sealed class CadAttributeOrderRow
+    {
+        internal CadAttributeOrderRow(string handle, string tag)
+        {
+            Handle = handle;
+            Tag = tag;
+        }
+
+        /// <summary>Gets the handle of the definition.</summary>
+        public string Handle { get; }
+
+        /// <summary>Gets the tag.</summary>
+        public string Tag { get; }
     }
 
     /// <summary>

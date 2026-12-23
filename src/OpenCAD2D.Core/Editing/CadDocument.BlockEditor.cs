@@ -242,9 +242,7 @@ namespace OpenCAD2D
             }
 
             editor.ShowState(found);
-            _displays.Remove(editor.Space);
-            _indexes.Remove(editor.Space);
-            _stale.Remove(editor.Space);
+            RedrawBlockEditor(editor);
             Selection.Clear();
             RaiseChanged(
                 new CadDocumentChangedEventArgs(
@@ -352,6 +350,7 @@ namespace OpenCAD2D
                         // The objects erased in the editor are no longer governed by the visibility parameter nor shown by a state.
                         DxfBlockVisibility.Prune(s.Database.BlockTable[name]);
                         List<string> made = DxfDynamicBlockRepresentation.UpdateAnonymous(s.Database.BlockTable[name]);
+                        made.ForEach(m => CadConstructionGeometry.KeepHidden(s.Database.BlockTable[m]));
 
                         if (made.Count > 0)
                         {
@@ -1059,6 +1058,9 @@ namespace OpenCAD2D
         /// <summary>Gets the name of the block, or <see cref="CurrentDrawing"/> where model space is open.</summary>
         public string Name { get; }
 
+        /// <summary>Whether BCONSTRUCTION's Hide all has taken the construction geometry out of the editor; not saved.</summary>
+        internal bool ConstructionHidden { get; set; }
+
         /// <summary>Gets whether model space itself is open (&lt;Current Drawing&gt;).</summary>
         public bool IsCurrentDrawing => ReferenceEquals(Space, _document.ModelSpace);
 
@@ -1187,6 +1189,14 @@ namespace OpenCAD2D
             }
 
             hidden.ExceptWith(shown);
+
+            // Construction geometry is drawn or not by BCONSTRUCTION's Show all and Hide all, in every state.
+            foreach (DxfEntity entity in CadConstructionGeometry.Of(Space.Block))
+            {
+                shown.Remove(entity.Handle);
+                hidden.Remove(entity.Handle);
+            }
+
             return true;
         }
 

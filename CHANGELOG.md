@@ -4,6 +4,10 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** BCONSTRUCTION in the Block Editor, as AutoCAD 2021: construction geometry is drawn grey and dashed in the editor and by no block reference, and is kept in DXF and DWG as AutoCAD keeps it. Blocks AutoCAD saved with construction geometry show it so in the editor.
+- **NEW.** BATTORDER in the Block Editor: the order of the attribute definitions, which INSERT asks the values in.
+- **NEW.** Ctrl tapped while INSERT drags a dynamic block takes the insertion point to the block's next cycling grip.
+- **CHANGED.** BACTION writes `Specify selection set for action` before `Select objects:`, and the value sets of an XY parameter ask for the horizontal and the vertical set type, as AutoCAD 2021's.
 - **NEW.** The MCP server edits a block that is there, dynamic or not, without defining it again: `open_block_editor` and `close_block_editor` (between them every drawing, reading and modifying tool works in the block, and closing is one undo step), and `edit_dynamic_block`, which adds, changes or removes one parameter or action and makes, renames, orders, fills or deletes visibility states, all or none. The block references keep their values. `get_block` of a dynamic block also gives the `indexes` of an action and of a visibility state, the `frame` of a stretch and the number of `grips` of a parameter.
 - **NEW.** The MCP server changes a block itself with `edit_block` (units, description, allow exploding, scale uniformly, annotative, the base point of a plain block, the attribute definitions, their order and ATTSYNC, one undo step), copies it with `save_block_as`, and draws it at several values with `test_block`, the drawing untouched. `get_block` also gives the description, `scaleUniformly`, `annotative`, the modes and text properties of each attribute definition, and the `turnOnly` entities of a polar stretch.
 - **FIXED.** Reordering the attribute definitions of a dynamic block (BATTMAN) keeps each one's handle: a stretch or a visibility state that holds a definition went without it. The block's draw order stays as it was too.

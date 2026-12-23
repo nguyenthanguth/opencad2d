@@ -154,6 +154,10 @@ namespace OpenCAD2D.Wpf
                     ShowVisibilityStates(new VisibilityStatesViewModel(states.Document));
                     e.Handled = true;
                     break;
+                case CadAttributeOrderRequest order when ShowAttributeOrder != null:
+                    ShowAttributeOrder(new AttributeOrderViewModel(order));
+                    e.Handled = true;
+                    break;
                 case CadAuthoringPaletteRequest palette when ShowAuthoringPalette != null:
                     _authoringPaletteOpen = palette.Show;
                     ShowAuthoringPalette(palette.Show ? new AuthoringPaletteViewModel(this) : null);
@@ -172,6 +176,12 @@ namespace OpenCAD2D.Wpf
         /// asks on the command line (-BVSTATE).
         /// </summary>
         public Action<VisibilityStatesViewModel> ShowVisibilityStates { get; set; }
+
+        /// <summary>
+        /// Gets or sets how the workspace shows the Attribute Order dialog of BATTORDER; with none set, BATTORDER asks the tags on
+        /// the command line.
+        /// </summary>
+        public Action<AttributeOrderViewModel> ShowAttributeOrder { get; set; }
 
         /// <summary>
         /// Gets or sets how the workspace shows the Block Authoring Palettes (BAUTHORPALETTE) as a window of their own, or closes
@@ -276,6 +286,7 @@ namespace OpenCAD2D.Wpf
             VisibilityStatesCommand = new DelegateCommand(_ => model.StartCommand("BVSTATE"));
             MakeVisibleCommand = new DelegateCommand(_ => model.StartCommand("BVSHOW"));
             MakeInvisibleCommand = new DelegateCommand(_ => model.StartCommand("BVHIDE"));
+            ConstructionCommand = new DelegateCommand(_ => model.StartCommand("BCONSTRUCTION"));
             TestBlockCommand = new DelegateCommand(_ => model.StartCommand("BTESTBLOCK"));
             AutoConstrainCommand = new DelegateCommand(_ => model.StartCommand("AUTOCONSTRAIN"));
             LinearConstraintCommand = new DelegateCommand(_ => model.StartCommand("DCLINEAR"));
@@ -362,6 +373,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the command of Make Visible (BVSHOW).</summary>
         public ICommand MakeVisibleCommand { get; }
+
+        /// <summary>Gets the command of Construction (BCONSTRUCTION).</summary>
+        public ICommand ConstructionCommand { get; }
 
         /// <summary>Gets the command of Make Invisible (BVHIDE).</summary>
         public ICommand MakeInvisibleCommand { get; }
