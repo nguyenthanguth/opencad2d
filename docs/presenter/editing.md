@@ -471,7 +471,7 @@ command is typed; the console does not clear it between lines as long as the lin
 | layers | -LAYER (?, Make, Set, New, Rename, ON, OFF, Color, Ltype, LWeight, TRansparency, MATerial, Plot, PStyle, Freeze, Thaw, LOck, Unlock, Description, rEconcile, stAte: ?, Save, Restore, Edit, Name, Delete, Import, EXport), LAYERSTATE, LAYOFF, LAYON, LAYFRZ, LAYTHW, LAYLCK, LAYULK, LAYISO (Settings: Off [Vpfreeze/Off], Lock and fade), LAYUNISO, LAYERP, LAYERPMODE, LAYWALK, LAYTRANS, LAYMRG and -LAYMRG (Name, Undo), LAYDEL and -LAYDEL (Name, Undo), LAYCUR, LAYMCUR, LAYMCH and -LAYMCH (Name), COPYTOLAYER and -COPYTOLAYER (?, =, Displacement, eXit), VPLAYER (?, Color, Ltype, LWeight, TRansparency, Freeze, Thaw, Reset, reMoveoverrides, Newfrz, Vpvisdflt), LAYVPI, and the variable LAYLOCKFADECTL |
 | utilities | SELECTALL, SELECTSIMILAR (SEttings), ADDSELECTED, ADCENTER (ADC, DC, DCENTER), ADCCLOSE, SHEETSET, SHEETSETHIDE (see [Sheet sets](sheet-sets.md)), TOOLPALETTES (TP), TOOLPALETTESCLOSE, TEXTSCR, HELP (F1, 'HELP: the guide, see [HELP and F1](#help-and-f1)), CHECKUPDATES (see [Updates](app.md#updates)), UNITS, -UNITS, SCRIPT, RSCRIPT, DELAY, RESUME, UNDEFINE, REDEFINE, REINIT, SAVE, SETVAR (?), SYSVDLG, COLOR, -COLOR (Truecolor, COlorbook), LWEIGHT, -LWEIGHT (?), QUICKCALC, CAL, QUICKPROPERTIES |
 | modify | TRIM, EXTEND, BREAK, BREAKATPOINT, JOIN, LENGTHEN, PEDIT (Close, Open, Join, Width, Edit vertex — with 3D polyline Move and Insert honouring the current construction-plane elevation and snapped Z when `OSNAPZ = 0` — Fit, Spline, Decurve, Ltype gen, Reverse, Undo; Multiple; a 3D polyline's Spline curve too; a spline made a polyline within a precision), REVCLOUDPROPERTIES (Arc length), OFFSET, FILLET, CHAMFER, STRETCH (honours 3D Z displacements for whole objects, `LINE` endpoints, `ARC` centres and `DIMLINEAR` origin points while keeping `DIMLINEAR` dimension-line Z and `LWPOLYLINE` elevation), ARRAY, ARRAYRECT, ARRAYPATH, ARRAYPOLAR, ARRAYEDIT, -ARRAY, OVERKILL, -OVERKILL, ALIGN, CHANGE (Properties: Color, Elev, LAyer, LType, ltScale, LWeight, Thickness, TRansparency, Material, PLotstyle in named-plot-style drawings, Annotative — offering the shared value of selected objects or `<varies>` and preserving values on Enter), CHPROP (the same less Elev), SETBYLAYER and -SETBYLAYER (Settings; `SETBYLAYERMODE` bits: 1 Color, 2 Linetype, 4 Lineweight, 8 Material, 16 PlotStyle, 32 ByBlock, 64 Include blocks, 128 Transparency), REVERSE, CHSPACE, BURST, TXTEXP, and the variable SETBYLAYERMODE |
-| blocks | BLOCK, -BLOCK, INSERT, -INSERT, BLOCKSPALETTE, BLOCKSPALETTECLOSE, MINSERT, WBLOCK, -WBLOCK, ATTDEF, -ATTDEF, EATTEDIT, ATTEDIT, -ATTEDIT, ATTSYNC (?, Name, Select; a name typed may be a wildcard and every attributed block it matches is synced; what is picked that is no block, or a block with no attribute definitions, refused and another asked for, in the words of AutoCAD's own table of strings; an INSERT of a dynamic block naming the dynamic block, not its anonymous *U block; a dynamic block synced bringing in line the INSERTs of its *U blocks too, against its own definitions, each keeping its dynamic properties and the places they give its attributes; an attribute made anew for a tag out of order keeps its extended data and extension dictionary, as one synced in place does), BATTMAN, ATTEXT, -ATTEXT (Cdf, Sdf, Dxf, Objects), BASE, BEDIT, -BEDIT (?), BSAVE, BSAVEAS, BCLOSE (Save, Discard, Cancel), ATTREDEF, BAUTHORPALETTE, BAUTHORPALETTECLOSE, BPARAMETER (Alignment, Base, pOint, Linear, Polar, Xy, Rotation, Flip, Visibility; Name, Label, Chain, Description, Palette, Value set), BACTION (Array, Flip, Move, Rotate, Scale, sTretch, Polar stretch; Multiplier, Offset), BVSTATE, -BVSTATE (New, Set, Delete), BVHIDE, BVSHOW (Current, All), BTESTBLOCK, RESETBLOCK, REFEDIT, -REFEDIT (Ok, Next; All, Nested), REFSET (Add, Remove), REFCLOSE (Save, Discard), and the variables REFEDITNAME and XFADECTL |
+| blocks | BLOCK, -BLOCK, INSERT, -INSERT, BLOCKSPALETTE, BLOCKSPALETTECLOSE, MINSERT, WBLOCK, -WBLOCK, ATTDEF, -ATTDEF, EATTEDIT, ATTEDIT, -ATTEDIT, ATTSYNC (?, Name, Select; a name typed may be a wildcard and every attributed block it matches is synced; what is picked that is no block, or a block with no attribute definitions, refused and another asked for, in the words of AutoCAD's own table of strings; an INSERT of a dynamic block naming the dynamic block, not its anonymous *U block; a dynamic block synced bringing in line the INSERTs of its *U blocks too, against its own definitions, each keeping its dynamic properties and the places they give its attributes; an attribute made anew for a tag out of order keeps its extended data and extension dictionary, as one synced in place does), BATTMAN, ATTEXT, -ATTEXT (Cdf, Sdf, Dxf, Objects), BASE, BEDIT, -BEDIT (?), BSAVE, BSAVEAS, BCLOSE (Save, Discard, Cancel), ATTREDEF, BAUTHORPALETTE, BAUTHORPALETTECLOSE, BPARAMETER (Alignment, Base, pOint, Linear, Polar, Xy, Rotation, Flip, Visibility, looKup; Name, Label, Chain, Description, Palette, Value set), BACTION (Array, Lookup, Flip, Move, Rotate, Scale, sTretch, Polar stretch; Multiplier, Offset), BVSTATE, -BVSTATE (New, Set, Delete), BVHIDE, BVSHOW (Current, All), BCONSTRUCTION (Show all, Hide all; Convert, Revert), BATTORDER, BLOOKUPTABLE, BGRIPSET (0, 1, 2, 4, Reposition), BCYCLEORDER, BTESTBLOCK, RESETBLOCK, REFEDIT, -REFEDIT (Ok, Next; All, Nested), REFSET (Add, Remove), REFCLOSE (Save, Discard), and the variables REFEDITNAME and XFADECTL |
 | text and clipboard | TEXTEDIT, MLEADERCONTENTEDIT, MTEDIT, COPYCLIP, CUTCLIP, COPYBASE, PASTECLIP, PASTEBLOCK, PASTEORIG, PASTESPEC |
 | annotation | DIMOVERRIDE (Clear overrides), TEXTALIGN (alIgnment, Options, Point), MLEADEREDIT / AIMLEADEREDITADD / AIMLEADEREDITREMOVE (Remove leaders, Add leaders), MLEADERALIGN (Options), MLEADERCOLLECT (Vertical, Horizontal, Wrap), ATTIPEDIT, SPELL (All, Dictionary), SCALETEXT (Existing, Left, Center, Middle, Right, TL to BR; Paper height, Match object, Scale factor, Reference), JUSTIFYTEXT (Left, Align, Fit, Center, Middle, Right, TL to BR), TXT2MTXT (Settings), ATTDISP (Normal, ON, OFF), FIELD (Height, Justify), UPDATEFIELD, ANNORESET, ANNOUPDATE (see [Annotation commands](#annotation-commands)) |
 | plot | PLOT, -PLOT, PREVIEW, PAGESETUP, PNGOUT, JPGOUT, BMPOUT, WMFOUT, PSOUT (what to plot, preview, units, scale, size), STLOUT, SVGOUT, EXPORT, -EXPORT (Dwf, dwfX, Pdf) ([Plotting](plot.md)) |
@@ -1467,7 +1467,7 @@ AutoCAD 2021 (measured in accoreconsole: DWGNAME stays), so that after `SAVE iss
 `master.dwg` and leaves `issue1.dwg` as it was saved; the copy leaves the drawing as modified as it was. A drawing with no file
 is known by the name afterwards, as after SAVEAS (which also asks the format). A name ending in .dwg is written in the
 drawing's current DWG version when it is a supported DWG version (such as R2010), else in the DWG type of Options' Save as,
-else AutoCAD 2018, and any other as a DXF. The copy is a save in its events (BeginSave, SaveComplete, vlr-beginSave), its fields, its save time stamp and the .bak of a file it replaces (ISAVEBAK 1). With a window and FILEDIA 1 it shows the Save Drawing As dialog, and that dialog still renames the drawing as SAVEAS does: a known difference from AutoCAD, not measured (the console has no dialog), which only the FILEDIA 0 form of SAVE avoids.
+else AutoCAD 2018, and any other as a DXF. The copy is a save in its events (BeginSave, SaveComplete, vlr-beginSave), its fields, its save time stamp and the .bak of a file it replaces (ISAVEBAK 1). With a window and FILEDIA 1 it shows the Save Drawing As dialog, and another name chosen there is a copy in the same way, of the type chosen (a template type is saved as SAVEAS saves it). AutoCAD's dialog is not measured (the console has none); the typed form is.
 **Viewports, filters, QuickCalc and Quick Properties (batch 4 of acad.pgp).**
 
 VPORTS (`VIEWPORTS`) shows the Viewports dialog in model space: New Viewports applies a standard configuration (Single, Two:
@@ -3491,13 +3491,34 @@ uncommitted block edits are never written to disk and a close answered Save keep
 BEDIT opens in the World UCS, and UCS and UCSMAN are refused inside it (`** UCS command not allowed in block editor. **` and `** UCSMAN command not allowed in block editor. **`),
 as in AutoCAD 2021. BCLOSE, by Save, Discard or with nothing changed, gives model space its UCS back as it was before
 BEDIT, without its name; UCS Previous then gives the World UCS, and once more that UCS.
-The Geometric and Dimensional panels of the Block Editor tab start the constraint commands on the block's objects: Auto Constrain (AUTOCONSTRAIN), Linear (DCLINEAR), Delete (DELCONSTRAINT) and the Parameter Manager (PARAMETERS); the constraints are kept in the block and saved with it by BSAVE. Block Table (which needs the lookup table) and Construction are greyed, with the reason.
+The Geometric and Dimensional panels of the Block Editor tab start the constraint commands on the block's objects: Auto Constrain (AUTOCONSTRAIN), Linear (DCLINEAR), Delete (DELCONSTRAINT) and the Parameter Manager (PARAMETERS); the constraints are kept in the block and saved with it by BSAVE. Construction starts BCONSTRUCTION; Block Table (which needs the lookup table) is greyed, with the reason.
 The Visibility State box of the Block Editor tab is live for a block of visibility states
 ([`CadBlockEditor.VisibilityStates`](xref:OpenCAD2D.CadBlockEditor.VisibilityStates)): the first is shown
 when the block opens, and another chosen (`CadDocument.SetBlockEditorVisibilityState`) hides what another state lists and
 it does not, which is then neither drawn nor picked; an object drawn in the editor joins every state. Choosing a state is a
 view of the block, no undo step. RESETBLOCK puts the dynamic block references selected back to their blocks' own values,
 one undo step, and says `2 blocks reset.`, counting every block reference selected as AutoCAD 2021 counts them.
+
+BCONSTRUCTION makes construction geometry in the Block Editor: it asks `Select objects or [Show all/Hide all]:`, then
+`Enter an option [Convert/Revert] <Convert>:`. A converted object is drawn grey and dashed in the editor, in every
+visibility state, and is picked, moved, stretched by actions and erased there as any other; no block reference draws it.
+It is kept as AutoCAD 2021 keeps it, invisible and with the extended data `ACAD_BCONSTRUCTION` (1070 = 1), in DXF and DWG.
+A plate 100 long with a centre line converted and a Linear parameter stretching both draws 200 long at Distance1 200, its
+centre line following to 210 and staying hidden, here and in AutoCAD. Revert gives the object back; Hide all and Show all
+switch what the editor draws and change nothing in the block. EXPLODE of a block reference leaves no construction
+geometry, and of a block with visibility states nothing that is hidden, as AutoCAD 2021's does; an object of another block
+that is invisible comes out invisible. `-INSERT *name`, BURST and `vla-Explode` leave out the same, and a solid left out so
+does not stop any of them.
+
+BATTORDER, in the Block Editor, shows the Attribute Order dialog (Move Up, Move Down; Alt+Up, Alt+Down): the order of the
+attribute definitions, which is the order INSERT asks their values in once the block is saved. With no window it asks
+`Enter attribute tags in order <A,B,C>:`; the tags left out follow in the order they had. A screenshot draws the dialog
+with `--dialog battorder`.
+
+Ctrl tapped while INSERT drags a dynamic block takes the insertion point to the next of the block's grips that have
+insertion cycling on, in the order the block keeps, and after the last back to the base point: the next point picked is
+where that grip goes. An AutoCAD block's cycling points are read as it keeps them. BCYCLEORDER, below, edits the
+order.
 
 The Block Editor authors dynamic blocks as AutoCAD 2021's does, through the library's own writers
 ([Dynamic blocks](https://github.com/nguyenthanguth/GeometryHelper/blob/main/src/GeometryHelper/docs/dxf/dynamic-blocks.md)), so the blocks it saves are the ones AutoCAD reads and sets. BPARAMETER asks
@@ -3510,7 +3531,36 @@ and description of its property, whether its actions chain and whether the prope
 set asks `[None/List/Increment]` and then the list, or the increment, minimum and maximum (angles in degrees). A Linear
 parameter from (0, 0) to (100, 0) with its label at (50, -20) is `Linear`, its property `Distance1` (the labels number as
 AutoCAD's do: Distance1, Angle1, Position1), at 100. A Visibility parameter starts the block with one state,
-`VisibilityState0`, showing every object. Lookup is refused with its reason: its table is not in this version.
+`VisibilityState0`, showing every object. looKup asks the location and `Enter number of grips [0/1] <1>:`.
+
+BACTION Lookup asks `Select parameter:` (a lookup parameter; one that has an action already is refused) and opens the new
+action's Property Lookup Table, which BLOOKUPTABLE (`Select lookup action:`) opens again. Input Properties are on the
+left, Lookup Properties on the right; Add Properties lists the properties of the block's other parameters. A cell of an
+input takes a value (angles in the drawing's units) or a list such as `1200, 1300`, and that of a flip or of the
+visibility state is chosen from a list; a range such as `[600,900]` is
+refused, as AutoCAD 2021 cannot read such a table back. Audit says `No errors found.`, `Empty cell found.`,
+`Invalid data for cell.` or `Duplicate row of input values found.`; it also names a visibility state the block does not
+have, and says when the table has no lookup property. OK saves no table with such a fault. A visibility state renamed is
+renamed in the table too. A row that names a state since deleted keeps the state an INSERT shows and sets its other inputs,
+as AutoCAD 2021: a row of the state alone changes nothing. Tab goes across a row and on
+to the next. Under a lookup column stand what it shows when no
+row fits (`Custom`) and `Allow reverse lookup` or `Read only`. With no window the command asks the input properties of a
+new table, separated by semicolons, and then a line for each row, `values = label`: with the inputs `Width; Height`,
+`900; 2100 = 900 x 2100`.
+
+BGRIPSET asks `Select parameter object:` and `Enter number of grip objects for parameter or reset position
+[0/1/2/Reposition]:`, the numbers being those of the parameter's kind. BCYCLEORDER shows the Insertion Cycling Order
+dialog: the grips Ctrl goes through while INSERT drags the block, each checked or not, in order; with no window, their
+names typed in order (`Distance1 end, Distance1 start`), those left out not cycled through.
+
+MOVE and COPY move and copy the parameters and actions selected: a parameter with its points, label and grips, an action
+its bar. A parameter copied takes the next free name and label (`Distance2`). An action copied alone follows the same
+parameter and works on the same objects; copied with its parameter and objects, it is tied to the copies, and so are the
+parameters and actions a copied flip carries: a rectangle 100 x 50 with a distance and a flip, all copied, has four
+properties that each move their own side. A lookup parameter copied has no lookup action until BACTION Lookup gives it
+one. A lookup action
+and a visibility, alignment, base point or block table parameter are not copied: the command copies the rest and names
+what it left out (`Not copied: Lookup1, Visibility State.`).
 
 BACTION asks `Enter action type [Array/Lookup/Flip/Move/Rotate/Scale/sTretch/Polar stretch] <Move>:`, `Select parameter:`
 (a pick near the parameter's glyph; one the action cannot follow is refused in AutoCAD's words, `Invalid selection.  Action
@@ -3526,7 +3576,8 @@ XY parameter and between columns) and, for Move, Stretch and Polar stretch,
 keyword or by a pick nearest it: the end, the start point, or a corner of an XY parameter (Xcorner is x of the second point
 and y of the base point, Ycorner the other way), so that the top left corner of a panel given Ycorner follows the vertical
 distance alone. A stretch of the start point moves when the start grip is dragged and stays when the distance is typed, as
-AutoCAD's does. An array follows the second point. A flip stands beside other parameters and actions: a panel 100 by 50 with
+AutoCAD's does. Objects with no point in the frame, as ALL takes, are left out of a stretch and counted on the command
+line. An array follows the second point. A flip stands beside other parameters and actions: a panel 100 by 50 with
 a stretch and a flip about x = 20, flipped and set to 150, has its right edge at -110. A flip may also mirror a part of what
 another action works on where the order of the two does not tell: a move or a stretch along the reflection line, a scale
 about a point on it. So a door whose Width stretches the frame and scales the leaf and its swing about the hinge takes a

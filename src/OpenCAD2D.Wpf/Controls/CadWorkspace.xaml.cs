@@ -1347,6 +1347,9 @@ namespace OpenCAD2D.Wpf
                 _model.ShowBlockEdit = dialog => BlockEditWindow.Show(Window.GetWindow(this), dialog);
                 _model.AskSaveBlockChanges = name => BlockCloseWindow.Ask(Window.GetWindow(this), name);
                 _model.ShowVisibilityStates = dialog => VisibilityStatesWindow.Show(Window.GetWindow(this), dialog);
+                _model.ShowAttributeOrder = dialog => AttributeOrderWindow.Show(Window.GetWindow(this), dialog);
+                _model.ShowLookupTable = dialog => LookupTableWindow.Show(Window.GetWindow(this), dialog);
+                _model.ShowCycleOrder = dialog => CycleOrderWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowAuthoringPalette = palette => AuthoringPaletteWindow.Toggle(Window.GetWindow(this), palette);
                 _model.ShowPasteSpecial = dialog => PasteSpecialWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowMatchPropSettings = dialog => MatchPropSettingsWindow.Show(Window.GetWindow(this), dialog);

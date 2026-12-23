@@ -2765,7 +2765,19 @@ namespace OpenCAD2D.Wpf
         {
             bool tap = _controlTap;
             _controlTap = false;
-            return tap && CycleGrip();
+            return tap && (CycleGrip() || CycleInsertionPoint());
+        }
+
+        // A tap of Ctrl while INSERT drags a dynamic block takes the insertion point to its next cycling grip.
+        private bool CycleInsertionPoint()
+        {
+            if (Session?.Prompt?.Drag?.CycleInsertionPoint() != true)
+            {
+                return false;
+            }
+
+            InvalidateVisual();
+            return true;
         }
 
         private bool CycleGrip()

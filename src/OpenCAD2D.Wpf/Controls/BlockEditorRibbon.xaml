@@ -5,7 +5,7 @@
 >
     <!--
     The contextual Block Editor tab, as the design draws it: Open/Save, Geometric, Dimensional, Manage, Action Parameters,
-    Visibility and Close. Its logic is BlockEditorRibbonViewModel. Auto Constrain, Linear, Delete and the Parameter Manager start the constraint commands; Block Table and Construction are greyed; the
+    Visibility and Close. Its logic is BlockEditorRibbonViewModel. Auto Constrain, Linear, Delete and the Parameter Manager start the constraint commands; Block Table is greyed; the
     rest is live, as BigButton and SmallButton grey a button by default.
     -->
     <StackPanel Orientation="Horizontal">
@@ -149,8 +149,8 @@
                             Style="{DynamicResource SmallButton}"
                             Tag="{DynamicResource IconConstruction.Color}"
                             Content="Construction"
-                            ToolTip="Not built: construction geometry, which a block shows only in the editor, is not kept apart from the block's objects"
-                            ToolTipService.ShowOnDisabled="True"
+                            Command="{Binding ConstructionCommand}"
+                            ToolTip="BCONSTRUCTION: construction geometry, which the editor shows dashed and no block reference draws"
                         />
                     </WrapPanel>
                 </StackPanel>

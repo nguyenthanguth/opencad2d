@@ -477,7 +477,12 @@ namespace OpenCAD2D
                 {
                     string name = FreeBlockName(s.Database, data.Drawing);
                     pasted = name;
-                    DxfBlockTableRecord block = s.Database.Insert(name, fragment, true);
+                    DxfBlockTableRecord block;
+
+                    using (CadDefinitionWords.Measuring(c.Document, s.Database, fragment.ModelSpace))
+                    {
+                        block = s.Database.Insert(name, fragment, true);
+                    }
                     var insert = new DxfBlockReference(P3(at, elevation), block);
                     Current(c, insert);
 
@@ -517,7 +522,13 @@ namespace OpenCAD2D
                     }
                 }
 
-                IReadOnlyList<DxfEntity> copies = fragment.WblockCloneObjects(held, c.Space.Block);
+                IReadOnlyList<DxfEntity> copies;
+
+                // Into the block editor they go into a block.
+                using (CadDefinitionWords.Measuring(c.Document, c.Database, held))
+                {
+                    copies = fragment.WblockCloneObjects(held, c.Space.Block);
+                }
                 bool moved = Math.Abs(move.X) > 1E-12 || Math.Abs(move.Y) > 1E-12;
                 GeoTransform3 transform = null;
 

@@ -318,13 +318,9 @@ namespace OpenCAD2D
 
                             if (block.IsDynamicBlock)
                             {
-                                // A dynamic block's actions and visibility states name a definition by its handle. Each is moved to
-                                // the end of the block it is in already, which keeps the handle, all that hangs on it and its
-                                // place in the block's draw order.
-                                foreach (DxfAttributeDefinition definition in order)
-                                {
-                                    definition.Bind(definition.Item.File.Move(definition.Item, definition.Item.Space));
-                                }
+                                // A dynamic block's actions and visibility states name a definition by its handle, which a move
+                                // within the block keeps.
+                                CadDocument.MoveToEndOfBlock(order);
                             }
                             else
                             {

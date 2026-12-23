@@ -69,9 +69,11 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 CadExportJob job = model.CreateSaveAsJob();
 
+                // A DXF drawing is offered the type of Options' "Save as" (AutoCAD 2021), here its default; its own is listed.
                 Assert.Equal(Types, job.FileTypes);
-                Assert.Equal(Types[chosen], job.FileType);
-                Assert.Equal(Path.Combine(folder.FullPath, "plan.dxf"), job.FileName);
+                Assert.Contains(Types[chosen], job.FileTypes);
+                Assert.Equal(new GlobalSettings().DefaultSaveFormat, job.FileType);
+                Assert.Equal(Path.Combine(folder.FullPath, "plan.dwg"), job.FileName);
             }
         }
 

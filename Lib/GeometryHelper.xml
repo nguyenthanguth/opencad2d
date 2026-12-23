@@ -53055,6 +53055,12 @@
         <member name="P:GeometryHelper.Dxf.DxfBlockLookupInput.IsAngle">
             <summary>Whether the column gives an angle, in radians, rather than a distance or a position.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockLookupInput.Flip(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.String)">
+            <summary>The column of the state of a flip parameter (UpdatedFlip), its cells 0 (not flipped) or 1.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockLookupInput.Visibility(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.String)">
+            <summary>The column of the visibility state (VisibilityState), its cells the names of the states.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockLookupInput.Distance(GeometryHelper.Dxf.DxfBlockLinearParameter)">
             <summary>
             Makes the column of the distance of a linear parameter, its connection UpdatedDistance as AutoCAD writes it: each row
@@ -54567,6 +54573,19 @@
             distance is not above the point tolerance of <see cref="P:GeometryHelper.Tolerance.Default"/> or not of its parameter's value set,
             or an angle is not of its parameter's value set.
             Nothing is written then.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the block cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLookupParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3)">
+            <summary>
+            Makes the block dynamic, where it is not, and gives it a lookup parameter with no lookup action, as AutoCAD's
+            BPARAMETER leaves it: an INSERT shows no property of it until an action is added.
+            </summary>
+            <param name="name">The label of the parameter, the name its property will have, as Size.</param>
+            <param name="description">The description of the property; null or empty for none.</param>
+            <param name="location">Where the parameter's grip stands, in the block's coordinates.</param>
+            <exception cref="T:System.ArgumentNullException">Thrown when the name is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the name is empty, the name or the description holds a line break, or
+            a coordinate of the location is not a finite number. Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddBlockPropertiesTable(GeometryHelper.Geometry.GeoPoint3,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableRow})">
@@ -68908,6 +68927,12 @@
             of a distance, 3 of an angle), or a set that cannot be read.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.SetFlipLabels(GeometryHelper.Dxf.DxfBlockElement,System.String,System.String)">
+            <summary>Sets the labels of the two states of a flip parameter (307 not flipped, 308 flipped), as its Properties rows name them.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.SetLookupAction(GeometryHelper.Dxf.DxfBlockElement,System.Int32)">
+            <summary>Names the lookup action of a lookup parameter by its node's id (94); -1 for none.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.IndexOf(GeometryHelper.Dxf.DxfItem,System.String,System.Int32,System.Int32)">
             <summary>Where a group of a code stands among the groups of an object, counted as the file counts them, in the subclass of a marker; -1 where it has none.</summary>
         </member>
@@ -69273,6 +69298,64 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Dependency(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Int32)">
             <summary>Whether a dependency's groups from the place given are as every sample writes them: the object it depends on (330, its eighth), then a 290, the previous and the next dependency on that object (330, 330).</summary>
         </member>
+        <member name="T:GeometryHelper.Dxf.DxfBlockLookupGrid">
+            <summary>
+            The table of a lookup action as AutoCAD's Lookup Table dialog shows it, to be changed and written back: its columns,
+            inputs and looked-up ones, and its rows, each a cell of text for each column. Read by
+            <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.LookupGridOf(GeometryHelper.Dxf.DxfBlockElement)"/>, written by <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.SetLookupGrid(GeometryHelper.Dxf.DxfBlockElement,GeometryHelper.Dxf.DxfBlockLookupGrid)"/>.
+            </summary>
+            <remarks>
+            A cell of a distance, an angle (in radians) or a position is a number, or a list of numbers parted by commas, each of
+            which the row holds for: a row of "150,200" is shown at Width 150 and at 200, and choosing it sets 150, as AutoCAD 2021
+            did. A cell of a flip is 0 (not flipped) or 1, one of a visibility state the state's name, one of a lookup column the
+            label the property shows.
+            </remarks>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockLookupGrid.Columns">
+            <summary>The columns, in the order of the table.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockLookupGrid.Rows">
+            <summary>The rows, each a cell for each column.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfBlockLookupGridColumn">
+            <summary>A column of a <see cref="T:GeometryHelper.Dxf.DxfBlockLookupGrid"/>.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockLookupGridColumn.Node">
+            <summary>The id of the node of the parameter the column is of.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockLookupGridColumn.Connection">
+            <summary>What the column reads or sets on its parameter (304): UpdatedDistance, VisibilityState, lookupString and on.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockLookupGridColumn.LookedUp">
+            <summary>Whether the column is looked up (a lookup parameter's property), else an input.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockLookupGridColumn.ReverseLookup">
+            <summary>Whether a looked-up column can be chosen from, AutoCAD's Allow reverse lookup (281); else its property is read only.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockLookupGridColumn.Unmatched">
+            <summary>What a looked-up column shows where no row holds the inputs' values (305).</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockLookupGridColumn.Name">
+            <summary>The name of the property the column is of, as the dialog heads it; empty where it is not known.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockLookupGridColumn.Groups">
+            <summary>The groups the column was read with, so that what the library does not know is written back; null for a new column.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockLookupGridColumn.Of(GeometryHelper.Dxf.DxfBlockLookupInput)">
+            <summary>The column of an input, a property of a parameter of the block.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockLookupGridColumn.Lookup(GeometryHelper.Dxf.DxfBlockElement)">
+            <summary>The looked-up column of a lookup parameter of the block, allowing a reverse lookup.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockLookupGridColumn.IsText">
+            <summary>Whether the cells of the column are text (a visibility state's name, a label), else numbers.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockLookupGridColumn.Numbers(System.String,System.Collections.Generic.List{System.Double}@)">
+            <summary>Reads a cell of numbers, one or a list parted by commas; false where a part of it is no finite number.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockLookupGridColumn.Holds(System.String,System.Double,System.Double)">
+            <summary>Whether a cell of numbers holds a value: one of its numbers within the tolerance of it.</summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfBlockVisibility">
             <summary>
             Edits the visibility states of a dynamic block in place, as AutoCAD's Block Editor does with BVSTATE, BVHIDE and BVSHOW:
@@ -69314,6 +69397,9 @@
             <summary>Renames a state.</summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the block has no visibility parameter, has no such state, or the new name is another state's.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockVisibility.RenameInLookups(GeometryHelper.Dxf.DxfBlockTableRecord,System.String,System.String)">
+            <summary>Writes the new name of a state in the cells of the lookup tables that name it.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockVisibility.Delete(GeometryHelper.Dxf.DxfBlockTableRecord,System.String)">
             <summary>Takes a state out; the entities only it showed stay governed, hidden in every state that is left.</summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the block has no visibility parameter, has no such state, or the state is the last.</exception>
@@ -69337,6 +69423,12 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockVisibility.Unlist(GeometryHelper.Dxf.DxfBlockTableRecord,System.Collections.Generic.IReadOnlyList{System.String})">
             <summary>Takes the handles of nodes erased out of every state's list of what it lists, and of the entities nothing governs any more.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockVisibility.IsConstruction(GeometryHelper.Dxf.DxfEntity)">
+            <summary>
+            Whether an entity is construction geometry of its block (AutoCAD's BCONSTRUCTION): extended data ACAD_BCONSTRUCTION
+            with a 1070 of 1. It stays invisible whatever a visibility state says.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockVisibility.KeepFirstState(GeometryHelper.Dxf.DxfBlockTableRecord)">
             <summary>
@@ -70997,8 +71089,8 @@
         <member name="T:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Looked">
             <summary>A lookup parameter: its node's id, its location, the id of its lookup action, and the table of that action.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Looked.Choose(System.String,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.String},System.String)">
-            <summary>Sets the inputs and the lookups of the table to the row of a label of this lookup's column, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Table.Choose(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Looked,System.String,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.String},System.String)"/> says.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Looked.Choose(System.String,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.String},System.String@,System.String)">
+            <summary>Sets the inputs and the lookups of the table to the row of a label of this lookup's column, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Table.Choose(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Looked,System.String,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.String},System.String@,System.String)"/> says.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Table">
             <summary>
@@ -71011,7 +71103,7 @@
             (plugin D25b); and looked-up columns of a lookup parameter (lookupString).
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Table.Label(System.String,System.Collections.Generic.Dictionary{System.String,System.Double[]})">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Table.Label(System.String,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String)">
             <summary>
             The label a lookup, by its node's id, shows at the values given: its cell of the first row whose inputs are the values, within the
             point tolerance of <see cref="P:GeometryHelper.Tolerance.Default"/>, an angle (taken into a turn) within its vector tolerance, not
@@ -71022,10 +71114,10 @@
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Table.HasInputs">
             <summary>Whether the table has an input column, which a row sets.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Table.Relabel(System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.String})">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Table.Relabel(System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.String},System.String)">
             <summary>Gives each lookup of the table the label of the values given.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Table.Choose(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Looked,System.String,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.String},System.String)">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Table.Choose(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Looked,System.String,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.String},System.String@,System.String)">
             <summary>
             Sets each input of the table to its cell of the first row whose cell of the lookup's column is the label given, else
             of the first whose cell is the label, both trimmed and letters of either case the same, and each lookup of the
@@ -71037,6 +71129,9 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Table.Column.IsAngle">
             <summary>Whether the column gives an angle (UpdatedAngle), in radians, matched within the vector tolerance.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Table.Column.IsState">
+            <summary>Whether the column is the visibility state, its cells the states' names.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.User">
             <summary>
@@ -71471,6 +71566,24 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.HandleOf(System.Int32)">
             <summary>The handle of the object of a node; null where there is none.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Ids">
+            <summary>The ids of the graph's nodes.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.CopyEdgesOf(System.Int32,System.Int32,System.Collections.Generic.IReadOnlyDictionary{System.Int32,System.Int32})">
+            <summary>Gives the nodes copied the edges among the nodes they are copies of, by ids.</summary>
+            <summary>
+            The edges of an action given to its copy, the other end the copy of a node where
+            <paramref name="nodes"/> names one. An edge to what the action holds, or from a flip that holds it, is given only
+            to the copy of that other end.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.PairCopies(System.Collections.Generic.Dictionary{System.Int32,System.Int32})">
+            <summary>
+            Makes edges copied name the copies of their pairs, by their places in the graph: a copy whose pair was not
+            copied names none. An action and a parameter it carries are two edges that name each other, and AutoCAD 2021
+            listed no property of a block whose copies of them did not.
+            </summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Count">
             <summary>The number of nodes the graph holds.</summary>
         </member>
@@ -71501,6 +71614,13 @@
             naming the other as its pair (its fifth link) and of the flags 4 (93), as AutoCAD pairs and flags the edges of a
             lookup action and its parameters: AutoCAD 2021 read a block whose pairs were of the flags nought as dynamic, but
             no INSERT of it (plugin v21, 24e-e).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Relink(System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.Int32}},System.Collections.Generic.List{System.Int32})">
+            <summary>
+            The edges of a lookup action to the parameters its table reads and to those it gives, by their ids, made anew as
+            <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.LinkPair(System.Int32,System.Int32,System.Int32)"/> makes them: the inputs' first, each of as many connections as the table reads of it. The
+            edges are left as they are where they say the same already.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Read">
@@ -71561,6 +71681,152 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Edges(System.Int32,System.Int32)">
             <summary>The indices of the edges whose end of a place (2 from, 3 to) is a node, in the order of the edges.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.GripsOf(GeometryHelper.Dxf.DxfBlockElement)">
+            <summary>The grips a parameter has, in the order of their slots.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.GripCounts(GeometryHelper.Dxf.DxfBlockElementKind)">
+            <summary>The numbers of grips AutoCAD's Block Editor offers a parameter of this kind.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.SlotsFor(GeometryHelper.Dxf.DxfBlockElement,System.Int32)">
+            <summary>The slots of the grips a count gives: one is the end's, but the one point's and a flip's at the first.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.SetGripCount(GeometryHelper.Dxf.DxfBlockElement,System.Int32)">
+            <summary>
+            Gives a parameter a number of grips, AutoCAD's BGRIPSET: those no longer wanted are taken out with their location
+            components, the missing ones made where the parameter's points are.
+            </summary>
+            <param name="parameter">The parameter.</param>
+            <param name="count">One of <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.GripCounts(GeometryHelper.Dxf.DxfBlockElementKind)"/> of its kind.</param>
+            <exception cref="T:System.ArgumentException">Thrown when the parameter's kind has no such number of grips.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddGrip(GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph,GeometryHelper.Dxf.DxfBlockElement,System.Int32)">
+            <summary>Makes the grip of a slot with its location components and their edges, and returns its node's id.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Connect(GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph,GeometryHelper.Dxf.DxfBlockElement,System.Collections.Generic.Dictionary{System.Int32,System.Int32})">
+            <summary>Writes into a parameter the grips of its slots, and the connections of its points to them.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.ResetGrips(GeometryHelper.Dxf.DxfBlockElement)">
+            <summary>Puts every grip of a parameter back where the parameter's points are, AutoCAD's Reposition of BGRIPSET.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.SetCycling(GeometryHelper.Dxf.DxfBlockGripNode,System.Boolean,System.Int32)">
+            <summary>Sets whether insertion cycling goes through a grip (280) and its place in the order (93, -1 for none).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.MoveGrip(GeometryHelper.Dxf.DxfBlockGripNode,GeometryHelper.Geometry.GeoVector3)">
+            <summary>Moves a grip alone, as AutoCAD's MOVE of a grip in the Block Editor.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Move(GeometryHelper.Dxf.DxfBlockElement,GeometryHelper.Geometry.GeoVector3)">
+            <summary>
+            Moves a parameter with its points, its label and its grips, as AutoCAD's MOVE; or an action's bar. The actions of a
+            parameter and their frames stay where they are.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.CopyParameter(GeometryHelper.Dxf.DxfBlockElement,GeometryHelper.Geometry.GeoVector3)">
+            <summary>
+            Copies a parameter with its grips, moved by a vector, as AutoCAD's COPY of a parameter alone: its name and its labels
+            the next free ones. Its actions are not copied.
+            </summary>
+            <returns>The id of the new parameter's node.</returns>
+            <exception cref="T:System.ArgumentException">Thrown when the element is a kind a block has one of, or no parameter.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.CopyAction(GeometryHelper.Dxf.DxfBlockElement,GeometryHelper.Geometry.GeoVector3,System.Collections.Generic.IReadOnlyDictionary{System.Int32,System.Int32},System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
+            <summary>
+            Copies an action under the next free name, as AutoCAD's COPY: it follows the copy of its parameter where
+            <paramref name="nodes"/> names one, else the same parameter, and works on the copies of its objects that
+            <paramref name="entities"/> names, else the same objects. Its bar is moved by the vector; its stretch frame too where
+            its parameter was copied with it. What a move or a flip holds beside objects (parameters with their grips, and
+            actions) is held by the copy as their copies, and dropped where they were not copied: so a flip is copied after the
+            actions it holds.
+            </summary>
+            <param name="action">The action.</param>
+            <param name="by">How far the copy's bar stands from the action's.</param>
+            <param name="nodes">The node ids of the parameters and actions copied, each to its copy's.</param>
+            <param name="entities">The handles of the objects copied, each to its copy's.</param>
+            <returns>The id of the new action's node.</returns>
+            <exception cref="T:System.ArgumentException">Thrown when the element is a parameter, a lookup action or a kind unknown.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.MoveFrame(GeometryHelper.Dxf.DxfBlockElement,GeometryHelper.Geometry.GeoVector3)">
+            <summary>Moves a stretch's frame with it, for a stretch moved together with its parameter; nothing for another action.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Refers(System.String,System.Int32)">
+            <summary>Whether a group of a code in a subclass names a node of the graph.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddLookupAlone(GeometryHelper.Dxf.DxfBlockTableRecord,System.String,System.String,GeometryHelper.Geometry.GeoPoint3)">
+            <summary>
+            Writes a lookup parameter with its grip and the grip's two location components and no action, as BPARAMETER leaves it
+            before a lookup action is added: its 94, which names the action, is -1.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.LookupNodes(GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph,System.Int32,System.String,System.String,System.String,GeometryHelper.Geometry.GeoPoint3,System.Int32)">
+            <summary>The lookup parameter, its grip and the grip's components, four nodes from <paramref name="p"/>, and their edges.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddLookupAction(GeometryHelper.Dxf.DxfBlockElement,GeometryHelper.Geometry.GeoPoint3)">
+            <summary>
+            Adds a lookup action to a lookup parameter that has none, as BACTION Lookup does: its table of one looked-up column,
+            the parameter's property, and no rows.
+            </summary>
+            <param name="parameter">The lookup parameter, as <see cref="M:GeometryHelper.Dxf.DxfBlockAuthoring.Elements(GeometryHelper.Dxf.DxfBlockTableRecord)"/> gives it.</param>
+            <param name="location">Where the action is shown, in the block's coordinates.</param>
+            <exception cref="T:System.ArgumentException">Thrown when the element is no lookup parameter, or has a lookup action.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.LookupActionHeld(GeometryHelper.Dxf.DxfBlockElement)">
+            <summary>Whether a lookup parameter has a lookup action, which <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddLookupAction(GeometryHelper.Dxf.DxfBlockElement,GeometryHelper.Geometry.GeoPoint3)"/> would refuse.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.LookupInputs(GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>
+            The columns a lookup table of the block may take: each property of each parameter it may read (AutoCAD's Add Parameter
+            Properties dialog), as inputs, in the order of the parameters.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.LookupGridOf(GeometryHelper.Dxf.DxfBlockElement)">
+            <summary>The table of a lookup action, to be changed and written back with <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.SetLookupGrid(GeometryHelper.Dxf.DxfBlockElement,GeometryHelper.Dxf.DxfBlockLookupGrid)"/>.</summary>
+            <param name="action">The lookup action, as <see cref="M:GeometryHelper.Dxf.DxfBlockAuthoring.Elements(GeometryHelper.Dxf.DxfBlockTableRecord)"/> gives it.</param>
+            <exception cref="T:System.ArgumentException">Thrown when the element is no lookup action, or its table cannot be read whole.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.ColumnGroups(GeometryHelper.Dxf.DxfItem,System.Int32@,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}@)">
+            <summary>
+            The groups of each column of a lookup action's section, from its 303 up to the next or to the action's closing 280, and
+            the object's groups before the section's and from the closing one on.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.SetLookupGrid(GeometryHelper.Dxf.DxfBlockElement,GeometryHelper.Dxf.DxfBlockLookupGrid)">
+            <summary>
+            Writes the table of a lookup action anew: its rows, its columns added, taken out or moved, what each looked-up column
+            shows where no row holds the inputs (305) and whether it can be chosen from (281). A column read keeps the groups the
+            library does not know; the edges of the action to its parameters are made anew where its columns changed, and each
+            lookup parameter of a column names the action.
+            </summary>
+            <param name="action">The lookup action.</param>
+            <param name="grid">The table.</param>
+            <exception cref="T:System.ArgumentException">Thrown when the table has no looked-up column, a column twice or of no parameter it
+            may read, a row of the wrong number of cells, or a cell its column does not take: a number or a list of numbers parted
+            by commas, a distance above the point tolerance; a flip's state label; a visibility state's name; a label of one line,
+            no two alike in a column that looks back. A range such as [600,900] is refused: AutoCAD 2021 broke the properties of
+            an INSERT of a table holding one, in every form tried. Nothing is written then.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.NewColumn(GeometryHelper.Dxf.DxfBlockLookupGridColumn,System.Boolean)">
+            <summary>The groups of a new column, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Column(GeometryHelper.Dxf.DxfFile.Builder,System.Int32,System.String,System.String,System.String,System.String,System.String)"/> writes them.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfBlockGripNode">
+            <summary>A grip of a parameter of a dynamic block's evaluation graph.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockGripNode.Item">
+            <summary>The grip's object.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockGripNode.Node">
+            <summary>The id of the grip's node.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockGripNode.Slot">
+            <summary>Which point of the parameter it is at: 0 the base or the one point, 1 the end, 2 base x with end y, 3 end x with base y.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockGripNode.Location">
+            <summary>Where the grip stands.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockGripNode.Cycling">
+            <summary>Whether insertion cycling goes through the grip (280), AutoCAD's Insertion Cycling Order.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockGripNode.CyclingOrder">
+            <summary>The grip's place in the insertion cycling order (93); -1 for none given.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDynamicProperties">
             <summary>
@@ -71707,7 +71973,7 @@
             <summary>The number of columns the table says it has (93); 0 where it says none.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicProperties.LookupTableRead.IsWhole">
-            <summary>Whether the table holds what it says: rows and columns, a description for each column, and a cell for each row of each.</summary>
+            <summary>Whether the table holds what it says: a description for each column, and a cell for each row of each; a table of no rows too.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.LookupTable(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue})">
             <summary>
@@ -73058,7 +73324,8 @@
             the log; in a target of R12 an arrow block's (DIMBLK, DIMBLK1, DIMBLK2) names the block by its name, a 1070 of 5, 6 or
             7 then a 1000, as R12 writes it, where the target has a block of that name. A pointer to an entity copied with the one being added, as a table cell's to an attribute definition (331) of the block
             copied with the table, names its copy; such a pointer left out takes its value (300) with it, the cell's count (179)
-            made to agree. A LEADER whose annotation (340) is left out points to none (73 of 3). While blocks are being copied
+            made to agree. A LEADER whose annotation (340) is left out points to none (73 of 3), and a 3DSOLID whose history
+            (350) is left out names none (350 of 0). While blocks are being copied
             with an entity, a pointer to an entity of the drawing copied from, and a HATCH's handle of a boundary object (330),
             is held back, marked, to be taken to its copy once every entity is written (<see cref="M:GeometryHelper.Dxf.DxfFile.TranslateDeferred"/>), and
             <paramref name="deferred"/> says so. A MULTILEADER's attribute definition (its 330 after its own marker) names the
@@ -75254,6 +75521,9 @@
             are taken out in that order.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.ByteRange.Zero">
+            <summary>Whether a 0, the handle of nothing, is written where the bytes left out stood.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.SaveWithoutSkipped(System.String,System.Collections.Generic.HashSet{System.UInt64})">
             <summary>
             Saves the file to <paramref name="path"/> while streaming out paired dictionary entries (name 3 + pointer
@@ -75333,7 +75603,9 @@
             <summary>
             Finds the exact byte ranges of pairs to omit from <paramref name="record"/>: paired dictionary entries
             (name 3 + pointer 350/360) in OBJECTS and <c>330</c> reactor entries inside <c>{ACAD_REACTORS</c> (plus the
-            opening and closing 102 lines when emptied) pointing at handles in <paramref name="absent"/>. Stops at group
+            opening and closing 102 lines when emptied) pointing at handles in <paramref name="absent"/>, and the value of the
+            history pointer (350) of a 3DSOLID that names one, which is written as 0: AutoCAD reads no solid without the group,
+            and EXPLODE of a block gave nothing for one that named a history the file lacked. Stops at group
             1001 so extended data (including 1005 handles) is never altered.
             </summary>
         </member>
@@ -76594,6 +76866,12 @@
             would be taken for one of the drawing it was copied from; null for any other item. Only
             <c>DxfBlockTableRecord.AppendEntity</c> brings such a copy in: the copies <c>DxfDatabase.Insert</c> and
             <c>WblockCloneObjects</c> make, and those of the entities of a block copied, are the library's own and given none.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfItem.PlacedInSpace">
+            <summary>
+            Whether a copy in no file of an ATTDEF was placed in model space or paper space, where it is fitted by its tag, or
+            in a block, where by its value; null for any other item.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfItem.Piece">
@@ -81679,6 +81957,9 @@
         <member name="M:GeometryHelper.Dxf.DxfAttributeDefinition.Appending(GeometryHelper.Dxf.DxfBlockTableRecord)">
             <summary>Refuses a definition with no tag, which AutoCAD and ezdxf do not keep, or with a text style the file has not.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfAttributeDefinition.Copied(GeometryHelper.Dxf.DxfEntity)">
+            <inheritdoc/>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfAttributeDefinition.GroupOrder">
             <inheritdoc/>
         </member>
@@ -82436,6 +82717,11 @@
             which has no such type.
             </para>
             <para>
+            An attribute definition of the block that comes out of an INSERT of model space or paper space is placed by its tag
+            before it is moved, where the drawing has its fonts, as AutoCAD 2021 does: held by the right at -20 and inserted at a
+            scale of -1, 1, it comes out held at 20 and reads from there on.
+            </para>
+            <para>
             What exploding makes is counted before any INSERT of the block is exploded in its turn, and held to the bound the reader
             holds the INSERTs it places to, <see cref="P:GeometryHelper.Dxf.DxfReadOptions.MaxPlacedEntities"/>'s 2 000 000: each entity given, and each
             INSERT moved or exploded on the way through the nest; past it, nothing is given. A block of 100 INSERTs, each turned by 20 degrees, of a block of 100 INSERTs turned by 10
@@ -82653,10 +82939,10 @@
         <member name="P:GeometryHelper.Dxf.DxfBlockReference.CellCount">
             <summary>How many cells the INSERT places its block in: 1, a MINSERT's columns by its rows.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.FirstCell">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.FirstCell(System.Boolean)">
             <summary>The entities of the block placed where the INSERT puts its first cell, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> gives those of an INSERT.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.ExplodeKeeping(System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean})">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.ExplodeKeeping(System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean},System.Boolean)">
             <summary>
             The entities <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> gives of an INSERT, but only of those entities of its block that a test keeps, so
             that the others are neither copied nor moved. The test is given each entity as the block holds it, in the block's
@@ -82668,7 +82954,7 @@
             <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> gives it among the 20 000.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.LostByExplode">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.LostByExplode(System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean})">
             <summary>
             What exploding would leave out, counted by DXF name, in the block and in the blocks of it that are exploded in their
             turn: what the library cannot place as the INSERT places its block, an entity it does not read, such as a HELIX, a
@@ -82676,7 +82962,8 @@
             moved, a MULTILEADER or an ACAD_TABLE under a placing it does not hold; and the entities of a DWG kept as it held
             them. An INSERT that stays one keeps what its block has. An entity that makes nothing for having nothing to show, as
             an empty TEXT, is not counted. Empty where exploding loses nothing. An explode is made and thrown away where the
-            block, or one it places, holds anything that could be lost.
+            block, or one it places, holds anything that could be lost. A test given leaves out of the count the entities of the
+            block it turns down, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.ExplodeKeeping(System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean},System.Boolean)"/> leaves them out of the pieces.
             </summary>
             <exception cref="T:System.ArgumentException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> throws it.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> throws it.</exception>
@@ -82767,7 +83054,7 @@
             carried with it, before its record is written.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32,System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean},System.Collections.Generic.List{System.String})">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32,System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean},System.Collections.Generic.List{System.String},System.Boolean)">
             <summary>
             The entities of the INSERT's block placed where it puts them, its ATTDEFs among them, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> gives
             them: its block found in a file where the INSERT is a copy in none.
@@ -82779,7 +83066,7 @@
             of the text, which AutoCAD 2021 has no object for once the drawing is open. Gives how many were taken out.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{System.String})">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{System.String},System.Boolean)">
             <summary>
             Places entities of the block, in its coordinates, where the INSERT puts them: each one a copy of itself moved, where
             its class holds the placing; an INSERT that cannot hold it exploded in its turn and its parts placed so; any other,
@@ -82788,14 +83075,14 @@
             before any of them is exploded.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.TransformExploded(GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3)">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.TransformExploded(GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean)">
             <summary>
             Transforms a block entity into its exploded placement: resets group 51 (<see cref="P:GeometryHelper.Dxf.DxfDimension.HorizontalRotation"/>)
             to 0 on non-ordinate dimensions exploded from a 3D-uniform insert, matching AutoCAD 2021, and unlinks any MTEXT
             columns.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceShearedNested(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.List{System.String})">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceShearedNested(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.List{System.String},System.Boolean)">
             <summary>
             Explodes a nested INSERT that could not hold <paramref name="outerPlacing"/> (sheared). A dimension in it is
             transformed once by the composed transform <c>outerPlacing * innerPlacing</c>, so its horizontal direction (51)
@@ -82814,20 +83101,20 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.Counted(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfBlockReference.Walk)">
             <summary>
-            Counts what <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32,System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean},System.Collections.Generic.List{System.String})"/> gives of the INSERT's block without making it: the INSERTs among the parts, each moved,
+            Counts what <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32,System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean},System.Collections.Generic.List{System.String},System.Boolean)"/> gives of the INSERT's block without making it: the INSERTs among the parts, each moved,
             are given back to be placed again; every other part is counted alone.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.CountPlaced(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockReference})">
             <summary>
-            Counts entities of a block placed as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{System.String})"/> places them: one for each that is not an INSERT, one for
+            Counts entities of a block placed as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{System.String},System.Boolean)"/> places them: one for each that is not an INSERT, one for
             each INSERT moved, kept in the list to be placed again, and one for each INSERT exploded in its turn, whose parts are
             counted so; an INSERT exploded of a block already on the walk's path refused.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.CountExploded(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockReference})">
             <summary>
-            Counts an INSERT of the block exploded in its turn, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{System.String})"/> explodes it: one for it, and its parts
+            Counts an INSERT of the block exploded in its turn, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{System.String},System.Boolean)"/> explodes it: one for it, and its parts
             placed so; refused when its block is already on the walk's path, being exploded further out.
             </summary>
         </member>
@@ -84805,6 +85092,9 @@
             <see cref="P:GeometryHelper.Dxf.DxfDBText.Position"/>.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDBText.HasFonts">
+            <summary>Whether the text has fonts to be measured by: its drawing's, or those of the drawing it was copied from.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDBText.DrawingFonts">
             <summary>The font resolver of the drawing holding this text (or the drawing it was copied from).</summary>
         </member>
@@ -84817,7 +85107,7 @@
             (<see cref="P:GeometryHelper.Dxf.DxfDBText.IsMeasured"/>).
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDBText.Words(System.Double,System.Double,GeometryHelper.Dxf.DxfFont@,GeometryHelper.Dxf.DxfFonts.Big@,System.Boolean@)">
+        <member name="M:GeometryHelper.Dxf.DxfDBText.Words(System.Double,System.Double,GeometryHelper.Dxf.DxfFont@,GeometryHelper.Dxf.DxfFonts.Big@,System.Boolean@,System.String)">
             <summary>
             The text's words measured in the SHX or TrueType font of its style at a height and width factor, where its drawing's
             <see cref="P:GeometryHelper.Dxf.DxfDatabase.FontSearchPath"/> finds it, a copy in no file measured in the drawing it was copied from; null
@@ -84826,7 +85116,7 @@
             2021 draws from the big font by its two bytes, whatever its code page (check F1a), and the words read in their own.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDBText.Realign">
+        <member name="M:GeometryHelper.Dxf.DxfDBText.Realign(System.Boolean)">
             <summary>
             Puts the text where its words stand about its second point, as AutoCAD 2021's <c>AdjustAlignment</c> puts it, where the
             drawing's <see cref="P:GeometryHelper.Dxf.DxfDatabase.FontSearchPath"/> finds the SHX or TrueType font of its style; nothing elsewhere, or for a text
@@ -84865,7 +85155,7 @@
             3 high at (20, 40), its ink 8.445 wide, mirrored across x = 40 stands at (51.555, 40), still reading along x, and
             mirrored across the plane it lies in at (28.445, 40) on the normal (0, 0, -1), its first point (-28.445, 40) there.
             A text held by a second point is turned over with its first point (10) worked out from that point as
-            <see cref="M:GeometryHelper.Dxf.DxfDBText.Realign"/> works it out, and both points carried, as AutoCAD 2021 carries them (probed on 196 texts, 14
+            <see cref="M:GeometryHelper.Dxf.DxfDBText.Realign(System.Boolean)"/> works it out, and both points carried, as AutoCAD 2021 carries them (probed on 196 texts, 14
             modes, in 4 planes at 3 angles, under 7 mirrors): those held by the left, the centre or the right of their ink at the
             baseline, the bottom, the middle or the top (72 of 0 to 2, 73 of 1 to 3, and 1 with 73 of nought) as one aligned left
             on its baseline is, "ABC" centred on (30, 45), its first point (26, 45), across x = 40 standing at (45.555, 45)
@@ -84906,19 +85196,19 @@
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.Refit">
-            <summary>The height of an aligned text, or the width factor of a fitted one, worked out anew after its first point is set, as <see cref="M:GeometryHelper.Dxf.DxfDBText.Realign"/> works it out; nothing for a text of another justification, whose first point is its own.</summary>
+            <summary>The height of an aligned text, or the width factor of a fitted one, worked out anew after its first point is set, as <see cref="M:GeometryHelper.Dxf.DxfDBText.Realign(System.Boolean)"/> works it out; nothing for a text of another justification, whose first point is its own.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.Placed(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Int32,System.Int32,System.Double,System.Double,System.Double,System.Double,System.Double,GeometryHelper.Dxf.DxfTextLine,System.Boolean)">
             <summary>
             Where a text's first point stands, in the system of its plane, for its words held by its second point as its modes
-            say, turned by an angle in degrees, as <see cref="M:GeometryHelper.Dxf.DxfDBText.Realign"/> works it out; null for modes AutoCAD has no place for, for
+            say, turned by an angle in degrees, as <see cref="M:GeometryHelper.Dxf.DxfDBText.Realign(System.Boolean)"/> works it out; null for modes AutoCAD has no place for, for
             words of no box, and for one at the bottom with a big font that is not read. One at the bottom with a big font that is
             stands on the big font's depth, as AutoCAD 2021 stands it whatever its letters (checks F1a and F3): txt and gbcbig 4
             high 32 up, its depth 64 over its height 8. The words measured already at the height and width factor are given where
             they are.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDBText.Fit(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.Int32,System.Double,System.Double,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfDBText.Fit(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Int32,System.Double,System.Double,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Boolean)">
             <summary>
             The height of an aligned text, or the width factor of a fitted one, its two points apart over the right of the box of
             its words (or over the downward reach <c>-bottom</c> for a vertical aligned text) gives the one it has, as AutoCAD 2021
@@ -87439,7 +87729,7 @@
             <exception cref="T:System.NotSupportedException">Thrown for a <see cref="T:GeometryHelper.Dxf.DxfUnknownEntity"/> other than an MLINE or a REGION given another transformation
             than the identity.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfEntity.TransformedCopy(GeometryHelper.Geometry.GeoTransform3,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfEntity.TransformedCopy(GeometryHelper.Geometry.GeoTransform3,System.Boolean,System.Nullable{System.Boolean})">
             <summary>
             A copy of the entity moved by a transformation, as <see cref="M:GeometryHelper.Dxf.DxfEntity.GetTransformedCopy(GeometryHelper.Geometry.GeoTransform3)"/> gives one where
             <paramref name="shownAlone"/> is true; where it is false, every context of an annotative text moved with it, as its

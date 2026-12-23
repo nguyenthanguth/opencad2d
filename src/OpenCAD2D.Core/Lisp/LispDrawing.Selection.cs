@@ -977,9 +977,15 @@ namespace OpenCAD2D.Lisp
                 item.Type == "VERTEX"
                 && item.Parent != null
                 && !pairs.Exists(p => p.Key == 70)
-                && LispEntityData
-                    .Read(item.Parent.Groups, item.Parent.Type)
-                    .Exists(p => p.Key == 70 && p.Value is int flags && (flags & 8) != 0)
+                // The POLYLINE's own group 70 alone: its groups are those of all its vertices too, and reading them for each
+                // vertex takes the time of their number squared.
+                && int.TryParse(
+                    item.File.ValueOf(item.Parent, 70),
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out int flags
+                )
+                && (flags & 8) != 0
             )
             {
                 pairs.Add(LispEntityData.Pair(70, 32));

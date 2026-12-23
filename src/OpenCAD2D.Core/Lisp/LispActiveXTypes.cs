@@ -910,11 +910,7 @@ namespace OpenCAD2D.Lisp
             {
                 using (e is DxfDBText text && !text.IsDefaultAlignment ? Measuring() : null)
                 {
-                    string placed = CadCommands.TagPlacingKey(e);
                     change(e);
-
-                    // The library measured a definition by its default value: it is placed and fitted by its tag.
-                    CadCommands.RealignByTagIfDriven(Document, e, placed);
                 }
             });
 

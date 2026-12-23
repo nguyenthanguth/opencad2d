@@ -660,7 +660,8 @@ namespace OpenCAD2D
         /// AutoCAD draws it from: AutoCAD does not work that point out again from the alignment point (group 11) when it opens a
         /// file, so a text left with its first point at the point it stands about opens shifted by its width and height. An entity
         /// that is not such a text, an aligned or fitted one, which two points hold, and an attribute of several lines are left as
-        /// they are; an aligned or fitted attribute definition is fitted again, to its tag. Call it only when something that
+        /// they are; an aligned or fitted attribute definition is fitted again, to its tag in a space and its default value
+        /// in a block. Call it only when something that
         /// drives the start changed (<see cref="StartKey"/>).
         /// </summary>
         internal static void RealignMade(CadDocument document, DxfEntity entity)
@@ -668,7 +669,7 @@ namespace OpenCAD2D
             if (
                 entity is DxfDBText text
                 && (
-                    (PlacedByTag(text) && !IsVerticalFit(document, text))
+                    (text is DxfAttributeDefinition && !IsVerticalFit(document, text))
                     || (
                         text.HorizontalMode != DxfTextHorizontalMode.TextAlign
                         && text.HorizontalMode != DxfTextHorizontalMode.TextFit
@@ -686,7 +687,7 @@ namespace OpenCAD2D
         /// points, and turns it along them, as AutoCAD 2021 does at every <c>entmake</c> and <c>entmod</c> (accoreconsole: "iiii"
         /// 10 high in opencad2d.shx, fitted from (7, 3) to (200, 0), is given a width factor of 26.4416 whatever its list says,
         /// and a rotation of 6.2676; written backwards it is turned half round more; its second point takes the elevation of
-        /// its first). An attribute definition is fitted by its tag. A text written backwards or upside down is fitted as one that
+        /// its first). An attribute definition is fitted by its tag in a space and its default value in a block. A text written backwards or upside down is fitted as one that
         /// is not, and so is one with a vertical mode, which it keeps with its first point (AutoCAD 2021: 72 of 5 and 73 of 2
         /// gives the 26.4416 of 73 of 0). An attribute of several lines, and a vertical SHX text, set to Fit or Aligned, are left as they
         /// are, as are two points that coincide.
@@ -817,11 +818,7 @@ namespace OpenCAD2D
             using (new Lisp.LispActiveX.MeasuringScope(document))
             {
                 measured = text.IsMeasured;
-
-                if (!RealignByTag(document, text))
-                {
-                    text.Realign();
-                }
+                Realign(document, text);
             }
 
             if (twoPoints)
@@ -869,94 +866,33 @@ namespace OpenCAD2D
             text.HorizontalMode == DxfTextHorizontalMode.TextFit && document.IsVerticalShxText(text);
 
         /// <summary>
-        /// Whether AutoCAD places and fits a text by a tag: an attribute definition of one line with a tag, no field (its
-        /// value is what is shown), not annotative (each of its scales is worked out by the words the library holds) and with no
-        /// line break read in its default, which could not be put back.
+        /// Places or fits a text where the fonts lent to its drawing measure it. The library takes the words of an attribute
+        /// definition by where it stands: its tag in a space, its default value in a block.
         /// </summary>
-        private static bool PlacedByTag(DxfDBText text) =>
-            text is DxfAttributeDefinition definition
-            && !string.IsNullOrEmpty(definition.Tag)
-            && !definition.IsMTextAttributeDefinition
-            && definition.Annotative != DxfAnnotativeStates.True
-            && definition.TextString.IndexOfAny(new[] { '\r', '\n' }) < 0
-            && !CadFields.Has(definition);
-
-        /// <summary>
-        /// Places or fits an attribute definition by its tag, as AutoCAD 2021 does (accoreconsole: MC at (100, 50), 10 high, tag
-        /// TAG and default "A much longer default" starts at 86.667, as the text TAG does; the attribute of an INSERT is aligned
-        /// by its value). The library measures the words it holds and measures them again at every change, so the tag is put in
-        /// while the fonts are lent and the default goes back with none: -ATTDEF, tag WWWWWWWW, Fit from (0, 0) to (200, 0) in
-        /// opencad2d.shx keeps a width factor of 2.2989. Nothing where the fonts do not measure it. False, and nothing done,
-        /// for a text that is not <see cref="PlacedByTag"/>.
-        /// </summary>
-        internal static bool RealignByTag(CadDocument document, DxfDBText text)
+        internal static void Realign(CadDocument document, DxfDBText text)
         {
-            if (!PlacedByTag(text))
+            double height = text.Height;
+            double widthFactor = text.WidthFactor;
+            text.Realign();
+
+            if (!(text is DxfAttributeDefinition))
             {
-                return false;
+                return;
             }
 
-            var definition = (DxfAttributeDefinition)text;
-            string value = definition.TextString;
-
-            double height = definition.Height;
-            double widthFactor = definition.WidthFactor;
-
-            using (new Lisp.LispActiveX.MeasuringScope(document))
+            // A fit of what is fitted already comes out a last digit off: the numbers a definition had are kept, put back
+            // with no fonts, with which each would be worked out again.
+            using (document.Database.BorrowFonts(string.Empty))
             {
-                definition.TextString = definition.Tag;
-                definition.Realign();
-
-                using (document.Database.BorrowFonts(string.Empty))
+                if (Math.Abs(text.Height - height) <= 1E-9 * height)
                 {
-                    definition.TextString = value;
-
-                    // A fit of what is fitted already comes out a last digit off: the numbers it had are kept.
-                    if (Math.Abs(definition.Height - height) <= 1E-9 * height)
-                    {
-                        definition.Height = height;
-                    }
-
-                    if (Math.Abs(definition.WidthFactor - widthFactor) <= 1E-9 * widthFactor)
-                    {
-                        definition.WidthFactor = widthFactor;
-                    }
+                    text.Height = height;
                 }
-            }
 
-            return true;
-        }
-
-        /// <summary>
-        /// What a change of an attribute definition is compared by, to tell whether it is placed by its tag anew: what
-        /// <see cref="StartKey"/> reads and the point it is held by, and for an aligned or fitted one its first point too. Null
-        /// for any other text and for a definition left on its baseline.
-        /// </summary>
-        internal static string TagPlacingKey(DxfEntity entity)
-        {
-            if (!(entity is DxfAttributeDefinition definition) || definition.IsDefaultAlignment)
-            {
-                return null;
-            }
-
-            bool twoPoints =
-                definition.HorizontalMode == DxfTextHorizontalMode.TextAlign
-                || definition.HorizontalMode == DxfTextHorizontalMode.TextFit;
-            string key = StartKey(definition) + "|" + definition.AlignmentPoint;
-            return twoPoints ? key + "|" + definition.Position : key;
-        }
-
-        /// <summary>
-        /// Places an attribute definition by its tag again where a setter that measures by the default value changed what
-        /// drives its place since <see cref="TagPlacingKey"/> read <paramref name="keyBefore"/>.
-        /// </summary>
-        internal static void RealignByTagIfDriven(CadDocument document, DxfEntity entity, string keyBefore)
-        {
-            string key = TagPlacingKey(entity);
-
-            if (key != null && !string.Equals(key, keyBefore, StringComparison.Ordinal))
-            {
-                RealignByTag(document, (DxfDBText)entity);
+                if (Math.Abs(text.WidthFactor - widthFactor) <= 1E-9 * widthFactor)
+                {
+                    text.WidthFactor = widthFactor;
+                }
             }
         }
 

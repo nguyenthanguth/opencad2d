@@ -20,7 +20,9 @@ namespace OpenCAD2D
                 yield return prompt;
             }
 
-            if (c.Selected.Count == 0)
+            List<string> elements = BlockElementsSelected(c);
+
+            if (c.Selected.Count == 0 && elements.Count == 0)
             {
                 yield break;
             }
@@ -34,14 +36,100 @@ namespace OpenCAD2D
 
             if (move.Value.HasValue)
             {
-                Transform(
-                    c,
-                    c.Selected,
-                    GeoTransform3.Translation(move.Value.Value),
-                    false,
-                    "Move",
-                    Values(move.Value.Value.X, move.Value.Value.Y)
+                if (elements.Count > 0)
+                {
+                    c.OpenUndoStep();
+                    CadEditResult moved = c.Document.MoveBlockElements(elements, move.Value.Value);
+
+                    if (!moved.Succeeded)
+                    {
+                        c.Write(moved.Message);
+                    }
+                }
+
+                if (c.Selected.Count > 0)
+                {
+                    Transform(
+                        c,
+                        c.Selected,
+                        GeoTransform3.Translation(move.Value.Value),
+                        false,
+                        "Move",
+                        Values(move.Value.Value.X, move.Value.Value.Y)
+                    );
+                }
+            }
+        }
+
+        /// <summary>The parameters and actions of the block open in the Block Editor among the objects selected.</summary>
+        private static List<string> BlockElementsSelected(CadCommandContext c)
+        {
+            CadBlockEditor editor = c.Document.BlockEditor;
+
+            return editor == null || editor.IsCurrentDrawing
+                ? new List<string>()
+                : c.RawSelected.Where(h => editor.ElementOf(h) != null).ToList();
+        }
+
+        /// <summary>One copy of what COPY selected, objects and parameters and actions alike; the handles of what was made.</summary>
+        private static List<string> CopySelected(CadCommandContext c, List<string> elements, GeoTransform3 move)
+        {
+            List<string> made = c.Selected.Count > 0 ? Transform(c, c.Selected, move, true) : new List<string>();
+
+            if (elements.Count > 0)
+            {
+                c.OpenUndoStep();
+                var origin = new GeoPoint3(0.0, 0.0, 0.0);
+                // The copies of the objects stand in the order of those copied.
+                var objects = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+                for (int i = 0; made.Count == c.Selected.Count && i < made.Count; i++)
+                {
+                    objects[c.Selected[i]] = made[i];
+                }
+
+                CadEditResult copied = c.Document.CopyBlockElements(
+                    elements,
+                    move.Transform(origin) - origin,
+                    objects,
+                    out List<string> copies,
+                    out List<string> left
                 );
+
+                if (!copied.Succeeded)
+                {
+                    c.Write(copied.Message);
+                }
+
+                if (left.Count > 0)
+                {
+                    c.Write("Not copied: " + string.Join(", ", left) + ".");
+                }
+
+                made.AddRange(copies);
+            }
+
+            return made;
+        }
+
+        /// <summary>Takes a copy back, COPY's Undo: the parameters and actions among it as the Block Editor erases them.</summary>
+        private static void EraseCopies(CadCommandContext c, List<string> made)
+        {
+            CadBlockEditor editor = c.Document.BlockEditor;
+            List<string> elements =
+                editor == null || editor.IsCurrentDrawing
+                    ? new List<string>()
+                    : made.Where(h => editor.ElementOf(h) != null).ToList();
+
+            if (elements.Count > 0)
+            {
+                c.OpenUndoStep();
+                c.Document.EraseBlockElements(elements);
+            }
+
+            if (made.Count > elements.Count)
+            {
+                EraseAll(c, made.Where(h => !elements.Contains(h)).ToList());
             }
         }
 
@@ -52,7 +140,9 @@ namespace OpenCAD2D
                 yield return prompt;
             }
 
-            if (c.Selected.Count == 0)
+            List<string> elements = BlockElementsSelected(c);
+
+            if (c.Selected.Count == 0 && elements.Count == 0)
             {
                 yield break;
             }
@@ -71,8 +161,11 @@ namespace OpenCAD2D
             foreach (
                 CadPrompt prompt in CopyToPoints(
                     c,
-                    move => Transform(c, c.Selected, move, true),
-                    moves => CopyItems(c, moves),
+                    move => CopySelected(c, elements, move),
+                    moves =>
+                        elements.Count == 0
+                            ? CopyItems(c, moves)
+                            : moves.SelectMany(move => CopySelected(c, elements, move)).ToList(),
                     single,
                     setSingle,
                     true
@@ -211,7 +304,7 @@ namespace OpenCAD2D
                 {
                     if (placed.Count > 0)
                     {
-                        EraseAll(c, placed[placed.Count - 1]);
+                        EraseCopies(c, placed[placed.Count - 1]);
                         placed.RemoveAt(placed.Count - 1);
 
                         if (placed.Count == 0)
@@ -678,7 +771,9 @@ namespace OpenCAD2D
 
             try
             {
-                lost = insert.LostByExplode();
+                // Only what an explode would keep can be lost by it.
+                Func<DxfEntity, bool> kept = CadConstructionGeometry.KeptByExploding(insert);
+                lost = insert.LostByExplode((entity, placing) => kept(entity));
             }
             catch (Exception exception)
                 when (exception is ArgumentException
@@ -730,7 +825,7 @@ namespace OpenCAD2D
                 IReadOnlyList<DxfEntity> pieces = ExplodedArray(c, entity)
                     ?? (entity is DxfMText words ? CadMTextEdit.Explode(words, styles) : null)
                     ?? (entity is DxfMLeader mleader ? ExplodedMLeader(c.Document, mleader) : null)
-                    ?? entity.Explode();
+                    ?? CadDefinitionWords.Explode(c.Document, entity);
 
                 if (entity is DxfDimension dimension && pieces != null)
                 {
@@ -747,7 +842,10 @@ namespace OpenCAD2D
                     }
                 }
 
-                return pieces != null && pieces.Count > 0 ? pieces : null;
+                // A reference of construction geometry alone leaves nothing, and is exploded all the same.
+                return pieces == null || pieces.Count == 0 ? null
+                    : entity is DxfBlockReference reference ? CadConstructionGeometry.Exploded(reference, pieces)
+                    : pieces;
             }
             catch (NotSupportedException)
             {

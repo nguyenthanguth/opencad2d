@@ -55,9 +55,10 @@ namespace OpenCAD2D.Wpf
 
         internal static bool FolderExists(string entry)
         {
-            string folder = entry.EndsWith(Subfolders, StringComparison.Ordinal)
-                ? entry.Substring(0, entry.Length - Subfolders.Length)
-                : entry;
+            string text = Environment.ExpandEnvironmentVariables(entry);
+            string folder = text.EndsWith(Subfolders, StringComparison.Ordinal)
+                ? text.Substring(0, text.Length - Subfolders.Length)
+                : text;
 
             try
             {
@@ -299,11 +300,14 @@ namespace OpenCAD2D.Wpf
             TrustedFolders.Clear();
             TrustedFolders.Add(new TrustedFolderRow(CadLoadSecurity.ProgramFolder.TrimEnd('\\') + Subfolders, true));
 
+            // One row for one folder, whatever way it is spelled.
             foreach (
                 string entry in (_working.TrustedPaths ?? string.Empty)
                     .Split(';')
                     .Select(e => e.Trim())
                     .Where(e => e.Length > 0)
+                    .GroupBy(CadLoadSecurity.FolderKey, StringComparer.Ordinal)
+                    .Select(g => g.First())
             )
             {
                 TrustedFolders.Add(new TrustedFolderRow(entry, false));
@@ -381,7 +385,7 @@ namespace OpenCAD2D.Wpf
             }
 
             TrustedFolderRow existing = TrustedFolders.FirstOrDefault(r =>
-                !r.IsProgramFolder && string.Equals(r.Entry, folder, StringComparison.OrdinalIgnoreCase)
+                !r.IsProgramFolder && CadLoadSecurity.FolderKey(r.Entry) == CadLoadSecurity.FolderKey(folder)
             );
 
             if (existing != null)

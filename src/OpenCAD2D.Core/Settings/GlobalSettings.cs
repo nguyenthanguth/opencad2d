@@ -104,6 +104,10 @@ namespace OpenCAD2D
         /// hold is then the defaults, not what the user had. A file that could not be opened is not this (see <see cref="Save"/>).
         /// </summary>
         internal bool DidNotParse { get; private set; }
+
+        /// <summary>Gets the copy kept of a file that did not read, or null where none was made (see <see cref="DidNotParse"/>).</summary>
+        internal string KeptAsidePath { get; private set; }
+
         private int _background;
         private int _paper = 0xFFFFFF;
         private int _blockEditor = 0x3B4049;
@@ -1528,7 +1532,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Reads settings from a JSON file, never throwing: no file gives the defaults; a file that does not read gives the
-        /// defaults, said once in the log and, where the content is what is wrong, kept beside the file as <c>.bad</c>; a file that cannot be opened (held by another
+        /// defaults, said once in the log and, where the content is what is wrong (still so after three more reads 150 ms apart:
+        /// another program may be writing it), kept beside the file as <c>.bad</c>; a file that cannot be opened (held by another
         /// program, on a share that is away) gives the defaults too, and <see cref="Save"/> leaves it alone while it is there; each value that is missing keeps its default, and each that is not valid falls back
         /// to its default with a Warn naming it.
         /// </summary>
@@ -1551,8 +1556,12 @@ namespace OpenCAD2D
 
             try
             {
-                byte[] bytes = CadSettingsFile.ReadWithRetry(() => File.ReadAllBytes(target), onRetry);
-                root = ParseJsonObject(bytes);
+                // A file cut short may be one another program is writing over: read again before it is given up.
+                root = CadSettingsFile.ReadWithRetry(
+                    () => ParseJsonObject(File.ReadAllBytes(target)),
+                    onRetry,
+                    e => e is FormatException || e is ArgumentException || e is InvalidOperationException
+                );
             }
             catch (Exception exception)
                 when (exception is IOException
@@ -1563,7 +1572,7 @@ namespace OpenCAD2D
                 )
             {
                 GeometryHelperLog.Warn("GlobalSettings: " + path + " does not read; the defaults are used.", exception);
-                CadSettingsFile.KeepAside(path);
+                string aside = CadSettingsFile.KeepAside(path);
 
                 // A file that could not be opened (held by another program, on a share that is away) was not read at all: a copy of
                 // it may not be made either, and the next save must not put the defaults over it.
@@ -1574,6 +1583,11 @@ namespace OpenCAD2D
                 else
                 {
                     settings.DidNotParse = true;
+                    settings.KeptAsidePath = aside;
+
+                    // The defaults are what a change is told from: the file may be good again when the first save comes, and
+                    // only what was changed since goes into it.
+                    settings._savedJson = settings.ToJson();
                 }
 
                 return settings;
@@ -1664,7 +1678,7 @@ namespace OpenCAD2D
 
                         if (baseline != null && current != null && disk != null)
                         {
-                            MergeChanged(baseline, current, disk, additiveCounters: false, ignoreCase: false);
+                            MergeSettings(baseline, current, disk);
                             outputJson = FromJson(RemoteJson.Write(disk), path).ToJson();
                         }
                     }
@@ -1725,7 +1739,7 @@ namespace OpenCAD2D
                 return Clone();
             }
 
-            MergeChanged(baseline, current, live, additiveCounters: false, ignoreCase: false);
+            MergeSettings(baseline, current, live);
             GlobalSettings merged = FromJson(RemoteJson.Write(live));
             merged.KeepUnreadFrom(target);
             merged.KeepUnreadFrom(this);
@@ -1763,6 +1777,15 @@ namespace OpenCAD2D
             }
 
             return null;
+        }
+
+        // Merges a whole settings file: key by key and list by list, then what goes with another value.
+        private static void MergeSettings(JsonObject baseline, JsonObject current, JsonObject disk)
+        {
+            (object, object) notes = (disk.Get("designCenterWidened"), disk.Get("designCenterWidthSet"));
+
+            MergeChanged(baseline, current, disk, additiveCounters: false, ignoreCase: false);
+            MergeColumnNotes(baseline, current, notes, disk);
         }
 
         private static void MergeChanged(
@@ -1954,8 +1977,12 @@ namespace OpenCAD2D
 
             foreach (string name in hereNames.Where(n => !there.ContainsKey(n)))
             {
-                // Added here, or changed here after another copy deleted it.
-                if (!was.TryGetValue(name, out object before) || !JsonEquals(before, here[name]))
+                // Added here, or changed here after another copy deleted it. A trusted folder spelled another way is not
+                // changed: its name is all there is to it.
+                if (
+                    !was.TryGetValue(name, out object before)
+                    || (list != "trustedPaths" && !JsonEquals(before, here[name]))
+                )
                 {
                     kept[name] = here[name];
                 }
@@ -2058,8 +2085,7 @@ namespace OpenCAD2D
 
             if (list == "trustedPaths")
             {
-                // "C:\" keeps its backslash, as the option page keeps it.
-                return (text.Length > 3 ? text.TrimEnd('\\') : text).ToUpperInvariant();
+                return CadLoadSecurity.FolderKey(text);
             }
 
             if (list == "pluginSnaps")

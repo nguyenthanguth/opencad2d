@@ -1096,6 +1096,22 @@ of it group `8` (a layer the drawing has not is made) and `10` (the base point) 
 and writes only its extended data (`-3`); a `5` that is not its handle, `999`, `-4` or `-5` is `nil`. `entdel`, `entnext` and
 `ssadd` of a table give nothing, and so do `entupd` and `vlax-ename->vla-object`.
 
+`entmod` writes what the list changes. A group `entget` lists by default for an entity whose file has none, such as
+`(50 . 0.0)` of a text written without its angle, is not written when the list gives it back, so `(entmod (entget e))`
+leaves such a record without it; a group the entity has none of goes into its subclass, the `50` of an attribute definition
+into `AcDbText`. The groups of the body are read by code, so a list sorted by code, or without its `100` markers, changes
+nothing it does not change (AutoCAD 2021 gives `nil` for most such lists). Repeated groups of one code, the vertices of a
+polyline, are taken in the order the list has them. A list turned end for end, as `(reverse (entget e))` gives it (its type
+`0` right before its name `-1`), is read back to front up to the name, so a vertex moved in it keeps its place; AutoCAD 2021
+answers `nil` for such a list of an LWPOLYLINE, an MTEXT, a SPLINE and others with a code repeated.
+
+A list that gives the points (`10`) of an LWPOLYLINE, or the words (`1`) of an MTEXT, and lacks another code of theirs that
+`entget` listed takes it out: with every `42` removed the polyline has no bulges, with the `3` groups removed the MTEXT is
+the rest of its words. An MTEXT given a new normal (`210`) turns with it, its `11` and `50` with it. `entget` of an MTEXT in
+columns in an R2018 drawing lists nothing of the object it embeds (`101`), and `entmod` keeps that object's direction, point,
+width and height as the MTEXT's; the embedded MTEXT of an attribute of several lines is listed, as AutoCAD lists it. A text is
+placed again only for a group that places it, so a new colour leaves the width of a Fit text as it was.
+
 `(entmod list)` gives the list, or `nil` for a list with no `-1`, an unknown or erased entity, a change of group `0`, a group `5` handle that differs from the item's own handle, or group `999`/`-4`/`-5`. A non-pair element, non-integer group code, group code `>= 1000`, invalid negative code or wrong value type raises `; error: bad DXF group: ...` in `entmod`, `entmake` and `entmakex` (while `(-4 . "...")` is ignored in `entmake`/`entmakex` and returns `nil` in `entmod`). Switching group `67` between `0` and `1` moves an entity between Model Space and the active Paper Space layout (group `410` and non-0/1 values of `67` are ignored, matching AutoCAD 2021); unlike AutoCAD 2021 the moved entity gets a new handle, and `handent` of the old handle gives the moved entity. Shrinking or growing repeated groups replaces surplus old groups in place on `LEADER` (`10`, syncing `76`) and `SPLINE` (knots `40`/`72`, control points `10`/`73`, weights `41`, fit points `11`/`74` when the count group is given). A `SPLINE` of fit points is the fit points: when a list changes its fit points `11`, tangents `12`/`13` (a list with fit points that leaves one out takes it out) or fit tolerance `44`, the control points, knots, counts and flags (`70`) are worked out anew through the points as `entmake` works them (AutoCAD 2021 refits), whatever control points, knots, degree, flags and counts the list gives; where the fit points, tangents and tolerance are as they were, control points, knots, flags, degree and counts the list changes are taken for nothing and the curve is kept as it was; a point moved onto its neighbour is one point, one fit point left of two or more is `nil`, and fit points given to a spline of control points, of square-root or uniform knots or a periodic one make a spline of fit points (the cubic by the chord, open). A fit tolerance above 1E-10 is kept but not fitted to. On an `ELLIPSE`, `entmod` normalizes end parameter `42` into `[41, 41 + 2π]` (shifting `42 < 41` upward by multiples of `2π`, clamping `42 > 41 + 2π` to `41 + 2π`, and returning `nil` when `|42 - 41| < 1e-6`). An entity on a locked layer (or an attribute or vertex whose block reference or polyline is) is not
 changed: `nil`, and no layer the list names is made; `entdel` of it is `nil` too and the entity stays, as in AutoCAD 2021's console
 (`entmake` on a locked layer works). An `entmod` of a linear, aligned, radius, diameter or jogged radius DIMENSION to a measured
@@ -1114,7 +1130,7 @@ has one; a code the entity has several of, the vertices of a polyline or the kno
 the start of a LINE and nothing else. On a `HATCH`, as in AutoCAD 2021, header groups (such as `8` and `62`) keep the
 last value while `AcDbHatch` body groups (`52`, `41`, `53`, `40`, and the rest) are first-wins (trailing appended
 duplicates are ignored), and a partial list carrying `AcDbHatch` or body groups without groups `2`, `70` and `91`
-returns `nil`. A layer named in group `8` that does not exist is made, white and Continuous. A changed DIMENSION gets
+returns `nil`. A layer named in group `8` that does not exist is made, white and Continuous. A list whose knots (`40`) of a `SPLINE` of control points fall from one to the next is `nil`; a spline of fit points is fitted to them again. A changed DIMENSION gets
 its picture made again, and a TEXT whose `72`, `73` or `11` change gets its `10` computed again, in the
 fonts of the drawing, by the routine `vla-put-TextString` and `vla-put-Alignment` use too, so that a text changed through the
 object and one changed by `entmod` start the same distance back from their second point. A TEXT set to Fit (`72` of 5)

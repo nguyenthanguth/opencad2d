@@ -849,7 +849,12 @@ namespace OpenCAD2D
 
                 if (entities.Count > 0)
                 {
-                    IReadOnlyList<DxfEntity> copies = s.Database.WblockCloneObjects(entities, record);
+                    IReadOnlyList<DxfEntity> copies;
+
+                    using (CadDefinitionWords.Measuring(s.Document, s.Database, entities))
+                    {
+                        copies = s.Database.WblockCloneObjects(entities, record);
+                    }
 
                     // The block is defined from the base point, in the axes of the UCS: its objects moved and turned back.
                     GeoTransform3 into = placing?.Inverse(c.Session.Tolerance);
@@ -1659,6 +1664,13 @@ namespace OpenCAD2D
                 },
                 s =>
                 {
+                    // The definitions of a file's model space go into a block.
+                    using IDisposable lent = CadDefinitionWords.Measuring(
+                        s.Document,
+                        s.Database,
+                        ofFile ? other.ModelSpace : Enumerable.Empty<DxfEntity>()
+                    );
+
                     if (redefine)
                     {
                         Redefine(s.Database.BlockTable[whole], other, ofFile ? null : other.BlockTable[block]);
@@ -1992,6 +2004,18 @@ namespace OpenCAD2D
                 placing.Scale = new GeoVector3(placing.Scale.X, placing.Scale.X, placing.Scale.X);
             }
 
+            // Insertion cycling: the place reached with Ctrl, kept from one drag of the insertion point to the next.
+            int cycle = 0;
+            GeoVector3 given = shift;
+            var cyclingPoints = new Lazy<List<GeoPoint3>>(() => CadInsertionCycling.PointsOf(record));
+
+            CadBlockDrag PointDrag()
+            {
+                CadBlockDrag drag = DragOf(CadBlockDragMode.Point);
+                drag?.SetCycle(new[] { given }.Concat(cyclingPoints.Value.Select(p => origin - p)).ToList(), cycle);
+                return drag;
+            }
+
             if (askPoint && placing.StarExplode)
             {
                 yield return CadPrompt
@@ -2012,9 +2036,14 @@ namespace OpenCAD2D
                     string[] insertKeywords = uniform
                         ? (placing.Wmf || placing.Options ? InsertUniformKeywordsWithExplode : InsertUniformKeywords)
                         : (placing.Wmf || placing.Options ? InsertKeywordsWithExplode : InsertKeywords);
-                    yield return CadPrompt
-                        .ForPoint("Specify insertion point", null, insertKeywords)
-                        .Dragging(DragOf(CadBlockDragMode.Point));
+                    CadBlockDrag dragged = PointDrag();
+                    yield return CadPrompt.ForPoint("Specify insertion point", null, insertKeywords).Dragging(dragged);
+
+                    if (dragged != null)
+                    {
+                        cycle = dragged.CycleIndex;
+                        shift = dragged.Shift;
+                    }
 
                     if (c.Input.IsPoint)
                     {
@@ -2065,6 +2094,8 @@ namespace OpenCAD2D
                         {
                             // The point of the block that comes to the insertion point, in place of its origin.
                             shift = record.Origin - InputPoint3(c);
+                            given = shift;
+                            cycle = 0;
                         }
 
                         continue;
@@ -2452,9 +2483,10 @@ namespace OpenCAD2D
 
                 var explodedDimensions = new List<DxfDimension>();
 
-                IReadOnlyList<DxfEntity> pieces = insert.Explode();
+                IReadOnlyList<DxfEntity> pieces = CadDefinitionWords.Explode(c.Document, insert);
                 CadLeaderNotes.PointToNone(pieces);
                 CadTableEditor.ScaleStyledWords(insert, pieces);
+                pieces = CadConstructionGeometry.Exploded(insert, pieces);
 
                 foreach (DxfEntity piece in pieces)
                 {
@@ -3295,10 +3327,13 @@ namespace OpenCAD2D
 
                         if (entities.Count > 0)
                         {
-                            IReadOnlyList<DxfEntity> copies = c.Database.WblockCloneObjects(
-                                entities,
-                                target.ModelSpace
-                            );
+                            IReadOnlyList<DxfEntity> copies;
+
+                            // The definitions of a block written go into model space.
+                            using (CadDefinitionWords.Measuring(c.Document, target, entities))
+                            {
+                                copies = c.Database.WblockCloneObjects(entities, target.ModelSpace);
+                            }
 
                             if (placing != null || shift.X != 0.0 || shift.Y != 0.0 || shift.Z != 0.0)
                             {
@@ -3338,7 +3373,17 @@ namespace OpenCAD2D
                     }
 
                     var told = new List<string>();
-                    leftOut = CadDrawingFile.Save(target, full, null, told, null);
+                    // AutoCAD 2021 writes a DWG in the version of Options' "Save as", whatever the drawing was saved as, and a
+                    // DXF in that version only where the type there is a DXF's.
+                    bool dwg = CadDrawingFile.IsDwgName(full);
+                    string version = dwg ? c.Document.OptionsSaveVersion() : c.Document.OptionsDxfBlockVersion();
+
+                    if (dwg && (version == "AC1032" || !CadDrawingFile.IsDwgVersion(version)))
+                    {
+                        version = null;
+                    }
+
+                    leftOut = CadDrawingFile.Save(target, full, version, told, null);
                     GeometryHelperLog.Info(
                         "CadCommands: WBLOCK wrote "
                             + writtenCount.ToString(CultureInfo.InvariantCulture)

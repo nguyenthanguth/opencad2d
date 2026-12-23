@@ -187,6 +187,36 @@ namespace OpenCAD2D
         /// <summary>Whether a TEXT or an MTEXT holds a field.</summary>
         internal static bool Has(DxfEntity entity) => GetFieldSafe(entity) != null;
 
+        // The mark AutoCAD keeps, with the value 1, in the text field of an attribute definition it draws by its tag.
+        private const string TagMarkKey = "ACFD_FIELDTEXT_ATTDEF";
+
+        /// <summary>
+        /// Whether an attribute definition holds a field without the mark by which AutoCAD 2021 draws its tag
+        /// (ACFD_FIELDTEXT_ATTDEF, which its -ATTDEF writes): such a one, as entmake makes it, is drawn by its value.
+        /// </summary>
+        internal static bool HasUnmarkedField(DxfAttributeDefinition definition)
+        {
+            DxfField field = GetFieldSafe(definition);
+            return field != null && !HasTagMark(field.Item.File.GroupsOf(field.Item));
+        }
+
+        private static bool HasTagMark(IEnumerable<DxfTypedValue> groups) =>
+            groups.Any(g => g.TypeCode == 6 && g.Value == TagMarkKey);
+
+        // Flags 2, a long of 1, as AutoCAD writes it.
+        private static void MarkTag(DxfFieldDraft draft) =>
+            draft.Data.Add(
+                new KeyValuePair<string, DxfFieldValue>(
+                    TagMarkKey,
+                    new DxfFieldValue
+                    {
+                        Flags = 2,
+                        Type = 1,
+                        Long = 1,
+                    }
+                )
+            );
+
         private static DxfField GetFieldSafe(DxfEntity entity)
         {
             try
@@ -564,6 +594,12 @@ namespace OpenCAD2D
             }
 
             context.Entity = entity;
+
+            if (entity is DxfAttributeDefinition)
+            {
+                MarkTag(draft);
+            }
+
             string words = Evaluate(draft, context, entity is DxfMText);
 
             if (!CanHold(context.Document.Database))
@@ -1065,6 +1101,11 @@ namespace OpenCAD2D
                     CopyStoredRecordGroups(tail, optionIndex, draft);
                 }
             }
+            else if (HasTagMark(tail))
+            {
+                // Of what a text field keeps by name, evaluating it writes the checksum anew and leaves the mark.
+                MarkTag(draft);
+            }
 
             var children = new List<FieldNode>(childHandles == null ? 0 : childHandles.Count);
 
@@ -1254,6 +1295,10 @@ namespace OpenCAD2D
             {
                 draft.Shown = field.ShownText();
                 CopyStoredRecord(field, draft);
+            }
+            else if (HasTagMark(field.Item.File.GroupsOf(field.Item)))
+            {
+                MarkTag(draft);
             }
 
             DxfField[] children = field.GetChildren();
@@ -1875,7 +1920,7 @@ namespace OpenCAD2D
             draft.State = mtext ? 13 : 9;
             draft.Status = 2;
             draft.Error = 0;
-            draft.Data.Clear();
+            draft.Data.RemoveAll(d => d.Key != TagMarkKey);
             draft.Data.Add(
                 new KeyValuePair<string, DxfFieldValue>(
                     DxfField.ChecksumKey,
