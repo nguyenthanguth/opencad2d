@@ -550,7 +550,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static string Full(string path)
+        internal static string Full(string path)
         {
             try
             {
