@@ -48565,8 +48565,11 @@
             the reader adds under its extension dictionary; null for none.
             </summary>
         </member>
+        <member name="F:GeometryHelper.Dwg.DwgObject.EntityInStore">
+            <summary>Whether the data of an entity kept as the file holds it are in the data store.</summary>
+        </member>
         <member name="P:GeometryHelper.Dwg.DwgObject.Raw">
-            <summary>Of an object of a class that is not read, what a DWG saved of the drawing writes of it; null for any other.</summary>
+            <summary>Of an object or entity of a class that is not read, what a DWG saved of the drawing writes of it; null for any other.</summary>
         </member>
         <member name="P:GeometryHelper.Dwg.DwgObject.RecordName">
             <summary>The name of a table record, a block or a named object, as the bytes of the file.</summary>
@@ -50807,12 +50810,92 @@
         <member name="F:GeometryHelper.Dwg.DwgRawObject.HandleBits">
             <summary>Where the handles of the class are, past those every object carries, in bits.</summary>
         </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Entity">
+            <summary>
+            What an entity carries that an object does not; null for an object. An entity that cannot be kept has this and
+            no <see cref="F:GeometryHelper.Dwg.DwgRawObject.Bytes"/>: it is only named where a drawing is saved.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgRawObject.OwnedBy(System.UInt64)">
+            <summary>The same object owned by another record, as an entity that goes to another block.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgRawObject.OnLayer(System.UInt64)">
+            <summary>The same entity on the layer of the handle <paramref name="layer"/>, everything else shared.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgRawObject.AddNamedHandles(System.Collections.Generic.HashSet{System.UInt64})">
+            <summary>
+            Adds to <paramref name="handles"/> the handles it names: of an entity its layer, linetype, material, plot style
+            and colour of a book; every handle of its class; the applications of its extended data and the layers that data
+            name (1003). What it names so is in use.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgRawObject.IsWrittenIn(System.Int32)">
             <summary>
             Whether a file of <paramref name="version"/> holds the same bits. Its own version does, and AC1027 and AC1032 (R2013
             and R2018) between themselves. R2010 lays several classes out otherwise (ACDBPERSSUBENTMANAGER has 54 bits where
             R2013 has 28); the records of <c>vlax-ldata-put</c> are the same in R2010, R2013 and R2018, and cross among them.
             </summary>
+        </member>
+        <member name="T:GeometryHelper.Dwg.DwgRawEntity">
+            <summary>
+            What every entity carries, of one the reader does not decode: the table records it names as handles, so that one
+            renamed stays with it, the rest as values, and its place in the block that owns it. An entity kept so is no part
+            of the drawing in the memory: it is not drawn, listed or edited, and it goes where its block goes.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.Order">
+            <summary>The handles of the entities of its block as they were read, in their order; shared by those of one block.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.ColourAt">
+            <summary>Where in <see cref="F:GeometryHelper.Dwg.DwgRawObject.Bytes"/> the colour is, in bits, and how many.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.ColourBits">
+            <summary>Where in <see cref="F:GeometryHelper.Dwg.DwgRawObject.Bytes"/> the colour is, in bits, and how many.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.Layer">
+            <summary>The handle of the layer, and of the colour of a book; 0 for no book.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.Book">
+            <summary>The handle of the layer, and of the colour of a book; 0 for no book.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.LinetypeScale">
+            <summary>The scale of the linetype.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.LinetypeKind">
+            <summary>The two bits of the linetype, material and plot style, 3 where a handle follows, and that handle.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.MaterialKind">
+            <summary>The two bits of the linetype, material and plot style, 3 where a handle follows, and that handle.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.PlotStyleKind">
+            <summary>The two bits of the linetype, material and plot style, 3 where a handle follows, and that handle.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.Linetype">
+            <summary>The handles of the linetype, material and plot style; 0 where the bits give none.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.Material">
+            <summary>The handles of the linetype, material and plot style; 0 where the bits give none.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.PlotStyle">
+            <summary>The handles of the linetype, material and plot style; 0 where the bits give none.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.Shadow">
+            <summary>The shadow flags, the visibility and the lineweight, as the file holds them.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.Invisible">
+            <summary>The shadow flags, the visibility and the lineweight, as the file holds them.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.LineWeight">
+            <summary>The shadow flags, the visibility and the lineweight, as the file holds them.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.Graphics">
+            <summary>The proxy graphics; null for none.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.Sab">
+            <summary>The SAB of the data store of an entity of R2013 or R2018 whose ACIS data are there; null otherwise.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgRawEntity.OnLayer(System.UInt64)">
+            <summary>A copy of these values on the layer of the handle <paramref name="layer"/>.</summary>
         </member>
         <member name="T:GeometryHelper.Dwg.DwgReader">
             <summary>
@@ -50844,8 +50927,9 @@
             it holds a picture, comes as the section THUMBNAILIMAGE of the DXF, last. The types not read yet (those AutoCAD
             2021's own sample drawings hold are the other objects of dynamic blocks and of associative dimensions; and there are
             the proxies) are left out and counted by type in one Debug line of
-            <see cref="T:GeometryHelper.GeometryHelperLog"/>. An object of a class that is not read, such as the <c>VLO-VL_U</c> of
-            <c>vlax-ldata-put</c>, is no part of the DXF, but the drawing <see cref="M:GeometryHelper.Dwg.DwgReader.Open(System.String)"/> gives keeps it, and
+            <see cref="T:GeometryHelper.GeometryHelperLog"/>; an entity among them is named again, with its count, where the drawing is saved
+            without it. An object of a class that is not read, such as the <c>VLO-VL_U</c> of
+            <c>vlax-ldata-put</c>, or an entity of one, such as a surface, is no part of the DXF, but the drawing <see cref="M:GeometryHelper.Dwg.DwgReader.Open(System.String)"/> gives keeps it, and
             <see cref="T:GeometryHelper.Dwg.DwgWriter"/> writes it again in the version read, or, where the file read is of R2013 or R2018, in either of
             the two; the records of <c>vlax-ldata-put</c> are written in R2010 as well, and from it.
             </para>
@@ -51895,7 +51979,10 @@
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgTranscoder.RawObjects">
-            <summary>The objects not read that are kept as the file holds them, in the order of the object map; null for none.</summary>
+            <summary>
+            The objects not read that are kept as the file holds them, and every entity not read, one that cannot be kept
+            with no bytes, in the order of the object map; null for none.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgTranscoder.NumberPaperSpaces">
             <summary>
@@ -56068,6 +56155,43 @@
             </summary>
             <param name="stream">The stream; it is written to and left open.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the stream is null.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.UnreadEntities">
+            <summary>
+            The entities of a source DWG that are not read, counted by class, as a sentence for one who saves a DXF, which
+            holds none of them; null where there is none. Those of a block erased since are gone with it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.UnreadEntitiesNotCopied(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockTableRecord})">
+            <summary>
+            The entities not read that the blocks keep, counted by class, as a sentence for one who copies the blocks into
+            another drawing, which takes none of them; null where they keep none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.UnreadEntityCount(GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>How many entities not read the block keeps: they are not among its entities.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.UnreadState">
+            <summary>
+            What the drawing keeps of its DWG without reading it, as it stands: a step of an undo list holds it beside the
+            bytes of <see cref="M:GeometryHelper.Dxf.DxfDatabase.SaveState(System.IO.Stream)"/>, and gives it back to the drawing read from them after
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.CarryUnread(GeometryHelper.Dxf.DxfDatabase)"/>, so that what an edit took is back with an undo. It is never changed in place.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.DropUnreadOf(GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>Drops the entities not read that the block keeps, which a new definition of the block replaces.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.MoveUnreadOf(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>
+            Gives a block the entities not read of another whose entities it takes, as when a layout takes the block of another:
+            those it had go with what it held.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.DropUnreadOnLayer(System.String)">
+            <summary>Drops the entities not read that are on the layer, as AutoCAD's LAYDEL erases what is on it.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.MoveUnreadToLayer(System.String,System.String)">
+            <summary>Puts the entities not read that are on one layer on another, as AutoCAD's LAYMRG does.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.SaveState(System.IO.Stream)">
             <summary>
@@ -61936,7 +62060,26 @@
             <exception cref="T:System.ArgumentNullException">Thrown when the list is null.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the table has no block, or is erased.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDrawOrderTable.Write(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.UInt64[])">
+        <member name="M:GeometryHelper.Dxf.DxfDrawOrderTable.DrawnHandles">
+            <summary>
+            The handles of the block's entities as drawn, the back first, those of the entities it keeps unread among them; for
+            <see cref="M:GeometryHelper.Dxf.DxfDrawOrderTable.SetDrawnHandles(System.Collections.Generic.IReadOnlyList{System.String})"/> to give a block that takes them all.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDrawOrderTable.SetDrawnHandles(System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>
+            Gives the block the order of <see cref="M:GeometryHelper.Dxf.DxfDrawOrderTable.DrawnHandles"/> of the block its entities came from, those kept placed as
+            there. A handle the block has not is passed over, and what the list leaves out is drawn on top.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDrawOrderTable.WithKept(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},System.UInt64[]@)">
+            <summary>
+            The handles in the order they are drawn, those of the entities the block keeps as a DWG held them among them: such
+            an entity is not of the drawing and is not moved, but has a sort handle as any other does, which is given out again
+            with theirs, so that no two share one. Their sort keys join <paramref name="keys"/>.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDrawOrderTable.Write(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.List{System.String},System.UInt64[])">
             <summary>Gives the sort handles out again in the order given: each place has the sort handles of the block in order, written only where an entity's differs from its own handle.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfEndCap">
@@ -63764,6 +63907,12 @@
             <exception cref="T:System.InvalidOperationException">Thrown when the layer is in no file or is erased already; when it is layer
             0, Defpoints or the current layer, which AutoCAD keeps; when an entity is on it (<see cref="P:GeometryHelper.Dxf.DxfLayerTableRecord.IsUsed"/>); or when an
             object of the file points at it, as a viewport that freezes it (by handle, or by name in a file before R2000).</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLayerTableRecord.EraseEmptied">
+            <summary>
+            Erases a layer whose entities are gone or moved, as AutoCAD's LAYDEL and LAYMRG do: as <see cref="M:GeometryHelper.Dxf.DxfLayerTableRecord.Erase"/>, but a
+            layer that only what is kept of a DWG names, as a layer named in extended data, goes too.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfLayerTableRecord.CheckErasable">
             <summary>The refusals of <see cref="M:GeometryHelper.Dxf.DxfLayerTableRecord.Erase"/> that need no reading of the objects of the file: a layer in no file or erased already, one AutoCAD keeps, one an entity is on.</summary>
@@ -74928,13 +75077,40 @@
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.RawObjects">
-            <summary>The objects of a source DWG that are not read and are kept as that file holds them, for a DWG saved of the drawing; null for none.</summary>
+            <summary>
+            The objects and entities of a source DWG that are not read: kept as that file holds them, for a DWG saved of the
+            drawing, or, an entity that cannot be kept, only named where the drawing is saved; null for none.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.SkippedNotKept">
             <summary>
             The handles of <see cref="P:GeometryHelper.Dxf.DxfFile.SkippedHandles"/> that are of no kept object, whose pointers a step of an undo list leaves
             out as every save does; null where none were skipped. Made once, as the two lists are set once.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.NamedByUnread(System.UInt64)">
+            <summary>
+            Whether anything kept names the handle, its owner there or not: what <see cref="M:GeometryHelper.Dxf.DxfFile.UnreadUses"/> can hold. It reads
+            nothing of the file, so that a question asked of thousands of records, one erased after another, walks no records.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.UnreadEntityLayers">
+            <summary>
+            The handles of the layers the entities kept are on, of those whose block the file still has: what a layer has on it
+            beside the entities of the drawing. Empty where nothing is kept.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.UnreadUses">
+            <summary>
+            The handles the objects and entities kept as a DWG held them name, of those whose owner the file still has: a
+            layer, a linetype, a style or a block among them is in use. Empty where nothing is kept.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.UnreadEntityHandles(System.String)">
+            <summary>The handles of the entities the block of the record <paramref name="block"/> keeps as a DWG held them; null for none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.UnreadEntityNames(System.String)">
+            <summary>The DXF names of the entities the block of the record <paramref name="block"/> keeps as a DWG held them; null for none.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.SetSkippedHandles(System.Collections.Generic.HashSet{System.UInt64})">
             <summary>Records handles of unread object types left out when transcoding a DWG so audit treats pointers to them as live.</summary>
@@ -75219,6 +75395,9 @@
             Whether a record of the file points at a handle by a pointer (320 to 369, 390 to 399, 480, 481, or 1005 of extended
             data), its owner (the first 330) and the lists of reactors aside, which the removal of what they point at sees to.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.PointedAtByRecords(System.String)">
+            <summary>As <see cref="M:GeometryHelper.Dxf.DxfFile.PointedAt(System.String)"/>, but by the records of the file alone, what is kept of a DWG left out.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.PointedAtHandles(System.Collections.Generic.IEnumerable{System.String})">
             <summary>
@@ -82354,6 +82533,19 @@
             <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> gives it among the 20 000.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.LostByExplode">
+            <summary>
+            What exploding would leave out, counted by DXF name, in the block and in the blocks of it that are exploded in their
+            turn: what the library cannot place as the INSERT places its block, an entity it does not read, such as a HELIX, a
+            MESH or a 3DSOLID of a DXF, an MLINE with no style, a REGION or an OLE2FRAME turned or scaled so that it cannot be
+            moved, a MULTILEADER or an ACAD_TABLE under a placing it does not hold; and the entities of a DWG kept as it held
+            them. An INSERT that stays one keeps what its block has. An entity that makes nothing for having nothing to show, as
+            an empty TEXT, is not counted. Empty where exploding loses nothing. An explode is made and thrown away where the
+            block, or one it places, holds anything that could be lost.
+            </summary>
+            <exception cref="T:System.ArgumentException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> throws it.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> throws it.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.EveryCell">
             <summary>The entities of the block placed in every cell the INSERT has, as a box is measured round them: those of its one cell, a MINSERT's of each.</summary>
         </member>
@@ -82440,7 +82632,7 @@
             carried with it, before its record is written.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32,System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean})">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32,System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean},System.Collections.Generic.List{System.String})">
             <summary>
             The entities of the INSERT's block placed where it puts them, its ATTDEFs among them, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> gives
             them: its block found in a file where the INSERT is a copy in none.
@@ -82452,7 +82644,7 @@
             of the text, which AutoCAD 2021 has no object for once the drawing is open. Gives how many were taken out.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk)">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{System.String})">
             <summary>
             Places entities of the block, in its coordinates, where the INSERT puts them: each one a copy of itself moved, where
             its class holds the placing; an INSERT that cannot hold it exploded in its turn and its parts placed so; any other,
@@ -82468,7 +82660,7 @@
             columns.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceShearedNested(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity})">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceShearedNested(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.List{System.String})">
             <summary>
             Explodes a nested INSERT that could not hold <paramref name="outerPlacing"/> (sheared). A dimension in it is
             transformed once by the composed transform <c>outerPlacing * innerPlacing</c>, so its horizontal direction (51)
@@ -82487,20 +82679,20 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.Counted(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfBlockReference.Walk)">
             <summary>
-            Counts what <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32,System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean})"/> gives of the INSERT's block without making it: the INSERTs among the parts, each moved,
+            Counts what <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32,System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean},System.Collections.Generic.List{System.String})"/> gives of the INSERT's block without making it: the INSERTs among the parts, each moved,
             are given back to be placed again; every other part is counted alone.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.CountPlaced(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockReference})">
             <summary>
-            Counts entities of a block placed as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk)"/> places them: one for each that is not an INSERT, one for
+            Counts entities of a block placed as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{System.String})"/> places them: one for each that is not an INSERT, one for
             each INSERT moved, kept in the list to be placed again, and one for each INSERT exploded in its turn, whose parts are
             counted so; an INSERT exploded of a block already on the walk's path refused.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.CountExploded(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockReference})">
             <summary>
-            Counts an INSERT of the block exploded in its turn, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk)"/> explodes it: one for it, and its parts
+            Counts an INSERT of the block exploded in its turn, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{System.String})"/> explodes it: one for it, and its parts
             placed so; refused when its block is already on the walk's path, being exploded further out.
             </summary>
         </member>
