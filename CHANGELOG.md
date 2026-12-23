@@ -4,6 +4,8 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** AutoCAD 2021 opens a DWG that holds a hatch made round a picked point. Since 3.0.0, `HATCH` and `-HATCH` gave such a hatch its extended data twice, and AutoCAD refused the DWG (ErrorStatus=53), though it opened the DXF of the same drawing. A DWG that AutoCAD refused is cured by opening it here and saving it again, and so is a DXF of one of those versions; a hatch edited in one of them keeps what was last set, in the DWG and in the DXF.
+- **FIXED.** A centre mark, an array or a constraint added to a drawing whose associativity network carries extended data leaves that data once. It was written twice.
 - **FIXED.** A drawing holding an MTEXT with a text frame, or with its background mask switched off again, was saved so that AutoCAD 2021 refused the whole drawing; the released versions do it too. Saved again by this version such a drawing opens there, in DWG and in DXF of every version, a framed text of several lines of an attribute among them. The frame of a drawing older than R2018, kept there as a polyline, is drawn once.
 - **FIXED.** A table of a DWG is no longer lost on opening where its list of merged cells reaches past its rows or columns; the words, fields and edges of merged cells, and a title or header row left out, are kept.
 - **FIXED.** -XREF Bind and Insert keep the PDF underlays of the reference, and its styles of multilines, tables and multileaders and its materials; two pictures of one name each keep their own file, bound as `grid$0$logo`. The same definitions come with WBLOCK, INSERT and a paste into another drawing.

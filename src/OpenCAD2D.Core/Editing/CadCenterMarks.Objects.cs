@@ -487,7 +487,6 @@ namespace OpenCAD2D
             string next = (count + 1).ToString(CultureInfo.InvariantCulture);
             groups[at + 1] = new KeyValuePair<int, string>(90, next);
             groups[at + 2] = new KeyValuePair<int, string>(90, next);
-            AppendXData(network, groups);
             file.ReplaceTail(network, 0, groups);
         }
 
@@ -521,27 +520,8 @@ namespace OpenCAD2D
                     string next = (count - 1).ToString(CultureInfo.InvariantCulture);
                     groups[at + 1] = new KeyValuePair<int, string>(90, next);
                     groups[at + 2] = new KeyValuePair<int, string>(90, next);
-                    AppendXData(network, groups);
                     file.ReplaceTail(network, 0, groups);
                     return;
-                }
-            }
-        }
-
-        private static void AppendXData(DxfItem item, List<KeyValuePair<int, string>> groups)
-        {
-            bool xdata = false;
-
-            foreach (DxfTypedValue group in item.Groups)
-            {
-                if (group.TypeCode == 1001)
-                {
-                    xdata = true;
-                }
-
-                if (xdata)
-                {
-                    groups.Add(new KeyValuePair<int, string>(group.TypeCode, group.Value));
                 }
             }
         }
