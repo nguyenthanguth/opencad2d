@@ -47142,6 +47142,9 @@
         <member name="M:GeometryHelper.Dwg.DwgBitWriter.Append(GeometryHelper.Dwg.DwgBitWriter)">
             <summary>The bits another writer holds, from its first to its position, after those written here.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgBitWriter.Append(System.Byte[],System.Int64,System.Int64)">
+            <summary>The <paramref name="count"/> bits of <paramref name="bytes"/> from the bit at <paramref name="start"/>, as they stand.</summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgBitWriter.PadToByte(System.Boolean)">
             <summary>Bits up to the next whole byte: zeros, or ones where <paramref name="ones"/> is set, as AutoCAD ends an object.</summary>
         </member>
@@ -47792,6 +47795,12 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgDrawing.RegisterRecord(GeometryHelper.Dwg.DwgRecord)">
             <summary>Adds a record with a handle to <see cref="F:GeometryHelper.Dwg.DwgDrawing.All"/> and <see cref="F:GeometryHelper.Dwg.DwgDrawing.ByHandle"/>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgDrawing.AddRawObjects(System.Collections.Generic.List{GeometryHelper.Dwg.DwgRawObject})">
+            <summary>
+            Adds to the objects those a DWG read kept without reading them, each under its handle; one whose handle a record of
+            the drawing has is not added.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgDrawing.RegisterName(System.String,System.String,System.UInt64)">
             <summary>Records the handle of a table record under its table and name (first wins, case-insensitive).</summary>
@@ -48556,6 +48565,9 @@
             the reader adds under its extension dictionary; null for none.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dwg.DwgObject.Raw">
+            <summary>Of an object of a class that is not read, what a DWG saved of the drawing writes of it; null for any other.</summary>
+        </member>
         <member name="P:GeometryHelper.Dwg.DwgObject.RecordName">
             <summary>The name of a table record, a block or a named object, as the bytes of the file.</summary>
         </member>
@@ -48865,7 +48877,7 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.Join(System.Byte[],System.Byte[])">
             <summary>The name DXF gives a colour of a book: the book, a dollar sign, the colour.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadExtendedData">
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadExtendedData(System.Boolean)">
             <summary>
             The extended data: for each application a size, the handle of its APPID and that many bytes of values, each a
             byte saying its kind (the DXF group less 1000) and the value. A text is a byte of length, a short of code page
@@ -49548,9 +49560,10 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocPersSubentManager">
             <summary>
-            An ACDBASSOCPERSSUBENTMANAGER, which AutoCAD keeps beside solids: whole numbers, among them a count of the
-            identifiers given out and those identifiers, then a yes or no. From its version 2 (R2013) DXF gives the count as 0
-            and leaves the identifiers out, as AutoCAD writes it.
+            An ACDBASSOCPERSSUBENTMANAGER, which AutoCAD keeps beside solids: whole numbers to the end of its data, among them
+            the count of the identifiers given out and those identifiers, then a yes or no. AutoCAD's DXF of a drawing it opened
+            gives them all. In the session that made the solids it gives a count of 0 and no identifiers where the two numbers
+            that follow them (from its version 2, R2013) are 0, and so does the reader.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dwg.DwgClass">
@@ -50688,7 +50701,7 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteAssocPersSubentManager">
             <summary>
             An ACDBASSOCPERSSUBENTMANAGER: its whole numbers (90) in their order, then its yes or no (290), as its DXF gives
-            them; of version 2 the DXF gives no identifiers, and none are written.
+            them; where the DXF gives a count of 0 and no identifiers, none are written.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dwg.DwgPreview">
@@ -50732,6 +50745,63 @@
             (kind 1) alone, 126 bytes with the sentinels, whose data begins at <paramref name="address"/> in the file.
             </summary>
         </member>
+        <member name="T:GeometryHelper.Dwg.DwgRawObject">
+            <summary>
+            An object of a class the reader does not decode, kept as the file holds it so that a DWG saved of the drawing holds
+            it again: what every object carries (handle, owner, reactors, extension dictionary) as values, and its extended
+            data and the data of its class as the bits of the file. The handles keep their numbers from reading to writing, so
+            the handles inside the bits still name the same objects. Such an object is no part of the DXF of the drawing.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Name">
+            <summary>The DXF name of its class, such as <c>VLO-VL_U</c>, what <c>vlax-ldata-put</c> writes.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Version">
+            <summary>The version of the file it was read from, as a number: 1032 for AC1032.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Handle">
+            <summary>The handle.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Owner">
+            <summary>The handle of the owner.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Reactors">
+            <summary>The handles of the persistent reactors; null for none.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.XDictionary">
+            <summary>The handle of the extension dictionary; 0 for none.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.ExtendedData">
+            <summary>The extended data: for each application the handle of its APPID and its bytes; null for none.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Bytes">
+            <summary>The object as the file holds it, from its first byte to its last.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.DataAt">
+            <summary>Where in <see cref="F:GeometryHelper.Dwg.DwgRawObject.Bytes"/> the data of the class are, in bits: their first and how many.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.DataBits">
+            <summary>Where in <see cref="F:GeometryHelper.Dwg.DwgRawObject.Bytes"/> the data of the class are, in bits: their first and how many.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.StringsAt">
+            <summary>Where its texts are (from R2007), in bits.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.StringBits">
+            <summary>Where its texts are (from R2007), in bits.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.HandlesAt">
+            <summary>Where the handles of the class are, past those every object carries, in bits.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.HandleBits">
+            <summary>Where the handles of the class are, past those every object carries, in bits.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgRawObject.IsWrittenIn(System.Int32)">
+            <summary>
+            Whether a file of <paramref name="version"/> holds the same bits. Its own version does, and AC1027 and AC1032 (R2013
+            and R2018) between themselves. R2010 lays several classes out otherwise (ACDBPERSSUBENTMANAGER has 54 bits where
+            R2013 has 28); the records of <c>vlax-ldata-put</c> are the same in R2010, R2013 and R2018, and cross among them.
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dwg.DwgReader">
             <summary>
             Reads a DWG file as the drawing its DXF would give: the same <see cref="T:GeometryHelper.Dxf.DxfDocument"/> that
@@ -50762,7 +50832,10 @@
             it holds a picture, comes as the section THUMBNAILIMAGE of the DXF, last. The types not read yet (those AutoCAD
             2021's own sample drawings hold are the other objects of dynamic blocks and of associative dimensions; and there are
             the proxies) are left out and counted by type in one Debug line of
-            <see cref="T:GeometryHelper.GeometryHelperLog"/>.
+            <see cref="T:GeometryHelper.GeometryHelperLog"/>. An object of a class that is not read, such as the <c>VLO-VL_U</c> of
+            <c>vlax-ldata-put</c>, is no part of the DXF, but the drawing <see cref="M:GeometryHelper.Dwg.DwgReader.Open(System.String)"/> gives keeps it, and
+            <see cref="T:GeometryHelper.Dwg.DwgWriter"/> writes it again in the version read, or, where the file read is of R2013 or R2018, in either of
+            the two; the records of <c>vlax-ldata-put</c> are written in R2010 as well, and from it.
             </para>
             <para>
             The check sums of the file are checked. A wrong one in the file header, the header variables, the classes or the
@@ -50898,6 +50971,9 @@
         </member>
         <member name="F:GeometryHelper.Dwg.DwgRecord.XDictionary">
             <summary>The extension dictionary, the group 360 between <c>{ACAD_XDICTIONARY</c> and <c>}</c>; 0 for none.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRecord.Raw">
+            <summary>Of an object read from a DWG whose class is not read: what is written of it, in place of groups; null for any other.</summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgRecord.Records">
             <summary>Of a TABLE record of the TABLES section: the records of the table.</summary>
@@ -51780,11 +51856,12 @@
             The bytes from <paramref name="length"/> on are not DXF.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgTranscoder.ToDxfBuffer(System.Byte[],System.Int32@,GeometryHelper.Dxf.DxfColor@,System.Collections.Generic.HashSet{System.UInt64}@,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Threading.CancellationToken)">
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.ToDxfBuffer(System.Byte[],System.Int32@,GeometryHelper.Dxf.DxfColor@,System.Collections.Generic.HashSet{System.UInt64}@,System.Collections.Generic.List{GeometryHelper.Dwg.DwgRawObject}@,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Threading.CancellationToken)">
             <summary>
             The DXF of the DWG in <paramref name="file"/> as <see cref="M:GeometryHelper.Dwg.DwgTranscoder.ToDxfBuffer(System.Byte[],System.Int32@,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Threading.CancellationToken)"/>
             makes it, also returning the true-colour <c>CECOLOR</c> and the handles of objects the file held whose types are not
-            decoded yet so that <see cref="M:GeometryHelper.Dxf.DxfDatabase.Audit(System.Boolean)"/> treats dictionary pointers to them as live.
+            decoded yet so that <see cref="M:GeometryHelper.Dxf.DxfDatabase.Audit(System.Boolean)"/> treats dictionary pointers to them as live; those of them a
+            DWG saved of the drawing writes again are given in <paramref name="rawObjects"/>, null for none.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgTranscoder.ToDxfBuffer(GeometryHelper.Dwg.DwgContainer,System.Int32@,System.Collections.Generic.HashSet{System.UInt64}@,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Threading.CancellationToken)">
@@ -51804,6 +51881,9 @@
             The handles of objects present in the DWG whose types are not decoded yet (left out of the transcoded DXF);
             null when every decoded object was written.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.RawObjects">
+            <summary>The objects not read that are kept as the file holds them, in the order of the object map; null for none.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgTranscoder.NumberPaperSpaces">
             <summary>
@@ -55808,13 +55888,16 @@
         <member name="M:GeometryHelper.Dxf.DxfDatabase.FreeGroupName(GeometryHelper.Dxf.DxfDBDictionary,System.String)">
             <summary>A name for a group copied into a dictionary: its own where the dictionary has none of it, else the first of it and <c>_1</c>, <c>_2</c> and on it has not.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.Completed(System.Int32)">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Completed(System.Int32,System.Boolean)">
             <summary>
             The drawing's file as it is saved when it holds tables or table styles written in this session that AutoCAD 2021 would
             have to build the round trip of when it reads the file, or embedded multiline attributes downgraded for pre-R2018
-            (<c>AC1015</c> to <c>AC1027</c>) DXF: a copy of the file with those adjustments applied. The drawing itself is not
+            (<c>AC1015</c> to <c>AC1027</c>) DXF, or whose extended data names an application the table of applications does not
+            list: a copy of the file with those adjustments applied. The drawing itself is not
             changed. Null (cached per <c>EditCount</c> and target version) where nothing needs to be adjusted; dictionary
-            entries and persistent reactors pointing at unread DWG handles are left out as the file is written.
+            entries and persistent reactors pointing at unread DWG handles are left out as the file is written. A step of an undo
+            list (<paramref name="forState"/>) is read back by the library alone: the pointers to the objects kept as the DWG
+            holds them stay, and no application is added.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.ReassembleMTextAttributes">
@@ -55825,7 +55908,7 @@
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Complete">
-            <summary>The copy of the file with the content of its tables and styles made, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Completed(System.Int32)"/> describes it; null where there is nothing to make.</summary>
+            <summary>The copy of the file with the content of its tables and styles made, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Completed(System.Int32,System.Boolean)"/> describes it; null where there is nothing to make.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.WrittenTables(System.Collections.Generic.List{System.String})">
             <summary>
@@ -55961,6 +56044,22 @@
             </summary>
             <param name="stream">The stream; it is written to and left open.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the stream is null.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.SaveState(System.IO.Stream)">
+            <summary>
+            Writes the drawing to a stream as a step of an undo list keeps it: as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Save(System.IO.Stream)"/>, but the pointers to
+            the objects kept as a DWG held them stay, so that the drawing read back from it, given those objects again by
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.CarryUnread(GeometryHelper.Dxf.DxfDatabase)"/>, saves a DWG that holds them still.
+            </summary>
+            <param name="stream">The stream; it is written to and left open.</param>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CarryUnread(GeometryHelper.Dxf.DxfDatabase)">
+            <summary>
+            Gives this drawing, read from a state <see cref="M:GeometryHelper.Dxf.DxfDatabase.SaveState(System.IO.Stream)"/> wrote of <paramref name="from"/>, what that drawing holds
+            of the DWG it was opened from and its DXF does not: the objects kept as the file holds them and the handles of those
+            not read. No edit changes either, so they are shared, not copied.
+            </summary>
+            <param name="from">The drawing the state is of.</param>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Save(System.String,System.String)">
             <summary>
@@ -73431,6 +73530,18 @@
             same, as AutoCAD registers one before its extended data is written: a plain APPID record before the table's ENDTAB.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.UnregisteredApplications">
+            <summary>
+            The applications that extended data of the file names and the table of applications does not list, in the order
+            they are met, those of the file as read first; null where there is none, or no table of applications to add one to.
+            The records as read are looked at once for a file, after that only those changed or added since, so that a save after
+            an edit does not walk the whole file. Only where one of those names is lacking are the records that still stand walked,
+            so that an application whose data were erased and whose record was purged is not given one again.
+            </summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.ApplicationNames">
+            <summary>The names the groups 1001 of the records looked at give, each once, in the order they were met.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.AddTableRecord(System.String,System.String,System.Action{GeometryHelper.Dxf.DxfFile.Builder})">
             <summary>
             Adds a record to a table, before its ENDTAB: its type, a handle of its own where the file uses handles, the table as
@@ -74647,6 +74758,15 @@
             <summary>
             The bytes of the file as read with the HEADER, TABLES and BLOCKS sections and the tables of a drawing of R12 it is
             without put in, every other byte as it was; null where it has them all. For a file not yet changed.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.RawObjects">
+            <summary>The objects of a source DWG that are not read and are kept as that file holds them, for a DWG saved of the drawing; null for none.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.SkippedNotKept">
+            <summary>
+            The handles of <see cref="P:GeometryHelper.Dxf.DxfFile.SkippedHandles"/> that are of no kept object, whose pointers a step of an undo list leaves
+            out as every save does; null where none were skipped. Made once, as the two lists are set once.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.SetSkippedHandles(System.Collections.Generic.HashSet{System.UInt64})">
@@ -88818,7 +88938,9 @@
             its lines (<see cref="T:GeometryHelper.Geometry.GeoLine3"/>), arcs (<see cref="T:GeometryHelper.Geometry.GeoArc3"/>, a <see cref="T:GeometryHelper.Geometry.GeoCircle3"/> for a whole turn),
             ellipses (<see cref="T:GeometryHelper.Geometry.GeoEllipse3"/> for a whole one, the <see cref="T:GeometryHelper.Geometry.GeoSpline3"/> that is exactly the part of one) and
             splines (<see cref="T:GeometryHelper.Geometry.GeoSpline3"/>), each running the way the loop runs; an arc edge whose two angles (50 and 51) are the
-            same is a whole circle.
+            same is a whole circle. The corners of a loop of a polyline are those the file has, two 0.0005 apart both of them; only
+            one within 1E-9 of the one before it, which rounding alone sets apart, is left out. A caller that wants near corners
+            joined makes a <see cref="T:GeometryHelper.Geometry.GeoPolygonArc3"/> of the vertices with the tolerance it wants.
             </summary>
             <param name="loopIndex">The index of the loop, from nought.</param>
             <returns>The loop.</returns>
