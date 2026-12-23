@@ -419,12 +419,38 @@ namespace OpenCAD2D.UnitTest
             Assert.Single(document.Database.ModelSpace);
         }
 
+        [Theory]
+        [InlineData("HELIX")]
+        [InlineData("MESH")]
+        [InlineData("LIGHT")]
+        [InlineData("SECTIONOBJECT")]
+        public void WhatADxfHoldsUnread_LeavesItsReferenceWhole_ByEveryWayOfExploding(string type)
+        {
+            CadDocument document = Holding(type);
+            CadCommandSession session = Session(document);
+            string insert = document.Database.ModelSpace.OfType<DxfBlockReference>().Single().Handle;
+            string said = "1 object of the block \"B\" cannot be exploded (" + type + " 1)";
+
+            Run(session, "EXPLODE", new[] { insert }, Enter);
+            Run(session, "BURST", new[] { insert }, Enter);
+            Run(session, "(progn (vl-load-com) (vla-explode (vlax-ename->vla-object (entlast))))");
+            Run(session, "-INSERT", "*B", "No");
+
+            Assert.True(session.History.Count(line => line.Contains(said)) == 4, string.Join("\n", session.History));
+            Assert.Single(document.Database.ModelSpace);
+        }
+
         // A block B of a solid and a line, and an INSERT of it.
-        private static CadDocument Solid() =>
+        private static CadDocument Solid() => Holding("3DSOLID");
+
+        // A block B of an object of the type and a line, and an INSERT of it, read from a DXF.
+        private static CadDocument Holding(string type) =>
             CadDocument.From(
                 DxfDatabase.Parse(
                     "0\nSECTION\n2\nBLOCKS\n0\nBLOCK\n8\n0\n2\nB\n70\n0\n10\n0\n20\n0\n"
-                        + "0\n3DSOLID\n8\n0\n100\nAcDbModelerGeometry\n70\n1\n"
+                        + "0\n"
+                        + type
+                        + "\n8\n0\n"
                         + "0\nLINE\n8\n0\n10\n0\n20\n0\n11\n9\n21\n0\n"
                         + "0\nENDBLK\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nINSERT\n8\n0\n2\nB\n10\n0\n20\n0\n"
                         + "0\nENDSEC\n0\nEOF\n"
