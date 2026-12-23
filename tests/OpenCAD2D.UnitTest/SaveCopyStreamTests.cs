@@ -36,7 +36,7 @@ namespace OpenCAD2D.UnitTest
             string uneditedPath = Path.Combine(folder, "unedited.dxf");
             string editedPath = Path.Combine(folder, "edited.dxf");
 
-            CadDocument document = CadDocument.From(DxfDatabase.Parse(BigDrawing.Text(500)), "bytes.dxf");
+            CadDocument document = CadDocument.From(BigDrawing.Whole(500), "bytes.dxf");
 
             byte[] expectedUnedited;
             IReadOnlyList<string> expectedSaid;
@@ -119,7 +119,7 @@ namespace OpenCAD2D.UnitTest
             string path = Path.Combine(folder, "large.dxf");
             string editedPath = Path.Combine(folder, "large-edited.dxf");
 
-            CadDocument document = CadDocument.From(DxfDatabase.Parse(BigDrawing.Text(80_000)), "large.dxf");
+            CadDocument document = CadDocument.From(BigDrawing.Whole(80_000), "large.dxf");
             document.SaveCopy(warmupPath, null);
 
             GC.Collect();

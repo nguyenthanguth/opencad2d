@@ -99,6 +99,7 @@ namespace OpenCAD2D
 
                 foreach (string name in merged)
                 {
+                    s.Database.MoveUnreadToLayer(name, targetName);
                     EraseLayer(s.Database, name);
                 }
             });
@@ -171,6 +172,7 @@ namespace OpenCAD2D
 
                 foreach (string name in deleted)
                 {
+                    s.Database.DropUnreadOnLayer(name);
                     EraseLayer(s.Database, name);
                 }
             });
@@ -346,7 +348,7 @@ namespace OpenCAD2D
 
             if (!string.Equals(layer.Name, "Defpoints", StringComparison.OrdinalIgnoreCase))
             {
-                layer.Erase();
+                layer.EraseEmptied();
                 return;
             }
 
@@ -357,7 +359,7 @@ namespace OpenCAD2D
                 );
             }
 
-            if (layer.Item.File.PointedAt(layer.Handle) || IsFrozenByNamePreR2000(database, layer))
+            if (layer.Item.File.PointedAtByRecords(layer.Handle) || IsFrozenByNamePreR2000(database, layer))
             {
                 throw new InvalidOperationException(
                     "The layer "

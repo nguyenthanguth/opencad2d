@@ -434,6 +434,7 @@ namespace OpenCAD2D
                             if (version == null)
                             {
                                 database.Save(buffer);
+                                said = Completed(database);
                             }
                             else
                             {
@@ -474,6 +475,7 @@ namespace OpenCAD2D
                         if (version == null)
                         {
                             database.Save(file);
+                            said = Completed(database);
                         }
                         else
                         {
@@ -484,8 +486,18 @@ namespace OpenCAD2D
                 keepBackup
             );
 
+            // Saved in its own version the library tells of nothing but in its log: the person is told here.
+            if (version == null && database.UnreadEntities() is string unread)
+            {
+                said = new[] { unread };
+            }
+
             return said;
         }
+
+        // What a save of the drawing as it stands put in that AutoCAD needs: a save to a version says it in its result.
+        private static IReadOnlyList<string> Completed(DxfDatabase saved) =>
+            saved.CompletedBySave is string sentence ? new[] { sentence } : Array.Empty<string>();
 
         /// <summary>A copy of a drawing that holds what it holds, to be changed without changing the drawing.</summary>
         internal static DxfDatabase CopyOf(DxfDatabase database) => Held(StateOf(database), database);

@@ -106,6 +106,11 @@ namespace OpenCAD2D
                 return null;
             }
 
+            if (LosesByExploding(c, insert))
+            {
+                return null;
+            }
+
             IReadOnlyList<DxfEntity> exploded;
 
             if (CadArrays.Find(c.Database, insert) != null)
