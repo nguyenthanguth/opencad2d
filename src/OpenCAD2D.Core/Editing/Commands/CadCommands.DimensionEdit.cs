@@ -893,6 +893,12 @@ namespace OpenCAD2D
                     ? CadOleFrames.TransformedCopy(ole, transform)
                     : entity.GetTransformedCopy(transform);
                 CadOwnerTag.Remove(copied);
+
+                if (entity is DxfTable table && copied is DxfTable scaled)
+                {
+                    CadTableEditor.ScaleStyledWords(table, scaled, transform);
+                }
+
                 DxfEntity added = AppendToOwner(s, space, block, copied);
 
                 // A dynamic block's INSERT keeps the values its parameters are set to, as AutoCAD's COPY and MIRROR keep them.

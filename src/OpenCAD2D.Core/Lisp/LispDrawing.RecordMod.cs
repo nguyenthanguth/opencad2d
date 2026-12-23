@@ -349,7 +349,11 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            if (linetype != null && !database.LinetypeTable.Has(linetype))
+            if (
+                linetype != null
+                && !CadLinetypes.CanBeGiven(database, linetype)
+                && !string.Equals(linetype, database.LayerTable[name].LinetypeName, StringComparison.OrdinalIgnoreCase)
+            )
             {
                 lisp.Write("Error: Undefined line type " + linetype + " in LayerTableRecord " + name);
                 return null;

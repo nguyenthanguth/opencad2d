@@ -448,11 +448,25 @@ namespace OpenCAD2D
 
             private void Offer(DxfEntity entity, GeoTransform3 into, DxfDatabase owner, string inside)
             {
+                // AutoCAD 2021's NCOPY copies a PDF underlay out of an external reference, and not out of a block.
+                if (entity is DxfPdfUnderlay && inside.Length == 0)
+                {
+                    return;
+                }
+
                 try
                 {
+                    // A table, a multiline and an underlay have no extents of their own: they are boxed and measured by
+                    // what is drawn of them. A table is taken whole, on its lines and its words.
+                    IReadOnlyList<DisplayItem2> drawn =
+                        entity is DxfTable || entity is DxfPdfUnderlay || entity is DxfUnknownEntity
+                            ? ItemsOf(entity, into, owner)
+                            : null;
+
                     // Most objects are away: their own box, put where they stand, says so without placing them.
                     if (
-                        !(entity is DxfDBText || entity is DxfMText || entity is DxfDimension)
+                        drawn == null
+                        && !(entity is DxfDBText || entity is DxfMText || entity is DxfDimension)
                         && !(entity is DxfRay || entity is DxfXline)
                         && !Reaches(into.Transform(Widened(entity, entity.GeometricExtents)))
                     )
@@ -460,7 +474,7 @@ namespace OpenCAD2D
                         return;
                     }
 
-                    GeoAabb3 box = BoxOf(entity, into, owner);
+                    GeoAabb3 box = drawn == null ? BoxOf(entity, into, owner) : BoxOf(drawn);
 
                     if (box.IsEmpty)
                     {
@@ -471,7 +485,11 @@ namespace OpenCAD2D
 
                     foreach (GeoPoint2 point in Points(box, 0, _at))
                     {
-                        distance = Math.Min(distance, Away(entity, into, owner, box, point));
+                        double away =
+                            drawn == null ? Away(entity, into, owner, box, point)
+                            : Near(box, point) ? drawn.Min(item => item.DistanceTo(point.X, point.Y))
+                            : double.PositiveInfinity;
+                        distance = Math.Min(distance, away);
                     }
 
                     double area = (box.Max.X - box.Min.X) * (box.Max.Y - box.Min.Y);
@@ -646,12 +664,7 @@ namespace OpenCAD2D
 
                 try
                 {
-                    if (!_builders.TryGetValue(owner, out DisplayBuilder builder))
-                    {
-                        _builders.Add(owner, builder = new DisplayBuilder(owner, _document));
-                    }
-
-                    IReadOnlyList<DisplayItem2> items = builder.BuildLoose(new[] { CadCommands.Placed(entity, into) });
+                    IReadOnlyList<DisplayItem2> items = ItemsOf(entity, into, owner);
 
                     return items.Count == 0 ? _aperture : items.Min(item => item.DistanceTo(point.X, point.Y));
                 }
@@ -663,6 +676,39 @@ namespace OpenCAD2D
                 {
                     return _aperture;
                 }
+            }
+
+            // What the display draws of an object put where it stands.
+            private IReadOnlyList<DisplayItem2> ItemsOf(DxfEntity entity, GeoTransform3 into, DxfDatabase owner)
+            {
+                if (!_builders.TryGetValue(owner, out DisplayBuilder builder))
+                {
+                    _builders.Add(owner, builder = new DisplayBuilder(owner, _document));
+                }
+
+                // A table is drawn by its block, which a copy of it in no drawing has not: what it is drawn with is placed, each
+                // on its own, which any scale can do.
+                return builder.BuildLoose(
+                    entity is DxfTable table && table.BlockTableRecord != null
+                        ? table.Explode().Select(part => CadCommands.Placed(part, into)).ToArray()
+                        : new[] { CadCommands.Placed(entity, into) }
+                );
+            }
+
+            private static GeoAabb3 BoxOf(IReadOnlyList<DisplayItem2> items)
+            {
+                GeoAabb3 whole = GeoAabb3.Empty;
+
+                foreach (DisplayBox box in items.Select(item => item.Bounds))
+                {
+                    var found = new GeoAabb3(
+                        new GeoPoint3(box.MinX, box.MinY, 0.0),
+                        new GeoPoint3(box.MaxX, box.MaxY, 0.0)
+                    );
+                    whole = whole.IsEmpty ? found : whole.Union(found);
+                }
+
+                return whole;
             }
         }
 

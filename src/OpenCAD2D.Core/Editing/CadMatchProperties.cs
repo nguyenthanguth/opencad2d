@@ -222,7 +222,8 @@ namespace OpenCAD2D
                 to.Color = from.Color;
             }
 
-            if ((which & CadMatchProperties.Linetype) != 0)
+            // A linetype of a reference is not passed on, as it cannot be given.
+            if ((which & CadMatchProperties.Linetype) != 0 && !CadCommands.IsOfReference(from.Linetype))
             {
                 to.Linetype = from.Linetype;
             }

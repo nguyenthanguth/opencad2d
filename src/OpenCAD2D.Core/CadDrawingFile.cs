@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using GeometryHelper;
 using GeometryHelper.Dwg;
@@ -308,6 +311,7 @@ namespace OpenCAD2D
         {
             byte[] bytes;
             IDictionary<string, int> left;
+            database = ForWriting(database, false);
 
             try
             {
@@ -356,6 +360,7 @@ namespace OpenCAD2D
         )
         {
             IReadOnlyList<string> said = Array.Empty<string>();
+            database = ForWriting(database, true);
 
             WriteAtomically(
                 path,
@@ -421,6 +426,373 @@ namespace OpenCAD2D
             );
 
             return said;
+        }
+
+        /// <summary>A copy of a drawing that holds what it holds, to be changed without changing the drawing.</summary>
+        internal static DxfDatabase CopyOf(DxfDatabase database) => CopyOf(database, database.ToText());
+
+        // The drawing read from a text of it, with what the program holds of it beside its text.
+        private static DxfDatabase CopyOf(DxfDatabase database, string text)
+        {
+            DxfDatabase copy = DxfDatabase.Parse(text);
+            copy.Filename = database.Filename;
+            copy.FontSearchPath = database.FontSearchPath;
+            copy.PatternSearchPath = database.PatternSearchPath;
+            copy.File.CurrentTrueColor = database.File.CurrentTrueColor;
+            return copy;
+        }
+
+        // A program may write a drawing with only some of the symbol tables, or none; the library adds no record to a table
+        // that is not there, so the copy to be rid of the names is given the missing ones, empty.
+        private static DxfDatabase WithTables(DxfDatabase database)
+        {
+            string text = database.ToText().Replace("\r\n", "\n");
+            string[] missing = new[] { "LTYPE", "LAYER", "STYLE", "DIMSTYLE" }
+                .Where(name => !Regex.IsMatch(text, @"\n *0\nTABLE\n *2\n" + name + @"\n"))
+                .ToArray();
+
+            if (missing.Length == 0)
+            {
+                return database;
+            }
+
+            bool handles = database.File.HasMarkers;
+            long handle = Regex
+                .Matches(text, @"\n *(?:5|105)\n([0-9A-Fa-f]{1,15})(?=\n)")
+                .Cast<Match>()
+                .Select(m => long.Parse(m.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture))
+                .DefaultIfEmpty(0)
+                .Max();
+            string tables = string.Concat(
+                missing.Select(name =>
+                    "  0\nTABLE\n  2\n"
+                    + name
+                    + "\n"
+                    + (handles ? "  5\n" + (++handle + 0x100).ToString("X") + "\n330\n0\n100\nAcDbSymbolTable\n" : "")
+                    + " 70\n0\n"
+                    + (handles && name == "DIMSTYLE" ? "100\nAcDbDimStyleTable\n" : "")
+                    + "  0\nENDTAB\n"
+                )
+            );
+            Match section = Regex.Match(text, @"\n *2\nTABLES\n");
+
+            if (section.Success)
+            {
+                text = text.Insert(section.Index + section.Length, tables);
+            }
+            else
+            {
+                // Before the blocks or the objects, whichever the file starts with; after the header where it has one.
+                Match next = Regex.Match(text, @"(?<=^|\n) *0\nSECTION\n *2\n(?:BLOCKS|ENTITIES|OBJECTS)\n");
+                int at = next.Success ? next.Index : text.LastIndexOf("  0\nEOF", StringComparison.Ordinal);
+                text = text.Insert(at, "  0\nSECTION\n  2\nTABLES\n" + tables + "  0\nENDSEC\n");
+            }
+
+            return CopyOf(database, text);
+        }
+
+        // What is written: the drawing itself, or, where it holds a name of an external reference that AutoCAD 2021 does not
+        // take, a copy rid of it. The drawing is not changed by being saved, as AutoCAD's is not.
+        private static DxfDatabase ForWriting(DxfDatabase database, bool dxf) =>
+            HoldsRefusedNames(database, dxf) ? WithoutRefusedNames(CopyOf(database), dxf) : database;
+
+        // AutoCAD 2021 takes a record xr|NAME only where its flags say it is a reference's (16), and in a DXF no dimension
+        // style of such a name at all.
+        private static List<string> Refused(DxfSymbolTable table, bool dxf) =>
+            table
+                .Cast<DxfSymbolTableRecord>()
+                .Where(r =>
+                    CadCommands.IsOfReference(r.Name)
+                    && ((FlagsOf(r) & 16) == 0 || (dxf && r is DxfDimStyleTableRecord))
+                )
+                .Select(r => r.Name)
+                .ToList();
+
+        private static int FlagsOf(DxfSymbolTableRecord record) =>
+            int.TryParse(record.Item?.File.ValueOf(record.Item, 70)?.Trim(), out int flags) ? flags : 0;
+
+        private static IEnumerable<DxfSymbolTable> NamedTables(DxfDatabase database) =>
+            new DxfSymbolTable[]
+            {
+                database.LinetypeTable,
+                database.TextStyleTable,
+                database.LayerTable,
+                database.DimStyleTable,
+            };
+
+        private static bool HoldsRefusedNames(DxfDatabase database, bool dxf) =>
+            new[] { database.Celtype, database.Clayer, database.Dimstyle, database.Textstyle }.Any(n =>
+                n != null && CadCommands.IsOfReference(n)
+            )
+            || NamedTables(database).Any(t => Refused(t, dxf).Count > 0)
+            || database.LayerTable.Any(l =>
+                !CadCommands.IsOfReference(l.Name) && CadCommands.IsOfReference(l.LinetypeName)
+            )
+            || NamingObjects(database).Any(e => NamesRefused(database, e));
+
+        // The objects written that may name such a record. An object can name one the drawing has no record of, so no table
+        // tells: the bytes of each are searched for the |, and only an object that has one is read.
+        private static IEnumerable<DxfEntity> NamingObjects(DxfDatabase database)
+        {
+            foreach (DxfBlockTableRecord block in database.BlockTable)
+            {
+                // What an external reference holds is not written.
+                if (block.IsFromExternalReference || CadCommands.IsOfReference(block.Name))
+                {
+                    continue;
+                }
+
+                foreach (DxfItem item in block.AllItems())
+                {
+                    if (HasBar(database.File, item))
+                    {
+                        yield return DxfEntity.Of(item);
+                    }
+                }
+            }
+        }
+
+        private static bool HasBar(DxfFile file, DxfItem item)
+        {
+            // An entity of one record, nearly every one, is read where it stands: a list of its records for each would
+            // make a save take more memory than the file it writes.
+            if (item.Count == 1 && item.Parent == null && item.Type != "INSERT")
+            {
+                return HasBar(file.RecordAt(item, 0));
+            }
+
+            foreach (DxfFile.Rec record in file.RecordsOf(item))
+            {
+                if (HasBar(record))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool HasBar(DxfFile.Rec record) =>
+            Array.IndexOf(record.Bytes, (byte)'|', record.Start, record.End - record.Start) >= 0;
+
+        private static bool Lost(DxfSymbolTable table, string name) =>
+            name != null && CadCommands.IsOfReference(name) && !table.Has(name);
+
+        private static bool NamesRefused(DxfDatabase database, DxfEntity entity)
+        {
+            // A linetype of a reference is on no object AutoCAD reads, whether the drawing has its record or not.
+            if (CadCommands.IsOfReference(entity.Linetype) || Lost(database.LayerTable, entity.Layer))
+            {
+                return true;
+            }
+
+            switch (entity)
+            {
+                case DxfDimension dimension:
+                    return Lost(database.DimStyleTable, dimension.DimensionStyleName);
+                case DxfLeader leader:
+                    return Lost(database.DimStyleTable, leader.DimensionStyleName);
+                case DxfTolerance tolerance:
+                    return Lost(database.DimStyleTable, tolerance.DimensionStyleName);
+                case DxfDBText text:
+                    return Lost(database.TextStyleTable, text.TextStyleName);
+                case DxfMText text:
+                    return Lost(database.TextStyleTable, text.TextStyleName);
+                case DxfBlockReference reference:
+                    return reference
+                        .AttributeCollection.Cast<DxfAttributeReference>()
+                        .Any(a =>
+                            CadCommands.IsOfReference(a.Linetype)
+                            || Lost(database.LayerTable, a.Layer)
+                            || Lost(database.TextStyleTable, a.TextStyleName)
+                        );
+                default:
+                    return false;
+            }
+        }
+
+        // Every refused record is bound, xr|XD becoming xr$0$XD with what names it, in use or not; a name that has no record,
+        // or that may not be used, goes to the Standard of its kind.
+        private static DxfDatabase WithoutRefusedNames(DxfDatabase database, bool dxf)
+        {
+            database = WithTables(database);
+
+            // The current layer of the file is the one its record is bound to; one of a reference's own cannot be current.
+            string current = database.Clayer;
+            DxfLayerTableRecord own =
+                current != null && database.LayerTable.Has(current) ? database.LayerTable[current] : null;
+            bool ownOfReference = own != null && (FlagsOf(own) & 16) != 0;
+
+            foreach (DxfSymbolTable table in NamedTables(database).ToList())
+            {
+                string kind =
+                    table == database.LinetypeTable ? "LTYPE"
+                    : table == database.TextStyleTable ? "STYLE"
+                    : table == database.LayerTable ? "LAYER"
+                    : "DIMSTYLE";
+                database.BindDependentSymbols(kind, Refused(table, dxf));
+            }
+
+            if (CadCommands.IsOfReference(database.Celtype))
+            {
+                database.Celtype = "ByLayer";
+            }
+
+            // A layer 0 to go to, where the file has no layer of its own.
+            if (!database.LayerTable.Has("0"))
+            {
+                AddContinuous(database);
+                database.LayerTable.Add(new DxfLayerTableRecord { Name = "0" });
+            }
+
+            var legal = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            if (current != null && CadCommands.IsOfReference(current))
+            {
+                database.Clayer =
+                    ownOfReference ? "0"
+                    : own != null ? own.Name
+                    : LegalLayer(database, current, legal);
+            }
+
+            foreach (DxfLayerTableRecord layer in database.LayerTable)
+            {
+                if (!CadCommands.IsOfReference(layer.Name) && CadCommands.IsOfReference(layer.LinetypeName))
+                {
+                    AddContinuous(database);
+                    layer.LinetypeName = "Continuous";
+                }
+            }
+
+            if (CadCommands.IsOfReference(database.Dimstyle))
+            {
+                database.Dimstyle = DimensionFallback(database);
+            }
+
+            if (CadCommands.IsOfReference(database.Textstyle))
+            {
+                database.Textstyle = TextFallback(database);
+            }
+
+            foreach (DxfEntity entity in NamingObjects(database).ToList())
+            {
+                LetGo(database, entity, legal);
+
+                if (entity is DxfBlockReference reference)
+                {
+                    foreach (DxfAttributeReference attribute in reference.AttributeCollection)
+                    {
+                        LetGo(database, attribute, legal);
+                    }
+                }
+            }
+
+            return database;
+        }
+
+        // The layer the file gets for a name with a | that has no record: one of the legal name, numbered past those the
+        // drawing has, as Bind names a layer of a reference, with _ for the other characters no layer can have.
+        private static string LegalLayer(DxfDatabase database, string lost, Dictionary<string, string> made)
+        {
+            if (made.TryGetValue(lost, out string name))
+            {
+                return name;
+            }
+
+            int number = 0;
+            var barred = new string(
+                lost.Select(c =>
+                        c != '|' && (char.IsControl(c) || CadLayerEditor.InvalidNameCharacters.Contains(c)) ? '_' : c
+                    )
+                    .ToArray()
+            );
+
+            do
+            {
+                name = barred.Replace("|", "$" + number++.ToString(CultureInfo.InvariantCulture) + "$");
+            } while (database.LayerTable.Has(name));
+
+            AddContinuous(database);
+            database.LayerTable.Add(new DxfLayerTableRecord { Name = name });
+            made.Add(lost, name);
+            return name;
+        }
+
+        private static void LetGo(DxfDatabase database, DxfEntity entity, Dictionary<string, string> legal)
+        {
+            if (CadCommands.IsOfReference(entity.Linetype))
+            {
+                entity.Linetype = "ByLayer";
+            }
+
+            // AutoCAD 2021 makes a record for a layer the file has none of, and its audit then refuses the | of this one.
+            if (Lost(database.LayerTable, entity.Layer))
+            {
+                entity.Layer = LegalLayer(database, entity.Layer, legal);
+            }
+
+            switch (entity)
+            {
+                case DxfDimension dimension when Lost(database.DimStyleTable, dimension.DimensionStyleName):
+                    dimension.DimensionStyleName = DimensionFallback(database);
+                    break;
+                case DxfLeader leader when Lost(database.DimStyleTable, leader.DimensionStyleName):
+                    leader.DimensionStyleName = DimensionFallback(database);
+                    break;
+                case DxfTolerance tolerance when Lost(database.DimStyleTable, tolerance.DimensionStyleName):
+                    tolerance.DimensionStyleName = DimensionFallback(database);
+                    break;
+                case DxfDBText text when Lost(database.TextStyleTable, text.TextStyleName):
+                    text.TextStyleName = TextFallback(database);
+                    break;
+                case DxfMText text when Lost(database.TextStyleTable, text.TextStyleName):
+                    text.TextStyleName = TextFallback(database);
+                    break;
+            }
+        }
+
+        // Standard, else the first style that is no reference's, else AutoCAD's Standard, added.
+        private static string Fallback(DxfSymbolTable table) =>
+            table.Has("Standard")
+                ? "Standard"
+                : table
+                    .Cast<DxfSymbolTableRecord>()
+                    .Select(r => r.Name)
+                    .FirstOrDefault(n => !string.IsNullOrEmpty(n) && !CadCommands.IsOfReference(n));
+
+        private static string DimensionFallback(DxfDatabase database)
+        {
+            string name = Fallback(database.DimStyleTable);
+
+            if (name == null)
+            {
+                DxfDimStyleTableRecord style = database.GetDimstyleData();
+                style.Name = name = "Standard";
+                database.DimStyleTable.Add(style);
+            }
+
+            return name;
+        }
+
+        private static string TextFallback(DxfDatabase database)
+        {
+            string name = Fallback(database.TextStyleTable);
+
+            if (name == null)
+            {
+                name = "Standard";
+                database.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = name, FileName = "txt" });
+            }
+
+            return name;
+        }
+
+        private static void AddContinuous(DxfDatabase database)
+        {
+            if (!database.LinetypeTable.Has("Continuous"))
+            {
+                database.LinetypeTable.Add(new DxfLinetypeTableRecord { Name = "Continuous" });
+            }
         }
 
         /// <summary>

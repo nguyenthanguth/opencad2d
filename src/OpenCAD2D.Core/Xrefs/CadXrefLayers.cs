@@ -221,7 +221,8 @@ namespace OpenCAD2D
             {
                 string own = layer.Name;
 
-                if (own == "0" || own.IndexOf('|') >= 0)
+                // A layer of AutoCAD's own, *ADSK_CONSTRAINTS, is none of the reference's: AutoCAD 2021 writes no x|*ADSK_...
+                if (own == "0" || own.StartsWith("*", StringComparison.Ordinal) || own.IndexOf('|') >= 0)
                 {
                     continue;
                 }

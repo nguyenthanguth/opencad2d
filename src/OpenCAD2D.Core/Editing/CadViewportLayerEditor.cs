@@ -571,7 +571,7 @@ namespace OpenCAD2D
                 );
             }
 
-            if (!document.Database.LinetypeTable.Has(wanted))
+            if (!CadLinetypes.CanBeGiven(document.Database, wanted))
             {
                 return CadEditResult.Refuse(
                     "The drawing has no linetype \"" + wanted + "\": load it into the drawing first."

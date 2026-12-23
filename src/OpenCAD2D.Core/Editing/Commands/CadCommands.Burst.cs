@@ -122,6 +122,7 @@ namespace OpenCAD2D
                 try
                 {
                     exploded = insert.Explode();
+                    CadTableEditor.ScaleStyledWords(insert, exploded);
                 }
                 catch (NotSupportedException)
                 {
@@ -212,30 +213,38 @@ namespace OpenCAD2D
             // 50, 41, 51, 7, 71, 72, 73, 11, 74 only (no 440 transparency or 370 lineweight), so both default to ByLayer.
             text.Transparency = DxfTransparency.ByLayer;
             text.LineWeight = DxfLineWeight.ByLayer;
-            text.Normal = attribute.Normal;
-            text.Thickness = attribute.Thickness;
-            text.TextString = attribute.TextString;
-            text.Position = attribute.Position;
-            text.Height = attribute.Height;
-            text.Rotation = attribute.Rotation;
-            text.WidthFactor = attribute.WidthFactor;
-            text.Oblique = attribute.Oblique;
-            text.IsMirroredInX = attribute.IsMirroredInX;
-            text.IsMirroredInY = attribute.IsMirroredInY;
-
-            if (!string.IsNullOrEmpty(attribute.TextStyleName))
-            {
-                text.TextStyleName = attribute.TextStyleName;
-            }
-
-            if (!attribute.IsDefaultAlignment)
-            {
-                text.HorizontalMode = attribute.HorizontalMode;
-                text.VerticalMode = attribute.VerticalMode;
-                text.AlignmentPoint = attribute.AlignmentPoint;
-            }
-
+            CopyLettering(attribute, text);
             return text;
+        }
+
+        /// <summary>
+        /// Gives a text, an attribute or its definition the words of another and how they are written: where, how high and
+        /// wide, turned, slanted, mirrored, in which style and how they are justified.
+        /// </summary>
+        private static void CopyLettering(DxfDBText from, DxfDBText to)
+        {
+            to.Normal = from.Normal;
+            to.Thickness = from.Thickness;
+            to.TextString = from.TextString;
+            to.Position = from.Position;
+            to.Height = from.Height;
+            to.Rotation = from.Rotation;
+            to.WidthFactor = from.WidthFactor;
+            to.Oblique = from.Oblique;
+            to.IsMirroredInX = from.IsMirroredInX;
+            to.IsMirroredInY = from.IsMirroredInY;
+
+            if (!string.IsNullOrEmpty(from.TextStyleName))
+            {
+                to.TextStyleName = from.TextStyleName;
+            }
+
+            if (!from.IsDefaultAlignment)
+            {
+                to.HorizontalMode = from.HorizontalMode;
+                to.VerticalMode = from.VerticalMode;
+                to.AlignmentPoint = from.AlignmentPoint;
+            }
         }
     }
 }

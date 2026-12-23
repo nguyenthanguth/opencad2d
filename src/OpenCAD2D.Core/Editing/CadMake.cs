@@ -1267,7 +1267,7 @@ namespace OpenCAD2D
                     !string.Equals(linetype, "BYLAYER", StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(linetype, "BYBLOCK", StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(linetype, "CONTINUOUS", StringComparison.OrdinalIgnoreCase)
-                    && !document.Database.LinetypeTable.Has(linetype)
+                    && !CadLinetypes.CanBeGiven(document.Database, linetype)
                 )
                 {
                     throw new ArgumentException("The drawing has no linetype " + linetype + ".");

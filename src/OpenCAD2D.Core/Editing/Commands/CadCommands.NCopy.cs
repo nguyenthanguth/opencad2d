@@ -76,11 +76,7 @@ namespace OpenCAD2D
                 }
             }
 
-            var sources = picked
-                .Where(p => !(p.Entity is DxfAttributeReference))
-                .Select(p => NestedSource.Of(p, bind))
-                .Where(s => s != null)
-                .ToList();
+            var sources = picked.Select(p => NestedSource.Of(p, bind)).Where(s => s != null).ToList();
             int invalid = picked.Count - sources.Count;
 
             if (invalid > 0)
@@ -125,7 +121,7 @@ namespace OpenCAD2D
                 {
                     foreach (NestedSource source in sources)
                     {
-                        foreach (DxfEntity copy in source.CopyInto(c.Space.Block))
+                        foreach (DxfEntity copy in source.CopyInto(c.Space.Block, c.Document))
                         {
                             copy.TransformBy(move);
                             s.Added(c.Space, copy);
@@ -146,9 +142,23 @@ namespace OpenCAD2D
             private List<DxfEntity> _detached;
             private DxfDatabase _carried;
 
+            // A table is placed once it is in the drawing with a picture of its own, which turns and scales with it.
+            private GeoTransform3 _table;
+
             /// <summary>The object picked, placed; null where it cannot be put where it stands.</summary>
             internal static NestedSource Of(CadDocument.NestedObject found, bool bind)
             {
+                // An attribute of a reference of the space itself stands in the space, in no block: NCOPY does not take it.
+                if (found.Entity is DxfAttributeReference && found.Chain.Count < 2)
+                {
+                    return null;
+                }
+
+                if (found.Entity is DxfTable table && !CadTableEditor.CanDraw(table))
+                {
+                    return null;
+                }
+
                 try
                 {
                     return found.Xref.Length == 0 ? Own(found) : FromXref(found, bind);
@@ -163,25 +173,37 @@ namespace OpenCAD2D
                 }
             }
 
-            internal IEnumerable<DxfEntity> CopyInto(DxfBlockTableRecord owner)
+            internal IEnumerable<DxfEntity> CopyInto(DxfBlockTableRecord owner, CadDocument document)
             {
-                if (_carried != null)
-                {
-                    return _carried
-                        .WblockCloneObjects(_carried.ModelSpace.Where(e => !e.IsErased).ToList(), owner)
-                        .ToList();
-                }
-
                 var copies = new List<DxfEntity>();
 
-                foreach (DxfEntity entity in _detached)
+                if (_carried != null)
                 {
-                    var copy = (DxfEntity)entity.Clone();
-                    owner.AppendEntity(copy);
-                    copies.Add(copy);
+                    copies.AddRange(
+                        _carried.WblockCloneObjects(_carried.ModelSpace.Where(e => !e.IsErased).ToList(), owner)
+                    );
+                }
+                else
+                {
+                    foreach (DxfEntity entity in _detached)
+                    {
+                        var copy = (DxfEntity)entity.Clone();
+                        owner.AppendEntity(copy);
+                        copies.Add(copy);
+                    }
+
+                    CadLeaderNotes.PointToNone(copies);
                 }
 
-                CadLeaderNotes.PointToNone(copies);
+                if (_table is GeoTransform3 placing)
+                {
+                    foreach (DxfTable table in copies.OfType<DxfTable>())
+                    {
+                        CadTableEditor.GiveOwnPicture(table, document);
+                        PlaceTable(table, placing, document);
+                    }
+                }
+
                 return copies;
             }
 
@@ -190,6 +212,24 @@ namespace OpenCAD2D
             // the object is put where the first cell has it.
             private static NestedSource Own(CadDocument.NestedObject found)
             {
+                // An attribute stands beside its reference, not in a block: where the pick found it, it is placed.
+                if (found.Entity is DxfAttributeReference attribute)
+                {
+                    return new NestedSource
+                    {
+                        _detached = new List<DxfEntity> { Placed(DefinitionOf(attribute), found.Placing) },
+                    };
+                }
+
+                if (found.Entity is DxfTable table)
+                {
+                    return new NestedSource
+                    {
+                        _detached = new List<DxfEntity> { table },
+                        _table = found.Placing,
+                    };
+                }
+
                 DxfBlockReference reference = found.Chain[0];
 
                 for (int i = 1; reference != null && i < found.Chain.Count; i++)
@@ -219,13 +259,100 @@ namespace OpenCAD2D
                 return new NestedSource { _detached = placed };
             }
 
+            // AutoCAD 2021's NCOPY puts a table out of an insert at the image of its point, along the image of its direction, and
+            // never mirrored: its rows run below that direction. Its columns are scaled as the insert scales them along the
+            // direction and its rows as it scales them across; scaled alike, its words are scaled too, else they are as high as
+            // they were. The table is in the drawing and alone names its picture, which TransformBy then turns and scales.
+            private static void PlaceTable(DxfTable table, GeoTransform3 placing, CadDocument document)
+            {
+                GeoPoint3 position = table.Position;
+                GeoVector3 along = table.Direction.Divide(table.Direction.Length);
+                GeoVector3 across = table.Normal.CrossProduct(along);
+                GeoPoint3 origin = placing.Transform(position);
+                GeoVector3 x = placing.Transform(position + along) - origin;
+                double wide = x.Length;
+                double high = (placing.Transform(position + across) - origin).Length;
+                double scale = wide;
+
+                if (Math.Abs(wide - high) > 1E-9 * wide)
+                {
+                    scale = 1.0;
+
+                    for (int column = 0; column < table.NumColumns; column++)
+                    {
+                        table.SetColumnWidth(column, table.ColumnWidth(column) * wide);
+                    }
+
+                    for (int row = 0; row < table.NumRows; row++)
+                    {
+                        table.SetRowHeight(row, table.RowHeight(row) * high);
+                    }
+
+                    CadTableEditor.RedrawKeepingRows(table, document);
+                }
+
+                x = x.Divide(wide);
+                GeoVector3 z = placing.Transform(position + table.Normal) - origin;
+                z = z.Divide(z.Length);
+                GeoVector3[] from = { along, across, table.Normal };
+                GeoVector3[] to = { x, z.CrossProduct(x), z };
+                var turn = new double[4, 4];
+
+                for (int i = 0; i < 3; i++)
+                {
+                    for (int j = 0; j < 3; j++)
+                    {
+                        turn[i, j] = scale * Enumerable.Range(0, 3).Sum(k => Part(to[k], i) * Part(from[k], j));
+                    }
+
+                    turn[i, 3] =
+                        Part(origin.ToVector(), i)
+                        - Enumerable.Range(0, 3).Sum(j => turn[i, j] * Part(position.ToVector(), j));
+                }
+
+                turn[3, 3] = 1.0;
+                table.TransformBy(new GeoTransform3(turn));
+
+                double Part(GeoVector3 v, int i) =>
+                    i == 0 ? v.X
+                    : i == 1 ? v.Y
+                    : v.Z;
+            }
+
             private static NestedSource FromXref(CadDocument.NestedObject found, bool bind)
             {
                 var carried = new DxfDatabase(found.Owner.Version);
 
-                foreach (DxfEntity copy in found.Owner.WblockCloneObjects(new[] { found.Entity }, carried.ModelSpace))
+                // An attribute is not cloned alone: the reference that holds it brings its layer and its text style.
+                var attribute = found.Entity as DxfAttributeReference;
+                DxfBlockReference holder = attribute == null ? null : found.Chain[found.Chain.Count - 1];
+                DxfEntity brought = (DxfEntity)holder ?? found.Entity;
+
+                foreach (DxfEntity copy in found.Owner.WblockCloneObjects(new[] { brought }, carried.ModelSpace))
                 {
-                    if (copy is DxfCircle || copy is DxfArc || copy is DxfEllipse)
+                    if (copy is DxfTable)
+                    {
+                        // Placed once it is in the drawing (CopyInto).
+                        continue;
+                    }
+
+                    if (attribute != null)
+                    {
+                        if (copy is DxfBlockReference held)
+                        {
+                            int index = holder
+                                .AttributeCollection.Cast<DxfAttributeReference>()
+                                .TakeWhile(a => !ReferenceEquals(a, attribute))
+                                .Count();
+                            DxfAttributeDefinition definition = DefinitionOf(
+                                held.AttributeCollection.Cast<DxfAttributeReference>().ElementAt(index)
+                            );
+                            carried.ModelSpace.AppendEntity(definition);
+                            definition.TransformBy(found.Placing);
+                            held.Erase();
+                        }
+                    }
+                    else if (copy is DxfCircle || copy is DxfArc || copy is DxfEllipse)
                     {
                         carried.ModelSpace.AppendEntity(Placed(copy, found.Placing));
                         copy.Erase();
@@ -241,7 +368,31 @@ namespace OpenCAD2D
                     BindNames(carried, found.Xref + "$0$");
                 }
 
-                return new NestedSource { _carried = carried };
+                return new NestedSource
+                {
+                    _carried = carried,
+                    _table = found.Entity is DxfTable ? found.Placing : null,
+                };
+            }
+
+            // AutoCAD 2021's console copied an attribute picked in a reference as an attribute definition of its tag, its
+            // value the default and the prompt.
+            private static DxfAttributeDefinition DefinitionOf(DxfAttributeReference attribute)
+            {
+                var definition = new DxfAttributeDefinition();
+                definition.SetPropertiesFrom(attribute);
+                CopyLettering(attribute, definition);
+                definition.Tag = attribute.Tag;
+                definition.Prompt = attribute.TextString;
+                definition.Invisible = attribute.Invisible;
+                definition.LockPositionInBlock = attribute.LockPositionInBlock;
+
+                if (attribute.IsMTextAttribute && attribute.MTextAttribute is DxfMText lines)
+                {
+                    definition.MTextAttributeDefinition = (DxfMText)lines.Clone();
+                }
+
+                return definition;
             }
 
             // Bind names what came with the object after its reference, as AutoCAD 2021 does: the layer XL of ref as

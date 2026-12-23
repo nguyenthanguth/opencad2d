@@ -261,8 +261,9 @@ namespace OpenCAD2D.UnitTest
             Run(Session(document), "-BLOCK", "DOOR", "0,0", "ALL", Enter);
             Assert.DoesNotContain(Names(Wblock(document, ".dxf", "DOOR")), n => n.Contains("|"));
 
-            // The entire drawing keeps its external references' records.
-            Assert.Contains("xr|XD", Names(Wblock(document, ".dxf", "*")));
+            // The entire drawing keeps the record. AutoCAD 2021 refuses a DXF with a dimension style of such a name, so the
+            // file has it as the drawing's own.
+            Assert.Contains("xr$0$XD", Names(Wblock(document, ".dxf", "*")));
         }
 
         [Fact]

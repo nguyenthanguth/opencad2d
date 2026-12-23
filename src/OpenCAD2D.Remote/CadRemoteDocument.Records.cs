@@ -160,6 +160,8 @@ namespace OpenCAD2D.Remote
             if (
                 !string.IsNullOrEmpty(linetype)
                 && !batch.LinetypeTable.Has(linetype)
+                // A linetype of a reference is given to no object: left out here, the object is refused.
+                && linetype.IndexOf('|') < 0
                 && !string.Equals(linetype, "ByLayer", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(linetype, "ByBlock", StringComparison.OrdinalIgnoreCase)
                 && AppHas("LTYPE", linetype)

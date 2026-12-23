@@ -600,7 +600,7 @@ namespace OpenCAD2D.Lisp
                     case "LAYER":
                         string linetype = rest.FindLast(p => p.Key == 6).Value as string ?? "Continuous";
 
-                        if (!database.LinetypeTable.Has(linetype))
+                        if (!CadLinetypes.CanBeGiven(database, linetype))
                         {
                             lisp.Write("Error: Undefined line type " + linetype + " in LayerTableRecord " + name);
                             return null;

@@ -613,6 +613,8 @@ namespace OpenCAD2D
                     // A framed text of a drawing older than R2018 changed takes its border polyline out with it.
                     CadTextBorders.Follow(this, planned, scope);
 
+                    CadTableEditor.GiveOwnPictures(this, scope);
+
                     // The objects constraints tie to what the edit changed move to keep them (or the edit is taken back); what they
                     // move is what the other associations then follow, as if the edit had moved it.
                     List<CadEditRecord> solved = CadConstraints.Follow(this, planned, scope.Records);
