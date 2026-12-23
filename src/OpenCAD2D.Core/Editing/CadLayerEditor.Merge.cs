@@ -99,6 +99,7 @@ namespace OpenCAD2D
 
                 foreach (string name in merged)
                 {
+                    s.Database.MoveUnreadToLayer(name, targetName);
                     EraseLayer(s.Database, name);
                 }
             });
@@ -171,6 +172,7 @@ namespace OpenCAD2D
 
                 foreach (string name in deleted)
                 {
+                    s.Database.DropUnreadOnLayer(name);
                     EraseLayer(s.Database, name);
                 }
             });

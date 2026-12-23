@@ -648,6 +648,30 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Whether the entity is a reference to a block that keeps entities of its DWG the library does not read, which
+        /// exploding it would leave behind; says so, with how many there are. AutoCAD reads them and explodes them with the rest.
+        /// </summary>
+        private static bool KeepsUnread(CadCommandContext c, DxfEntity entity)
+        {
+            DxfBlockTableRecord block = (entity as DxfBlockReference)?.BlockTableRecord;
+            int count = block == null ? 0 : c.Database.UnreadEntityCount(block);
+
+            if (count == 0)
+            {
+                return false;
+            }
+
+            c.Write(
+                count.ToString(CultureInfo.InvariantCulture)
+                    + (count == 1 ? " object" : " objects")
+                    + " of the block \""
+                    + block.Name
+                    + "\" cannot be exploded, not being read from the DWG: the block reference is left as it is."
+            );
+            return true;
+        }
+
+        /// <summary>
         /// Explodes <paramref name="entity"/> using the same rules as the EXPLODE body (associative array, MTEXT, or
         /// <see cref="DxfEntity.Explode"/>), returning null when the entity cannot be exploded.
         /// </summary>
@@ -657,6 +681,11 @@ namespace OpenCAD2D
             IDictionary<string, string> styles
         )
         {
+            if (KeepsUnread(c, entity))
+            {
+                return null;
+            }
+
             try
             {
                 // An MTEXT breaks into its TEXTs where the picture draws them; one in no drawing as the library breaks it.

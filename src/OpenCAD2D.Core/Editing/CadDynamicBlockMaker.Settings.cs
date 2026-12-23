@@ -205,6 +205,7 @@ namespace OpenCAD2D
                     DxfBlockTableRecord from = s.Database.BlockTable[source];
                     DxfBlockTableRecord over = s.Database.BlockTable[name];
                     CadCommands.Redefine(over, s.Database, from);
+                    s.Database.DropUnreadOf(over);
                     CadCommands.CopyBlockProperties(from, over);
                     CadCommands.KeepAnnotative(over, from.Annotative == DxfAnnotativeStates.True);
                 }));

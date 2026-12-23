@@ -818,6 +818,8 @@ namespace OpenCAD2D
                         old.Erase();
                     }
 
+                    // Those of its DWG that are not read are of the old definition too.
+                    s.Database.DropUnreadOf(record);
                     record.Origin = origin;
                 }
                 else
@@ -1650,6 +1652,7 @@ namespace OpenCAD2D
                     if (redefine)
                     {
                         Redefine(s.Database.BlockTable[whole], other, ofFile ? null : other.BlockTable[block]);
+                        s.Database.DropUnreadOf(s.Database.BlockTable[whole]);
                     }
                     else if (ofFile)
                     {
@@ -1686,6 +1689,16 @@ namespace OpenCAD2D
                 if (redefine && c.Database.BlockTable.Has(whole))
                 {
                     c.Write("Block \"" + c.Database.BlockTable[whole].Name + "\" redefined");
+                }
+
+                // A block the drawing had already and keeps was not copied at all.
+                if (ofFile)
+                {
+                    SayNotCopied(c, other, other.ModelSpace, other.ModelSpace);
+                }
+                else
+                {
+                    SayNotCopied(c, other, Array.Empty<DxfEntity>(), other.BlockTable[block]);
                 }
             }
 
@@ -1777,6 +1790,49 @@ namespace OpenCAD2D
             {
                 c.Write("Cannot read " + file + ": " + exception.Message);
                 return null;
+            }
+        }
+
+        /// <summary>
+        /// Says which entities of a DWG the library does not read were left behind by a copy to another drawing: those of the
+        /// block given, of the blocks the copied entities place and of the blocks placed in these. Says nothing where there
+        /// are none.
+        /// </summary>
+        private static void SayNotCopied(
+            CadCommandContext c,
+            DxfDatabase source,
+            IEnumerable<DxfEntity> copied,
+            DxfBlockTableRecord from = null
+        )
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var blocks = new List<DxfBlockTableRecord>();
+            var waiting = new Stack<DxfEntity>(copied);
+
+            void Take(DxfBlockTableRecord block)
+            {
+                // By its name: a drawing without handles has none to tell blocks apart by.
+                if (block != null && seen.Add(block.Name))
+                {
+                    blocks.Add(block);
+
+                    foreach (DxfEntity entity in block)
+                    {
+                        waiting.Push(entity);
+                    }
+                }
+            }
+
+            Take(from);
+
+            while (waiting.Count > 0)
+            {
+                Take((waiting.Pop() as DxfBlockReference)?.BlockTableRecord);
+            }
+
+            if (source.UnreadEntitiesNotCopied(blocks) is string said)
+            {
+                c.Write(said);
             }
         }
 
@@ -3248,7 +3304,8 @@ namespace OpenCAD2D
                         Directory.CreateDirectory(folder);
                     }
 
-                    leftOut = CadDrawingFile.Save(target, full);
+                    var told = new List<string>();
+                    leftOut = CadDrawingFile.Save(target, full, null, told, null);
                     GeometryHelperLog.Info(
                         "CadCommands: WBLOCK wrote "
                             + writtenCount.ToString(CultureInfo.InvariantCulture)
@@ -3257,6 +3314,22 @@ namespace OpenCAD2D
                             + "."
                     );
                     fileWritten = true;
+
+                    foreach (string sentence in told)
+                    {
+                        c.Write(sentence);
+                    }
+
+                    // A file of the whole drawing keeps them as the drawing does; one of a block or of objects takes copies.
+                    if (request.Source != CadWriteBlockSource.EntireDrawing)
+                    {
+                        SayNotCopied(
+                            c,
+                            c.Database,
+                            entities,
+                            blockName == null ? null : c.Database.BlockTable[blockName]
+                        );
+                    }
                 }
                 catch (Exception exception)
                     when (exception is IOException

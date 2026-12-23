@@ -39,6 +39,9 @@ namespace OpenCAD2D
             {
                 document.SaveCopy(temporary, null);
                 CadDocument copy = CadDocument.Open(temporary);
+
+                // What the DWG the drawing came from holds unread is no part of the DXF, and goes to the DWG written from here.
+                copy.Database.CarryUnread(document.Database);
                 copy.SaveAs(full, code, null);
                 return (copy.LeftOutOfDwg ?? string.Empty)
                     .Replace("\r", string.Empty)
