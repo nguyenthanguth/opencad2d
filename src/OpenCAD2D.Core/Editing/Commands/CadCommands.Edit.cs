@@ -648,27 +648,64 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Whether the entity is a reference to a block that keeps entities of its DWG the library does not read, which
-        /// exploding it would leave behind; says so, with how many there are. AutoCAD reads them and explodes them with the rest.
+        /// Whether exploding the entity would lose objects, which is then said and the entity left whole; see
+        /// <see cref="LostByExploding"/>. An associative array breaks into its source objects, which loses none.
         /// </summary>
-        private static bool KeepsUnread(CadCommandContext c, DxfEntity entity)
+        private static bool LosesByExploding(CadCommandContext c, DxfEntity entity)
         {
-            DxfBlockTableRecord block = (entity as DxfBlockReference)?.BlockTableRecord;
-            int count = block == null ? 0 : c.Database.UnreadEntityCount(block);
+            string lost =
+                entity is DxfBlockReference insert && CadArrays.Find(c.Database, insert) == null
+                    ? LostByExploding(insert)
+                    : null;
+
+            if (lost != null)
+            {
+                c.Write(lost + ": the block reference is left as it is.");
+            }
+
+            return lost != null;
+        }
+
+        /// <summary>
+        /// What exploding a block reference would leave behind, as a sentence without its end, such as
+        /// <c>2 objects of the block "PART" cannot be exploded (3DSOLID 1, PLANESURFACE 1)</c>; null where nothing is lost,
+        /// and where the reference cannot be exploded at all, which the explode itself says. Entities of a DWG that are not
+        /// read, and solids, shapes and surfaces that cannot be moved, are what is lost: AutoCAD explodes them with the rest.
+        /// </summary>
+        internal static string LostByExploding(DxfBlockReference insert)
+        {
+            SortedDictionary<string, int> lost;
+
+            try
+            {
+                lost = insert.LostByExplode();
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is InvalidOperationException
+                    || exception is NotSupportedException
+                )
+            {
+                return null;
+            }
+
+            int count = lost.Values.Sum();
 
             if (count == 0)
             {
-                return false;
+                return null;
             }
 
-            c.Write(
-                count.ToString(CultureInfo.InvariantCulture)
-                    + (count == 1 ? " object" : " objects")
-                    + " of the block \""
-                    + block.Name
-                    + "\" cannot be exploded, not being read from the DWG: the block reference is left as it is."
-            );
-            return true;
+            return count.ToString(CultureInfo.InvariantCulture)
+                + (count == 1 ? " object" : " objects")
+                + " of the block \""
+                + insert.Name
+                + "\" cannot be exploded ("
+                + string.Join(
+                    ", ",
+                    lost.Select(kind => kind.Key + " " + kind.Value.ToString(CultureInfo.InvariantCulture))
+                )
+                + ")";
         }
 
         /// <summary>
@@ -681,7 +718,7 @@ namespace OpenCAD2D
             IDictionary<string, string> styles
         )
         {
-            if (KeepsUnread(c, entity))
+            if (LosesByExploding(c, entity))
             {
                 return null;
             }

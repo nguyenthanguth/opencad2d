@@ -106,7 +106,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            if (KeepsUnread(c, insert))
+            if (LosesByExploding(c, insert))
             {
                 return null;
             }

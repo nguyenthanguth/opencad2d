@@ -203,6 +203,279 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        [Fact]
+        public void TheSheetOfPaperSpaceDeleted_LeavesTheNextSheetItsOwn()
+        {
+            CadDocument document = Drawing(out _);
+            DxfDatabase database = document.Database;
+            CadCommandSession session = Session(document);
+
+            if (!database.BlockTable.Has("*Paper_Space0"))
+            {
+                Run(session, "-LAYOUT", "New", "Two");
+            }
+
+            Keep(database, 0xFFF1, database.BlockTable["*Paper_Space"]);
+            Keep(database, 0xFFF2, database.BlockTable["*Paper_Space0"]);
+            string first = database.Layouts.Single(l => l.BlockTableRecord.Name == "*Paper_Space").LayoutName;
+
+            // Opened as it now stands, so that the step undone to holds what was put in.
+            document = CadDocument.From(database, "kept.dxf");
+            database = document.Database;
+            session = Session(document);
+
+            Run(session, "-LAYOUT", "Delete", first);
+
+            Assert.Equal(new[] { 0xFFF0UL, 0xFFF2UL }, KeptHandles(database));
+            Assert.Equal(1, Kept(document, "*Paper_Space"));
+
+            Run(session, "U");
+
+            Assert.Equal(new[] { 0xFFF0UL, 0xFFF1UL, 0xFFF2UL }, KeptHandles(document.Database));
+            Assert.Equal(1, Kept(document, "*Paper_Space"));
+            Assert.Equal(1, Kept(document, "*Paper_Space0"));
+        }
+
+        [Fact]
+        public void ASheetCopied_SaysWhatIsNotCopied()
+        {
+            CadDocument document = Drawing(out _);
+            DxfDatabase database = document.Database;
+            Keep(database, 0xFFF1, database.BlockTable["*Paper_Space"]);
+            string first = database.Layouts.Single(l => l.BlockTableRecord.Name == "*Paper_Space").LayoutName;
+            CadCommandSession session = Session(document);
+
+            Run(session, "-LAYOUT", "Copy", first, "Copied");
+
+            Assert.True(
+                session.History.Any(line => line.Contains("not copied: " + Name + " 1")),
+                string.Join("\n", session.History)
+            );
+        }
+
+        [Fact]
+        public void ALayerOnlyNamedByIt_IsDeleted_ButNotPurged()
+        {
+            CadDocument document = Drawing(out _);
+            DxfDatabase database = document.Database;
+            database.LayerTable.Add(new DxfLayerTableRecord { Name = "T" });
+            object raw = Raws(database)[0];
+            var data = (IList)raw.GetType().GetField("ExtendedData").GetValue(raw);
+            byte[] values = new byte[9];
+            values[0] = 3;
+            Array.Copy(
+                Enumerable.Reverse(BitConverter.GetBytes(Hex(database.LayerTable["T"].Handle))).ToArray(),
+                0,
+                values,
+                1,
+                8
+            );
+            data.Add(new KeyValuePair<ulong, byte[]>(Hex(AppHandle(database, "OWNAPP")), values));
+            CadCommandSession session = Session(document);
+
+            Run(session, "-PURGE", "Layers", "*", "No");
+            Assert.True(document.Database.LayerTable.Has("T"), string.Join("\n", session.History));
+
+            Run(session, "-LAYDEL", "Name", "T", Enter, "Yes");
+
+            Assert.False(document.Database.LayerTable.Has("T"), string.Join("\n", session.History));
+            Assert.Equal(1, Kept(document));
+        }
+
+        [Fact]
+        public void ADwgCopyOfTheDrawing_HoldsAnObjectNotReadThatADictionaryNames()
+        {
+            CadDocument document = Drawing(out _);
+            document.Database.GroupDictionary.SetAt("G", new DxfGroup());
+            string text = document.Database.ToText().Replace("\r\n", "\n");
+
+            // An object not read, as a DWG read one has it: of the named object dictionary, under the name GB.
+            string at = "\nACAD_GROUP\n350\n";
+            Assert.Contains(at, text);
+            int entry = text.LastIndexOf("\n  3\nACAD_GROUP\n", StringComparison.Ordinal);
+            entry = entry >= 0 ? entry : text.LastIndexOf("\n3\nACAD_GROUP\n", StringComparison.Ordinal);
+            Assert.True(entry >= 0, "The dictionary of the named objects is wanted.");
+            text = text.Insert(entry, "\n  3\nGB\n350\nFFF1");
+            string thingClass =
+                "\n0\nCLASS\n1\nGBOBJECT\n2\nGbObject\n3\nObjectDBX Classes\n90\n0\n91\n1\n280\n0\n281\n0";
+            DxfDatabase back = DxfDatabase.Parse(
+                text.Insert(text.IndexOf("\nCLASSES\n", StringComparison.Ordinal) + 8, thingClass)
+            );
+            var raws = (IList)Activator.CreateInstance(Raws(document.Database).GetType());
+            object kept = Raws(document.Database)[0];
+            raws.Add(kept);
+            object thing = kept.GetType()
+                .GetMethod("OwnedBy", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(kept, new object[] { Hex(Root(text)) });
+            thing.GetType().GetField("Handle").SetValue(thing, 0xFFF1UL);
+            thing.GetType().GetField("Entity").SetValue(thing, null);
+            thing.GetType().GetField("Name").SetValue(thing, "GBOBJECT");
+            raws.Add(thing);
+            Unread(back, raws);
+
+            using (var files = new Files())
+            {
+                // Written by a save, so that the drawing copied is one read from a DWG.
+                CadDocument.From(back, "kept.dxf").SaveAs(files.Path("kept.dwg"), null);
+                CadCopyWriter.Write(CadDocument.Open(files.Path("kept.dwg")), files.Path("copy.dwg"), "dwg", null);
+
+                Assert.Equal(
+                    new[] { 0xFFF0UL, 0xFFF1UL },
+                    KeptHandles(CadDocument.Open(files.Path("copy.dwg")).Database)
+                );
+            }
+        }
+
+        // The handle of the named object dictionary: the first object of the section OBJECTS.
+        private static string Root(string text)
+        {
+            int objects = text.IndexOf("\nOBJECTS\n", StringComparison.Ordinal);
+            int handle = text.IndexOf("\n5\n", objects, StringComparison.Ordinal);
+            handle =
+                handle >= 0 && handle < objects + 80
+                    ? handle + 3
+                    : text.IndexOf("\n  5\n", objects, StringComparison.Ordinal) + 5;
+            return text.Substring(handle, text.IndexOf('\n', handle) - handle).Trim();
+        }
+
+        [Fact]
+        public void APropertyOfADynamicBlockChanged_SaysWhatItsCopyDoesNotShow()
+        {
+            DxfDatabase database = Drawing(out _).Database;
+            var block = new DxfBlockTableRecord { Name = "OC_DOOR", Origin = new GeoPoint3(0, 0, 0) };
+            database.BlockTable.Add(block);
+            var leaf = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(90, 0, 0));
+            block.AppendEntity(leaf);
+            DxfBlockFlipParameter hand = block.AddFlipParameter(
+                "Hand",
+                "Which way the door opens",
+                new GeoPoint3(0, 0, 0),
+                new GeoPoint3(0, 50, 0)
+            );
+            block.AddFlipAction(hand, new[] { leaf });
+            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+            database.ModelSpace.AppendEntity(insert);
+            Keep(database, 0xFFF3, block);
+            CadDocument document = CadDocument.From(database, "door.dxf");
+
+            CadEditResult result = CadDynamicBlocks.SetProperty(document, new[] { insert.Handle }, "Hand", "1");
+
+            Assert.True(result.Succeeded, result.Message);
+            Assert.Contains(
+                (IReadOnlyList<string>)
+                    typeof(CadEditResult)
+                        .GetProperty("Notices", BindingFlags.NonPublic | BindingFlags.Instance)
+                        .GetValue(result),
+                notice => notice.Contains("1 object of the block \"OC_DOOR\"")
+            );
+        }
+
+        [Fact]
+        public void ASolidInABlock_LeavesItsReferenceWhole_AndSaysWhy()
+        {
+            CadDocument document = Solid();
+            CadCommandSession session = Session(document);
+            string insert = document.Database.ModelSpace.OfType<DxfBlockReference>().Single().Handle;
+
+            Run(session, "EXPLODE", new[] { insert }, Enter);
+            Run(session, "BURST", new[] { insert }, Enter);
+
+            Assert.Single(document.Database.ModelSpace);
+            Assert.Equal(
+                2,
+                session.History.Count(line =>
+                    line.Contains("1 object of the block \"B\" cannot be exploded (3DSOLID 1)")
+                )
+            );
+        }
+
+        [Fact]
+        public void ASolidInABlock_IsAskedAboutBeforeItIsInsertedExploded()
+        {
+            CadDocument document = Solid();
+            CadCommandSession session = Session(document);
+
+            Run(session, "-INSERT", "*B", "No");
+
+            Assert.True(
+                session.History.Any(line => line.Contains("Block cannot be exploded. Insert as block?")),
+                string.Join("\n", session.History)
+            );
+            Assert.Single(document.Database.ModelSpace);
+        }
+
+        [Fact]
+        public void ASolidInABlock_MakesVlaExplodeRefuse()
+        {
+            CadDocument document = Solid();
+            CadCommandSession session = Session(document);
+
+            Run(session, "(progn (vl-load-com) (vla-explode (vlax-ename->vla-object (entlast))))");
+
+            Assert.True(
+                session.History.Any(line => line.Contains("cannot be exploded (3DSOLID 1)")),
+                string.Join("\n", session.History)
+            );
+            Assert.Single(document.Database.ModelSpace);
+        }
+
+        // A block B of a solid and a line, and an INSERT of it.
+        private static CadDocument Solid() =>
+            CadDocument.From(
+                DxfDatabase.Parse(
+                    "0\nSECTION\n2\nBLOCKS\n0\nBLOCK\n8\n0\n2\nB\n70\n0\n10\n0\n20\n0\n"
+                        + "0\n3DSOLID\n8\n0\n100\nAcDbModelerGeometry\n70\n1\n"
+                        + "0\nLINE\n8\n0\n10\n0\n20\n0\n11\n9\n21\n0\n"
+                        + "0\nENDBLK\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nINSERT\n8\n0\n2\nB\n10\n0\n20\n0\n"
+                        + "0\nENDSEC\n0\nEOF\n"
+                ),
+                "solid.dxf"
+            );
+
+        private static IList Raws(DxfDatabase database) =>
+            (IList)
+                typeof(DxfDatabase)
+                    .GetProperty("UnreadState", BindingFlags.NonPublic | BindingFlags.Instance)
+                    .GetValue(database);
+
+        private static void Unread(DxfDatabase database, object raws) =>
+            typeof(DxfDatabase)
+                .GetProperty("UnreadState", BindingFlags.NonPublic | BindingFlags.Instance)
+                .SetValue(database, raws);
+
+        private static ulong[] KeptHandles(DxfDatabase database) =>
+            Raws(database)
+                .Cast<object>()
+                .Select(raw => (ulong)raw.GetType().GetField("Handle").GetValue(raw))
+                .OrderBy(handle => handle)
+                .ToArray();
+
+        // A copy of the kept entity of the handle given, in the block.
+        private static void Keep(DxfDatabase database, ulong handle, DxfBlockTableRecord block)
+        {
+            IList now = Raws(database);
+            var list = (IList)Activator.CreateInstance(now.GetType());
+
+            foreach (object raw in now)
+            {
+                list.Add(raw);
+            }
+
+            object copy = now[0]
+                .GetType()
+                .GetMethod("OwnedBy", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(now[0], new object[] { Hex(block.Handle) });
+            copy.GetType().GetField("Handle").SetValue(copy, handle);
+            list.Add(copy);
+            Unread(database, list);
+        }
+
+        private static int Kept(CadDocument document, string block) =>
+            (int)
+                typeof(DxfDatabase)
+                    .GetMethod("UnreadEntityCount", BindingFlags.NonPublic | BindingFlags.Instance)
+                    .Invoke(document.Database, new object[] { document.Database.BlockTable[block] });
+
         // Whether a DXF saved of the drawing as it stands says the entity is left out.
         private static bool SaysLeftOut(CadDocument document)
         {

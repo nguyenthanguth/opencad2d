@@ -1366,7 +1366,17 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (explode && !c.Database.BlockTable[name].Explodable)
+            string lost =
+                explode && c.Database.BlockTable[name].Explodable
+                    ? LostByExploding(new DxfBlockReference(new GeoPoint3(0.0, 0.0, 0.0), c.Database.BlockTable[name]))
+                    : null;
+
+            if (lost != null)
+            {
+                c.Write(lost + ".");
+            }
+
+            if (explode && (lost != null || !c.Database.BlockTable[name].Explodable))
             {
                 yield return CadPrompt
                     .ForKeyword("Block cannot be exploded. Insert as block?", new[] { "Yes", "No" }, "N")
@@ -2428,6 +2438,16 @@ namespace OpenCAD2D
                 if (!block.Explodable)
                 {
                     throw new InvalidOperationException("The block " + name + " may not be exploded.");
+                }
+
+                // What the scales given would lose: the block is left inserted, not exploded.
+                string left = LostByExploding(insert);
+
+                if (left != null)
+                {
+                    c.Write(left + ": the block reference is left as it is.");
+                    FillInsert(s, space, insert, block, values);
+                    return;
                 }
 
                 var explodedDimensions = new List<DxfDimension>();

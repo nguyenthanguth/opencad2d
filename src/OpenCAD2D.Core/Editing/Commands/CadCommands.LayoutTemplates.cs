@@ -161,7 +161,7 @@ namespace OpenCAD2D
                 c.Write("The specified layout(s) were not found in " + file + ".");
             }
 
-            c.Apply(
+            CadEditResult imported = c.Apply(
                 new[]
                 {
                     new CadEditRecord(
@@ -184,6 +184,14 @@ namespace OpenCAD2D
                     }
                 }
             );
+
+            if (imported.Succeeded)
+            {
+                foreach (DxfLayout sheet in chosen)
+                {
+                    SayNotCopied(c, source, sheet.BlockTableRecord, sheet.BlockTableRecord);
+                }
+            }
         }
 
         /// <summary>The file a template is typed as: as typed, else from the drawing's folder, a name with no drawing extension given .dwt; null where there is none.</summary>

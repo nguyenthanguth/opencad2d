@@ -1032,6 +1032,12 @@ namespace OpenCAD2D.Lisp
         {
             DxfEntity source = EntityOf(target);
             IReadOnlyList<DxfEntity> pieces;
+            string lost = source is DxfBlockReference reference ? CadCommands.LostByExploding(reference) : null;
+
+            if (lost != null)
+            {
+                throw Automation(lost + ".");
+            }
 
             try
             {

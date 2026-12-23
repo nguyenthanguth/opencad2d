@@ -2089,6 +2089,36 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>The drawing as a copy of it is written, to be saved without changing this one: see <see cref="CadCopyWriter"/>.</summary>
+        internal DxfDatabase StateForCopy()
+        {
+            ThrowIfDryRun();
+
+            if (_groupDepth > 0)
+            {
+                throw new InvalidOperationException("A command is running: end it before saving.");
+            }
+
+            _ucs?.WriteTo(Database);
+            _tiles?.WriteTo(Database);
+            List<DxfEntity> hidden = ShowIsolated();
+
+            try
+            {
+                using (MinimizedForOutput())
+                {
+                    return CadDrawingFile.StateOf(Database);
+                }
+            }
+            finally
+            {
+                foreach (DxfEntity entity in hidden)
+                {
+                    entity.Visible = false;
+                }
+            }
+        }
+
         /// <summary>
         /// Gets the version the drawing was last saved as by <see cref="SaveAs(string, string, IProgress{double})"/> and is saved
         /// as again: AC1032 for AutoCAD 2018, and so on; null where it was not saved so, its own version then, which a DWG is

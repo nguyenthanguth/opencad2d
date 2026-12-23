@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 
 namespace OpenCAD2D
@@ -13,8 +12,9 @@ namespace OpenCAD2D
     internal static class CadCopyWriter
     {
         /// <summary>
-        /// Writes the copy: a DXF straight from the document, a DWG from a document of its own made from the DXF of it, because the
-        /// writer of a DWG saves a document and makes it the file the document is known by.
+        /// Writes the copy: a DXF straight from the document, a DWG from a document of its own that holds what this one holds,
+        /// the objects of its DWG that are not read with it, because the writer of a DWG saves a document and makes it the file
+        /// the document is known by.
         /// </summary>
         /// <param name="document">The drawing; it is read and never changed, and its own file, name and changes not saved stay as they are.</param>
         /// <param name="full">The full path of the file.</param>
@@ -30,37 +30,13 @@ namespace OpenCAD2D
                 return document.SaveCopy(full, code);
             }
 
-            string temporary = Path.Combine(
-                Path.GetTempPath(),
-                "opencad2d-copy-" + Guid.NewGuid().ToString("N") + ".dxf"
-            );
-
-            try
-            {
-                document.SaveCopy(temporary, null);
-                CadDocument copy = CadDocument.Open(temporary);
-
-                // What the DWG the drawing came from holds unread is no part of the DXF, and goes to the DWG written from here.
-                copy.Database.CarryUnread(document.Database);
-                copy.SaveAs(full, code, null);
-                return (copy.LeftOutOfDwg ?? string.Empty)
-                    .Replace("\r", string.Empty)
-                    .Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)
-                    .Select(l => l.Trim())
-                    .ToList();
-            }
-            finally
-            {
-                try
-                {
-                    if (File.Exists(temporary))
-                    {
-                        File.Delete(temporary);
-                    }
-                }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
+            CadDocument copy = CadDocument.FromSnapshot(document.StateForCopy(), document.FileName, null);
+            copy.SaveAs(full, code, null);
+            return (copy.LeftOutOfDwg ?? string.Empty)
+                .Replace("\r", string.Empty)
+                .Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(l => l.Trim())
+                .ToList();
         }
     }
 }
