@@ -3528,7 +3528,27 @@ and description of its property, whether its actions chain and whether the prope
 set asks `[None/List/Increment]` and then the list, or the increment, minimum and maximum (angles in degrees). A Linear
 parameter from (0, 0) to (100, 0) with its label at (50, -20) is `Linear`, its property `Distance1` (the labels number as
 AutoCAD's do: Distance1, Angle1, Position1), at 100. A Visibility parameter starts the block with one state,
-`VisibilityState0`, showing every object. Lookup is refused with its reason: its table is not in this version.
+`VisibilityState0`, showing every object. looKup asks the location and `Enter number of grips [0/1] <1>:`.
+
+BACTION Lookup asks `Select parameter:` (a lookup parameter; one that has an action already is refused) and opens the new
+action's Property Lookup Table, which BLOOKUPTABLE (`Select lookup action:`) opens again. Input Properties are on the
+left, Lookup Properties on the right; Add Properties lists the properties of the block's other parameters. A cell of an
+input takes a value (angles in the drawing's units) or a list such as `1200, 1300`; a range such as `[600,900]` is
+refused, as AutoCAD 2021 cannot read such a table back. Audit says `No errors found.`, `Empty cell found.`,
+`Invalid data for cell.` or `Duplicate row of input values found.`. Under a lookup column stand what it shows when no
+row fits (`Custom`) and `Allow reverse lookup` or `Read only`. With no window the command asks the input properties of a
+new table, separated by semicolons, and then a line for each row, `values = label`: with the inputs `Width; Height`,
+`900; 2100 = 900 x 2100`.
+
+BGRIPSET asks `Select parameter object:` and `Enter number of grip objects for parameter or reset position
+[0/1/2/Reposition]:`, the numbers being those of the parameter's kind. BCYCLEORDER shows the Insertion Cycling Order
+dialog: the grips Ctrl goes through while INSERT drags the block, each checked or not, in order; with no window, their
+names typed in order (`Distance1 end, Distance1 start`), those left out not cycled through.
+
+MOVE and COPY move and copy the parameters and actions selected: a parameter with its points, label and grips, an action
+its bar. A parameter copied takes the next free name and label (`Distance2`). An action copied alone follows the same
+parameter and works on the same objects; copied with its parameter and objects, it is tied to the copies. A lookup action
+and a visibility, alignment or base point parameter are not copied.
 
 BACTION asks `Enter action type [Array/Lookup/Flip/Move/Rotate/Scale/sTretch/Polar stretch] <Move>:`, `Select parameter:`
 (a pick near the parameter's glyph; one the action cannot follow is refused in AutoCAD's words, `Invalid selection.  Action
@@ -3544,7 +3564,8 @@ XY parameter and between columns) and, for Move, Stretch and Polar stretch,
 keyword or by a pick nearest it: the end, the start point, or a corner of an XY parameter (Xcorner is x of the second point
 and y of the base point, Ycorner the other way), so that the top left corner of a panel given Ycorner follows the vertical
 distance alone. A stretch of the start point moves when the start grip is dragged and stays when the distance is typed, as
-AutoCAD's does. An array follows the second point. A flip stands beside other parameters and actions: a panel 100 by 50 with
+AutoCAD's does. Objects with no point in the frame, as ALL takes, are left out of a stretch and counted on the command
+line. An array follows the second point. A flip stands beside other parameters and actions: a panel 100 by 50 with
 a stretch and a flip about x = 20, flipped and set to 150, has its right edge at -110. A flip may also mirror a part of what
 another action works on where the order of the two does not tell: a move or a stretch along the reflection line, a scale
 about a point on it. So a door whose Width stretches the frame and scales the leaf and its swing about the hinge takes a

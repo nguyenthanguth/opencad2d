@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
@@ -67,7 +68,7 @@ namespace OpenCAD2D
                 {
                     new CadEditRecord(CadEditRecordKind.TableChanged, null, "Visibility state", null, name.Trim()),
                 },
-                s => KeepingConstructionHidden(s, blockName, b => DxfBlockVisibility.Add(b, name, mode, current))
+                s => DxfBlockVisibility.Add(s.Database.BlockTable[blockName], name, mode, current)
             );
         }
 
@@ -206,7 +207,7 @@ namespace OpenCAD2D
                 {
                     foreach (string state in found)
                     {
-                        KeepingConstructionHidden(s, blockName, b => DxfBlockVisibility.Delete(b, state));
+                        DxfBlockVisibility.Delete(s.Database.BlockTable[blockName], state);
                     }
                 }
             );
@@ -245,7 +246,7 @@ namespace OpenCAD2D
                         name.Trim()
                     ),
                 },
-                s => KeepingConstructionHidden(s, blockName, b => DxfBlockVisibility.Move(b, name, places))
+                s => DxfBlockVisibility.Move(s.Database.BlockTable[blockName], name, places)
             );
         }
 
@@ -305,7 +306,6 @@ namespace OpenCAD2D
                     state,
                     visible
                 );
-                CadConstructionGeometry.KeepHidden(block);
             });
 
             if (result.Succeeded)
@@ -377,22 +377,159 @@ namespace OpenCAD2D
                             DxfDynamicBlockWriter.Erase(block, element.Node);
                         }
                     }
-
-                    CadConstructionGeometry.KeepHidden(block);
                 }
             );
         }
 
-        // A change of the visibility states shows the objects of the first one: construction geometry among them stays hidden.
-        private static void KeepingConstructionHidden(
-            CadEditScope s,
-            string blockName,
-            Action<DxfBlockTableRecord> change
+        /// <summary>
+        /// MOVE of parameters and actions of the block open: a parameter with its points, its label and its grips, an action its
+        /// bar. One undo step.
+        /// </summary>
+        /// <param name="handles">The handles of the parameters and actions.</param>
+        /// <param name="by">How far they are moved, millimetres.</param>
+        /// <returns>What came of it: refused where the editor is not open on a block or a handle is of no element.</returns>
+        internal CadEditResult MoveBlockElements(IReadOnlyList<string> handles, GeoVector3 by)
+        {
+            CadBlockEditor editor = _blockEditor;
+
+            if (editor == null || editor.IsCurrentDrawing)
+            {
+                return CadEditResult.Refuse("The Block Editor is not open on a block.");
+            }
+
+            string blockName = editor.Name;
+
+            foreach (string handle in handles)
+            {
+                if (editor.ElementOf(handle) == null)
+                {
+                    return CadEditResult.Refuse("The block has no parameter or action " + handle + ".");
+                }
+            }
+
+            return ApplyEdit(
+                "MOVE",
+                new[]
+                {
+                    new CadEditRecord(
+                        CadEditRecordKind.TableChanged,
+                        null,
+                        "Move parameters and actions",
+                        string.Join(",", handles),
+                        null
+                    ),
+                },
+                s =>
+                {
+                    DxfBlockTableRecord block = s.Database.BlockTable[blockName];
+
+                    List<DxfBlockElement> moved = handles.Select(h => CadBlockAuthoring.Find(block, h)).ToList();
+                    var parameters = new HashSet<int>(moved.Where(e => e.IsParameter).Select(e => e.Node));
+
+                    foreach (string handle in handles)
+                    {
+                        DxfBlockElement element = CadBlockAuthoring.Find(block, handle);
+                        DxfDynamicBlockWriter.Move(element, by);
+
+                        // A stretch moved with its parameter takes its frame with it; its bar moved alone leaves it.
+                        if (!element.IsParameter && parameters.Contains(element.ParameterNode))
+                        {
+                            DxfDynamicBlockWriter.MoveFrame(CadBlockAuthoring.Find(block, handle), by);
+                        }
+                    }
+                }
+            );
+        }
+
+        /// <summary>
+        /// COPY of parameters and actions of the block open. A parameter is copied with its grips, under the next free name and
+        /// labels; an action follows the copy of its parameter where that was copied too, and works on the copies of its
+        /// objects, else on what it did before. One undo step.
+        /// </summary>
+        /// <param name="handles">The handles of the parameters and actions.</param>
+        /// <param name="by">How far the copies stand from them, millimetres.</param>
+        /// <param name="objects">The handles of the objects copied with them, each to its copy's.</param>
+        /// <param name="made">The handles of the copies.</param>
+        /// <returns>
+        /// What came of it: refused where the editor is not open on a block, or an element is one a block has one of or a lookup
+        /// action.
+        /// </returns>
+        internal CadEditResult CopyBlockElements(
+            IReadOnlyList<string> handles,
+            GeoVector3 by,
+            IReadOnlyDictionary<string, string> objects,
+            out List<string> made
         )
         {
-            DxfBlockTableRecord block = s.Database.BlockTable[blockName];
-            change(block);
-            CadConstructionGeometry.KeepHidden(block);
+            var copies = new List<string>();
+            made = copies;
+            CadBlockEditor editor = _blockEditor;
+
+            if (editor == null || editor.IsCurrentDrawing)
+            {
+                return CadEditResult.Refuse("The Block Editor is not open on a block.");
+            }
+
+            string blockName = editor.Name;
+
+            foreach (string handle in handles)
+            {
+                CadAuthoringElement element = editor.ElementOf(handle);
+
+                if (element == null)
+                {
+                    return CadEditResult.Refuse("The block has no parameter or action " + handle + ".");
+                }
+
+                switch (element.Kind)
+                {
+                    case DxfBlockElementKind.Visibility:
+                    case DxfBlockElementKind.Alignment:
+                    case DxfBlockElementKind.BasePoint:
+                    case DxfBlockElementKind.BlockTable:
+                    case DxfBlockElementKind.OtherParameter:
+                    case DxfBlockElementKind.LookupAction:
+                    case DxfBlockElementKind.OtherAction:
+                        return CadEditResult.Refuse(element.TypeName + " " + element.Name + " cannot be copied.");
+                }
+            }
+
+            // Parameters first, so that an action copied with its parameter finds the copy.
+            List<string> ordered = handles.OrderBy(h => editor.ElementOf(h).IsParameter ? 0 : 1).ToList();
+
+            return ApplyEdit(
+                "COPY",
+                new[]
+                {
+                    new CadEditRecord(
+                        CadEditRecordKind.TableChanged,
+                        null,
+                        "Copy parameters and actions",
+                        string.Join(",", handles),
+                        null
+                    ),
+                },
+                s =>
+                {
+                    DxfBlockTableRecord block = s.Database.BlockTable[blockName];
+                    var nodes = new Dictionary<int, int>();
+
+                    foreach (string handle in ordered)
+                    {
+                        DxfBlockElement source = CadBlockAuthoring.Find(block, handle);
+                        int node = source.IsParameter
+                            ? DxfDynamicBlockWriter.CopyParameter(source, by)
+                            : DxfDynamicBlockWriter.CopyAction(source, by, nodes, objects);
+
+                        if (source.IsParameter)
+                        {
+                            nodes[source.Node] = node;
+                        }
+
+                        copies.Add(DxfBlockAuthoring.Elements(block).Find(e => e.Node == node).Handle);
+                    }
+                }
+            );
         }
 
         /// <summary>

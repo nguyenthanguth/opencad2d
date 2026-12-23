@@ -350,7 +350,6 @@ namespace OpenCAD2D
                         // The objects erased in the editor are no longer governed by the visibility parameter nor shown by a state.
                         DxfBlockVisibility.Prune(s.Database.BlockTable[name]);
                         List<string> made = DxfDynamicBlockRepresentation.UpdateAnonymous(s.Database.BlockTable[name]);
-                        made.ForEach(m => CadConstructionGeometry.KeepHidden(s.Database.BlockTable[m]));
 
                         if (made.Count > 0)
                         {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -51,6 +52,9 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("BVSHOW", c => BlockVisibilityObjects(c, true)));
             registry.Add(new CadCommand("BCONSTRUCTION", BlockConstruction));
             registry.Add(new CadCommand("BATTORDER", BlockAttributeOrder));
+            registry.Add(new CadCommand("BLOOKUPTABLE", BlockLookupTable));
+            registry.Add(new CadCommand("BGRIPSET", BlockGripSet));
+            registry.Add(new CadCommand("BCYCLEORDER", BlockCycleOrder));
             registry.Add(new CadCommand("BTESTBLOCK", BlockTest));
             registry.Add(new CadCommand("BAUTHORPALETTE", BlockPalette));
             registry.Add(new CadCommand("BAUTHORPALETTECLOSE", BlockPaletteClose));
@@ -154,6 +158,8 @@ namespace OpenCAD2D
                     return new[] { "Flip" };
                 case "Visibility":
                     return new[] { "visibility" };
+                case "looKup":
+                    return new[] { "lookup" };
                 default:
                     return new string[0];
             }
@@ -178,6 +184,8 @@ namespace OpenCAD2D
                     return new[] { "Flip state" };
                 case "Visibility":
                     return new[] { "Visibility" };
+                case "looKup":
+                    return new[] { "Lookup" };
                 default:
                     return new string[0];
             }
@@ -196,6 +204,8 @@ namespace OpenCAD2D
                     return "Visibility State";
                 case "Base":
                     return "Base Point";
+                case "looKup":
+                    return "Lookup";
                 default:
                     return kind;
             }
@@ -290,9 +300,11 @@ namespace OpenCAD2D
 
                     break;
                 default:
-                    c.Write(
-                        "A lookup parameter works with its lookup table, which the Block Editor of this version does not make."
-                    );
+                    foreach (CadPrompt prompt in LookupParameter(c, editor))
+                    {
+                        yield return prompt;
+                    }
+
                     break;
             }
         }
@@ -1145,9 +1157,11 @@ namespace OpenCAD2D
 
             if (kind == "Lookup")
             {
-                c.Write(
-                    "A lookup action works with its lookup table, which the Block Editor of this version does not make."
-                );
+                foreach (CadPrompt prompt in LookupAction(c, editor))
+                {
+                    yield return prompt;
+                }
+
                 yield break;
             }
 
@@ -1426,7 +1440,7 @@ namespace OpenCAD2D
             double z = editor.Space.Block.Origin.Z;
             GeoPoint2? where = at;
 
-            c.Apply(
+            CadEditResult made = c.Apply(
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, kind + " action", null, null) },
                 s =>
                 {
@@ -1479,6 +1493,11 @@ namespace OpenCAD2D
                     PlaceLast(block, where, z);
                 }
             );
+
+            if (!made.Succeeded)
+            {
+                c.Write(made.Message);
+            }
         }
 
         /// <summary>The newest action of a block put at the point given, at AutoCAD's action location.</summary>
@@ -1577,7 +1596,13 @@ namespace OpenCAD2D
 
             c.Write("Specify objects to stretch");
             yield return CadPrompt.ForSelection("Select objects");
-            IReadOnlyList<string> stretched = c.Input.Handles;
+
+            if (c.Input.Handles.Count == 0)
+            {
+                yield break;
+            }
+
+            List<string> stretched = Reached(c, c.Input.Handles, corner, opposite, polygon);
 
             if (stretched.Count == 0)
             {
@@ -1613,7 +1638,7 @@ namespace OpenCAD2D
             double z = editor.Space.Block.Origin.Z;
             GeoPoint2? where = at;
 
-            c.Apply(
+            CadEditResult made = c.Apply(
                 new[]
                 {
                     new CadEditRecord(
@@ -1663,6 +1688,70 @@ namespace OpenCAD2D
                     PlaceLast(block, where, z);
                 }
             );
+
+            if (!made.Succeeded)
+            {
+                c.Write(made.Message);
+            }
+        }
+
+        /// <summary>
+        /// The objects of a selection a stretch action can hold: those with a point in the frame, of a kind it takes. ALL and a
+        /// window take others too, which are left out and counted on the command line rather than refusing the whole action.
+        /// </summary>
+        private static List<string> Reached(
+            CadCommandContext c,
+            IReadOnlyList<string> selected,
+            GeoPoint2 corner,
+            GeoPoint2 opposite,
+            List<GeoPoint2> polygon
+        )
+        {
+            double slack = Tolerance.Default.EqualPoint;
+            var area = polygon == null ? null : new GeoPolygon2(polygon);
+            var reached = new List<string>();
+            int left = 0;
+
+            foreach (string handle in selected)
+            {
+                DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity == null || entity.IsErased)
+                {
+                    continue;
+                }
+
+                bool inside =
+                    DxfBlockTableRecord
+                        .StretchPoints(entity, true)
+                        ?.Any(p =>
+                            area == null
+                                ? p.X >= Math.Min(corner.X, opposite.X) - slack
+                                    && p.X <= Math.Max(corner.X, opposite.X) + slack
+                                    && p.Y >= Math.Min(corner.Y, opposite.Y) - slack
+                                    && p.Y <= Math.Max(corner.Y, opposite.Y) + slack
+                                : area.Contains(new GeoPoint2(p.X, p.Y), Tolerance.Default)
+                        ) == true;
+
+                if (inside)
+                {
+                    reached.Add(handle);
+                }
+                else
+                {
+                    left++;
+                }
+            }
+
+            if (left > 0)
+            {
+                c.Write(
+                    left.ToString(CultureInfo.InvariantCulture)
+                        + " objects with no point a stretch moves in the frame were left out of the action."
+                );
+            }
+
+            return reached;
         }
 
         /// <summary>Array: the objects, the distance between rows (an XY parameter) and between columns.</summary>
@@ -1783,28 +1872,36 @@ namespace OpenCAD2D
             double rowDistance = rows.Value;
             double columnDistance = columns.Value;
 
-            c.Apply(new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Array action", null, null) }, s =>
-            {
-                DxfBlockTableRecord block = s.Database.BlockTable[blockName];
-                DxfBlockElement parameter = CadBlockAuthoring.Find(block, handle);
-                object typed = parameter?.Parameter
-                    ?? throw new InvalidOperationException("The parameter is no longer in the block.");
+            CadEditResult made = c.Apply(
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Array action", null, null) },
+                s =>
+                {
+                    DxfBlockTableRecord block = s.Database.BlockTable[blockName];
+                    DxfBlockElement parameter = CadBlockAuthoring.Find(block, handle);
+                    object typed = parameter?.Parameter
+                        ?? throw new InvalidOperationException("The parameter is no longer in the block.");
 
-                if (typed is DxfBlockXYParameter xy)
-                {
-                    block.AddArrayAction(xy, entities, columnDistance, rowDistance);
+                    if (typed is DxfBlockXYParameter xy)
+                    {
+                        block.AddArrayAction(xy, entities, columnDistance, rowDistance);
+                    }
+                    else if (typed is DxfBlockLinearParameter linear)
+                    {
+                        block.AddArrayAction(linear, entities, columnDistance);
+                    }
+                    else
+                    {
+                        throw new NotSupportedException(
+                            "An array action follows a linear or an XY parameter in this version."
+                        );
+                    }
                 }
-                else if (typed is DxfBlockLinearParameter linear)
-                {
-                    block.AddArrayAction(linear, entities, columnDistance);
-                }
-                else
-                {
-                    throw new NotSupportedException(
-                        "An array action follows a linear or an XY parameter in this version."
-                    );
-                }
-            });
+            );
+
+            if (!made.Succeeded)
+            {
+                c.Write(made.Message);
+            }
         }
 
         /// <summary>Asks a strictly positive finite distance above the point tolerance, repeating until one is given or the command is cancelled.</summary>

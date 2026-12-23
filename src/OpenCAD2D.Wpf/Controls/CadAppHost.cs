@@ -2138,7 +2138,9 @@ namespace OpenCAD2D.Wpf
         /// attributes, on a tab), <c>bedit[:Name]</c> (Edit Block Definition on a block, the first by default),
         /// <c>bsaveas[:Name]</c> (the same window titled Save Block As), <c>bvstate</c> (the Visibility States dialog over the Block Editor
         /// the lines opened), <c>battorder</c> (the Attribute Order dialog
-        /// over it), <c>bauthorpalette</c> (the Block Authoring Palettes) and <c>bclose[:Name]</c> (BCLOSE's question about the
+        /// over it), <c>blookuptable:x,y</c> (the Property Lookup Table of the lookup action picked at the point),
+        /// <c>baddproperties:x,y</c> (its Add Parameter Properties), <c>bcycleorder</c> (Insertion Cycling Order),
+        /// <c>bauthorpalette</c> (the Block Authoring Palettes) and <c>bclose[:Name]</c> (BCLOSE's question about the
         /// block open, else the name given).
         /// </summary>
         private static bool BlockDialog(
@@ -2166,6 +2168,9 @@ namespace OpenCAD2D.Wpf
                 && kind != "bclose"
                 && kind != "bvstate"
                 && kind != "battorder"
+                && kind != "blookuptable"
+                && kind != "baddproperties"
+                && kind != "bcycleorder"
                 && kind != "bauthorpalette"
             )
             {
@@ -2299,6 +2304,40 @@ namespace OpenCAD2D.Wpf
                     model.Execute("BATTORDER");
                     (window, root) = (ordering, ordered);
                     return ordering != null;
+                case "blookuptable":
+                case "baddproperties":
+                    // Over the Block Editor the --run lines opened, on the lookup action at the point after the colon.
+                    Window tabled = null;
+                    FrameworkElement table = null;
+                    model.ShowLookupTable = shown =>
+                    {
+                        if (kind == "blookuptable")
+                        {
+                            shown.Audit(out _, out _);
+                            var dialog = new LookupTableWindow(shown);
+                            (tabled, table) = (dialog, dialog.Body);
+                        }
+                        else
+                        {
+                            var dialog = new AddPropertiesWindow(shown);
+                            (tabled, table) = (dialog, dialog.Body);
+                        }
+                    };
+                    model.Execute("BLOOKUPTABLE");
+                    model.Execute(parts.Length > 1 ? parts[1] : "0,0");
+                    (window, root) = (tabled, table);
+                    return tabled != null;
+                case "bcycleorder":
+                    Window cycling = null;
+                    FrameworkElement cycled = null;
+                    model.ShowCycleOrder = shown =>
+                    {
+                        var dialog = new CycleOrderWindow(shown);
+                        (cycling, cycled) = (dialog, dialog.Body);
+                    };
+                    model.Execute("BCYCLEORDER");
+                    (window, root) = (cycling, cycled);
+                    return cycling != null;
                 case "bauthorpalette":
                     // The Block Authoring Palettes, on the Parameters tab.
                     var authoring = new AuthoringPaletteWindow(new AuthoringPaletteViewModel(model));

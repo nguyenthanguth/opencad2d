@@ -884,7 +884,6 @@ namespace OpenCAD2D
                     "The block reference " + insert.Handle + " has no property " + name + "."
                 );
             property.Value = value;
-            CadConstructionGeometry.KeepHidden(insert.BlockTableRecord);
         }
 
         /// <summary>Moves the base point of the parameter a property of a name of an INSERT is of, read anew, as the library works the block out.</summary>
@@ -895,7 +894,6 @@ namespace OpenCAD2D
                     "The block reference " + insert.Handle + " has no property " + name + "."
                 );
             property.MoveBasePoint(by);
-            CadConstructionGeometry.KeepHidden(insert.BlockTableRecord);
         }
 
         /// <summary>Drags the end grip of the linear, XY or polar parameter a property of a name of an INSERT is of to a point, read anew, as the library works the block out.</summary>
@@ -906,7 +904,6 @@ namespace OpenCAD2D
                     "The block reference " + insert.Handle + " has no property " + name + "."
                 );
             property.MoveEndPoint(to);
-            CadConstructionGeometry.KeepHidden(insert.BlockTableRecord);
         }
 
         /// <summary>Drags a corner grip of the XY parameter a property of a name of an INSERT is of to a point, read anew, as the library works the block out.</summary>
@@ -917,7 +914,6 @@ namespace OpenCAD2D
                     "The block reference " + insert.Handle + " has no property " + name + "."
                 );
             property.MoveCornerPoint(to, takesXFromEnd);
-            CadConstructionGeometry.KeepHidden(insert.BlockTableRecord);
         }
 
         /// <summary>The value of a property as the palette writes it.</summary>

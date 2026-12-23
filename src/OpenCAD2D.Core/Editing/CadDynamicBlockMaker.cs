@@ -170,7 +170,7 @@ namespace OpenCAD2D
                     }
 
                     Write(target, spec, EntitiesOf(target));
-                    UpdateAnonymous(s.Database, target);
+                    UpdateAnonymous(target);
                 }
             );
 
@@ -654,6 +654,11 @@ namespace OpenCAD2D
 
                 foreach (object cell in ListOf(row, "values", p.Where, "numbers"))
                 {
+                    if (cell is string range && range.IndexOfAny(new[] { '[', ']', '(', ')' }) >= 0)
+                    {
+                        throw new ArgumentException(p.Where + ": " + CadLookupTableRequest.RangeRefusal);
+                    }
+
                     made.Values.Add(AsNumber(cell, p.Where + ": the values of a row are numbers."));
                 }
 
@@ -1718,14 +1723,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>Works out anew the anonymous blocks that INSERTs of a block already dynamic place, from the block as it is now; a block the library does not work out keeps them as they were.</summary>
-        private static void UpdateAnonymous(DxfDatabase database, DxfBlockTableRecord block)
+        private static void UpdateAnonymous(DxfBlockTableRecord block)
         {
             try
             {
-                foreach (string made in DxfDynamicBlockRepresentation.UpdateAnonymous(block))
-                {
-                    CadConstructionGeometry.KeepHidden(database.BlockTable[made]);
-                }
+                DxfDynamicBlockRepresentation.UpdateAnonymous(block);
             }
             catch (NotSupportedException exception)
             {

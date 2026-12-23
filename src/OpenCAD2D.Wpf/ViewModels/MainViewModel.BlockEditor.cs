@@ -158,6 +158,14 @@ namespace OpenCAD2D.Wpf
                     ShowAttributeOrder(new AttributeOrderViewModel(order));
                     e.Handled = true;
                     break;
+                case CadLookupTableRequest table when ShowLookupTable != null:
+                    ShowLookupTable(new LookupTableViewModel(table));
+                    e.Handled = true;
+                    break;
+                case CadCycleOrderRequest cycle when ShowCycleOrder != null:
+                    ShowCycleOrder(new CycleOrderViewModel(cycle));
+                    e.Handled = true;
+                    break;
                 case CadAuthoringPaletteRequest palette when ShowAuthoringPalette != null:
                     _authoringPaletteOpen = palette.Show;
                     ShowAuthoringPalette(palette.Show ? new AuthoringPaletteViewModel(this) : null);
@@ -182,6 +190,18 @@ namespace OpenCAD2D.Wpf
         /// the command line.
         /// </summary>
         public Action<AttributeOrderViewModel> ShowAttributeOrder { get; set; }
+
+        /// <summary>
+        /// Gets or sets how the workspace shows the Property Lookup Table of BLOOKUPTABLE; with none set, its rows are typed on
+        /// the command line.
+        /// </summary>
+        public Action<LookupTableViewModel> ShowLookupTable { get; set; }
+
+        /// <summary>
+        /// Gets or sets how the workspace shows the Insertion Cycling Order dialog of BCYCLEORDER; with none set, the command asks
+        /// the grips on the command line.
+        /// </summary>
+        public Action<CycleOrderViewModel> ShowCycleOrder { get; set; }
 
         /// <summary>
         /// Gets or sets how the workspace shows the Block Authoring Palettes (BAUTHORPALETTE) as a window of their own, or closes

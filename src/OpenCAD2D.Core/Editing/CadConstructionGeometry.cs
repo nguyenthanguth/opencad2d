@@ -55,20 +55,5 @@ namespace OpenCAD2D
             entity.XData = new[] { new DxfTypedValue(1001, Application) };
             entity.Visible = true;
         }
-
-        /// <summary>
-        /// Keeps the construction geometry of a block invisible, after the library has shown the objects of a visibility state:
-        /// in the definition, and in the anonymous block of a block reference set to a state that lists one.
-        /// </summary>
-        internal static void KeepHidden(DxfBlockTableRecord block)
-        {
-            foreach (DxfEntity entity in block)
-            {
-                if (!entity.IsErased && entity.Visible && Is(entity))
-                {
-                    entity.Visible = false;
-                }
-            }
-        }
     }
 }

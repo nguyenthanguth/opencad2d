@@ -526,9 +526,36 @@ namespace OpenCAD2D
             glyph.Arrows.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(b, a));
         }
 
-        /// <summary>A box grown to take in the glyphs of the parameters and actions, where the space is the Block Editor's: what a view fitted to the space shows.</summary>
-        internal static DisplayBox WithGlyphs(CadDocument document, CadSpace space, DisplayBox box) =>
-            ReferenceEquals(document.BlockEditor?.Space, space) ? box.Union(document.BlockEditor.GlyphBounds) : box;
+        /// <summary>
+        /// A box widened, in the space the Block Editor has open, to the glyphs and to the construction geometry shown, which a
+        /// block reference's extents leave out but the editor's Zoom Extents takes in.
+        /// </summary>
+        internal static DisplayBox WithGlyphs(CadDocument document, CadSpace space, DisplayBox box)
+        {
+            CadBlockEditor editor = document.BlockEditor;
+
+            if (!ReferenceEquals(editor?.Space, space))
+            {
+                return box;
+            }
+
+            box = box.Union(editor.GlyphBounds);
+
+            if (!editor.IsCurrentDrawing && !editor.ConstructionHidden)
+            {
+                foreach (DxfEntity entity in CadConstructionGeometry.Of(space.Block))
+                {
+                    GeoAabb3 extents = entity.GeometricExtents;
+
+                    if (!extents.IsEmpty)
+                    {
+                        box = box.Add(extents.Min.X, extents.Min.Y).Add(extents.Max.X, extents.Max.Y);
+                    }
+                }
+            }
+
+            return box;
+        }
 
         /// <summary>The element nearest a point within an aperture of the block open; null where none is.</summary>
         internal static CadAuthoringElement ElementAt(CadBlockEditor editor, GeoPoint2 point, double aperture)

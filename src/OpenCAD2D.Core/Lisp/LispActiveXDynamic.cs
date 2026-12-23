@@ -168,7 +168,6 @@ namespace OpenCAD2D.Lisp
                 try
                 {
                     now.Value = value;
-                    CadConstructionGeometry.KeepHidden(((DxfBlockReference)e).BlockTableRecord);
                 }
                 catch (NotSupportedException exception)
                 {
