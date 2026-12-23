@@ -79,9 +79,13 @@ namespace OpenCAD2D
                 return document.ModelSpace;
             }
 
-            return document.Spaces.FirstOrDefault(s =>
-                !s.IsBlockEditor && string.Equals(s.Name, layout, StringComparison.OrdinalIgnoreCase)
-            ) ?? throw new ArgumentException("The drawing " + document.Title + " has no layout named " + layout + ".");
+            return document.EditorSpaceNamed(layout)
+                ?? document.Spaces.FirstOrDefault(s =>
+                    !s.IsBlockEditor && string.Equals(s.Name, layout, StringComparison.OrdinalIgnoreCase)
+                )
+                ?? throw new ArgumentException(
+                    "The drawing " + document.Title + " has no layout named " + layout + "."
+                );
         }
 
         /// <summary>Checks a request, with the words of the refusal a client reads.</summary>

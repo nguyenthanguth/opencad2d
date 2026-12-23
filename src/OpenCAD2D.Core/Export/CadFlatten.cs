@@ -255,9 +255,10 @@ namespace OpenCAD2D
             {
                 if (!_drawn.TryGetValue(layout, out CadSpatialIndex index))
                 {
-                    CadSpace space = _document.Spaces.FirstOrDefault(s =>
-                        !s.IsBlockEditor && string.Equals(s.Name, layout, StringComparison.OrdinalIgnoreCase)
-                    );
+                    CadSpace space = _document.EditorSpaceNamed(layout)
+                        ?? _document.Spaces.FirstOrDefault(s =>
+                            !s.IsBlockEditor && string.Equals(s.Name, layout, StringComparison.OrdinalIgnoreCase)
+                        );
                     index = space == null ? null : CadSpatialIndex.Of(_document.GetDisplay(space));
                     _drawn.Add(layout, index);
                 }
@@ -324,7 +325,11 @@ namespace OpenCAD2D
 
             List<CadSpace> spaces = document.Spaces.Where(s => !s.IsBlockEditor).ToList();
 
-            if (layout != null)
+            if (document.EditorSpaceNamed(layout) is CadSpace edited)
+            {
+                spaces = new List<CadSpace> { edited };
+            }
+            else if (layout != null)
             {
                 spaces = spaces.Where(s => string.Equals(s.Name, layout, StringComparison.OrdinalIgnoreCase)).ToList();
                 Guard.Argument(spaces.Count > 0, nameof(layout), "The drawing has no layout named " + layout + ".");

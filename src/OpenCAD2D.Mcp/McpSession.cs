@@ -104,7 +104,7 @@ namespace OpenCAD2D.Mcp
                     throw new McpException(CadDocument.DryRunRefusal);
                 }
 
-                return Guarded(tool, () => work(Backend));
+                return Guarded(tool, () => DrawingTools.RunInEditor(Backend, writes, work));
             }
         }
 

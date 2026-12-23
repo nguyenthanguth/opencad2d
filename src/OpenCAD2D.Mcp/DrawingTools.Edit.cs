@@ -323,7 +323,8 @@ namespace OpenCAD2D.Mcp
                 "The part to draw, [minX, minY, maxX, maxY] in millimetres; all of the layout where left out."
             )]
                 double[] box = null,
-            [Description("The layout; model space where left out.")] string layout = null,
+            [Description("The layout; model space where left out (the open block while the Block Editor is open).")]
+                string layout = null,
             [Description("Width of the picture in pixels.")] int width = 0,
             [Description("Height of the picture in pixels.")] int height = 0,
             [Description(

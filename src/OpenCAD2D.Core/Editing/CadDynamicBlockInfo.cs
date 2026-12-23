@@ -59,6 +59,8 @@ namespace OpenCAD2D
                             element.Entities.Count
                         )
                         {
+                            Handles = element.Entities,
+                            Frame = FrameOf(element),
                             ParameterPoint = PointFollowed(element),
                             Multiplier = element.Multiplier,
                             AngleOffset = element.AngleOffset,
@@ -89,6 +91,7 @@ namespace OpenCAD2D
                         rows
                     )
                     {
+                        Grips = GripsOf(element),
                         Descriptions = element.Descriptions,
                         ShowProperties = element.ShowProperties,
                         ChainActions = element.ChainActions,
@@ -98,6 +101,53 @@ namespace OpenCAD2D
             }
 
             return new CadDynamicBlockInfo(block.Name, parameters, actions);
+        }
+
+        /// <summary>The corners of the stretch frame or crossing polygon of a stretch or a polar stretch (1011 of its subclass); none for another action.</summary>
+        internal static IReadOnlyList<GeoPoint2> FrameOf(DxfBlockElement action)
+        {
+            string marker =
+                action.Kind == DxfBlockElementKind.Stretch ? "AcDbBlockStretchAction"
+                : action.Kind == DxfBlockElementKind.PolarStretch ? "AcDbBlockPolarStretchAction"
+                : null;
+            var points = new List<GeoPoint2>();
+
+            if (marker == null)
+            {
+                return points;
+            }
+
+            List<DxfTypedValue> section = DxfDynamicProperties.Section(action.Item.Groups, marker);
+
+            for (int i = 0; i + 1 < section.Count; i++)
+            {
+                if (
+                    section[i].TypeCode == 1011
+                    && section[i + 1].TypeCode == 1021
+                    && DxfDynamicProperties.Number(section[i].Value, out double x)
+                    && DxfDynamicProperties.Number(section[i + 1].Value, out double y)
+                )
+                {
+                    points.Add(new GeoPoint2(x, y));
+                }
+            }
+
+            return points;
+        }
+
+        /// <summary>The number of grips of a parameter: the grip nodes its subclass of one or two points names (91 of two, 93 of one).</summary>
+        internal static int GripsOf(DxfBlockElement parameter)
+        {
+            int code = 91;
+            List<DxfTypedValue> section = DxfDynamicProperties.Section(parameter.Item.Groups, "AcDbBlock2PtParameter");
+
+            if (section.Count == 0)
+            {
+                code = 93;
+                section = DxfDynamicProperties.Section(parameter.Item.Groups, "AcDbBlock1PtParameter");
+            }
+
+            return section.FindAll(g => g.TypeCode == code && g.Value?.Trim() != "0").Count;
         }
 
         /// <summary>The point of its parameter a move or a stretch follows where it is not the end point: start, xCorner or yCorner; else null.</summary>
@@ -289,6 +339,9 @@ namespace OpenCAD2D
         /// <summary>Gets the rows of a lookup parameter's table; none for another kind.</summary>
         public IReadOnlyList<CadDynamicLookupRow> LookupRows { get; }
 
+        /// <summary>The number of grips an INSERT shows of the parameter: 2 of a linear parameter as it is added, 4 of an XY one.</summary>
+        internal int Grips { get; set; }
+
         /// <summary>The descriptions of the properties, parallel to <see cref="Labels"/>.</summary>
         internal IReadOnlyList<string> Descriptions { get; set; }
 
@@ -340,6 +393,12 @@ namespace OpenCAD2D
 
         /// <summary>Gets how many entities of the block the action works on: the stretch of a door's right edge holds 3.</summary>
         public int Entities { get; }
+
+        /// <summary>The handles of the entities of the block the action works on.</summary>
+        internal IReadOnlyList<string> Handles { get; set; }
+
+        /// <summary>The corners of the frame of a stretch or a polar stretch; none for another action.</summary>
+        internal IReadOnlyList<GeoPoint2> Frame { get; set; }
 
         /// <summary>The point of its parameter a move or a stretch follows where it is not the end point: start, xCorner or yCorner.</summary>
         internal string ParameterPoint { get; set; }

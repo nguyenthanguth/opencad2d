@@ -309,7 +309,7 @@ namespace OpenCAD2D.Mcp
                 ColorRow(color.Value);
             }
 
-            string space = Layout(drawing, layout);
+            string space = WriteLayout(drawing, layout);
             return InsertBlock(
                 drawing,
                 blockName,

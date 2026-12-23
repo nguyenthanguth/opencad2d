@@ -26,7 +26,9 @@ namespace OpenCAD2D.Mcp
             StringComparer.Ordinal
         )
         {
+            { "close_block_editor", "it saves or discards the block, which a plan that stops cannot take back" },
             { "new_drawing", "it replaces the drawing the plan works on" },
+            { "open_block_editor", "it cannot be opened while the plan holds its group of edits open" },
             { "open_drawing", "it replaces the drawing the plan works on" },
             { "redo", "it steps through the history the plan's undo step is part of" },
             {

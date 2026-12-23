@@ -3541,7 +3541,7 @@ BPARAMETER and BACTION is one undo step; the INSERTs of the block work when it i
 A parameter is drawn on the canvas in blue (its dimension line with an arrowhead at each end, its grip a small square, its label
 by it, a rotation parameter a circle) and an action in yellow (a lightning bolt with its name), the ones selected in white.
 They are picked by a click on the glyph, in a selection (ERASE takes them out, with the grips of a parameter and the actions
-that follow it) and by Properties: the Misc group (Name, Show properties, Chain actions, Number of grips), the Geometry group
+that follow it) and by Properties: the Misc group (Name, Show properties, Chain actions, Number of grips: 2 for a linear parameter, 4 for an XY one), the Geometry group
 read only, Property labels (the name and description of each property), Value set (type None, List or Increment, its
 minimum, maximum, increment or list, in degrees for an angle) and for an action its multiplier, angle offset, spacings and
 number of objects. A row set is one undo step and the graph is written in place: AutoCAD 2021 read a Linear parameter's name

@@ -125,6 +125,7 @@ namespace OpenCAD2D.Mcp
             [Description("True for the long side across; false for the sheet turned.")] bool landscape = true
         ) => _session.Run("set_page_setup", true, drawing =>
             {
+                RequireNotInEditor(drawing);
                 string sheet = LayoutNamed(drawing, layout);
                 CadMake.Paper(paper ?? string.Empty);
                 string name = Editing(drawing)

@@ -17,7 +17,7 @@ namespace OpenCAD2D
     /// placed becomes dynamic. The spec is JSON, read before anything is written, and every refusal is a sentence that names
     /// the parameter or action it is about. It is the <c>make_dynamic</c> edit of <see cref="CadMake"/>.
     /// </summary>
-    internal static class CadDynamicBlockMaker
+    internal static partial class CadDynamicBlockMaker
     {
         private const string Step = "BEDIT";
         private const double RadiansPerDegree = Math.PI / 180.0;
@@ -179,7 +179,13 @@ namespace OpenCAD2D
                 throw new InvalidOperationException(result.Message);
             }
 
-            CadDynamicBlockInfo info = CadDynamicBlocks.Describe(document.Database.BlockTable[name]);
+            return PropertiesShown(document.Database.BlockTable[name]);
+        }
+
+        /// <summary>The labels of the properties the INSERTs of a block show, in the order of its parameters.</summary>
+        private static IReadOnlyList<string> PropertiesShown(DxfBlockTableRecord block)
+        {
+            CadDynamicBlockInfo info = CadDynamicBlocks.Describe(block);
             var labels = new List<string>();
 
             if (info != null)
@@ -1360,12 +1366,19 @@ namespace OpenCAD2D
             );
         }
 
-        private static void Write(DxfBlockTableRecord block, Spec spec, List<DxfEntity> entities)
+        /// <summary>Writes the parameters and actions of a spec into a block; an action or a lookup table may follow and read the parameters in <paramref name="made"/> and <paramref name="inputs"/>, those the block has already, beside those of the spec.</summary>
+        private static void Write(
+            DxfBlockTableRecord block,
+            Spec spec,
+            List<DxfEntity> entities,
+            Dictionary<string, object> made = null,
+            Dictionary<string, DxfBlockLookupInput> inputs = null
+        )
         {
             double z = block.Origin.Z;
             GeoPoint3 Three(GeoPoint2 p) => new GeoPoint3(p.X, p.Y, z);
-            var made = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-            var inputs = new Dictionary<string, DxfBlockLookupInput>(StringComparer.OrdinalIgnoreCase);
+            made = made ?? new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            inputs = inputs ?? new Dictionary<string, DxfBlockLookupInput>(StringComparer.OrdinalIgnoreCase);
             Func<List<int>, List<DxfEntity>> pick = indexes =>
                 indexes == null ? entities : indexes.Select(i => entities[i]).ToList();
 
