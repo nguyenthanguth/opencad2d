@@ -1,0 +1,66 @@
+<UserControl
+    x:Class="OpenCAD2D.Wpf.PdfImportChoicesPanel"
+    x:ClassModifier="internal"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+>
+    <!-- Board PdfImport: the three groups, the same in Import PDF and PDF Import Settings. -->
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/BlockDialogs.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <StackPanel>
+        <TextBlock Text="PDF data to import" FontWeight="SemiBold" Margin="0,0,0,6" />
+        <CheckBox Style="{StaticResource BlockCheck}" Content="Vector geometry" IsChecked="{Binding Vector}" />
+        <CheckBox
+            Style="{StaticResource BlockCheck}"
+            Content="Solid fills"
+            IsChecked="{Binding Fills}"
+            IsEnabled="{Binding Vector}"
+        />
+        <CheckBox Style="{StaticResource BlockCheck}" Content="TrueType text" IsChecked="{Binding Text}" />
+        <CheckBox Style="{StaticResource BlockCheck}" Content="Raster images" IsChecked="{Binding Images}" />
+
+        <TextBlock Text="Layers" FontWeight="SemiBold" Margin="0,8,0,6" />
+        <RadioButton
+            Style="{StaticResource BlockRadio}"
+            GroupName="PdfLayers"
+            Content="Use PDF layers"
+            IsChecked="{Binding IsPdfLayers}"
+        />
+        <RadioButton
+            Style="{StaticResource BlockRadio}"
+            GroupName="PdfLayers"
+            Content="Create object layers"
+            IsChecked="{Binding IsKindLayers}"
+        />
+        <RadioButton
+            Style="{StaticResource BlockRadio}"
+            GroupName="PdfLayers"
+            Content="Current layer"
+            IsChecked="{Binding IsCurrentLayer}"
+        />
+
+        <TextBlock Text="Import options" FontWeight="SemiBold" Margin="0,8,0,6" />
+        <CheckBox Style="{StaticResource BlockCheck}" Content="Import as block" IsChecked="{Binding AsBlock}" />
+        <CheckBox Style="{StaticResource BlockCheck}" Content="Join line and arc segments" IsChecked="{Binding Join}" />
+        <CheckBox
+            Style="{StaticResource BlockCheck}"
+            Content="Convert solid fills to hatches"
+            IsChecked="{Binding Hatches}"
+        />
+        <CheckBox
+            Style="{StaticResource BlockCheck}"
+            Content="Apply lineweight properties"
+            IsChecked="{Binding Lineweights}"
+        />
+        <CheckBox
+            Style="{StaticResource BlockCheck}"
+            Content="Infer linetypes from collinear dashes"
+            IsChecked="{Binding Linetypes}"
+        />
+    </StackPanel>
+</UserControl>

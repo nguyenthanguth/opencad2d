@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using GeometryHelper;
 
 namespace OpenCAD2D
@@ -65,7 +66,7 @@ namespace OpenCAD2D
     internal sealed class PdfDocument
     {
         private readonly Dictionary<int, PdfScene> _scenes = new Dictionary<int, PdfScene>();
-        private readonly object _lock = new object();
+        private readonly object _reading = new object();
 
         private PdfDocument(PdfFile file)
         {
@@ -134,9 +135,25 @@ namespace OpenCAD2D
                 return null;
             }
 
-            lock (_lock)
+            // A page already read is given at once: the underlays on the screen do not wait for one being imported.
+            lock (_scenes)
             {
-                if (!_scenes.TryGetValue(number, out PdfScene scene))
+                if (_scenes.TryGetValue(number, out PdfScene kept))
+                {
+                    return kept;
+                }
+            }
+
+            lock (_reading)
+            {
+                PdfScene scene;
+
+                lock (_scenes)
+                {
+                    _scenes.TryGetValue(number, out scene);
+                }
+
+                if (scene == null)
                 {
                     try
                     {
@@ -150,7 +167,10 @@ namespace OpenCAD2D
                         scene.Dropped.Add("content that could not be read");
                     }
 
-                    _scenes[number] = scene;
+                    lock (_scenes)
+                    {
+                        _scenes[number] = scene;
+                    }
 
                     // One aggregated line for what the page holds that is not drawn, as the bridges say what they skip.
                     if (scene.Dropped.Count > 0)
@@ -166,6 +186,28 @@ namespace OpenCAD2D
                 }
 
                 return scene;
+            }
+        }
+
+        /// <summary>
+        /// Interprets a page afresh. The pages of one document are read one at a time, since the file behind it keeps what it
+        /// has read; one that is stopped gives up waiting.
+        /// </summary>
+        /// <exception cref="OperationCanceledException">Thrown when <paramref name="stop"/> is cancelled.</exception>
+        public PdfScene Interpret(PdfPage page, bool import, CancellationToken stop)
+        {
+            while (!Monitor.TryEnter(_reading, 20))
+            {
+                stop.ThrowIfCancellationRequested();
+            }
+
+            try
+            {
+                return new PdfInterpreter(this, page, import, stop).Run();
+            }
+            finally
+            {
+                Monitor.Exit(_reading);
             }
         }
 

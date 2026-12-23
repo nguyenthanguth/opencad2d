@@ -99,6 +99,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     "PDFLAYERS",
                     "FRAME 1",
                     "PDFOSNAP 1",
+                    "PDFIMPORT",
                     "IMPORT",
                     "TXT2MTXT",
                     "FIELD",
@@ -528,7 +529,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     .Where(b => !(b.TemplatedParent is RibbonPanel))
                     .ToList();
 
-                Assert.Equal(28, buttons.Count);
+                Assert.Equal(29, buttons.Count);
                 Assert.All(buttons, b => Assert.False(b.IsEnabled, b.Content + " is enabled."));
             });
         }
@@ -545,16 +546,18 @@ namespace OpenCAD2D.Wpf.UnitTest
                     (2300, 0),
                     (1600, 0),
                     (1280, 0),
-                    // Insert as AutoCAD 2021's six panels, each as wide as its content: 1 053 wide from a window 1 077, then the
-                    // steps of D1332 at 993, 917, 787, 746 and 737.
-                    (1077, 0),
-                    (1076, 1),
-                    (993, 1),
-                    (992, 2),
-                    (917, 2),
-                    (916, 3),
-                    (787, 3),
-                    (786, 4),
+                    // Insert as AutoCAD 2021's six panels, each as wide as its content: 1 095 wide from a window 1 119, then the
+                    // steps at 1 035, 959, 829, 746 and 737. PDF Import, a large button of the Import panel, is why the first
+                    // four come 42 sooner than in D1332, so a window 1 077 has already taken one.
+                    (1119, 0),
+                    (1118, 1),
+                    (1077, 1),
+                    (1035, 1),
+                    (1034, 2),
+                    (959, 2),
+                    (958, 3),
+                    (829, 3),
+                    (828, 4),
                     (746, 4),
                     (745, 5),
                     (737, 5),

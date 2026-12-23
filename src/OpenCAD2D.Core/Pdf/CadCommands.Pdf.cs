@@ -46,6 +46,7 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("PDFCLIP", PdfClip));
             registry.Add(new CadCommand("PDFLAYERS", PdfLayers));
             registry.Add(new CadCommand("-PDFUNDERLAY", PdfUnderlayTyped));
+            AddPdfImportTo(registry);
 
             // Whether the frames of PDF underlays are drawn and plotted: none, shown and plotted, shown and left off a plot. A change
             // is one drawing undo step, saved in the drawing's AcDbVariableDictionary (PDFFRAME).
@@ -1309,45 +1310,7 @@ namespace OpenCAD2D
                     c.Write("Total PDF underlay definitions: " + found.Count.ToString(CultureInfo.InvariantCulture));
                     break;
                 case "Detach":
-                    var planned = new List<CadEditRecord>();
-                    var handles = new HashSet<string>(
-                        found.Select(p => p.Value.Handle),
-                        StringComparer.OrdinalIgnoreCase
-                    );
-
-                    foreach (CadSpace space in c.Document.Spaces)
-                    {
-                        foreach (DxfEntity entity in space.Block)
-                        {
-                            if (
-                                entity is DxfPdfUnderlay underlay
-                                && handles.Contains(underlay.DefinitionHandle ?? string.Empty)
-                            )
-                            {
-                                planned.Add(new CadEditRecord(CadEditRecordKind.Erased, entity.Handle));
-                            }
-                        }
-                    }
-
-                    List<string> detaching = found.Select(p => p.Key).ToList();
-                    planned.Add(
-                        new CadEditRecord(
-                            CadEditRecordKind.TableChanged,
-                            null,
-                            "Detach PDF underlay",
-                            string.Join(",", detaching),
-                            null
-                        )
-                    );
-                    c.Apply(planned, s =>
-                    {
-                        DxfDBDictionary dictionary = CadXrefManager.Pdfs(s.Database);
-
-                        foreach (string name in detaching)
-                        {
-                            dictionary.GetAt(name).Erase();
-                        }
-                    });
+                    DetachPdfs(c, found);
                     break;
                 case "Unload":
                     SetPdfsLoaded(c, found, false);
@@ -1399,6 +1362,47 @@ namespace OpenCAD2D
 
                     break;
             }
+        }
+
+        /// <summary>Detaches PDF underlay definitions, erasing the underlays of each, in one undo step.</summary>
+        private static void DetachPdfs(CadCommandContext c, List<KeyValuePair<string, DxfPdfDefinition>> found)
+        {
+            var planned = new List<CadEditRecord>();
+            var handles = new HashSet<string>(found.Select(p => p.Value.Handle), StringComparer.OrdinalIgnoreCase);
+
+            foreach (CadSpace space in c.Document.Spaces)
+            {
+                foreach (DxfEntity entity in space.Block)
+                {
+                    if (
+                        entity is DxfPdfUnderlay underlay
+                        && handles.Contains(underlay.DefinitionHandle ?? string.Empty)
+                    )
+                    {
+                        planned.Add(new CadEditRecord(CadEditRecordKind.Erased, entity.Handle));
+                    }
+                }
+            }
+
+            List<string> detaching = found.Select(p => p.Key).ToList();
+            planned.Add(
+                new CadEditRecord(
+                    CadEditRecordKind.TableChanged,
+                    null,
+                    "Detach PDF underlay",
+                    string.Join(",", detaching),
+                    null
+                )
+            );
+            c.Apply(planned, s =>
+            {
+                DxfDBDictionary dictionary = CadXrefManager.Pdfs(s.Database);
+
+                foreach (string name in detaching)
+                {
+                    dictionary.GetAt(name).Erase();
+                }
+            });
         }
 
         /// <summary>

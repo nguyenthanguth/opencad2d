@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
 
 namespace OpenCAD2D
 {
@@ -23,6 +24,10 @@ namespace OpenCAD2D
         private readonly PdfDocument _document;
         private readonly PdfFile _file;
         private readonly PdfPage _page;
+        private readonly bool _import;
+        private readonly CancellationToken _stop;
+        private int _operators;
+        private int _points;
         private readonly PdfScene _scene = new PdfScene();
         private readonly Dictionary<object, PdfFont> _fonts = new Dictionary<object, PdfFont>();
         private readonly Dictionary<int, byte[]> _pictures = new Dictionary<int, byte[]>();
@@ -45,6 +50,8 @@ namespace OpenCAD2D
         // The path being built, in page points.
         private readonly List<double[]> _lines = new List<double[]>();
         private readonly List<bool> _closed = new List<bool>();
+        private readonly List<int[]> _curves = new List<int[]>();
+        private readonly List<int> _curveStarts = new List<int>();
         private List<double> _current = new List<double>();
         private double _startX;
         private double _startY;
@@ -75,12 +82,27 @@ namespace OpenCAD2D
             public double Rise;
             public int Render;
 
+            // Render mode 7: text that only clips. AutoCAD 2021 imports it, though not the invisible text of mode 3.
+            public bool ClipOnly;
+
             public State Copy() => (State)MemberwiseClone();
         }
 
-        /// <summary>Makes an interpreter of one page of a document.</summary>
-        public PdfInterpreter(PdfDocument document, PdfPage page)
+        /// <summary>The most points the paths of a page imported may have in all.</summary>
+        private const int MostPoints = 8_000_000;
+
+        /// <summary>Gets what PDFIMPORT says of a text it leaves out for want of a Unicode map.</summary>
+        internal const string NoUnicodeMap = "text with no Unicode map";
+
+        /// <summary>
+        /// Makes an interpreter of one page of a document. For <paramref name="import"/> (PDFIMPORT) a curve keeps its three
+        /// points after the one it starts at, which <see cref="PdfStroke.Curves"/> names, and every font gives words rather
+        /// than the outlines of its letters.
+        /// </summary>
+        public PdfInterpreter(PdfDocument document, PdfPage page, bool import = false, CancellationToken stop = default)
         {
+            _import = import;
+            _stop = stop;
             _document = document;
             _file = document.File;
             _page = page;
@@ -240,6 +262,11 @@ namespace OpenCAD2D
 
                     if (item is PdfKeyword keyword)
                     {
+                        if ((++_operators & 1023) == 0)
+                        {
+                            _stop.ThrowIfCancellationRequested();
+                        }
+
                         if (keyword.Value == "BI")
                         {
                             InlineImage(parser, bytes, resources);
@@ -276,6 +303,11 @@ namespace OpenCAD2D
             }
             finally
             {
+                if (_import && _scene.Items.Count >= MostItems)
+                {
+                    _scene.Dropped.Add("objects past the limit of 3 000 000");
+                }
+
                 // A form or a page that leaves its saves and its marked content open does not leak them to what follows.
                 while (_saved.Count > savedDepth)
                 {
@@ -508,6 +540,7 @@ namespace OpenCAD2D
                     break;
                 case "Tr":
                     _state.Render = (int)N(a, 0) % 4;
+                    _state.ClipOnly = (int)N(a, 0) == 7;
                     break;
                 case "Tf":
                     if (a.Count >= 2 && a[0] is PdfName fontName)
@@ -803,6 +836,19 @@ namespace OpenCAD2D
         {
             double x0 = _current[_current.Count - 2];
             double y0 = _current[_current.Count - 1];
+
+            if (_import)
+            {
+                _curveStarts.Add(_current.Count / 2 - 1);
+                _current.Add(ax);
+                _current.Add(ay);
+                _current.Add(bx);
+                _current.Add(by);
+                _current.Add(cx);
+                _current.Add(cy);
+                return;
+            }
+
             double length = Dist(x0, y0, ax, ay) + Dist(ax, ay, bx, by) + Dist(bx, by, cx, cy);
             int pieces = Math.Max(4, Math.Min(48, 4 + (int)(length / 6.0)));
 
@@ -849,6 +895,7 @@ namespace OpenCAD2D
             };
             _lines.Add(points);
             _closed.Add(true);
+            _curves.Add(Array.Empty<int>());
             _startX = points[0];
             _startY = points[1];
             _current = new List<double>();
@@ -859,10 +906,21 @@ namespace OpenCAD2D
         {
             if (_current.Count >= 2)
             {
-                _lines.Add(_current.ToArray());
-                _closed.Add(closed);
+                // An import makes an object of every path; an underlay only draws them, and is not cut short.
+                if (_import && _points >= MostPoints)
+                {
+                    _scene.Dropped.Add("paths past the limit of 8 000 000 points");
+                }
+                else
+                {
+                    _points += _current.Count / 2;
+                    _lines.Add(_current.ToArray());
+                    _closed.Add(closed);
+                    _curves.Add(_curveStarts.Count == 0 ? Array.Empty<int>() : _curveStarts.ToArray());
+                }
             }
 
+            _curveStarts.Clear();
             _current = new List<double>();
         }
 
@@ -897,6 +955,8 @@ namespace OpenCAD2D
             _afterClose = false;
             _lines.Clear();
             _closed.Clear();
+            _curves.Clear();
+            _curveStarts.Clear();
             _current = new List<double>();
         }
 
@@ -917,15 +977,23 @@ namespace OpenCAD2D
             {
                 Rgb = _state.FillRgb,
                 EvenOdd = evenOdd,
+                LineWidth = _state.LineWidth * Scale(_state.Ctm),
                 Clip = _state.Clip,
                 Oc = _oc,
             };
 
-            foreach (double[] ring in _lines)
+            if (_import)
             {
-                if (ring.Length >= 6)
+                area.Curves = new List<int[]>();
+            }
+
+            for (int i = 0; i < _lines.Count; i++)
+            {
+                // Three points make a ring; a curve keeps its ends and two controls.
+                if (_lines[i].Length >= 6)
                 {
-                    area.Rings.Add(ring);
+                    area.Rings.Add(_lines[i]);
+                    area.Curves?.Add(_curves[i]);
                 }
             }
 
@@ -972,12 +1040,14 @@ namespace OpenCAD2D
                 Phase = phase,
                 Clip = _state.Clip,
                 Oc = _oc,
+                Curves = _import ? new List<int[]>() : null,
             };
 
             for (int i = 0; i < _lines.Count; i++)
             {
                 line.Lines.Add(_lines[i]);
                 line.Closed.Add(_closed[i]);
+                line.Curves?.Add(_curves[i]);
             }
 
             _scene.Items.Add(line);
@@ -989,7 +1059,7 @@ namespace OpenCAD2D
 
             if (_lines.Count == 1 && _lines[0].Length >= 6)
             {
-                ring = _lines[0];
+                ring = _curves[0].Length == 0 ? _lines[0] : Flattened(_lines[0], _curves[0]);
             }
             else
             {
@@ -1016,6 +1086,43 @@ namespace OpenCAD2D
             _state.Clip = new PdfClip((double[])ring.Clone(), _state.Clip);
         }
 
+        /// <summary>A ring whose curves are kept as their points, cut into pieces.</summary>
+        private static double[] Flattened(double[] points, int[] curves)
+        {
+            var ring = new List<double>();
+            int next = 0;
+
+            for (int v = 0; 2 * v < points.Length; v++)
+            {
+                ring.Add(points[2 * v]);
+                ring.Add(points[2 * v + 1]);
+
+                if (next < curves.Length && curves[next] == v)
+                {
+                    for (int i = 1; i < 12; i++)
+                    {
+                        double t = i / 12.0;
+                        double u = 1.0 - t;
+
+                        for (int k = 0; k < 2; k++)
+                        {
+                            ring.Add(
+                                u * u * u * points[2 * v + k]
+                                    + 3.0 * u * u * t * points[2 * v + 2 + k]
+                                    + 3.0 * u * t * t * points[2 * v + 4 + k]
+                                    + t * t * t * points[2 * v + 6 + k]
+                            );
+                        }
+                    }
+
+                    next++;
+                    v += 2;
+                }
+            }
+
+            return ring.ToArray();
+        }
+
         #endregion
 
         #region Text
@@ -1039,6 +1146,12 @@ namespace OpenCAD2D
             {
                 PdfDict dictionary = _file.Dict(spec);
                 font = dictionary == null ? null : PdfFont.Load(_file, dictionary);
+
+                if (_import)
+                {
+                    font?.TakeStandardWidths();
+                }
+
                 _fonts[key] = font;
             }
 
@@ -1069,7 +1182,7 @@ namespace OpenCAD2D
             double[] origin = null;
             double originXScale = 1.0;
             double advance = 0.0;
-            bool outlines = font.HasOutlines;
+            bool outlines = font.HasOutlines && !_import;
             double size = _state.FontSize;
 
             foreach (object piece in pieces)
@@ -1110,7 +1223,7 @@ namespace OpenCAD2D
                     {
                         EmitGlyph(font, code, trm);
                     }
-                    else if (_state.Render != 3)
+                    else if (_state.Render != 3 || (_import && _state.ClipOnly))
                     {
                         if (origin == null)
                         {
@@ -1118,7 +1231,16 @@ namespace OpenCAD2D
                             originXScale = Math.Sqrt(tmCtm[0] * tmCtm[0] + tmCtm[1] * tmCtm[1]);
                         }
 
-                        words.Append(font.TextOf(code));
+                        string letters = font.TextOf(code);
+
+                        if (_import && (letters.Length == 0 || !font.SaysCharacters))
+                        {
+                            _scene.Dropped.Add(NoUnicodeMap);
+                        }
+                        else
+                        {
+                            words.Append(letters);
+                        }
                     }
 
                     double width = font.Width(code) / 1000.0 * size + _state.CharSpace;
@@ -1183,7 +1305,12 @@ namespace OpenCAD2D
                 return;
             }
 
-            _scene.Dropped.Add("text of fonts with no TrueType program, drawn in the font of the same name");
+            // PDFIMPORT writes every text in a font by its name, so it has nothing to say of this.
+            if (!_import)
+            {
+                _scene.Dropped.Add("text of fonts with no TrueType program, drawn in the font of the same name");
+            }
+
             _scene.Items.Add(
                 new PdfWords
                 {
@@ -1194,6 +1321,8 @@ namespace OpenCAD2D
                     Rotation = Math.Atan2(origin[1], origin[0]),
                     Width = Math.Abs(advance) * xScale,
                     Family = font.Family,
+                    Font = font.BaseFont,
+                    Size = uy,
                     Rgb = rgb,
                     Clip = _state.Clip,
                     Oc = _oc,
@@ -1357,6 +1486,13 @@ namespace OpenCAD2D
 
         private void DoForm(PdfStream stream, PdfDict resources, int depth)
         {
+            _stop.ThrowIfCancellationRequested();
+
+            if (_import && _formCalls >= MostFormCalls)
+            {
+                _scene.Dropped.Add("forms drawn past the limit of 200 000 times");
+            }
+
             if (depth >= DeepestForm || _formCalls >= MostFormCalls || !_activeForms.Add(stream))
             {
                 return;
@@ -1409,6 +1545,7 @@ namespace OpenCAD2D
 
         private void DoImage(PdfStream stream, int number, PdfDict resources)
         {
+            _stop.ThrowIfCancellationRequested();
             byte[] bytes;
 
             if (number >= 0 && _pictures.TryGetValue(number, out bytes))
@@ -1446,6 +1583,8 @@ namespace OpenCAD2D
                     {
                         Matrix = (double[])_state.Ctm.Clone(),
                         Bytes = bytes,
+                        // Not by the matrix, which stretches the picture itself: as AutoCAD 2021 gives it.
+                        LineWidth = _state.LineWidth,
                         Key = number >= 0 ? "pdf-" + number : "pdf-inline-" + (++_inline),
                         Clip = _state.Clip,
                         Oc = _oc,

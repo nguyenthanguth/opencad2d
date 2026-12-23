@@ -3010,6 +3010,15 @@ shrink. The widths are those of the content: no panel has a floor of its own.
                         <StackPanel Orientation="Horizontal">
                             <Button
                                 Style="{StaticResource BigButton}"
+                                Tag="{StaticResource GhIconExportPdf.Color}"
+                                Content="PDF&#10;Import"
+                                IsEnabled="{Binding Model.HasDocument}"
+                                Command="{Binding Model.StartCommandCommand}"
+                                CommandParameter="PDFIMPORT"
+                                ToolTip="PDF Import (PDFIMPORT)"
+                            />
+                            <Button
+                                Style="{StaticResource BigButton}"
                                 Tag="{StaticResource GhIconImport.Color}"
                                 Content="Import"
                                 IsEnabled="{Binding Model.HasDocument}"

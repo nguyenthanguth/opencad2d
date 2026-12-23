@@ -3203,6 +3203,9 @@ namespace OpenCAD2D.Wpf
                 case "ETRANSMITRUN":
                     OnEtransmitRunRequested(e);
                     break;
+                case "PDFIMPORTRUN":
+                    OnPdfImportRunRequested(e);
+                    break;
                 case "-PLOT":
                     OnPlotFileRequested(sender, e);
                     break;
@@ -3279,6 +3282,8 @@ namespace OpenCAD2D.Wpf
                 case "IMAGEATTACH":
                 case "PDFATTACH":
                 case "PDFLAYERS":
+                case "PDFIMPORT":
+                case "PDFIMPORTSETTINGS":
                     OnXrefRequested(e);
                     break;
                 case "LAYWALK":

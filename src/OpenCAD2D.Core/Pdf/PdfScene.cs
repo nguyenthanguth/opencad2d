@@ -145,6 +145,9 @@ namespace OpenCAD2D
         /// <summary>Gets or sets which of the lines are closed.</summary>
         public List<bool> Closed { get; set; } = new List<bool>();
 
+        /// <summary>Gets or sets, for each line, where its cubic curves start (see <see cref="PdfInterpreter"/>); null where curves are cut into pieces.</summary>
+        public List<int[]> Curves { get; set; }
+
         public int Rgb { get; set; }
 
         /// <summary>Gets or sets the width in page points.</summary>
@@ -160,9 +163,15 @@ namespace OpenCAD2D
     {
         public List<double[]> Rings { get; set; } = new List<double[]>();
 
+        /// <summary>Gets or sets, for each ring, where its cubic curves start; null where curves are cut into pieces.</summary>
+        public List<int[]> Curves { get; set; }
+
         public int Rgb { get; set; }
 
         public bool EvenOdd { get; set; }
+
+        /// <summary>Gets or sets the line width in force where the fill was painted, in page points.</summary>
+        public double LineWidth { get; set; }
     }
 
     /// <summary>Words a page shows in a font that has no outlines to draw: written by the machine in the font of that name.</summary>
@@ -185,6 +194,12 @@ namespace OpenCAD2D
         public string Family { get; set; }
 
         public int Rgb { get; set; }
+
+        /// <summary>Gets or sets the size of the em in points, across the baseline.</summary>
+        public double Size { get; set; }
+
+        /// <summary>Gets or sets the font's name as the PDF gives it, which says bold and italic.</summary>
+        public string Font { get; set; }
     }
 
     /// <summary>A picture a page draws on the unit square of a matrix.</summary>
@@ -198,6 +213,9 @@ namespace OpenCAD2D
 
         /// <summary>Gets or sets what tells these bytes from any others.</summary>
         public string Key { get; set; }
+
+        /// <summary>Gets or sets the line width in force where the picture was painted, in page points.</summary>
+        public double LineWidth { get; set; }
     }
 
     /// <summary>One page of a PDF as it draws: its size and its things, with what the reader left out.</summary>

@@ -34,6 +34,7 @@
 -PARAMETERS editing.html#the-commands
 -PDFADJUST editing.html#the-commands
 -PDFATTACH editing.html#the-commands
+-PDFIMPORT editing.html#the-commands
 -PDFUNDERLAY editing.html#the-commands
 -PLOT editing.html#the-commands
 -PLOTSTAMP plot.html#plotstamp-and--plotstamp
@@ -290,6 +291,7 @@ PASTESPEC editing.html#the-commands
 PDFADJUST editing.html#the-commands
 PDFATTACH editing.html#the-commands
 PDFCLIP editing.html#the-commands
+PDFIMPORT editing.html#the-commands
 PDFLAYERS editing.html#the-commands
 PEDIT editing.html#the-commands
 PLINE editing.html#the-commands
