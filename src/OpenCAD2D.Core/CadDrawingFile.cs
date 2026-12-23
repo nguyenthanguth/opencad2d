@@ -488,12 +488,27 @@ namespace OpenCAD2D
         }
 
         /// <summary>A copy of a drawing that holds what it holds, to be changed without changing the drawing.</summary>
-        internal static DxfDatabase CopyOf(DxfDatabase database) => CopyOf(database, database.ToText());
+        internal static DxfDatabase CopyOf(DxfDatabase database) => Held(StateOf(database), database);
+
+        // The drawing read back from itself, as a step of an undo list is: with the objects kept as the DWG it was opened from
+        // holds them, and the pointers to them, which its text alone does not have.
+        internal static DxfDatabase StateOf(DxfDatabase database)
+        {
+            using (var state = new MemoryStream())
+            {
+                database.SaveState(state);
+                state.Position = 0;
+                DxfDatabase copy = DxfDatabase.Open(state);
+                copy.CarryUnread(database);
+                return copy;
+            }
+        }
 
         // The drawing read from a text of it, with what the program holds of it beside its text.
-        private static DxfDatabase CopyOf(DxfDatabase database, string text)
+        private static DxfDatabase CopyOf(DxfDatabase database, string text) => Held(DxfDatabase.Parse(text), database);
+
+        private static DxfDatabase Held(DxfDatabase copy, DxfDatabase database)
         {
-            DxfDatabase copy = DxfDatabase.Parse(text);
             copy.Filename = database.Filename;
             copy.FontSearchPath = database.FontSearchPath;
             copy.PatternSearchPath = database.PatternSearchPath;

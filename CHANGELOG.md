@@ -4,6 +4,7 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A drawing opened from DWG keeps the objects the library does not read, such as what `vlax-ldata-put` writes, when a DWG saved of it follows an UNDO or a REDO; before, one UNDO lost them all. The whole drawing written by WBLOCK *, a layout saved as a template, and the copy written in place of a drawing with names of external references that AutoCAD does not take keep them too; a copy of some of its objects into another drawing does not take them.
 - **FIXED.** After HIDEPALETTES, a toggle such as Ctrl+3 or the ribbon's Layer Properties shows the palette it asks for, where it closed it unseen; SHOWPALETTES then brings back the others. The Layer Properties Manager keeps its place over HIDEPALETTES with "Remember position" off too.
 - **FIXED.** A column of docked palettes widened to 500 for DesignCenter goes back to the width it had when DesignCenter leaves it, unless you have resized it since, and it widens no column you have given a width with DesignCenter in it. A palette dragged off a side and dropped near the middle of the drawing has its strip under the pointer, where it could be up to 312 from it.
 - **FIXED.** A host whose own handler cancels the closing of the window keeps its palettes: they were no longer arranged. The place of a System Variables window left open at quit is kept.
