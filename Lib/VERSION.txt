@@ -1,1 +1,1 @@
-GeometryHelper 14.1.0, built in Release from commit aba1bf5f of https://github.com/nguyenthanguth/GeometryHelper
+GeometryHelper 14.1.0, built in Release from commit 011df22b of https://github.com/nguyenthanguth/GeometryHelper

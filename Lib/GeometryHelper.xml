@@ -50671,8 +50671,8 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteViewportHeader">
             <summary>
-            A viewport entity header of R2000: a table record with no name and a bit that is set where it names a viewport,
-            which it points to (the first group of its data, 340); AutoCAD lists one with none first.
+            A viewport entity header of R2000: a table record with no name, a bit that is set where the viewport it points to
+            (the first group of its data, 340) is on, which AutoCAD goes by; AutoCAD lists one with no viewport first.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.OwnedBy(System.UInt64)">
@@ -52289,7 +52289,10 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgWriter.Write(GeometryHelper.Dxf.DxfDatabase,System.String,System.String)">
             <summary>
-            Writes a drawing database as a DWG file at a path, replacing whatever is there.
+            Writes a drawing database as a DWG file at a path, replacing whatever is there. A drawing that says AC1009 (R12) is
+            converted first, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.ConvertR12(System.String,System.Collections.Generic.IReadOnlyList{System.String}@)"/> converts it, and stays of
+            R12 itself: its viewports keep their views. One that cannot be converted, such as one holding an MTEXT, is written as
+            it is.
             </summary>
             <param name="database">The drawing.</param>
             <param name="path">The path of the file.</param>
@@ -52300,7 +52303,8 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgWriter.Write(GeometryHelper.Dxf.DxfDatabase,System.IO.Stream,System.String)">
             <summary>
-            Writes a drawing database as a DWG file to a stream, where it stands.
+            Writes a drawing database as a DWG file to a stream, where it stands. A drawing of R12 is converted first, as at a
+            path.
             </summary>
             <param name="database">The drawing.</param>
             <param name="stream">The stream; it is written to and left open.</param>
@@ -55963,6 +55967,11 @@
             of the anonymous blocks they bring. <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/>
             moves the points the DIMASSOC keeps with the copies it moves.
             </para>
+            <para>
+            A 3DSOLID, REGION, BODY or surface takes its ACIS data with it, turned into the form of the drawing copied into. One
+            given by itself that cannot be turned is refused; one in a block brought along is left out and said
+            (<see cref="P:GeometryHelper.Dxf.DxfDatabase.CopyWarnings"/> of the drawing copied into).
+            </para>
             </remarks>
             <param name="source">The entities, of this drawing and not erased, each once.</param>
             <param name="owner">The block of model space, paper space or a block of a drawing the copies are added to.</param>
@@ -56369,6 +56378,16 @@
             <summary>
             Gets what was said of reading the text of the file, each a sentence: a file before R2007 whose text is UTF-8, or one
             in a code page the runtime has not. Empty for most files.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.CopyWarnings">
+            <summary>
+            Gets what the last copy of another drawing's objects into this one left behind, each a sentence: an
+            <c>Insert</c>, a <c>BindXref</c>, a <c>WblockCloneObjects</c> into this drawing, or an entity appended that brought
+            blocks with it.
+            A 3DSOLID, REGION, BODY or surface this drawing's version cannot be given is left out so, as a save in that version
+            leaves it out, and said with its count: "Left out of the copy, which AC1024 cannot hold as it is: NURBSURFACE 1.";
+            so are the entities a DWG holds that were not read. Empty where nothing was left.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.ModelSpace">
@@ -57751,7 +57770,9 @@
             hold, a SPLINE into one of R12 or an INSERT the transformation would shear, changes nothing; nor does a drawing whose
             model space holds an entity of a type the library has no class for (<see cref="T:GeometryHelper.Dxf.DxfUnknownEntity"/>, as a SHAPE or
             a REGION), by any transformation but the identity, nor one holding an OLE2FRAME by one that would turn it. The
-            extents of the header grow by the entities where they are moved to. The other drawing is left as it is.
+            extents of the header grow by the entities where they are moved to. The other drawing is left as it is. A 3DSOLID,
+            REGION, BODY or surface this drawing's version cannot be given is left out and the rest inserted, as a save in that
+            version leaves it out; <see cref="P:GeometryHelper.Dxf.DxfDatabase.CopyWarnings"/> says which.
             </para>
             </remarks>
             <param name="transform">The transformation the entities are moved by.</param>
@@ -57783,7 +57804,7 @@
             A drawing of a circle of radius 5 about (20, 0), its base point (20, 0, 0), made the block PLATE, gives this drawing
             the block PLATE drawn about (20, 0, 0) with the circle in it; nothing is added to model space. Every entity is checked
             before anything is written, as the other <c>Insert</c> checks it, and external references, dynamic blocks and INSERTs
-            of blocks the other drawing has not come as that one says; an INSERT of the other's that names the new block, which it
+            of blocks the other drawing has not come as that one says, and so are bodies it cannot be given left out; an INSERT of the other's that names the new block, which it
             has not, would place that block inside itself, and is refused so.
             </remarks>
             <param name="blockName">The name of the new block.</param>
@@ -59305,7 +59326,8 @@
             with the INSERT, an external reference still, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(System.String,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> brings one, to be
             bound in its turn; one overlaid is left out, as a drawing that references this one does not see it. The drawing
             given is left as it is: it is copied, and the copy renamed. Every entity is checked before anything is written, as
-            <c>Insert</c> checks it.
+            <c>Insert</c> checks it, and a body this drawing's version cannot be given is left out as there:
+            <see cref="P:GeometryHelper.Dxf.DxfDatabase.CopyWarnings"/> says which.
             </para>
             </remarks>
             <param name="xrefBlock">The block of the external reference, of this drawing.</param>
@@ -72268,12 +72290,34 @@
             </code>
             </remarks>
         </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.AcisPlace">
+            <summary>Where a record of the data store stands: a record of the file as read (no piece), or one of a piece written.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.AcisData(System.String)">
             <summary>
             The SAB of the entity of a handle, as the section ACDSDATA holds it: the bytes of the ACDSRECORD that names the
-            handle (group 320), its lines of hex (310) joined; null where the file has no record for it. Read once for every
-            handle, and again after the file has been changed.
+            handle (group 320), its lines of hex (310) joined; null where the file has no record for it. That of an entity
+            removed is still read, though the file is saved without it.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.TakeAcisData(System.UInt64)">
+            <summary>
+            Takes the record of an entity's SAB out of the data store, as the entity is removed or becomes another: AutoCAD 2021
+            refuses a drawing whose data names an erased surface. It is kept, to be read and put back by
+            <see cref="M:GeometryHelper.Dxf.DxfFile.PutBackAcisData(System.UInt64)"/>. Nothing where the file has none for the handle.
+            </summary>
+            <param name="handle">The handle of the entity.</param>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ForgetAcisData(System.String)">
+            <summary>
+            Takes out the record of the SAB of the entity of a handle for good, as another object takes its handle: no unerase
+            is to bring it back.
+            </summary>
+            <param name="handle">The handle of the entity.</param>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.PutBackAcisData(System.UInt64)">
+            <summary>Puts the record of an entity that is back where it stood; nothing where none was taken for the handle.</summary>
+            <param name="handle">The handle of the entity.</param>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.AddAcisData(System.String,System.Byte[])">
             <summary>
@@ -72292,9 +72336,6 @@
             <param name="handle">The handle of the entity.</param>
             <param name="sab">The SAB.</param>
             <returns>False where the file has no record for the handle.</returns>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.ReplaceAcis(System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Piece},System.UInt64,GeometryHelper.Dxf.DxfFile.Rec)">
-            <summary>Puts a record in the place of the ACDSRECORD of a handle among pieces; whether there was one.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.AcisHandleOf(GeometryHelper.Dxf.DxfFile.Rec)">
             <summary>The handle an ASM_Data ACDSRECORD names (group 320); 0 for any other record or one that names none.</summary>
@@ -72373,6 +72414,49 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.FirstFreeHandle">
             <summary>The first handle no record of the file has and no group points to, at least <c>$HANDSEED</c>.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.Losses">
+            <summary>
+            What the copy going into this drawing leaves behind, gathered to be said as one once it ends; null between copies.
+            </summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.CopyLosses">
+            <summary>
+            What a copy into a drawing leaves behind: the bodies that drawing's version cannot be given, those with no data to
+            give it, and the blocks copied whose entities not read stay in their DWG.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.CopyLosses.LeavesGiven">
+            <summary>
+            Whether a body among the entities given to be copied is left out too, as in <c>Insert</c>, and not refused.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.Body(System.String,System.Boolean)">
+            <summary>Counts a body left behind.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.Copied(GeometryHelper.Dxf.DxfDatabase,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockTableRecord})">
+            <summary>Notes blocks of a drawing that were copied, for the entities of a DWG they keep and have not read.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.Said(System.String)">
+            <summary>The sentences of what was left behind, for a drawing of a version; empty where nothing was.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.BeginLosses">
+            <summary>
+            Begins gathering what a copy into this drawing leaves behind; null where one is gathering already, which the copy is
+            part of.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.EndLosses(GeometryHelper.Dxf.DxfFile.CopyLosses,System.Boolean)">
+            <summary>
+            Ends the gathering begun: what was left behind is given to the drawing (<see cref="P:GeometryHelper.Dxf.DxfDatabase.CopyWarnings"/>) and
+            the log, where <paramref name="done"/>; a copy refused says nothing. Nothing for null.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CanTakeBody(GeometryHelper.Dxf.DxfUnknownEntity)">
+            <summary>
+            Whether this drawing can be given a copy of the body of another: one of its own version as it is, one of another
+            with its data turned into this one's form.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.CurrentTrueColor">
             <summary>
@@ -74176,6 +74260,12 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.HasWorldData(GeometryHelper.Dxf.DxfFile.Rec)">
             <summary>Whether a record has extended data an entity moved moves: a world point, displacement or direction (1011 to 1013), a distance (1041) or a scale factor (1042).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.EnsureDataLayer(System.String)">
+            <summary>
+            Adds a layer that extended data names (1003) to the table of layers where it does not list it: AutoCAD 2021
+            discards a drawing whose data names a layer it has not. A name AutoCAD takes for no layer is left as it is.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.EnsureApplication(System.String)">
             <summary>
@@ -79767,6 +79857,19 @@
             R2013 and later, which reject a file whose entity holds text.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.TurnBody(System.Byte[],System.Collections.Generic.List{System.String},GeometryHelper.Dxf.AcisFormat,System.Byte[]@,System.Collections.Generic.List{System.String}@)">
+            <summary>
+            The ACIS data of a body in another form, its records turned one for one: the SAB of the SAT lines where the form is
+            binary, else the SAT lines of the SAB or of the SAT of another version of the modeler. Both are null where the
+            records cannot be placed, and the lines too where they are of the form's version already. A save in another version
+            and a copy into a drawing of another turn a body so.
+            </summary>
+            <param name="sab">The SAB of the body, or null for one in text.</param>
+            <param name="lines">The SAT lines of a body in text.</param>
+            <param name="to">The form asked for.</param>
+            <param name="bytes">The SAB, where the form is binary.</param>
+            <param name="made">The SAT lines, where the form is text.</param>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.IsVersionOf(System.Collections.Generic.List{System.String},System.Int32)">
             <summary>Whether the first line of SAT data names the version of the modeler: its first whole number.</summary>
         </member>
@@ -80202,7 +80305,7 @@
             <summary>A symbol's name of a kind as R12 writes it: as <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.CleanR12Name(System.String,System.Boolean)"/>, but told apart from another that comes to the same.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.NameKind(System.String,System.Int32)">
-            <summary>The kind of symbol a group names in a record: LAYER for 8, LTYPE for 6, STYLE for 7 (BLOCK for 5, 6 and 7 of a DIMSTYLE), and for 2 and 3 that of the record; null for none.</summary>
+            <summary>The kind of symbol a group names in a record: LAYER for 8, LTYPE for 6, STYLE for 7 (BLOCK for 5, 6 and 7 of a DIMSTYLE), and for 2 and 3 that of the record (DIMSTYLE for 3 of a DIMENSION, whose 2 names its block); null for none.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.IsZero(System.String)">
             <summary>Whether a value is a number written as nought.</summary>
@@ -80295,6 +80398,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.SixFigures(System.Double)">
             <summary>A number as C's <c>%#.6g</c> writes it, six figures with their trailing zeros: 40 is <c>40.0000</c>, 0 is <c>0.00000</c>, 1534567.5 is <c>1.53457e+06</c>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Turned(System.String,System.Double,System.Double)">
+            <summary>An angle of a viewport in the other unit, the groups holding degrees and MVIEW radians; nought stays as written.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Viewport(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Collections.Generic.Dictionary{System.String,System.String})">
             <summary>
@@ -106600,6 +106706,15 @@
             <param name="skipped">How many uses of an edge were left out as splines or other curves.</param>
             <returns>The entities, in no file; null for an entity that holds no ACIS body (<see cref="M:GeometryHelper.Dxf.DxfUnknownEntity.IsAcisBody(System.String)"/>) or whose data is not read.</returns>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfUnknownEntity.HasAcisData">
+            <summary>Whether the body holds ACIS data: lines of SAT, or a SAB its data store or the copy has.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.StoredSab">
+            <summary>The SAB of the data store under the handle of a body in a drawing; null for any other entity, and a body in text.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.Carry(System.Byte[],System.String)">
+            <summary>Gives a body taken out of its place the SAB it had there, to be written where it is added next.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.SabOfRegion">
             <summary>The SAB of a region of R2013 or R2018: from the data store of its file, or kept with it while it is in none.</summary>
         </member>
@@ -106633,9 +106748,18 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.Appending(GeometryHelper.Dxf.DxfBlockTableRecord)">
             <summary>
-            Refuses a region made for another version of drawing than the block's; a region copied from a drawing of another
-            version is given the data of the block's version instead, written from the body the copy holds.
+            Refuses a region made for another version of drawing than the block's; a body copied from a drawing of another
+            version is given the data of the block's version instead (<see cref="M:GeometryHelper.Dxf.DxfUnknownEntity.Retarget(System.String)"/>).
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.Retarget(System.String)">
+            <summary>
+            Gives a body in no file the ACIS data of a version of drawing: a REGION written from the flat faces the copy holds,
+            any other body (and a REGION of other faces) turned record for record, as a save in that version turns it: a
+            cylinder of R2010 copied into a drawing of R2018 is given its binary data, the same 50 high and 30 in radius.
+            </summary>
+            <exception cref="T:System.ArgumentException">Thrown where the data cannot be that version's: the entity was made in code for
+            another, its records cannot be turned, or the version has no ACIS data the library writes (R14 and before).</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.Appended(System.Boolean)">
             <summary>A region of R2013 or R2018 is given its record in the data store of the file, under its handle.</summary>
@@ -107052,7 +107176,11 @@
             <exception cref="T:System.InvalidOperationException">Thrown when the viewport is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfViewport.HiddenLinesRemoved">
-            <summary>Gets or sets whether lines behind faces are hidden when the viewport is plotted (flag 0x800), as AutoCAD's <c>HiddenLinesRemoved</c>.</summary>
+            <summary>
+            Gets or sets whether lines behind faces are hidden when the viewport is plotted (flag 0x800), as AutoCAD's
+            <c>HiddenLinesRemoved</c>. From R2004 the two are set together: true makes <see cref="P:GeometryHelper.Dxf.DxfViewport.ShadePlot"/> hidden, and false
+            makes a hidden one as displayed, for AutoCAD goes by both.
+            </summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the viewport is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfViewport.FastZoomOn">
@@ -107289,7 +107417,8 @@
         <member name="M:GeometryHelper.Dxf.DxfViewport.SetShadePlot(GeometryHelper.Dxf.DxfShadePlotType,GeometryHelper.Dxf.DxfDBObject)">
             <summary>
             Sets how the viewport is shaded when plotted, as AutoCAD's <c>SetShadePlot</c>: the type (group 170) and the visual style
-            or preset of rendering it names (333), taken out for a type that names none.
+            or preset of rendering it names (333), taken out for a type that names none. Hidden sets flag 0x800
+            (<see cref="P:GeometryHelper.Dxf.DxfViewport.HiddenLinesRemoved"/>) as well, and another type set in place of the one held clears it.
             </summary>
             <param name="type">The type.</param>
             <param name="shadePlot">The visual style or preset of rendering of the drawing, for those two types; null for the others.</param>

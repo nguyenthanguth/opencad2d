@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -584,6 +585,47 @@ namespace OpenCAD2D.UnitTest
             Assert.True(vp0.On);
             Assert.Equal(DxfShadePlotType.Wireframe, vp0.ShadePlot);
             Assert.False(vp0.HiddenLinesRemoved);
+        }
+
+        // Of a viewport of a file of another program whose shade plot (170) and flag of hidden lines (0x800 of group 90) disagree,
+        // the shade plot is copied, by which AutoCAD 2021 plots.
+        [Theory]
+        [InlineData(DxfShadePlotType.Hidden, false)]
+        [InlineData(DxfShadePlotType.AsDisplayed, true)]
+        [InlineData(DxfShadePlotType.Wireframe, true)]
+        [InlineData(DxfShadePlotType.Rendered, true)]
+        public void MatchProp_OfAViewportWhoseHiddenFlagDisagrees_CopiesTheShadePlot(DxfShadePlotType shade, bool flag)
+        {
+            CadDocument document = LayoutTests.TwoViewports();
+            CadSpace plan = document.Spaces.Single(s => s.Name == "Plan");
+            List<string> handles = document
+                .GetDisplay(plan)
+                .Items.OfType<DisplayViewport2>()
+                .OrderBy(v => v.CenterX)
+                .Select(v => v.Handle)
+                .ToList();
+            Entity<DxfViewport>(document, handles[1]).ShadePlot = shade;
+            string[] lines = document.Database.ToText().Replace("\r\n", "\n").Split('\n');
+            int at = Enumerable
+                .Range(0, lines.Length / 2)
+                .First(i => lines[2 * i].Trim() == "5" && lines[2 * i + 1].Trim() == handles[1]);
+
+            while (lines[2 * at].Trim() != "90")
+            {
+                at++;
+            }
+
+            int status = int.Parse(lines[2 * at + 1], CultureInfo.InvariantCulture);
+            status = flag ? status | 0x800 : status & ~0x800;
+            lines[2 * at + 1] = status.ToString(CultureInfo.InvariantCulture);
+            document = CadDocument.From(DxfDatabase.Parse(string.Join("\n", lines)));
+            DxfViewport source = Entity<DxfViewport>(document, handles[1]);
+            Assert.Equal(shade, source.ShadePlot);
+            Assert.Equal(flag, source.HiddenLinesRemoved);
+
+            Run(Session(document), "MATCHPROP", new[] { handles[1] }, new[] { handles[0] }, Enter);
+
+            Assert.Equal(shade, Entity<DxfViewport>(document, handles[0]).ShadePlot);
         }
 
         // M1: MATCHMODE system variable (default 262143, AutoCAD bits), pre-selection 2+ message,

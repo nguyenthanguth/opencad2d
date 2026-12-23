@@ -788,6 +788,7 @@ namespace OpenCAD2D
                 told.ItemEnd(name, true);
             }
 
+            var leftOut = new List<string>();
             CadEditResult result = c.Apply(
                 new[]
                 {
@@ -798,6 +799,9 @@ namespace OpenCAD2D
                 },
                 s =>
                 {
+                    // The write may run more than once: what is said is that of the last run.
+                    leftOut.Clear();
+
                     foreach (KeyValuePair<string, DxfDatabase> step in plan)
                     {
                         DxfBlockTable table = s.Database.BlockTable;
@@ -806,6 +810,7 @@ namespace OpenCAD2D
                         if (table.Has(step.Key) && table[step.Key].IsFromExternalReference)
                         {
                             s.Database.BindXref(table[step.Key], step.Value, insert);
+                            leftOut.AddRange(s.Database.CopyWarnings);
                         }
                     }
                 }
@@ -819,6 +824,8 @@ namespace OpenCAD2D
                 {
                     xrefs.SetUnloaded(name, false);
                 }
+
+                SayLeftOut(c, leftOut);
             }
         }
 

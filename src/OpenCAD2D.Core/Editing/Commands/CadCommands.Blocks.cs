@@ -1645,6 +1645,7 @@ namespace OpenCAD2D
             List<string> duplicateBlocks = ofFile ? DuplicateNamedBlocks(other, c.Database) : new List<string>();
 
             CadSpace space = c.Space;
+            IReadOnlyList<string> leftOut = Array.Empty<string>();
             c.Session.RaiseInsertBegins(whole, file);
             c.Session.RaiseDeepCloneBegins(null);
             c.Session.RaiseInsertOther();
@@ -1673,12 +1674,15 @@ namespace OpenCAD2D
 
                     if (redefine)
                     {
-                        Redefine(s.Database.BlockTable[whole], other, ofFile ? null : other.BlockTable[block]);
+                        DxfBlockTableRecord from = ofFile ? null : other.BlockTable[block];
+                        Redefine(s.Database.BlockTable[whole], other, from);
+                        leftOut = (from ?? other.ModelSpace).Any() ? s.Database.CopyWarnings : Array.Empty<string>();
                         s.Database.DropUnreadOf(s.Database.BlockTable[whole]);
                     }
                     else if (ofFile)
                     {
                         s.Database.Insert(whole, other, true);
+                        leftOut = s.Database.CopyWarnings;
                     }
                     else
                     {
@@ -1687,6 +1691,7 @@ namespace OpenCAD2D
                         var carrier = new DxfBlockReference(GeoPoint3.Origin, other.BlockTable[block]);
                         other.ModelSpace.AppendEntity(carrier);
                         IReadOnlyList<DxfEntity> copies = other.WblockCloneObjects(new[] { carrier }, space.Block);
+                        leftOut = s.Database.CopyWarnings;
 
                         foreach (DxfEntity copy in copies)
                         {
@@ -1713,15 +1718,7 @@ namespace OpenCAD2D
                     c.Write("Block \"" + c.Database.BlockTable[whole].Name + "\" redefined");
                 }
 
-                // A block the drawing had already and keeps was not copied at all.
-                if (ofFile)
-                {
-                    SayNotCopied(c, other, other.ModelSpace, other.ModelSpace);
-                }
-                else
-                {
-                    SayNotCopied(c, other, Array.Empty<DxfEntity>(), other.BlockTable[block]);
-                }
+                SayLeftOut(c, leftOut);
             }
 
             brought(result.Succeeded && c.Database.BlockTable.Has(whole) ? c.Database.BlockTable[whole].Name : null);
@@ -1812,6 +1809,18 @@ namespace OpenCAD2D
             {
                 c.Write("Cannot read " + file + ": " + exception.Message);
                 return null;
+            }
+        }
+
+        /// <summary>
+        /// Says what a copy from another drawing left behind (<see cref="DxfDatabase.CopyWarnings"/>): a solid the drawing's
+        /// version cannot hold, an entity of a DWG that was not read.
+        /// </summary>
+        internal static void SayLeftOut(CadCommandContext c, IEnumerable<string> leftOut)
+        {
+            foreach (string said in leftOut)
+            {
+                c.Write(said);
             }
         }
 

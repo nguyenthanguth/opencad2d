@@ -473,6 +473,7 @@ namespace OpenCAD2D
             if (mode == PasteMode.Block)
             {
                 string pasted = null;
+                IReadOnlyList<string> leftOut = Array.Empty<string>();
                 CadEditResult placed = c.Apply(null, s =>
                 {
                     string name = FreeBlockName(s.Database, data.Drawing);
@@ -482,6 +483,7 @@ namespace OpenCAD2D
                     using (CadDefinitionWords.Measuring(c.Document, s.Database, fragment.ModelSpace))
                     {
                         block = s.Database.Insert(name, fragment, true);
+                        leftOut = s.Database.CopyWarnings;
                     }
                     var insert = new DxfBlockReference(P3(at, elevation), block);
                     Current(c, insert);
@@ -495,6 +497,12 @@ namespace OpenCAD2D
                 });
                 c.Session.RaiseDeepCloneEnds(null, null, placed.Succeeded);
                 c.Session.RaiseInsertEnds(pasted, null, placed.Succeeded);
+
+                if (placed.Succeeded)
+                {
+                    SayLeftOut(c, leftOut);
+                }
+
                 yield break;
             }
 
@@ -504,6 +512,7 @@ namespace OpenCAD2D
                     : new GeoVector3(at.X - basePoint.X * unitScale, at.Y - basePoint.Y * unitScale, 0.0);
             bool told = c.Session.HearsDeepClone;
             var made = told ? new List<string>() : null;
+            IReadOnlyList<string> notPasted = Array.Empty<string>();
             CadEditResult pastedObjects = c.Apply(null, s =>
             {
                 // The write may run more than once: what it made is that of the last run.
@@ -528,7 +537,9 @@ namespace OpenCAD2D
                 using (CadDefinitionWords.Measuring(c.Document, c.Database, held))
                 {
                     copies = fragment.WblockCloneObjects(held, c.Space.Block);
+                    notPasted = s.Database.CopyWarnings;
                 }
+
                 bool moved = Math.Abs(move.X) > 1E-12 || Math.Abs(move.Y) > 1E-12;
                 GeoTransform3 transform = null;
 
@@ -565,6 +576,11 @@ namespace OpenCAD2D
             });
             c.Session.RaiseDeepCloneEnds(null, pastedObjects.Succeeded ? made : null, pastedObjects.Succeeded);
             c.Session.RaiseInsertEnds(null, null, pastedObjects.Succeeded);
+
+            if (pastedObjects.Succeeded)
+            {
+                SayLeftOut(c, notPasted);
+            }
         }
 
         /// <summary>
