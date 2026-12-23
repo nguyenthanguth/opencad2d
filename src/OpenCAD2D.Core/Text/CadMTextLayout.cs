@@ -1179,6 +1179,9 @@ namespace OpenCAD2D
                 bool any = false;
                 int i = 0;
 
+                // How far the stacks of ~ set in the line moved the pen past their widths: AutoCAD 2021 breaks as if they had not.
+                double moved = 0.0;
+
                 while (i < atoms.Count)
                 {
                     Atom a = atoms[i];
@@ -1203,6 +1206,7 @@ namespace OpenCAD2D
                     int j = tab != null ? i + 1 : i;
                     int k = j;
                     double advance = 0.0;
+                    double past = 0.0;
                     double inkLeft = 0.0;
                     double inkRight = 0.0;
                     bool inked = false;
@@ -1222,7 +1226,7 @@ namespace OpenCAD2D
                         if (w.HasInk)
                         {
                             double l = advance + (k == j ? LeftOf(w) : w.Left);
-                            double r = advance + w.Right;
+                            double r = advance - past + w.Right;
                             inkLeft = inked ? Math.Min(inkLeft, l) : l;
                             inkRight = inked ? Math.Max(inkRight, r) : r;
                             inked = true;
@@ -1249,6 +1253,7 @@ namespace OpenCAD2D
                         }
 
                         advance += w.Advance;
+                        past += w.Overhang;
                         k++;
                     }
 
@@ -1275,8 +1280,9 @@ namespace OpenCAD2D
                     }
 
                     // A word that ends on the width fits, as "with end" 21.62 wide in opencad2d 4.5 high stays one line in AutoCAD 2021 (21.615 gives two).
-                    if (wraps && any && !((start - origin) + (inkRight - inkLeft) <= right - line.Left + 1E-9))
+                    if (wraps && any && !((start - origin - moved) + (inkRight - inkLeft) <= right - line.Left + 1E-9))
                     {
+                        moved = 0.0;
                         End(line);
                         line = Start(format, align, false, false);
                         pen = line.Left;
@@ -1303,6 +1309,7 @@ namespace OpenCAD2D
                     }
 
                     pen = double.IsNaN(after) ? pen : after;
+                    moved += past;
                     any = true;
                     i = k;
                 }

@@ -727,7 +727,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void AnAnnotativeAttributeDefinitionKeepsWhatTheLibraryWorkedOutForAllItsScales()
         {
-            // Each scale of an annotative text is worked out by the same words, so the tag is not put in for one of them: the first point stays with its scales.
+            // The library places a definition of model space by its tag, as AutoCAD 2021 does (-ATTDEF, annotative, MC), so each of its scales is.
             CadDocument document = WithFonts();
             CadCommandSession session = Session(document);
             Run(
@@ -745,7 +745,7 @@ namespace OpenCAD2D.UnitTest
             );
             DxfAttributeDefinition definition = document.Database.ModelSpace.OfType<DxfAttributeDefinition>().Single();
             Assert.Null(CadCommands.MakeAnnotative(document.Database, definition));
-            DxfDBText value = OneJustifiedText(document, "MC", 0.0, "A much longer default", false);
+            DxfDBText value = OneJustifiedText(document, "MC", 0.0, "TAG", false);
 
             CadCommands.RealignMade(document, definition);
 
