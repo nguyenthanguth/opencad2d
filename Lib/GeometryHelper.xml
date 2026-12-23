@@ -49867,7 +49867,11 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteExtendedData">
             <summary>
             The extended data: for each application its size in bytes, the handle of its APPID and its values, each a byte of
-            its DXF group less 1000 and the value; then a size of 0.
+            its DXF group less 1000 and the value; then a size of 0. An application has one block: AutoCAD 2021 refuses a DWG
+            with two (ErrorStatus=53), while of a DXF with two it takes the last, after the others, so that is what is written; a
+            copy too long to be written takes the place of none. Of a HATCH the first is written instead: OpenCAD2D 3.0.0 to
+            4.1.0 gave hatches their data twice and an edit there changed the first copy alone, so that one holds what the user
+            last set.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Unhex(System.String)">
@@ -71830,8 +71834,11 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.Walk.Extra">
             <summary>
-            Where a face of a polyface mesh has the marker AcDbVertex straight before its AcDbFaceRecord: the bytes of that
-            group, from the line of its code to the line of the next group.
+            The runs of bytes the file is read without, in their order, each from the line of a group's code to the line of a
+            later one. Where a face of a polyface mesh has the marker AcDbVertex straight before its AcDbFaceRecord: that
+            group. Where an application stands again in the extended data of a HATCH: that copy, to the next application or
+            record. OpenCAD2D 3.0.0 to 4.1.0 wrote hatches so, and an edit there changed the first copy alone, so the first
+            holds what the user last set; AutoCAD 2021 takes the last from a DXF and refuses the DWG.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.Walk.MostHandle">
@@ -74360,6 +74367,15 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.HasFramedText">
             <summary>Whether an <c>MTEXT</c>, or the text of an attribute, in BLOCKS or ENTITIES has a text frame (90, bit 16).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.TextBorders">
+            <summary>
+            The border polylines the framed MTEXTs of the file name in their extended data (R2000 to R2013), each by the handle
+            of its text; null where there is none. Read from the records, with no entity made.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.AnyDrawnRecord(System.Func{System.String,System.Boolean},System.Func{GeometryHelper.Dxf.DxfFile.Rec,System.Boolean})">
+            <summary>Whether <paramref name="found"/> says true of a record in BLOCKS or ENTITIES whose type <paramref name="wanted"/> takes.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.WithR12Sections">
             <summary>
@@ -81839,6 +81855,12 @@
             <summary>
             The entities of the INSERT's block placed where it puts them, its ATTDEFs among them, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> gives
             them: its block found in a file where the INSERT is a copy in none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.LeaveBorders(System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity})">
+            <summary>
+            Takes out the border polylines that the framed MTEXTs among <paramref name="entities"/> name (R2000 to R2013): part
+            of the text, which AutoCAD 2021 has no object for once the drawing is open. Gives how many were taken out.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk)">
@@ -89359,6 +89381,18 @@
             the leader's drawing.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when set on a leader that is erased.</exception>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfLeader.AnnotationHandle">
+            <summary>
+            The handle of the annotation as the record gives it (group 340), whether the drawing has an entity of it or not; null
+            for none. Read from the record alone, where <see cref="P:GeometryHelper.Dxf.DxfLeader.Annotation"/> walks the drawing's blocks for the entity.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLeader.PointToNone">
+            <summary>
+            Takes the annotation out of the record (340, and 73 = 3) and leaves the reactors of the entity it named as they are:
+            for a leader that entity does not list, as a copy, or one whose annotation is erased.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfLeader.React(GeometryHelper.Dxf.DxfEntity,System.Boolean)">
             <summary>Puts the leader among the reactors of an annotation (102 <c>{ACAD_REACTORS</c>), or takes it out, as AutoCAD keeps it there; nothing for none.</summary>
         </member>
@@ -93760,6 +93794,18 @@
             <summary>
             The handle of the border polyline the frame's extended data names (R2000 to R2013), or null where it names none.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.ForgetBorder">
+            <summary>
+            Takes the naming of the border polyline out of the frame's extended data, the frame left as it is: AutoCAD 2021
+            reads a frame that names none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.NameBorder(System.String)">
+            <summary>Names <paramref name="handle"/> as the border polyline of the frame, in the extended data that holds it.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.TakeOutBorderHandle(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue})">
+            <summary>Takes the 1070 of 5 and the 1005 after it out of the frame's block of <paramref name="data"/>.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMText.NameMaintenance(GeometryHelper.Dxf.DxfDatabase)">
             <summary>

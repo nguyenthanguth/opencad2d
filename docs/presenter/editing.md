@@ -4949,7 +4949,7 @@ writes the extract as -ATTEXT does, a template not there said `"missing.txt": Ca
 
 `ANNORESET` (Model space only; prints `** Command only valid in Model space **` in Paper space) prints `Reset alternate scale representations to current position`, asks `Select objects:` (skipping locked layers silently and exiting silently on an empty selection), resets alternate scale representations of selected annotative `TEXT`, `ATTDEF`, `MTEXT`, `INSERT`, `DIMENSION` and `MULTILEADER` objects to match the current annotation scale's position and orientation (syncing justified `TEXT`/`ATTDEF` alignment points `11/21/31` and horizontal mode `72` when the default scale is not current; excluding `HATCH` as AutoCAD 2021 does), and reports `<N> found` or `<N> found, <M> was/were not annotative`. `ANNOUPDATE` (Model space only) asks `Select objects:` (skipping locked layers silently and exiting silently on an empty selection), updates selected `TEXT`, `ATTDEF`, `MTEXT`, `DIMENSION` and `MULTILEADER` objects to match their styles' annotative flag, fixed paper text height and `Match orientation to layout` (`AcadAnnoPO`), and reports `<N> found <M> was/were updated` (see also [Annotative objects](#annotative-objects)).
 
-### The frame of an MTEXT before R2018
+### The frame of a text before R2018
 
 Before R2018 AutoCAD writes the frame of an MTEXT into the file as a LWPOLYLINE named in the text's extended data, and has
 no such object once the drawing is open. The presenter keeps the file's polyline but treats it as part of the text: it is not
