@@ -791,7 +791,10 @@ namespace OpenCAD2D
             CadEditResult result = c.Apply(
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Bind xref", string.Join(",", bound), null),
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Bind xref", string.Join(",", bound), null)
+                    {
+                        RedefinesBlock = true,
+                    },
                 },
                 s =>
                 {

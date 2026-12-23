@@ -3523,7 +3523,7 @@ namespace OpenCAD2D
         /// <summary>Draws an entity under a frame; <paramref name="shown"/> where its block has found it shown already, so that it is not read again.</summary>
         private void DrawEntity(DxfEntity entity, Frame frame, DisplayList2 list, string forcedHandle, bool shown)
         {
-            if (entity == null || frame.Depth > MaxDepth)
+            if (entity == null || frame.Depth > MaxDepth || CadTextBorders.IsBorder(entity))
             {
                 return;
             }
