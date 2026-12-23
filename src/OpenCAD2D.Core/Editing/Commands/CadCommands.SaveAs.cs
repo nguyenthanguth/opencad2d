@@ -149,8 +149,22 @@ namespace OpenCAD2D
             bool wasDwg = CadDrawingFile.IsDwgName(offered);
             bool wasTemplate = CadDrawingFile.IsTemplateName(offered);
             bool wasStandards = CadDrawingFile.IsStandardsName(offered);
-            bool wasDwgContainer = wasDwg || wasTemplate || wasStandards;
             string own = c.Document.SaveVersion ?? c.Document.Database.Version;
+
+            // A DXF drawing is offered the type of Options' "Save as", as AutoCAD 2021 offers it.
+            string optionsType = c.Document.SaveTypeOfDxf(offered);
+
+            if (CadExportJob.DwgVersionOfType(optionsType) != null)
+            {
+                wasDwg = true;
+                offered = Path.ChangeExtension(offered, ".dwg");
+            }
+            else
+            {
+                own = CadExportJob.DxfVersionOfType(optionsType) ?? own;
+            }
+
+            bool wasDwgContainer = wasDwg || wasTemplate || wasStandards;
 
             // The version of a DWG: the one the drawing was last saved as where that is written, else AutoCAD 2018.
             string dwgVersion = wasDwg ? c.Document.DwgVersionToSave() ?? "AC1032" : "AC1032";
@@ -512,6 +526,14 @@ namespace OpenCAD2D
                 || CadDrawingFile.IsTemplateName(currentFile)
                 || CadDrawingFile.IsStandardsName(currentFile);
             var choice = new SaveChoice { Version = wasDwgContainer ? "AC1032" : DxfDefault(own) };
+
+            // The version SAVEAS chose, else that of Options' "Save as", as AutoCAD 2021's DXFOUT offers it.
+            string chosen = c.Document.SaveVersion ?? c.Document.OptionsSaveVersion();
+
+            if (DxfChoices.Any(d => d.Key == chosen))
+            {
+                choice.Version = chosen;
+            }
 
             if (c.Session.FileDialogs)
             {

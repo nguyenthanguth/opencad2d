@@ -682,12 +682,12 @@ namespace OpenCAD2D.Mcp
             {
                 target = Path ?? throw new ArgumentException("The drawing has no file yet: give save a path.");
                 ThrowIfReadOnly();
-                Document.SavingInGroup(Document.Save);
+                Document.SavingInGroup(() => Document.Save(true));
                 return target;
             }
 
             target = System.IO.Path.GetFullPath(target);
-            Document.SavingInGroup(() => Document.SaveAs(target));
+            Document.SavingInGroup(() => Document.SaveAs(target, null, true));
             return target;
         }
 

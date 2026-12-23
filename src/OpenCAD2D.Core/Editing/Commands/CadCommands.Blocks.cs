@@ -3338,7 +3338,17 @@ namespace OpenCAD2D
                     }
 
                     var told = new List<string>();
-                    leftOut = CadDrawingFile.Save(target, full, null, told, null);
+                    // AutoCAD 2021 writes the version of Options' "Save as", whatever the drawing was saved as.
+                    string version = c.Document.OptionsSaveVersion();
+
+                    if (
+                        CadDrawingFile.IsDwgName(full) && (version == "AC1032" || !CadDrawingFile.IsDwgVersion(version))
+                    )
+                    {
+                        version = null;
+                    }
+
+                    leftOut = CadDrawingFile.Save(target, full, version, told, null);
                     GeometryHelperLog.Info(
                         "CadCommands: WBLOCK wrote "
                             + writtenCount.ToString(CultureInfo.InvariantCulture)

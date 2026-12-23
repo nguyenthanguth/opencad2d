@@ -2137,6 +2137,29 @@ namespace OpenCAD2D
         internal Func<string> DefaultSaveType { get; set; }
 
         /// <summary>
+        /// The version of the type Options' "Save as" holds, a DWG's or a DXF's, which WBLOCK and DXFOUT write as AutoCAD 2021
+        /// does (with "Save as" at AutoCAD 2004 DXF both write AC1018, WBLOCK as a DWG); null for no window.
+        /// </summary>
+        internal string OptionsSaveVersion()
+        {
+            string type = DefaultSaveType?.Invoke();
+            return CadExportJob.DwgVersionOfType(type) ?? CadExportJob.DxfVersionOfType(type);
+        }
+
+        /// <summary>
+        /// The type of Options' "Save as" where Save As is to offer it for a drawing of this name: a DXF not saved as a version
+        /// in this run, as AutoCAD 2021 offers a DXF drawing "AutoCAD 2010" DWG with "Save as" at that; null for any other. A
+        /// drawing of R13 or R14, which is written as its own version only, is left with that.
+        /// </summary>
+        internal string SaveTypeOfDxf(string name) =>
+            SaveVersion == null
+            && name != null
+            && name.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase)
+            && string.CompareOrdinal(Database.Version, "AC1015") >= 0
+                ? DefaultSaveType?.Invoke()
+                : null;
+
+        /// <summary>
         /// The version a save of the drawing as a DWG is written as where the name says none, as QSAVE and the version SAVEAS offers:
         /// the one it was last saved as (<see cref="SaveVersion"/>) where that is a DWG's, else the DWG type of Options' "Save as",
         /// as AutoCAD 2021 does (QSAVE of a 2018 drawing writes a 2010 file with "Save as" at AutoCAD

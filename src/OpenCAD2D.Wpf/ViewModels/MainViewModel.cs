@@ -2135,6 +2135,10 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether it was saved; why not is said on the command line.</returns>
         public bool SaveAs(string path, string fileType)
         {
+            // What SAVE's dialog gives is a copy; anything saved after it renames as before.
+            bool asCopy = _saveCopyAsked;
+            _saveCopyAsked = false;
+
             if (_current == null || string.IsNullOrWhiteSpace(path) || RefusedInBlockEditor())
             {
                 return false;
@@ -2174,7 +2178,25 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            return SaveAs(path, fileType, template);
+            return SaveAs(path, fileType, template, asCopy: asCopy);
+        }
+
+        // Set while the Save Drawing As dialog SAVE asked for is up.
+        private bool _saveCopyAsked;
+
+        // SAVE with FILEDIA 1: the Save Drawing As dialog; a drawing that has a file keeps it, the file chosen being a copy.
+        private void AskForSaveCopy()
+        {
+            _saveCopyAsked = true;
+
+            try
+            {
+                SaveAsRequested?.Invoke(this, EventArgs.Empty);
+            }
+            finally
+            {
+                _saveCopyAsked = false;
+            }
         }
 
         /// <summary>Saves the drawing to a file, as a template where <paramref name="template"/> gives its options.</summary>
@@ -2183,7 +2205,8 @@ namespace OpenCAD2D.Wpf
             string fileType,
             CadTemplateOptionsRequest template,
             CadDxfSaveOptions dxfOptions = null,
-            KnownFile routineFile = null
+            KnownFile routineFile = null,
+            bool asCopy = false
         )
         {
             // The drawing asked to be saved, kept from here to the end: the meter's repaint lets the window's thread run what is
@@ -2219,6 +2242,8 @@ namespace OpenCAD2D.Wpf
             }
 
             string old = file.Path;
+            string copy = null;
+            (string LeftOutOfDwg, IReadOnlyList<string> LeftOutOfDxf) left = (string.Empty, Array.Empty<string>());
 
             try
             {
@@ -2262,6 +2287,23 @@ namespace OpenCAD2D.Wpf
                                 meter,
                                 _settings.SaveBackup
                             );
+                        }
+                        else if (
+                            asCopy
+                            && document.HasFile
+                            && CadPaths.CompareFiles(document.FileName, target) != CadFileComparison.Same
+                        )
+                        {
+                            string version = CadDrawingFile.IsDwgName(target) ? document.DwgVersionToSave() : null;
+
+                            if (fileType != null)
+                            {
+                                string dwg = CadExportJob.DwgVersionOfType(fileType);
+                                version = dwg == "AC1032" ? null : dwg ?? CadExportJob.DxfVersionOfType(fileType);
+                            }
+
+                            left = document.SaveCopyAsSave(target, version, _settings.SaveBackup);
+                            copy = target;
                         }
                         else if (fileType == null)
                         {
@@ -2380,6 +2422,26 @@ namespace OpenCAD2D.Wpf
             // A routine's save is told in its own drawing's history.
             Action<string> told =
                 asking == null || asking == _current?.Session ? Say : new Action<string>(asking.Write);
+
+            if (copy != null)
+            {
+                told("Saved " + copy + ".");
+
+                if (left.LeftOutOfDwg.Length > 0)
+                {
+                    told("Left out of the DWG, not written yet: " + left.LeftOutOfDwg + ".");
+                }
+
+                foreach (string sentence in left.LeftOutOfDxf)
+                {
+                    told(sentence);
+                }
+
+                ListFolder(System.IO.Path.GetDirectoryName(copy));
+                RebuildRows();
+                return true;
+            }
+
             told("Saved " + full + ".");
             CadCommands.SayLeftOut(document, told);
 
@@ -2422,8 +2484,11 @@ namespace OpenCAD2D.Wpf
             string own = document.SaveVersion ?? document.Database.Version;
             string dxf = CadExportJob.DxfTypeOfVersion(own);
             bool isTemplate = CadDrawingFile.IsTemplateName(document.FileName ?? document.Title);
-            // A drawing with no file yet, or brought from R12, is offered the type of Options' File Save "Save as".
-            string offered = document.NeedsSaveAs && !isTemplate ? _settings.DefaultSaveFormat : null;
+            // A drawing with no file yet, or brought from R12, is offered the type of Options' File Save "Save as"; so is a DXF.
+            string offered =
+                isTemplate ? null
+                : document.NeedsSaveAs ? _settings.DefaultSaveFormat
+                : document.SaveTypeOfDxf(document.FileName);
             bool dwg =
                 isTemplate
                 || (
@@ -3151,6 +3216,14 @@ namespace OpenCAD2D.Wpf
                     else if (SaveAsRequested != null)
                     {
                         _afterCommand = () => SaveAsRequested?.Invoke(this, EventArgs.Empty);
+                        e.Handled = true;
+                    }
+
+                    break;
+                case "SAVE":
+                    if (SaveAsRequested != null)
+                    {
+                        _afterCommand = AskForSaveCopy;
                         e.Handled = true;
                     }
 
