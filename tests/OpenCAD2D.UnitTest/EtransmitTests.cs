@@ -1210,7 +1210,7 @@ namespace OpenCAD2D.UnitTest
             CadTransmittal transmittal = Transmittal(path, setup);
             string folder = Path.Combine(_folder, "out");
 
-            CadTransmittalResult result = transmittal.Write(transmittal.Gather(null), folder);
+            transmittal.Write(transmittal.Gather(null), folder);
 
             DxfDatabase copy = CadDrawingFile.Open(Path.Combine(folder, "plan.dwg"));
             Assert.DoesNotContain(copy.BlockTable, b => b.IsFromExternalReference);
@@ -1218,14 +1218,12 @@ namespace OpenCAD2D.UnitTest
             string Picture(string name) => Read(((DxfRasterImageDef)CadXrefManager.Images(copy)[name]).SourceFileName);
             string Shown(string name) => Read(((DxfPdfDefinition)CadXrefManager.Pdfs(copy)[name]).SourceFileName);
             Assert.Equal("PLAN PICTURE", Picture("logo"));
-            Assert.Equal("GRID PICTURE", Picture("gridlogo"));
             Assert.Equal("%PDF PLAN", Shown("site"));
 
-            // Bind itself (-XREF Bind by hand too) does not carry a reference's underlay definitions: the package says so.
-            Assert.Contains(
-                "plan.dwg: the PDF underlays of the external reference grid are not carried by Bind.",
-                result.Changes
-            );
+            // Bound, a definition of the reference has the reference's name before its own; inserted, its own.
+            string bound = insert ? string.Empty : "grid$0$";
+            Assert.Equal("GRID PICTURE", Picture(bound + "gridlogo"));
+            Assert.Equal("%PDF GRID", Shown(bound + "gridsite"));
         }
 
         [Fact]

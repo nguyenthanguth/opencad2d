@@ -834,16 +834,15 @@ namespace OpenCAD2D.SheetSets
             }
 
             names.Sort(CadXrefManager.ByName);
-            var underlaid = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (string name in names)
             {
-                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-                if (FullPaths(document.Xrefs, table[name].PathName, folder, seen))
-                {
-                    underlaid.Add(name);
-                }
+                FullPaths(
+                    document.Xrefs,
+                    table[name].PathName,
+                    folder,
+                    new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                );
             }
 
             var session = new CadCommandSession(document);
@@ -870,11 +869,6 @@ namespace OpenCAD2D.SheetSets
                 {
                     any = true;
                     done.Add("the external reference " + name + " was bound");
-
-                    if (underlaid.Contains(name))
-                    {
-                        done.Add("the PDF underlays of the external reference " + name + " are not carried by Bind");
-                    }
                 }
             }
 
@@ -936,16 +930,15 @@ namespace OpenCAD2D.SheetSets
 
         /// <summary>
         /// Gives each picture and underlay of a reference about to be bound, and of those it places, the full path of the
-        /// file it shows, in memory only: bound, two drawings' <c>logo.png</c> would else be one path for two files. True
-        /// where one of those drawings has a PDF underlay.
+        /// file it shows, in memory only: bound, two drawings' <c>logo.png</c> would else be one path for two files.
         /// </summary>
-        private static bool FullPaths(CadXrefManager xrefs, string path, string folder, HashSet<string> seen)
+        private static void FullPaths(CadXrefManager xrefs, string path, string folder, HashSet<string> seen)
         {
             string found = xrefs.Locate(path, folder);
 
             if (found == null || !seen.Add(found) || !(xrefs.Read(found).Database is DxfDatabase database))
             {
-                return false;
+                return;
             }
 
             string own = IoPath.GetDirectoryName(found);
@@ -957,8 +950,6 @@ namespace OpenCAD2D.SheetSets
                     image.SourceFileName = picture;
                 }
             }
-
-            bool underlays = database.ModelSpace.OfType<DxfPdfUnderlay>().Any();
 
             foreach (DxfDBDictionaryEntry entry in Entries(CadXrefManager.Pdfs(database)))
             {
@@ -972,11 +963,9 @@ namespace OpenCAD2D.SheetSets
             {
                 if (block.IsFromExternalReference && !block.IsLayout && !block.IsFromOverlayReference)
                 {
-                    underlays |= FullPaths(xrefs, block.PathName, own, seen);
+                    FullPaths(xrefs, block.PathName, own, seen);
                 }
             }
-
-            return underlays;
         }
 
         private static IEnumerable<DxfDBDictionaryEntry> Entries(DxfDBDictionary dictionary) =>

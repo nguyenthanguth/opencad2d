@@ -4,6 +4,11 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A drawing holding an MTEXT with a text frame, or with its background mask switched off again, was saved so that AutoCAD 2021 refused the whole drawing; the released versions do it too. Saved again by this version such a drawing opens there, in DWG and in DXF of every version, a framed text of several lines of an attribute among them. The frame of a drawing older than R2018, kept there as a polyline, is drawn once.
+- **FIXED.** A table of a DWG is no longer lost on opening where its list of merged cells reaches past its rows or columns; the words, fields and edges of merged cells, and a title or header row left out, are kept.
+- **FIXED.** -XREF Bind and Insert keep the PDF underlays of the reference, and its styles of multilines, tables and multileaders and its materials; two pictures of one name each keep their own file, bound as `grid$0$logo`. The same definitions come with WBLOCK, INSERT and a paste into another drawing.
+- **FIXED.** The cuts MLEDIT made in a multiline stay where they are when its scale or justification changes, as AutoCAD 2021 leaves them; they slid by up to 4.5 mm in a multiline scaled from 2 to 5.
+- **FIXED.** An Undo in a drawing opened from DWG no longer drops the annotation scales of a TOLERANCE.
 - **FIXED.** A DWG with objects that cannot be read opens with a line on the command line that says so, with how many, the types that are not read yet and the damaged ones, and that saving over the file loses them: "1 object of this drawing could not be read (damaged 1). Saving the drawing over the file loses it." It was told to nobody, and a save lost them. Said by Open, reload and RECOVER.
 - **FIXED.** Esc drops an AutoLISP form that waits under `(_>` for its closing parenthesis; it stayed, and took the next line typed.
 - **FIXED.** PSOUT writes a diameter sign (`%%c40`) as Latin-1's slashed O, where it wrote `?40`, and a text with letters its base fonts have not (Vietnamese in Unicode, TCVN and VNI fonts) as the filled outlines of its own font, where it wrote `?` or other letters.

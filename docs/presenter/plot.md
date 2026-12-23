@@ -889,8 +889,7 @@ renamed or deleted. The setups are kept with your settings. A setup has:
 The paths of references, images and underlays in the copies are written to fit the structure, so that the package opens
 from another folder; the paths of data links are not rewritten. What was done to the copies is listed on the command line
 and under `Changes made in the copies` in the report. A drawing that cannot be saved in the version of the setup is saved
-in its own, and one that cannot be changed at all is sent as it is; both are listed there. Bind does not carry the PDF
-underlays of a bound reference, and says so. A drawing with fields that FIELDEVAL evaluates on opening, saving or
+in its own, and one that cannot be changed at all is sent as it is; both are listed there. A drawing with fields that FIELDEVAL evaluates on opening, saving or
 eTransmit has them updated in the copy.
 
 **Files that are there already.** A folder package asks before it replaces a file: the window once, with the names, and
