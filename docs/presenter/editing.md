@@ -508,8 +508,8 @@ from (0, 0) to (10, 0), the objects turned back about the base point, and the re
 UCS at rotation 0, is turned by the UCS (rotation 90) so that the objects stand where they were drawn. A file WBLOCK writes holds
 its objects in the UCS axes with the base point at its origin (its INSBASE is nought), so the file inserted in the world shows them
 as they were drawn in the UCS. A dimension is copied into the block with a picture of its own at any base point, so that a move of the original never carries the block's picture; a table the block turns back (a UCS other than the world's) is drawn anew in a picture of its own, its rows as they are, and one only moved keeps its picture; an OLE frame is kept upright in the block, its centre where the turn puts it, as MOVE and ROTATE keep it. A block made before this, by the presenter, keeps the point chosen as its base point, and draws as it did. A selection
-holding an object the library cannot move (a 3DSOLID, a BODY, a surface, a mesh or a proxy; a REGION whose ACIS data it reads and an MLINE whose style the drawing has it can, one it cannot read or without its style it cannot) is
-kept as it stands, with the point chosen as the block's own base point, and in a UCS whose axes are not the world's the command says so: `A 3DSOLID cannot be turned to the axes of the UCS: the
+holding an object the library cannot move (an extruded, revolved, lofted or swept surface, a solid with no data of its shape, a mesh or a proxy, an MLINE without its style; a 3DSOLID, a BODY, a REGION and a plane or NURBS surface it moves with the rest) is
+kept as it stands, with the point chosen as the block's own base point, and in a UCS whose axes are not the world's the command says so: `An EXTRUDEDSURFACE cannot be turned to the axes of the UCS: the
 block is defined in the world axes.` WBLOCK of such a selection writes the file with the objects as they stand, the base point chosen (or the block's own) kept as the file's INSBASE where the objects cannot be moved to its origin (in the world UCS too, without a word), and says the world axes once where it also makes the block (Convert to block). A name in use asks `Block "GHB3" already exists. Redefine it? [Yes/No] <N>:` (repeating with `Yes or No, please.` on invalid input, in both `-BLOCK` and `-INSERT name=file`), writes `Block "GHB3" redefined` when redefined, and on `No` or Enter in `-INSERT name=file` ends the command quietly without inserting anything. In `-INSERT`, a file path without `=` reuses the local block of its stem directly when it already exists (without asking to redefine), extensionless file paths default to `.dwg`, a name that is no block of the drawing is looked for as `name.dwg` (a `.dxf` is not looked for, as AutoCAD 2021 does not) first as given (from the current folder), then in the folder of the drawing and in each of the support folders (a path with a folder is taken as given or from the folder of the drawing and never searched for by its file name alone, as AutoCAD 2021 does not), so that `-INSERT detail1` of a drawing in `D:\Plans` inserts `D:\Plans\detail1.dwg` (a block of the drawing of that name is inserted whatever file there is; a path with spaces may be typed quoted or not; `*"path"` is invalid in AutoCAD 2021 too, `*name` and `*path` are not), redefining an external reference or dependent block via `name=file` fails after Yes with `** Error: Cannot redefine Xrefs or their dependents.`, `*name=file` is refused with `** Error: You may not explode blocks using the` and `"block name=file name" syntax.`, inserting or redefining a file that defines a block of the target name fails with `Block <name> references itself` and `*Invalid*`, and each duplicate named block from the file prints `Duplicate definition of block <name>  ignored.` (before `Block "<name>" redefined` on redefinition); `?` asks `Enter block(s) to list <*>:` (names or
 patterns, letters of either case the same), writes `Defined blocks.`, each block that matches quoted and indented two spaces in
 the order of the names, and the table of counts of what matched (user blocks, external references, dependent blocks, unnamed
@@ -5332,6 +5332,22 @@ and works in the Block Editor. A command that opens a dialog in AutoCAD asks on 
   15 along 40 puts them at 15 and 30) and `Undo`. AutoCAD's dynamic `Array` option is not there.
 - **BCOUNT** lists how many references of each block the objects selected hold, or the whole space on Enter:
   `OLD.....2`. The layout of the list is our own: it is not measured in AutoCAD.
+
+## Solids, surfaces and regions
+
+A 3DSOLID, a BODY, a REGION and a plane or NURBS surface go with the editing commands as in AutoCAD 2021: MOVE, COPY, ROTATE,
+SCALE, MIRROR, MIRROR3D, ALIGN, the arrays, STRETCH, BLOCK, WBLOCK, REFEDIT, EXPLODE and BURST of a reference scaled alike,
+`-INSERT *name`, PASTECLIP, PASTEBLOCK, PASTEORIG, CHSPACE and NCOPY. A solid 60 by 40 by 30 scaled by 2 is 120 by 80 by 60.
+They are not drawn, so no window or pick takes them: they are selected by ALL, L, P, by a filter or before the command, and
+STRETCH moves one selected so whole.
+
+An extruded, revolved, lofted or swept surface cannot be moved yet, nor can a solid whose drawing holds no data of its shape.
+A command does the other objects and says which it left: `2 objects cannot be moved (EXTRUDEDSURFACE 1, SWEPTSURFACE 1):
+they are left as they are.` A block holding one keeps its objects as they stand (BLOCK, above), and EXPLODE leaves whole a
+reference it would take such an object from, as it does one scaled unlike along its axes that holds a solid, which AutoCAD
+2021 explodes without the solid (`3 were not able to be exploded.`).
+
+A DWG's surfaces are not read: they stay where they are in it, and are left out of a DXF saved from it, as said on saving.
 
 ## User coordinate systems
 

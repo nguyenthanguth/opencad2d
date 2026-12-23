@@ -513,6 +513,7 @@ namespace OpenCAD2D
             bool told = c.Session.HearsDeepClone;
             var made = told ? new List<string>() : null;
             IReadOnlyList<string> notPasted = Array.Empty<string>();
+            var left = new List<DxfEntity>();
             CadEditResult pastedObjects = c.Apply(null, s =>
             {
                 // The write may run more than once: what it made is that of the last run.
@@ -533,10 +534,11 @@ namespace OpenCAD2D
 
                 IReadOnlyList<DxfEntity> copies;
 
-                // Into the block editor they go into a block.
+                // Into the block editor they go into a block. A solid the drawing's version cannot be given is left out and
+                // said, the rest pasted.
                 using (CadDefinitionWords.Measuring(c.Document, c.Database, held))
                 {
-                    copies = fragment.WblockCloneObjects(held, c.Space.Block);
+                    copies = CadBodies.CloneLeavingOut(fragment, held, c.Space.Block);
                     notPasted = s.Database.CopyWarnings;
                 }
 
@@ -556,11 +558,20 @@ namespace OpenCAD2D
                     transform = GeoTransform3.Translation(move);
                 }
 
+                left.Clear();
+
                 foreach (DxfEntity copy in copies)
                 {
                     // An MTEXT copied into a drawing of R12 is written as TEXTs and is in no space itself.
                     if (string.IsNullOrEmpty(copy.Handle) || copy.IsErased)
                     {
+                        continue;
+                    }
+
+                    if (transform != null && !CadBodies.Goes(copy, transform))
+                    {
+                        left.Add(copy);
+                        copy.Erase();
                         continue;
                     }
 
@@ -580,6 +591,7 @@ namespace OpenCAD2D
             if (pastedObjects.Succeeded)
             {
                 SayLeftOut(c, notPasted);
+                CadBodies.Say(c, left, "pasted");
             }
         }
 

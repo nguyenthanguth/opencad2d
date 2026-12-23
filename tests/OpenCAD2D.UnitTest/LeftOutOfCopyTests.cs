@@ -93,7 +93,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ASelectionWithSuchASolidPasted_IsRefusedInWords_AndNothingIsPasted()
+        public void ASelectionPasted_SaysTheSolidItLeavesOut_AndPastesTheRest()
         {
             CadCommandSession from = Session(DxfDatabase.Open(Part()));
             CadCommandSession into = Session(new DxfDatabase("AC1032"));
@@ -102,8 +102,8 @@ namespace OpenCAD2D.UnitTest
 
             Run(into, "PASTECLIP", P(10, 10));
 
-            Assert.Contains(into.History, line => line.Contains("3DSOLID"));
-            Assert.Empty(into.Document.Database.ModelSpace);
+            Assert.EndsWith(Said, Assert.Single(LeftOut(into)));
+            Assert.IsType<DxfLine>(Assert.Single(into.Document.Database.ModelSpace));
         }
     }
 }

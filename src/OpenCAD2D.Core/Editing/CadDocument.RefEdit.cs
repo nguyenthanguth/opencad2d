@@ -1187,6 +1187,7 @@ namespace OpenCAD2D
             }
 
             var seenHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var stay = new List<DxfEntity>();
             var saved = new List<KeyValuePair<DxfEntity, DxfEntity>>();
 
             foreach (RefEditPair pair in ReadRefEditPairs(database, out _))
@@ -1206,7 +1207,11 @@ namespace OpenCAD2D
 
                 if (save)
                 {
-                    if (!pair.Released && host != null)
+                    if (!pair.Released && host != null && !CadBodies.Goes(host, inverse))
+                    {
+                        stay.Add(host);
+                    }
+                    else if (!pair.Released && host != null)
                     {
                         DxfEntity back = CadDefinitionWords.MovedBack(this, host, inverse);
                         AppendBack(database, block, back);
@@ -1229,6 +1234,13 @@ namespace OpenCAD2D
 
             foreach (DxfEntity added in ObjectsMadeDuringEdit(header, seenHosts))
             {
+                if (save && !CadBodies.Goes(added, inverse))
+                {
+                    // It stays in the drawing: it cannot be put into the block's coordinates.
+                    stay.Add(added);
+                    continue;
+                }
+
                 if (save)
                 {
                     DxfEntity back = CadDefinitionWords.MovedBack(this, added, inverse);
@@ -1242,7 +1254,7 @@ namespace OpenCAD2D
 
             CadLeaderNotes.TieCopies(saved);
             database.NamedObjectsDictionary.Remove(RefEditKey);
-            return null;
+            return stay.Count == 0 ? null : new List<string> { CadBodies.Sentence(stay, "saved back") };
         }
 
         /// <summary>
@@ -1624,6 +1636,16 @@ namespace OpenCAD2D
 
                 var before = SymbolNames(file);
                 GeoTransform3 placing = ChainTransform(levels);
+
+                // What cannot be put into the file's coordinates stays in the drawing, said.
+                GeoTransform3 back = placing.Inverse();
+                List<DxfEntity> stay = hostEntities.Where(host => !CadBodies.Goes(host, back)).ToList();
+
+                if (stay.Count > 0)
+                {
+                    hostEntities = hostEntities.Except(stay).ToList();
+                    notes.Add(CadBodies.Sentence(stay, "saved back"));
+                }
 
                 if (CadR12.IsConverted(view))
                 {
