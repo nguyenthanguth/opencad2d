@@ -143,9 +143,8 @@ namespace OpenCAD2D.UnitTest
                 Line(0, 10, 100, 10, "Ghost", handle: "B2"),
                 Line(0, 20, 100, 20, "Steel", handle: "B3")
             );
-            var stream = new MemoryStream();
-            database.Save(stream);
-            string text = Encoding.UTF8.GetString(stream.ToArray());
+            // The drawing's own text: a save would add the record of the layer that is to be missing.
+            string text = database.ToText();
             CadDocument patched = Open(text);
             CadDocument whole = Open(text);
             Assert.Contains(patched.GetDisplay(patched.ModelSpace).Items, i => i.Layer == "Ghost");
@@ -318,7 +317,7 @@ namespace OpenCAD2D.UnitTest
             {
                 Assert.True(AddLine(document, -100 * (i + 1)).Succeeded);
                 var saved = new MemoryStream();
-                document.Database.Save(saved);
+                BigDrawing.SaveState(document.Database, saved);
                 byte[] expected = saved.ToArray();
                 byte[] kept = document.NewestKept.Bytes.Unpack();
                 Assert.Equal(expected.Length, kept.Length);

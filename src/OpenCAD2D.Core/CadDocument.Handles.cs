@@ -36,7 +36,8 @@ namespace OpenCAD2D
             }
 
             var raw = new MemoryStream();
-            database.Save(raw);
+            // The drawing as it is: a save would put in what AutoCAD needs, which opening a drawing does not.
+            database.SaveState(raw);
             Encoding latin = Encoding.GetEncoding(28591);
             string text = latin.GetString(raw.GetBuffer(), 0, (int)raw.Length);
             string newline = text.Contains("\r\n") ? "\r\n" : "\n";

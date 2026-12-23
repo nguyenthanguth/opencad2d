@@ -768,8 +768,9 @@ namespace OpenCAD2D.UnitTest
 
             DxfCircle circle = Assert.Single(saved.ModelSpace.OfType<DxfCircle>());
             Assert.Equal(written, circle.XData[0].Value);
-            Assert.Contains(
-                "0\nAPPID\n2\n" + written + "\n",
+            // The records of the file carry handles, so the record added has one too.
+            Assert.Matches(
+                "0\nAPPID\n5\n[0-9A-F]+\n2\n" + written + "\n",
                 File.ReadAllText(Path.Combine(_folder, "part.dxf")).Replace("\r", "")
             );
         }
@@ -787,8 +788,8 @@ namespace OpenCAD2D.UnitTest
 
             Closed(session, document);
 
-            Assert.Contains(
-                "0\nAPPID\n2\nFOO\n",
+            Assert.Matches(
+                "0\nAPPID\n5\n[0-9A-F]+\n2\nFOO\n",
                 File.ReadAllText(Path.Combine(_folder, "part.dxf")).Replace("\r", "")
             );
         }
@@ -854,25 +855,29 @@ namespace OpenCAD2D.UnitTest
 
         // A link the file has from an object left alone to one that is written anew cannot be kept either.
         [Fact]
-        public void RefcloseSaveOfAReferenceOfR12_RefusesToLoseTheLinkOfAnObjectLeftAlone()
+        public void RefcloseSaveOfAReferenceOfR12_KeepsTheLinkOfAnObjectLeftAlone()
         {
+            // The file has no $HANDLING and its records carry handles: the save writes $HANDSEED, by which AutoCAD 2021 reads
+            // them, and $HANDLING 1, so that the link can be written.
             const string linking = "0|LINE|5|B1|8|0|10|0|20|50|11|100|21|50|1001|FOO|1005|A0|";
             CadCommandSession session = Editing(out CadDocument document, Line + linking, tables: Appids);
-            byte[] before = File.ReadAllBytes(Path.Combine(_folder, "part.dxf"));
             DxfLine target = Assert.Single(All<DxfLine>(document.ModelSpace), line => line.StartPoint.Y < 1);
             Run(session, "MOVE", new[] { target.Handle }, Enter, P(0, 0), P(0, 5));
 
-            Run(session, "REFCLOSE", Enter);
+            DxfDatabase saved = Closed(session, document);
 
-            Assert.True(
-                string.Join("\n", session.History).Contains("keeps no handles"),
-                string.Join("\n", session.History)
-            );
-            Assert.Equal(before, File.ReadAllBytes(Path.Combine(_folder, "part.dxf")));
+            DxfLine[] lines = saved.ModelSpace.OfType<DxfLine>().ToArray();
+            DxfLine linked = Assert.Single(lines, line => line.XData.Count > 0);
+            DxfLine moved = Assert.Single(lines, line => line.StartPoint.Y < 40);
+            Assert.Equal(5.0, moved.StartPoint.Y, 9);
+            Assert.Equal(moved.Handle, linked.XData[1].Value);
+            string text = File.ReadAllText(Path.Combine(_folder, "part.dxf")).Replace("\r\n", "\n");
+            Assert.Contains("9\n$HANDSEED\n5\n", text);
+            Assert.Contains("9\n$HANDLING\n70\n1\n", text);
         }
 
         [Fact]
-        public void RefcloseSaveOfAReferenceOfR12_LeavesHandlingOff_WhereALinkNamesNothing()
+        public void RefcloseSaveOfAReferenceOfR12_WritesTheSeed_WhereItsRecordsCarryHandles()
         {
             CadCommandSession session = Editing(out CadDocument document, Line, tables: Appids);
             Run(session, "CIRCLE", P(50, 100), "5");
@@ -884,7 +889,9 @@ namespace OpenCAD2D.UnitTest
 
             Closed(session, document);
 
-            Assert.DoesNotContain("$HANDLING", File.ReadAllText(Path.Combine(_folder, "part.dxf")));
+            // A link that names nothing asks for no handles; the file's records carry them, and are read by $HANDSEED.
+            string text = File.ReadAllText(Path.Combine(_folder, "part.dxf")).Replace("\r\n", "\n");
+            Assert.Contains("9\n$HANDSEED\n5\n", text);
         }
 
         private const string ByParts =

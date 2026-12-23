@@ -3358,7 +3358,17 @@ namespace OpenCAD2D
                     }
 
                     var told = new List<string>();
-                    leftOut = CadDrawingFile.Save(target, full, null, told, null);
+                    // AutoCAD 2021 writes a DWG in the version of Options' "Save as", whatever the drawing was saved as, and a
+                    // DXF in that version only where the type there is a DXF's.
+                    bool dwg = CadDrawingFile.IsDwgName(full);
+                    string version = dwg ? c.Document.OptionsSaveVersion() : c.Document.OptionsDxfBlockVersion();
+
+                    if (dwg && (version == "AC1032" || !CadDrawingFile.IsDwgVersion(version)))
+                    {
+                        version = null;
+                    }
+
+                    leftOut = CadDrawingFile.Save(target, full, version, told, null);
                     GeometryHelperLog.Info(
                         "CadCommands: WBLOCK wrote "
                             + writtenCount.ToString(CultureInfo.InvariantCulture)

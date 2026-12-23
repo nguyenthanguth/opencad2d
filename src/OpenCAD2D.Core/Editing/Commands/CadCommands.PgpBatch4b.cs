@@ -1124,11 +1124,11 @@ namespace OpenCAD2D
         /// "Save as" (<see cref="CadDocument.DwgVersionToSave"/>), else of AutoCAD 2018; any other as a DXF of the drawing's own
         /// version. A drawing that has a file keeps it: the file typed is a copy and the drawing is still known by its own name, so
         /// that the next QSAVE writes its own file, as AutoCAD 2021 does (DWGNAME stays); a drawing with no file is known by the
-        /// name afterwards, as after SAVEAS. The window's dialog saves as SAVEAS does.
+        /// name afterwards, as after SAVEAS. The window's dialog does the same with the file and type chosen in it.
         /// </summary>
         private static IEnumerable<CadPrompt> Save(CadCommandContext c)
         {
-            if (c.Session.FileDialogs && c.Session.Request("SAVEAS"))
+            if (c.Session.FileDialogs && c.Session.Request("SAVE"))
             {
                 yield break;
             }

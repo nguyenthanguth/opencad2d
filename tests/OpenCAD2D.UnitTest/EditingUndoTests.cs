@@ -275,7 +275,11 @@ namespace OpenCAD2D.UnitTest
 
             try
             {
-                CadDocument document = Plan();
+                // The plan made whole first, as a save makes it: the text of the drawing is then the text that opens.
+                var whole = new MemoryStream();
+                Plan().Database.Save(whole);
+                whole.Position = 0;
+                CadDocument document = CadDocument.From(DxfDatabase.Open(whole), "plan");
                 MoveA1(document, 10);
 
                 // The plan leaves its header's MEASUREMENT, dimension variables and CELTYPE out, which opening a DXF writes in as

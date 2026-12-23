@@ -56011,6 +56011,23 @@
             holds them stay, and no application is added.
             </summary>
         </member>
+        <member name="F:GeometryHelper.Dxf.DxfDatabase.WholeSaid">
+            <summary>The sentence a save says where <see cref="M:GeometryHelper.Dxf.DxfDatabase.Whole"/> put something in.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.CompletedBySave">
+            <summary>
+            What the last <see cref="M:GeometryHelper.Dxf.DxfDatabase.Save(System.String)"/> of the drawing as it stands put in that AutoCAD 2021 needs, as a sentence
+            for the person who saves; null where it put nothing in, or the drawing has been changed since. A save to another
+            version says it in its result.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Whole">
+            <summary>
+            A copy of the drawing's file with what AutoCAD 2021 needs and it lacks put in; null where there is nothing to put
+            in, as for a drawing AutoCAD wrote. A file read and not changed is made whole only where AutoCAD would crash on it
+            or discard it. The drawing itself is not changed. Made once until the next change.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.ReassembleMTextAttributes">
             <summary>
             Reassembles multiline attributes stored via AutoCAD's <c>ACAD_MLATT</c> round-trip XRECORD (R2000 to R2013 DXF
@@ -56142,8 +56159,14 @@
             not changed, added or erased with its own bytes where something was; a face of a polyface mesh read with AcDbVertex
             before its AcDbFaceRecord, as GeometryHelper 13.0.0 and 13.1.0 wrote one and AutoCAD 2021 refuses, is written with its
             own marker alone, and a <c>Defpoints</c> layer read from R2000 on with group 290 missing or non-zero is written with
-            group 290 = 0, as AutoCAD 2021 refuses a plotted Defpoints. <see cref="P:GeometryHelper.Dxf.DxfDatabase.Filename"/> is the path from then on, as
-            AutoCAD's <c>SaveAs</c> makes it.
+            group 290 = 0, as AutoCAD 2021 refuses a plotted Defpoints. A drawing that AutoCAD 2021 would crash on or discard
+            for what it lacks (a section, a symbol table, a record a table must have or one a record names, a block, the root
+            dictionary, the plot style of a layer, a handle, a subclass marker; in R12 the view data of a viewport and the
+            layer extended data names) is written with it put in, and the drawing in the memory stays as it is: a file of a
+            HEADER and one LINE in ENTITIES, which crashes AutoCAD, is saved with all six sections of a drawing and opens
+            there. A <c>$HANDSEED</c> at which AutoCAD would find a handle in use is written above every handle. A file AutoCAD
+            opens is left byte for byte while nothing is changed; changed, it is given what else it lacks.
+            <see cref="P:GeometryHelper.Dxf.DxfDatabase.Filename"/> is the path from then on, as AutoCAD's <c>SaveAs</c> makes it.
             </summary>
             <param name="path">The path of the file.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the path is null.</exception>
@@ -56294,7 +56317,9 @@
             This is the drawing itself, not the file <see cref="M:GeometryHelper.Dxf.DxfDatabase.Save(System.String)"/> writes of it: a save adds what AutoCAD 2021 wants
             in a file and the drawing in the memory does not hold (the TABLECONTENT of a table made in code, a multiline attribute
             split into its ACAD_MLATT form before R2018) and leaves out the pointers to the objects of a DWG that were not read.
-            The text read again with <see cref="M:GeometryHelper.Dxf.DxfDatabase.Parse(System.String)"/> is the drawing as it is, which is what a copy of it wants.
+            The text read again with <see cref="M:GeometryHelper.Dxf.DxfDatabase.Parse(System.String)"/> is the drawing as it is, which is what a copy of it wants. A
+            text written to a file by hand may also lack what AutoCAD 2021 opens a file with, where the file read lacked it:
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.Save(System.String)"/> puts that in, this does not.
             </remarks>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Version">
@@ -58163,6 +58188,9 @@
             <param name="stop">What stops the reading anew.</param>
             <returns>The drawing.</returns>
             <exception cref="T:System.OperationCanceledException">Thrown when the token is stopped before the drawing is read anew.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.WithTableStyle(System.String)">
+            <summary>The text of an empty drawing given the table style Standard.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.IsR12">
             <summary>Whether the drawing is of R12: one that says AC1009, or that says no version and is not of R13 or later.</summary>
@@ -66973,7 +67001,10 @@
             <summary>The first record of a name, letters of either case the same; null where there is none.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSymbolTable.CheckDependentName(System.String,System.String)">
-            <summary>A name AutoCAD takes: not empty, no space at either end, no control character and none of &lt;&gt;/":;?*|=`.</summary>
+            <summary>
+            A name AutoCAD takes: not empty, no space at either end, no control character and none of &lt;&gt;/":;?*|=`.
+            AutoCAD takes no comma either, which this does not refuse.
+            </summary>
             <summary>
             Refuses a name of a record an external reference brings that is not one AutoCAD writes: the name of the reference
             and the record's own, each one AutoCAD takes, with a | between, as <c>grid|WALL</c>.
@@ -72019,6 +72050,46 @@
             the objects of each class it lists. Nothing where the class is not listed, has no count, or the file is older than R2004.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.IsOwned(GeometryHelper.Dxf.DxfFile.Rec)">
+            <summary>Whether a record names an owner: a 330 other than 0, those of its reactors aside.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.LacksForAutoCad">
+            <summary>
+            What a file of R13 or later lacks that AutoCAD 2021 looks for: a section, one of the nine symbol tables, a record
+            a table must have or that a record of the drawing names, the block of a space or of a block record, the root
+            dictionary, the plot style of a layer, a handle or subclass marker of a record, or a <c>$HANDSEED</c> from which
+            on no handle is taken. The file is not changed.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfFile.LastSeed">
+            <summary>
+            The greatest <c>$HANDSEED</c> that is kept: AutoCAD 2021 opens a drawing of FFFFFFFFFFFFFF00 and crashes on
+            ones from FFFFFFFFFFFFFFFB on, having no handle left for what it makes.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.SeedPastHandles">
+            <summary>
+            The <c>$HANDSEED</c> of a file whose own is not past its handles: past the greatest handle of a record, that a
+            group points to or that was given since.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.LacksForAutoCadInR12">
+            <summary>
+            Whether the records of a file of R12 say that AutoCAD 2021 refuses it: a viewport without the view data of ACAD
+            MVIEW, or extended data that names a layer the table of layers does not list.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.VersionOfWhatItHolds">
+            <summary>
+            The version a file that names none is completed as, from what it holds, AutoCAD 2021 having been measured with
+            the drawings of R2000 to R2018 without their HEADER: R2013 for the data section (ACDSDATA) R2013 brought; R2000
+            where the classes have no count of their instances (91), which R2004 brought; R2004 for letters written as before
+            R2007, <c>\U+</c> escapes or bytes of a code page that are not UTF-8; else R2010.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.FirstFreeHandle">
+            <summary>The first handle no record of the file has and no group points to, at least <c>$HANDSEED</c>.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.CurrentTrueColor">
             <summary>
             The true-colour (or colour-book) value of <c>$CECOLOR</c> kept in memory and written to R2004+ DWG; DXF holds
@@ -72467,6 +72538,27 @@
             <summary>
             The greatest handle a group of a pointer outside the HEADER points to (codes 320 to 369, 390 to 399, 480, 481 and
             1005), though no record has it, so that nothing comes to point at a new entity by chance.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.Walk.Bare">
+            <summary>
+            Whether a record of TABLES, BLOCKS or ENTITIES lacks its handle, or has no subclass marker (group 100), or
+            the head of a table has no handle after its name: AutoCAD 2021 discards a file of R13 or later with one.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.Walk.BareViewport">
+            <summary>Whether a viewport lacks the view data of ACAD MVIEW: AutoCAD 2021 crashes on one of R12.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.Walk.Named">
+            <summary>
+            The names the records give of what a table holds, each with the table: the linetype of an entity or a layer,
+            the text style of a text, the dimension style of a dimension, the layer of extended data.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.Walk.Suspects">
+            <summary>
+            The names of records, each with its table, that hold what AutoCAD 2021 may not take in a name, as written:
+            those Named holds and the layers and applications of the records.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Walk.Word(System.Int32,System.Int32)">
@@ -74220,6 +74312,9 @@
         <member name="P:GeometryHelper.Dxf.DxfFile.Writing.Lightweight">
             <summary>The lightweight polyline: from R14 (AC1014) on.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.LineEndText">
+            <summary>The end the file gives its lines, the more common of the two.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.WritesMarkers">
             <summary>Whether a record of the file outside its header has a subclass marker (100).</summary>
         </member>
@@ -74529,7 +74624,8 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.UsesHandles">
             <summary>
             Whether what is written gets handles, as the file's own records have them: from R13 on where any record of the file
-            has one or the header has a <c>$HANDSEED</c>, and in a file of R12 where <c>$HANDLING</c> is 1. A file written with
+            has one or the header has a <c>$HANDSEED</c>, and in a file of R12 where <c>$HANDLING</c> is 1, or is not given and a
+            record has a handle. A file written with
             none, whose reader gives each entity a handle of its own, is given none, which would stand in the way of those.
             </summary>
         </member>
@@ -79394,6 +79490,45 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ForgetGuid(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Int32)">
             <summary>Takes the extended data of the identity of a body out of a record: the SAB of R2013 names it in the data store instead.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Complete(GeometryHelper.Dxf.DxfFile,System.Int32,System.String)">
+            <summary>
+            The drawing of the file with what AutoCAD 2021 needs and it lacks put in (<see cref="M:GeometryHelper.Dxf.DxfFile.LacksForAutoCad"/>),
+            as a file of its own; null where there is nothing to put in.
+            </summary>
+            <param name="source">The drawing, of R13 or later.</param>
+            <param name="version">Its version, as 1032.</param>
+            <param name="skeleton">The text of the empty drawing of the version, of R2000 for an older one.</param>
+            <exception cref="T:System.OverflowException">Thrown when a handle of the drawing leaves no room for new ones.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.RefusedName(System.String,System.String)">
+            <summary>
+            Whether AutoCAD 2021 refuses a file whose table holds a record of the name, or whose record names it: an ordinary
+            space at either end, a control character or a delete, a ^ before anything but a space, one of
+            &lt; &gt; / \ " : ; ? * = , ` in it, a * before the name of anything but a layer, or a | in the name of anything but
+            a layer, at either end of a layer's too. Measured character by character; a no-break or an ideographic space is part of a name.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.HasRecord(System.Collections.Generic.HashSet{System.String},System.String)">
+            <summary>
+            Whether a name a group writes is that of one of the records: a name with ordinary spaces at its ends is none,
+            though the reader of a record takes them off.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.RaiseSeed(GeometryHelper.Dxf.DxfFile,System.UInt64)">
+            <summary>
+            The drawing with <c>$HANDSEED</c> written as given and nothing else changed; null where the header has none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.RepairR12(GeometryHelper.Dxf.DxfFile)">
+            <summary>
+            The drawing of R12 with what AutoCAD 2021 refuses it without: the extended data of ACAD MVIEW given to each
+            viewport without it (its view the paper it covers, seen from above at a scale of 1), and a record to each layer
+            extended data names and the table of layers lacks. Null where nothing is lacking.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.R12Upgrade.Complete(System.UInt64)">
+            <summary>Puts into the drawing read what it lacks; false where it lacks nothing.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ActionDown(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>

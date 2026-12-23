@@ -621,7 +621,9 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
 - Save As (Ctrl+Shift+S, SAVEAS) shows Save Drawing As with AutoCAD 2018 Drawing (*.dwg) first and a DXF of each version after it,
   the newest first, as AutoCAD 2021 names them: AutoCAD 2018 DXF, AutoCAD 2013/LT2013 DXF, 2010/LT2010, 2007/LT2007,
   2004/LT2004, 2000/LT2000 and R12/LT2 (*.dxf); the type of the drawing's file is chosen first, the DXF of the version it was last
-  saved as or of its own version, and DWG for a drawing opened from a DWG and for a new one. The type chosen is what is written:
+  saved as or of its own version, and DWG for a drawing opened from a DWG and for a new one. A drawing opened from a DXF
+  and not saved as a version since is offered the type of Options' Save as (File Save, "Save as"), a DWG or a DXF, as
+  AutoCAD 2021 offers it. The type chosen is what is written:
   `CadDocument.SaveAs(path, version, progress)` turns the drawing into that version, as `DxfDatabase.Save(path, version)`
   does, and Save (Ctrl+S, QSAVE) writes it so again (`CadDocument.SaveVersion`), as AutoCAD's QSAVE keeps the format of the
   last Save As. An R12 DXF is what AutoCAD writes of the drawing as R12 (see the drawing guide): the hatches, multileaders, texts of
@@ -632,8 +634,8 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   drawing opened from a DWG writes it back as a DWG, of the DWG type of Options' Save as (File Save, "Save as") where the drawing
   was not saved as another version in this session, as AutoCAD 2021 does (measured in accoreconsole: with Save as at AutoCAD 2010,
   QSAVE of a drawing of 2018 writes AC1024, and SAVEAS offers 2010); the version a SAVEAS chose is kept over it (SAVEAS 2000 and
-  QSAVE write AC1015), Options' own version is not kept as the one the drawing was saved as (QSAVE at 2010, then Save as 2018 and QSAVE, writes AC1032), the window's Save Drawing As dialog for SAVE (FILEDIA 1) still renames the drawing, a known difference not measured, and a DXF type of Save as leaves a DWG at AutoCAD 2018. A drawing opened from a DXF is offered the DXF type
-  of its own version as before. A drawing of R14, which the list has no type for, is offered "DXF (*.dxf)"
+  QSAVE write AC1015), Options' own version is not kept as the one the drawing was saved as (QSAVE at 2010, then Save as 2018 and QSAVE, writes AC1032), and under a DXF type of Save as a DWG is written and offered as AutoCAD 2018, where AutoCAD offers the DXF type (a
+  difference). A drawing of R14, which the list has no type for, is offered "DXF (*.dxf)"
   as well, its own. With FILEDIA 0 SAVEAS asks on the command line what the dialog would, in AutoCAD 2021's words:
   "Current file format: AutoCAD 2018 Drawing" (or "AutoCAD Drawing Template (*.dwt)" for a `.dwt`, "AutoCAD Drawing
   Standards (*.dws)" for a `.dws`, or "AutoCAD 2018 DXF Format" for a DXF) and "Enter file format
@@ -663,7 +665,10 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
 - DXFOUT writes a DXF copy of the drawing and leaves the drawing as it was (its file, its version, whether it has
   changes not saved): the window's Create DXF File dialog listing the DXF types (`CadDocument.SaveCopy(path,
   version)`), or with FILEDIA 0 "Save drawing as &lt;Drawing1.dxf&gt;:" then the settings as above, Enter taking the
-  drawing's own version (2018 for a drawing that is a DWG, template or standards file).
+  version a SAVEAS chose, else that of Options' Save as, a DWG type's or a DXF type's, as AutoCAD 2021 does (with
+  "AutoCAD 2004 DXF" there, DXFOUT and WBLOCK write AC1018). WBLOCK to a `.dxf` name differs from DXFOUT under a DWG type:
+  it writes a DXF of 2018 (AC1032), whatever that type, as AutoCAD does. With no window there is no such option, and the drawing's own
+  version is taken (2018 for a drawing that is a DWG, template or standards file).
 - A save writes the file to a temporary file beside it (`plan.dxf.<guid>.tmp`) first and puts it in the place of the old one only
   when it is whole, so that a save that fails part way (a disk that fills, a share that drops) leaves the old file as it was; every save
   of a drawing does, DXFOUT and the autosave copy too. Where the replace is refused (a file another program holds) the finished file is
@@ -680,8 +685,8 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   a text a workbook cannot hold (a control character) fails the write and leaves the old file. The settings, the startup list of
   plugins and the tool palettes are written so too, and a file of them that does not read is copied aside as `.bad` first; one that could not
   even be opened at start is not written over at all while it is there.
-  Remote and the MCP attached to the app save through the window's Save As and follow ISAVEBAK; only the MCP's local backend and
-  plugin code calling the public `CadDocument.SaveAs` and `Save` keep no `.bak`. A Save As sets `DxfDatabase.Filename` to the new path (a
+  Remote and the MCP attached to the app save through the window's Save As and follow ISAVEBAK; `save` of the MCP's local
+  backend keeps the `.bak`; only plugin code calling the public `CadDocument.SaveAs` and `Save` keeps none. A Save As sets `DxfDatabase.Filename` to the new path (a
   DXF is written through a stream, which leaves it), and it stays through U, REDO and a command cancelled, so a plugin reading `DxfBlock.XrefStatus` checks relative external references
   against the folder saved to; DXFOUT and the other copies leave it. A typed SAVEAS and QSAVE of a drawing with no
   file ask, FILEDIA 0 or no window, "A drawing with this name already exists." and "Do you want to replace it?
@@ -1497,7 +1502,11 @@ removed goes, and the entries the file holds besides stay (the workspaces, ETRAN
 plugin settings by plugin and setting, plugin snaps by keyword, corrections by the two words, files always loaded by their
 path (so that one forgotten goes whichever version of it was approved, and of two approvals the later save wins),
 `TRUSTEDPATHS` folder by folder, the folder, startup, status bar and palette lists by the entry, upper and lower case the
-same). Recent Commands, the recent sheet sets
+same). Two entries of TRUSTEDPATHS are one folder where they name it once their `%VARIABLES%` are expanded, `/` is read as
+`\` and a `\` at the end is set aside (`%USERPROFILE%/Lisp` and the same folder written out); `D:\Lisp\...`, which trusts the
+folders below too, is another entry than `D:\Lisp`. The text kept is the one written. A column width DesignCenter gave and the width it widened it from are written together. A settings file
+that does not read at start, such as one half written, is read again for a moment; where it still does not, it is copied
+aside under another name, the defaults are used and the command line says which copy to look at. Recent Commands, the recent sheet sets
 and the custom image sizes keep the newest first: what this copy used since its last save goes to the top, and each list is
 cut to its usual length. A command or sheet set used again that was already this copy's newest is not moved in the file.
 Recent files are merged by path and ordered by the date opened, the pinned ones first in the order they were pinned; a file

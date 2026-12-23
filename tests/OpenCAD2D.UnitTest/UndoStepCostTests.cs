@@ -32,10 +32,11 @@ namespace OpenCAD2D.UnitTest
                 "undo-cost.dxf"
             );
 
+        // The drawing as an undo step keeps it: a save would put in what AutoCAD needs to open the file.
         private static byte[] Saved(CadDocument document)
         {
             var stream = new MemoryStream();
-            document.Database.Save(stream);
+            BigDrawing.SaveState(document.Database, stream);
             return stream.ToArray();
         }
 

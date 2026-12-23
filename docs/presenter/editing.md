@@ -1467,7 +1467,7 @@ AutoCAD 2021 (measured in accoreconsole: DWGNAME stays), so that after `SAVE iss
 `master.dwg` and leaves `issue1.dwg` as it was saved; the copy leaves the drawing as modified as it was. A drawing with no file
 is known by the name afterwards, as after SAVEAS (which also asks the format). A name ending in .dwg is written in the
 drawing's current DWG version when it is a supported DWG version (such as R2010), else in the DWG type of Options' Save as,
-else AutoCAD 2018, and any other as a DXF. The copy is a save in its events (BeginSave, SaveComplete, vlr-beginSave), its fields, its save time stamp and the .bak of a file it replaces (ISAVEBAK 1). With a window and FILEDIA 1 it shows the Save Drawing As dialog, and that dialog still renames the drawing as SAVEAS does: a known difference from AutoCAD, not measured (the console has no dialog), which only the FILEDIA 0 form of SAVE avoids.
+else AutoCAD 2018, and any other as a DXF. The copy is a save in its events (BeginSave, SaveComplete, vlr-beginSave), its fields, its save time stamp and the .bak of a file it replaces (ISAVEBAK 1). With a window and FILEDIA 1 it shows the Save Drawing As dialog, and another name chosen there is a copy in the same way, of the type chosen (a template type is saved as SAVEAS saves it). AutoCAD's dialog is not measured (the console has none); the typed form is.
 **Viewports, filters, QuickCalc and Quick Properties (batch 4 of acad.pgp).**
 
 VPORTS (`VIEWPORTS`) shows the Viewports dialog in model space: New Viewports applies a standard configuration (Single, Two:
