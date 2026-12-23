@@ -1138,6 +1138,9 @@ namespace OpenCAD2D
                 CadSystemVariable.ReadOnly("DWGNAME", CadVariableKind.Text, s => "\"" + s.Document.Title + "\"")
             );
             registry.AddVariable(
+                CadSystemVariable.ReadOnly("WRITESTAT", CadVariableKind.Integer, s => s.Document.IsReadOnly ? "0" : "1")
+            );
+            registry.AddVariable(
                 CadSystemVariable.ReadOnly("DWGPREFIX", CadVariableKind.Text, s => "\"" + Prefix(s.Document) + "\"")
             );
             registry.AddVariable(

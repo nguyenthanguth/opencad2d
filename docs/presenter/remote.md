@@ -652,6 +652,8 @@ the result says so, and the command goes on in the app; type the answer with ano
 AutoCAD 2010); `SaveAs` makes the new path the drawing's name from then on. While the drawing remains open, the `command`
 answer also includes its updated `document` entry so `Name`, `Path`, `IsActive` and `IsModified` reflect commands such as
 `SAVEAS` right away.
+`drawing.IsReadOnly` says that the app has the drawing [open read-only](app.md#drawings-in-use-and-read-only-drawings),
+and `drawing.ReadOnlyReason` why; `Save()` of such a drawing is refused, and `SaveAs` to another file makes it writable.
 
 ## Asking the user to pick
 

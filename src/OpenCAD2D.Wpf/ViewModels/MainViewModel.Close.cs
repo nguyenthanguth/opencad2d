@@ -292,14 +292,15 @@ namespace OpenCAD2D.Wpf
 
             if (choice == CadSaveChoice.Save)
             {
-                foreach (CadDocument document in unsaved)
-                {
-                    KnownFile file = _files.Values.FirstOrDefault(f => f.Document == document);
+                // Every one that can be saved is, before the quit is refused for one that cannot.
+                List<KnownFile> failed = SaveEach(
+                    unsaved.Select(d => _files.Values.FirstOrDefault(f => f.Document == d)).Where(f => f != null)
+                );
 
-                    if (file != null && !SaveFile(file))
-                    {
-                        return false;
-                    }
+                if (failed.Count > 0)
+                {
+                    SayNotSaved(failed);
+                    return false;
                 }
             }
 
@@ -364,11 +365,12 @@ namespace OpenCAD2D.Wpf
             }
 
             // Each save shows its drawing, as Ctrl+S does; the drawing shown before comes back, whether or not they all saved.
-            bool saved = choice != CadSaveChoice.Save || unsaved.All(SaveFile);
+            List<KnownFile> failed = choice == CadSaveChoice.Save ? SaveEach(unsaved) : new List<KnownFile>();
             ShowAgain(shown, null);
 
-            if (!saved)
+            if (failed.Count > 0)
             {
+                SayNotSaved(failed);
                 return false;
             }
 
@@ -464,6 +466,7 @@ namespace OpenCAD2D.Wpf
             StopWatchingReferences(document);
             document.Xrefs.Dispose();
             document.DisposeOleWatch();
+            document.UnlockFile();
 
             // A drawing let go of normally leaves no autosave copy, as AutoCAD's .sv$ is deleted when a drawing closes.
             if (document.HasFile)

@@ -387,6 +387,7 @@ namespace OpenCAD2D.Mcp
                     status.DrawingOpen = true;
                     status.Drawing = info;
                     status.CurrentLayout = layout;
+                    status.BlockEditor = ToolResultText.BlockEdited(layout);
                     status.CurrentLayer = layer;
                 }
                 catch (Exception exception) when (exception is McpException || exception is CadRemoteException)

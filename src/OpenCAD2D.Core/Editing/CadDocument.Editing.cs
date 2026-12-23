@@ -1199,10 +1199,12 @@ namespace OpenCAD2D
             // of the array it was read from are packed once for every state, and only the records edited since are deflated here. 100
             // savepoints of a drawing of 50 000 lines cost 934 to 971 ms as full snapshots, 16 to 17 ms so.
             var saved = new SavedSlices();
-            Database.Save(saved);
+            Database.SaveState(saved);
             saved.Complete();
             _savedLength = (int)saved.Length;
-            return new CadGroupMark(PackedDrawing.Pack(saved), kept);
+            PackedDrawing packed = PackedDrawing.Pack(saved);
+            packed.Unread = Database.UnreadState;
+            return new CadGroupMark(packed, kept);
         }
 
         /// <summary>Reads the drawing back to a savepoint <see cref="MarkGroup"/> took in the group still open, the records made since dropped.</summary>
@@ -1760,6 +1762,7 @@ namespace OpenCAD2D
             }
 
             string full = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path));
+            ThrowIfWriteProtected(full);
             RunSaveHandlers(BeginSave, nameof(BeginSave), handler =>
                 ((EventHandler<CadSaveEventArgs>)handler)(this, new CadSaveEventArgs(full))
             );
@@ -1789,6 +1792,7 @@ namespace OpenCAD2D
                 {
                     // A viewport VPMAX has maximized is written as it was before: the maximizing is a view and not saved.
                     using (MinimizedForOutput())
+                    using (ReleasedToWrite(full))
                     {
                         leftOut = CadDrawingFile.Save(
                             Database,
@@ -1858,6 +1862,7 @@ namespace OpenCAD2D
                     _fromR12 = false;
                     _savedPosition = _position;
                     _modifiedSinceSave = false;
+                    SavedTo();
                     GeometryHelperLog.Info("CadDocument: saved " + full + ".");
                 }
             }
@@ -2068,10 +2073,41 @@ namespace OpenCAD2D
             try
             {
                 using (MinimizedForOutput())
+                using (ReleasedToWrite(path))
                 {
                     IReadOnlyList<string> said = CadDrawingFile.WriteDxf(Database, path, version, false, dxfOptions);
                     GeometryHelperLog.Info("CadDocument: wrote a DXF copy " + path + ".");
                     return said;
+                }
+            }
+            finally
+            {
+                foreach (DxfEntity entity in hidden)
+                {
+                    entity.Visible = false;
+                }
+            }
+        }
+
+        /// <summary>The drawing as a copy of it is written, to be saved without changing this one: see <see cref="CadCopyWriter"/>.</summary>
+        internal DxfDatabase StateForCopy()
+        {
+            ThrowIfDryRun();
+
+            if (_groupDepth > 0)
+            {
+                throw new InvalidOperationException("A command is running: end it before saving.");
+            }
+
+            _ucs?.WriteTo(Database);
+            _tiles?.WriteTo(Database);
+            List<DxfEntity> hidden = ShowIsolated();
+
+            try
+            {
+                using (MinimizedForOutput())
+                {
+                    return CadDrawingFile.StateOf(Database);
                 }
             }
             finally
@@ -2119,8 +2155,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets what the last save as a DXF of another version could not write, a sentence each: the kinds of record left out and
-        /// those written another way, as <see cref="DxfDatabase.Save(string, string)"/> says them. Empty where nothing was, or the
-        /// drawing was last saved as a DWG or in its own version.
+        /// those written another way, as <see cref="DxfDatabase.Save(string, string)"/> says them. A DXF saved in its own version says too which entities of a DWG the
+        /// library does not read it does not hold. Empty where nothing was, or the drawing was last saved as a DWG.
         /// </summary>
         public IReadOnlyList<string> LeftOutOfDxf { get; private set; } = Array.Empty<string>();
 
@@ -2492,9 +2528,11 @@ namespace OpenCAD2D
         private PackedDrawing Snapshot()
         {
             MemoryStream raw = SaveBuffer();
-            Database.Save(raw);
+            Database.SaveState(raw);
             _savedLength = (int)raw.Length;
-            return PackedDrawing.Pack(raw.GetBuffer(), _savedLength);
+            PackedDrawing packed = PackedDrawing.Pack(raw.GetBuffer(), _savedLength);
+            packed.Unread = Database.UnreadState;
+            return packed;
         }
 
         /// <summary>
@@ -2506,10 +2544,10 @@ namespace OpenCAD2D
         private KeptState Keep()
         {
             var saved = new SavedSlices();
-            Database.Save(saved);
+            Database.SaveState(saved);
             saved.Complete();
             _savedLength = (int)saved.Length;
-            return new KeptState(saved, _savedLength > LargeDrawingLimit);
+            return new KeptState(saved, _savedLength > LargeDrawingLimit, Database.UnreadState);
         }
 
         // The bytes of the drawing the last save for undo wrote: a savepoint or a snapshot is about as long.
@@ -2581,10 +2619,17 @@ namespace OpenCAD2D
 
             /// <param name="saved">The drawing saved.</param>
             /// <param name="background">Whether it is packed on a few threads of low priority, as a large drawing is.</param>
-            public KeptState(SavedSlices saved, bool background)
+            /// <param name="unread">What the drawing keeps of its DWG without reading it (<see cref="DxfDatabase.UnreadState"/>).</param>
+            public KeptState(SavedSlices saved, bool background, object unread)
             {
                 Length = (int)saved.Length;
-                Func<PackedDrawing> pack = () => PackedDrawing.Pack(saved, background);
+                Unread = unread;
+                Func<PackedDrawing> pack = () =>
+                {
+                    PackedDrawing packed = PackedDrawing.Pack(saved, background);
+                    packed.Unread = unread;
+                    return packed;
+                };
                 _packing = background ? PackedDrawing.InTurn(pack) : Task.Run(pack);
             }
 
@@ -2592,6 +2637,9 @@ namespace OpenCAD2D
             public int Length { get; }
 
             public PackedDrawing Bytes => _packing.GetAwaiter().GetResult();
+
+            /// <summary>Gets what the drawing of this state keeps of its DWG without reading it, beside its bytes.</summary>
+            public object Unread { get; }
 
             /// <summary>Gets what the state counts in the budget of the undo list: an eighth of its text, packed or not yet.</summary>
             public long Weight => Length / TextPerWeight;
@@ -2629,6 +2677,7 @@ namespace OpenCAD2D
             if (taken != null && taken.Begun && taken.Wait())
             {
                 Rebind(taken.Database, records, taken);
+                Database.UnreadState = state.Unread;
             }
             else
             {
@@ -2942,7 +2991,7 @@ namespace OpenCAD2D
                 }
 
                 var saved = new MemoryStream(bytes.Length);
-                drawing.Save(saved);
+                drawing.SaveState(saved);
 
                 if (saved.Length != bytes.Length)
                 {
@@ -2978,6 +3027,9 @@ namespace OpenCAD2D
         {
             byte[] bytes = state.Unpack();
             Rebind(DxfDatabase.Open(bytes, bytes.Length), records);
+
+            // Rebind handed on what the drawing replaced keeps unread; the state's own says what it kept then.
+            Database.UnreadState = state.Unread;
         }
 
         /// <summary>
@@ -3000,7 +3052,7 @@ namespace OpenCAD2D
 
             EnsureStart();
             var raw = new MemoryStream();
-            Database.Save(raw);
+            Database.SaveState(raw);
             Encoding latin = Encoding.GetEncoding(28591);
             string text = latin.GetString(raw.GetBuffer(), 0, (int)raw.Length);
             string newline = text.Contains("\r\n") ? "\r\n" : "\n";
@@ -3081,6 +3133,13 @@ namespace OpenCAD2D
                 // for a drawing read from bytes has none and one kept from an earlier undo carries the path it had then, so that a relative
                 // path of an external reference is still checked against the folder of the file after an undo or a redo.
                 database.Filename = Database?.Filename;
+
+                // Nor are the objects of a DWG the library does not read part of the state: the drawing it replaces hands them on.
+                if (Database != null && !ReferenceEquals(Database, database))
+                {
+                    database.CarryUnread(Database);
+                }
+
                 Database = database;
                 _builder = new DisplayBuilder(database, this);
                 ForgetKeptLayouts();
@@ -4272,6 +4331,9 @@ namespace OpenCAD2D
 
         private readonly Part[] _parts;
         private readonly int _length;
+
+        // What the drawing packed keeps of its DWG without reading it: not part of its bytes, and never changed in place.
+        internal object Unread { get; set; }
 
         private PackedDrawing(Part[] parts, int length)
         {

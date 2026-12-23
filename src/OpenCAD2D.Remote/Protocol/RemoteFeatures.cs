@@ -37,6 +37,7 @@ namespace OpenCAD2D.Remote
             "refuseLockedDelete",
             "dynamicBlocks",
             "makeDynamic",
+            "editBlocks",
             "events",
             "tableNames",
             "undoGroupCancel",

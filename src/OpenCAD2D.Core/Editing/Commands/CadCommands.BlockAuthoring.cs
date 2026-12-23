@@ -1985,7 +1985,9 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForSelection(show ? "Select objects to make visible" : "Select objects to hide");
+            yield return CadPrompt
+                .ForSelection(show ? "Select objects to make visible" : "Select objects to hide")
+                .TakingObjectsOnly();
             IReadOnlyList<string> picked = c.Input.Handles;
 
             if (picked.Count == 0)

@@ -22,6 +22,21 @@ namespace OpenCAD2D.Mcp
         /// <summary>Gets the name of the MCP tool currently executing on this async flow, if any.</summary>
         internal static string CurrentToolName => ActiveTool.Value;
 
+        private static readonly AsyncLocal<Call> ActiveCall = new AsyncLocal<Call>();
+
+        /// <summary>Gets the call currently executing on this async flow, if any.</summary>
+        internal static Call Current => ActiveCall.Value;
+
+        /// <summary>What a call was given and what running it found: the block the Block Editor was open on.</summary>
+        internal sealed class Call
+        {
+            public string Tool { get; set; }
+
+            public JsonObject Arguments { get; set; }
+
+            public string BlockEditor { get; set; }
+        }
+
         /// <summary>Wraps a tool.</summary>
         /// <param name="inner">The tool.</param>
         public CheckedTool(McpServerTool inner)
@@ -66,14 +81,20 @@ namespace OpenCAD2D.Mcp
             {
                 string previous = ActiveTool.Value;
                 ActiveTool.Value = ProtocolTool.Name;
+                Call outer = ActiveCall.Value;
+                var call = new Call { Tool = ProtocolTool.Name, Arguments = arguments };
+                ActiveCall.Value = call;
 
                 try
                 {
-                    return await base.InvokeAsync(request, cancellationToken).ConfigureAwait(false);
+                    CallToolResult result = await base.InvokeAsync(request, cancellationToken).ConfigureAwait(false);
+                    Tell(result, call.BlockEditor);
+                    return result;
                 }
                 finally
                 {
                     ActiveTool.Value = previous;
+                    ActiveCall.Value = outer;
                 }
             }
 
@@ -86,5 +107,29 @@ namespace OpenCAD2D.Mcp
                 },
             };
         }
+
+        /// <summary>Writes the open block's name into the answer of a tool that writes, as <c>blockEditor</c>.</summary>
+        private static void Tell(CallToolResult result, string block)
+        {
+            if (
+                block == null
+                || result.IsError == true
+                || !(result.Content?.FirstOrDefault() is TextContentBlock text)
+                || !text.Text.StartsWith("{", StringComparison.Ordinal)
+                || !(JsonNode.Parse(text.Text) is JsonObject answer)
+                || answer.ContainsKey("blockEditor")
+            )
+            {
+                return;
+            }
+
+            answer["blockEditor"] = block;
+            text.Text = answer.ToJsonString(Plain);
+        }
+
+        private static readonly JsonSerializerOptions Plain = new JsonSerializerOptions
+        {
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        };
     }
 }

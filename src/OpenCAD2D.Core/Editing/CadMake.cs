@@ -113,6 +113,9 @@ namespace OpenCAD2D
     /// <item><term>set_dynamic_property</term><description><c>handles</c> of block references, <c>name</c> of a property of the Custom group of Properties (Width, Angle1, Visibility1) and <c>value</c> as typed there (a distance as a number, an angle in degrees, a visibility state or a lookup's label by its name, a flip as its state's name or 0 or 1; a number is taken to the parameter's value set); as <see cref="CadDynamicBlocks.SetProperty"/>, refused with its words; the handles of the block references changed. One undo step.</description></item>
     /// <item><term>reset_block</term><description><c>handles</c> of block references; each dynamic one places its block's own values again, as RESETBLOCK, and those that are not dynamic are passed over (as <see cref="CadDynamicBlocks.ResetBlock"/>); the handles of the block references reset, none where none was. One undo step.</description></item>
     /// <item><term>make_dynamic</term><description><c>block</c> (a block of the drawing), <c>spec</c> (JSON, below) and <c>replace</c> (a flag): the block made dynamic from its parameters and actions in one call, as the Block Editor makes it by hand (BPARAMETER, BACTION, BVSTATE), written into the block itself, so that every INSERT of it already placed becomes dynamic; the labels of the properties the INSERTs show, in the order of the parameters. Nothing is changed where the spec or the block is refused: a block that is not in the drawing, a layout, an anonymous block, an external reference or a block of one, a drawing older than R2010 (AC1024), the Block Editor or REFEDIT open, a key an object of the spec does not take (keys are case-sensitive) or a member of the wrong kind of value, a label used twice (a point parameter also gives its label with " X" and " Y"), a lookup that reads a visibility, flip or lookup parameter, a block dynamic already unless <c>replace</c> (then its parameters and actions are taken out and the spec's put in their place, the anonymous blocks of its INSERTs worked out anew), and the limits of the library written in a sentence that names the parameter or action (a flip that mirrors a part of what another action or parameter works on where the order of the two tells (a move across the reflection line), two flips of one entity whose lines are neither the same nor at a right angle, an arc a stretch holds by one end and a flip mirrors, an attribute definition a flip would turn over, an entity a stretch holds that has no point in its frame). One undo step, "BEDIT"; the Block Editor is not opened, so it works inside a group a command or a plan has open. The spec is <c>{"parameters": [...], "actions": [...]}</c>; a point is <c>[x, y]</c> in the block's own coordinates in millimetres, an angle is in degrees, and a value set is <c>{"values": [600, 700, 800]}</c> or <c>{"minimum": 600, "maximum": 1200, "increment": 100}</c>. A parameter is <c>{"kind", "label", ...}</c>, <c>label</c> being the name of the property an INSERT shows: <c>linear</c> (<c>from</c>, <c>to</c>, a <c>valueSet</c>); <c>polar</c> (<c>from</c>, <c>to</c>, <c>angleLabel</c>, a <c>valueSet</c> of the distance and an <c>angleValueSet</c>); <c>xy</c> (<c>from</c>, <c>to</c>, <c>yLabel</c>, a <c>valueSet</c> along x and a <c>yValueSet</c>); <c>point</c> (<c>at</c>; its properties are the label with " X" and " Y" after it); <c>rotation</c> (<c>at</c>, <c>radius</c>, <c>angle</c> the block's own, a <c>valueSet</c>); <c>flip</c> (<c>from</c>, <c>to</c>, the reflection line); <c>alignment</c> (<c>at</c>, <c>to</c>, no label) and <c>basePoint</c> (<c>at</c>, no label); <c>visibility</c> (<c>at</c> and <c>states</c>, each <c>{"name", "entities"}</c>); <c>lookup</c> (<c>at</c>, <c>inputs</c>, the labels of the properties its table reads, and <c>rows</c>, each <c>{"label", "values"}</c> with a value for each input, an angle in degrees; its lookup action is part of it). A labelled parameter also takes <c>description</c> (<c>yDescription</c> of an xy and <c>angleDescription</c> of a polar parameter), <c>showProperties</c> (false keeps the property out of Properties) and <c>labelAt</c> (<c>[x, y]</c>), and a linear, polar, xy, point or rotation parameter <c>chainActions</c>. An action is <c>{"kind", "parameter", "entities", ...}</c>, <c>parameter</c> the label of the parameter it follows: <c>move</c> (of a linear, xy, polar or point parameter), <c>scale</c> (linear), <c>stretch</c> (linear, xy or polar, with a <c>frame</c>, a rectangle <c>[x1, y1, x2, y2]</c> or a crossing polygon <c>[[x, y], ...]</c>), <c>polarStretch</c> (polar, with a <c>frame</c>), <c>array</c> (linear, with a <c>spacing</c>; xy, with a <c>spacing</c> along x and a <c>rowSpacing</c>), <c>rotate</c> (rotation) and <c>flip</c> (flip). A move and a stretch also take <c>parameterPoint</c> (<c>end</c>, the default, or <c>start</c>; of an xy parameter also <c>xCorner</c>, x of the end and y of the start, and <c>yCorner</c>), <c>multiplier</c> and <c>angleOffset</c>. The <c>entities</c> of an action or of a state are indexes into the entities of the block, from 0, in the order <c>get_block</c> lists them (an attribute definition is not counted and is held by no action), or <c>"all"</c>. Parameters are written in the order given but for the lookups, which follow the actions. A door 900 by 50 whose Width takes 600 to 1 200 in steps of 100: <c>{"parameters": [{"kind": "linear", "label": "Width", "from": [0, 0], "to": [900, 0], "valueSet": {"minimum": 600, "maximum": 1200, "increment": 100}}], "actions": [{"kind": "stretch", "parameter": "Width", "entities": [0, 1, 2], "frame": [850, -10, 950, 60]}]}</c>.</description></item>
+    /// <item><term>open_block_editor</term><description><c>block</c> (a block of the drawing): the Block Editor opened on it, as BEDIT, so that the edits with no layout work in the block; its name. Refused while the editor is open.</description></item>
+    /// <item><term>close_block_editor</term><description><c>save</c> (true where left out): the block saved (BSAVE) and the editor closed (BCLOSE), the session one undo step, or closed with the drawing as it was; the name of the block.</description></item>
+    /// <item><term>edit_dynamic_block</term><description><c>block</c> and <c>changes</c> (JSON, a list of <c>{"op", ...}</c>: <c>add</c>, <c>change</c>, <c>remove</c>, <c>addState</c>, <c>renameState</c>, <c>deleteState</c>, <c>moveState</c>, <c>show</c>, <c>hide</c>): parameters, actions and visibility states changed where they are, one undo step "BEDIT", all or none; the block references keep the values of what is still there; the labels of their properties.</description></item>
     /// <item><term>insert_block</term><description><c>name</c> of a block, <c>at</c> ([x, y], or [x, y, z] to keep the height of the insertion point), <c>scale</c> (above 0; 1 where left out), <c>scale_x</c>, <c>scale_y</c> and <c>scale_z</c> (a scale of an axis of its own, not 0 and negative to mirror the block across that axis; <c>scale</c> stands for x and y left out and z left out is the size of x, as -INSERT gives it), <c>rotation</c> (degrees, counter-clockwise; 0 where left out), <c>rows</c> (pairs of an attribute's tag and its words; an attribute left out keeps its default, a non-preset attribute given <c>""</c> is left empty, and a preset attribute keeps its default even when a value is given for it, as AutoCAD's -INSERT does) and any of <c>layer</c> (created in the same step where missing), <c>color</c> (0 to 256), <c>linetype</c> (a linetype of the drawing, or ByLayer, ByBlock or Continuous) and <c>layout</c> (the working space where left out): an INSERT as the command makes it, with no prompt and no dialog; the handle of the INSERT.</description></item>
     /// <item><term>current_layer</term><description><c>name</c>; the name.</description></item>
     /// <item><term>add_mleader_style</term><description><c>name</c> (a name no multileader style has), <c>from</c> (the style whose settings it takes; the current style where left out, else the Standard of the drawing's units) and any of <c>text_style</c>, <c>text_height</c> (above 0), <c>arrow</c> (an arrowhead of <see cref="CadArrowheads.Names"/>), <c>arrow_size</c>, <c>landing_gap</c>, <c>landing_length</c> (0 or more), <c>landing</c> (whether a landing is made), <c>scale</c> (above 0) or <c>annotative</c> (true; not with <c>scale</c>); all lengths in millimetres; refused for a blank <c>text_style</c>, <c>arrow</c> or <c>from</c>; the name. One undo step.</description></item>
@@ -219,6 +222,21 @@ namespace OpenCAD2D
                     return ResetBlock(document, args);
                 case "make_dynamic":
                     return MakeDynamic(document, args);
+                case "open_block_editor":
+                    return OpenBlockEditor(document, args);
+                case "close_block_editor":
+                    return CloseBlockEditor(document, args);
+                case "edit_block":
+                    return CadDynamicBlockMaker.EditBlock(document, Required(args, "block"), args.Text("settings"));
+                case "save_block_as":
+                    return CadDynamicBlockMaker.SaveCopy(
+                        document,
+                        Required(args, "block"),
+                        Required(args, "new_name"),
+                        args.Flag("replace")
+                    );
+                case "edit_dynamic_block":
+                    return CadDynamicBlockMaker.Edit(document, Required(args, "block"), args.Text("changes"));
                 case "insert_block":
                     return InsertBlock(document, args);
                 case "set_transparency":
@@ -962,7 +980,7 @@ namespace OpenCAD2D
         private static CadSpace TargetSpace(CadDocument document, string layout) =>
             string.IsNullOrWhiteSpace(layout) || string.Equals(layout, "Model", StringComparison.OrdinalIgnoreCase)
                 ? document.ModelSpace
-                : Layout(document, layout.Trim());
+                : document.EditorSpaceNamed(layout.Trim()) ?? Layout(document, layout.Trim());
 
         private static GeoPoint3 Point2D(CadMakeArgs args, string name)
         {
@@ -1276,6 +1294,19 @@ namespace OpenCAD2D
 
             string layout = args.Text("layout");
             CadSpace space = string.IsNullOrWhiteSpace(layout) ? document.WorkingSpace : TargetSpace(document, layout);
+
+            if (
+                space.IsBlockEditor
+                && CadCommands.Places(
+                    document.Database,
+                    block.Name,
+                    document.BlockEditor?.Name,
+                    new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                )
+            )
+            {
+                throw new InvalidOperationException("Block \"" + block.Name + "\" references itself.");
+            }
 
             // The words of each attribute that is asked for, in the order of the block; a preset one keeps its default as
             // AutoCAD's -INSERT and Python's add_insert do, while a non-preset one given "" is left empty.

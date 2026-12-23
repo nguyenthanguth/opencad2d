@@ -202,6 +202,12 @@ namespace OpenCAD2D.Lisp
         {
             RefuseAs("QSAVE");
 
+            // AutoCAD 2021 (vla-save of a drawing opened read-only): "Automation Error. Error saving the document".
+            if (Document.IsReadOnly)
+            {
+                throw Automation("Error saving the document");
+            }
+
             if (!Document.HasFile)
             {
                 throw Automation("The drawing has no file yet: save it with SaveAs.");

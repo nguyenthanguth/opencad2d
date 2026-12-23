@@ -9759,7 +9759,7 @@ widths are those of the content: no panel has a floor of its own.
                                                 <Border
                                                     x:Name="File"
                                                     Background="Transparent"
-                                                    ToolTip="{Binding Path}"
+                                                    ToolTip="{Binding Tip}"
                                                     MouseLeftButtonDown="OnFileRowDown"
                                                     MouseRightButtonUp="OnFileRowRightUp"
                                                 >
@@ -9800,6 +9800,17 @@ widths are those of the content: no panel has a floor of its own.
                                                                     Data="{StaticResource GhIconClose}"
                                                                 />
                                                             </Button>
+                                                            <local:IconView
+                                                                DockPanel.Dock="Right"
+                                                                Size="12"
+                                                                StrokeThickness="2"
+                                                                Stroke="{StaticResource GhWarn}"
+                                                                Data="{StaticResource GhIconLock}"
+                                                                Margin="6,0,0,0"
+                                                                VerticalAlignment="Center"
+                                                                AutomationProperties.Name="Read-only"
+                                                                Visibility="{Binding IsReadOnly, Converter={StaticResource Shown}}"
+                                                            />
                                                             <TextBlock
                                                                 DockPanel.Dock="Right"
                                                                 Text="{Binding Right}"

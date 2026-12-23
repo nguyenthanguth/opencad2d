@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -166,13 +167,67 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("No dynamic block selected has the property " + name + ".");
             }
 
-            return document.ApplyEdit("Properties", planned, s =>
+            CadEditResult result = document.ApplyEdit("Properties", planned, s =>
             {
                 foreach (CadEditRecord record in planned)
                 {
                     Set((DxfBlockReference)s.Document.FindEntity(record.Handle), name, values[record.Handle], true);
                 }
             });
+
+            if (!result.Succeeded)
+            {
+                return result;
+            }
+
+            List<string> lacking = NotInTheCopies(document, planned);
+            return lacking.Count == 0
+                ? result
+                : CadEditResult.Done(result.Records, result.Notices.Concat(lacking).ToList());
+        }
+
+        // A block the reference places of its own, made of the dynamic block's entities, has none of those the DWG holds that are
+        // not read: each dynamic block it is so of is said, once.
+        private static List<string> NotInTheCopies(CadDocument document, IEnumerable<CadEditRecord> records)
+        {
+            var said = new List<string>();
+
+            foreach (CadEditRecord record in records)
+            {
+                if (
+                    !(document.FindEntity(record.Handle) is DxfBlockReference insert)
+                    || !IsDynamic(insert)
+                    || !(insert.DynamicBlockTableRecord is DxfBlockTableRecord dynamic)
+                    || !(insert.BlockTableRecord is DxfBlockTableRecord own)
+                    || own.Name == dynamic.Name
+                )
+                {
+                    continue;
+                }
+
+                int count = document.Database.UnreadEntityCount(dynamic);
+
+                if (count == 0 || document.Database.UnreadEntityCount(own) > 0)
+                {
+                    continue;
+                }
+
+                string sentence =
+                    count.ToString(CultureInfo.InvariantCulture)
+                    + (count == 1 ? " object" : " objects")
+                    + " of the block \""
+                    + dynamic.Name
+                    + "\", not being read from the DWG, "
+                    + (count == 1 ? "is" : "are")
+                    + " not shown by a block reference whose properties are changed.";
+
+                if (!said.Contains(sentence))
+                {
+                    said.Add(sentence);
+                }
+            }
+
+            return said;
         }
 
         /// <summary>

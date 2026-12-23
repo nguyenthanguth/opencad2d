@@ -4,6 +4,30 @@ using System.Text.Json.Serialization;
 
 namespace OpenCAD2D.Mcp
 {
+    /// <summary>The words of the answers taken from what the drawing says of itself.</summary>
+    internal static class ToolResultText
+    {
+        /// <summary>The block of a current layout that is the Block Editor's (<c>Block Editor: DOOR</c>); null for another.</summary>
+        public static string BlockEdited(string currentLayout) =>
+            currentLayout != null
+            && currentLayout.StartsWith(CadBlockEditor.SpacePrefix, System.StringComparison.Ordinal)
+                ? currentLayout.Substring(CadBlockEditor.SpacePrefix.Length)
+                : null;
+    }
+
+    /// <summary>What <c>open_block_editor</c> and <c>close_block_editor</c> answer.</summary>
+    internal sealed class BlockEditorResult
+    {
+        /// <summary>Gets or sets the name of the block, as the drawing spells it.</summary>
+        public string Block { get; set; }
+
+        /// <summary>Gets or sets how many entities the block has, attribute definitions not counted.</summary>
+        public int Entities { get; set; }
+
+        /// <summary>Gets or sets whether the editor is open now.</summary>
+        public bool Open { get; set; }
+    }
+
     /// <summary>What <c>open_drawing</c>, <c>new_drawing</c> and <c>save</c> answer: which drawing the tools work on now.</summary>
     internal sealed class DrawingResult
     {
@@ -16,6 +40,15 @@ namespace OpenCAD2D.Mcp
         public string Path { get; set; }
 
         public bool Modified { get; set; }
+
+        /// <summary>Gets or sets why the drawing is open read-only, so that <c>save</c> needs another path; null where it is not.</summary>
+        public string DrawingReadOnly { get; set; }
+
+        /// <summary>
+        /// Gets or sets what <c>save</c> says of the file it wrote, a sentence each, as what it put in that AutoCAD needs; null
+        /// where there is nothing to say, and for a drawing of an app, which says it at its command line.
+        /// </summary>
+        public IReadOnlyList<string> LeftOut { get; set; }
     }
 
     /// <summary>What <c>info</c> answers.</summary>
@@ -29,6 +62,9 @@ namespace OpenCAD2D.Mcp
 
         public bool Modified { get; set; }
 
+        /// <summary>Gets or sets why the drawing is open read-only, so that <c>save</c> needs another path; null where it is not.</summary>
+        public string DrawingReadOnly { get; set; }
+
         /// <summary>Gets or sets whether the server refuses every tool that writes.</summary>
         public bool ReadOnly { get; set; }
 
@@ -37,6 +73,10 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>Gets or sets the drawing units of INSUNITS, as <c>millimetres</c>.</summary>
         public string Units { get; set; }
+
+        /// <summary>Gets or sets the block the Block Editor is open on, which the tools with no layout work in; omitted where it is closed.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string BlockEditor { get; set; }
 
         public string CurrentLayout { get; set; }
 

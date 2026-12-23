@@ -215,6 +215,13 @@ namespace OpenCAD2D.SheetSets
                     )
                     .ToList()
                 : new List<CadSheetView>();
+            // Before anything is written: a drawing another holds cannot be written over or deleted, and would be left twice.
+            string taken = CadDrawingLock.TakenBy(oldPath);
+            if (taken != null)
+            {
+                throw new IOException(taken);
+            }
+
             DxfDatabase database = CadDrawingFile.Open(oldPath);
             DxfLayout layout = CadSheetSetDrawings.Find(database, found.LayoutHandle, found.LayoutName, out _);
             if (layout == null)

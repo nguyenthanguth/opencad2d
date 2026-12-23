@@ -433,7 +433,7 @@ settings had Backups kept, which is gone; a settings file that still has `backup
 dropped). `AutosaveFormat` (Options › Open and Save › File Safety Precautions, **Autosave format**) is DXF by default, or DWG: the copy
 is then `plan.autosave.dwg` (`plan.dwg.autosave.dwg` for `plan.dwg`, or `Drawing1.dwg_a1b2c3d4.autosave.dwg` for an untitled drawing), written by the presenter's DWG writer in the version
 the drawing was last saved as, or AutoCAD 2018 for a drawing never saved as a DWG; a drawing the DWG writer refuses gets no
-copy that time, and the log says so. The numbered copies older versions wrote (`plan.autosave1.dxf`) are not written or
+copy that time, and the log says so. A DXF holds none of the objects a drawing opened from DWG keeps without reading them, such as what `vlax-ldata-put` writes, so a drawing recovered from a DXF copy is without them. The numbered copies older versions wrote (`plan.autosave1.dxf`) are not written or
 deleted any more, and the Drawing Recovery Manager still lists and opens them, after the one copy of their drawing.
 Each copy is written to a temporary file and put in the place of the last one when whole, so that a failed autosave leaves the last copy; an autosave never makes a `.bak`. A copy that could not be written (a file another program holds open and no fallback folder to write to) is said once on the command line, the drawing stays due, and the next autosave tries it again without another edit.
 The user's file itself is never written. A drawing with a command running, with a reference edited in
@@ -501,6 +501,42 @@ double-click) opening it while the palette stays; `No backup files were found be
 none. Its thumbnails and AutoCAD's RECOVERALL, which also recovers the external references, are not built; RECOVER repairs a damaged file: a DXF as the DXF reader's repair makes it, a DWG as the DWG reader reads it and the audit fixes it, a DWG that cannot be read being refused. Both DRAWINGRECOVERY and RECOVER work with no drawing open as well, typed on the command line, from Application menu › Drawing Utilities (where Recover and Open the Drawing Recovery Manager stay enabled while Drawing Properties, Units, Audit, Status and Purge stay greyed) and from Manage › Cleanup › Recover: with no drawing open, RECOVER opens Select File (`*.dwg;*.dxf`), repairs the chosen file and opens it as the first drawing. QVDRAWING (QVD) shows the Drawings list
 and QVDRAWINGCLOSE (QVDC) hides it, QVLAYOUT (QVL) shows the Model and layout tabs at the foot of the window and QVLAYOUTCLOSE
 (QVLC) hides them (as `LAYOUTTAB` `1` and `0` do, kept under `appearance` › `showLayoutTabs`, on by default; while hidden, right-clicking the status bar's `MODEL`/`PAPER` button offers **Display Layout and Model Tabs**): the presenter's own quick views, with no thumbnails of the drawings or the layouts, which AutoCAD draws. FILETAB and FILETABCLOSE, AutoCAD's names, show and hide the Drawings list too, and the read-only variable FILETABSTATE reads 1 while it is shown and 0 while it is hidden.
+
+## Drawings in use and read-only drawings
+
+A drawing open in the app's window is held as AutoCAD 2021 holds one: others may read the file but not write it, and
+beside `plan.dwg` lie `plan.dwl` (user, machine and time, a line each) and `plan.dwl2` (the same as XML), both hidden.
+Closing the drawing removes them, and SAVEAS moves them to the new file. As in AutoCAD, a DXF that is only opened is
+held without them and gets them at its first save. Where the folder cannot be written, or the file cannot be held, the
+drawing opens all the same.
+
+Opening a file that another holds (AutoCAD, another OpenCAD2D) or whose read-only attribute is set asks first:
+"D:\plan.dwg is currently in use by an.tran, OTHER-PC." (or "D:\plan.dwg is currently in use or is read-only." where no
+name is known), "Would you like to open the file read-only?". No opens nothing. The app asks again just before the
+drawing is shown, and also where another program wrote the file while it was being read ("D:\plan.dwg was changed by
+another program while it was opened."). Select File (Ctrl+O) also has **Open
+Read-Only** on the arrow of its Open button. AutoCAD finds a drawing in use by its file, not by the notes, and so does
+the app: the `.dwl` an app that was killed left behind bars nobody, and is written over at the next open.
+
+A drawing opened read-only has "- Read Only" after its name in the title bar and a lock on its row of the Drawings list.
+It can be edited. QSAVE (and Ctrl+S) says `Drawing file is write protected.`, in a box as AutoCAD's that adds that Save
+As keeps the changes; there is no Save As dialog. SAVEAS to another file saves it, and from then on it is a drawing like
+any other. SAVE and SAVEAS over a file whose read-only attribute is set
+are refused with the same sentence. Closing a read-only drawing with changes asks as usual, and Save then says the
+sentence and leaves the drawing open. Exit, Close All and SAVEALL save every drawing that can be saved first, and then
+name those that could not ("Not saved: plan.dwg."). Its [autosave](#autosave) copy goes to the autosave folder, not beside the file.
+
+The system variable `WRITESTAT` reads 0 for a drawing opened read-only and 1 otherwise, and so does ActiveX `ReadOnly`
+in AutoLISP the other way round. A C# plugin opens one with `Documents.Open(path, readOnly: true)`; a plugin or a Remote
+program that opens a file in use gets it read-only without a question, and the command line says so.
+
+Only the app's window and the [MCP server](mcp.md#safety) hold drawings. The library's `CadDocument.Open`, the rendering
+library, external references and the screenshot command write no `.dwl` files; all of them read a drawing that AutoCAD or
+the app holds.
+
+Where the app differs from AutoCAD: opening a drawing the same window has open already shows it, where AutoCAD offers a
+second, read-only copy. The Sheet Set Manager's **Open Read-Only** opens a sheet's drawing read-only, and its Rename &
+Renumber and Resave All Sheets refuse, before anything is written, a drawing that another program holds.
 
 ## The progress meter
 

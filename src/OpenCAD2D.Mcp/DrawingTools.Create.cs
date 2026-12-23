@@ -230,7 +230,7 @@ namespace OpenCAD2D.Mcp
         private static void InLayout(IDrawingBackend drawing, string layout, Action work)
         {
             IDrawingEditing editing = Editing(drawing);
-            string wanted = Layout(drawing, layout);
+            string wanted = WriteLayout(drawing, layout);
             string was = drawing.CurrentLayout;
 
             if (string.Equals(wanted, was, StringComparison.OrdinalIgnoreCase))
@@ -325,7 +325,7 @@ namespace OpenCAD2D.Mcp
                     .Set("arrow", new[] { a.X, a.Y })
                     .Set("landing", new[] { b.X, b.Y })
                     .Set("text", text)
-                    .Set("layout", Layout(drawing, layout));
+                    .Set("layout", WriteLayout(drawing, layout));
 
                 if (!string.IsNullOrWhiteSpace(style))
                 {
@@ -416,7 +416,7 @@ namespace OpenCAD2D.Mcp
                     .Set("columns", (double)columns)
                     .Set("rows", (double)rows)
                     .Set("row_lines", (double)row_lines)
-                    .Set("layout", Layout(drawing, layout));
+                    .Set("layout", WriteLayout(drawing, layout));
 
                 if (column_width.HasValue)
                 {

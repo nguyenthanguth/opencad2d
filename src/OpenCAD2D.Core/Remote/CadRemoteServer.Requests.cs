@@ -401,7 +401,11 @@ namespace OpenCAD2D
                     document.HasFile && Path.IsPathRooted(document.FileName) ? document.FileName : string.Empty
                 )
                 .Set("active", ReferenceEquals(document, active))
-                .Set("modified", document.IsModified);
+                .Set("modified", document.IsModified)
+                .Set(
+                    "readOnlyReason",
+                    document.IsReadOnly ? document.ReadOnlyReason ?? CadDrawingLock.WriteProtected : string.Empty
+                );
         }
 
         private JsonArray Documents()

@@ -104,6 +104,7 @@ namespace OpenCAD2D.SheetSets
         /// are layouts of it. A sheet that is missing is left as it is.
         /// </summary>
         /// <returns>The sheets that are missing, in set order; empty where all were resaved.</returns>
+        /// <exception cref="IOException">Thrown, and no drawing is written, when another program has one of them open or its file is read-only.</exception>
         /// <exception cref="InvalidOperationException">Thrown outside <see cref="CadSheetSetFile.Change"/>.</exception>
         /// <exception cref="NotSupportedException">Thrown when the DWG writer would leave something of a drawing out; that drawing is not replaced and the sheets after it are not resaved.</exception>
         public IReadOnlyList<CadSheetSetSheet> ResaveAllSheets()
@@ -131,6 +132,16 @@ namespace OpenCAD2D.SheetSets
                 }
 
                 byDrawing[at].Add(sheet);
+            }
+
+            // Every drawing is asked for before the first is written: one another holds resaves none.
+            foreach (string drawing in drawings)
+            {
+                string taken = CadDrawingLock.TakenBy(drawing);
+                if (taken != null)
+                {
+                    throw new IOException(taken);
+                }
             }
 
             for (int i = 0; i < drawings.Count; i++)

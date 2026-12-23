@@ -342,6 +342,14 @@ namespace OpenCAD2D.Mcp
                 return null;
             }
 
+            // The places of the entities as the edits count them: attribute definitions left out.
+            var places = block
+                .Where(e => !e.IsErased && !(e is DxfAttributeDefinition))
+                .Select((e, i) => (e.Handle, i))
+                .ToDictionary(p => p.Handle, p => p.i, StringComparer.OrdinalIgnoreCase);
+            IReadOnlyList<int> Places(IEnumerable<string> handles) =>
+                handles.Where(places.ContainsKey).Select(h => places[h]).OrderBy(i => i).ToList();
+
             return new DynamicBlockRow
             {
                 Parameters = info
@@ -363,6 +371,7 @@ namespace OpenCAD2D.Mcp
                                     {
                                         Name = s.Name,
                                         Entities = s.Entities.Count,
+                                        Indexes = Places(s.Entities.Select(e => e.Handle)),
                                     })
                                     .ToList(),
                         LookupColumns = p.LookupRows.Count == 0 ? null : p.LookupColumns,
@@ -372,6 +381,7 @@ namespace OpenCAD2D.Mcp
                                 : p
                                     .LookupRows.Select(r => new LookupRowRow { Label = r.Label, Cells = r.Cells })
                                     .ToList(),
+                        Grips = p.Grips,
                         Descriptions = p.Descriptions.All(string.IsNullOrEmpty) ? null : p.Descriptions,
                         ShowProperties = p.ShowProperties ? (bool?)null : false,
                         ChainActions = p.ChainActions ? true : (bool?)null,
@@ -384,13 +394,28 @@ namespace OpenCAD2D.Mcp
                         Kind = a.Kind,
                         Name = a.Name,
                         Parameter = a.Parameter,
-                        Entities = a.Entities,
+                        Entities = a.Handles == null || a.Handles.Count == 0 ? a.Entities : Places(a.Handles).Count,
+                        Indexes = Places(a.Handles),
+                        TurnOnly = a.TurnedOnly == null || a.TurnedOnly.Count == 0 ? null : Places(a.TurnedOnly),
+                        Frame = FrameRow(a.Frame),
                         ParameterPoint = a.ParameterPoint,
                         Multiplier = a.Multiplier == 1.0 ? (double?)null : EntityDescriber.R(a.Multiplier),
                         AngleOffset = a.AngleOffset == 0.0 ? (double?)null : EntityDescriber.R(Degrees(a.AngleOffset)),
                     })
                     .ToList(),
             };
+        }
+
+        private static object FrameRow(IReadOnlyList<GeoPoint2> frame)
+        {
+            if (frame.Count == 0)
+            {
+                return null;
+            }
+
+            double[] At(GeoPoint2 p) => new[] { EntityDescriber.R(p.X), EntityDescriber.R(p.Y) };
+
+            return frame.Count == 2 ? (object)At(frame[0]).Concat(At(frame[1])).ToArray() : frame.Select(At).ToArray();
         }
 
         private static double[] PointOf(GeoPoint3 point) =>

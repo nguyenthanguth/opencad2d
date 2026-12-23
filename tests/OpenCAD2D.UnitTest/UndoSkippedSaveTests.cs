@@ -128,7 +128,9 @@ namespace OpenCAD2D.UnitTest
                     GC.GetAllocatedBytesForCurrentThread() - before < 1_000_000L,
                     "an array of the drawing was made"
                 );
-                Assert.True(packed.Unpack(false, CancellationToken.None).SequenceEqual(Saved(document)));
+                var state = new MemoryStream();
+                BigDrawing.SaveState(document.Database, state);
+                Assert.True(packed.Unpack(false, CancellationToken.None).SequenceEqual(state.ToArray()));
             }
         }
     }

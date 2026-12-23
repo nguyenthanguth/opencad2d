@@ -257,6 +257,12 @@ namespace OpenCAD2D
                 if (copied.Succeeded)
                 {
                     c.Write("Layout \"" + from + "\" copied to \"" + name + "\".");
+
+                    // The blocks the sheet places stay the drawing's own: only what the sheet itself keeps is left behind.
+                    if (c.Database.UnreadEntitiesNotCopied(new[] { source.BlockTableRecord }) is string unread)
+                    {
+                        c.Write(unread);
+                    }
                 }
             }
             else if (option == "Delete")
@@ -488,6 +494,10 @@ namespace OpenCAD2D
 
             IReadOnlyList<DxfEntity> order = nextBlock.DrawOrderTable?.GetFullDrawOrder();
 
+            // With entities of the DWG that are not read, which are among the others by their sort handles alone.
+            List<string> drawn =
+                order != null && database.UnreadState != null ? nextBlock.DrawOrderTable.DrawnHandles() : null;
+
             foreach (DxfEntity entity in block.ToList())
             {
                 if (entity is DxfViewport viewport && viewport.Number == 1)
@@ -511,8 +521,13 @@ namespace OpenCAD2D
             }
 
             block.AssumeOwnershipOf(kept);
+            database.MoveUnreadOf(nextBlock, block);
 
-            if (order != null)
+            if (drawn != null)
+            {
+                block.CreateDrawOrderTable().SetDrawnHandles(drawn);
+            }
+            else if (order != null)
             {
                 block.CreateDrawOrderTable().SetFullDrawOrder(order);
             }

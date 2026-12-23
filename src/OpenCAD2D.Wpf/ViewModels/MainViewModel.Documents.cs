@@ -24,7 +24,11 @@ namespace OpenCAD2D.Wpf
             {
                 if (_pluginDocuments == null)
                 {
-                    _pluginDocuments = new CadDocuments(new DocumentHost(this), null) { IdleWatcher = WatchIdle };
+                    _pluginDocuments = new CadDocuments(new DocumentHost(this), null)
+                    {
+                        IdleWatcher = WatchIdle,
+                        ReadOnlyOpener = OpenReadOnlyForRemote,
+                    };
                 }
 
                 return _pluginDocuments;

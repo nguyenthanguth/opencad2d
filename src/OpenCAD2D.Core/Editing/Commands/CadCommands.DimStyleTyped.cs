@@ -16,14 +16,15 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
-        // What AutoCAD 2021 says each variable is in a listing, by the library's name. DIMALTMZF, DIMALTMZS, DIMMZF and DIMMZS,
-        // which it lists, are not kept by the library and so are not listed.
+        // What AutoCAD 2021 says each variable is in a listing, by the library's name.
         private static readonly Dictionary<string, string> DimDescriptions = new Dictionary<string, string>(
             StringComparer.Ordinal
         )
         {
             ["Dimadec"] = "Angular decimal places",
             ["Dimalt"] = "Alternate units selected",
+            ["Dimaltmzf"] = "Alternate sub-zero factor for metric dimensions",
+            ["Dimaltmzs"] = "Alternate sub-zero suffix for metric dimensions",
             ["Dimaltd"] = "Alternate unit decimal places",
             ["Dimaltf"] = "Alternate unit scale factor",
             ["Dimaltrnd"] = "Alternate units rounding value",
@@ -63,6 +64,8 @@ namespace OpenCAD2D
             ["Dimltex2"] = "Linetype extension line 2",
             ["Dimltype"] = "Dimension linetype",
             ["Dimlunit"] = "Linear unit format",
+            ["Dimmzf"] = "Sub-zero factor for metric dimensions",
+            ["Dimmzs"] = "Sub-zero suffix for metric dimensions",
             ["Dimlwd"] = "Dimension line and leader lineweight",
             ["Dimlwe"] = "Extension line lineweight",
             ["Dimpost"] = "Prefix and suffix for dimension text",

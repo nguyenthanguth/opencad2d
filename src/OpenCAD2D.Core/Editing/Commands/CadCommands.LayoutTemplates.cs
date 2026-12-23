@@ -161,7 +161,7 @@ namespace OpenCAD2D
                 c.Write("The specified layout(s) were not found in " + file + ".");
             }
 
-            c.Apply(
+            CadEditResult imported = c.Apply(
                 new[]
                 {
                     new CadEditRecord(
@@ -184,6 +184,14 @@ namespace OpenCAD2D
                     }
                 }
             );
+
+            if (imported.Succeeded)
+            {
+                foreach (DxfLayout sheet in chosen)
+                {
+                    SayNotCopied(c, source, sheet.BlockTableRecord, sheet.BlockTableRecord);
+                }
+            }
         }
 
         /// <summary>The file a template is typed as: as typed, else from the drawing's folder, a name with no drawing extension given .dwt; null where there is none.</summary>
@@ -630,7 +638,7 @@ namespace OpenCAD2D
         /// <summary>A copy of a drawing with one layout kept and nothing in model space, as the template of that layout: the drawing as it is, read again, the other layouts and their blocks taken out and every entity of model space erased, unless <paramref name="keepModelSpace"/> keeps them (a new sheet of a sheet set is made so, as AutoCAD makes it).</summary>
         internal static DxfDatabase TemplateOf(DxfDatabase database, string layoutName, bool keepModelSpace = false)
         {
-            DxfDatabase copy = DxfDatabase.Parse(database.ToText());
+            DxfDatabase copy = CadDrawingFile.StateOf(database);
 
             // The one that holds *Paper_Space last: deleted, it takes the place of the layout that follows it, which is the one kept.
             foreach (

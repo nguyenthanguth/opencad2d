@@ -888,6 +888,9 @@ namespace OpenCAD2D
 
             HashSet<string> used = UsedRegApps(file);
 
+            // Those the extended data of what the DWG holds unread names, which the file's records do not show.
+            HashSet<ulong> unread = file.UnreadUses();
+
             foreach (DxfItem item in apps)
             {
                 if (item.IsRemoved)
@@ -903,6 +906,14 @@ namespace OpenCAD2D
                     || IsDependentRecord(item)
                     || name.IndexOf('|') >= 0
                     || used.Contains(name)
+                    || (
+                        ulong.TryParse(
+                            file.HandleOf(item),
+                            NumberStyles.HexNumber,
+                            CultureInfo.InvariantCulture,
+                            out ulong handle
+                        ) && unread.Contains(handle)
+                    )
                     || !CadWildcard.IsMatch(name, pattern, true)
                 )
                 {

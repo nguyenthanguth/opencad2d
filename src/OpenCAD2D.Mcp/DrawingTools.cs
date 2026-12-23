@@ -44,7 +44,7 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Opens a DXF or DWG file and makes it the drawing every other tool works on. In file mode, refused while the open drawing has unsaved changes unless discard is true; attached to an app, the file opens in the app (in a new tab, or the tab that already has it), and discard is not used."
+            "Opens a DXF or DWG file and makes it the drawing every other tool works on. In file mode, refused while the open drawing has unsaved changes unless discard is true; attached to an app, the file opens in the app (in a new tab, or the tab that already has it), and discard is not used. The drawing is held as AutoCAD holds it until another is opened or new_drawing is called; a file another program has open, or a read-only one, is opened read-only: drawingReadOnly then says why, and save needs another path."
         )]
         public DrawingResult OpenDrawing(
             [Description("The path of a .dxf or .dwg file.")] string path,
@@ -88,6 +88,7 @@ namespace OpenCAD2D.Mcp
                 Name = drawing.Name,
                 Path = drawing.Path,
                 Modified = drawing.IsModified,
+                DrawingReadOnly = drawing.ReadOnlyReason,
             };
 
         [McpServerTool(Name = "save", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
@@ -100,6 +101,7 @@ namespace OpenCAD2D.Mcp
             [Description(OverwriteText)] bool overwrite = false
         ) => _session.Run("save", true, drawing =>
             {
+                RequireEditorClosed(drawing);
                 string target = path == null ? null : McpKit.SaveTarget(path, overwrite, drawing.Path);
 
                 if (target == null)
@@ -111,15 +113,25 @@ namespace OpenCAD2D.Mcp
                     McpOutput.WithOutputFolder(target, () => drawing.Save(target));
                 }
 
-                return Describe(drawing);
+                DrawingResult result = Describe(drawing);
+
+                if (drawing is LocalBackend local && local.Document.LeftOutOfDxf.Count > 0)
+                {
+                    result.LeftOut = local.Document.LeftOutOfDxf;
+                }
+
+                return result;
             });
 
         [McpServerTool(Name = "info", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
         [Description(
-            "What the drawing is: its name and file, units, layouts, the box everything of a layout is drawn in, and how many entities of each kind it has. Call it first."
+            "What the drawing is: its name and file, units, layouts, the box everything of a layout is drawn in, and how many entities of each kind it has, and in drawingReadOnly why it is open read-only, where it is. Call it first."
         )]
         public InfoResult Info(
-            [Description("The layout the extents and counts are of; model space where left out.")] string layout = null
+            [Description(
+                "The layout the extents and counts are of; model space where left out (the open block while the Block Editor is open)."
+            )]
+                string layout = null
         ) => _session.Run("info", false, drawing =>
             {
                 IReadOnlyList<string> layouts = drawing.Layouts;
@@ -146,10 +158,12 @@ namespace OpenCAD2D.Mcp
                     Name = drawing.Name,
                     Path = drawing.Path,
                     Modified = drawing.IsModified,
+                    DrawingReadOnly = drawing.ReadOnlyReason,
                     ReadOnly = _session.Options.ReadOnly,
                     ScriptsAllowed = _session.Options.AllowScripts,
                     Units = UnitsName(drawing.Variable("INSUNITS")),
                     CurrentLayout = drawing.CurrentLayout,
+                    BlockEditor = ToolResultText.BlockEdited(drawing.CurrentLayout),
                     CurrentLayer = drawing.CurrentLayer,
                     CurrentDimensionStyle = drawing.CurrentDimensionStyle,
                     Layouts = layouts,
@@ -316,7 +330,8 @@ namespace OpenCAD2D.Mcp
             [Description("Layer names to keep, either case.")] string[] layers = null,
             [Description("Keep what is drawn inside or across this box, [minX, minY, maxX, maxY] in millimetres.")]
                 double[] box = null,
-            [Description("The layout; model space where left out.")] string layout = null,
+            [Description("The layout; model space where left out (the open block while the Block Editor is open).")]
+                string layout = null,
             [Description("The page, numbered from 1.")] int page = 1,
             [Description("The rows of a page, 1 to 500.")] int page_size = DefaultPageSize
         ) => _session.Run("query_entities", false, drawing =>
@@ -355,7 +370,10 @@ namespace OpenCAD2D.Mcp
         public BoundsResult Bounds(
             [Description("Handles to give the boxes of; leave out for every entity of the layout.")]
                 string[] handles = null,
-            [Description("The layout when no handles are given; model space where left out.")] string layout = null,
+            [Description(
+                "The layout when no handles are given; model space where left out (the open block while the Block Editor is open)."
+            )]
+                string layout = null,
             [Description("The page, numbered from 1.")] int page = 1,
             [Description("The rows of a page, 1 to 500.")] int page_size = DefaultPageSize
         ) => _session.Run("bounds", false, drawing =>
@@ -399,7 +417,8 @@ namespace OpenCAD2D.Mcp
             [Description("The kinds the words are looked at against; every kind where left out.")] string[] over = null,
             [Description("Only pairs in which one of these handles stands; every pair where left out.")]
                 string[] of = null,
-            [Description("The layout; model space where left out.")] string layout = null,
+            [Description("The layout; model space where left out (the open block while the Block Editor is open).")]
+                string layout = null,
             [Description("How near an edge still counts as touching it, in millimetres.")] double tolerance = 0.001,
             [Description("The page, numbered from 1.")] int page = 1,
             [Description("The rows of a page, 1 to 500.")] int page_size = DefaultPageSize
@@ -437,12 +456,12 @@ namespace OpenCAD2D.Mcp
         /// </summary>
         private static readonly string[] DefaultWords = CadSpatial.DefaultWords.Concat(new[] { "INSERT" }).ToArray();
 
-        /// <summary>The layout name the tools use: the one given, else model space.</summary>
+        /// <summary>The layout name the tools use: the one given, else the block the Block Editor is open on, else model space.</summary>
         private static string Layout(IDrawingBackend drawing, string layout)
         {
             if (layout == null)
             {
-                return "Model";
+                return EditorSpace(drawing) ?? "Model";
             }
 
             string trimmed = layout.Trim();

@@ -61,6 +61,40 @@ namespace OpenCAD2D.Wpf
             return question.Answer;
         }
 
+        /// <summary>
+        /// Asks whether to open read-only a drawing another has open, or whose file is read-only, in AutoCAD's words.
+        /// </summary>
+        /// <param name="owner">The window it is shown over; null for none.</param>
+        /// <param name="line">The line under the question, as "D:\plan.dwg is currently in use or is read-only.".</param>
+        /// <returns>True where it is to be opened read-only.</returns>
+        public static bool AskOpenReadOnly(Window owner, string line)
+        {
+            CadQuestionWindow question = ForOpenReadOnly(line);
+            Shown(owner, question);
+            return question.Answer == CadSaveChoice.Save;
+        }
+
+        /// <summary>Makes the question <see cref="AskOpenReadOnly"/> shows, not shown: No, then Yes, which Enter answers.</summary>
+        /// <param name="line">The line under the question.</param>
+        /// <returns>The question.</returns>
+        public static CadQuestionWindow ForOpenReadOnly(string line)
+        {
+            var question = new CadQuestionWindow(
+                "Would you like to open the file read-only?",
+                line,
+                string.Empty,
+                "Yes",
+                "No"
+            );
+            question.DetailScroll.Visibility = Visibility.Collapsed;
+            question.Buttons.Children.Remove(question.YesButton);
+            question.Buttons.Children.Insert(1, question.YesButton);
+            question.NoButton.Margin = new Thickness(0);
+            question.YesButton.Margin = new Thickness(8, 0, 0, 0);
+            question.YesButton.IsDefault = true;
+            return question;
+        }
+
         /// <summary>ETRANSMIT's question before a drawing with changes, or never saved, is packaged, in AutoCAD's words.</summary>
         /// <param name="owner">The window it is shown over; null for none.</param>
         /// <param name="document">The drawing.</param>

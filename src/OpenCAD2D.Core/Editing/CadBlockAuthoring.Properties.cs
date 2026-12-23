@@ -82,22 +82,6 @@ namespace OpenCAD2D
         private static bool IsAngle(DxfBlockElementKind kind, int which) =>
             kind == DxfBlockElementKind.Rotation || (kind == DxfBlockElementKind.Polar && which == 1);
 
-        /// <summary>The number of grips the library gives a kind of parameter by default, as the palette's Number of grips row shows it.</summary>
-        private static int GripsOf(DxfBlockElementKind kind)
-        {
-            switch (kind)
-            {
-                case DxfBlockElementKind.Polar:
-                    return 2;
-                case DxfBlockElementKind.XY:
-                    return 3;
-                case DxfBlockElementKind.BasePoint:
-                    return 0;
-                default:
-                    return 1;
-            }
-        }
-
         private static List<RowSpec> RowsOf(DxfBlockElement element)
         {
             var rows = new List<RowSpec>();
@@ -151,7 +135,11 @@ namespace OpenCAD2D
                         ),
                     CadProperties.YesNoChoices
                 );
-                Add("Misc", "Number of grips", GripsOf(element.Kind).ToString(CultureInfo.InvariantCulture));
+                Add(
+                    "Misc",
+                    "Number of grips",
+                    CadDynamicBlockInfo.GripsOf(element).ToString(CultureInfo.InvariantCulture)
+                );
                 Geometry(rows, element);
 
                 for (int i = 0; i < element.Labels.Count; i++)

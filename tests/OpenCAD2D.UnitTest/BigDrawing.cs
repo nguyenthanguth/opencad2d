@@ -1,5 +1,8 @@
 using System.Globalization;
+using System.IO;
+using System.Reflection;
 using System.Text;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D.UnitTest
 {
@@ -12,6 +15,27 @@ namespace OpenCAD2D.UnitTest
         public const double Cell = 30.0;
 
         public const int Columns = 320;
+
+        /// <summary>
+        /// The drawing of <see cref="Text"/> with what AutoCAD 2021 needs to open it put in, as a save puts it: for the tests
+        /// of what a save writes, not of what it puts in.
+        /// </summary>
+        public static DxfDatabase Whole(int count)
+        {
+            var saved = new MemoryStream();
+            DxfDatabase.Parse(Text(count)).Save(saved);
+            saved.Position = 0;
+            return DxfDatabase.Open(saved);
+        }
+
+        /// <summary>
+        /// Writes a drawing as an undo step keeps it, with the library's own <c>SaveState</c>, which the app has and the tests
+        /// reach by reflection: no save, which puts in what AutoCAD needs.
+        /// </summary>
+        public static void SaveState(DxfDatabase database, Stream stream) =>
+            typeof(DxfDatabase)
+                .GetMethod("SaveState", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(database, new object[] { stream });
 
         /// <summary>The text of the drawing: <paramref name="count"/> entities in model space, one in fifty an INSERT.</summary>
         public static string Text(int count)

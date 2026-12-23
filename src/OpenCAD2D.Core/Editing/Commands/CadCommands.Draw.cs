@@ -3148,7 +3148,7 @@ namespace OpenCAD2D
             string dxf2010;
             using (var memory = new MemoryStream())
             {
-                seed.Save(memory);
+                seed.SaveState(memory);
                 dxf2010 = Encoding.UTF8.GetString(memory.GetBuffer(), 0, (int)memory.Length);
             }
 

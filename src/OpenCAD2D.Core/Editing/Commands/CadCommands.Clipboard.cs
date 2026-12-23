@@ -207,6 +207,7 @@ namespace OpenCAD2D
                 if (data != null)
                 {
                     c.Session.Clipboard.SetData(data);
+                    SayNotCopied(c, c.Database, copied.Select(c.Document.FindEntity).Where(e => e != null));
                 }
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))

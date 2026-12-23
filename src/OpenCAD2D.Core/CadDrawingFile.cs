@@ -170,6 +170,65 @@ namespace OpenCAD2D
         )
         {
             isDwg = IsDwg(path);
+
+            try
+            {
+                return Read(path, isDwg, progress, stop);
+            }
+            catch (IOException ex) when (CadDrawingLock.IsHeld(ex))
+            {
+                // Another program has the file open to write it, as AutoCAD has a drawing it edits: it is read as it lets it be.
+                return ReadShared(path, isDwg, progress, stop);
+            }
+        }
+
+        private static DxfDatabase ReadShared(
+            string path,
+            bool isDwg,
+            IProgress<double> progress,
+            CancellationToken stop
+        )
+        {
+            byte[] bytes;
+
+            using (
+                var stream = new FileStream(
+                    CadSettingsFile.LongIfNeeded(path),
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete
+                )
+            )
+            using (var copy = new MemoryStream())
+            {
+                stream.CopyTo(copy);
+                bytes = copy.ToArray();
+            }
+
+            if (!isDwg)
+            {
+                DxfDatabase database = DxfDatabase.Open(bytes, bytes.Length, stop);
+                database.Filename = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path));
+                progress?.Report(1.0);
+                return database;
+            }
+
+            // The library tells the progress of a DWG and stops it only when it reads a path.
+            string temporary = System.IO.Path.GetTempFileName();
+
+            try
+            {
+                File.WriteAllBytes(temporary, bytes);
+                return DwgReader.Open(temporary, null, progress, stop);
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
+        }
+
+        private static DxfDatabase Read(string path, bool isDwg, IProgress<double> progress, CancellationToken stop)
+        {
             string openPath = CadSettingsFile.LongIfNeeded(path);
             bool extended = openPath.StartsWith(@"\\?\", StringComparison.Ordinal);
 
@@ -375,6 +434,7 @@ namespace OpenCAD2D
                             if (version == null)
                             {
                                 database.Save(buffer);
+                                said = Completed(database);
                             }
                             else
                             {
@@ -415,6 +475,7 @@ namespace OpenCAD2D
                         if (version == null)
                         {
                             database.Save(file);
+                            said = Completed(database);
                         }
                         else
                         {
@@ -425,16 +486,41 @@ namespace OpenCAD2D
                 keepBackup
             );
 
+            // Saved in its own version the library tells of nothing but in its log: the person is told here.
+            if (version == null && database.UnreadEntities() is string unread)
+            {
+                said = new[] { unread };
+            }
+
             return said;
         }
 
+        // What a save of the drawing as it stands put in that AutoCAD needs: a save to a version says it in its result.
+        private static IReadOnlyList<string> Completed(DxfDatabase saved) =>
+            saved.CompletedBySave is string sentence ? new[] { sentence } : Array.Empty<string>();
+
         /// <summary>A copy of a drawing that holds what it holds, to be changed without changing the drawing.</summary>
-        internal static DxfDatabase CopyOf(DxfDatabase database) => CopyOf(database, database.ToText());
+        internal static DxfDatabase CopyOf(DxfDatabase database) => Held(StateOf(database), database);
+
+        // The drawing read back from itself, as a step of an undo list is: with the objects kept as the DWG it was opened from
+        // holds them, and the pointers to them, which its text alone does not have.
+        internal static DxfDatabase StateOf(DxfDatabase database)
+        {
+            using (var state = new MemoryStream())
+            {
+                database.SaveState(state);
+                state.Position = 0;
+                DxfDatabase copy = DxfDatabase.Open(state);
+                copy.CarryUnread(database);
+                return copy;
+            }
+        }
 
         // The drawing read from a text of it, with what the program holds of it beside its text.
-        private static DxfDatabase CopyOf(DxfDatabase database, string text)
+        private static DxfDatabase CopyOf(DxfDatabase database, string text) => Held(DxfDatabase.Parse(text), database);
+
+        private static DxfDatabase Held(DxfDatabase copy, DxfDatabase database)
         {
-            DxfDatabase copy = DxfDatabase.Parse(text);
             copy.Filename = database.Filename;
             copy.FontSearchPath = database.FontSearchPath;
             copy.PatternSearchPath = database.PatternSearchPath;

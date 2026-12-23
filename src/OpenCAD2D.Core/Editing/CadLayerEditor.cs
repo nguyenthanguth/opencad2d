@@ -501,6 +501,14 @@ namespace OpenCAD2D
                 return "Layer \"" + layerName + "\" cannot be deleted: objects are on it.";
             }
 
+            // What the DWG holds unread may name a layer nothing is on, as an entity's data do.
+            if (database.UnreadState != null && database.File.UnreadUses().Contains(Convert.ToUInt64(layer.Handle, 16)))
+            {
+                return "Layer \""
+                    + layerName
+                    + "\" cannot be deleted: objects of the DWG that are not read refer to it.";
+            }
+
             return null;
         }
 

@@ -239,9 +239,12 @@ namespace OpenCAD2D
                 out bool reordered
             );
 
+            request.Refused = null;
+
             if (changed.Any(p => !IsTag(p.Value.Tag)))
             {
-                c.Write("Invalid tag: a tag is one word, with no space.");
+                request.Refused = "Invalid tag: a tag is one word, with no space.";
+                c.Write(request.Refused);
                 c.CloseUndoStep();
                 return;
             }
@@ -313,18 +316,32 @@ namespace OpenCAD2D
                             // and Move Down leave them; the INSERTs follow that order once synchronized.
                             List<DxfAttributeDefinition> order = kept.Select(Find).ToList();
 
-                            foreach (DxfAttributeDefinition definition in order)
+                            if (block.IsDynamicBlock)
                             {
-                                block.AppendEntity(definition.Clone());
+                                // A dynamic block's actions and visibility states name a definition by its handle. Each is moved to
+                                // the end of the block it is in already, which keeps the handle, all that hangs on it and its
+                                // place in the block's draw order.
+                                foreach (DxfAttributeDefinition definition in order)
+                                {
+                                    definition.Bind(definition.Item.File.Move(definition.Item, definition.Item.Space));
+                                }
                             }
+                            else
+                            {
+                                foreach (DxfAttributeDefinition definition in order)
+                                {
+                                    block.AppendEntity(definition.Clone());
+                                }
 
-                            order.ForEach(d => d.Erase());
+                                order.ForEach(d => d.Erase());
+                            }
                         }
                     }
                 );
 
                 if (!result.Succeeded)
                 {
+                    request.Refused = result.Message;
                     c.CloseUndoStep();
                     return;
                 }

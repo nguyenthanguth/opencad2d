@@ -889,7 +889,8 @@ namespace OpenCAD2D.Wpf
                     .ThenBy(f => f.Path, StringComparer.Ordinal)
             )
             {
-                bool hasFile = file.Document.HasFile;
+                // A drawing opened read-only may be open elsewhere, where the copy beside it is that one's.
+                bool hasFile = file.Document.HasFile && !file.Document.IsReadOnly;
                 string path = hasFile ? file.Document.FileName : file.Document.Title;
 
                 if (file.Document.BlockEditor != null)

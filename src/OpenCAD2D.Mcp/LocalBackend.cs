@@ -82,7 +82,8 @@ namespace OpenCAD2D.Mcp
                 return Document.ModelSpace;
             }
 
-            return Spaces().FirstOrDefault(s => string.Equals(s.Name, layout, StringComparison.OrdinalIgnoreCase))
+            return Document.EditorSpaceNamed(layout)
+                ?? Spaces().FirstOrDefault(s => string.Equals(s.Name, layout, StringComparison.OrdinalIgnoreCase))
                 ?? throw new ArgumentException("The drawing " + Name + " has no layout named " + layout + ".");
         }
 
@@ -680,6 +681,7 @@ namespace OpenCAD2D.Mcp
             if (string.IsNullOrEmpty(target))
             {
                 target = Path ?? throw new ArgumentException("The drawing has no file yet: give save a path.");
+                ThrowIfReadOnly();
                 Document.SavingInGroup(Document.Save);
                 return target;
             }
@@ -877,7 +879,5 @@ namespace OpenCAD2D.Mcp
 
             return string.Join("\n", output);
         }
-
-        public void Dispose() { }
     }
 }

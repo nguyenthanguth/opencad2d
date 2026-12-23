@@ -184,6 +184,9 @@ namespace OpenCAD2D
         /// <summary>Gets the rows of the block shown, in its order; the window moves, edits and removes these.</summary>
         public IList<CadAttributeDefinitionRow> Rows { get; } = new List<CadAttributeDefinitionRow>();
 
+        /// <summary>Why the rows last applied were not written; null where they were. Read by a caller with no window.</summary>
+        internal string Refused { get; set; }
+
         /// <summary>Gets how many INSERTs of the block the drawing holds, in its spaces, layouts and other blocks.</summary>
         public int FoundInDrawing { get; internal set; }
 

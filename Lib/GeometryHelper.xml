@@ -47142,6 +47142,9 @@
         <member name="M:GeometryHelper.Dwg.DwgBitWriter.Append(GeometryHelper.Dwg.DwgBitWriter)">
             <summary>The bits another writer holds, from its first to its position, after those written here.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgBitWriter.Append(System.Byte[],System.Int64,System.Int64)">
+            <summary>The <paramref name="count"/> bits of <paramref name="bytes"/> from the bit at <paramref name="start"/>, as they stand.</summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgBitWriter.PadToByte(System.Boolean)">
             <summary>Bits up to the next whole byte: zeros, or ones where <paramref name="ones"/> is set, as AutoCAD ends an object.</summary>
         </member>
@@ -47792,6 +47795,12 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgDrawing.RegisterRecord(GeometryHelper.Dwg.DwgRecord)">
             <summary>Adds a record with a handle to <see cref="F:GeometryHelper.Dwg.DwgDrawing.All"/> and <see cref="F:GeometryHelper.Dwg.DwgDrawing.ByHandle"/>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgDrawing.AddRawObjects(System.Collections.Generic.List{GeometryHelper.Dwg.DwgRawObject})">
+            <summary>
+            Adds to the objects those a DWG read kept without reading them, each under its handle; one whose handle a record of
+            the drawing has is not added.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgDrawing.RegisterName(System.String,System.String,System.UInt64)">
             <summary>Records the handle of a table record under its table and name (first wins, case-insensitive).</summary>
@@ -48556,6 +48565,12 @@
             the reader adds under its extension dictionary; null for none.
             </summary>
         </member>
+        <member name="F:GeometryHelper.Dwg.DwgObject.EntityInStore">
+            <summary>Whether the data of an entity kept as the file holds it are in the data store.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dwg.DwgObject.Raw">
+            <summary>Of an object or entity of a class that is not read, what a DWG saved of the drawing writes of it; null for any other.</summary>
+        </member>
         <member name="P:GeometryHelper.Dwg.DwgObject.RecordName">
             <summary>The name of a table record, a block or a named object, as the bytes of the file.</summary>
         </member>
@@ -48865,7 +48880,7 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.Join(System.Byte[],System.Byte[])">
             <summary>The name DXF gives a colour of a book: the book, a dollar sign, the colour.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadExtendedData">
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadExtendedData(System.Boolean)">
             <summary>
             The extended data: for each application a size, the handle of its APPID and that many bytes of values, each a
             byte saying its kind (the DXF group less 1000) and the value. A text is a byte of length, a short of code page
@@ -49548,9 +49563,10 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocPersSubentManager">
             <summary>
-            An ACDBASSOCPERSSUBENTMANAGER, which AutoCAD keeps beside solids: whole numbers, among them a count of the
-            identifiers given out and those identifiers, then a yes or no. From its version 2 (R2013) DXF gives the count as 0
-            and leaves the identifiers out, as AutoCAD writes it.
+            An ACDBASSOCPERSSUBENTMANAGER, which AutoCAD keeps beside solids: whole numbers to the end of its data, among them
+            the count of the identifiers given out and those identifiers, then a yes or no. AutoCAD's DXF of a drawing it opened
+            gives them all. In the session that made the solids it gives a count of 0 and no identifiers where the two numbers
+            that follow them (from its version 2, R2013) are 0, and so does the reader.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dwg.DwgClass">
@@ -50662,6 +50678,18 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteViewMode(System.Int32)">
             <summary>The view mode of a VIEW or a VPORT: perspective, front clip, back clip, then the inverse of DXF's bit 16.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SubUnitsOf(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Collections.Generic.List{System.Int32}@)">
+            <summary>
+            The sub-units (codes 295 to 298) the list DSTYLE of the data of ACAD of a dimension style holds, by their codes,
+            and where they stand in the data, each the index of its 1070.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.HasSubUnits(GeometryHelper.Dwg.DwgRecord)">
+            <summary>Whether a dimension style holds a sub-unit other than AutoCAD's own: a factor not 100 or a suffix.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WithoutSubUnits(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
+            <summary>The data of a dimension style without its sub-units, without the list DSTYLE and ACAD where nothing else is left.</summary>
+        </member>
         <member name="T:GeometryHelper.Dwg.DwgObjectWriter.ViewColour">
             <summary>A colour of a view style's part from its DXF groups: 62, then 420 for a true colour; 257 is none.</summary>
         </member>
@@ -50688,7 +50716,7 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteAssocPersSubentManager">
             <summary>
             An ACDBASSOCPERSSUBENTMANAGER: its whole numbers (90) in their order, then its yes or no (290), as its DXF gives
-            them; of version 2 the DXF gives no identifiers, and none are written.
+            them; where the DXF gives a count of 0 and no identifiers, none are written.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dwg.DwgPreview">
@@ -50732,6 +50760,143 @@
             (kind 1) alone, 126 bytes with the sentinels, whose data begins at <paramref name="address"/> in the file.
             </summary>
         </member>
+        <member name="T:GeometryHelper.Dwg.DwgRawObject">
+            <summary>
+            An object of a class the reader does not decode, kept as the file holds it so that a DWG saved of the drawing holds
+            it again: what every object carries (handle, owner, reactors, extension dictionary) as values, and its extended
+            data and the data of its class as the bits of the file. The handles keep their numbers from reading to writing, so
+            the handles inside the bits still name the same objects. Such an object is no part of the DXF of the drawing.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Name">
+            <summary>The DXF name of its class, such as <c>VLO-VL_U</c>, what <c>vlax-ldata-put</c> writes.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Version">
+            <summary>The version of the file it was read from, as a number: 1032 for AC1032.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Handle">
+            <summary>The handle.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Owner">
+            <summary>The handle of the owner.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Reactors">
+            <summary>The handles of the persistent reactors; null for none.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.XDictionary">
+            <summary>The handle of the extension dictionary; 0 for none.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.ExtendedData">
+            <summary>The extended data: for each application the handle of its APPID and its bytes; null for none.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Bytes">
+            <summary>The object as the file holds it, from its first byte to its last.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.DataAt">
+            <summary>Where in <see cref="F:GeometryHelper.Dwg.DwgRawObject.Bytes"/> the data of the class are, in bits: their first and how many.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.DataBits">
+            <summary>Where in <see cref="F:GeometryHelper.Dwg.DwgRawObject.Bytes"/> the data of the class are, in bits: their first and how many.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.StringsAt">
+            <summary>Where its texts are (from R2007), in bits.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.StringBits">
+            <summary>Where its texts are (from R2007), in bits.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.HandlesAt">
+            <summary>Where the handles of the class are, past those every object carries, in bits.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.HandleBits">
+            <summary>Where the handles of the class are, past those every object carries, in bits.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Entity">
+            <summary>
+            What an entity carries that an object does not; null for an object. An entity that cannot be kept has this and
+            no <see cref="F:GeometryHelper.Dwg.DwgRawObject.Bytes"/>: it is only named where a drawing is saved.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgRawObject.OwnedBy(System.UInt64)">
+            <summary>The same object owned by another record, as an entity that goes to another block.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgRawObject.OnLayer(System.UInt64)">
+            <summary>The same entity on the layer of the handle <paramref name="layer"/>, everything else shared.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgRawObject.AddNamedHandles(System.Collections.Generic.HashSet{System.UInt64})">
+            <summary>
+            Adds to <paramref name="handles"/> the handles it names: of an entity its layer, linetype, material, plot style
+            and colour of a book; every handle of its class; the applications of its extended data and the layers that data
+            name (1003). What it names so is in use.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgRawObject.IsWrittenIn(System.Int32)">
+            <summary>
+            Whether a file of <paramref name="version"/> holds the same bits. Its own version does, and AC1027 and AC1032 (R2013
+            and R2018) between themselves. R2010 lays several classes out otherwise (ACDBPERSSUBENTMANAGER has 54 bits where
+            R2013 has 28); the records of <c>vlax-ldata-put</c> are the same in R2010, R2013 and R2018, and cross among them.
+            </summary>
+        </member>
+        <member name="T:GeometryHelper.Dwg.DwgRawEntity">
+            <summary>
+            What every entity carries, of one the reader does not decode: the table records it names as handles, so that one
+            renamed stays with it, the rest as values, and its place in the block that owns it. An entity kept so is no part
+            of the drawing in the memory: it is not drawn, listed or edited, and it goes where its block goes.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.Order">
+            <summary>The handles of the entities of its block as they were read, in their order; shared by those of one block.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.ColourAt">
+            <summary>Where in <see cref="F:GeometryHelper.Dwg.DwgRawObject.Bytes"/> the colour is, in bits, and how many.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.ColourBits">
+            <summary>Where in <see cref="F:GeometryHelper.Dwg.DwgRawObject.Bytes"/> the colour is, in bits, and how many.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.Layer">
+            <summary>The handle of the layer, and of the colour of a book; 0 for no book.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.Book">
+            <summary>The handle of the layer, and of the colour of a book; 0 for no book.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.LinetypeScale">
+            <summary>The scale of the linetype.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.LinetypeKind">
+            <summary>The two bits of the linetype, material and plot style, 3 where a handle follows, and that handle.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.MaterialKind">
+            <summary>The two bits of the linetype, material and plot style, 3 where a handle follows, and that handle.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.PlotStyleKind">
+            <summary>The two bits of the linetype, material and plot style, 3 where a handle follows, and that handle.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.Linetype">
+            <summary>The handles of the linetype, material and plot style; 0 where the bits give none.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.Material">
+            <summary>The handles of the linetype, material and plot style; 0 where the bits give none.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.PlotStyle">
+            <summary>The handles of the linetype, material and plot style; 0 where the bits give none.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.Shadow">
+            <summary>The shadow flags, the visibility and the lineweight, as the file holds them.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.Invisible">
+            <summary>The shadow flags, the visibility and the lineweight, as the file holds them.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.LineWeight">
+            <summary>The shadow flags, the visibility and the lineweight, as the file holds them.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.Graphics">
+            <summary>The proxy graphics; null for none.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawEntity.Sab">
+            <summary>The SAB of the data store of an entity of R2013 or R2018 whose ACIS data are there; null otherwise.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgRawEntity.OnLayer(System.UInt64)">
+            <summary>A copy of these values on the layer of the handle <paramref name="layer"/>.</summary>
+        </member>
         <member name="T:GeometryHelper.Dwg.DwgReader">
             <summary>
             Reads a DWG file as the drawing its DXF would give: the same <see cref="T:GeometryHelper.Dxf.DxfDocument"/> that
@@ -50762,7 +50927,11 @@
             it holds a picture, comes as the section THUMBNAILIMAGE of the DXF, last. The types not read yet (those AutoCAD
             2021's own sample drawings hold are the other objects of dynamic blocks and of associative dimensions; and there are
             the proxies) are left out and counted by type in one Debug line of
-            <see cref="T:GeometryHelper.GeometryHelperLog"/>.
+            <see cref="T:GeometryHelper.GeometryHelperLog"/>; an entity among them is named again, with its count, where the drawing is saved
+            without it. An object of a class that is not read, such as the <c>VLO-VL_U</c> of
+            <c>vlax-ldata-put</c>, or an entity of one, such as a surface, is no part of the DXF, but the drawing <see cref="M:GeometryHelper.Dwg.DwgReader.Open(System.String)"/> gives keeps it, and
+            <see cref="T:GeometryHelper.Dwg.DwgWriter"/> writes it again in the version read, or, where the file read is of R2013 or R2018, in either of
+            the two; the records of <c>vlax-ldata-put</c> are written in R2010 as well, and from it.
             </para>
             <para>
             The check sums of the file are checked. A wrong one in the file header, the header variables, the classes or the
@@ -50898,6 +51067,9 @@
         </member>
         <member name="F:GeometryHelper.Dwg.DwgRecord.XDictionary">
             <summary>The extension dictionary, the group 360 between <c>{ACAD_XDICTIONARY</c> and <c>}</c>; 0 for none.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRecord.Raw">
+            <summary>Of an object read from a DWG whose class is not read: what is written of it, in place of groups; null for any other.</summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgRecord.Records">
             <summary>Of a TABLE record of the TABLES section: the records of the table.</summary>
@@ -51780,11 +51952,12 @@
             The bytes from <paramref name="length"/> on are not DXF.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgTranscoder.ToDxfBuffer(System.Byte[],System.Int32@,GeometryHelper.Dxf.DxfColor@,System.Collections.Generic.HashSet{System.UInt64}@,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Threading.CancellationToken)">
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.ToDxfBuffer(System.Byte[],System.Int32@,GeometryHelper.Dxf.DxfColor@,System.Collections.Generic.HashSet{System.UInt64}@,System.Collections.Generic.List{GeometryHelper.Dwg.DwgRawObject}@,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Threading.CancellationToken)">
             <summary>
             The DXF of the DWG in <paramref name="file"/> as <see cref="M:GeometryHelper.Dwg.DwgTranscoder.ToDxfBuffer(System.Byte[],System.Int32@,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Threading.CancellationToken)"/>
             makes it, also returning the true-colour <c>CECOLOR</c> and the handles of objects the file held whose types are not
-            decoded yet so that <see cref="M:GeometryHelper.Dxf.DxfDatabase.Audit(System.Boolean)"/> treats dictionary pointers to them as live.
+            decoded yet so that <see cref="M:GeometryHelper.Dxf.DxfDatabase.Audit(System.Boolean)"/> treats dictionary pointers to them as live; those of them a
+            DWG saved of the drawing writes again are given in <paramref name="rawObjects"/>, null for none.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgTranscoder.ToDxfBuffer(GeometryHelper.Dwg.DwgContainer,System.Int32@,System.Collections.Generic.HashSet{System.UInt64}@,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Threading.CancellationToken)">
@@ -51803,6 +51976,12 @@
             <summary>
             The handles of objects present in the DWG whose types are not decoded yet (left out of the transcoded DXF);
             null when every decoded object was written.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.RawObjects">
+            <summary>
+            The objects not read that are kept as the file holds them, and every entity not read, one that cannot be kept
+            with no bytes, in the order of the object map; null for none.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgTranscoder.NumberPaperSpaces">
@@ -51894,10 +52073,22 @@
         <member name="M:GeometryHelper.Dwg.DwgTranscoder.ShapeFile(System.String)">
             <summary>The names of the shapes of the file of shapes <paramref name="named"/>, as <see cref="M:GeometryHelper.Dwg.DwgTranscoder.ShapeName(GeometryHelper.Dwg.DwgShapeName)"/> looks for it; null where it is not found.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.KeepSubUnitsInData(GeometryHelper.Dwg.DwgObject)">
+            <summary>
+            Moves the sub-units of a dimension style, fields of a DWG (codes 295 to 298), into the list DSTYLE of its data of
+            ACAD, where the library keeps them: AutoCAD 2021 refuses them as groups of a DIMSTYLE record of a DXF file. A field
+            takes the place of what the list already holds.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgTranscoder.NameWhereNoneIsNamed(System.String)">
             <summary>
             The name a header variable gets where its handle names no record: AutoCAD 2021 refuses a DXF whose current layer,
             text style or linetype has no name ("Invalid or incomplete DXF input"), so those are the ones every drawing has.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.IsSubUnitLeftOut(System.String,System.Object)">
+            <summary>
+            Whether a sub-unit of the header is AutoCAD's own, which is left out: AutoCAD's DXF has none of the four.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgTranscoder.WriteSummaryInfo(GeometryHelper.Dwg.DwgSummaryInfo.Fields)">
@@ -55756,7 +55947,7 @@
             <summary>
             Copies entities together as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> does; with <paramref name="groups"/>, as
             <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> copies a drawing, every GROUP of this drawing all of whose
-            entities are copied into model space or a layout comes too, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.CopyGroups(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.Dictionary{GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.HashSet{GeometryHelper.Dxf.DxfItem},System.Boolean)"/> says.
+            entities are copied comes too, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.CopyGroups(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.Dictionary{GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.HashSet{GeometryHelper.Dxf.DxfItem},System.Boolean)"/> says.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.BordersOf(System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfFile)">
@@ -55796,25 +55987,45 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.CopyGroups(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.Dictionary{GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.HashSet{GeometryHelper.Dxf.DxfItem},System.Boolean)">
             <summary>
-            Copies each GROUP of this drawing whose entities were all copied into model space or a layout of paper space into the
-            group dictionary of the drawing they were copied into: in the order of the dictionary, a group with no entity left
-            out; none where they were copied into a block that is no layout, whose entities a group does not hold (as ezdxf's
-            recover drops a group that holds one), nor into a drawing with no group dictionary, as one of R12. Its entities'
-            copies in its order, its description and selectability kept, under its own name, or that name and <c>_1</c>,
-            <c>_2</c> and on, the first the dictionary has not, where it has a group of the name; an anonymous group as the next
-            <c>*A1</c>, <c>*A2</c> and on.
+            Copies each GROUP of this drawing whose entities were all copied into the group dictionary of the drawing they were
+            copied into: in the order of the dictionary, a group with no entity left out; none into a drawing with no group
+            dictionary, as one of R12. Its entities' copies in its order, its description and selectability kept. Into model
+            space or a layout it comes under its own name, or that name and <c>_1</c>, <c>_2</c> and on, the first the
+            dictionary has not, where it has a group of the name; an anonymous group as the next <c>*A1</c>, <c>*A2</c> and on.
+            Where <paramref name="keepNames"/> is false, as when a drawing is inserted (<c>Insert</c>) or copied into a block
+            that is no layout (-XREF Bind), every group comes anonymous, as AutoCAD 2021 brings them.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.FreeGroupName(GeometryHelper.Dxf.DxfDBDictionary,System.String)">
             <summary>A name for a group copied into a dictionary: its own where the dictionary has none of it, else the first of it and <c>_1</c>, <c>_2</c> and on it has not.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.Completed(System.Int32)">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Completed(System.Int32,System.Boolean)">
             <summary>
             The drawing's file as it is saved when it holds tables or table styles written in this session that AutoCAD 2021 would
             have to build the round trip of when it reads the file, or embedded multiline attributes downgraded for pre-R2018
-            (<c>AC1015</c> to <c>AC1027</c>) DXF: a copy of the file with those adjustments applied. The drawing itself is not
+            (<c>AC1015</c> to <c>AC1027</c>) DXF, or whose extended data names an application the table of applications does not
+            list: a copy of the file with those adjustments applied. The drawing itself is not
             changed. Null (cached per <c>EditCount</c> and target version) where nothing needs to be adjusted; dictionary
-            entries and persistent reactors pointing at unread DWG handles are left out as the file is written.
+            entries and persistent reactors pointing at unread DWG handles are left out as the file is written. A step of an undo
+            list (<paramref name="forState"/>) is read back by the library alone: the pointers to the objects kept as the DWG
+            holds them stay, and no application is added.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfDatabase.WholeSaid">
+            <summary>The sentence a save says where <see cref="M:GeometryHelper.Dxf.DxfDatabase.Whole"/> put something in.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.CompletedBySave">
+            <summary>
+            What the last <see cref="M:GeometryHelper.Dxf.DxfDatabase.Save(System.String)"/> of the drawing as it stands put in that AutoCAD 2021 needs, as a sentence
+            for the person who saves; null where it put nothing in, or the drawing has been changed since. A save to another
+            version says it in its result.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Whole">
+            <summary>
+            A copy of the drawing's file with what AutoCAD 2021 needs and it lacks put in; null where there is nothing to put
+            in, as for a drawing AutoCAD wrote. A file read and not changed is made whole only where AutoCAD would crash on it
+            or discard it. The drawing itself is not changed. Made once until the next change.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.ReassembleMTextAttributes">
@@ -55825,7 +56036,7 @@
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Complete">
-            <summary>The copy of the file with the content of its tables and styles made, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Completed(System.Int32)"/> describes it; null where there is nothing to make.</summary>
+            <summary>The copy of the file with the content of its tables and styles made, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Completed(System.Int32,System.Boolean)"/> describes it; null where there is nothing to make.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.WrittenTables(System.Collections.Generic.List{System.String})">
             <summary>
@@ -55948,8 +56159,14 @@
             not changed, added or erased with its own bytes where something was; a face of a polyface mesh read with AcDbVertex
             before its AcDbFaceRecord, as GeometryHelper 13.0.0 and 13.1.0 wrote one and AutoCAD 2021 refuses, is written with its
             own marker alone, and a <c>Defpoints</c> layer read from R2000 on with group 290 missing or non-zero is written with
-            group 290 = 0, as AutoCAD 2021 refuses a plotted Defpoints. <see cref="P:GeometryHelper.Dxf.DxfDatabase.Filename"/> is the path from then on, as
-            AutoCAD's <c>SaveAs</c> makes it.
+            group 290 = 0, as AutoCAD 2021 refuses a plotted Defpoints. A drawing that AutoCAD 2021 would crash on or discard
+            for what it lacks (a section, a symbol table, a record a table must have or one a record names, a block, the root
+            dictionary, the plot style of a layer, a handle, a subclass marker; in R12 the view data of a viewport and the
+            layer extended data names) is written with it put in, and the drawing in the memory stays as it is: a file of a
+            HEADER and one LINE in ENTITIES, which crashes AutoCAD, is saved with all six sections of a drawing and opens
+            there. A <c>$HANDSEED</c> at which AutoCAD would find a handle in use is written above every handle. A file AutoCAD
+            opens is left byte for byte while nothing is changed; changed, it is given what else it lacks.
+            <see cref="P:GeometryHelper.Dxf.DxfDatabase.Filename"/> is the path from then on, as AutoCAD's <c>SaveAs</c> makes it.
             </summary>
             <param name="path">The path of the file.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the path is null.</exception>
@@ -55961,6 +56178,59 @@
             </summary>
             <param name="stream">The stream; it is written to and left open.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the stream is null.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.UnreadEntities">
+            <summary>
+            The entities of a source DWG that are not read, counted by class, as a sentence for one who saves a DXF, which
+            holds none of them; null where there is none. Those of a block erased since are gone with it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.UnreadEntitiesNotCopied(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockTableRecord})">
+            <summary>
+            The entities not read that the blocks keep, counted by class, as a sentence for one who copies the blocks into
+            another drawing, which takes none of them; null where they keep none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.UnreadEntityCount(GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>How many entities not read the block keeps: they are not among its entities.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.UnreadState">
+            <summary>
+            What the drawing keeps of its DWG without reading it, as it stands: a step of an undo list holds it beside the
+            bytes of <see cref="M:GeometryHelper.Dxf.DxfDatabase.SaveState(System.IO.Stream)"/>, and gives it back to the drawing read from them after
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.CarryUnread(GeometryHelper.Dxf.DxfDatabase)"/>, so that what an edit took is back with an undo. It is never changed in place.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.DropUnreadOf(GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>Drops the entities not read that the block keeps, which a new definition of the block replaces.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.MoveUnreadOf(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>
+            Gives a block the entities not read of another whose entities it takes, as when a layout takes the block of another:
+            those it had go with what it held.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.DropUnreadOnLayer(System.String)">
+            <summary>Drops the entities not read that are on the layer, as AutoCAD's LAYDEL erases what is on it.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.MoveUnreadToLayer(System.String,System.String)">
+            <summary>Puts the entities not read that are on one layer on another, as AutoCAD's LAYMRG does.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.SaveState(System.IO.Stream)">
+            <summary>
+            Writes the drawing to a stream as a step of an undo list keeps it: as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Save(System.IO.Stream)"/>, but the pointers to
+            the objects kept as a DWG held them stay, so that the drawing read back from it, given those objects again by
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.CarryUnread(GeometryHelper.Dxf.DxfDatabase)"/>, saves a DWG that holds them still.
+            </summary>
+            <param name="stream">The stream; it is written to and left open.</param>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CarryUnread(GeometryHelper.Dxf.DxfDatabase)">
+            <summary>
+            Gives this drawing, read from a state <see cref="M:GeometryHelper.Dxf.DxfDatabase.SaveState(System.IO.Stream)"/> wrote of <paramref name="from"/>, what that drawing holds
+            of the DWG it was opened from and its DXF does not: the objects kept as the file holds them and the handles of those
+            not read. No edit changes either, so they are shared, not copied.
+            </summary>
+            <param name="from">The drawing the state is of.</param>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Save(System.String,System.String)">
             <summary>
@@ -56047,7 +56317,9 @@
             This is the drawing itself, not the file <see cref="M:GeometryHelper.Dxf.DxfDatabase.Save(System.String)"/> writes of it: a save adds what AutoCAD 2021 wants
             in a file and the drawing in the memory does not hold (the TABLECONTENT of a table made in code, a multiline attribute
             split into its ACAD_MLATT form before R2018) and leaves out the pointers to the objects of a DWG that were not read.
-            The text read again with <see cref="M:GeometryHelper.Dxf.DxfDatabase.Parse(System.String)"/> is the drawing as it is, which is what a copy of it wants.
+            The text read again with <see cref="M:GeometryHelper.Dxf.DxfDatabase.Parse(System.String)"/> is the drawing as it is, which is what a copy of it wants. A
+            text written to a file by hand may also lack what AutoCAD 2021 opens a file with, where the file read lacked it:
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.Save(System.String)"/> puts that in, this does not.
             </remarks>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Version">
@@ -56189,6 +56461,28 @@
             none.
             </summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the factor set is not a finite number above nought.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimaltmzf">
+            <summary>Gets or sets the <c>DIMALTMZF</c> new dimensions take (<c>$DIMALTMZF</c>), as AutoCAD's <c>Dimaltmzf</c>: see <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltmzf"/>; 100 where the header gives none. A DWG keeps it; AutoCAD's DXF has no such variable and passes it over.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the file written is older than R2010 (AC1024).</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimaltmzs">
+            <summary>Gets or sets the <c>DIMALTMZS</c> new dimensions take (<c>$DIMALTMZS</c>), as AutoCAD's <c>Dimaltmzs</c>: see <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltmzs"/>; empty where the header gives none. A DWG keeps it; AutoCAD's DXF has no such variable and passes it over.</summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the text set is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the text set has a line break in it.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the file written is older than R2010 (AC1024).</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimmzf">
+            <summary>Gets or sets the <c>DIMMZF</c> new dimensions take (<c>$DIMMZF</c>), as AutoCAD's <c>Dimmzf</c>: see <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimmzf"/>; 100 where the header gives none. A DWG keeps it; AutoCAD's DXF has no such variable and passes it over.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the file written is older than R2010 (AC1024).</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimmzs">
+            <summary>Gets or sets the <c>DIMMZS</c> new dimensions take (<c>$DIMMZS</c>), as AutoCAD's <c>Dimmzs</c>: see <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimmzs"/>; empty where the header gives none. A DWG keeps it; AutoCAD's DXF has no such variable and passes it over.</summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the text set is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the text set has a line break in it.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the file written is older than R2010 (AC1024).</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimaltrnd">
             <summary>Gets or sets what alternate units are rounded to (<c>$DIMALTRND</c>), as AutoCAD's <c>Dimaltrnd</c>; nought, no rounding, where the header gives none.</summary>
@@ -56534,7 +56828,7 @@
         <member name="M:GeometryHelper.Dxf.DxfDatabase.GetDimstyleData">
             <summary>
             Gets the dimension variables new dimensions take, as AutoCAD's <c>GetDimstyleData</c>: a new
-            <see cref="T:GeometryHelper.Dxf.DxfDimStyleTableRecord"/> in no table, named as <see cref="P:GeometryHelper.Dxf.DxfDatabase.Dimstyle"/>, each of its 74 variables the header's,
+            <see cref="T:GeometryHelper.Dxf.DxfDimStyleTableRecord"/> in no table, named as <see cref="P:GeometryHelper.Dxf.DxfDatabase.Dimstyle"/>, each of its 78 variables the header's,
             as the properties of the drawing read them. Of ezdxf's drawing of R2018, <c>Dimasz</c> 2.5 and <c>Dimdec</c> 2.
             </summary>
             <returns>The record, to be read, given to a dimension or a leader by their <c>SetDimstyleData</c>, or added to the <see cref="P:GeometryHelper.Dxf.DxfDatabase.DimStyleTable"/>.</returns>
@@ -57384,7 +57678,7 @@
             Inserts another drawing into this one's model space, as AutoCAD's <c>Insert(transform, dataBase,
             preserveSourceDatabase)</c>: every entity of its model space copied into this model space and moved by the
             transformation, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> copies entities together, and its groups with them, each group
-            all of whose entities come under its name, or that name and <c>_1</c> where this drawing has it; and the records
+            all of whose entities come as an anonymous group (a named <c>G1</c> as <c>*A2</c>, its description kept); and the records
             of its tables and its named blocks that this drawing has none of the name of, merged by name, this drawing's own kept
             where it has one: its text styles, linetypes, layers, blocks and dimension styles. Its paper space is not inserted.
             </summary>
@@ -57403,6 +57697,12 @@
             or in a block merged or brought, as AutoCAD 2021's <c>Insert</c> copies one, placing nothing; where this drawing has
             a block of the name, the copy places it. One Debug line of <see cref="T:GeometryHelper.GeometryHelperLog"/> says how many there were.
             The other's M holding a line and an INSERT of Z, which it has not, gives this drawing M with its INSERT of Z.
+            </para>
+            <para>
+            Every style of multilines of the other drawing comes, used or not, in the order of their names. One that differs
+            from this drawing's of its name comes under the name and the first free number, as AutoCAD's <c>Insert</c> brings it:
+            ST1 as ST11, or ST12 where ST11 is taken. STANDARD is this drawing's own. A drawing whose ST1 has its elements 0.5
+            from the line, inserted into one whose ST1 has them 0.25 away, gives it ST11, by which the MLINE inserted draws.
             </para>
             <para>
             A dynamic block stays dynamic, as AutoCAD's own insert keeps it: its record's extended data
@@ -57443,9 +57743,10 @@
             Makes a block of another drawing's model space, as AutoCAD's <c>Insert(blockName, dataBase,
             preserveSourceDatabase)</c>: a new block of the name given, its origin the other drawing's base point
             (<c>$INSBASE</c>) and its units the other drawing's (<c>$INSUNITS</c>, from R2007), holding a copy of every entity of
-            that model space, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> copies entities together; and the records of the tables and the
-            named blocks merged by name as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> merges them. An INSERT of the
-            block then places the drawing, as AutoCAD's INSERT of a drawing file does.
+            that model space, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> copies entities together; and the records of the tables, the
+            named blocks and the styles of multilines merged as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> merges
+            them. Each group of that model space comes into the block as an anonymous group, as AutoCAD brings it. An INSERT of
+            the block then places the drawing, as AutoCAD's INSERT of a drawing file does.
             </summary>
             <remarks>
             A drawing of a circle of radius 5 about (20, 0), its base point (20, 0, 0), made the block PLATE, gives this drawing
@@ -57467,7 +57768,7 @@
             an INSERT of this drawing gives its name and it would come to insert itself through that INSERT: this drawing's P
             holding an INSERT of NEWB and the other's model space an INSERT of P, NEWB is not made.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.CopyIntoBlock(GeometryHelper.Dxf.DxfDatabase,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.String,System.Action,System.Func{GeometryHelper.Dxf.DxfBlockTableRecord})">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CopyIntoBlock(GeometryHelper.Dxf.DxfDatabase,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.String,GeometryHelper.Dxf.DxfFile.MlineStyleCopies,System.Action,System.Func{GeometryHelper.Dxf.DxfBlockTableRecord})">
             <summary>
             Copies entities of another drawing's model space into a block of this one, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(System.String,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> copies them: each checked first, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.CheckCopies(GeometryHelper.Dxf.DxfDatabase,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.String)"/> checks them; then what is to be done once they
             are found good (<paramref name="checkedFirst"/>); the tables and named blocks merged; the block got
@@ -57887,6 +58188,9 @@
             <param name="stop">What stops the reading anew.</param>
             <returns>The drawing.</returns>
             <exception cref="T:System.OperationCanceledException">Thrown when the token is stopped before the drawing is read anew.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.WithTableStyle(System.String)">
+            <summary>The text of an empty drawing given the table style Standard.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.IsR12">
             <summary>Whether the drawing is of R12: one that says AC1009, or that says no version and is not of R13 or later.</summary>
@@ -58950,7 +59254,14 @@
             a multileader style under <c>Xref$0$</c> and its own, as AutoCAD names it, STANDARD kept as this drawing's; a
             material by its own name. Inserted, each is merged by name, this drawing's own kept: an image of the drawing
             referenced then shows this drawing's file of the name, as after AutoCAD's Insert. The styles of multilines and of
-            tables and the materials come whether anything draws by them or not. Groups do not come.
+            tables and the materials come whether anything draws by them or not.
+            </para>
+            <para>
+            A style of multilines that differs from this drawing's of its name comes, inserted, under the name and a number,
+            ST1 as ST11 (or ST12 where ST11 is taken), and its multilines draw by that: STANDARD too, as STANDARD1. It differs
+            by its fill, caps, joints, end angles or an element's offset, colour or linetype, not by its description. The groups
+            of the drawing whose entities are all in its model space come into the block as anonymous groups, G1 as <c>*A2</c>
+            with its description and selectability, as after -XREF Bind.
             </para>
             <para>
             A drawing of a line on WALL, its base point (100, 50, 0), bound as GRID gives the block GRID drawn about (100, 50, 0)
@@ -61232,6 +61543,32 @@
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the factor set is not a finite number.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the style is erased.</exception>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltmzf">
+            <summary>Gets or sets the factor a measurement in alternate units under one is multiplied by where <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltmzs"/> is given and DIMALTZ leaves out leading zeros; 100 where none is given. AutoCAD 2021 applies it twice, once before DIMALTRND and once after: 0.508 with a factor of 7 is written 24.89 (code 295 in a DWG), as AutoCAD's <c>Dimaltmzf</c>. A record keeps it in its data of ACAD, as a DXF file of AutoCAD has no group for it.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the style's file is older than R2010 (AC1024), or the style is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltmzs">
+            <summary>Gets or sets the suffix of a measurement in alternate units under one, shown in sub-units (<c>cm</c> where the unit is the metre); empty, no sub-units, where none is given (code 296 in a DWG), as AutoCAD's <c>Dimaltmzs</c>. A record keeps it in its data of ACAD, as a DXF file of AutoCAD has no group for it.</summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the text set is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the text set has a line break in it.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the style's file is older than R2010 (AC1024), or the style is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimmzf">
+            <summary>Gets or sets the factor a measurement under one is multiplied by where <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimmzs"/> is given and DIMZIN leaves out leading zeros, 0.5 written 50cm with 100 and <c>cm</c>; 100 where none is given (code 297 in a DWG), as AutoCAD's <c>Dimmzf</c>. A record keeps it in its data of ACAD, as a DXF file of AutoCAD has no group for it.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the style's file is older than R2010 (AC1024), or the style is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimmzs">
+            <summary>Gets or sets the suffix of a measurement under one, shown in sub-units (<c>cm</c> where the unit is the metre), in place of the suffix of DIMPOST; empty, no sub-units, where none is given (code 298 in a DWG), as AutoCAD's <c>Dimmzs</c>. A record keeps it in its data of ACAD, as a DXF file of AutoCAD has no group for it.</summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the text set is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the text set has a line break in it.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the style's file is older than R2010 (AC1024), or the style is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimtaln">
+            <summary>Gets or sets DIMTALN, how tolerances are lined up, as AutoCAD's <c>ToleranceAlignment</c>: 0 at their signs, 1 at their decimal separators (<c>\S+0.2~.-0.1;</c> where 0 writes <c>\S+0.2^ -0.1;</c>); 0 where the record gives none. Kept in the record's data of <c>ACAD_DSTYLE_DIMTALN</c>.</summary>
+            <exception cref="T:System.InvalidOperationException">Thrown when the style is erased, or its file is older than R2000.</exception>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltrnd">
             <summary>Gets or sets what alternate units are rounded to (group 148), as AutoCAD's <c>Dimaltrnd</c>; 0 where the record gives none.</summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
@@ -61751,7 +62088,26 @@
             <exception cref="T:System.ArgumentNullException">Thrown when the list is null.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the table has no block, or is erased.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDrawOrderTable.Write(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.UInt64[])">
+        <member name="M:GeometryHelper.Dxf.DxfDrawOrderTable.DrawnHandles">
+            <summary>
+            The handles of the block's entities as drawn, the back first, those of the entities it keeps unread among them; for
+            <see cref="M:GeometryHelper.Dxf.DxfDrawOrderTable.SetDrawnHandles(System.Collections.Generic.IReadOnlyList{System.String})"/> to give a block that takes them all.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDrawOrderTable.SetDrawnHandles(System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>
+            Gives the block the order of <see cref="M:GeometryHelper.Dxf.DxfDrawOrderTable.DrawnHandles"/> of the block its entities came from, those kept placed as
+            there. A handle the block has not is passed over, and what the list leaves out is drawn on top.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDrawOrderTable.WithKept(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},System.UInt64[]@)">
+            <summary>
+            The handles in the order they are drawn, those of the entities the block keeps as a DWG held them among them: such
+            an entity is not of the drawing and is not moved, but has a sort handle as any other does, which is given out again
+            with theirs, so that no two share one. Their sort keys join <paramref name="keys"/>.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDrawOrderTable.Write(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.List{System.String},System.UInt64[])">
             <summary>Gives the sort handles out again in the order given: each place has the sort handles of the block in order, written only where an entity's differs from its own handle.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfEndCap">
@@ -63579,6 +63935,12 @@
             <exception cref="T:System.InvalidOperationException">Thrown when the layer is in no file or is erased already; when it is layer
             0, Defpoints or the current layer, which AutoCAD keeps; when an entity is on it (<see cref="P:GeometryHelper.Dxf.DxfLayerTableRecord.IsUsed"/>); or when an
             object of the file points at it, as a viewport that freezes it (by handle, or by name in a file before R2000).</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLayerTableRecord.EraseEmptied">
+            <summary>
+            Erases a layer whose entities are gone or moved, as AutoCAD's LAYDEL and LAYMRG do: as <see cref="M:GeometryHelper.Dxf.DxfLayerTableRecord.Erase"/>, but a
+            layer that only what is kept of a DWG names, as a layer named in extended data, goes too.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfLayerTableRecord.CheckErasable">
             <summary>The refusals of <see cref="M:GeometryHelper.Dxf.DxfLayerTableRecord.Erase"/> that need no reading of the objects of the file: a layer in no file or erased already, one AutoCAD keeps, one an entity is on.</summary>
@@ -66639,7 +67001,10 @@
             <summary>The first record of a name, letters of either case the same; null where there is none.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSymbolTable.CheckDependentName(System.String,System.String)">
-            <summary>A name AutoCAD takes: not empty, no space at either end, no control character and none of &lt;&gt;/":;?*|=`.</summary>
+            <summary>
+            A name AutoCAD takes: not empty, no space at either end, no control character and none of &lt;&gt;/":;?*|=`.
+            AutoCAD takes no comma either, which this does not refuse.
+            </summary>
             <summary>
             Refuses a name of a record an external reference brings that is not one AutoCAD writes: the name of the reference
             and the record's own, each one AutoCAD takes, with a | between, as <c>grid|WALL</c>.
@@ -69403,7 +69768,8 @@
             DIMRND, DIMLUNIT, DIMDEC, DIMZIN, DIMDSEP, DIMFRAC and DIMPOST, with tolerances or limits by DIMTOL, DIMLIM, DIMTP,
             DIMTM, DIMTOLJ, DIMTDEC, DIMTZIN, DIMTFAC, DIMTXT and DIMSCALE, and its alternate units after it in brackets where
             DIMALT is on (with DIMALTTD and DIMALTTZ for alternate tolerances and limits); an angle by DIMAUNIT, DIMADEC,
-            DIMAZIN, DIMDSEP and DIMPOST.
+            DIMAZIN, DIMDSEP and DIMPOST. A length under one is written in sub-units by DIMMZF and DIMMZS (DIMALTMZF and DIMALTMZS
+            in alternate units), and DIMTALN lines tolerances up at their decimal separators.
             </summary>
             <remarks>
             A number is rounded as a .NET decimal of its 15 significant figures, half away from nought for decimal places (so that
@@ -69442,12 +69808,21 @@
             alignment code) unless the post string contains its placeholder (<c>&lt;&gt;</c> / <c>[]</c>).
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDimFormat.FormatWithTolerance(System.Func{System.Double,System.String},System.Func{System.Double,System.String},System.Double,System.Double,System.Double,System.Boolean,System.Boolean,System.Boolean,System.Double,System.Double,System.String,System.String,System.String)">
+        <member name="M:GeometryHelper.Dxf.DxfDimFormat.FormatWithTolerance(System.Func{System.Double,System.String},System.Func{System.Double,System.String},System.Double,System.Double,System.Double,System.Boolean,System.Boolean,System.Boolean,System.Double,System.Double,System.String,System.String,System.String,System.String)">
             <summary>
             Formats a measurement together with its tolerance or limits, optional kind prefix and prefix/suffix as AutoCAD 2021
             does: a post containing its placeholder wraps the whole result (replacing the kind prefix), while a pure suffix is
             appended to each number.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimFormat.InSubUnits(System.String,System.Int32,System.Int32,System.Double,System.Double)">
+            <summary>
+            Whether a length is written in sub-units: with a suffix for them and a factor other than nought, in decimal or
+            desktop units, the leading zeros left out (4), and under one as rounded.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimFormat.Suffixed(System.String,System.String,System.String)">
+            <summary>A prefix and suffix with another suffix: what stands before the mark kept, the rest given up.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimFormat.Scaled(System.String,System.Double,System.Double)">
             <summary>Wraps a tolerance or limits fragment in an MTEXT absolute-height override when DIMTFAC differs from 1.</summary>
@@ -69468,6 +69843,12 @@
             <summary>
             An angle, in radians, in units of DIMAUNIT: 0 decimal degrees, 1 degrees, minutes and seconds, 2 grads, 3 radians;
             any other as decimal degrees. DIMAZIN leaves out leading (1) and trailing (2) zeros.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimFormat.RoundSubUnits(System.Double,System.Double)">
+            <summary>
+            A length in sub-units rounded by DIMRND as AutoCAD 2021 rounds it: to the nearest multiple, and one a negative
+            DIMMZF makes to the multiple towards nought, -53 to -49 by 7.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimFormat.Round(System.Double,System.Double)">
@@ -69737,6 +70118,24 @@
         <member name="P:GeometryHelper.Dxf.DxfDimVariable.R12Code">
             <summary>Its group in a file of R12 where it is another than <see cref="P:GeometryHelper.Dxf.DxfDimVariable.Code"/>: a block named by 5, 6 or 7; nought where it is the same.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimVariable.InData">
+            <summary>
+            Whether a DIMSTYLE record keeps it in its extended data, not in a group: the sub-units (295 to 298), which AutoCAD
+            2021 refuses as groups of a DXF record ("Error in DIMSTYLE Table") and keeps in its DWG alone, and DIMTALN.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimVariable.IsSubUnit">
+            <summary>Whether it is one of the sub-units, DIMALTMZF to DIMMZS (295 to 298).</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimVariable.IsAlignment">
+            <summary>Whether it is DIMTALN, which a record and a dimension keep in the data of an application of its own.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfDimVariable.AlignmentApplication">
+            <summary>The application whose extended data holds DIMTALN, a 1070 of 392 and a 1070 of the value.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfDimVariable.AlignmentCode">
+            <summary>The 1070 that names DIMTALN in the data of <see cref="F:GeometryHelper.Dxf.DxfDimVariable.AlignmentApplication"/>.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDimVariable.Second">
             <summary>Whether it is the second group 70 of a DIMSTYLE record, DIMTFILLCLR, the first being the record's flags.</summary>
         </member>
@@ -69745,8 +70144,15 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimVariable.All">
             <summary>
-            The variables, in the order AutoCAD writes them in a DIMSTYLE record: the 74 of AutoCAD's
-            <c>DimStyleTableRecord</c> that a DXF file holds.
+            The variables, in the order AutoCAD writes them in a DIMSTYLE record: the 78 of AutoCAD's
+            <c>DimStyleTableRecord</c> that a file holds, the four sub-units (<see cref="P:GeometryHelper.Dxf.DxfDimVariable.IsSubUnit"/>) among them. DIMTALN
+            (<see cref="P:GeometryHelper.Dxf.DxfDimVariable.Alignment"/>), which is no variable of the header, stands apart.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimVariable.Alignment">
+            <summary>
+            DIMTALN, how the tolerances of a dimension are lined up: 0 at their signs, 1 at their decimal separators; kept in
+            extended data alone, by a style and by a dimension that overrides it.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimVariable.StyleOrder">
@@ -69929,10 +70335,20 @@
             and held by an action) are made anew from it as the new block holds it, their words kept: their place, height,
             rotation, colour and the rest are the definition's again, whatever the user gave them, and an ATTDEF added or erased
             makes or takes away none; the others are left as they were (plugin GhFm2f, a panel whose TAG ATTDEF was taller, turned
-            and moved, and whose NOTE ATTDEF was moved and made oblique).
+            and moved, and whose NOTE ATTDEF was moved and made oblique). The entities added since the block was made dynamic
+            are tagged first, as AutoCAD's Block Editor tags them when it saves: AutoCAD 2021 opens a block with an entity left
+            untagged, but a property set there then no longer draws it anew.
             </summary>
             <returns>The names of the anonymous blocks made, in the order of the table of those they take the place of.</returns>
             <exception cref="T:System.NotSupportedException">Thrown when the block is one the library does not work out.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Release(GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>
+            Gives the INSERTs of a block that is dynamic no more the block itself again: every INSERT that places one of its
+            anonymous *U blocks places it, and each INSERT of it gives up the values it saved; its attributes are kept. They
+            follow the block from then on, as the INSERTs of a plain block do.
+            </summary>
+            <param name="block">The block, its evaluation graph taken out.</param>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.AttributesFromDefinitions(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block)">
             <summary>
@@ -70990,6 +71406,32 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Factor(System.Double)">
             <summary>A distance multiplier or an angle offset: 1 and nought as AutoCAD writes them (1.0, 0.0), another as a real.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Reselect(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.Collections.Generic.IReadOnlyList{System.String},GeometryHelper.Dxf.DxfItem,System.Boolean)">
+            <summary>
+            Gives an action of a dynamic block other entities, and a stretch another frame, in its record itself, as the Block
+            Editor's Modify Selection Set of an action does: its node, name, place, offsets, multiplier, independent base, the
+            parameters and actions it carries and the attribute definitions it holds stay as they were. Nothing is written where
+            the entities are those the action holds and the frame is not asked for.
+            </summary>
+            <param name="block">The block.</param>
+            <param name="node">The id of the action's node.</param>
+            <param name="entities">The handles of the entities it is to hold, attribute definitions not among them.</param>
+            <param name="written">The same action written anew on a copy of the drawing over those entities (and the frame), for
+            the points a stretch holds of each and the frame's points; null where nothing is added and no frame is asked.</param>
+            <param name="frame">Whether the frame of <paramref name="written"/> is taken, with the points it holds.</param>
+            <exception cref="T:System.NotSupportedException">Thrown when what is asked cannot be patched without losing what the action
+            holds; nothing is changed then.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Stretched(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.String,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,GeometryHelper.Dxf.DxfItem,System.Collections.Generic.List{System.String},System.Boolean,System.Func{System.String,System.Boolean},System.Func{System.String,System.Boolean})">
+            <summary>
+            The part of a stretch or a polar stretch after the 330s with the entries of its entities (the handle, the count of
+            its points and their numbers) those of the entities kept, as they were, and of the entities added; with another frame
+            the frame and every entry are those of the action written anew.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Tag(GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>Tags the entities of a dynamic block that have no tag of their own, as AutoCAD's Block Editor does when it saves.</summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph">
             <summary>
             The evaluation graph of a dynamic block, its nodes and edges as its record holds them, to which nodes and edges are
@@ -71012,7 +71454,8 @@
             <summary>
             The extended data of the dynamic block on its BLOCK_RECORD, and a tag on each of its entities that has none: the
             application AcDbBlockRepETag with 1070 1, the tag (1071) and the entity's own handle (1005), as AutoCAD tags them;
-            the record's 1071 the tag after the last.
+            the record's 1071 the tag after the last. A copy that still holds the tag of the entity it was copied from is
+            given one of its own.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Tagged(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue})">
@@ -71335,6 +71778,15 @@
             has none, as an INSERT of the dynamic block itself.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Restate(GeometryHelper.Dxf.DxfBlockTableRecord,System.String,System.String)">
+            <summary>
+            Gives the INSERTs of a dynamic block that saved a visibility state under a name it has given up, renamed or
+            deleted, the first state instead, as AutoCAD 2021's BEDIT leaves them.
+            </summary>
+            <param name="block">The dynamic block, its visibility parameter written already.</param>
+            <param name="was">The name the INSERTs saved.</param>
+            <param name="now">The name they are given.</param>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.SavedBases(GeometryHelper.Dxf.DxfBlockReference)">
             <summary>
             The base point the INSERT saved of each node it saved two points or more of, by the node's id: the first point of the
@@ -71597,6 +72049,46 @@
             Counts more objects of a class of the CLASSES section (its 91 made that many higher), from R2004 on, as AutoCAD counts
             the objects of each class it lists. Nothing where the class is not listed, has no count, or the file is older than R2004.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.IsOwned(GeometryHelper.Dxf.DxfFile.Rec)">
+            <summary>Whether a record names an owner: a 330 other than 0, those of its reactors aside.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.LacksForAutoCad">
+            <summary>
+            What a file of R13 or later lacks that AutoCAD 2021 looks for: a section, one of the nine symbol tables, a record
+            a table must have or that a record of the drawing names, the block of a space or of a block record, the root
+            dictionary, the plot style of a layer, a handle or subclass marker of a record, or a <c>$HANDSEED</c> from which
+            on no handle is taken. The file is not changed.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfFile.LastSeed">
+            <summary>
+            The greatest <c>$HANDSEED</c> that is kept: AutoCAD 2021 opens a drawing of FFFFFFFFFFFFFF00 and crashes on
+            ones from FFFFFFFFFFFFFFFB on, having no handle left for what it makes.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.SeedPastHandles">
+            <summary>
+            The <c>$HANDSEED</c> of a file whose own is not past its handles: past the greatest handle of a record, that a
+            group points to or that was given since.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.LacksForAutoCadInR12">
+            <summary>
+            Whether the records of a file of R12 say that AutoCAD 2021 refuses it: a viewport without the view data of ACAD
+            MVIEW, or extended data that names a layer the table of layers does not list.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.VersionOfWhatItHolds">
+            <summary>
+            The version a file that names none is completed as, from what it holds, AutoCAD 2021 having been measured with
+            the drawings of R2000 to R2018 without their HEADER: R2013 for the data section (ACDSDATA) R2013 brought; R2000
+            where the classes have no count of their instances (91), which R2004 brought; R2004 for letters written as before
+            R2007, <c>\U+</c> escapes or bytes of a code page that are not UTF-8; else R2010.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.FirstFreeHandle">
+            <summary>The first handle no record of the file has and no group points to, at least <c>$HANDSEED</c>.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.CurrentTrueColor">
             <summary>
@@ -72046,6 +72538,27 @@
             <summary>
             The greatest handle a group of a pointer outside the HEADER points to (codes 320 to 369, 390 to 399, 480, 481 and
             1005), though no record has it, so that nothing comes to point at a new entity by chance.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.Walk.Bare">
+            <summary>
+            Whether a record of TABLES, BLOCKS or ENTITIES lacks its handle, or has no subclass marker (group 100), or
+            the head of a table has no handle after its name: AutoCAD 2021 discards a file of R13 or later with one.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.Walk.BareViewport">
+            <summary>Whether a viewport lacks the view data of ACAD MVIEW: AutoCAD 2021 crashes on one of R12.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.Walk.Named">
+            <summary>
+            The names the records give of what a table holds, each with the table: the linetype of an entity or a layer,
+            the text style of a text, the dimension style of a dimension, the layer of extended data.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.Walk.Suspects">
+            <summary>
+            The names of records, each with its table, that hold what AutoCAD 2021 may not take in a name, as written:
+            those Named holds and the layers and applications of the records.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Walk.Word(System.Int32,System.Int32)">
@@ -73385,6 +73898,18 @@
             same, as AutoCAD registers one before its extended data is written: a plain APPID record before the table's ENDTAB.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.UnregisteredApplications">
+            <summary>
+            The applications that extended data of the file names and the table of applications does not list, in the order
+            they are met, those of the file as read first; null where there is none, or no table of applications to add one to.
+            The records as read are looked at once for a file, after that only those changed or added since, so that a save after
+            an edit does not walk the whole file. Only where one of those names is lacking are the records that still stand walked,
+            so that an application whose data were erased and whose record was purged is not given one again.
+            </summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.ApplicationNames">
+            <summary>The names the groups 1001 of the records looked at give, each once, in the order they were met.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.AddTableRecord(System.String,System.String,System.Action{GeometryHelper.Dxf.DxfFile.Builder})">
             <summary>
             Adds a record to a table, before its ENDTAB: its type, a handle of its own where the file uses handles, the table as
@@ -73787,6 +74312,9 @@
         <member name="P:GeometryHelper.Dxf.DxfFile.Writing.Lightweight">
             <summary>The lightweight polyline: from R14 (AC1014) on.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.LineEndText">
+            <summary>The end the file gives its lines, the more common of the two.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.WritesMarkers">
             <summary>Whether a record of the file outside its header has a subclass marker (100).</summary>
         </member>
@@ -74096,7 +74624,8 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.UsesHandles">
             <summary>
             Whether what is written gets handles, as the file's own records have them: from R13 on where any record of the file
-            has one or the header has a <c>$HANDSEED</c>, and in a file of R12 where <c>$HANDLING</c> is 1. A file written with
+            has one or the header has a <c>$HANDSEED</c>, and in a file of R12 where <c>$HANDLING</c> is 1, or is not given and a
+            record has a handle. A file written with
             none, whose reader gives each entity a handle of its own, is given none, which would stand in the way of those.
             </summary>
         </member>
@@ -74398,6 +74927,46 @@
             it, are not given again, and an extension dictionary not kept is taken out with what it owns.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.MlineStyles">
+            <summary>
+            What one copy from another drawing has brought of its styles of multilines, kept while the copy lasts, so that two
+            MLINEs of one style there name one style here; null at any other time, when a style of the name here is taken for it.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.MlineStyleCopies.Inserting">
+            <summary>
+            Whether the copy is AutoCAD's <c>Database.Insert</c> (or INSERT of a drawing), which keeps this drawing's STANDARD;
+            its <c>WblockCloneObjects</c> and -XREF Insert bring a STANDARD that differs as STANDARD1.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.MlineStyleCopies.Names">
+            <summary>The name here of each style of the other drawing met.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.InsertMlineStyles(GeometryHelper.Dxf.DxfFile)">
+            <summary>
+            Brings every style of multilines of a drawing inserted, used or not, in the order of their names, as AutoCAD 2021's
+            Insert does before any entity.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.MlineStyleNameHere(GeometryHelper.Dxf.DxfDBDictionary,System.String,GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            The name a style of multilines of another drawing is to stand under here: its own where this drawing has none of the
+            name, or one that draws alike; else the name with the first number from 1 that is free, ST1 coming as ST11, or ST12
+            where ST11 is taken, whatever ST11 draws.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.DrawAlike(GeometryHelper.Dxf.DxfMlineStyle,GeometryHelper.Dxf.DxfMlineStyle)">
+            <summary>
+            Whether two styles of multilines draw alike, as AutoCAD 2021 compares them: the fill, the caps and joints, the angles
+            of the ends and each element's offset, colour and linetype; the description is not compared.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.RenamedMlineStyle(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile.Rec,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Pair},System.Int32,System.String@,System.String@)">
+            <summary>
+            The style an MLINE of another drawing is drawn by here, where that comes under another name: its handle and its name
+            as the MLINE is to write them; both null where the MLINE is drawn by the style of its own name.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.ObjectItem(System.String)">
             <summary>
             The item of an object of the OBJECTS section by its handle, the same item each time while the record is there: the
@@ -74602,6 +75171,42 @@
             The bytes of the file as read with the HEADER, TABLES and BLOCKS sections and the tables of a drawing of R12 it is
             without put in, every other byte as it was; null where it has them all. For a file not yet changed.
             </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.RawObjects">
+            <summary>
+            The objects and entities of a source DWG that are not read: kept as that file holds them, for a DWG saved of the
+            drawing, or, an entity that cannot be kept, only named where the drawing is saved; null for none.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.SkippedNotKept">
+            <summary>
+            The handles of <see cref="P:GeometryHelper.Dxf.DxfFile.SkippedHandles"/> that are of no kept object, whose pointers a step of an undo list leaves
+            out as every save does; null where none were skipped. Made once, as the two lists are set once.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.NamedByUnread(System.UInt64)">
+            <summary>
+            Whether anything kept names the handle, its owner there or not: what <see cref="M:GeometryHelper.Dxf.DxfFile.UnreadUses"/> can hold. It reads
+            nothing of the file, so that a question asked of thousands of records, one erased after another, walks no records.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.UnreadEntityLayers">
+            <summary>
+            The handles of the layers the entities kept are on, of those whose block the file still has: what a layer has on it
+            beside the entities of the drawing. Empty where nothing is kept.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.UnreadUses">
+            <summary>
+            The handles the objects and entities kept as a DWG held them name, of those whose owner the file still has: a
+            layer, a linetype, a style or a block among them is in use. Empty where nothing is kept.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.UnreadEntityHandles(System.String)">
+            <summary>The handles of the entities the block of the record <paramref name="block"/> keeps as a DWG held them; null for none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.UnreadEntityNames(System.String)">
+            <summary>The DXF names of the entities the block of the record <paramref name="block"/> keeps as a DWG held them; null for none.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.SetSkippedHandles(System.Collections.Generic.HashSet{System.UInt64})">
             <summary>Records handles of unread object types left out when transcoding a DWG so audit treats pointers to them as live.</summary>
@@ -74886,6 +75491,9 @@
             Whether a record of the file points at a handle by a pointer (320 to 369, 390 to 399, 480, 481, or 1005 of extended
             data), its owner (the first 330) and the lists of reactors aside, which the removal of what they point at sees to.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.PointedAtByRecords(System.String)">
+            <summary>As <see cref="M:GeometryHelper.Dxf.DxfFile.PointedAt(System.String)"/>, but by the records of the file alone, what is kept of a DWG left out.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.PointedAtHandles(System.Collections.Generic.IEnumerable{System.String})">
             <summary>
@@ -75532,13 +76140,22 @@
             <summary>The words below; none where the stack has no sign.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFonts.StackWords.Kind">
-            <summary>The sign between them: <c>/</c>, <c>#</c>, <c>^</c>, or nought.</summary>
+            <summary>The sign between them: <c>/</c>, <c>#</c>, <c>^</c>, <c>~</c>, or nought.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFonts.StackWords.Separator">
+            <summary>Of a stack of <c>~</c>, the letter its halves are lined up at, the point of <c>~.</c>; else nought.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFonts.StackWordsRead(System.String)">
+            <summary>
+            The words of a stack as they read without its code, a slash between its halves: <c>+0.2~.-0.1</c>, stacked at the
+            decimal separator its <c>~</c> names, as <c>+0.2/-0.1</c>, and <c>1^2</c> and <c>1#2</c> as <c>1/2</c>.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFonts.ReadStack(System.String,System.Int32,System.Int32@)">
             <summary>
             The words of a stack read from a place up to its <c>;</c> (up to the end of the words where it has none): the words
-            before the first sign (<c>/</c>, <c>#</c> or <c>^</c>) are the numerator and those after it the denominator, a
-            backslash taking the letter after it as it is, so that <c>\S1\2;</c> is the numerator 12 and no denominator.
+            before the first sign (<c>/</c>, <c>#</c>, <c>^</c>, or <c>~</c> and the decimal separator after it) are the
+            numerator and those after it the denominator, a backslash taking the letter after it as it is, so that <c>\S1\2;</c> is the numerator 12 and no denominator.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFonts.StackLine(GeometryHelper.Dxf.DxfFont,System.String,GeometryHelper.Dxf.DxfFonts.Letter,GeometryHelper.Dxf.DxfFonts.Big)">
@@ -78383,7 +79000,13 @@
             <summary>See <see cref="P:GeometryHelper.Dxf.DxfStackShape.LineX0"/>.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfStackShape.Ink">
-            <summary>The width of the stack's ink, from its start.</summary>
+            <summary>The width of the stack's ink, from its start, the move of a half of <c>~</c> to its separator left out.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfStackShape.Overhang">
+            <summary>
+            How far the half of a <c>~</c> moved to its separator reaches past <see cref="P:GeometryHelper.Dxf.DxfStackShape.Ink"/>; nought of any other stack. The pen
+            passes it, the width of the text does not count it.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfStackShape.NumeratorAdvance">
             <summary>How far the pen moves for the numerator's words: the length of the line AutoCAD draws through them when they are struck through.</summary>
@@ -78867,6 +79490,45 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ForgetGuid(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Int32)">
             <summary>Takes the extended data of the identity of a body out of a record: the SAB of R2013 names it in the data store instead.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Complete(GeometryHelper.Dxf.DxfFile,System.Int32,System.String)">
+            <summary>
+            The drawing of the file with what AutoCAD 2021 needs and it lacks put in (<see cref="M:GeometryHelper.Dxf.DxfFile.LacksForAutoCad"/>),
+            as a file of its own; null where there is nothing to put in.
+            </summary>
+            <param name="source">The drawing, of R13 or later.</param>
+            <param name="version">Its version, as 1032.</param>
+            <param name="skeleton">The text of the empty drawing of the version, of R2000 for an older one.</param>
+            <exception cref="T:System.OverflowException">Thrown when a handle of the drawing leaves no room for new ones.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.RefusedName(System.String,System.String)">
+            <summary>
+            Whether AutoCAD 2021 refuses a file whose table holds a record of the name, or whose record names it: an ordinary
+            space at either end, a control character or a delete, a ^ before anything but a space, one of
+            &lt; &gt; / \ " : ; ? * = , ` in it, a * before the name of anything but a layer, or a | in the name of anything but
+            a layer, at either end of a layer's too. Measured character by character; a no-break or an ideographic space is part of a name.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.HasRecord(System.Collections.Generic.HashSet{System.String},System.String)">
+            <summary>
+            Whether a name a group writes is that of one of the records: a name with ordinary spaces at its ends is none,
+            though the reader of a record takes them off.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.RaiseSeed(GeometryHelper.Dxf.DxfFile,System.UInt64)">
+            <summary>
+            The drawing with <c>$HANDSEED</c> written as given and nothing else changed; null where the header has none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.RepairR12(GeometryHelper.Dxf.DxfFile)">
+            <summary>
+            The drawing of R12 with what AutoCAD 2021 refuses it without: the extended data of ACAD MVIEW given to each
+            viewport without it (its view the paper it covers, seen from above at a scale of 1), and a record to each layer
+            extended data names and the table of layers lacks. Null where nothing is lacking.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.R12Upgrade.Complete(System.UInt64)">
+            <summary>Puts into the drawing read what it lacks; false where it lacks nothing.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ActionDown(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>
@@ -82006,6 +82668,19 @@
             <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> gives it among the 20 000.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.LostByExplode">
+            <summary>
+            What exploding would leave out, counted by DXF name, in the block and in the blocks of it that are exploded in their
+            turn: what the library cannot place as the INSERT places its block, an entity it does not read, such as a HELIX, a
+            MESH or a 3DSOLID of a DXF, an MLINE with no style, a REGION or an OLE2FRAME turned or scaled so that it cannot be
+            moved, a MULTILEADER or an ACAD_TABLE under a placing it does not hold; and the entities of a DWG kept as it held
+            them. An INSERT that stays one keeps what its block has. An entity that makes nothing for having nothing to show, as
+            an empty TEXT, is not counted. Empty where exploding loses nothing. An explode is made and thrown away where the
+            block, or one it places, holds anything that could be lost.
+            </summary>
+            <exception cref="T:System.ArgumentException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> throws it.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> throws it.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.EveryCell">
             <summary>The entities of the block placed in every cell the INSERT has, as a box is measured round them: those of its one cell, a MINSERT's of each.</summary>
         </member>
@@ -82092,7 +82767,7 @@
             carried with it, before its record is written.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32,System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean})">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32,System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean},System.Collections.Generic.List{System.String})">
             <summary>
             The entities of the INSERT's block placed where it puts them, its ATTDEFs among them, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> gives
             them: its block found in a file where the INSERT is a copy in none.
@@ -82104,7 +82779,7 @@
             of the text, which AutoCAD 2021 has no object for once the drawing is open. Gives how many were taken out.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk)">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{System.String})">
             <summary>
             Places entities of the block, in its coordinates, where the INSERT puts them: each one a copy of itself moved, where
             its class holds the placing; an INSERT that cannot hold it exploded in its turn and its parts placed so; any other,
@@ -82120,7 +82795,7 @@
             columns.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceShearedNested(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity})">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.PlaceShearedNested(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.List{System.String})">
             <summary>
             Explodes a nested INSERT that could not hold <paramref name="outerPlacing"/> (sheared). A dimension in it is
             transformed once by the composed transform <c>outerPlacing * innerPlacing</c>, so its horizontal direction (51)
@@ -82139,20 +82814,20 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.Counted(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfBlockReference.Walk)">
             <summary>
-            Counts what <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32,System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean})"/> gives of the INSERT's block without making it: the INSERTs among the parts, each moved,
+            Counts what <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32,System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean},System.Collections.Generic.List{System.String})"/> gives of the INSERT's block without making it: the INSERTs among the parts, each moved,
             are given back to be placed again; every other part is counted alone.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.CountPlaced(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockReference})">
             <summary>
-            Counts entities of a block placed as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk)"/> places them: one for each that is not an INSERT, one for
+            Counts entities of a block placed as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{System.String})"/> places them: one for each that is not an INSERT, one for
             each INSERT moved, kept in the list to be placed again, and one for each INSERT exploded in its turn, whose parts are
             counted so; an INSERT exploded of a block already on the walk's path refused.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.CountExploded(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockReference})">
             <summary>
-            Counts an INSERT of the block exploded in its turn, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk)"/> explodes it: one for it, and its parts
+            Counts an INSERT of the block exploded in its turn, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.PlaceParts(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockReference.Walk,System.Collections.Generic.List{System.String})"/> explodes it: one for it, and its parts
             placed so; refused when its block is already on the walk's path, being exploded further out.
             </summary>
         </member>
@@ -85059,6 +85734,33 @@
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimtxtdirection"/>, as AutoCAD's <c>Dimtxtdirection</c>: its override (1070 294), else its style's.</summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2010.</exception>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimension.Dimaltmzf">
+            <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltmzf"/>, as AutoCAD's <c>Dimaltmzf</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the dimension's file is older than R2010 (AC1024), or the dimension is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimension.Dimaltmzs">
+            <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltmzs"/>, as AutoCAD's <c>Dimaltmzs</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the text set is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the text set has a line break in it.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the dimension's file is older than R2010 (AC1024), or the dimension is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimension.Dimmzf">
+            <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimmzf"/>, as AutoCAD's <c>Dimmzf</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the dimension's file is older than R2010 (AC1024), or the dimension is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimension.Dimmzs">
+            <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimmzs"/>, as AutoCAD's <c>Dimmzs</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the text set is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the text set has a line break in it.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the dimension's file is older than R2010 (AC1024), or the dimension is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimension.Dimtaln">
+            <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimtaln"/>, DIMTALN, how tolerances are lined up, as AutoCAD's <c>ToleranceAlignment</c>: 0 at their signs, 1 at their decimal separators (<c>\S+0.2~.-0.1;</c> where 0 writes <c>\S+0.2^ -0.1;</c>): its own, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not 0 or 1.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2000.</exception>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimtzin">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimtzin"/>, as AutoCAD's <c>Dimtzin</c>: its override, else its style's.</summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 15.</exception>
@@ -85389,6 +86091,21 @@
             variable, else last in the list; the list and the data of ACAD made where there are none, the rest of ACAD's data
             kept.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimension.WriteListed(GeometryHelper.Dxf.DxfDBObject,GeometryHelper.Dxf.DxfDimVariable,System.String,System.Boolean)">
+            <summary>
+            Writes a variable into the list DSTYLE of the data of ACAD of a dimension, or of a dimension style, which keeps its
+            sub-units there.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimension.Listed(GeometryHelper.Dxf.DxfDBObject,System.Int32)">
+            <summary>The text of a variable in the list DSTYLE of the data of ACAD of an object; null where it has none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimension.AlignmentOf(GeometryHelper.Dxf.DxfDBObject)">
+            <summary>The DIMTALN an object holds in the data of its application, the 1070 after the 1070 that names it; null for none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimension.WriteAlignment(GeometryHelper.Dxf.DxfDBObject,System.String)">
+            <summary>Writes DIMTALN into the data of its application, as AutoCAD 2021 writes it.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.AcadData">
             <summary>The extended data of ACAD, its 1001 first, as a list to be changed; null where the dimension has none.</summary>
@@ -88772,7 +89489,9 @@
             its lines (<see cref="T:GeometryHelper.Geometry.GeoLine3"/>), arcs (<see cref="T:GeometryHelper.Geometry.GeoArc3"/>, a <see cref="T:GeometryHelper.Geometry.GeoCircle3"/> for a whole turn),
             ellipses (<see cref="T:GeometryHelper.Geometry.GeoEllipse3"/> for a whole one, the <see cref="T:GeometryHelper.Geometry.GeoSpline3"/> that is exactly the part of one) and
             splines (<see cref="T:GeometryHelper.Geometry.GeoSpline3"/>), each running the way the loop runs; an arc edge whose two angles (50 and 51) are the
-            same is a whole circle.
+            same is a whole circle. The corners of a loop of a polyline are those the file has, two 0.0005 apart both of them; only
+            one within 1E-9 of the one before it, which rounding alone sets apart, is left out. A caller that wants near corners
+            joined makes a <see cref="T:GeometryHelper.Geometry.GeoPolygonArc3"/> of the vertices with the tolerance it wants.
             </summary>
             <param name="loopIndex">The index of the loop, from nought.</param>
             <returns>The loop.</returns>
@@ -92646,9 +93365,14 @@
             at its top at scale 2, its second segment cut from 30 to 60, holds 0, 33 and 63 there for its third element, and 0,
             37.5 and 67.5 at scale 5. The lists of the first segment are measured anew, as AutoCAD measures them, from where
             the element on the justification line starts: a cut from the first vertex to 35 along a straight end, held as 35,
-            comes out as nought, and is gone. AutoCAD differs in three places: it leaves out the stop of a cut that runs into the
-            last but one vertex of an open multiline, where this keeps it; it draws elements turned inside out by a large scale
-            with fewer numbers; and on a closed multiline a number after the first of a list can differ, by more the larger the scale.
+            comes out as nought, and is gone. As AutoCAD does, the change moves the first vertex along the first segment to
+            where that measuring starts, so <see cref="P:GeometryHelper.Dxf.DxfMlineBuilder.Points"/> answers the moved point: a multiline from (0, 0) to (200, 0)
+            of elements 0, -2 and -3, its top element starting at 10 and the others at -35, is one from (10, 0) at scale 5,
+            and the record's start point (group 10) stays where the first vertex stood before the change. The last vertex
+            comes back where the measuring element is cut from a place to the end of the segment before it, and a closed
+            multiline keeps the direction of its closing segment. The first vertex is never moved backward. Not every multiline
+            comes out as AutoCAD's: of 22 950 restylings of random cut ones of ten styles at scales from -2 to 20, 493 draw
+            differently, most of them hairpins.
             </summary>
             <exception cref="T:System.ArgumentException">Thrown when the scale set is not a finite number.</exception>
         </member>
@@ -92734,13 +93458,31 @@
             (<paramref name="restyled"/>) the scale or the justification changed.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfMlineBuilder.MeasureFirstSegmentAnew(System.Collections.Generic.List{System.Collections.Generic.List{System.Double}})">
+        <member name="M:GeometryHelper.Dxf.DxfMlineBuilder.EndCutBack(System.Collections.Generic.List{System.Collections.Generic.List{System.Collections.Generic.List{System.Double}}},System.Int32,System.Double)">
+            <summary>
+            Where the last point goes on a new scale or justification, as AutoCAD 2021 moves it: back to the stop of the element
+            the first segment was measured by, where that element is cut from there to the end of the segment before the last
+            point. The elements that ran to the end are given the stop they had, so that they stay as they were. A multiline
+            from (0, 0) to (200, 0) justified to that element, cut from 50 on, is one to (50, 0), its other elements still drawn
+            to 200. The last point where nothing is to move.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMlineBuilder.FirstMoved(System.Double,GeometryHelper.Geometry.GeoPoint3)">
+            <summary>
+            Where the first point goes on a new scale or justification: along the first segment by what the numbers of that
+            segment were measured from, as AutoCAD 2021 moves it, so that the elements stay where they started. A multiline from
+            (0, 0) to (200, 0) of elements 0, -2 and -3, its top element starting at 10 and the others at -35, is at scale 5 one
+            from (10, 0), with 0, -10 and -10. The first point where nothing is to move.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMlineBuilder.MeasureFirstSegmentAnew(System.Collections.Generic.List{System.Collections.Generic.List{System.Double}},System.Int32@)">
             <summary>
             AutoCAD 2021 measures the lists of the first segment anew when the scale or the justification changes: every number
             below nought is taken as nought, then from every one is taken the first number of one element and how far that
             element now starts along the segment from the first vertex: the element that then stands on the justification line,
-            or where none does (STANDARD justified at its middle) the one with the greatest first number, the style's first of
-            equals. So a list of -35 beside an element's 10 comes out -10, and beside an element's 0 comes out 0.
+            or where none does (STANDARD justified at its middle) the one whose first number lies furthest along the segment, the
+            style's first of equals. So a list of -35 beside an element's 10 comes out -10, and beside an element's 0 comes out 0. Returns what
+            was taken from the numbers, and that element in <paramref name="by"/>.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMlineBuilder.Build">
@@ -105425,11 +106167,12 @@
             its segments by element where <paramref name="byElement"/> is set.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.Pieces(GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Collections.Generic.List{System.Double},System.Int32,System.Action{GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Int32},System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.Pieces(GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfMline.Vertex,System.Int32,System.Action{GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Int32})">
             <summary>
             The pieces of an element along a segment, from where it stands at the vertex the segment starts to where it stands at
             the next: the whole of it where its parameters say no more than its offset and a start of nought, else each piece from
-            a start to the stop after it, the last to the end, measured along the segment from where it stands.
+            a start to the stop after it, the last to the next vertex, measured from where it stands along the direction the vertex
+            keeps, as AutoCAD 2021 measures them.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.Colour(GeometryHelper.Dxf.DxfEntity,System.Int32)">

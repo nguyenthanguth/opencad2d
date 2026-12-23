@@ -325,6 +325,12 @@ namespace OpenCAD2D.Mcp.UnitTest
                 // Destructive edits run after reads/adds
                 ["define_block"] = 600,
                 ["define_dynamic_block"] = 606,
+                ["edit_dynamic_block"] = 607,
+                ["open_block_editor"] = 608,
+                ["close_block_editor"] = 609,
+                ["edit_block"] = 610,
+                ["save_block_as"] = 611,
+                ["test_block"] = 612,
                 ["match_properties"] = 601,
                 ["offset"] = 602,
                 ["lengthen"] = 603,
@@ -646,6 +652,25 @@ namespace OpenCAD2D.Mcp.UnitTest
                         ("block", "NEWBLK"),
                         ("parameters", JsonNode.Parse("[{\"kind\": \"point\", \"label\": \"Tag\", \"at\": [120, 0]}]")),
                         ("actions", JsonNode.Parse("[]")),
+                    },
+                ["edit_dynamic_block"] = () =>
+                    new (string, object)[]
+                    {
+                        ("block", "NEWBLK"),
+                        (
+                            "changes",
+                            JsonNode.Parse("[{\"op\": \"change\", \"name\": \"Tag\", \"description\": \"A tag\"}]")
+                        ),
+                    },
+                ["open_block_editor"] = () => new (string, object)[] { ("block", "NEWBLK") },
+                ["close_block_editor"] = () => new (string, object)[] { ("save", false) },
+                ["edit_block"] = () => new (string, object)[] { ("block", "NEWBLK"), ("description", "A tag") },
+                ["save_block_as"] = () => new (string, object)[] { ("block", "NEWBLK"), ("new_name", "NEWCOPY") },
+                ["test_block"] = () =>
+                    new (string, object)[]
+                    {
+                        ("block", "NEWBLK"),
+                        ("values", new[] { new Dictionary<string, double> { ["Tag X"] = 130 } }),
                     },
                 ["insert_block_with_attributes"] = () =>
                     new (string, object)[]

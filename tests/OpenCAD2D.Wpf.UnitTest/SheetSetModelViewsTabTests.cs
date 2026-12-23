@@ -346,7 +346,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         // ---- Open
 
         [Fact]
-        public void Open_OpensTheDrawingOfAViewOrADrawing_OpenReadOnlyOpensItForEditingAndSaysSo()
+        public void Open_OpensTheDrawingOfAViewOrADrawing_OpenReadOnlyOpensItReadOnly()
         {
             SheetSetManagerViewModel palette = Opened(out MainViewModel model);
             Row(palette, "Tower model.dwg").IsExpanded = true;
@@ -364,7 +364,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Document.FileName,
                 StringComparer.OrdinalIgnoreCase
             );
-            Assert.Contains("no read-only", model.History.Last(), StringComparison.Ordinal);
+            Assert.True(model.Document.IsReadOnly);
             Assert.False(palette.OpenModelDrawing(Row(palette, ModelFolder), false));
         }
 

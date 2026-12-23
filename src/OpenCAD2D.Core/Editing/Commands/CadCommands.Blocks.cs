@@ -818,6 +818,8 @@ namespace OpenCAD2D
                         old.Erase();
                     }
 
+                    // Those of its DWG that are not read are of the old definition too.
+                    s.Database.DropUnreadOf(record);
                     record.Origin = origin;
                 }
                 else
@@ -839,32 +841,7 @@ namespace OpenCAD2D
                     () => record.BlockScaling = uniform ? DxfBlockScaling.Uniform : DxfBlockScaling.Any,
                     record.BlockScaling != (uniform ? DxfBlockScaling.Uniform : DxfBlockScaling.Any)
                 );
-                // -BLOCK's Annotative: a drawing older than R2007 holds no annotative blocks, and the block is made all the same.
-                if (request.Annotative)
-                {
-                    Keep(
-                        () => record.Annotative = DxfAnnotativeStates.True,
-                        record.Annotative != DxfAnnotativeStates.True
-                    );
-                }
-                else
-                {
-                    // GeometryHelper throws NotSupportedException on setting Annotative = False on a block; AutoCAD 2021 clears
-                    // it by setting the second 1070 of AcadAnnotative's AnnotativeData to 0 (and removing AcadAnnoPO below).
-                    Keep(
-                        () =>
-                            record.XData = new[]
-                            {
-                                new DxfTypedValue(1001, "AcadAnnotative"),
-                                new DxfTypedValue(1000, "AnnotativeData"),
-                                new DxfTypedValue(1002, "{"),
-                                new DxfTypedValue(1070, "1"),
-                                new DxfTypedValue(1070, "0"),
-                                new DxfTypedValue(1002, "}"),
-                            },
-                        record.Annotative == DxfAnnotativeStates.True
-                    );
-                }
+                KeepAnnotative(record, request.Annotative);
 
                 bool orient = request.Annotative && request.OrientToLayout;
                 Keep(() => SetPaperOrientation(record, orient), HasBlockOrientXData(record) != orient);
@@ -1389,7 +1366,17 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (explode && !c.Database.BlockTable[name].Explodable)
+            string lost =
+                explode && c.Database.BlockTable[name].Explodable
+                    ? LostByExploding(new DxfBlockReference(new GeoPoint3(0.0, 0.0, 0.0), c.Database.BlockTable[name]))
+                    : null;
+
+            if (lost != null)
+            {
+                c.Write(lost + ".");
+            }
+
+            if (explode && (lost != null || !c.Database.BlockTable[name].Explodable))
             {
                 yield return CadPrompt
                     .ForKeyword("Block cannot be exploded. Insert as block?", new[] { "Yes", "No" }, "N")
@@ -1675,6 +1662,7 @@ namespace OpenCAD2D
                     if (redefine)
                     {
                         Redefine(s.Database.BlockTable[whole], other, ofFile ? null : other.BlockTable[block]);
+                        s.Database.DropUnreadOf(s.Database.BlockTable[whole]);
                     }
                     else if (ofFile)
                     {
@@ -1711,6 +1699,16 @@ namespace OpenCAD2D
                 if (redefine && c.Database.BlockTable.Has(whole))
                 {
                     c.Write("Block \"" + c.Database.BlockTable[whole].Name + "\" redefined");
+                }
+
+                // A block the drawing had already and keeps was not copied at all.
+                if (ofFile)
+                {
+                    SayNotCopied(c, other, other.ModelSpace, other.ModelSpace);
+                }
+                else
+                {
+                    SayNotCopied(c, other, Array.Empty<DxfEntity>(), other.BlockTable[block]);
                 }
             }
 
@@ -1806,11 +1804,54 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Says which entities of a DWG the library does not read were left behind by a copy to another drawing: those of the
+        /// block given, of the blocks the copied entities place and of the blocks placed in these. Says nothing where there
+        /// are none.
+        /// </summary>
+        private static void SayNotCopied(
+            CadCommandContext c,
+            DxfDatabase source,
+            IEnumerable<DxfEntity> copied,
+            DxfBlockTableRecord from = null
+        )
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var blocks = new List<DxfBlockTableRecord>();
+            var waiting = new Stack<DxfEntity>(copied);
+
+            void Take(DxfBlockTableRecord block)
+            {
+                // By its name: a drawing without handles has none to tell blocks apart by.
+                if (block != null && seen.Add(block.Name))
+                {
+                    blocks.Add(block);
+
+                    foreach (DxfEntity entity in block)
+                    {
+                        waiting.Push(entity);
+                    }
+                }
+            }
+
+            Take(from);
+
+            while (waiting.Count > 0)
+            {
+                Take((waiting.Pop() as DxfBlockReference)?.BlockTableRecord);
+            }
+
+            if (source.UnreadEntitiesNotCopied(blocks) is string said)
+            {
+                c.Write(said);
+            }
+        }
+
+        /// <summary>
         /// Defines a block of the drawing again from another drawing's block, or from its model space where none is given: the
         /// old entities erased, the other's copied in with what they bring, its base point (the other's $INSBASE for a whole
         /// drawing) and unit taken. A block the copies bring that the drawing has already stays the drawing's own.
         /// </summary>
-        private static void Redefine(DxfBlockTableRecord record, DxfDatabase other, DxfBlockTableRecord from)
+        internal static void Redefine(DxfBlockTableRecord record, DxfDatabase other, DxfBlockTableRecord from)
         {
             foreach (DxfEntity old in record.ToList())
             {
@@ -1840,6 +1881,32 @@ namespace OpenCAD2D
             Keep(() => to.Units = from.Units, to.Units != from.Units);
             Keep(() => to.Explodable = from.Explodable, to.Explodable != from.Explodable);
             Keep(() => to.BlockScaling = from.BlockScaling, to.BlockScaling != from.BlockScaling);
+        }
+
+        /// <summary>Makes a block annotative, or not; a drawing older than R2007 holds no annotative blocks and is left as it is.</summary>
+        internal static void KeepAnnotative(DxfBlockTableRecord record, bool annotative)
+        {
+            if (annotative)
+            {
+                Keep(() => record.Annotative = DxfAnnotativeStates.True, record.Annotative != DxfAnnotativeStates.True);
+                return;
+            }
+
+            // GeometryHelper throws NotSupportedException on setting Annotative = False on a block; AutoCAD 2021 clears
+            // it by setting the second 1070 of AcadAnnotative's AnnotativeData to 0 (and removing AcadAnnoPO).
+            Keep(
+                () =>
+                    record.XData = new[]
+                    {
+                        new DxfTypedValue(1001, "AcadAnnotative"),
+                        new DxfTypedValue(1000, "AnnotativeData"),
+                        new DxfTypedValue(1002, "{"),
+                        new DxfTypedValue(1070, "1"),
+                        new DxfTypedValue(1070, "0"),
+                        new DxfTypedValue(1002, "}"),
+                    },
+                record.Annotative == DxfAnnotativeStates.True
+            );
         }
 
         /// <summary>
@@ -2371,6 +2438,16 @@ namespace OpenCAD2D
                 if (!block.Explodable)
                 {
                     throw new InvalidOperationException("The block " + name + " may not be exploded.");
+                }
+
+                // What the scales given would lose: the block is left inserted, not exploded.
+                string left = LostByExploding(insert);
+
+                if (left != null)
+                {
+                    c.Write(left + ": the block reference is left as it is.");
+                    FillInsert(s, space, insert, block, values);
+                    return;
                 }
 
                 var explodedDimensions = new List<DxfDimension>();
@@ -3100,6 +3177,18 @@ namespace OpenCAD2D
             WriteBlockFile(c, request);
         }
 
+        /// <summary>Erases every group of the copy of a drawing written whole, as AutoCAD 2021's WBLOCK * writes none, named or not.</summary>
+        private static void LeaveOutGroups(DxfDatabase target)
+        {
+            foreach (
+                DxfGroup group in target.GroupDictionary?.Select(e => e.Value).OfType<DxfGroup>().ToList()
+                    ?? new List<DxfGroup>()
+            )
+            {
+                group.Erase();
+            }
+        }
+
         /// <summary>
         /// Writes the new drawing a request describes: for objects or a block, from the presenter's metric template with the
         /// base point or block origin at the origin; for the entire drawing, a copy of the drawing preserving its header
@@ -3193,8 +3282,9 @@ namespace OpenCAD2D
 
                     if (request.Source == CadWriteBlockSource.EntireDrawing)
                     {
-                        target = DxfDatabase.Parse(c.Database.ToText());
+                        target = CadDrawingFile.StateOf(c.Database);
                         PurgeAllUnusedSymbols(target);
+                        LeaveOutGroups(target);
                         Keep(() => target.Insunits = units, target.Insunits != units);
                         writtenCount = target.ModelSpace.Count;
                     }
@@ -3247,7 +3337,8 @@ namespace OpenCAD2D
                         Directory.CreateDirectory(folder);
                     }
 
-                    leftOut = CadDrawingFile.Save(target, full);
+                    var told = new List<string>();
+                    leftOut = CadDrawingFile.Save(target, full, null, told, null);
                     GeometryHelperLog.Info(
                         "CadCommands: WBLOCK wrote "
                             + writtenCount.ToString(CultureInfo.InvariantCulture)
@@ -3256,6 +3347,22 @@ namespace OpenCAD2D
                             + "."
                     );
                     fileWritten = true;
+
+                    foreach (string sentence in told)
+                    {
+                        c.Write(sentence);
+                    }
+
+                    // A file of the whole drawing keeps them as the drawing does; one of a block or of objects takes copies.
+                    if (request.Source != CadWriteBlockSource.EntireDrawing)
+                    {
+                        SayNotCopied(
+                            c,
+                            c.Database,
+                            entities,
+                            blockName == null ? null : c.Database.BlockTable[blockName]
+                        );
+                    }
                 }
                 catch (Exception exception)
                     when (exception is IOException

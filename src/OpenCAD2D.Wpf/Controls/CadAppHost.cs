@@ -380,6 +380,9 @@ namespace OpenCAD2D.Wpf
                 // The window answers while a drawing is read and drawn; the drawing given here is shown once the window runs.
                 model.OpensInBackground = true;
 
+                // A drawing open here is told to others as AutoCAD tells it, and one another has open is asked about.
+                model.LocksFiles = true;
+
                 // The progress meter is seen to move while SAVE writes a drawing on the window's thread.
                 model.RepaintsProgress = true;
 
