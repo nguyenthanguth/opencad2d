@@ -1677,7 +1677,7 @@ sample = synth.generate(7, crowding=0.5, image="plate7.png")   # a plate with 6 
 round(sample.score, 4)                              # 0.9524
 sample.overlaps                                      # 16
 sorted(rule for rule, score in sample.scores.items() if score < 1.0)   # ['gap-word-line', 'gap-word-word']
-len(sample.coco["annotations"]), sample.coco["images"][0]["height"]   # (33, 1599)
+len(sample.coco["annotations"]), sample.coco["images"][0]["height"]   # (33, 1607)
 sample.drawing.layouts["Plate A3"].viewports         # 1
 sheet = synth.generate(7, crowding=0.5, image="sheet7.png", layout=synth.SHEET, masks=True)
 sheet.masks.classes.shape, sheet.coco["images"][0]["height"]   # ((905, 1280), 905)

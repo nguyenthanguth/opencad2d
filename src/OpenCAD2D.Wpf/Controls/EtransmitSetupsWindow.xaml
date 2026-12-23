@@ -61,7 +61,7 @@
             <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,10">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
-                        Style="{StaticResource StylePrimaryButton}"
+                        Style="{StaticResource GhCloseButton}"
                         Content="Close"
                         Padding="14,5"
                         MinWidth="75"

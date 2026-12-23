@@ -78,6 +78,9 @@ namespace OpenCAD2D.Remote.UnitTest
             return (harness, document, harness.Connect().Documents.Single(), note, table);
         }
 
+        private static string[] Names(CadDocument document) =>
+            CadMLeaderStyleEditor.Styles(document.Database).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToArray();
+
         [Fact]
         public void TheMultileaderStyles_AreTheDrawingsOwn_SortedIgnoringCase_WithTheirSettings()
         {
@@ -185,14 +188,15 @@ namespace OpenCAD2D.Remote.UnitTest
 
                 var again = (DxfMLeader)document.FindEntity(made);
                 Assert.Equal(before, again.ArrowSymbol.Name);
-                // A commit carries no style object, as before: the new leader names none, and keeps the settings it was drawn with.
-                Assert.Null(again.MLeaderStyle);
+                // The style the copy carries is the drawing's own of its name: no second one is made.
+                Assert.Equal("Zeta", again.MLeaderStyle);
+                Assert.Equal(new[] { "alpha", "Standard", "Zeta" }, Names(document));
                 Assert.Equal(before, ((DxfMLeader)document.FindEntity(note)).ArrowSymbol.Name);
             }
         }
 
         [Fact]
-        public void ACopyCommittedIntoADrawingWithoutItsStyle_MakesNoStyleThere()
+        public void ACopyCommittedIntoADrawingWithoutItsStyle_BringsTheStyleWithItsSettings_AndUndoTakesBothOut()
         {
             var harness = new Harness();
             var host = new TestHost();
@@ -209,8 +213,22 @@ namespace OpenCAD2D.Remote.UnitTest
                 into.Insert(from.GetObject(note));
                 string made = Assert.Single(into.CommitChanges());
 
-                Assert.Empty(CadMLeaderStyleEditor.Styles(bare.Database));
-                Assert.Equal("_Dot", ((DxfMLeader)bare.FindEntity(made)).ArrowSymbol?.Name);
+                // As AutoCAD brings a style with the multileader that is copied.
+                Assert.Equal(new[] { "Zeta" }, Names(bare));
+                var leader = (DxfMLeader)bare.FindEntity(made);
+                Assert.Equal("Zeta", leader.MLeaderStyle);
+                Assert.Equal("_Dot", leader.ArrowSymbol?.Name);
+                CadMLeaderStyleSettings brought = CadMLeaderStyleSettings.Of(
+                    CadMLeaderStyleEditor.Find(bare.Database, "Zeta")
+                );
+                Assert.Equal(3.5, brought.TextHeight, 9);
+                Assert.Equal(4.0, brought.ArrowSize, 9);
+                Assert.Equal(10.0, brought.Scale, 9);
+                Assert.Equal("Dot", brought.Arrowhead);
+
+                Assert.True(bare.Undo());
+                Assert.Empty(Names(bare));
+                Assert.Null(bare.FindEntity(made));
             }
         }
 

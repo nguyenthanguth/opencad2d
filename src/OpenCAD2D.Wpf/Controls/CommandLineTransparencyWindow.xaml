@@ -63,6 +63,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
                     <Button
                         Style="{StaticResource GhDialogButton}"
+                        Padding="14,5"
                         MinWidth="75"
                         Content="OK"
                         IsDefault="True"
@@ -70,6 +71,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
+                        Padding="14,5"
                         MinWidth="75"
                         Margin="8,0,0,0"
                         Content="Cancel"

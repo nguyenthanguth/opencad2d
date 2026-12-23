@@ -967,6 +967,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// hidden, the canvas is as tall as under a floating one, 93 px more than over a docked one.
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
+    [Trait("Category", "Timing")]
     public sealed class CommandLineFloatingSpeedTests
     {
         private readonly ITestOutputHelper _output;
