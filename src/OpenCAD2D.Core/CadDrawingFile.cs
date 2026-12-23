@@ -886,7 +886,7 @@ namespace OpenCAD2D
         /// drawing held is let go for that alone; what it gives is disposed once the file is there. Null for nothing.
         /// </summary>
         [ThreadStatic]
-        internal static Func<string, IDisposable> Replacing;
+        internal static Func<string, CadDocument.LetGoFor> Replacing;
 
         /// <summary>
         /// Writes a file so that it is never half written: <paramref name="write"/> writes it to a temporary file beside it (a
@@ -945,9 +945,14 @@ namespace OpenCAD2D
 
                 finished = true;
 
-                using (Replacing?.Invoke(resolved))
+                using (CadDocument.LetGoFor letGo = Replacing?.Invoke(resolved))
                 {
                     PutInPlace(temporary, target, keepBackup, replace, ref keepTemporary);
+
+                    if (letGo != null)
+                    {
+                        letGo.Placed = true;
+                    }
                 }
 
                 // Explorer can miss the notices of the replace and show the old names until it is refreshed.

@@ -523,7 +523,7 @@ the next open.
 A hold can be lost while the drawing is open: the machine sleeps, or a network share drops the connection, and another
 program then opens the file and saves it. A save does not take that work away. Before it writes, the app asks for the
 file's size, time and identity (the volume's number for the file, which a save that puts a new file in place changes).
-Another size, or another time and identity, or, where the hold no longer answers, another of either, means that another
+Another size, or another time and identity, or, where the hold no longer answers, another time, means that another
 program wrote the file: the command line says "D:\plan.dwg was changed by another program after the hold on it was
 lost.", the drawing is read-only from then on, and Save As keeps your changes in another file. Reading the drawing again
 from its file makes it writable. A file the app still holds is saved as ever, whatever its time says. On a volume that

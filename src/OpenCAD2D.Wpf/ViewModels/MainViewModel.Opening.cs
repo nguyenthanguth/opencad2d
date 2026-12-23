@@ -348,7 +348,16 @@ namespace OpenCAD2D.Wpf
             {
                 if (!told)
                 {
-                    document.UnlockFile();
+                    End(opening);
+
+                    try
+                    {
+                        TellClosed(document);
+                    }
+                    finally
+                    {
+                        Finish(opening, false);
+                    }
                 }
             }
 

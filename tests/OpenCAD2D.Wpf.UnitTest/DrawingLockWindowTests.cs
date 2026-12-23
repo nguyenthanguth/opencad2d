@@ -336,11 +336,13 @@ namespace OpenCAD2D.Wpf.UnitTest
                         (s, e) => frame.Continue = false,
                         Dispatcher.CurrentDispatcher
                     );
-                    model.OpenAsync(path);
+                    Task<bool> opened = model.OpenAsync(path);
                     Dispatcher.PushFrame(frame);
                     timeout.Stop();
 
                     Assert.IsType<InvalidOperationException>(thrown);
+                    Assert.False(model.IsOpening);
+                    Assert.True(opened.IsCompleted);
                     Assert.False(File.Exists(Path.ChangeExtension(path, ".dwl")));
                     AsAutoCadHolds(path).Dispose();
                 }

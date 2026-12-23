@@ -325,11 +325,13 @@ namespace OpenCAD2D.UnitTest
                 program,
                 "param($dll, $drawing, $flag)\n"
                     + "$ErrorActionPreference = 'Stop'\n"
-                    + "trap { Set-Content -LiteralPath $flag -Value $_; exit 1 }\n"
+                    + "function Tell($what) { Set-Content -LiteralPath \"$flag.new\" -Value $what; "
+                    + "Move-Item -LiteralPath \"$flag.new\" -Destination $flag }\n"
+                    + "trap { Tell $_; exit 1 }\n"
                     + "$lock = [Reflection.Assembly]::LoadFrom($dll).GetType('OpenCAD2D.CadDrawingLock')\n"
                     + "$take = $lock.GetMethod('Take', [Reflection.BindingFlags]'Static, NonPublic')\n"
                     + "$held = $take.Invoke($null, @($drawing, $true))\n"
-                    + "Set-Content -LiteralPath $flag -Value held\n"
+                    + "Tell held\n"
                     + "Start-Sleep -Seconds 60\n"
             );
             var start = new ProcessStartInfo(
@@ -478,6 +480,8 @@ namespace OpenCAD2D.UnitTest
         // The time alone, as a sync client changes it: the handle is asked.
         [InlineData(10, 1, 5, 10, 2, 5, true, false)]
         [InlineData(10, 1, 5, 10, 2, 5, false, true)]
+        // The index alone, as a share that numbers its files anew after a restart gives it.
+        [InlineData(10, 1, 5, 10, 1, 6, false, false)]
         // A file system with no index to trust: by size and time, and never refused while the handle answers.
         [InlineData(10, 1, 0, 10, 2, 6, true, false)]
         [InlineData(10, 1, 5, 10, 2, 0, true, false)]
@@ -527,11 +531,14 @@ namespace OpenCAD2D.UnitTest
 
         private sealed class While : IProgress<double>
         {
-            private readonly Action _told;
+            private readonly Action<double> _told;
 
-            public While(Action told) => _told = told;
+            public While(Action told)
+                : this(value => told()) { }
 
-            public void Report(double value) => _told();
+            public While(Action<double> told) => _told = told;
+
+            public void Report(double value) => _told(value);
         }
 
         [Theory]
@@ -551,6 +558,120 @@ namespace OpenCAD2D.UnitTest
             Assert.False(CanWrite(path));
             Assert.Equal(2, CadDocument.Open(path).EntityCount);
             document.UnlockFile();
+        }
+
+        [Theory]
+        [InlineData("plan.dwg")]
+        [InlineData("plan.dxf")]
+        public void AnotherDrawingSavedDuringASave_IsSaved_AndSoIsTheFirst(string name)
+        {
+            string path = Drawing(name);
+            string other = Drawing(name);
+            CadDocument document = CadDocument.Open(path);
+            CadDocument second = CadDocument.Open(other);
+            document.LockFile();
+            second.LockFile();
+            Draw(document);
+            Draw(second);
+
+            document.SaveAs(
+                path,
+                new While(() =>
+                {
+                    if (second.IsModified)
+                    {
+                        second.Save();
+                    }
+                })
+            );
+
+            Assert.False(CanWrite(path));
+            Assert.False(CanWrite(other));
+            Assert.Equal(2, CadDocument.Open(path).EntityCount);
+            Assert.Equal(2, CadDocument.Open(other).EntityCount);
+            document.UnlockFile();
+            second.UnlockFile();
+        }
+
+        [Fact]
+        public void ASaveThatFailsWithItsFileInPlace_DoesNotBarTheNext()
+        {
+            string path = Drawing("plan.dxf");
+            CadDocument document = CadDocument.Open(path);
+            document.LockFile();
+            Draw(document);
+            Assert.Throws<InvalidOperationException>(() =>
+                document.SaveAs(
+                    path,
+                    new While(value =>
+                    {
+                        if (value >= 1.0)
+                        {
+                            throw new InvalidOperationException("The caller's fault.");
+                        }
+                    })
+                )
+            );
+            Assert.Equal(2, CadDocument.Open(path).EntityCount);
+            Draw(document);
+
+            document.Save();
+
+            Assert.Equal(3, CadDocument.Open(path).EntityCount);
+            document.UnlockFile();
+        }
+
+        [Fact]
+        public void AFileAnotherTookAndWroteDuringASave_IsNotTakenForTheDrawingsOwn()
+        {
+            string path = Drawing();
+            CadDocument document = CadDocument.Open(path);
+            document.LockFile();
+            Draw(document);
+            FileStream another = null;
+
+            Assert.ThrowsAny<IOException>(() =>
+                document.SaveAs(
+                    path,
+                    new While(() =>
+                    {
+                        if (another == null)
+                        {
+                            LoseTheHold(document);
+                            // On a thread of its own, as another program's save knows nothing of this one.
+                            var saving = new System.Threading.Thread(() => SavedByAnother(path));
+                            saving.Start();
+                            saving.Join();
+                            another = AsAutoCadHolds(path);
+                        }
+                    })
+                )
+            );
+            byte[] theirs;
+
+            using (another)
+            {
+                theirs = new byte[another.Length];
+                Assert.Equal(theirs.Length, another.Read(theirs, 0, theirs.Length));
+            }
+
+            Assert.Throws<UnauthorizedAccessException>(() => document.Save());
+            Assert.Equal(theirs, File.ReadAllBytes(path));
+            document.UnlockFile();
+        }
+
+        [Fact]
+        public void ADrawingClosedDuringItsOwnSave_IsLetGo()
+        {
+            string path = Drawing();
+            CadDocument document = CadDocument.Open(path);
+            document.LockFile();
+            Draw(document);
+
+            document.SaveAs(path, new While(() => document.UnlockFile()));
+
+            Assert.True(CanWrite(path));
+            Assert.False(File.Exists(Note(path, ".dwl")));
         }
 
         [Theory]

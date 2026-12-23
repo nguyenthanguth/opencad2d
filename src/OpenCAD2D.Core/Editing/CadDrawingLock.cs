@@ -32,6 +32,7 @@ namespace OpenCAD2D
         private FileStream _drawing;
         private FileStream _dwl;
         private FileStream _dwl2;
+        private bool _closed;
 
         // The time, size and index of the file as the lock last knew them: as it was taken, held or not, then as each save of
         // the drawing left it.
@@ -182,8 +183,9 @@ namespace OpenCAD2D
         /// <summary>
         /// Whether a file is not the one that was held. Another size, or both another time and another index, is another's
         /// writing whatever the handle says: a file really held can be neither resized nor replaced, and Windows answers for a
-        /// handle whose connection to a share is gone out of what it kept. The time alone, or the index alone, is so only where
-        /// the handle no longer answers: a sync client sets the time of a file held. An index of 0 is none to go by.
+        /// handle whose connection to a share is gone out of what it kept. The time alone is so only where the handle no longer
+        /// answers: a sync client sets the time of a file held. The index alone is not: a share may number its files anew as
+        /// it starts again. An index of 0 is none to go by.
         /// </summary>
         internal static bool Changed(
             (long Written, long Size, ulong Index) held,
@@ -199,7 +201,7 @@ namespace OpenCAD2D
                 return true;
             }
 
-            return (touched || replaced) && !answers();
+            return touched && !answers();
         }
 
         /// <summary>
@@ -300,10 +302,10 @@ namespace OpenCAD2D
             _drawing = null;
         }
 
-        /// <summary>Holds the drawing file again after <see cref="Release"/>.</summary>
+        /// <summary>Holds the drawing file again after <see cref="Release"/>; not once the drawing is closed, as it may be during its own save.</summary>
         internal void Hold()
         {
-            if (_drawing != null)
+            if (_drawing != null || _closed)
             {
                 return;
             }
@@ -356,6 +358,7 @@ namespace OpenCAD2D
         /// <summary>Lets the drawing go and removes the notes written for it.</summary>
         public void Dispose()
         {
+            _closed = true;
             Release();
             Remove(ref _dwl);
             Remove(ref _dwl2);

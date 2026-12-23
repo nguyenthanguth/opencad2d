@@ -166,23 +166,38 @@ namespace OpenCAD2D
             }
         }
 
-        // The file let go while another takes its place, and held again with that.
-        private sealed class LetGoFor : IDisposable
+        /// <summary>The file let go while another takes its place, and held again with that.</summary>
+        internal sealed class LetGoFor : IDisposable
         {
             private readonly CadDrawingLock _lock;
 
-            public LetGoFor(CadDrawingLock held)
+            internal LetGoFor(CadDrawingLock held)
             {
                 _lock = held;
                 held.Release();
             }
 
-            public void Dispose() => _lock.Hold();
+            /// <summary>Set once the new file is in place: the hold then goes by it. One that failed may have left another's file there.</summary>
+            internal bool Placed { get; set; }
+
+            public void Dispose()
+            {
+                if (Placed)
+                {
+                    // Before the hold, so that what another writes before it is taken is noticed.
+                    _lock.Wrote();
+                }
+
+                _lock.Hold();
+            }
         }
 
         private sealed class Rehold : IDisposable
         {
             private readonly CadDrawingLock _lock;
+
+            // Another drawing saved during this save, from its progress say, puts back what this one set.
+            private readonly Func<string, LetGoFor> _outer = CadDrawingFile.Replacing;
 
             public Rehold(CadDrawingLock held)
             {
@@ -191,18 +206,10 @@ namespace OpenCAD2D
                     CadPaths.CompareFiles(held.Path, path) == CadFileComparison.Same ? new LetGoFor(held) : null;
             }
 
-            // Set once the file is written: the hold then knows it as it is now.
-            public bool Written { get; set; }
-
             public void Dispose()
             {
-                CadDrawingFile.Replacing = null;
+                CadDrawingFile.Replacing = _outer;
                 _lock.Hold();
-
-                if (Written)
-                {
-                    _lock.Wrote();
-                }
             }
         }
     }
