@@ -113,7 +113,14 @@ namespace OpenCAD2D.Mcp
                     McpOutput.WithOutputFolder(target, () => drawing.Save(target));
                 }
 
-                return Describe(drawing);
+                DrawingResult result = Describe(drawing);
+
+                if (drawing is LocalBackend local && local.Document.LeftOutOfDxf.Count > 0)
+                {
+                    result.LeftOut = local.Document.LeftOutOfDxf;
+                }
+
+                return result;
             });
 
         [McpServerTool(Name = "info", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
