@@ -91,6 +91,8 @@ namespace OpenCAD2D.Mcp
 
         public bool IsModified => Document.IsModified;
 
+        public string ReadOnlyReason => Document.IsReadOnly ? Document.ReadOnlyReason : null;
+
         public string CurrentLayout => Document.CurrentLayout;
 
         public string CurrentLayer => Document.CurrentLayer;

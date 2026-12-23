@@ -328,6 +328,20 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> QuickSave(CadCommandContext c)
         {
+            // AutoCAD 2021 says this alone and offers no Save As: SAVE or SAVEAS saves it elsewhere.
+            if (c.Document.IsReadOnly)
+            {
+                c.Write(CadDrawingLock.WriteProtected);
+
+                // A person gets AutoCAD's box too; a script, a routine or a program only the line.
+                if (c.Session.FileDialogs)
+                {
+                    c.Session.Request("ALERT", null, CadDrawingLock.WriteProtectedNotice);
+                }
+
+                yield break;
+            }
+
             if (c.Document.HasFile)
             {
                 try

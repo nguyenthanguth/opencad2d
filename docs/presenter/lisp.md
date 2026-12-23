@@ -2311,6 +2311,9 @@ The document's `ActiveSpace` is 1 (`acModelSpace`) in model space and 0 (`acPape
 values other than 0 and 1 as the presenter's own choice), and `PaperSpace` is the block of the current layout.
 Its `Name` is the file name with its extension, `FullName` the path with the name, and `Path` the folder with no
 separator at its end. Setting `ActiveLayer` to a layer's object makes it the current layer, as SETVAR of CLAYER does.
+`ReadOnly` is `:vlax-true` for a drawing [opened read-only](app.md#drawings-in-use-and-read-only-drawings), whose
+`Save`, and `SaveAs` to its own file, give `Automation Error. Error saving the document`; the variable `WRITESTAT`
+reads 0 there and 1 otherwise.
 
 #### Collections
 
@@ -2375,7 +2378,7 @@ older `vlax-get-property`, `vlax-put-property` and `vlax-invoke-method`, and the
 | Object | Properties | Methods |
 |---|---|---|
 | application | `ActiveDocument`, `Application` | `Update`, `ZoomExtents`, `ZoomAll`, `ZoomWindow`, `ZoomCenter`, `ZoomScaled`, `ZoomPrevious` |
-| document | `Application`, `ActiveSpace` (writable), `ActiveLayer` (writable), `ModelSpace`, `PaperSpace`, `Blocks`, `Layers`, `TextStyles`, `Linetypes`, `DimStyles`, `SelectionSets`, `ActiveSelectionSet`, `PickfirstSelectionSet`, `Layouts`, `ActiveLayout` (writable), `Name`, `FullName`, `Path` | `StartUndoMark`, `EndUndoMark`, `GetVariable`, `SetVariable`, `Regen`, `HandleToObject`, `ObjectIdToObject`, `PurgeAll`, `Save`, `SaveAs`, `SendCommand` |
+| document | `Application`, `ActiveSpace` (writable), `ActiveLayer` (writable), `ModelSpace`, `PaperSpace`, `Blocks`, `Layers`, `TextStyles`, `Linetypes`, `DimStyles`, `SelectionSets`, `ActiveSelectionSet`, `PickfirstSelectionSet`, `Layouts`, `ActiveLayout` (writable), `Name`, `FullName`, `Path`, `ReadOnly` | `StartUndoMark`, `EndUndoMark`, `GetVariable`, `SetVariable`, `Regen`, `HandleToObject`, `ObjectIdToObject`, `PurgeAll`, `Save`, `SaveAs`, `SendCommand` |
 | a collection | `Count`, `Application`, `ObjectName` and `Handle` of a table | `Item`; `Add` of `SelectionSets`, `Layers`, `Blocks` (`Origin`, `Name`), `TextStyles`, `Linetypes`, `DimStyles` and `Layouts` |
 | a layout | `Name`, `TabOrder`, `ModelType`, `Block`, `Application` | |
 | a selection set | `Name`, `Count`, `Application` | `Item`, `Clear`, `Delete`, `AddItems`, `RemoveItems`, `Select`, `SelectAtPoint`, `Highlight`, `Update` |

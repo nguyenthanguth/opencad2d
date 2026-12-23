@@ -38,6 +38,9 @@ namespace OpenCAD2D.Mcp
                 return 0;
             }
 
+            // A drawing this server edits is told to others as AutoCAD tells it.
+            options.LocksFiles = true;
+
             // The protocol owns the real standard output: a stray line written by anything else would break it.
             Console.SetOut(Console.Error);
 

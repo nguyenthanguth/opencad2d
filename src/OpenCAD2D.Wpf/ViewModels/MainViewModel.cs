@@ -575,7 +575,10 @@ namespace OpenCAD2D.Wpf
                     && System.IO.Path.IsPathRooted(_current.Document.FileName)
                         ? _current.Document.FileName
                         : _current.Document.Title;
-                string title = (_current.Info(_extensions)?.Title ?? named) + (HasUnsavedChanges ? "*" : string.Empty);
+                string title =
+                    (_current.Info(_extensions)?.Title ?? named)
+                    + (_current.Document.IsReadOnly ? " - Read Only" : string.Empty)
+                    + (HasUnsavedChanges ? "*" : string.Empty);
                 CadSpace space = Space;
                 return space == null || space.IsModel ? title : title + " · " + space.Name;
             }
@@ -874,7 +877,7 @@ namespace OpenCAD2D.Wpf
         /// reads it and saved back as a DWG. It lists the other DWG and DXF files of its folder. A file that
         /// cannot be read leaves the drawing shown as it was and says why on the command line. Each extension is told of the
         /// document before it is shown (<see cref="CadWorkspaceExtension.DocumentOpened"/>). Where
-        /// <see cref="OpensInBackground"/> is set, a file not open yet is opened as <see cref="OpenAsync"/> opens it.
+        /// <see cref="OpensInBackground"/> is set, a file not open yet is opened as <see cref="OpenAsync(string)"/> opens it.
         /// </summary>
         /// <param name="path">The path of the file.</param>
         /// <returns>True when the file is shown, or, opened in the background, when its opening has started or waits its turn.</returns>
@@ -884,7 +887,7 @@ namespace OpenCAD2D.Wpf
         /// <see cref="Open(string)"/>, a file not open yet read and drawn in the background or at once; the opening in the
         /// background it started or joined, null for none.
         /// </summary>
-        private bool Open(string path, bool inBackground, out Opening opening)
+        private bool Open(string path, bool inBackground, out Opening opening, bool readOnly = false)
         {
             opening = null;
 
@@ -913,7 +916,7 @@ namespace OpenCAD2D.Wpf
                 // Dropped with others opening: shown in its turn, so that the last of the drop is the one shown at the end.
                 if (inBackground && _opening != null)
                 {
-                    return StartOpening(full, out opening);
+                    return StartOpening(full, out opening, readOnly);
                 }
 
                 Show(open);
@@ -923,9 +926,22 @@ namespace OpenCAD2D.Wpf
 
             if (inBackground)
             {
-                return StartOpening(full, out opening);
+                return StartOpening(full, out opening, readOnly);
             }
 
+            string taken = TakenBy(full, readOnly);
+
+            if (taken != null)
+            {
+                if (!ReadOnlyWanted(taken))
+                {
+                    return false;
+                }
+
+                readOnly = true;
+            }
+
+            (long, long)? read = LocksFiles && !readOnly ? CadDrawingLock.Stamp(full) : null;
             CadDocument document;
 
             try
@@ -937,12 +953,17 @@ namespace OpenCAD2D.Wpf
                 return OpenRecovered(full, ex);
             }
 
+            if (readOnly)
+            {
+                document.OpenedReadOnly(taken);
+            }
+
             foreach (CadWorkspaceExtension extension in _extensions)
             {
                 extension.DocumentOpened(document);
             }
 
-            return ShowOpened(full, known, document, null);
+            return ShowOpened(full, known, document, null, read);
         }
 
         /// <summary>
@@ -969,8 +990,28 @@ namespace OpenCAD2D.Wpf
         /// Shows a document just opened from a file, its extensions told already: listed under the file, its folder's files
         /// listed, the lines its fonts said while it was drawn on a worker thread written, then the line that it is open.
         /// </summary>
-        private bool ShowOpened(string full, KnownFile known, CadDocument document, IReadOnlyList<string> said)
+        private bool ShowOpened(
+            string full,
+            KnownFile known,
+            CadDocument document,
+            IReadOnlyList<string> said,
+            (long Written, long Size)? read
+        )
         {
+            // Asked again just before the drawing is held: the file may have been taken, or written, while it was read.
+            string meanwhile = TakenMeanwhile(document, read);
+
+            if (meanwhile != null)
+            {
+                if (!ReadOnlyWanted(meanwhile))
+                {
+                    TellClosed(document);
+                    return false;
+                }
+
+                document.OpenedReadOnly(meanwhile);
+            }
+
             known = known ?? new KnownFile(full, System.IO.Path.GetDirectoryName(full));
             Attach(known, document);
             _files[full] = known;
@@ -995,6 +1036,7 @@ namespace OpenCAD2D.Wpf
                     + " layers."
             );
             SayReadLosses(document);
+            SayOpenedReadOnly(document.ReadOnlyReason);
             NoteRecentFile(full);
             LocateSheetSetOf(known);
             OfferMissingFonts(document);
@@ -1046,6 +1088,7 @@ namespace OpenCAD2D.Wpf
                     ? "Open drawings"
                     : System.IO.Path.GetDirectoryName(document.FileName);
             CadDocument replaced = null;
+            string meanwhile = null;
 
             if (!_files.TryGetValue(key, out KnownFile known) || known.Document != document)
             {
@@ -1092,6 +1135,13 @@ namespace OpenCAD2D.Wpf
                     }
 
                     known = new KnownFile(key, folder);
+                    meanwhile = TakenMeanwhile(document);
+
+                    if (meanwhile != null)
+                    {
+                        document.OpenedReadOnly(meanwhile);
+                    }
+
                     Attach(known, document);
                     _files[key] = known;
                     NoteCreated(document);
@@ -1116,6 +1166,7 @@ namespace OpenCAD2D.Wpf
                     + Count(document.Layers.Count)
                     + " layers."
             );
+            SayOpenedReadOnly(meanwhile);
         }
 
         /// <summary>
@@ -2008,6 +2059,18 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            if (_current.Document.IsReadOnly)
+            {
+                Say(CadDrawingLock.WriteProtected);
+
+                if (!_savingMany)
+                {
+                    Warn(CadDrawingLock.WriteProtectedNotice);
+                }
+
+                return false;
+            }
+
             if (!_current.Document.HasFile)
             {
                 if (SaveAsRequested == null)
@@ -2647,6 +2710,11 @@ namespace OpenCAD2D.Wpf
         private void Attach(KnownFile file, CadDocument document)
         {
             file.Document = document;
+
+            if (LocksFiles)
+            {
+                document.LockFile();
+            }
 
             if (file.OpenOrder == 0)
             {
@@ -4372,6 +4440,7 @@ namespace OpenCAD2D.Wpf
                         {
                             IsCurrent = item.File == _current,
                             HasUnsavedChanges = item.File.Document != null && item.File.Document.IsModified,
+                            IsReadOnly = item.File.Document?.IsReadOnly ?? false,
                             Right = item.Info?.Right,
                             State = StateOf(item.File, item.Info),
                             IsOpen = item.File.Document != null,

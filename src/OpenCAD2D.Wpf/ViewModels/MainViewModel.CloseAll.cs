@@ -34,32 +34,21 @@ namespace OpenCAD2D.Wpf
                 .OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(f => f.Path, StringComparer.Ordinal)
                 .ToList();
-            int saved = 0;
-            bool all = true;
-
-            foreach (KnownFile file in changed)
-            {
-                if (SaveFile(file))
-                {
-                    saved++;
-                }
-                else
-                {
-                    all = false;
-                }
-            }
+            List<KnownFile> failed = SaveEach(changed);
+            int saved = changed.Count - failed.Count;
 
             if (shown != null && shown != _current && shown.Document != null)
             {
                 Show(shown);
             }
 
+            SayNotSaved(failed);
             Say(
                 changed.Count == 0 ? "No drawing has changes to save."
                 : saved == 1 ? "Saved 1 drawing."
                 : "Saved " + Count(saved) + " drawings."
             );
-            return all;
+            return failed.Count == 0;
         }
     }
 }

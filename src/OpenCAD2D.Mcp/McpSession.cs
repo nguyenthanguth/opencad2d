@@ -73,7 +73,7 @@ namespace OpenCAD2D.Mcp
         {
             if (Options.File != null)
             {
-                _file = LocalBackend.Open(Options.File);
+                _file = OpenFile(McpKit.FullPath(Options.File));
             }
         }
 
@@ -307,7 +307,41 @@ namespace OpenCAD2D.Mcp
             }
 
             EnsureCanReplace(discard);
-            Replace(LocalBackend.Open(full), discard);
+
+            // The same file opened again: let go first, or this server's own hold would read as another's.
+            LocalBackend held =
+                _file is LocalBackend mine
+                && mine.Path != null
+                && CadPaths.CompareFiles(mine.Path, full) == CadFileComparison.Same
+                    ? mine
+                    : null;
+            held?.Unlock();
+
+            try
+            {
+                Replace(OpenFile(full), discard);
+            }
+            catch when (Locks && held != null && ReferenceEquals(_file, held))
+            {
+                held.Lock();
+                throw;
+            }
+        }
+
+        // A server that only reads holds nothing: its drawing stays the user's to edit and save.
+        private bool Locks => Options.LocksFiles && !Options.ReadOnly;
+
+        private LocalBackend OpenFile(string full)
+        {
+            (long, long)? read = Locks ? CadDrawingLock.Stamp(full) : null;
+            LocalBackend opened = LocalBackend.Open(full);
+
+            if (Locks)
+            {
+                opened.Lock(read);
+            }
+
+            return opened;
         }
 
         /// <summary>Makes a blank drawing as the drawing the tools work on: in this process, or in the app for <c>--attach</c>.</summary>
@@ -321,7 +355,14 @@ namespace OpenCAD2D.Mcp
             }
 
             EnsureCanReplace(discard);
-            Replace(LocalBackend.New(), discard);
+            LocalBackend made = LocalBackend.New();
+
+            if (Locks)
+            {
+                made.Lock();
+            }
+
+            Replace(made, discard);
         }
 
         private void EnsureCanReplace(bool discard)

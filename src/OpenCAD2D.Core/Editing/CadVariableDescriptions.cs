@@ -363,6 +363,8 @@ namespace OpenCAD2D
                 "The default path type when attaching external references, images and PDF underlays: 0 no path, 1 relative path, 2 full path.",
             ["UOSNAP"] =
                 "Whether object snapping is enabled for attached underlays: 0 off, 1 on, 2 mixed across underlay types. OpenCAD2D keeps the value (PDF underlays follow PDFOSNAP).",
+            ["WRITESTAT"] =
+                "0 when the drawing is open read-only, so that QSAVE does not write over its file, 1 otherwise.",
             ["WIPEOUTFRAME"] = "Whether the frame of a wipeout is shown (1), hidden (0) or shown but not plotted (2).",
             ["XCLIPFRAME"] = "Whether the boundary of a clipped reference is shown (1) or hidden (0).",
             ["PDFFRAME"] = "Whether the frame of an attached PDF underlay is shown (1) or hidden (0).",

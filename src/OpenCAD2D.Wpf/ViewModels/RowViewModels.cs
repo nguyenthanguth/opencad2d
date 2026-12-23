@@ -37,6 +37,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the full path of the file; null for a header.</summary>
         public string Path { get; }
 
+        /// <summary>Gets whether the drawing is open read-only, which the row marks with a lock.</summary>
+        public bool IsReadOnly { get; internal set; }
+
+        /// <summary>Gets what the row says when pointed at: the path, "(read-only)" after that of a drawing open read-only.</summary>
+        public string Tip => IsReadOnly ? Path + " (read-only)" : Path;
+
         /// <summary>Gets the line under the name, such as "DXF · 412 entities"; null for none. A line left to be worked out (<see cref="DetailFrom"/>) is worked out when it is first read.</summary>
         public string Detail
         {

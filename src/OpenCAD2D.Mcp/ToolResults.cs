@@ -16,6 +16,9 @@ namespace OpenCAD2D.Mcp
         public string Path { get; set; }
 
         public bool Modified { get; set; }
+
+        /// <summary>Gets or sets why the drawing is open read-only, so that <c>save</c> needs another path; null where it is not.</summary>
+        public string DrawingReadOnly { get; set; }
     }
 
     /// <summary>What <c>info</c> answers.</summary>
@@ -28,6 +31,9 @@ namespace OpenCAD2D.Mcp
         public string Path { get; set; }
 
         public bool Modified { get; set; }
+
+        /// <summary>Gets or sets why the drawing is open read-only, so that <c>save</c> needs another path; null where it is not.</summary>
+        public string DrawingReadOnly { get; set; }
 
         /// <summary>Gets or sets whether the server refuses every tool that writes.</summary>
         public bool ReadOnly { get; set; }

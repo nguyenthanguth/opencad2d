@@ -30,7 +30,7 @@ namespace OpenCAD2D.Wpf
             (document, space, progress, stop) => document.PrepareDisplay(space, progress, stop);
 
         /// <summary>
-        /// Gets or sets whether <see cref="Open(string)"/> opens a file in the background, as <see cref="OpenAsync"/> does: false, the
+        /// Gets or sets whether <see cref="Open(string)"/> opens a file in the background, as <see cref="OpenAsync(string)"/> does: false, the
         /// default, opens it before returning, as a test or a screenshot needs; the app's window sets it.
         /// </summary>
         public bool OpensInBackground { get; set; }
@@ -77,9 +77,12 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         /// <param name="path">The path of the file.</param>
         /// <returns>True once the file is shown; false where it could not be read or was stopped.</returns>
-        public Task<bool> OpenAsync(string path)
+        public Task<bool> OpenAsync(string path) => OpenAsync(path, false);
+
+        /// <summary>As <see cref="OpenAsync(string)"/>, read-only where <paramref name="readOnly"/> is set.</summary>
+        internal Task<bool> OpenAsync(string path, bool readOnly)
         {
-            bool shown = Open(path, true, out Opening opening);
+            bool shown = Open(path, true, out Opening opening, readOnly);
             return opening != null ? opening.Done.Task : Task.FromResult(shown);
         }
 
@@ -137,7 +140,7 @@ namespace OpenCAD2D.Wpf
         /// thread, its display drawn on a worker thread again, then shown here.
         /// </summary>
         /// <returns>True where it has started, or the file was opening or waiting already, or now waits its turn behind the one opening.</returns>
-        private bool StartOpening(string full, out Opening opening)
+        private bool StartOpening(string full, out Opening opening, bool readOnly)
         {
             Opening running = _opening;
 
@@ -149,7 +152,7 @@ namespace OpenCAD2D.Wpf
                 {
                     // One drawing opens at a time: this one opens when the one opening is shown, so that a drop of several
                     // opens every one of them.
-                    opening = new Opening(full, Dispatcher.CurrentDispatcher, RaiseOpening);
+                    opening = new Opening(full, Dispatcher.CurrentDispatcher, RaiseOpening) { ReadOnly = readOnly };
                     _waiting.Enqueue(opening);
 
                     if (FindOpen(full, out _) == null)
@@ -166,7 +169,7 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            opening = new Opening(full, Dispatcher.CurrentDispatcher, RaiseOpening);
+            opening = new Opening(full, Dispatcher.CurrentDispatcher, RaiseOpening) { ReadOnly = readOnly };
             Begin(opening);
             return true;
         }
@@ -213,7 +216,19 @@ namespace OpenCAD2D.Wpf
             RaiseOpening();
             CancellationToken stop = started.Cancel.Token;
 
-            Task.Run(() => CadDocument.Open(full, started.Reading, stop), stop)
+            bool readOnly = started.ReadOnly;
+
+            // A file another holds is not read before the question about it: asked here, on the worker, as a share that is
+            // slow to answer would hold the window's thread.
+            Task.Run(
+                    () =>
+                    {
+                        started.Taken = TakenBy(full, readOnly);
+                        started.Stamp = LocksFiles && !readOnly ? CadDrawingLock.Stamp(full) : null;
+                        return started.Taken == null ? CadDocument.Open(full, started.Reading, stop) : null;
+                    },
+                    stop
+                )
                 .ContinueWith(
                     read =>
                     {
@@ -253,7 +268,18 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            if (opening.Taken != null)
+            {
+                AskThenRead(opening);
+                return;
+            }
+
             CadDocument document = read.Result;
+
+            if (opening.ReadOnly)
+            {
+                document.OpenedReadOnly(opening.Why);
+            }
 
             foreach (CadWorkspaceExtension extension in _extensions)
             {
@@ -296,6 +322,31 @@ namespace OpenCAD2D.Wpf
                 );
         }
 
+        /// <summary>A file another holds: asked about, and read where it is to be opened read-only.</summary>
+        private void AskThenRead(Opening opening)
+        {
+            bool wanted = ReadOnlyWanted(opening.Taken);
+            opening.Meter.Stop();
+
+            // Esc while the question was up stops it as Esc while it was read does.
+            if (opening.Cancel.IsCancellationRequested)
+            {
+                Stopped(opening);
+            }
+            else if (wanted)
+            {
+                opening.ReadOnly = true;
+                opening.Why = opening.Taken;
+                opening.Taken = null;
+                Begin(opening);
+            }
+            else
+            {
+                End(opening);
+                Finish(opening, false);
+            }
+        }
+
         /// <summary>The display drawn: stopped, or the drawing shown.</summary>
         private void Drawn(Opening opening, CadDocument document, Task drawn, List<string> said)
         {
@@ -329,7 +380,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            Finish(opening, ShowOpened(opening.Path, known, document, said));
+            Finish(opening, ShowOpened(opening.Path, known, document, said, opening.Stamp));
         }
 
         private static void Observe(Task task)
@@ -402,6 +453,18 @@ namespace OpenCAD2D.Wpf
             private readonly double _reading;
 
             public string Path { get; }
+
+            /// <summary>Gets or sets whether the file is opened read-only.</summary>
+            public bool ReadOnly { get; set; }
+
+            /// <summary>Gets or sets why the file cannot be opened to be written, found on the worker; null where it can.</summary>
+            public string Taken { get; set; }
+
+            /// <summary>Gets or sets why it is opened read-only, once the question about it was answered; null where it was not asked.</summary>
+            public string Why { get; set; }
+
+            /// <summary>Gets or sets the time and size of the file before it was read; null where nothing is locked.</summary>
+            public (long Written, long Size)? Stamp { get; set; }
 
             /// <summary>Gets or sets the meter of the status bar the opening moves.</summary>
             public CadProgressMeter Meter { get; set; }

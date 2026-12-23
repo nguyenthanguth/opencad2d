@@ -243,6 +243,9 @@ namespace OpenCAD2D.Mcp
 
         bool IsModified { get; }
 
+        /// <summary>Gets why the drawing is open read-only; null where it is not.</summary>
+        string ReadOnlyReason { get; }
+
         string CurrentLayout { get; }
 
         string CurrentLayer { get; }

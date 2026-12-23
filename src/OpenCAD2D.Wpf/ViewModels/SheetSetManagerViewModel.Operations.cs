@@ -339,7 +339,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Opens the drawings of sheets with each sheet's layout current, as Open does; a drawing open already is shown. A sheet that is
-        /// missing is not opened. The presenter has no read-only drawings, so Open Read-Only opens for editing and says so.
+        /// missing is not opened. Open Read-Only opens the drawing read-only; one open already is shown as it is.
         /// </summary>
         /// <param name="sheets">The rows of the sheets.</param>
         /// <param name="readOnly">Whether Open Read-Only was chosen.</param>
@@ -362,13 +362,8 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                OpenDrawing(sheet.Found.DrawingFile, sheet.Found.LayoutName);
+                OpenDrawing(sheet.Found.DrawingFile, sheet.Found.LayoutName, readOnly);
                 opened = true;
-            }
-
-            if (opened && readOnly)
-            {
-                _main.Say("The presenter has no read-only drawings: the sheet is opened for editing.");
             }
 
             RefreshOpenState();
@@ -516,14 +511,14 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Opens a drawing in the app, or shows it where it is open, and makes a layout of it current. In the background (the app's way) the layout is made current once it is shown.</summary>
-        private void OpenDrawing(string path, string layout)
+        private void OpenDrawing(string path, string layout, bool readOnly = false)
         {
             if (_main.OpensInBackground)
             {
                 // The drawing is shown on the window's thread once drawn; its layout is made current there.
                 Dispatcher window = Dispatcher.CurrentDispatcher;
                 _main
-                    .OpenAsync(path)
+                    .OpenAsync(path, readOnly)
                     .ContinueWith(
                         t =>
                         {
@@ -537,7 +532,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            if (_main.Open(path))
+            if (_main.Open(path, readOnly))
             {
                 ShowLayout(path, layout);
             }

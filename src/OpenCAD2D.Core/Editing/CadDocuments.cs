@@ -9,7 +9,7 @@ namespace OpenCAD2D
     /// The drawings open in the app, as AutoCAD's <c>DocumentManager</c> holds the documents of a session: listed, one made
     /// active, one opened, a new one made from the template, one closed with or without its changes saved. A plugin reaches
     /// it as <see cref="Plugins.CadPluginContext.Documents"/> or <see cref="CadCommandContext.Documents"/>. Every call does
-    /// what the user's action or a Remote call does, through the window's own code: <see cref="Open"/> is File &gt; Open, a
+    /// what the user's action or a Remote call does, through the window's own code: <see cref="Open(string)"/> is File &gt; Open, a
     /// drawing opened already is shown, not read twice; <see cref="Add"/> is QNEW; <see cref="Active"/> set is a click on
     /// the drawing's row of the DRAWINGS list; the close calls are the x of a row once the question is answered.
     /// </summary>
@@ -28,7 +28,7 @@ namespace OpenCAD2D
     /// <para>
     /// Showing another drawing ends the command running in the drawing shown, as it does when the user clicks another row.
     /// A call that would do so while a command runs there is refused instead, so that a plugin's command is not ended under
-    /// its own body: <see cref="Open"/>, <see cref="Add"/> and setting <see cref="Active"/> belong to a button's, a menu's or
+    /// its own body: <see cref="Open(string)"/>, <see cref="Add"/> and setting <see cref="Active"/> belong to a button's, a menu's or
     /// a DRAWINGS row's callback, where no command runs. A command may read the list and close another drawing.
     /// </para>
     /// <para>
@@ -47,7 +47,7 @@ namespace OpenCAD2D
     /// <see cref="DocumentToBeDestroyed"/> while it is still listed and whole, then the drawing shown next is activated, and last
     /// <see cref="DocumentDestroyed"/>, when it is no longer listed; CLOSE does this once the command has ended, as AutoCAD does. A drawing read again from its file
     /// is destroyed and created again. Showing a drawing that is shown already raises none. A handler of these events may read the list
-    /// and the drawings, but a call of <see cref="Open"/>, <see cref="Add"/>, <see cref="Close(CadDocument)"/>, <see cref="CloseAndDiscard"/>,
+    /// and the drawings, but a call of <see cref="Open(string)"/>, <see cref="Add"/>, <see cref="Close(CadDocument)"/>, <see cref="CloseAndDiscard"/>,
     /// <see cref="CloseAndSave"/> or the setting of <see cref="Active"/> from one throws <see cref="InvalidOperationException"/>: the window is in the middle of its own change (this does not apply to <see cref="Idle"/>).
     /// </para>
     /// </remarks>
@@ -339,6 +339,40 @@ namespace OpenCAD2D
             RequireNotBusy("open a drawing", "open the drawing again");
             return _host.Open(path) ?? throw new InvalidOperationException("OpenCAD2D could not open " + path + ".");
         }
+
+        /// <summary>
+        /// Opens a DWG or DXF file as <see cref="Open(string)"/> does, read-only where <paramref name="readOnly"/> is set, as
+        /// AutoCAD's <c>Documents.Open</c> with ReadOnly true: the drawing's <see cref="CadDocument.IsReadOnly"/> is true,
+        /// its file is not held, and it cannot be saved over. A file open already is shown as it is.
+        /// </summary>
+        /// <param name="path">The path of the file.</param>
+        /// <param name="readOnly">Whether to open it read-only.</param>
+        /// <returns>The drawing.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
+        /// <exception cref="ArgumentException">Thrown when the path is empty.</exception>
+        /// <exception cref="InvalidOperationException">Thrown as <see cref="Open(string)"/> does.</exception>
+        public CadDocument Open(string path, bool readOnly)
+        {
+            if (!readOnly)
+            {
+                return Open(path);
+            }
+
+            if (path == null)
+            {
+                throw new ArgumentNullException(nameof(path));
+            }
+
+            Guard.Argument(path.Trim().Length > 0, nameof(path), "Open needs the path of a file.");
+            RequireNotInHandler("open a drawing");
+            RequireWindow("open a drawing");
+            RequireNotBusy("open a drawing", "open the drawing again");
+            return ReadOnlyOpener?.Invoke(path)
+                ?? throw new InvalidOperationException("OpenCAD2D could not open " + path + ".");
+        }
+
+        /// <summary>Gets or sets what the window does to open a file read-only and show it; null where it could not.</summary>
+        internal Func<string, CadDocument> ReadOnlyOpener { get; set; }
 
         /// <summary>
         /// Starts a new drawing and shows it, as QNEW does: from the template, named Drawing1.dwg and then on, with no file of
