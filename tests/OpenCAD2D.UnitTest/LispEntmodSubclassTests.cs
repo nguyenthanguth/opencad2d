@@ -241,5 +241,191 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("nil", Ask(session, "(entmod e)"));
             Assert.Equal(before, Record(session, "spl"));
         }
+
+        [Fact]
+        public void EntmodThatGivesAMinsertANewNormal_AddsNoMarkerOfAClassItLacks()
+        {
+            CadCommandSession session = Made();
+            session.Feed("(entmake '((0 . \"BLOCK\") (2 . \"PLAIN\") (70 . 0) (10 0.0 0.0 0.0)))");
+            session.Feed("(entmake '((0 . \"LINE\") (10 0.0 0.0 0.0) (11 1.0 1.0 0.0)))");
+            session.Feed("(entmake '((0 . \"ENDBLK\")))");
+
+            foreach (string line in new[] { "_.MINSERT", "PLAIN", "300,300", "1", "1", "0", "2", "3", "20", "30" })
+            {
+                session.Feed(line);
+            }
+
+            session.Feed("(setq min (entlast))");
+            Assert.Contains(Record(session, "min"), g => g == "100=AcDbMInsertBlock");
+            Modify(session, "(entmod (subst '(210 0.0 0.0 -1.0) (assoc 210 (entget min)) (entget min)))");
+            List<string> after = Record(session, "min");
+            Assert.Contains(after, g => g.StartsWith("230=-1", StringComparison.Ordinal));
+            Assert.DoesNotContain(after, g => g == "100=AcDbBlockReference");
+        }
+
+        [Theory]
+        [InlineData("(vl-remove-if '(lambda (p) (= (car p) 42)) e)", "42=")]
+        [InlineData(
+            "(append (vl-remove-if '(lambda (p) (member (car p) '(10 40 41 42 91))) e) (vl-remove-if-not '(lambda (p) (= (car p) 10)) e))",
+            "42="
+        )]
+        public void EntmodOfALwpolylineWithItsBulgesRemoved_TakesThemOut(string list, string gone)
+        {
+            CadCommandSession session = Made();
+            session.Feed("(setq e (entget pl))");
+            Assert.Contains(Record(session, "pl"), g => g.StartsWith(gone, StringComparison.Ordinal));
+            Modify(session, "(entmod " + list + ")");
+            Assert.DoesNotContain(Record(session, "pl"), g =>
+                g.StartsWith(gone, StringComparison.Ordinal) && g != gone + "0.0"
+            );
+        }
+
+        [Fact]
+        public void EntmodOfAnMTextWithItsChunksRemoved_ShortensItsWords()
+        {
+            CadCommandSession session = Made();
+            session.Feed("(setq long \"\") (repeat 25 (setq long (strcat long \"abcdefghij\")))");
+            session.Feed(
+                "(entmake (list '(0 . \"MTEXT\") '(100 . \"AcDbEntity\") '(100 . \"AcDbMText\") '(10 0.0 700.0 0.0) '(40 . 5.0) (cons 3 long) '(1 . \"tail\")))"
+            );
+            session.Feed("(setq mtx (entlast))");
+            Assert.Contains(Record(session, "mtx"), g => g.StartsWith("3=", StringComparison.Ordinal));
+            Modify(session, "(entmod (vl-remove-if '(lambda (p) (= (car p) 3)) (entget mtx)))");
+            Assert.DoesNotContain(Record(session, "mtx"), g => g.StartsWith("3=", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void EntmodOfOnlyTheNormalOfAnMText_TurnsItsDirectionWithIt()
+        {
+            CadCommandSession session = Made();
+            Modify(session, "(entmod (subst '(210 0.0 0.0 -1.0) (assoc 210 (entget mtx)) (entget mtx)))");
+            Assert.Equal("(-1.0 0.0 0.0)", Ask(session, "(cdr (assoc 11 (entget mtx)))"));
+            Assert.Equal("0.0", Ask(session, "(cdr (assoc 50 (entget mtx)))"));
+        }
+
+        /// <summary>An MTEXT of R2018 in columns holds them, and a copy of its placing, in an embedded object (101).</summary>
+        private static CadCommandSession InColumns()
+        {
+            CadCommandSession session = Made();
+            session.Feed("(setq col (entlast))");
+            string handle = Ask(session, "(cdr (assoc 5 (entget mtx)))").Trim('"');
+            ((DxfMText)session.Document.FindEntity(handle)).SetDynamicColumns(40.0, 5.0, true);
+            return session;
+        }
+
+        private static List<string> Embedded(List<string> record) =>
+            record.SkipWhile(g => g != "101=Embedded Object").ToList();
+
+        [Fact]
+        public void EntgetOfAnMTextInColumns_ListsNothingOfItsEmbeddedObject()
+        {
+            CadCommandSession session = InColumns();
+            Assert.NotEmpty(Embedded(Record(session, "mtx")));
+            Assert.Equal("nil", Ask(session, "(assoc 101 (entget mtx))"));
+            Assert.Equal("nil", Ask(session, "(assoc 44 (cdr (member (assoc 44 (entget mtx)) (entget mtx))))"));
+        }
+
+        [Fact]
+        public void EntmodThatMovesAnMTextInColumns_KeepsItsEmbeddedObjectAsMoveDoes()
+        {
+            CadCommandSession session = InColumns();
+            CadCommandSession moved = InColumns();
+            string handle = Ask(moved, "(cdr (assoc 5 (entget mtx)))").Trim('"');
+            ((DxfMText)moved.Document.FindEntity(handle)).TransformBy(
+                GeometryHelper.Geometry.GeoTransform3.Translation(new GeometryHelper.Geometry.GeoVector3(7.0, 9.0, 0.0))
+            );
+            Modify(session, "(entmod (subst '(10 7.0 239.0 0.0) (assoc 10 (entget mtx)) (entget mtx)))");
+            Assert.Equal(Embedded(Record(moved, "mtx")), Embedded(Record(session, "mtx")));
+        }
+
+        [Fact]
+        public void EntmodOfAnMTextInColumnsAsItIs_LeavesItAsItWas()
+        {
+            CadCommandSession session = InColumns();
+            List<string> before = Record(session, "mtx");
+            Modify(session, "(entmod (entget mtx))");
+            Assert.Equal(before, Record(session, "mtx"));
+        }
+
+        [Fact]
+        public void EntmakeOfTheListOfAnMTextInColumns_MakesOneWithNoEmbeddedObject()
+        {
+            CadCommandSession session = InColumns();
+            Assert.Equal("nil", Ask(session, "(assoc 101 (entget (progn (entmake (entget mtx)) (entlast))))"));
+            session.Feed("(setq copy (entlast))");
+            Assert.Empty(Embedded(Record(session, "copy")));
+        }
+
+        [Fact]
+        public void EntmodOfASplineOfFitPointsWithFallingKnots_RefitsIt()
+        {
+            CadCommandSession session = Made();
+            session.Feed(
+                "(entmake '((0 . \"SPLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbSpline\") (71 . 3) (74 . 3) (11 0.0 0.0 0.0) (11 10.0 5.0 0.0) (11 20.0 0.0 0.0)))"
+            );
+            session.Feed("(setq fit (entlast))");
+            string before = Ask(session, "(cdr (member (assoc 100 (entget fit)) (entget fit)))");
+            session.Feed("(setq e (entget fit) n -1)");
+            session.Feed("(setq e (mapcar '(lambda (p) (if (= (car p) 40) (cons 40 (- 100.0 (setq n (1+ n)))) p)) e))");
+            Assert.NotEqual("nil", Ask(session, "(entmod e)"));
+            Assert.Equal(before, Ask(session, "(cdr (member (assoc 100 (entget fit)) (entget fit)))"));
+        }
+
+        [Fact]
+        public void EntmodOfAListTurnedEndForEndWithAVertexChanged_WritesTheVerticesForwards()
+        {
+            CadCommandSession session = Made();
+            Modify(session, "(entmod (reverse (subst '(10 1.0 251.0) (assoc 10 (entget pl)) (entget pl))))");
+            Assert.Equal("(1.0 251.0)", Ask(session, "(cdr (assoc 10 (entget pl)))"));
+        }
+
+        [Fact]
+        public void EntmodOfAShortListOfTheVerticesInAnotherOrder_WritesThemInThatOrder()
+        {
+            CadCommandSession session = Made();
+            Modify(
+                session,
+                "(entmod (append (list (assoc -1 (entget pl))) (reverse (vl-remove-if-not '(lambda (p) (= (car p) 10)) (entget pl))) '((70 . 0))))"
+            );
+            Assert.Equal("(20.0 250.0)", Ask(session, "(cdr (assoc 10 (entget pl)))"));
+        }
+
+        [Theory]
+        [InlineData("(entget fit)")]
+        [InlineData("(append (entget fit) '((62 . 1)))")]
+        public void EntmodThatChangesNothingThatPlacesAFitText_DoesNotLayItOutAgain(string list)
+        {
+            CadCommandSession session = Made();
+            session.Feed(
+                "(entmake '((0 . \"TEXT\") (10 0.0 600.0 0.0) (40 . 5.0) (1 . \"fit\") (72 . 5) (11 100.0 600.0 0.0)))"
+            );
+            session.Feed("(setq fit (entlast))");
+            string handle = Ask(session, "(cdr (assoc 5 (entget fit)))").Trim('"');
+            ((DxfDBText)session.Document.FindEntity(handle)).WidthFactor = 2.0;
+            Modify(session, "(entmod " + list + ")");
+            Assert.Equal("2.0", Ask(session, "(cdr (assoc 41 (entget fit)))"));
+        }
+
+        [Fact]
+        public void EntmakeOfAHatchListSortedByCode_IsNil()
+        {
+            CadCommandSession session = Made();
+            string head = "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") ";
+            string elevation = "(10 0.0 0.0 0.0) (210 0.0 0.0 1.0) ";
+            string loop = "(92 . 2) (72 . 0) (73 . 1) (93 . 3) (10 0.0 0.0) (10 10.0 0.0) (10 10.0 10.0) (97 . 0) ";
+            string proper =
+                head
+                + elevation
+                + "(2 . \"SOLID\") (70 . 1) (71 . 0) (91 . 1) "
+                + loop
+                + "(75 . 0) (76 . 1) (98 . 0)))";
+            string sorted =
+                head
+                + "(2 . \"SOLID\") "
+                + elevation
+                + "(10 0.0 0.0) (10 10.0 0.0) (10 10.0 10.0) (70 . 1) (71 . 0) (72 . 0) (73 . 1) (75 . 0) (76 . 1) (91 . 1) (92 . 2) (93 . 3) (97 . 0) (98 . 0)))";
+            Assert.NotEqual("nil", Ask(session, proper));
+            Assert.Equal("nil", Ask(session, sorted));
+        }
     }
 }

@@ -172,6 +172,22 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("\"X\"", Value(session, "(cdr (assoc 1 (entget (entnext e))))"));
         }
 
+        /// <summary>The drawing of the vertex loop with every vertex changed once already, as a second run of the same routine finds it.</summary>
+        private static CadCommandSession VerticesRaised()
+        {
+            CadCommandSession session = VerticesDrawn();
+            RaiseTheVertices(session);
+            return session;
+        }
+
+        /// <summary>
+        /// A vertex entmod has changed lists no group 70 of its own, so entget reads the POLYLINE's: read whole, with all its
+        /// vertices, for each one, 1 000 vertices took 5 s and 4 000 took 78 s.
+        /// </summary>
+        [Fact]
+        public void ASecondPassOfEntmodsOfTheVerticesOfAHeavyPolyline_TakesAsLongAsTheFirst() =>
+            SpeedGuard.AssertWithin(2.0, VerticesRaised, RaiseTheVertices);
+
         [Fact]
         public void TheVerticesOfAHeavyPolyline_TakeTheirNewPointsAndStayInOrder()
         {

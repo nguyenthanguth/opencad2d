@@ -1720,6 +1720,8 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            given = Forwards(given);
+
             if (
                 !MatchesItemType(given, item.Type)
                 || !MatchesItemHandle(given, item.Type, item.Handle)
@@ -1732,6 +1734,7 @@ namespace OpenCAD2D.Lisp
             List<KeyValuePair<int, object>> record = LispEntityData.Read(item.Groups, item.Type);
             List<KeyValuePair<int, object>> changes = EntityChangesOf(given);
             CompletePoints(item.Type, changes);
+            LeaveOutEmbedded(item.Type, changes);
 
             if (item.Type == "BLOCK" && !TryBlockChanges(document, item, given, changes))
             {
@@ -1786,13 +1789,15 @@ namespace OpenCAD2D.Lisp
             LispEntityData.Apply(item.Type, record, changes);
             LispEntityData.KeepFlatPoints(recordBefore, record);
 
-            // Knots that fall make no spline: AutoCAD 2021 refuses a file that has them ("Bad spline data").
-            if (item.Type == "SPLINE" && !LispEntityData.KnotsRise(record))
-            {
-                return null;
-            }
-
-            if (item.Type == "SPLINE" && !FitSplineAgain(entity as DxfSpline, recordBefore, record, given))
+            // A spline of fit points is fitted to them again, whatever knots the list gives. Knots that fall in one of control
+            // points make no spline: AutoCAD 2021 refuses a file that has them ("Bad spline data").
+            if (
+                item.Type == "SPLINE"
+                && (
+                    !FitSplineAgain(entity as DxfSpline, recordBefore, record, given)
+                    || !LispEntityData.KnotsRise(record)
+                )
+            )
             {
                 return null;
             }
@@ -1849,7 +1854,14 @@ namespace OpenCAD2D.Lisp
                         wasData = new List<DxfTypedValue>(target.Item.File.XDataOf(target.Item));
                     }
 
-                    target.Item.File.ReplaceTail(target.Item, 0, LispEntityData.ToGroups(target.Item.Type, record));
+                    List<KeyValuePair<int, string>> written = LispEntityData.ToGroups(target.Item.Type, record);
+
+                    if (target is DxfMText)
+                    {
+                        written.AddRange(LispEntityData.EmbeddedAfter(target.Item.Groups, recordBefore, record));
+                    }
+
+                    target.Item.File.ReplaceTail(target.Item, 0, written);
 
                     if (xdata != null)
                     {
@@ -1858,7 +1870,12 @@ namespace OpenCAD2D.Lisp
 
                     if (target is DxfDBText text)
                     {
-                        AlignText(s.Document, text);
+                        // A text is placed again only for a group that places it: its letters are measured by the fonts at hand,
+                        // and a Fit text whose font is missing came out wider for a new colour alone.
+                        if (PlacingCodes.Any(code => !LispEntityData.SameGroups(record, recordBefore, code)))
+                        {
+                            AlignText(s.Document, text);
+                        }
                     }
                     else if (
                         target is DxfDimension changed
@@ -2351,6 +2368,41 @@ namespace OpenCAD2D.Lisp
             return true;
         }
 
+        /// <summary>The codes whose change places a text again: its words or tag, its points, height, width, angles, style and justification.</summary>
+        private static readonly int[] PlacingCodes = { 1, 2, 7, 10, 11, 40, 41, 50, 51, 71, 72, 73, 74, 210 };
+
+        /// <summary>
+        /// The list of an <c>entmod</c> the way round <c>entget</c> gives it. One turned end for end, as
+        /// <c>(reverse (entget e))</c>, has its type (0) before its name (-1): what stands up to the name is read back to front,
+        /// so that a vertex moved in such a list of an LWPOLYLINE stays where it was in the polyline; groups put after the name
+        /// stay after. AutoCAD 2021 answers nil for such a list of an entity with a code repeated.
+        /// </summary>
+        private static List<KeyValuePair<int, object>> Forwards(List<KeyValuePair<int, object>> given)
+        {
+            int kind = given.FindIndex(p => p.Key == 0);
+            int name = given.FindIndex(p => p.Key == -1);
+
+            if (kind < 0 || name < kind)
+            {
+                return given;
+            }
+
+            var forwards = new List<KeyValuePair<int, object>>(given);
+            forwards.Reverse(0, name + 1);
+            return forwards;
+        }
+
+        /// <summary>Takes out of an MTEXT's groups what it embeds (101 on), whose codes would be read as the MTEXT's own.</summary>
+        private static void LeaveOutEmbedded(string type, List<KeyValuePair<int, object>> groups)
+        {
+            int at = type == "MTEXT" ? groups.FindIndex(p => p.Key == 101) : -1;
+
+            if (at >= 0)
+            {
+                groups.RemoveRange(at, groups.Count - at);
+            }
+        }
+
         /// <summary>
         /// Works out where the words of a text that is not left on its baseline start (its group 10) from the point it is held by
         /// (group 11), as AutoCAD does when an entity list gives a text a new alignment: the first point is the held point moved
@@ -2726,6 +2778,7 @@ namespace OpenCAD2D.Lisp
 
             List<KeyValuePair<int, object>> groups = EntityChangesOf(given);
             CompletePoints(type, groups);
+            LeaveOutEmbedded(type, groups);
             LispEntityData.TurnMText(type, new List<KeyValuePair<int, object>>(), groups);
             TakeLinetypeAndColour(session.Document.Database, groups);
 
@@ -2923,6 +2976,15 @@ namespace OpenCAD2D.Lisp
             int idx98 = body.FindIndex(p => p.Key == 98);
 
             if (idx76 < 0 || idx98 <= idx76)
+            {
+                return false;
+            }
+
+            // Before the count of the loops (91) there is one point, the elevation: a list sorted by code has the loops' points
+            // there too, and AutoCAD 2021 makes nothing of it.
+            int loops = body.FindIndex(p => p.Key == 91);
+
+            if (loops >= 0 && body.FindAll(p => p.Key == 10).Count > body.Skip(loops).Count(p => p.Key == 10) + 1)
             {
                 return false;
             }
