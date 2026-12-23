@@ -233,7 +233,11 @@ namespace OpenCAD2D
 
             foreach (DxfEntity entity in Document.WorkingSpace.Block)
             {
-                if (string.IsNullOrEmpty(entity.Handle) || (entity is DxfViewport viewport && viewport.Number == 1))
+                if (
+                    string.IsNullOrEmpty(entity.Handle)
+                    || (entity is DxfViewport viewport && viewport.Number == 1)
+                    || CadTextBorders.IsBorder(entity)
+                )
                 {
                     continue;
                 }

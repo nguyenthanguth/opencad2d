@@ -1372,10 +1372,16 @@ namespace OpenCAD2D.Lisp
         {
             var all = new List<string>();
             ISet<string> viewportFrozen = CadViewportSnap.FrozenIn(document.ActiveViewport);
+            HashSet<string> borders = CadTextBorders.HandlesOf(document.Database);
 
             foreach (DxfItem item in Items(document.WorkingSpace.Block))
             {
                 DxfEntity entity = DxfEntity.Of(item) as DxfEntity;
+
+                if (borders.Contains(item.Handle))
+                {
+                    continue;
+                }
 
                 if (
                     entity != null
@@ -1398,12 +1404,16 @@ namespace OpenCAD2D.Lisp
         private static List<string> Everything(CadDocument document)
         {
             var all = new List<string>();
+            HashSet<string> borders = CadTextBorders.HandlesOf(document.Database);
 
             foreach (CadSpace space in document.Spaces)
             {
                 foreach (DxfItem item in Items(space.Block))
                 {
-                    all.Add(item.Handle);
+                    if (!borders.Contains(item.Handle))
+                    {
+                        all.Add(item.Handle);
+                    }
                 }
             }
 

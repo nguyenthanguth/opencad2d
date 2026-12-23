@@ -596,6 +596,9 @@ namespace OpenCAD2D
                 taken = taken.Where(e => wanted.Contains(e.Handle)).ToList();
             }
 
+            // A framed text's border polyline is part of it and joins no working set.
+            taken.RemoveAll(CadTextBorders.IsBorder);
+
             if (taken.Count == 0)
             {
                 return CadEditResult.Refuse(CadRefEdit.NoObjects);
@@ -1610,6 +1613,7 @@ namespace OpenCAD2D
                         && !original.IsErased
                     )
                     {
+                        CadTextBorders.EraseWith(file, original);
                         original.Erase();
                     }
                 }

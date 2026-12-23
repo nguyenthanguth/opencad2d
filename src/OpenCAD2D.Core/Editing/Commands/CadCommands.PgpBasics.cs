@@ -606,6 +606,7 @@ namespace OpenCAD2D
                         !string.IsNullOrEmpty(entity.Handle)
                         && !kept.Contains(entity.Handle)
                         && !(entity is DxfViewport)
+                        && !CadTextBorders.IsBorder(entity)
                         && entity.Visible
                         && (held == null || !held(entity.Handle))
                     )
