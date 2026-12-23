@@ -512,19 +512,28 @@ drawing opens all the same.
 
 Opening a file that another holds (AutoCAD, another OpenCAD2D) or whose read-only attribute is set asks first:
 "D:\plan.dwg is currently in use by an.tran, OTHER-PC." (or "D:\plan.dwg is currently in use or is read-only." where no
-name is known), "Would you like to open the file read-only?". No opens nothing. The app asks again just before the
-drawing is shown, and also where another program wrote the file while it was being read ("D:\plan.dwg was changed by
-another program while it was opened."). Select File (Ctrl+O) also has **Open
-Read-Only** on the arrow of its Open button. AutoCAD finds a drawing in use by its file, not by the notes, and so does
-the app: the `.dwl` an app that was killed left behind bars nobody, and is written over at the next open.
+name is known), "Would you like to open the file read-only?". No opens nothing. A file that is held is asked about a
+second time 100 ms later, so that a virus scanner or an indexer that had it for a moment does not make it "in use". A
+drawing on a write-protected medium is in use or read-only too. The file is held before it is read, so that no other
+program can take or write it while it is opened, and of two apps that open it at once one at most may write it. Select
+File (Ctrl+O) also has **Open Read-Only** on the arrow of its Open button. AutoCAD finds a drawing in use by its file,
+not by the notes, and so does the app: the `.dwl` an app that was killed left behind bars nobody, and is written over at
+the next open.
+
+A hold can be lost while the drawing is open: the machine sleeps, or a network share drops the connection, and another
+program then opens the file and saves it. A save does not take that work away. Where the hold no longer answers and the
+file's time or size is not what the app left, the command line says "D:\plan.dwg was changed by another program after the
+hold on it was lost.", the drawing is read-only from then on, and Save As keeps your changes in another file. A file the
+app still holds is saved as ever, whatever its time says.
 
 A drawing opened read-only has "- Read Only" after its name in the title bar and a lock on its row of the Drawings list.
 It can be edited. QSAVE (and Ctrl+S) says `Drawing file is write protected.`, in a box as AutoCAD's that adds that Save
 As keeps the changes; there is no Save As dialog. SAVEAS to another file saves it, and from then on it is a drawing like
-any other. SAVE and SAVEAS over a file whose read-only attribute is set
-are refused with the same sentence. Closing a read-only drawing with changes asks as usual, and Save then says the
+any other. SAVE and SAVEAS over a file whose read-only attribute is set, or over the
+read-only drawing's own file, are refused with the same sentence, and so is DXFOUT over that file. Closing a read-only drawing with changes asks as usual, and Save then says the
 sentence and leaves the drawing open. Exit, Close All and SAVEALL save every drawing that can be saved first, and then
-name those that could not ("Not saved: plan.dwg."). Its [autosave](#autosave) copy goes to the autosave folder, not beside the file.
+name those that could not ("Not saved: plan.dwg."). Cancel in the Save As that Exit or Close All asks for a drawing
+with no file stops the closing there: no other drawing is saved or asked about. Its [autosave](#autosave) copy goes to the autosave folder, not beside the file.
 
 The system variable `WRITESTAT` reads 0 for a drawing opened read-only and 1 otherwise, and so does ActiveX `ReadOnly`
 in AutoLISP the other way round. A C# plugin opens one with `Documents.Open(path, readOnly: true)`; a plugin or a Remote
@@ -536,7 +545,8 @@ the app holds.
 
 Where the app differs from AutoCAD: opening a drawing the same window has open already shows it, where AutoCAD offers a
 second, read-only copy. The Sheet Set Manager's **Open Read-Only** opens a sheet's drawing read-only, and its Rename &
-Renumber and Resave All Sheets refuse, before anything is written, a drawing that another program holds.
+Renumber and Resave All Sheets refuse, before anything is written, a drawing that another program holds. A drawing you
+opened read-only is opened read-only again after its sheet is renamed.
 
 ## The progress meter
 

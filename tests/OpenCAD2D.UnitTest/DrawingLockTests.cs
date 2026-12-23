@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -291,6 +292,12 @@ namespace OpenCAD2D.UnitTest
             Run(session, "QSAVE");
 
             Assert.Equal("Drawing file is write protected.", session.History.Last());
+
+            // SAVEAS over its own file, typed with no window: AutoCAD's sentence, not a failure.
+            Run(session, "(setvar \"FILEDIA\" 0)");
+            Run(session, "SAVEAS", "", path);
+            Assert.Contains("Drawing file is write protected.", session.History);
+            Assert.DoesNotContain(session.History, line => line.StartsWith("Cannot save", StringComparison.Ordinal));
             UnauthorizedAccessException refused = Assert.Throws<UnauthorizedAccessException>(() => document.Save());
             Assert.Equal("Drawing file is write protected.", refused.Message);
             Assert.Throws<UnauthorizedAccessException>(() => document.SaveAs(path));
@@ -376,6 +383,225 @@ namespace OpenCAD2D.UnitTest
             document.UnlockFile();
             Assert.False(File.Exists(Note(path, ".dwl")));
         }
+
+        // The connection lost: the handle that held the file is closed behind the lock's back, so that others may write it.
+        private static void LoseTheHold(CadDocument document) => document.FileLock.Handle.Close();
+
+        private static void SavedByAnother(string path)
+        {
+            CadDocument other = CadDocument.Open(path);
+            Draw(other);
+            Draw(other);
+            other.Save();
+        }
+
+        [Theory]
+        [InlineData("plan.dwg")]
+        [InlineData("plan.dxf")]
+        public void AHoldLost_AndTheFileSavedByAnother_IsNotSavedOver_AndSaveAsKeepsTheChanges(string name)
+        {
+            string path = Drawing(name);
+            CadDocument document = CadDocument.Open(path);
+            document.LockFile();
+            Draw(document);
+            LoseTheHold(document);
+            SavedByAnother(path);
+            byte[] theirs = File.ReadAllBytes(path);
+
+            UnauthorizedAccessException refused = Assert.Throws<UnauthorizedAccessException>(() => document.Save());
+
+            Assert.Equal("Drawing file is write protected.", refused.Message);
+            Assert.Equal(theirs, File.ReadAllBytes(path));
+            Assert.True(document.IsReadOnly);
+            Assert.Equal(
+                path + " was changed by another program after the hold on it was lost.",
+                document.ReadOnlyReason
+            );
+            Assert.True(document.IsModified);
+            Assert.False(File.Exists(Note(path, ".dwl")));
+            Assert.Throws<UnauthorizedAccessException>(() => document.SaveCopy(path, null));
+            Assert.Equal(theirs, File.ReadAllBytes(path));
+
+            string other = Path.Combine(Path.GetDirectoryName(path), "mine" + Path.GetExtension(path));
+            document.SaveAs(other);
+
+            Assert.False(document.IsReadOnly);
+            Assert.False(CanWrite(other));
+            document.UnlockFile();
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void AHoldLost_OrATimeChanged_Alone_SavesAsEver(bool lost)
+        {
+            string path = Drawing();
+            CadDocument document = CadDocument.Open(path);
+            document.LockFile();
+            document.Save();
+            Draw(document);
+
+            if (lost)
+            {
+                // Lost, but nobody wrote the file.
+                LoseTheHold(document);
+            }
+            else
+            {
+                // Held, and its time changed all the same, as a sync client does.
+                SetTimeOfHeld(path, DateTime.UtcNow.AddHours(1));
+            }
+
+            document.Save();
+
+            Assert.False(document.IsReadOnly);
+            Assert.False(CanWrite(path));
+            Assert.Equal(2, CadDocument.Open(path).EntityCount);
+            document.UnlockFile();
+        }
+
+        [Fact]
+        public void ADrawingsOwnSavesAndCopies_RenewWhatTheHoldRemembers()
+        {
+            string path = Drawing();
+            CadDocument document = CadDocument.Open(path);
+            document.LockFile();
+            Draw(document);
+            document.SaveCopy(path, null);
+            LoseTheHold(document);
+            Draw(document);
+
+            document.Save();
+
+            Assert.False(document.IsReadOnly);
+            document.UnlockFile();
+        }
+
+        private static FileStream Opened(string file) =>
+            new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+
+        [Theory]
+        [InlineData(1, false)]
+        [InlineData(2, true)]
+        public void AFileHeldForAMoment_IsNotInUse(int times, bool taken)
+        {
+            string path = Drawing();
+            int asked = 0;
+
+            // A virus scanner or an indexer: the file cannot be had at the first ask.
+            string why = CadDrawingLock.TakenBy(path, file =>
+                asked++ < times ? throw new IOException("held", unchecked((int)0x80070020)) : Opened(file)
+            );
+
+            Assert.Equal(taken ? path + " is currently in use or is read-only." : null, why);
+            Assert.Equal(2, asked);
+        }
+
+        [Fact]
+        public void ADrawingOnAWriteProtectedMedium_IsInUseOrReadOnly()
+        {
+            string path = Drawing();
+
+            // ERROR_WRITE_PROTECT, as a card with its switch set or a disc mounted read-only answers.
+            string why = CadDrawingLock.TakenBy(path, file =>
+                throw new IOException("write protected", unchecked((int)0x80070013))
+            );
+
+            Assert.Equal(path + " is currently in use or is read-only.", why);
+        }
+
+        [Fact]
+        public void TwoProgramsAskingAtOnce_NeverBothHoldADrawing()
+        {
+            string path = Drawing();
+
+            for (int round = 0; round < 40; round++)
+            {
+                var held = new CadDrawingLock[2];
+                using var start = new System.Threading.Barrier(2);
+                System.Threading.Thread[] programs = Enumerable
+                    .Range(0, 2)
+                    .Select(i => new System.Threading.Thread(() =>
+                    {
+                        start.SignalAndWait();
+                        held[i] = CadDrawingLock.TryTake(path, out _);
+                    }))
+                    .ToArray();
+
+                foreach (System.Threading.Thread program in programs)
+                {
+                    program.Start();
+                }
+
+                foreach (System.Threading.Thread program in programs)
+                {
+                    program.Join();
+                }
+
+                Assert.False(held[0] != null && held[1] != null, "Both hold it, round " + round);
+                held[0]?.Dispose();
+                held[1]?.Dispose();
+            }
+
+            Assert.True(CanWrite(path));
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.I1)]
+        private static extern bool CreateSymbolicLink(string link, string target, int flags);
+
+        [Fact]
+        public void TheStampOfALink_IsThatOfItsTarget()
+        {
+            string path = Drawing();
+            string link = Path.Combine(Path.GetDirectoryName(path), "link.dwg");
+
+            // 2: without elevation, which a machine in developer mode allows; elsewhere there is no link to ask about.
+            if (!CreateSymbolicLink(link, path, 2))
+            {
+                return;
+            }
+
+            Assert.Equal(CadDrawingLock.Stamp(path), CadDrawingLock.Stamp(link));
+            Assert.Equal(new FileInfo(path).Length, CadDrawingLock.Stamp(link).Value.Size);
+        }
+
+        // The time of a file set through a handle that asks to write its attributes only, which no share mode refuses: a held
+        // file's time can change so, as a sync client changes it. File.SetLastWriteTimeUtc asks to write the file.
+        private static void SetTimeOfHeld(string path, DateTime utc)
+        {
+            const uint writeAttributes = 0x100;
+            using Microsoft.Win32.SafeHandles.SafeFileHandle handle = CreateFile(
+                path,
+                writeAttributes,
+                7,
+                IntPtr.Zero,
+                3,
+                0,
+                IntPtr.Zero
+            );
+            long time = utc.ToFileTimeUtc();
+            Assert.True(SetFileTime(handle, IntPtr.Zero, IntPtr.Zero, ref time));
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(
+            string path,
+            uint access,
+            uint share,
+            IntPtr security,
+            uint disposition,
+            uint flags,
+            IntPtr template
+        );
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetFileTime(
+            Microsoft.Win32.SafeHandles.SafeFileHandle handle,
+            IntPtr created,
+            IntPtr accessed,
+            ref long written
+        );
 
         // What a form gives at the command line.
         private static string Value(CadCommandSession session, string form)

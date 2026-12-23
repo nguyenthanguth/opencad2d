@@ -31,10 +31,6 @@ namespace OpenCAD2D.Wpf
         /// <returns>True when the file is shown, or, opened in the background, when its opening has started or waits its turn.</returns>
         public bool Open(string path, bool readOnly) => Open(path, OpensInBackground, out _, readOnly);
 
-        /// <summary>Why a file cannot be opened to be written, in AutoCAD's words; null where it can, and where nothing is locked or it is to be read-only anyway.</summary>
-        private string TakenBy(string full, bool readOnly) =>
-            LocksFiles && !readOnly ? CadDrawingLock.TakenBy(full) : null;
-
         /// <summary>Whether a file that is taken is to be opened read-only: asked of the user, or so for a program, which no dialog may wait for.</summary>
         private bool ReadOnlyWanted(string taken)
         {
@@ -54,14 +50,35 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Why a drawing read from a file, about to be shown and held, must not be written over: another has taken the file
-        /// since the question was asked, or, where <paramref name="read"/> is the stamp taken before it was read, has written
-        /// it. Null where neither, and for a drawing that holds nothing or is read-only already.
+        /// Holds a document about to be shown that does not hold its file yet, as an extension's is; why it may not be written
+        /// where another has the file, and it is then read-only. Null where it is held, or is to hold nothing.
         /// </summary>
-        private string TakenMeanwhile(CadDocument document, (long Written, long Size)? read = null) =>
-            LocksFiles && !document.IsReadOnly && document.HasFile
-                ? CadDrawingLock.TakenSince(document.FileName, read)
-                : null;
+        private string HoldOrReadOnly(CadDocument document)
+        {
+            if (!LocksFiles || document.IsReadOnly || !document.HasFile || document.FileLock != null)
+            {
+                return null;
+            }
+
+            CadDrawingLock held = CadDrawingLock.TryTake(document.FileName, out string taken);
+
+            if (taken != null)
+            {
+                document.OpenedReadOnly(taken);
+                return taken;
+            }
+
+            document.LockFile(held);
+            return null;
+        }
+
+        /// <summary>A save found the drawing's hold lost and its file written by another: said, and shown as read-only.</summary>
+        private void OnOverwritten(string why)
+        {
+            Say(why);
+            RebuildRows();
+            RaiseModified();
+        }
 
         /// <summary>Says on the command line of the drawing shown why it was opened read-only; nothing for null.</summary>
         private void SayOpenedReadOnly(string why)
@@ -85,19 +102,31 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Saves each file, so that one that cannot be saved keeps none of the others from it; gives those not saved.</summary>
-        private List<KnownFile> SaveEach(IEnumerable<KnownFile> files)
+        /// <summary>
+        /// Saves each file, so that one that cannot be saved keeps none of the others from it; gives the drawings not saved, each
+        /// taken as it is now, as one may be closed before they are named. With <paramref name="stopAtCancel"/>, as a closing
+        /// has, a Save As answered with Cancel ends the saving there: no other is saved or asked about.
+        /// </summary>
+        private List<CadDocument> SaveEach(IEnumerable<KnownFile> files, bool stopAtCancel = false)
         {
-            var failed = new List<KnownFile>();
+            var failed = new List<CadDocument>();
             _savingMany = true;
 
             try
             {
                 foreach (KnownFile file in files)
                 {
-                    if (file.Document != null && !SaveFile(file))
+                    CadDocument document = file.Document;
+                    _saveAsCancelled = false;
+
+                    if (document != null && !SaveFile(file))
                     {
-                        failed.Add(file);
+                        failed.Add(document);
+
+                        if (stopAtCancel && _saveAsCancelled)
+                        {
+                            break;
+                        }
                     }
                 }
             }
@@ -110,17 +139,17 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Names the drawings <see cref="SaveEach"/> could not save, with one box for all where a read-only one is among them.</summary>
-        private void SayNotSaved(IReadOnlyList<KnownFile> failed)
+        private void SayNotSaved(IReadOnlyList<CadDocument> failed)
         {
             if (failed.Count == 0)
             {
                 return;
             }
 
-            string line = "Not saved: " + string.Join(", ", failed.Select(f => f.Document.Title)) + ".";
+            string line = "Not saved: " + string.Join(", ", failed.Select(d => d.Title)) + ".";
             Say(line);
 
-            if (failed.Any(f => f.Document.IsReadOnly))
+            if (failed.Any(d => d.IsReadOnly))
             {
                 Warn(line + Environment.NewLine + Environment.NewLine + CadDrawingLock.WriteProtectedNotice);
             }
@@ -128,6 +157,10 @@ namespace OpenCAD2D.Wpf
 
         // Set while several drawings are saved one after another: their refusals are said once, at the end.
         private bool _savingMany;
+
+        // Whether the Save As a save asked for reached a save, and whether it was answered with Cancel instead.
+        private bool _saveAsTried;
+        private bool _saveAsCancelled;
 
         /// <summary>Opens a file read-only for a plugin, as <see cref="OpenForRemote"/> opens one.</summary>
         /// <exception cref="InvalidOperationException">Thrown when the file cannot be opened; the message is what the command line said.</exception>

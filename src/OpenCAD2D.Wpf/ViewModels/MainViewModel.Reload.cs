@@ -91,6 +91,8 @@ namespace OpenCAD2D.Wpf
                 .ToDictionary(g => g.Key, g => g.First().Value, StringComparer.OrdinalIgnoreCase);
             string space = old.CurrentSpace?.Name;
 
+            // The old document's hold goes to the new one, never let go: no other can take or write the file in between.
+            CadDrawingLock held = old.YieldLock();
             LetGoOfDocument(file);
             bool wasCurrent = file == _current;
 
@@ -106,19 +108,36 @@ namespace OpenCAD2D.Wpf
             file.Views.Clear();
             PluginDocuments.RaiseDestroyed(old);
 
-            foreach (CadWorkspaceExtension extension in _extensions)
+            // A hold that was lost is let go, and the file held anew below.
+            if (held != null && held.Answers())
             {
-                extension.DocumentOpened(document);
+                document.LockFile(held);
+            }
+            else
+            {
+                held?.Dispose();
             }
 
-            // The old document's hold is let go by now: another may have taken the file.
-            string meanwhile = TakenMeanwhile(document);
+            bool told = false;
 
-            if (meanwhile != null)
+            try
             {
-                document.OpenedReadOnly(meanwhile);
+                foreach (CadWorkspaceExtension extension in _extensions)
+                {
+                    extension.DocumentOpened(document);
+                }
+
+                told = true;
+            }
+            finally
+            {
+                if (!told)
+                {
+                    document.UnlockFile();
+                }
             }
 
+            string meanwhile = HoldOrReadOnly(document);
             Attach(file, document);
             NoteCreated(document);
 

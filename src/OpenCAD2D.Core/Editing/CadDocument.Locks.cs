@@ -11,10 +11,14 @@ namespace OpenCAD2D
         // Set by the host that shows or edits drawings: the file a save gives the drawing is then held too.
         private bool _locksFile;
 
+        /// <summary>The hold on the drawing's file; null for none.</summary>
+        internal CadDrawingLock FileLock => _fileLock;
+
         /// <summary>
         /// Gets whether the drawing was opened read-only, as AutoCAD's WRITESTAT 0 and ActiveX <c>ReadOnly</c> say: it can be
         /// edited, but <see cref="Save()"/> and a save to its own file are refused with "Drawing file is write protected.".
-        /// Saving it to another file makes it a drawing like any other.
+        /// Saving it to another file makes it a drawing like any other. A drawing held open also becomes so at a save that finds
+        /// the hold lost, as after the machine slept, and the file written by another since.
         /// </summary>
         public bool IsReadOnly { get; private set; }
 
@@ -47,6 +51,39 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Holds the drawing's file as <see cref="LockFile()"/> does, with the hold taken before the file was read
+        /// (<see cref="CadDrawingLock.TryTake"/>) or the one the document it is read again in place of had; null for none. A hold
+        /// of another file, or one the drawing may not have, is let go.
+        /// </summary>
+        internal void LockFile(CadDrawingLock held)
+        {
+            if (
+                held != null
+                && _fileLock == null
+                && _hasPath
+                && !IsReadOnly
+                && CadPaths.CompareFiles(held.Path, FileName) == CadFileComparison.Same
+            )
+            {
+                _fileLock = held;
+            }
+            else
+            {
+                held?.Dispose();
+            }
+
+            LockFile();
+        }
+
+        /// <summary>Gives up the hold without letting the file go, for the document that reads it again; null for none.</summary>
+        internal CadDrawingLock YieldLock()
+        {
+            CadDrawingLock held = _fileLock;
+            _fileLock = null;
+            return held;
+        }
+
         /// <summary>Lets the file go, as closing the drawing does: the .dwl and .dwl2 written for it are removed.</summary>
         internal void UnlockFile()
         {
@@ -55,11 +92,37 @@ namespace OpenCAD2D
             _fileLock = null;
         }
 
+        /// <summary>Raised when a save finds the drawing's hold lost and its file written by another, with the sentence that says so.</summary>
+        internal event Action<string> Overwritten;
+
+        /// <summary>
+        /// Makes the drawing read-only from now where its hold was lost and its file written since
+        /// (<see cref="CadDrawingLock.IsOverwritten"/>), so that a save does not take the other's work away: Save As keeps both.
+        /// </summary>
+        internal void CheckHold()
+        {
+            if (_fileLock == null || !_fileLock.IsOverwritten())
+            {
+                return;
+            }
+
+            string why = FileName + " was changed by another program after the hold on it was lost.";
+            _fileLock.Dispose();
+            _fileLock = null;
+            OpenedReadOnly(why);
+            Overwritten?.Invoke(why);
+        }
+
         /// <summary>Refuses a save that AutoCAD would, before anything of it is done.</summary>
         /// <exception cref="UnauthorizedAccessException">Thrown when the drawing is read-only and the file is its own, or the app's drawing is saved over a file with the read-only attribute.</exception>
         private void ThrowIfWriteProtected(string full)
         {
             string file = CadSettingsFile.LongIfNeeded(full);
+
+            if (_fileLock != null && CadPaths.CompareFiles(_fileLock.Path, full) == CadFileComparison.Same)
+            {
+                CheckHold();
+            }
 
             if (
                 (IsReadOnly && _hasPath && CadPaths.CompareFiles(FileName, full) == CadFileComparison.Same)
@@ -71,7 +134,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Lets go of the drawing's own file while it is written over, and holds it again on disposal; null where <paramref name="full"/> is another file.</summary>
-        private IDisposable ReleasedToWrite(string full)
+        private Rehold ReleasedToWrite(string full)
         {
             if (_fileLock == null || CadPaths.CompareFiles(_fileLock.Path, full) != CadFileComparison.Same)
             {
@@ -102,7 +165,18 @@ namespace OpenCAD2D
 
             public Rehold(CadDrawingLock held) => _lock = held;
 
-            public void Dispose() => _lock.Hold();
+            // Set once the file is written: the hold then knows it as it is now.
+            public bool Written { get; set; }
+
+            public void Dispose()
+            {
+                _lock.Hold();
+
+                if (Written)
+                {
+                    _lock.Wrote();
+                }
+            }
         }
     }
 }
