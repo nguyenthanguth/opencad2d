@@ -401,7 +401,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData(
             "DOOR",
             "{'parameters': [{'kind': 'linear', 'label': 'W', 'from': [0, 0], 'to': [9, 0]}], 'actions': [{'kind': 'stretch', 'parameter': 'W', 'entities': [0], 'frame': [0, 0, 1, 1, 2, 2]}]}",
-            "a frame that is a polygon is not written"
+            "needs frame, the stretch frame as a rectangle"
         )]
         [InlineData(
             "DOOR",
@@ -410,8 +410,13 @@ namespace OpenCAD2D.UnitTest
         )]
         [InlineData(
             "DOOR",
-            "{'parameters': [{'kind': 'flip', 'label': 'Hand', 'from': [0, 0], 'to': [0, 5]}, {'kind': 'linear', 'label': 'W', 'from': [0, 0], 'to': [9, 0]}]}",
-            "flip parameter is the only parameter"
+            "{'parameters': [{'kind': 'linear', 'label': 'W', 'from': [0, 0], 'to': [900, 0]}, {'kind': 'flip', 'label': 'Hand', 'from': [450, 0], 'to': [450, 50]}], 'actions': [{'kind': 'stretch', 'parameter': 'W', 'entities': [0, 1, 2], 'frame': [850, -10, 950, 60]}, {'kind': 'flip', 'parameter': 'Hand', 'entities': [1]}]}",
+            "mirrors a part of what another action"
+        )]
+        [InlineData(
+            "DOOR",
+            "{'parameters': [{'kind': 'linear', 'label': 'W', 'from': [0, 0], 'to': [900, 0]}], 'actions': [{'kind': 'stretch', 'parameter': 'W', 'entities': [0], 'frame': [[850, -10], [950, -10], [950, 60], [700, 60], [800, 80], [800, 50]]}]}",
+            "does not cross or touch itself"
         )]
         [InlineData(
             "DOOR",

@@ -3508,12 +3508,27 @@ AutoCAD's do: Distance1, Angle1, Position1), at 100. A Visibility parameter star
 BACTION asks `Enter action type [Array/Lookup/Flip/Move/Rotate/Scale/sTretch/Polar stretch] <Move>:`, `Select parameter:`
 (a pick near the parameter's glyph; one the action cannot follow is refused in AutoCAD's words, `Invalid selection.  Action
 requires a Rotation parameter.`), for a move, a stretch and an array `Specify parameter point to associate with action or
-enter [sTart point/Second point] <Second point>:`, then the objects (a stretch asks the frame's two corners first, a
+enter [sTart point/Second point] <Second point>:` (of an XY parameter `[Base point/Second point/Xcorner/Ycorner]`), then
+the objects (a stretch asks `Specify first corner of stretch frame or [CPolygon]:` and the opposite corner first, or with
+CPolygon the points of a crossing polygon, Enter ending it once there are three, a point whose side would cross another
+refused with `Invalid point, polygon segments cannot intersect.`; a
 polar stretch the objects to turn only as well; an array asks the distance between rows or a two-point unit cell for an
 XY parameter and between columns) and, for Move, Stretch and Polar stretch,
 `Specify action location or [Multiplier/Offset]:` (Scale, Rotate and Flip ask `Specify action location:` without
-`[Multiplier/Offset]`, and Array asks no action location). The action is tied to the second point of its parameter, its end, as the
-library ties one; the start point, the corners of an XY parameter and a polygonal frame are not in this version. Each
+`[Multiplier/Offset]`, and Array asks no action location). A move and a stretch follow the point answered, by its
+keyword or by a pick nearest it: the end, the start point, or a corner of an XY parameter (Xcorner is x of the second point
+and y of the base point, Ycorner the other way), so that the top left corner of a panel given Ycorner follows the vertical
+distance alone. A stretch of the start point moves when the start grip is dragged and stays when the distance is typed, as
+AutoCAD's does. An array follows the second point. A flip stands beside other parameters and actions: a panel 100 by 50 with
+a stretch and a flip about x = 20, flipped and set to 150, has its right edge at -110. A flip may also mirror a part of what
+another action works on where the order of the two does not tell: a move or a stretch along the reflection line, a scale
+about a point on it. So a door whose Width stretches the frame and scales the leaf and its swing about the hinge takes a
+flip of the leaf and the swing alone about the wall line through the hinge. Refused: a part where the order tells (a move
+across the line, a rotate, an array), two flips of one object whose lines are neither the same nor at a right angle, an arc
+a stretch holds by one end, an attribute definition a flip would turn over (a line not square to its baseline), and one a flip mirrors and another
+action works on too. An Angle offset typed in Properties afterwards that would make the order tell is refused the same way. So is Chain actions
+on a parameter a flip holds, at BACTION or in Properties: turn it off, or leave the parameter's objects out of the flip.
+Each
 BPARAMETER and BACTION is one undo step; the INSERTs of the block work when it is saved with BSAVE.
 
 A parameter is drawn on the canvas in blue (its dimension line with an arrowhead at each end, its grip a small square, its label

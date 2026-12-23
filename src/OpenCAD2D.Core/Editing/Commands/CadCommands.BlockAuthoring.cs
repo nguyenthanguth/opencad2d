@@ -1184,7 +1184,9 @@ namespace OpenCAD2D
             DxfBlockElementKind pkind = parameter.Kind;
 
             // The point of the parameter the action is tied to, asked for a move, a stretch and an array: AutoCAD takes a point near
-            // the one meant, or a keyword; the library ties an action to the second point, the end, alone.
+            // the one meant, or a keyword. A move and a stretch may follow any of them; the others follow the end.
+            string followed = null;
+
             if ((kind == "Move" || kind == "sTretch" || kind == "Array") && pkind != DxfBlockElementKind.Point)
             {
                 bool xy = pkind == DxfBlockElementKind.XY;
@@ -1204,40 +1206,38 @@ namespace OpenCAD2D
                         )
                         .WithoutOr();
 
-                    if (c.Input.IsNone || c.Input.Is("Second point"))
+                    string chosen;
+
+                    if (c.Input.IsNone)
                     {
                         break;
                     }
 
                     if (c.Input.IsPoint)
                     {
-                        // A point nearer the base point than the end point names the start point.
-                        GeoPoint2 at = c.Input.Point;
-                        GeoPoint3? b = shown.Base;
-                        GeoPoint3? e = shown.End;
-
-                        if (
-                            b.HasValue
-                            && e.HasValue
-                            && (at - new GeoPoint2(b.Value.X, b.Value.Y)).Length
-                                < (at - new GeoPoint2(e.Value.X, e.Value.Y)).Length
-                        )
-                        {
-                            c.Write(
-                                "Only the second point of a parameter can be associated with an action in this version."
-                            );
-                            continue;
-                        }
-
-                        break;
+                        chosen = NearestPoint(shown, c.Input.Point);
                     }
-
-                    if (c.Input.Kind != CadInputKind.Keyword)
+                    else if (c.Input.Kind == CadInputKind.Keyword)
+                    {
+                        chosen =
+                            c.Input.Is("Second point") ? null
+                            : c.Input.Is("Xcorner") ? "xCorner"
+                            : c.Input.Is("Ycorner") ? "yCorner"
+                            : "start";
+                    }
+                    else
                     {
                         yield break;
                     }
 
-                    c.Write("Only the second point of a parameter can be associated with an action in this version.");
+                    if (chosen != null && kind == "Array")
+                    {
+                        c.Write("An array follows the second point of its parameter.");
+                        continue;
+                    }
+
+                    followed = chosen;
+                    break;
                 }
             }
 
@@ -1245,7 +1245,9 @@ namespace OpenCAD2D
             {
                 case "sTretch":
                 case "Polar stretch":
-                    foreach (CadPrompt prompt in StretchAction(c, editor, handle, pkind, kind == "Polar stretch"))
+                    foreach (
+                        CadPrompt prompt in StretchAction(c, editor, handle, pkind, kind == "Polar stretch", followed)
+                    )
                     {
                         yield return prompt;
                     }
@@ -1259,13 +1261,46 @@ namespace OpenCAD2D
 
                     break;
                 default:
-                    foreach (CadPrompt prompt in SimpleAction(c, editor, handle, pkind, kind))
+                    foreach (CadPrompt prompt in SimpleAction(c, editor, handle, pkind, kind, followed))
                     {
                         yield return prompt;
                     }
 
                     break;
             }
+        }
+
+        /// <summary>The word of the point of a parameter nearest a point given: null for the end point, else start, xCorner or yCorner.</summary>
+        private static string NearestPoint(DxfBlockElement parameter, GeoPoint2 at)
+        {
+            if (!parameter.Base.HasValue || !parameter.End.HasValue)
+            {
+                return null;
+            }
+
+            var start = new GeoPoint2(parameter.Base.Value.X, parameter.Base.Value.Y);
+            var end = new GeoPoint2(parameter.End.Value.X, parameter.End.Value.Y);
+            string nearest = null;
+            double best = (at - end).Length;
+
+            void Try(string word, GeoPoint2 point)
+            {
+                if ((at - point).Length < best)
+                {
+                    nearest = word;
+                    best = (at - point).Length;
+                }
+            }
+
+            Try("start", start);
+
+            if (parameter.Kind == DxfBlockElementKind.XY)
+            {
+                Try("xCorner", new GeoPoint2(end.X, start.Y));
+                Try("yCorner", new GeoPoint2(start.X, end.Y));
+            }
+
+            return nearest;
         }
 
         private static List<DxfEntity> EntitiesOf(CadCommandContext c, IReadOnlyList<string> handles)
@@ -1354,7 +1389,8 @@ namespace OpenCAD2D
             CadBlockEditor editor,
             string handle,
             DxfBlockElementKind pkind,
-            string kind
+            string kind,
+            string followed
         )
         {
             yield return CadPrompt.ForSelection("Select objects");
@@ -1414,6 +1450,7 @@ namespace OpenCAD2D
                                 block.AddMoveAction(point, acted, multiplier, offset);
                             }
 
+                            CadDynamicBlockMaker.Follow(block, followed);
                             break;
                         case "Scale":
                             if (!(typed is DxfBlockLinearParameter scaled))
@@ -1460,25 +1497,78 @@ namespace OpenCAD2D
             CadBlockEditor editor,
             string handle,
             DxfBlockElementKind pkind,
-            bool polar
+            bool polar,
+            string followed
         )
         {
-            yield return CadPrompt.ForPoint("Specify first corner of stretch frame");
+            yield return CadPrompt.ForPoint("Specify first corner of stretch frame", null, new[] { "CPolygon" });
+            GeoPoint2 corner = default,
+                opposite = default;
+            List<GeoPoint2> polygon = null;
 
-            if (!c.Input.IsPoint)
+            if (c.Input.Is("CPolygon"))
+            {
+                polygon = new List<GeoPoint2>();
+
+                while (true)
+                {
+                    yield return CadPrompt.ForPoint(
+                        polygon.Count == 0 ? "First polygon point" : "Specify endpoint of line",
+                        polygon.Count == 0 ? (GeoPoint2?)null : polygon[polygon.Count - 1],
+                        polygon.Count == 0 ? null : new[] { "Undo" }
+                    );
+
+                    if (c.Input.IsPoint)
+                    {
+                        // The sides refused as a selection's polygon refuses them.
+                        string refusal = PolygonNextPointRefusal(polygon, c.Input.Point);
+
+                        if (refusal != null)
+                        {
+                            c.Write(refusal);
+                        }
+                        else
+                        {
+                            polygon.Add(c.Input.Point);
+                        }
+                    }
+                    else if (c.Input.Is("Undo"))
+                    {
+                        polygon.RemoveAt(polygon.Count - 1);
+                    }
+                    else if (!c.Input.IsNone)
+                    {
+                        yield break;
+                    }
+                    else if (polygon.Count >= 3)
+                    {
+                        // A side that only touches another is let in at its pick and refused here, as XCLIP refuses it.
+                        if (!IsSelfIntersecting(polygon, ClipIntersectionTolerance(ClipScale(polygon))))
+                        {
+                            break;
+                        }
+
+                        c.Write("Invalid point, polygon segments cannot intersect.");
+                    }
+                }
+            }
+            else if (c.Input.IsPoint)
+            {
+                corner = c.Input.Point;
+                yield return CadPrompt.ForPoint("Specify opposite corner", corner);
+
+                if (!c.Input.IsPoint)
+                {
+                    yield break;
+                }
+
+                opposite = c.Input.Point;
+            }
+            else
             {
                 yield break;
             }
 
-            GeoPoint2 corner = c.Input.Point;
-            yield return CadPrompt.ForPoint("Specify opposite corner", corner);
-
-            if (!c.Input.IsPoint)
-            {
-                yield break;
-            }
-
-            GeoPoint2 opposite = c.Input.Point;
             c.Write("Specify objects to stretch");
             yield return CadPrompt.ForSelection("Select objects");
             IReadOnlyList<string> stretched = c.Input.Handles;
@@ -1535,7 +1625,25 @@ namespace OpenCAD2D
                     object typed = parameter?.Parameter
                         ?? throw new InvalidOperationException("The parameter is no longer in the block.");
 
-                    if (polar)
+                    if (!polar)
+                    {
+                        CadDynamicBlockMaker.AddStretch(
+                            block,
+                            typed,
+                            corner,
+                            opposite,
+                            polygon,
+                            entities,
+                            multiplier,
+                            offset
+                        );
+                        CadDynamicBlockMaker.Follow(block, followed);
+                    }
+                    else if (polygon != null)
+                    {
+                        block.AddPolarStretchWithin((DxfBlockPolarParameter)typed, polygon, entities, rotateOnly);
+                    }
+                    else
                     {
                         block.AddPolarStretchAction(
                             (DxfBlockPolarParameter)typed,
@@ -1544,18 +1652,6 @@ namespace OpenCAD2D
                             entities,
                             rotateOnly
                         );
-                    }
-                    else if (typed is DxfBlockLinearParameter linear)
-                    {
-                        block.AddStretchAction(linear, corner, opposite, entities, multiplier, offset);
-                    }
-                    else if (typed is DxfBlockXYParameter xy)
-                    {
-                        block.AddStretchAction(xy, corner, opposite, entities, multiplier, offset);
-                    }
-                    else if (typed is DxfBlockPolarParameter polarParameter)
-                    {
-                        block.AddStretchAction(polarParameter, corner, opposite, entities, multiplier, offset);
                     }
 
                     PlaceLast(block, where, z);
