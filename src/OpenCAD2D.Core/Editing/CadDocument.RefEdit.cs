@@ -1138,6 +1138,15 @@ namespace OpenCAD2D
             return result;
         }
 
+        // An object of the working set put back into the block: a definition goes from the space into it.
+        private void AppendBack(DxfDatabase database, DxfBlockTableRecord block, DxfEntity back)
+        {
+            using (CadDefinitionWords.Measuring(this, database, new[] { back }))
+            {
+                block.AppendEntity(back);
+            }
+        }
+
         /// <summary>
         /// Writes the working set back into the block, or erases its copies, and takes the XRECORD out; run inside the closing edit.
         /// The handles of the copies and objects erased are added to <paramref name="erased"/>, where it is given.
@@ -1200,7 +1209,7 @@ namespace OpenCAD2D
                     if (!pair.Released && host != null)
                     {
                         DxfEntity back = host.GetTransformedCopy(inverse);
-                        block.AppendEntity(back);
+                        AppendBack(database, block, back);
                         saved.Add(new KeyValuePair<DxfEntity, DxfEntity>(host, back));
                         host.Erase();
                         erased?.Add(host.Handle);
@@ -1223,7 +1232,7 @@ namespace OpenCAD2D
                 if (save)
                 {
                     DxfEntity back = added.GetTransformedCopy(inverse);
-                    block.AppendEntity(back);
+                    AppendBack(database, block, back);
                     saved.Add(new KeyValuePair<DxfEntity, DxfEntity>(added, back));
                 }
 
@@ -1409,7 +1418,13 @@ namespace OpenCAD2D
                 hostDatabase.LayerTable.Select(l => l.Name),
                 StringComparer.OrdinalIgnoreCase
             );
-            IReadOnlyList<DxfEntity> copies = from.WblockCloneObjects(taken, host.Block);
+            IReadOnlyList<DxfEntity> copies;
+
+            // The definitions of the block go into the space, and back when the edit is saved.
+            using (CadDefinitionWords.Measuring(s.Document, hostDatabase, taken))
+            {
+                copies = from.WblockCloneObjects(taken, host.Block);
+            }
             var kept = new List<DxfEntity>(copies.Count);
 
             for (int i = 0; i < copies.Count && i < taken.Count; i++)

@@ -849,7 +849,12 @@ namespace OpenCAD2D
 
                 if (entities.Count > 0)
                 {
-                    IReadOnlyList<DxfEntity> copies = s.Database.WblockCloneObjects(entities, record);
+                    IReadOnlyList<DxfEntity> copies;
+
+                    using (CadDefinitionWords.Measuring(s.Document, s.Database, entities))
+                    {
+                        copies = s.Database.WblockCloneObjects(entities, record);
+                    }
 
                     // The block is defined from the base point, in the axes of the UCS: its objects moved and turned back.
                     GeoTransform3 into = placing?.Inverse(c.Session.Tolerance);
@@ -1659,6 +1664,13 @@ namespace OpenCAD2D
                 },
                 s =>
                 {
+                    // The definitions of a file's model space go into a block.
+                    using IDisposable lent = CadDefinitionWords.Measuring(
+                        s.Document,
+                        s.Database,
+                        ofFile ? other.ModelSpace : Enumerable.Empty<DxfEntity>()
+                    );
+
                     if (redefine)
                     {
                         Redefine(s.Database.BlockTable[whole], other, ofFile ? null : other.BlockTable[block]);
@@ -3295,10 +3307,13 @@ namespace OpenCAD2D
 
                         if (entities.Count > 0)
                         {
-                            IReadOnlyList<DxfEntity> copies = c.Database.WblockCloneObjects(
-                                entities,
-                                target.ModelSpace
-                            );
+                            IReadOnlyList<DxfEntity> copies;
+
+                            // The definitions of a block written go into model space.
+                            using (CadDefinitionWords.Measuring(c.Document, target, entities))
+                            {
+                                copies = c.Database.WblockCloneObjects(entities, target.ModelSpace);
+                            }
 
                             if (placing != null || shift.X != 0.0 || shift.Y != 0.0 || shift.Z != 0.0)
                             {

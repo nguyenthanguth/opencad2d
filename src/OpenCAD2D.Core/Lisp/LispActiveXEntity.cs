@@ -886,7 +886,10 @@ namespace OpenCAD2D.Lisp
                         }
                         else
                         {
-                            liveBlock.AppendEntity(piece);
+                            using (CadDefinitionWords.Measuring(Document, s.Database, new[] { piece }))
+                            {
+                                liveBlock.AppendEntity(piece);
+                            }
                         }
 
                         addedHandles.Add(piece.Handle);

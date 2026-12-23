@@ -38,7 +38,7 @@ namespace OpenCAD2D
                 c.Write("Hidden lines are not removed: a flat drawing has none.");
             }
 
-            var flattening = new Flattening(c.Database, c.Session.Tolerance.EqualPoint);
+            var flattening = new Flattening(c.Document, c.Session.Tolerance.EqualPoint);
             List<string> handles = c.Selected.Where(h => flattening.Wants(c.Document.FindEntity(h))).ToList();
             var planned = handles.Select(h => new CadEditRecord(CadEditRecordKind.Reshaped, h, "Flatten")).ToList();
 
@@ -189,6 +189,7 @@ namespace OpenCAD2D
         /// <summary>One run of FLATTEN: what is flat, and how what is not is made so.</summary>
         private sealed class Flattening
         {
+            private readonly CadDocument _document;
             private readonly DxfDatabase _database;
             private readonly double _near;
 
@@ -206,9 +207,10 @@ namespace OpenCAD2D
                 DxfBlockTableRecord
             >(StringComparer.OrdinalIgnoreCase);
 
-            internal Flattening(DxfDatabase database, double near)
+            internal Flattening(CadDocument document, double near)
             {
-                _database = database;
+                _document = document;
+                _database = document.Database;
                 _near = near;
             }
 
@@ -517,7 +519,11 @@ namespace OpenCAD2D
                         piece.Layer = insert.Layer;
                     }
 
-                    owner.AppendEntity(piece);
+                    using (CadDefinitionWords.Measuring(_document, database, new[] { piece }))
+                    {
+                        owner.AppendEntity(piece);
+                    }
+
                     added(piece);
                     Flatten(database, piece, owner, added);
                 }

@@ -52,8 +52,11 @@ An attribute definition of a space (model space, paper space, the Block Editor, 
 displayed) is drawn by its **tag**, as AutoCAD 2021 draws it, a constant, an invisible and one with an empty default too:
 the definition tagged `WWWWWWWW` with the default `i`, 10 high in `txt`, is 103.33 wide, and is picked, snapped to and
 measured by that. The text codes of the tag are read (`%%cAB` shows `∅AB`), a definition of several lines shows its tag on
-one line, and one that holds a field shows what the field comes to. Aligned and fitted definitions are fitted to the tag;
-an annotative definition that is justified, aligned or fitted is still placed by its default value.
+one line, and one that holds a field shows its tag too, not what the field comes to. Justified, aligned and fitted
+definitions of a space, annotative ones too, are placed by the tag. A definition inside a block is placed by its default
+value, so it is placed again when it goes from a space into a block or back (BLOCK, EXPLODE, INSERT of a file, WBLOCK,
+REFEDIT): held by its middle at (20, 40), 5 high in `txt`, tagged `MIDDLETAG` with the default `M1`, it starts at
+x = -0.8333 in model space and at 16.6667 in a block.
 Inside an INSERT, an external reference included, the rule is the other one: a constant definition shows its value and the
 others are not drawn. The default value stays what Properties, LIST, FIND, `entget` and the attributes of an INSERT read.
 

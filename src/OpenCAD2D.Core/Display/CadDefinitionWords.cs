@@ -1,18 +1,34 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
     /// <summary>
-    /// What an attribute definition of a space shows, as AutoCAD 2021 does: its tag, whether it is constant, invisible or of an
-    /// empty default, and the field's value where it holds a field (probed in its console: "%&lt;\AcExpr 12345+1&gt;%" plots as
-    /// 12346, while <c>textbox</c> still measures the tag). Inside an INSERT it is not this: a constant definition shows its value
+    /// What an attribute definition of a space shows, as AutoCAD 2021 does: its tag, whether it is constant, invisible, of an
+    /// empty default or holds a field (AutoCAD plots the tag FT, not the field's number). Inside an INSERT it is not this: a constant definition shows its value
     /// and the others nothing. <see cref="DxfDBText.TextString"/> stays the default value, for all that reads the value.
     /// </summary>
     internal static class CadDefinitionWords
     {
         /// <summary>The words a text of a space shows: the tag of an attribute definition, else <see cref="DxfDBText.TextString"/>.</summary>
         internal static string Of(DxfDBText text) =>
-            text is DxfAttributeDefinition definition && !CadFields.Has(definition) ? definition.Tag : text.TextString;
+            text is DxfAttributeDefinition definition ? definition.Tag : text.TextString;
+
+        /// <summary>
+        /// Lends a drawing the fonts while entities go into it, where an attribute definition is among them: one that goes from
+        /// a space into a block or back is placed again by the words of where it goes, which only fonts measure. Null, and
+        /// nothing lent, where there is none.
+        /// </summary>
+        internal static IDisposable Measuring(
+            CadDocument document,
+            DxfDatabase database,
+            IEnumerable<DxfEntity> entities
+        ) =>
+            entities.Any(e => e is DxfAttributeDefinition)
+                ? new Lisp.LispActiveX.MeasuringScope(document, database)
+                : null;
 
         /// <summary>
         /// The longer of a text's words and, for an attribute definition, its tag: for a box that only has to reach far enough,

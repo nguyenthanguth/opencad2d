@@ -12,7 +12,7 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// An attribute definition of a space is drawn by its tag, as AutoCAD 2021's (probed in its console): a constant, an
-    /// invisible and an empty one too, the tag's text codes read; only one that holds a field is drawn by the field's value.
+    /// invisible, an empty one and one that holds a field too, the tag's text codes read.
     /// </summary>
     public class AttributeDefinitionTagTests
     {
@@ -169,7 +169,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ADefinitionThatHoldsAField_IsDrawnByTheFieldsValue()
+        public void ADefinitionThatHoldsAField_IsDrawnByItsTag()
         {
             CadDocument document = With(Definition("TAG", "x"));
             CadCommandSession session = Session(document);
@@ -178,7 +178,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "ERASE", new[] { handle }, Enter);
             Run(session, "-ATTDEF", Enter, "FTAG", "p", "%<\\AcExpr 12345+1>%", "0,0", "10", "0");
 
-            Assert.Equal(new[] { "12346" }, Words(document));
+            Assert.Equal(new[] { "FTAG" }, Words(document));
         }
 
         [Fact]

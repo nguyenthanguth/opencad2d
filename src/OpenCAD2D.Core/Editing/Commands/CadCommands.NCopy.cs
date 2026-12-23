@@ -177,6 +177,13 @@ namespace OpenCAD2D
             {
                 var copies = new List<DxfEntity>();
 
+                // An object of a block goes into the space.
+                using IDisposable lent = CadDefinitionWords.Measuring(
+                    document,
+                    document.Database,
+                    _carried != null ? _carried.ModelSpace : _detached
+                );
+
                 if (_carried != null)
                 {
                     copies.AddRange(
