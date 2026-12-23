@@ -367,6 +367,27 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
+        [Fact]
+        public void CopyNamesAnElementWithNoNameByItsKind()
+        {
+            CadCommandSession session = States(out CadDocument document);
+            Run(session, "BSAVE", "BCLOSE");
+            string text = document.Database.ToText().Replace("\r\n", "\n");
+            Assert.Contains("\n300\nVisibility State\n", text);
+            CadDocument nameless = CadDocument.From(
+                DxfDatabase.Parse(text.Replace("\n300\nVisibility State\n", "\n300\n\n")),
+                "nameless.dxf"
+            );
+            session = Session(nameless);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "-BEDIT", "DOOR", "COPY", "ALL", Enter, "0,0", "0,2000", Enter);
+
+            string left = session.History.Single(l => l.StartsWith("Not copied"));
+            Assert.DoesNotContain(", .", left);
+            Assert.StartsWith("Not copied: Lookup1, ", left);
+        }
+
         /// <summary>An action's bar standing on a grip of its parameter is nearer, and is not what these prompts ask for.</summary>
         [Fact]
         public void APromptForAParameter_FindsItUnderAnActionsBar()

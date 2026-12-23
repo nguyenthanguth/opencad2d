@@ -493,7 +493,8 @@ namespace OpenCAD2D
                     case DxfBlockElementKind.OtherParameter:
                     case DxfBlockElementKind.LookupAction:
                     case DxfBlockElementKind.OtherAction:
-                        skipped.Add(element.Name);
+                        // A block of a sample drawing may hold an element with no name; it is named by its kind.
+                        skipped.Add(element.Name.Length > 0 ? element.Name : element.TypeName);
                         break;
                     default:
                         copied.Add(handle);
