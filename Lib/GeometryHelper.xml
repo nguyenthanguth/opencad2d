@@ -47796,6 +47796,13 @@
         <member name="M:GeometryHelper.Dwg.DwgDrawing.RegisterRecord(GeometryHelper.Dwg.DwgRecord)">
             <summary>Adds a record with a handle to <see cref="F:GeometryHelper.Dwg.DwgDrawing.All"/> and <see cref="F:GeometryHelper.Dwg.DwgDrawing.ByHandle"/>.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgDrawing.IsOfALayout(GeometryHelper.Dwg.DwgRecord)">
+            <summary>
+            Whether <paramref name="record"/> belongs to model space or a paper space, its owners followed up to the block
+            record. The constraints and associations of a drawing are there, and AutoCAD 2021 keeps them in every version;
+            those of a dynamic block's definition need what R2007 and later alone hold.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgDrawing.AddRawObjects(System.Collections.Generic.List{GeometryHelper.Dwg.DwgRawObject})">
             <summary>
             Adds to the objects those a DWG read kept without reading them, each under its handle; one whose handle a record of
@@ -47818,7 +47825,8 @@
         <member name="M:GeometryHelper.Dwg.DwgDrawing.EnsureEntityHandlesAndOwners(System.UInt64,System.UInt64,System.Func{System.UInt64})">
             <summary>
             Assigns handles to ownerless ENTITIES records that lack one (and any nested vertices, attributes and
-            SEQENDs) and attaches every ownerless ENTITIES record to model or paper space.
+            SEQENDs) and attaches every ownerless ENTITIES record to model or paper space. A record naming an owner the drawing
+            lacks is ownerless: the block record a drawing with no TABLES section names.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgDrawing.SatBodiesToSab(GeometryHelper.Dxf.AcisFormat)">
@@ -47844,6 +47852,12 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgDrawing.ForgetChangeGuid(GeometryHelper.Dwg.DwgRecord)">
             <summary>Takes the extended data of the identity of a body out of a record: the DWG names it in the entity.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgDrawing.ChangedTables">
+            <summary>The handles of the tables changed since the drawing was read; null where none is told.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgDrawing.IsChanged(GeometryHelper.Dwg.DwgRecord)">
+            <summary>Whether a table has been changed since the drawing was read.</summary>
         </member>
         <member name="T:GeometryHelper.Dwg.DwgDxfWriter">
             <summary>
@@ -48707,8 +48721,8 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocValue(System.Int32)">
             <summary>
-            A value an association keeps (an AcDbEvalVariant): a kind (none, a text, a real of 40 or a whole number of 90) and
-            the value under the code that names its kind, left out for none.
+            A value an association keeps (an AcDbEvalVariant): a kind (none, a text, a real of 40, a whole number of 90 or a
+            short one of 70) and the value under the code that names its kind, left out for none.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocVariable">
@@ -48737,7 +48751,8 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.EdgeName">
             <summary>
             The class of the way a dependency names an edge: its name as a text, and from R2013 a flag and a number of a short, 1
-            for <c>AcDbAssocSingleEdgePersSubentId</c> and 3 for <c>AcDbAssocEdgePersSubentId</c>.
+            for <c>AcDbAssocSingleEdgePersSubentId</c>, 3 for <c>AcDbAssocEdgePersSubentId</c> and 5 for
+            <c>AcDbAssocAsmBasedEntityPersSubentId</c> (a surface's), which names it as the second does.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocValueDependency">
@@ -48794,6 +48809,12 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocArrayActionBody">
             <summary>Reads an ACDBASSOCARRAYACTIONBODY (rectangular, polar, or path associative array).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocEdgeSpline">
+            <summary>
+            A NURBS curve of an edge action parameter: two flags, the degree, the knot tolerance, then the knots, the weights
+            and the control points, each with its count, the room made for it and the step it grows by.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dwg.DwgObjectReader.OffsetOf">
             <summary>
@@ -49413,7 +49434,10 @@
             <summary>The merged range (top row, left column, bottom row, right column) that holds a cell; null for none.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.BordersByBlock(GeometryHelper.Dwg.DwgTableCell)">
-            <summary>Whether a cell overrides borders, and each it overrides is drawn, BYBLOCK of lineweight -2.</summary>
+            <summary>
+            Whether a cell overrides borders, and each it overrides is drawn, BYBLOCK of lineweight -2; a line it only says is
+            shown overrides neither its colour nor its lineweight and is none of these.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.AddTableCell(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle},System.Int32,System.Int32)">
             <summary>
@@ -49429,6 +49453,12 @@
             borders BYBLOCK of lineweight -2, as a title's, gives them on its last cell alone, the borders of its first
             cell, without the edges inside the range: a title over three columns, its top and right on its third cell. The
             last cell of a range that reaches outside the table is the last one the table has.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.Under(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle},System.Int32,System.Int32,System.Int32)">
+            <summary>
+            The line of a side of a cell (right, bottom, left, top) as it is with nothing of the cell's own: of the cell style the
+            cell takes, an inside line where the cell beyond takes the same, else an outer one; null where the style has none.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.CellAt(GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32)">
@@ -49569,7 +49599,8 @@
             An ACDBASSOCPERSSUBENTMANAGER, which AutoCAD keeps beside solids: whole numbers to the end of its data, among them
             the count of the identifiers given out and those identifiers, then a yes or no. AutoCAD's DXF of a drawing it opened
             gives them all. In the session that made the solids it gives a count of 0 and no identifiers where the two numbers
-            that follow them (from its version 2, R2013) are 0, and so does the reader.
+            that follow them (from its version 2, R2013) are 0, and so does the reader. The manager of a trimmed surface holds reals
+            too among the whole numbers; they come under group 40 where they stand.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dwg.DwgClass">
@@ -49837,7 +49868,8 @@
             the constraints (<c>ISDYNAMIC</c>), which the constraint groups of a dynamic block need there: a file of R2007 has
             no identifier in a LWPOLYLINE and shows each dimension of a constraint, and AUDIT finds an error in each group whose
             polylines have no identifiers. A drawing made into R2007 by <see cref="T:GeometryHelper.Dxf.DxfVersionConverter"/> holds them; one that
-            holds none, such as the text of R2010 given to the writer as it is, has its constraint groups left out.
+            holds none, such as the text of R2010 given to the writer as it is, has the constraint groups of its blocks left out;
+            those of model or paper space are written all the same.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.LineWeightIndex(System.Int32)">
@@ -50173,6 +50205,13 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteOwnedHandles(System.Collections.Generic.List{GeometryHelper.Dwg.DwgRecord})">
             <summary>The handles of owned entities: before R2004 the first and the last, from R2004 each; then the SEQEND.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.RoundTripVertexIds(System.Collections.Generic.List{System.Int32})">
+            <summary>
+            Fills <paramref name="ids"/> from the XRECORD <c>VERTEXIDENTIFIER</c> of the polyline's extension dictionary
+            (<c>ACAD_XREC_ROUNDTRIP</c>): the count of the numbers, itself one, then each identifier, as bytes. False where
+            there is none for as many vertices.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteSortEntitiesTable">
             <summary>
             A SORTENTSTABLE from its DXF: the block, then each entity (331) followed by its sort handle (5). The sort handles
@@ -50498,8 +50537,14 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SetBorder(GeometryHelper.Dwg.DwgCellBorder,System.Int32,System.String)">
             <summary>One property of a border from a group of R2007: its colour (0), lineweight (1) or showing (2, 0 hidden).</summary>
         </member>
+        <member name="F:GeometryHelper.Dwg.DwgObjectWriter.CellOverrideOrValue">
+            <summary>The groups a cell's overrides begin with, and its value or the next cell does.</summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TableCellOf(GeometryHelper.Dwg.DwgObjectWriter.Cursor,GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32)">
             <summary>One cell from its groups of R2007, 171 to <c>304 ACVALUE_END</c>, its merging added to the ranges.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.AttributesOf(GeometryHelper.Dwg.DwgObjectWriter.Cursor,System.Collections.Generic.List{System.Object[]})">
+            <summary>The words a block cell gives the attributes of its block (179, then a 331 and a 300 each): ATTDEF, words, number from 1.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.OwnOverrides(GeometryHelper.Dwg.DwgObjectWriter.Cursor,GeometryHelper.Dwg.DwgTableCell,GeometryHelper.Dwg.DwgContentFormat)">
             <summary>
@@ -50513,8 +50558,39 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteTableContentObject">
             <summary>
             A TABLECONTENT of the round-trip data of a table (its extension dictionary's ACAD_XREC_ROUNDTRIP, an XRECORD
-            naming it): the content of that table, made of the table's own groups as its ACAD_TABLE is.
+            naming it). The content the drawing keeps is written as it stands where its table is as it was; where the table
+            has been changed, one is made of the table's own groups as its ACAD_TABLE is: AutoCAD 2021 draws a table of a DWG
+            anew from this content, so that a word changed in the groups alone was lost.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Shows(GeometryHelper.Dwg.DwgTableContent,GeometryHelper.Dwg.DwgTableContent)">
+            <summary>
+            Whether a content shows a table as its groups have it: its rows and columns and their sizes, its merged cells and
+            the words, number, field, block and own look (turn and block's scale included, its lines not) of each cell. A drawing
+            changed and saved as a DXF is read again with no table marked as changed, its content as it was before the change.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SameValue(GeometryHelper.Dwg.DwgTableCell,GeometryHelper.Dwg.DwgCellValue,GeometryHelper.Dwg.DwgCellValue)">
+            <summary>
+            Whether a value of the content is that of the groups. Where the groups hold a text, the words shown are compared: in
+            a drawing written as an older one a number or a date is a text there. Else the type and the value are.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.ShowsWords(GeometryHelper.Dwg.DwgTableCell,GeometryHelper.Dwg.DwgCellValue,System.String)">
+            <summary>
+            Whether a value of a cell of the content shows some words. A number or a date in the form before R2007 holds none to
+            compare: the checksum of its words, which AutoCAD keeps beside it to know a cell changed since, tells.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SameLook(GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32,GeometryHelper.Dwg.DwgTableCell)">
+            <summary>
+            Whether the alignment, fill, colour, text style, text height, turn and block's scale a cell gives in the groups are the
+            content's: the cell's own there, or its row's, its column's or the table's; and whether no look of the content's own
+            format is gone from the groups, taken back since.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WordsOf(GeometryHelper.Dwg.DwgCellValue)">
+            <summary>The words a value shows: its text where it holds one, else the text it was last shown as.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.CellItemsOf(GeometryHelper.Dwg.DwgRecord)">
             <summary>
@@ -50718,8 +50794,8 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteAssocPersSubentManager">
             <summary>
-            An ACDBASSOCPERSSUBENTMANAGER: its whole numbers (90) in their order, then its yes or no (290), as its DXF gives
-            them; where the DXF gives a count of 0 and no identifiers, none are written.
+            An ACDBASSOCPERSSUBENTMANAGER: its whole numbers (90) and reals (40) in their order, then its yes or no (290), as
+            its DXF gives them; where the DXF gives a count of 0 and no identifiers, none are written.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dwg.DwgPreview">
@@ -50785,6 +50861,9 @@
         </member>
         <member name="F:GeometryHelper.Dwg.DwgRawObject.Reactors">
             <summary>The handles of the persistent reactors; null for none.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Entry">
+            <summary>The name its owner dictionary gave it, where the DXF leaves the entry out; null else.</summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgRawObject.XDictionary">
             <summary>The handle of the extension dictionary; 0 for none.</summary>
@@ -53411,7 +53490,7 @@
         <member name="T:GeometryHelper.Dxf.DxfBlockPropertiesTable">
             <summary>
             The block properties table of a dynamic block as the drawing keeps it, AutoCAD's <c>BlockPropertiesTable</c>: the name
-            of the property its INSERTs show it by, the name of each column and the rows. An INSERT's property of that name reads
+            and the description of the property its INSERTs show it by, its columns and the rows. An INSERT's property of that name reads
             the index of the row it matches and is set to one (see <see cref="P:GeometryHelper.Dxf.DxfDynamicBlockReferenceProperty.Value"/>). See
             <see cref="P:GeometryHelper.Dxf.DxfBlockTableRecord.BlockPropertiesTable"/>.
             </summary>
@@ -53434,6 +53513,16 @@
             set by the library.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTable.Description">
+            <summary>Gets the description of the property an INSERT shows the table by; empty for none.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTable.Columns">
+            <summary>
+            Gets the columns, each saying what it sets: its <see cref="P:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.Kind"/>, its name and the
+            handle of its parameter or attribute definition. Handed back with <see cref="P:GeometryHelper.Dxf.DxfBlockPropertiesTable.Rows"/> to
+            <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.SetBlockPropertiesTable(System.String,System.String,System.Boolean,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableRow})"/>, they give the same table.
+            </summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTable.ColumnNames">
             <summary>
             Gets the name of each column, in the order of the columns: the name of the property it sets, as Width, or the tag of
@@ -53450,7 +53539,8 @@
             <summary>
             A column of the block properties table of a dynamic block, AutoCAD's column of its Block Properties Table: the
             property of a parameter of the block that a row sets, the distance of a linear parameter, the distance along x or
-            along y of an XY parameter, the distance or the angle of a polar parameter, the angle of a rotation parameter or the
+            along y of an XY parameter, the x or the y of a point parameter, the distance or the angle of a polar parameter, the
+            angle of a rotation parameter or the
             state of the visibility parameter; or an attribute definition of the block, whose attribute a row fills in. See
             <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddBlockPropertiesTable(GeometryHelper.Geometry.GeoPoint3,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableRow})"/>.
             </summary>
@@ -53467,13 +53557,22 @@
             <summary>The id of the node of the column's parameter (its 90); nought for an attribute definition.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.Handle">
-            <summary>The handle of the column's parameter or attribute definition (its 340).</summary>
+            <summary>Gets the handle of the column's parameter or attribute definition, as the drawing names it.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.Name">
-            <summary>The name of the property the column sets, as Width, or the tag of its attribute definition.</summary>
+            <summary>Gets the name of the property the column sets, as Width, or the tag of its attribute definition.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.Connection">
             <summary>The parameter's connection the column sets (its 301): UpdatedDistance, UpdatedDistanceX, UpdatedDistanceY or UpdatedAngle; empty for an attribute definition.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.Part">
+            <summary>
+            The place of the column's property among its parameter's two (its first 170): 1 for the distance or the y along y
+            and for a polar parameter's angle, 0 otherwise. AutoCAD 2021 takes the property by this, not by the connection.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.IsPolar">
+            <summary>Whether the column's parameter is a polar parameter, whose distance of nought AutoCAD 2021 did not apply.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.ValueSet">
             <summary>The values a distance or an angle may take; null for an attribute, or a distance or an angle of any value.</summary>
@@ -53487,10 +53586,36 @@
         <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.States">
             <summary>The names of the states of the visibility parameter of the column, whose cells name one; null for another column.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.Kind">
+            <summary>Gets what the column sets.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.UnmatchedValue">
+            <summary>
+            Gets the value of the column where no row matches, as the text Custom of a user parameter of AutoCAD's Parking
+            sample: a <see cref="T:System.Double"/>, a <see cref="T:System.String"/>, or null for none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.WithUnmatchedValue(System.Object)">
+            <summary>Gives the column a value of where no row matches.</summary>
+            <param name="value">A finite <see cref="T:System.Double"/> for a column of numbers, a <see cref="T:System.String"/> of one line for one
+            of texts, or null for none.</param>
+            <returns>A column as this one but of the value; this one is left as it is.</returns>
+            <exception cref="T:System.ArgumentException">Thrown when the value is neither null, a finite <see cref="T:System.Double"/> nor a
+            <see cref="T:System.String"/> of one line.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.Read(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.String,System.String,System.String,GeometryHelper.Dxf.DxfBlockParameterValueSet,GeometryHelper.Dxf.DxfAttributeDefinition,System.Collections.Generic.IReadOnlyList{System.String},System.Object,System.Boolean,System.Boolean,System.Boolean)">
+            <summary>A column as a table holds it, read from a drawing.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.IsText">
+            <summary>Whether the cells of a user parameter's column are texts, rather than reals.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.IsConstraint">
+            <summary>Whether the column's parameter is a constraint parameter.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.Distance(GeometryHelper.Dxf.DxfBlockLinearParameter)">
             <summary>
             Makes the column of the distance of a linear parameter, its connection UpdatedDistance as AutoCAD writes it: each row
-            gives the distance, above the point tolerance and of the parameter's value set where it has one.
+            gives the distance, of nought or more and of the parameter's value set where it has one.
             </summary>
             <param name="parameter">The linear parameter.</param>
             <returns>The column.</returns>
@@ -53499,7 +53624,7 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.X(GeometryHelper.Dxf.DxfBlockXYParameter)">
             <summary>
             Makes the column of the distance along x of an XY parameter, its connection UpdatedDistanceX as AutoCAD's Parking
-            sample writes it: each row gives the distance, above the point tolerance and of the parameter's set along x where
+            sample writes it: each row gives the distance, of nought or more and of the parameter's set along x where
             it has one.
             </summary>
             <param name="parameter">The XY parameter.</param>
@@ -53509,16 +53634,35 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.Y(GeometryHelper.Dxf.DxfBlockXYParameter)">
             <summary>
             Makes the column of the distance along y of an XY parameter, its connection UpdatedDistanceY: each row gives the
-            distance, above the point tolerance and of the parameter's set along y where it has one.
+            distance, of nought or more and of the parameter's set along y where it has one.
             </summary>
             <param name="parameter">The XY parameter.</param>
+            <returns>The column.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the parameter is null.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.X(GeometryHelper.Dxf.DxfBlockPointParameter)">
+            <summary>
+            Makes the column of the x of a point parameter, its connection UpdatedX as a lookup table's: each row gives the
+            x, of any sign, as the property X of an INSERT reads it.
+            </summary>
+            <param name="parameter">The point parameter.</param>
+            <returns>The column.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the parameter is null.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.Y(GeometryHelper.Dxf.DxfBlockPointParameter)">
+            <summary>
+            Makes the column of the y of a point parameter, its connection UpdatedY as a lookup table's: each row gives the
+            y, of any sign, as the property Y of an INSERT reads it.
+            </summary>
+            <param name="parameter">The point parameter.</param>
             <returns>The column.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the parameter is null.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.Distance(GeometryHelper.Dxf.DxfBlockPolarParameter)">
             <summary>
             Makes the column of the distance of a polar parameter, its connection UpdatedDistance as a linear parameter's: each
-            row gives the distance, above the point tolerance and of the parameter's distance set where it has one.
+            row gives the distance, above the point tolerance (AutoCAD 2021 did not apply a polar parameter's nought) and of the
+            parameter's distance set where it has one.
             </summary>
             <param name="parameter">The polar parameter.</param>
             <returns>The column.</returns>
@@ -53564,6 +53708,90 @@
             <returns>The column.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the attribute definition is null.</exception>
         </member>
+        <member name="T:GeometryHelper.Dxf.DxfBlockPropertiesTableColumnKind">
+            <summary>
+            What a column of the block properties table of a dynamic block sets (<see cref="P:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.Kind"/>).
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockPropertiesTableColumnKind.Distance">
+            <summary>The distance of a linear or a polar parameter.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockPropertiesTableColumnKind.X">
+            <summary>The distance along x of an XY parameter, or the x of a point parameter.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockPropertiesTableColumnKind.Y">
+            <summary>The distance along y of an XY parameter, or the y of a point parameter.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockPropertiesTableColumnKind.Angle">
+            <summary>The angle of a rotation or a polar parameter, in radians.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockPropertiesTableColumnKind.Visibility">
+            <summary>The state of the visibility parameter.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockPropertiesTableColumnKind.UserParameter">
+            <summary>A user parameter, a text or a real.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockPropertiesTableColumnKind.Attribute">
+            <summary>An attribute definition.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockPropertiesTableColumnKind.Other">
+            <summary>Another property, as the distance of a constraint parameter: the column is kept as the drawing holds it.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfBlockPropertiesTableFaultKind">
+            <summary>The kinds of fault the Audit button of AutoCAD's Block Properties Table names.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockPropertiesTableFaultKind.InvalidCell">
+            <summary>
+            A cell that is empty, of a parameter's or the visibility state's column, or not of its column's kind: a text for a
+            number or a number for a text; a polar or a constraint parameter's distance within the point tolerance of nought;
+            or a row of another number of values than there are columns. AutoCAD's <c>InvalidCell</c>.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockPropertiesTableFaultKind.NotInValueSet">
+            <summary>
+            A number the column's parameter cannot take: not of its value set, a distance below nought, an angle below 0 or
+            above a full turn; or the name of no state of the visibility parameter. AutoCAD's <c>NotInValueSet</c>.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockPropertiesTableFaultKind.DuplicateRow">
+            <summary>A row the same as a row before it. AutoCAD's <c>DuplicateRows</c>.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockPropertiesTableFaultKind.InvalidUnmatchedValue">
+            <summary>
+            A value where no row matches that is not of its column's kind, or that the column's parameter cannot take, as a
+            cell cannot be. AutoCAD's <c>InvalidUnmatchedValue</c>.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockPropertiesTableFaultKind.NoMatchingRow">
+            <summary>
+            A table the block's properties must match, of no row that holds the block's own values. AutoCAD's
+            <c>NoMatchingRow</c>.
+            </summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfBlockPropertiesTableFault">
+            <summary>
+            A fault of a block properties table, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AuditBlockPropertiesTable(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableRow},System.Boolean)"/> finds it: its
+            kind, the row and the column it stands in, and a sentence that says so.
+            </summary>
+            <remarks>Of the rows 100 x 50 and 100 x 50, the second is a <see cref="F:GeometryHelper.Dxf.DxfBlockPropertiesTableFaultKind.DuplicateRow"/>
+            of row 1, column -1.</remarks>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTableFault.Kind">
+            <summary>Gets the kind of the fault.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTableFault.Row">
+            <summary>Gets the index of the row, from nought; -1 for a fault of a column or of the whole table.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTableFault.Column">
+            <summary>Gets the index of the column, from nought; -1 for a fault of a whole row or of the whole table.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTableFault.Message">
+            <summary>Gets a sentence that names the row and the column.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockPropertiesTableFault.ToString">
+            <summary>Returns the message.</summary>
+            <returns>The message.</returns>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfBlockPropertiesTableRow">
             <summary>
             A row of the block properties table of a dynamic block, AutoCAD's row of its Block Properties Table: a value for each
@@ -53586,11 +53814,17 @@
             <exception cref="T:System.ArgumentException">Thrown when a value is neither null, a finite <see cref="T:System.Double"/> nor a
             <see cref="T:System.String"/> of one line.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockPropertiesTableRow.#ctor(System.Collections.Generic.List{System.Object})">
+        <member name="M:GeometryHelper.Dxf.DxfBlockPropertiesTableRow.#ctor(System.Collections.Generic.List{System.Object},System.Int32)">
             <summary>A row read from a table, its values kept as read, an empty cell as null.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockPropertiesTableRow.Read(System.Object[])">
+        <member name="M:GeometryHelper.Dxf.DxfBlockPropertiesTableRow.Read(System.Object[],System.Int32)">
             <summary>A row read from a table, its values kept as read, an empty cell as null.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTableRow.Id">
+            <summary>The number the table keeps the row by (the row's 90); -1 for a row not read from one.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockPropertiesTableRow.IsCell(System.Object)">
+            <summary>Whether a value is one a cell may hold: null, a finite double or a string of one line.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTableRow.Values">
             <summary>
@@ -54677,9 +54911,9 @@
             <exception cref="T:System.ArgumentException">Thrown when a coordinate of the location is not a finite number, there are no
             columns or no rows, a column is of another block or given twice, an attribute definition is erased or constant, a
             row has not one value for each column or a value not of its column's kind (an empty cell outside an attribute
-            definition's column, a text naming no state of the visibility parameter among them), a distance is not above the point
-            tolerance of <see cref="P:GeometryHelper.Tolerance.Default"/> or not of its parameter's value set, an angle is not of its parameter's
-            value set, or two rows are the same. Nothing is written then.</exception>
+            definition's column, a text naming no state of the visibility parameter among them), a distance is below nought (a polar
+            parameter's not above the point tolerance of <see cref="P:GeometryHelper.Tolerance.Default"/>) or not of its parameter's value set, an angle is below 0, above a full
+            turn or not of its parameter's value set, or two rows are the same. Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block has a block properties table already, as AutoCAD's
             Block Editor gives a block one, or cannot be dynamic, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)"/> says.</exception>
         </member>
@@ -54695,6 +54929,92 @@
             sample reads Block Table1 of Width and Height and nine rows from 500 by 250 to 2000 by 1000.
             </remarks>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AuditBlockPropertiesTable(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableRow},System.Boolean)">
+            <summary>
+            Lists the faults of columns and rows of a block properties table, as the Audit button of AutoCAD's Block Properties
+            Table names them: a cell that is empty, of a parameter's or the visibility state's column, or not of its column's
+            kind; a number its parameter's value set does not hold, a distance below nought, an angle below 0 or above a full
+            turn, or a name of no visibility state; a row the same as one before it, a value where no row matches that is not of its column's kind, and, for a
+            table to be matched, no row of the block's own values. Nothing is changed: the columns, rows and flag are
+            those of
+            <see cref="P:GeometryHelper.Dxf.DxfBlockTableRecord.BlockPropertiesTable"/>, or those to be given to <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.SetBlockPropertiesTable(System.String,System.String,System.Boolean,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableRow})"/>, which refuses
+            any fault listed here.
+            </summary>
+            <param name="columns">The columns.</param>
+            <param name="rows">The rows.</param>
+            <param name="mustMatch">Whether the block's properties must match a row.</param>
+            <returns>The faults, those of the columns first, then row by row and column by column, then that of no matching row;
+            empty for none. Whether a row holds the block's own values is not said for a block the library cannot work
+            out.</returns>
+            <remarks>
+            Of the columns Width and Height, the rows (100, 50), (null, -7) and (100, 50) give an invalid cell at row 1 column 0,
+            a value out of the set at row 1 column 1 and a duplicate at row 2. An empty cell of a user parameter's or of an attribute
+            definition's column is no fault: AutoCAD 2021 found none in a user parameter's.
+            </remarks>
+            <exception cref="T:System.ArgumentNullException">Thrown when the columns, the rows or one of them is null.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Unmatched(System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn},System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockPropertiesTableRow})">
+            <summary>
+            The fault of a table to be matched of no row that holds the block's own values, as AutoCAD 2021's <c>Audit</c>
+            faulted its I Beam sample's table made to match, whose parameters stand at no row; null where a row holds them, or
+            the block is not one the library works out.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.SetBlockPropertiesTable(System.String,System.String,System.Boolean,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableRow})">
+            <summary>
+            Changes the block properties table of the dynamic block, as AutoCAD's BTABLE does: its name, its description,
+            whether the block's properties must match a row, its columns and its rows. Its grip, its place and the parameters
+            stay, the table is tied to the parameters and attribute definitions of its new columns, and every INSERT reads its
+            row of the new table from the values it shows.
+            </summary>
+            <param name="name">The name of the property an INSERT shows the table by, of one line, no other property's label.</param>
+            <param name="description">The description of the property; null or empty for none.</param>
+            <param name="mustMatch">Whether the block's properties must match a row (<see cref="P:GeometryHelper.Dxf.DxfBlockPropertiesTable.MustMatch"/>).</param>
+            <param name="columns">The columns, in their order: those <see cref="P:GeometryHelper.Dxf.DxfBlockTableRecord.BlockPropertiesTable"/> gave, kept as the drawing
+            holds them (a constraint parameter's among them), and new ones, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddBlockPropertiesTable(GeometryHelper.Geometry.GeoPoint3,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableRow})"/> takes
+            them.</param>
+            <param name="rows">The rows, each a value for each column; a row <see cref="P:GeometryHelper.Dxf.DxfBlockTableRecord.BlockPropertiesTable"/> gave keeps the
+            number the table knows it by.</param>
+            <remarks>
+            The table of the plate of Width, Height and MARK read and given back with a fourth row (300, 90, "P300") has four
+            rows; given back as read it leaves the drawing byte for byte as it was.
+            </remarks>
+            <exception cref="T:System.ArgumentNullException">Thrown when the name, the columns, the rows or one of them is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the name is empty, another property's or of more than a line, the
+            description is of more than a line, there are no columns or no rows, a column is of another block or given twice, or
+            <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AuditBlockPropertiesTable(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableRow},System.Boolean)"/> finds a fault; the message names its row and column. Nothing is written
+            then.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the block has no block properties table the library can read
+            whole.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.RemoveBlockPropertiesTable">
+            <summary>
+            Removes the block properties table of the dynamic block, with its grip and their nodes of the evaluation graph; the
+            parameters, the actions and the attribute definitions stay.
+            </summary>
+            <returns>Whether the block had one.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AsHeld(System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn},GeometryHelper.Dxf.DxfBlockPropertiesTable)">
+            <summary>
+            Columns given, each the table has as it is now, with the value of no match given: its states or its value set may
+            have changed since the column was read.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Distinct(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn})">
+            <summary>The columns of a block properties table given, one at least and each once.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Here(GeometryHelper.Dxf.DxfBlockPropertiesTableColumn)">
+            <summary>
+            Refuses a column of another block or drawing, though its handle and connection be those of one here: one read
+            from another, or of another's attribute definition.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Own(GeometryHelper.Dxf.DxfBlockPropertiesTableColumn)">
+            <summary>Refuses a column that is not of this block, or of an attribute definition that takes no value from a row.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Checked(System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableRow})">
+            <summary>The rows of a block properties table given, one at least, refused at the first fault of the audit.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.GetVisibilityStates">
             <summary>
             Gets the visibility states of the dynamic block, as AutoCAD's Block Editor lists them in its Visibility State box:
@@ -54709,9 +55029,6 @@
             reads back so; AutoCAD's Door - Metric sample reads Open 30º, Open 45º, Open 60º, Open 90º and Closed, four entities
             each.
             </remarks>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Same(GeometryHelper.Dxf.DxfBlockPropertiesTableRow,GeometryHelper.Dxf.DxfBlockPropertiesTableRow,System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn})">
-            <summary>Whether two rows of a block properties table give each column the same: numbers within the tolerance of their kind, texts alike, empty cells alike.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddAlignmentParameter(GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3)">
             <summary>
@@ -69471,12 +69788,25 @@
             <summary>Renames a state.</summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the block has no visibility parameter, has no such state, or the new name is another state's.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockVisibility.RenameInPropertiesTable(GeometryHelper.Dxf.DxfBlockTableRecord,System.String,System.String)">
+            <summary>
+            Writes the new name of a state in the cells of the block properties table that name it: AutoCAD 2021 takes the
+            property of a table with a row of no state off an INSERT.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockVisibility.RenameInLookups(GeometryHelper.Dxf.DxfBlockTableRecord,System.String,System.String)">
             <summary>Writes the new name of a state in the cells of the lookup tables that name it.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockVisibility.Delete(GeometryHelper.Dxf.DxfBlockTableRecord,System.String)">
             <summary>Takes a state out; the entities only it showed stay governed, hidden in every state that is left.</summary>
-            <exception cref="T:System.InvalidOperationException">Thrown when the block has no visibility parameter, has no such state, or the state is the last.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the block has no visibility parameter, has no such state, the state
+            is the last, or rows of the block properties table or its value of no match name it.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockVisibility.Unnamed(GeometryHelper.Dxf.DxfBlockTableRecord,System.String)">
+            <summary>
+            Refuses to delete a state that rows of the block properties table name: AutoCAD 2021 takes the property of a table
+            with a row of no state off every INSERT.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockVisibility.Move(GeometryHelper.Dxf.DxfBlockTableRecord,System.String,System.Int32)">
             <summary>Moves a state up or down the list by a number of places, kept within it.</summary>
@@ -70523,6 +70853,13 @@
             does, their words kept.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.HoldsOwnValues(GeometryHelper.Dxf.DxfBlockTableRecord,System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn},System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockPropertiesTableRow})">
+            <summary>
+            Whether a row of columns and rows holds the values the block itself has, its parameters where the block has them,
+            its user parameters' own values and its first visibility state; attribute definitions' columns are not matched.
+            Null where the block is not one the library works out.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.ReadNow(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Double,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.String},System.Collections.Generic.Dictionary{System.String,System.Object})">
             <summary>
             Reads the values an INSERT has now, by the node of each parameter, into the values of its block's own: lengths and
@@ -71262,8 +71599,13 @@
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Sheet.HasUsers">
             <summary>Whether the table has a column of a user parameter or of the visibility state, which a table to match does not work out.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Sheet.Unmatch(System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Object},System.String)">
-            <summary>Gives each user parameter of a column its value of no match where no row holds the values given.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Sheet.Unmatch(System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Object},System.String,System.Boolean,System.String@)">
+            <summary>
+            Gives each column its value of no match where no row holds the values given: a user parameter's, and, of a table
+            that need not match, a parameter's and the visibility state's, but for those of the parameter set and where the
+            one set has no column. DX set to 11, off the rows, AutoCAD 2021 took Width to its 130 and left DY, the same
+            parameter's, though it had a value of no match.
+            </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Visible">
             <summary>A visibility parameter: its node's id, its label, its location, the entities it governs and its states.</summary>
@@ -71760,6 +72102,9 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Edges(System.Int32,System.Int32)">
             <summary>The indices of the edges whose end of a place (2 from, 3 to) is a node, in the order of the edges.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Unpair(System.Int32,System.Collections.Generic.IEnumerable{System.Int32})">
+            <summary>Takes the edges between a node and each of the others, both ways, by their ids.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.GripsOf(GeometryHelper.Dxf.DxfBlockElement)">
             <summary>The grips a parameter has, in the order of their slots.</summary>
         </member>
@@ -71885,6 +72230,31 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.NewColumn(GeometryHelper.Dxf.DxfBlockLookupGridColumn,System.Boolean)">
             <summary>The groups of a new column, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Column(GeometryHelper.Dxf.DxfFile.Builder,System.Int32,System.String,System.String,System.String,System.String,System.String)"/> writes them.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.ColumnGroups(GeometryHelper.Dxf.DxfBlockPropertiesTableColumn)">
+            <summary>A column of a block properties table, as AutoCAD writes one.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.RowGroups(System.Int32,GeometryHelper.Dxf.DxfBlockPropertiesTableRow)">
+            <summary>A row of a block properties table: the number it is kept by, then a value for each column.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Numbered(System.Collections.Generic.KeyValuePair{System.Int32,System.String},System.Int32)">
+            <summary>A group of a whole number: as the file has it where it holds the number already.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Variant(System.Object)">
+            <summary>A value as AutoCAD writes one: its type (170), then a real (140) or a text (300); -9999 alone for none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.SetPropertiesTable(GeometryHelper.Dxf.DxfBlockTableRecord,System.String,System.String,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn},System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockPropertiesTableRow})">
+            <summary>
+            Writes the block properties table of a block anew. A column the table has keeps its groups, but for a value of no
+            match that changed; the table's flags after must match are kept. A row read from the table keeps its number, a new
+            one is numbered from the next the table gave, and the next is one above the largest, as AutoCAD's samples all have
+            it. Where the parameters of the columns, or how many columns each has, change, the pairs of edges between the table
+            and them are made anew; a parameter or an attribute definition no column has left loses the table from its
+            reactors, a new one is given it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Untie(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfItem,System.Collections.Generic.IEnumerable{System.String})">
+            <summary>Takes a table off the reactors of the objects of the handles.</summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfBlockGripNode">
             <summary>A grip of a parameter of a dynamic block's evaluation graph.</summary>
         </member>
@@ -71930,6 +72300,9 @@
             variable; the label of the visibility parameter, 301) or the tag of its attribute definition; null where the block
             has none or it cannot be read whole.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Column(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfPropertiesTable.Column,GeometryHelper.Dxf.DxfItem,System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockElement},GeometryHelper.Dxf.DxfFile)">
+            <summary>A column of a block properties table as the public API gives it, of the node of its parameter or its attribute definition.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.ColumnName(GeometryHelper.Dxf.DxfItem,System.String,GeometryHelper.Dxf.DxfFile)">
             <summary>The name of the property a column of a block properties table sets, of its parameter's node and connection.</summary>
@@ -73001,6 +73374,9 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.IsMadeInCode">
             <summary>Whether the file holds entities made in code, not yet in a file, rather than copies of a drawing's.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.ChangedTables">
+            <summary>The tables changed here, whose content a DWG writer makes anew.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.#ctor(GeometryHelper.Dxf.DxfFile)">
             <summary>
@@ -74840,6 +75216,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Editable(GeometryHelper.Dxf.DxfItem)">
             <summary>An entity removed is not changed.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.NoteChanged(GeometryHelper.Dxf.DxfItem)">
+            <summary>Notes a table that is changed: a DWG writer makes its content anew.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Edited">
             <summary>What an entity's change leaves to be read again: the placing of the INSERTs, which reads the layers of the drawing.</summary>
@@ -78614,6 +78993,9 @@
         <member name="P:GeometryHelper.Dxf.DxfPropertiesTable.Rows">
             <summary>The rows, each a value for each column: a <see cref="T:System.Double"/>, a <see cref="T:System.String"/>, or null where the cell is empty.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfPropertiesTable.RowIds">
+            <summary>The number each row is kept by (its 90), as AutoCAD numbers them: not their places once rows are taken out.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfPropertiesTable.MustMatch">
             <summary>Whether the block's properties must match a row (the table's 290), as AutoCAD's <c>MustMatch</c>.</summary>
         </member>
@@ -78627,6 +79009,22 @@
             alike, letters of either case apart. A column of an
             attribute definition is not matched: AutoCAD read the row 1 of an INSERT whose attribute was another row's text. -1
             where no row holds them, or a value now cannot be read (<paramref name="now"/> gives null).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfPropertiesTable.Audit(System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn},System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockPropertiesTableRow})">
+            <summary>
+            The faults of columns and rows, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AuditBlockPropertiesTable(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockPropertiesTableRow},System.Boolean)"/> lists them: the
+            columns' values of no match, then each row's cells and whether it is a row before it again. AutoCAD 2021's
+            <c>Audit</c> faulted its Parking sample's table with an empty distance (an empty row is its empty cells), a text for a distance, a real
+            for a text, a negative distance, two rows the same and a real as the value of no match of a user parameter of text,
+            and passed an empty cell of that user parameter.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfPropertiesTable.Alike(GeometryHelper.Dxf.DxfBlockPropertiesTableRow,GeometryHelper.Dxf.DxfBlockPropertiesTableRow,System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockPropertiesTableColumn})">
+            <summary>
+            Whether two rows of a block properties table give each column the same: numbers within <see cref="F:GeometryHelper.Dxf.DxfPropertiesTable.Held"/>, as
+            AutoCAD 2021's <c>Audit</c>, which took rows 9.9E-8 apart for one and rows 1E-7 apart for two, an angle of nought
+            and one of a full turn for two; texts and empty cells alike.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfPropertiesTable.Same(System.Object,System.Object,System.Boolean)">
@@ -80761,7 +81159,9 @@
             bytes) and, on each dimension of the constraints of a dynamic block, <c>ISDYNAMIC</c> with a 1. Such a dimension is
             made invisible and loses its text, as AutoCAD does; the record brings it back. The constraint groups of the drawing
             need both to be kept in a DWG of R2007 (see <c>DwgObjectWriter</c>). A polyline whose identifiers are all 0, and a
-            dimension that is not of the constraints, are not given a record.
+            dimension that is not of the constraints, are not given a record. A drawing going down to R2000 or R2004, which have
+            no identifier in a LWPOLYLINE either, is given the first record on each polyline an association works on, as
+            AutoCAD 2021 keeps it there: without it AUDIT finds an error in each dependency on an edge of the polyline.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.VertexIdentifiers(GeometryHelper.Dxf.DxfVersionConverter.Record)">
@@ -80782,8 +81182,9 @@
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.RoundTripRecord(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group})">
             <summary>
             Puts an XRECORD with <paramref name="data"/> into the extension dictionary of <paramref name="entity"/> under
-            <c>ACAD_XREC_ROUNDTRIP</c>, the dictionary made where the entity has none; nothing where the entity holds that entry
-            already, or the drawing has no handle seed.
+            <c>ACAD_XREC_ROUNDTRIP</c>, the dictionary made where the entity has none; where the entity holds that entry already,
+            vertex identifiers replace those the record has (a polyline edited since has others). Nothing where the drawing has
+            no handle seed.
             </summary>
         </member>
         <member name="F:GeometryHelper.Dxf.DxfVersionConverter.FlagCount">
@@ -80879,9 +81280,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.CellUp(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group})">
             <summary>
-            Gives one cell of the old form its new form, written to <paramref name="made"/>. False where the cell has an override the
-            new form is not known to flag (a border's), a group that is none of those of a text or a block cell, or text in several
-            groups.
+            Gives one cell of the old form its new form, written to <paramref name="made"/>: a cell of a field keeps the field's
+            handle (344). False where the cell has an override the new form is not known to flag (a border's), a group that is none
+            of those of a text, a field or a block cell, or text in several groups.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ChunkLength(System.String,System.Int32,System.Int32)">
@@ -104618,6 +105019,9 @@
             after another did once each.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.FieldHolders(GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>The words of the block that hold a field, by the field's handle: the first where two name one.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.Appending(GeometryHelper.Dxf.DxfBlockTableRecord)">
             <summary>
             Prepares a table before it is appended to a drawing: rejects R12 (which has no tables), gives a table made in code
@@ -104652,11 +105056,13 @@
             <param name="row">The row of the cell whose words are left out.</param>
             <param name="column">The column of the cell whose words are left out.</param>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.Picture(System.Collections.Generic.IReadOnlyList{System.Double},System.Int32,System.Int32)">
+        <member name="M:GeometryHelper.Dxf.DxfTable.Picture(System.Collections.Generic.IReadOnlyList{System.Double},System.Int32,System.Int32,System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Dxf.DxfEntity}})">
             <summary>
             The entities the table is drawn with, in no file, in the system of the block placed at the table's point: fills, then
             lines, then texts and blocks; where heights are given, with those for the rows', and with the words of the cell
-            (<paramref name="skipRow"/>, <paramref name="skipColumn"/>) left out.
+            (<paramref name="skipRow"/>, <paramref name="skipColumn"/>) left out. A cell whose field one of
+            <paramref name="holders"/> holds is drawn with words, empty or not, and the pair is added to
+            <paramref name="moves"/>.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.FieldWords(System.String)">
