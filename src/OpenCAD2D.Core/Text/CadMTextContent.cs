@@ -1117,7 +1117,7 @@ namespace OpenCAD2D
 
             private static string Stacked(string value)
             {
-                SplitStack(value, out string top, out string bottom, out char sign);
+                SplitStack(value, out string top, out string bottom, out char sign, out _);
 
                 if (sign == '\0')
                 {
@@ -1130,12 +1130,17 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Splits a stack code's body (after <c>\S</c> and before <c>;</c>) into upper, lower and delimiter (<c>^</c>, <c>/</c>, <c>#</c> or <c>\0</c>), honoring backslash escapes.</summary>
-        internal static void SplitStack(string value, out string upper, out string lower, out char sign)
+        /// <summary>
+        /// Splits a stack code's body (after <c>\S</c> and before <c>;</c>) into upper, lower and delimiter (<c>^</c>, <c>/</c>,
+        /// <c>#</c>, <c>~</c> or <c>\0</c>), honoring backslash escapes. A <c>~</c> names the decimal separator after it
+        /// (<c>~.</c>), returned as <paramref name="point"/> and part of neither half.
+        /// </summary>
+        internal static void SplitStack(string value, out string upper, out string lower, out char sign, out char point)
         {
             var top = new StringBuilder();
             var bottom = new StringBuilder();
             sign = '\0';
+            point = '\0';
 
             for (int i = 0; i < value.Length; i++)
             {
@@ -1148,6 +1153,12 @@ namespace OpenCAD2D
                 else if (sign == '\0' && (c == '^' || c == '/' || c == '#'))
                 {
                     sign = c;
+                }
+                else if (sign == '\0' && c == '~')
+                {
+                    // A ~ with no separator after it is still the sign, and is lost, as AutoCAD 2021 explodes \S+0.2~;.
+                    sign = c;
+                    point = i + 1 < value.Length ? value[++i] : '\0';
                 }
                 else
                 {
