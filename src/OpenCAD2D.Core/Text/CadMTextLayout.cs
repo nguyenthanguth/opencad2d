@@ -980,7 +980,7 @@ namespace OpenCAD2D
             /// <summary>A stack measured and set in itself, as the class says.</summary>
             private Atom Stack(CadMTextLook look, string value)
             {
-                CadMTextContent.SplitStack(value, out string upper, out string lower, out char sign);
+                CadMTextContent.SplitStack(value, out string upper, out string lower, out char sign, out char point);
 
                 Atom atom = New(Kind.Stack, value, look);
                 double h = atom.H;
@@ -1059,6 +1059,27 @@ namespace OpenCAD2D
                         : atom.Upper.Length == 0 ? lowerTop
                         : lowerTop + (h / 3.0) + upperTop;
                     end = wide;
+
+                    // A stack of ~ (DIMTALN's) puts the two separators one over the other: the half whose separator stands further
+                    // left moves right, as AutoCAD 2021 explodes it; a half with none stays at the left.
+                    if (sign == '~')
+                    {
+                        double? above = SeparatorAt(atom, atom.Upper, point);
+                        double? below = SeparatorAt(atom, atom.Lower, point);
+
+                        if (above != null && below != null)
+                        {
+                            double shift = below.Value - above.Value;
+                            atom.UpperX =
+                                (atom.Upper.StartsWith(" ", StringComparison.Ordinal) ? 0.0 : -ul)
+                                + Math.Max(shift, 0.0);
+                            atom.LowerX =
+                                (atom.Lower.StartsWith(" ", StringComparison.Ordinal) ? 0.0 : -ll)
+                                + Math.Max(-shift, 0.0);
+                            atom.UpperY = lowerTop + (h / 3.0);
+                            end = Math.Max(uw + Math.Max(shift, 0.0), lw + Math.Max(-shift, 0.0));
+                        }
+                    }
                 }
 
                 atom.Left = 0.0;
@@ -1077,6 +1098,51 @@ namespace OpenCAD2D
                 atom.Top = atom.StackHigh;
                 atom.Bottom = 0.0;
                 return atom;
+            }
+
+            // How far the separator of a half of a stack stands from where its ink begins, the spaces the half starts with left
+            // off; null where the half has none.
+            private static double? SeparatorAt(Atom atom, string half, char point)
+            {
+                string words = half.TrimStart(' ');
+                int at = words.IndexOf(point);
+
+                if (at < 0)
+                {
+                    return null;
+                }
+
+                Span(
+                    atom.Ink,
+                    words,
+                    atom.H,
+                    atom.Wf,
+                    atom.Track,
+                    LeanOf(atom),
+                    out _,
+                    out double left,
+                    out _,
+                    out _,
+                    out _,
+                    out _,
+                    out _
+                );
+                Span(
+                    atom.Ink,
+                    words.Substring(0, at),
+                    atom.H,
+                    atom.Wf,
+                    atom.Track,
+                    LeanOf(atom),
+                    out double advance,
+                    out _,
+                    out _,
+                    out _,
+                    out _,
+                    out _,
+                    out _
+                );
+                return advance - left;
             }
 
             /// <summary>How far a letter of an atom leans along its line for each unit it stands up, over its width.</summary>
