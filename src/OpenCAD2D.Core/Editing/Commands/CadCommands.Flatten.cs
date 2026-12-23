@@ -507,6 +507,7 @@ namespace OpenCAD2D
             {
                 var pieces = insert.Explode().ToList();
                 pieces.RemoveAll(p => p is DxfAttributeDefinition);
+                CadLeaderNotes.PointToNone(pieces);
                 pieces.AddRange(insert.AttributeCollection.Cast<DxfAttributeReference>().Select(TextOfAttribute));
 
                 foreach (DxfEntity piece in pieces)

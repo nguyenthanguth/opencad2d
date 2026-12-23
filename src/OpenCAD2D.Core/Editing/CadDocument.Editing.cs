@@ -624,6 +624,9 @@ namespace OpenCAD2D
                     // A dimension or multileader broken at objects follows them: the breaks are made again where they cross it now.
                     followed.AddRange(CadBreakFollow.Follow(this, planned, seen));
 
+                    // A leader whose annotation the edit erased points to none.
+                    followed.AddRange(CadLeaderNotes.Follow(this, planned, seen));
+
                     // An associative hatch follows edits to its boundary objects, or drops associativity when erased/opened or moved alone.
                     followed.AddRange(
                         CadHatchAssociation.Follow(this, planned, seen, notices, insertBefore, closedPolylinesBefore)

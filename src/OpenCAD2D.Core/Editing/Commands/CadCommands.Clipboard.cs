@@ -123,7 +123,10 @@ namespace OpenCAD2D
                 return null;
             }
 
-            var fragment = new DxfDatabase(document.Database.Version);
+            // No new drawing is made in R12: the Clipboard's of one is of the current version, as a new drawing is.
+            var fragment = IsR12(document.Database)
+                ? new DxfDatabase("AC1032")
+                : new DxfDatabase(document.Database.Version);
             Keep(() => fragment.Insunits = document.Database.Insunits, fragment.Insunits != document.Database.Insunits);
             DxfBlockTableRecord into = fragment.ModelSpace;
 
@@ -389,6 +392,12 @@ namespace OpenCAD2D
                 GeometryHelperLog.Warn("CadCommands: the objects on the Clipboard could not be read.", exception);
                 c.Write("The objects on the Clipboard could not be read: " + exception.Message);
                 yield break;
+            }
+
+            // Into another drawing only: pasted back where it came from, an object stays on the records of its reference.
+            if (!CameFrom(data, c.Document))
+            {
+                NameAsBound(fragment);
             }
 
             GeoPoint3 basePoint = fragment.Insbase;

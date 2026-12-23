@@ -671,6 +671,11 @@ namespace OpenCAD2D
                     TakeFromDimension(dimension, pieces);
                 }
 
+                if (pieces != null)
+                {
+                    CadLeaderNotes.PointToNone(pieces);
+                }
+
                 return pieces != null && pieces.Count > 0 ? pieces : null;
             }
             catch (NotSupportedException)
