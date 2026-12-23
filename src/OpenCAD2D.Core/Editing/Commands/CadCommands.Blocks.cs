@@ -3120,6 +3120,18 @@ namespace OpenCAD2D
             WriteBlockFile(c, request);
         }
 
+        /// <summary>Erases every group of the copy of a drawing written whole, as AutoCAD 2021's WBLOCK * writes none, named or not.</summary>
+        private static void LeaveOutGroups(DxfDatabase target)
+        {
+            foreach (
+                DxfGroup group in target.GroupDictionary?.Select(e => e.Value).OfType<DxfGroup>().ToList()
+                    ?? new List<DxfGroup>()
+            )
+            {
+                group.Erase();
+            }
+        }
+
         /// <summary>
         /// Writes the new drawing a request describes: for objects or a block, from the presenter's metric template with the
         /// base point or block origin at the origin; for the entire drawing, a copy of the drawing preserving its header
@@ -3215,6 +3227,7 @@ namespace OpenCAD2D
                     {
                         target = CadDrawingFile.StateOf(c.Database);
                         PurgeAllUnusedSymbols(target);
+                        LeaveOutGroups(target);
                         Keep(() => target.Insunits = units, target.Insunits != units);
                         writtenCount = target.ModelSpace.Count;
                     }
