@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Controls;
@@ -254,95 +255,297 @@ namespace OpenCAD2D.Wpf.UnitTest
             new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
 
         [Theory]
-        [InlineData(true)]
         [InlineData(false)]
-        public void ADrawingTakenWhileItIsRead_IsAskedAbout_AndNotWrittenOver(bool answer)
-        {
-            using (var folder = new TestFolder())
-            {
-                string path = Drawing(folder);
-                var asked = new List<string>();
-                MainViewModel model = Window(folder, answer, asked);
-                FileStream other = null;
-                model.AddExtension(new Meanwhile { Opened = d => other = AsAutoCadHolds(path) });
-
-                try
-                {
-                    Assert.Equal(answer, model.Open(path));
-
-                    Assert.Equal(path + " is currently in use or is read-only.", Assert.Single(asked));
-                    Assert.Equal(answer, model.Document?.IsReadOnly ?? false);
-
-                    if (answer)
-                    {
-                        Assert.Contains(
-                            path + " is currently in use or is read-only. Opened read-only.",
-                            model.History
-                        );
-                    }
-                }
-                finally
-                {
-                    other?.Dispose();
-                }
-            }
-        }
-
-        [Fact]
-        public void ADrawingSavedByAnotherWhileItIsRead_IsReadOnly()
-        {
-            using (var folder = new TestFolder())
-            {
-                string path = Drawing(folder);
-                var asked = new List<string>();
-                MainViewModel model = Window(folder, true, asked);
-                model.AddExtension(
-                    new Meanwhile
-                    {
-                        Opened = d =>
-                        {
-                            CadDocument other = CadDocument.Open(path);
-                            Draw(other);
-                            other.Save();
-                        },
-                    }
-                );
-
-                Assert.True(model.Open(path));
-
-                Assert.Equal(path + " was changed by another program while it was opened.", Assert.Single(asked));
-                Assert.True(model.Document.IsReadOnly);
-                Draw(model.Document);
-                Assert.False(model.Save());
-                Assert.Equal(1, CadDocument.Open(path).EntityCount);
-            }
-        }
-
-        [Fact]
-        public void ADrawingTakenWhileItIsReadInTheBackground_IsAskedAbout()
+        [InlineData(true)]
+        public void TheHoldIsTakenBeforeTheRead_SoThatNobodyTakesOrWritesTheFileMeanwhile(bool background)
         {
             OnWindowThread(() =>
             {
                 using (var folder = new TestFolder())
                 {
                     string path = Drawing(folder);
-                    var asked = new List<string>();
-                    MainViewModel model = Window(folder, true, asked);
-                    FileStream other = null;
-                    model.AddExtension(new Meanwhile { Opened = d => other = AsAutoCadHolds(path) });
+                    MainViewModel model = Window(folder);
+                    Exception refused = null;
+                    model.AddExtension(
+                        new Meanwhile
+                        {
+                            Opened = d =>
+                            {
+                                Assert.True(File.Exists(Path.ChangeExtension(path, ".dwl")));
+                                refused = Record.Exception(() => AsAutoCadHolds(path).Dispose());
 
-                    try
-                    {
-                        Assert.True(Wait(model.OpenAsync(path)));
-                        Assert.Single(asked);
-                        Assert.True(model.Document.IsReadOnly);
-                    }
-                    finally
-                    {
-                        other?.Dispose();
-                    }
+                                // A sync client sets the time: no reason to say the file was changed.
+                                SetTimeOfHeld(path, DateTime.UtcNow.AddHours(1));
+                            },
+                        }
+                    );
+
+                    Assert.True(background ? Wait(model.OpenAsync(path)) : model.Open(path));
+
+                    Assert.IsType<IOException>(refused);
+                    Assert.False(model.Document.IsReadOnly);
+                    Assert.True(model.CloseDocument());
+                    Assert.False(File.Exists(Path.ChangeExtension(path, ".dwl")));
                 }
             });
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void AnOpenThatFails_LetsGo(bool background)
+        {
+            OnWindowThread(() =>
+            {
+                using (var folder = new TestFolder())
+                {
+                    string path = folder.WriteText("broken.dwg", "not a drawing");
+                    MainViewModel model = Window(folder);
+
+                    Assert.False(background ? Wait(model.OpenAsync(path)) : model.Open(path));
+
+                    Assert.False(File.Exists(Path.ChangeExtension(path, ".dwl")));
+                    AsAutoCadHolds(path).Dispose();
+                }
+            });
+        }
+
+        [Fact]
+        public void AnExtensionThatThrows_WhileADrawingOpensInTheBackground_LetsItGo()
+        {
+            OnWindowThread(() =>
+            {
+                using (var folder = new TestFolder())
+                {
+                    string path = Drawing(folder);
+                    MainViewModel model = Window(folder);
+                    model.AddExtension(
+                        new Meanwhile { Opened = d => throw new InvalidOperationException("The extension's fault.") }
+                    );
+                    var frame = new DispatcherFrame();
+                    Exception thrown = null;
+                    Dispatcher.CurrentDispatcher.UnhandledException += (s, e) =>
+                    {
+                        thrown = e.Exception;
+                        e.Handled = true;
+                        frame.Continue = false;
+                    };
+                    var timeout = new DispatcherTimer(
+                        TimeSpan.FromSeconds(30),
+                        DispatcherPriority.Normal,
+                        (s, e) => frame.Continue = false,
+                        Dispatcher.CurrentDispatcher
+                    );
+                    Task<bool> opened = model.OpenAsync(path);
+                    Dispatcher.PushFrame(frame);
+                    timeout.Stop();
+
+                    Assert.IsType<InvalidOperationException>(thrown);
+                    Assert.False(model.IsOpening);
+                    Assert.True(opened.IsCompleted);
+                    Assert.False(File.Exists(Path.ChangeExtension(path, ".dwl")));
+                    AsAutoCadHolds(path).Dispose();
+                }
+            });
+        }
+
+        [Fact]
+        public void AStoppedOpening_LetsGo()
+        {
+            OnWindowThread(() =>
+            {
+                using (var folder = new TestFolder())
+                {
+                    string path = Drawing(folder);
+                    MainViewModel model = Window(folder);
+                    Task<bool> opened = model.OpenAsync(path);
+
+                    Assert.True(model.CancelOpening());
+
+                    Assert.False(Wait(opened));
+                    Assert.False(File.Exists(Path.ChangeExtension(path, ".dwl")));
+                    AsAutoCadHolds(path).Dispose();
+                }
+            });
+        }
+
+        [Fact]
+        public void AFileOpenedAtOnceWhileItOpensInTheBackground_IsNotInUseByThisWindow()
+        {
+            OnWindowThread(() =>
+            {
+                using (var folder = new TestFolder())
+                {
+                    string path = Drawing(folder);
+                    MainViewModel model = Window(folder);
+                    CadDocument behind = null;
+                    Func<string, IProgress<double>, CancellationToken, CadDocument> read = model.ReadOpening;
+                    model.ReadOpening = (p, progress, stop) => behind = read(p, progress, stop);
+                    Task<bool> opened = model.OpenAsync(path);
+
+                    Assert.True(model.Open(path));
+
+                    Assert.True(Wait(opened));
+
+                    // The document read in the background and dropped watches no folder.
+                    Assert.True(behind == null || behind.Xrefs.IsDisposed);
+                    Assert.False(model.Document.IsReadOnly);
+                    Assert.True(model.CloseDocument());
+                    Assert.False(File.Exists(Path.ChangeExtension(path, ".dwl")));
+                }
+            });
+        }
+
+        [Fact]
+        public void AHoldLost_AndTheFileSavedByAnother_SendsThePersonToSaveAs()
+        {
+            using (var folder = new TestFolder())
+            {
+                string path = Drawing(folder);
+                MainViewModel model = Window(folder);
+                var shown = new List<string>();
+                model.ShowAlert = shown.Add;
+                model.Open(path);
+                Draw(model.Document);
+                model.Document.FileLock.Handle.Close();
+                CadDocument other = CadDocument.Open(path);
+                Draw(other);
+                Draw(other);
+                other.Save();
+                byte[] theirs = File.ReadAllBytes(path);
+                string why = path + " was changed by another program after the hold on it was lost.";
+
+                Assert.False(model.Save());
+
+                Assert.Equal(theirs, File.ReadAllBytes(path));
+                Assert.Contains(why, model.History);
+                Assert.Equal("Drawing file is write protected.", model.History.Last());
+                Assert.Contains("Use Save As", Assert.Single(shown), StringComparison.Ordinal);
+                Assert.Equal("plan.dwg - Read Only*", model.Title);
+                Assert.True(Row(model, "plan.dwg").IsReadOnly);
+
+                // Read again, it is their drawing, held anew and written like any other.
+                Assert.True(model.Reload(path, discardChanges: true));
+                Assert.False(model.Document.IsReadOnly);
+                Assert.Equal("plan.dwg", model.Title);
+                Draw(model.Document);
+                Assert.True(model.Save());
+                Assert.True(model.CloseDocument());
+            }
+        }
+
+        [Fact]
+        public void AReloadKeepsTheHold_AndOneThatWasLostIsTakenAnew()
+        {
+            using (var folder = new TestFolder())
+            {
+                string path = Drawing(folder);
+                MainViewModel model = Window(folder);
+                model.Open(path);
+
+                Assert.True(model.Reload(path));
+
+                Assert.Throws<IOException>(() => AsAutoCadHolds(path).Dispose());
+                model.Document.FileLock.Handle.Close();
+                CadDocument other = CadDocument.Open(path);
+                Draw(other);
+                other.Save();
+
+                Assert.True(model.Reload(path));
+
+                Assert.False(model.Document.IsReadOnly);
+                Assert.Throws<IOException>(() => AsAutoCadHolds(path).Dispose());
+                Draw(model.Document);
+                Assert.True(model.Save());
+                Assert.True(model.CloseDocument());
+                AsAutoCadHolds(path).Dispose();
+            }
+        }
+
+        [Fact]
+        public void SaveAsOverTheReadOnlyDrawingsOwnFile_SaysAutoCadsSentence()
+        {
+            using (var folder = new TestFolder())
+            {
+                string path = Drawing(folder);
+                MainViewModel model = Window(folder);
+                var shown = new List<string>();
+                model.ShowAlert = shown.Add;
+                model.Open(path, readOnly: true);
+                Draw(model.Document);
+
+                Assert.False(model.SaveAs(path));
+
+                Assert.Equal("Drawing file is write protected.", model.History.Last());
+                Assert.Contains("Use Save As", Assert.Single(shown), StringComparison.Ordinal);
+            }
+        }
+
+        private static CadDocument Untitled(MainViewModel model, string name)
+        {
+            model.OpenDocument(CadDocument.From(CadTemplate.CreateMetric()), name);
+            Draw(model.Document);
+            return model.Document;
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void CancelOfASaveAs_WhileClosingAll_StopsTheClosing(bool exit)
+        {
+            using (var folder = new TestFolder())
+            {
+                string named = Drawing(folder, "z.dwg");
+                MainViewModel model = Window(folder);
+                model.AskSaveAll = d => CadSaveChoice.Save;
+                // Listed before the drawing with a file, and so saved first.
+                Untitled(model, "1");
+                Untitled(model, "2");
+                model.Open(named);
+                Draw(model.Document);
+                CadDocument last = model.Document;
+                int asked = 0;
+                model.SaveAsRequested += (s, e) => asked++;
+
+                Assert.False(exit ? model.AskSaveBeforeExit() : model.CloseAllDocuments());
+
+                Assert.Equal(1, asked);
+                Assert.True(last.IsModified);
+                Assert.Equal(3, model.OpenDocuments.Count);
+                model.AskSaveAll = d => CadSaveChoice.DontSave;
+                model.AskSaveChanges = d => CadSaveChoice.DontSave;
+                Assert.True(model.CloseAllDocuments());
+            }
+        }
+
+        [Fact]
+        public void ADrawingThatCouldNotBeSaved_IsNamedThoughItIsClosedByTheEnd()
+        {
+            using (var folder = new TestFolder())
+            {
+                string held = Drawing(folder, "a.dwg");
+                MainViewModel model = Window(folder);
+                model.AskSaveAll = d => CadSaveChoice.Save;
+                var shown = new List<string>();
+                model.ShowAlert = shown.Add;
+                model.Open(held, readOnly: true);
+                Draw(model.Document);
+                CadDocument first = model.Document;
+                Untitled(model, "Drawing1");
+
+                // While the second asks for its name, work of the window's thread closes the first.
+                model.SaveAsRequested += (s, e) =>
+                {
+                    model.AskSaveChanges = d => CadSaveChoice.DontSave;
+                    model.CloseDocument(first);
+                    model.SaveAs(Path.Combine(folder.FullPath, "b.dwg"));
+                };
+
+                Assert.False(model.AskSaveBeforeExit());
+
+                Assert.Contains("Not saved: a.dwg.", model.History);
+                Assert.StartsWith("Not saved: a.dwg.", Assert.Single(shown), StringComparison.Ordinal);
+            }
         }
 
         [Fact]
@@ -477,6 +680,43 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.False(System.Windows.Interop.ComponentDispatcher.IsThreadModal);
             });
         }
+
+        // The time of a file set through a handle that asks to write its attributes only, which no share mode refuses: a held
+        // file's time can change so, as a sync client changes it. File.SetLastWriteTimeUtc asks to write the file.
+        private static void SetTimeOfHeld(string path, DateTime utc)
+        {
+            const uint writeAttributes = 0x100;
+            using Microsoft.Win32.SafeHandles.SafeFileHandle handle = CreateFile(
+                path,
+                writeAttributes,
+                7,
+                IntPtr.Zero,
+                3,
+                0,
+                IntPtr.Zero
+            );
+            long time = utc.ToFileTimeUtc();
+            Assert.True(SetFileTime(handle, IntPtr.Zero, IntPtr.Zero, ref time));
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(
+            string path,
+            uint access,
+            uint share,
+            IntPtr security,
+            uint disposition,
+            uint flags,
+            IntPtr template
+        );
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetFileTime(
+            Microsoft.Win32.SafeHandles.SafeFileHandle handle,
+            IntPtr created,
+            IntPtr accessed,
+            ref long written
+        );
 
         private static void OnWindowThread(Action test)
         {

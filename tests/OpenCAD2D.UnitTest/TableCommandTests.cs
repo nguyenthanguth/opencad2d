@@ -292,19 +292,26 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal(6, Entity<DxfTable>(document, handle).BlockTableRecord.OfType<DxfSolid>().Count());
 
-            int lines = Entity<DxfTable>(document, handle).BlockTableRecord.OfType<DxfLine>().Count();
+            IEnumerable<DxfLine> Drawn() =>
+                Entity<DxfTable>(document, handle)
+                    .BlockTableRecord.OfType<DxfLine>()
+                    .Where(line => line.Layer != "Defpoints");
+            int lines = Drawn().Count();
             Assert.True(
                 CadTableEditor
                     .SetBorders(document, handle, new DxfCellRange(0, 0, 6, 5), DxfGridLineType.AllGridLines, false)
                     .Succeeded
             );
-            Assert.Empty(Entity<DxfTable>(document, handle).BlockTableRecord.OfType<DxfLine>());
+
+            // A border not drawn is a line on Defpoints, seen and not plotted, as AutoCAD 2021 draws it.
+            Assert.Empty(Drawn());
+            Assert.NotEmpty(Entity<DxfTable>(document, handle).BlockTableRecord.OfType<DxfLine>());
             Assert.True(
                 CadTableEditor
                     .SetBorders(document, handle, new DxfCellRange(0, 0, 6, 5), DxfGridLineType.OuterGridLines, true)
                     .Succeeded
             );
-            Assert.Equal(4, Entity<DxfTable>(document, handle).BlockTableRecord.OfType<DxfLine>().Count());
+            Assert.Equal(4, Drawn().Count());
             Assert.True(lines > 4);
 
             Assert.True(CadTableEditor.ClearContents(document, handle, new DxfCellRange(2, 1, 2, 1)).Succeeded);

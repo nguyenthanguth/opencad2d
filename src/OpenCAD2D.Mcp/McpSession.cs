@@ -333,12 +333,26 @@ namespace OpenCAD2D.Mcp
 
         private LocalBackend OpenFile(string full)
         {
-            (long, long)? read = Locks ? CadDrawingLock.Stamp(full) : null;
-            LocalBackend opened = LocalBackend.Open(full);
+            // Held before it is read, so that no other takes or writes it meanwhile; let go where it cannot be read.
+            string taken = null;
+            CadDrawingLock held = Locks ? CadDrawingLock.TryTake(full, out taken) : null;
+            LocalBackend opened = null;
+
+            try
+            {
+                opened = LocalBackend.Open(full);
+            }
+            finally
+            {
+                if (opened == null)
+                {
+                    held?.Dispose();
+                }
+            }
 
             if (Locks)
             {
-                opened.Lock(read);
+                opened.Lock(held, taken);
             }
 
             return opened;

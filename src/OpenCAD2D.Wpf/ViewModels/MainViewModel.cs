@@ -929,7 +929,20 @@ namespace OpenCAD2D.Wpf
                 return StartOpening(full, out opening, readOnly);
             }
 
-            string taken = TakenBy(full, readOnly);
+            // The same file opening in the background: its hold is this window's own, and is taken over.
+            if (_opening != null && SamePath(_opening.Path, full))
+            {
+                _opening.Supersede();
+            }
+
+            // Held before it is read, so that no other takes or writes it meanwhile.
+            CadDrawingLock held = null;
+            string taken = null;
+
+            if (LocksFiles && !readOnly)
+            {
+                held = CadDrawingLock.TryTake(full, out taken);
+            }
 
             if (taken != null)
             {
@@ -941,29 +954,50 @@ namespace OpenCAD2D.Wpf
                 readOnly = true;
             }
 
-            (long, long)? read = LocksFiles && !readOnly ? CadDrawingLock.Stamp(full) : null;
-            CadDocument document;
+            CadDocument document = null;
+            bool shown = false;
 
             try
             {
-                document = CadDocument.Open(full);
-            }
-            catch (Exception ex) when (!(ex is OutOfMemoryException))
-            {
-                return OpenRecovered(full, ex);
-            }
+                try
+                {
+                    document = CadDocument.Open(full);
+                }
+                catch (Exception ex) when (!(ex is OutOfMemoryException))
+                {
+                    // Let go before the recovery reads it and shows what it saves.
+                    held?.Dispose();
+                    held = null;
+                    return OpenRecovered(full, ex);
+                }
 
-            if (readOnly)
-            {
-                document.OpenedReadOnly(taken);
-            }
+                if (readOnly)
+                {
+                    document.OpenedReadOnly(taken);
+                }
+                else if (LocksFiles)
+                {
+                    document.LockFile(held);
+                    held = null;
+                }
 
-            foreach (CadWorkspaceExtension extension in _extensions)
-            {
-                extension.DocumentOpened(document);
-            }
+                foreach (CadWorkspaceExtension extension in _extensions)
+                {
+                    extension.DocumentOpened(document);
+                }
 
-            return ShowOpened(full, known, document, null, read);
+                shown = ShowOpened(full, known, document, null);
+                return shown;
+            }
+            finally
+            {
+                held?.Dispose();
+
+                if (!shown)
+                {
+                    document?.UnlockFile();
+                }
+            }
         }
 
         /// <summary>
@@ -990,28 +1024,10 @@ namespace OpenCAD2D.Wpf
         /// Shows a document just opened from a file, its extensions told already: listed under the file, its folder's files
         /// listed, the lines its fonts said while it was drawn on a worker thread written, then the line that it is open.
         /// </summary>
-        private bool ShowOpened(
-            string full,
-            KnownFile known,
-            CadDocument document,
-            IReadOnlyList<string> said,
-            (long Written, long Size)? read
-        )
+        private bool ShowOpened(string full, KnownFile known, CadDocument document, IReadOnlyList<string> said)
         {
-            // Asked again just before the drawing is held: the file may have been taken, or written, while it was read.
-            string meanwhile = TakenMeanwhile(document, read);
-
-            if (meanwhile != null)
-            {
-                if (!ReadOnlyWanted(meanwhile))
-                {
-                    TellClosed(document);
-                    return false;
-                }
-
-                document.OpenedReadOnly(meanwhile);
-            }
-
+            // Held already, but for a hold that could not be had before the read or was taken over meanwhile.
+            HoldOrReadOnly(document);
             known = known ?? new KnownFile(full, System.IO.Path.GetDirectoryName(full));
             Attach(known, document);
             _files[full] = known;
@@ -1135,13 +1151,7 @@ namespace OpenCAD2D.Wpf
                     }
 
                     known = new KnownFile(key, folder);
-                    meanwhile = TakenMeanwhile(document);
-
-                    if (meanwhile != null)
-                    {
-                        document.OpenedReadOnly(meanwhile);
-                    }
-
+                    meanwhile = HoldOrReadOnly(document);
                     Attach(known, document);
                     _files[key] = known;
                     NoteCreated(document);
@@ -2069,13 +2079,22 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            // A hold lost and the file written since makes the drawing read-only now, and the box says why.
+            CadDocument saved = _current.Document;
+            bool writable = !saved.IsReadOnly;
+            saved.CheckHold();
+            string lost =
+                writable && saved.IsReadOnly
+                    ? saved.ReadOnlyReason + Environment.NewLine + Environment.NewLine
+                    : string.Empty;
+
             if (_current.Document.IsReadOnly)
             {
                 Say(CadDrawingLock.WriteProtected);
 
                 if (!_savingMany)
                 {
-                    Warn(CadDrawingLock.WriteProtectedNotice);
+                    Warn(lost + CadDrawingLock.WriteProtectedNotice);
                 }
 
                 return false;
@@ -2098,7 +2117,9 @@ namespace OpenCAD2D.Wpf
                     CancelRunningCommand();
                 }
 
+                _saveAsTried = false;
                 SaveAsRequested(this, EventArgs.Empty);
+                _saveAsCancelled = !_saveAsTried;
                 return !HasUnsavedChanges;
             }
 
@@ -2214,6 +2235,7 @@ namespace OpenCAD2D.Wpf
             KnownFile file = routineFile ?? _current;
             CadDocument document = file.Document;
             CadCommandSession asking = routineFile?.Session;
+            _saveAsTried = true;
 
             // Edits inside the Block Editor go into the block at once while BSAVE has not made them final: saving the drawing
             // here is refused as typed QSAVE and SAVEAS are.
@@ -2353,6 +2375,19 @@ namespace OpenCAD2D.Wpf
                 )
             {
                 // An InvalidOperationException is the drawing refusing, a dry run a program began and has not ended, for one.
+                // A write-protected file is not a fault: AutoCAD says its sentence, in a box to a person.
+                if (ex.Message == CadDrawingLock.WriteProtected)
+                {
+                    Say(ex.Message);
+
+                    if (!_savingMany && routineFile == null)
+                    {
+                        Warn(CadDrawingLock.WriteProtectedNotice);
+                    }
+
+                    return false;
+                }
+
                 Say("Cannot save " + path + ": " + ex.Message);
                 return false;
             }
@@ -2794,6 +2829,8 @@ namespace OpenCAD2D.Wpf
             {
                 document.LockFile();
             }
+
+            document.Overwritten += OnOverwritten;
 
             if (file.OpenOrder == 0)
             {

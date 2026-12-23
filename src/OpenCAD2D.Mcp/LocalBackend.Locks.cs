@@ -10,20 +10,26 @@ namespace OpenCAD2D.Mcp
             Document.IsReadOnly ? Document.ReadOnlyReason ?? CadDrawingLock.WriteProtected : null;
 
         /// <summary>
-        /// Holds the drawing's file until <see cref="Dispose"/>, and that of each save: others are told it is open. A file
-        /// another holds, a read-only one, or one written since <paramref name="read"/> was taken before it was read, is
-        /// opened read-only instead, so that it is not saved over.
+        /// Holds the drawing's file until <see cref="Dispose"/>, and that of each save: others are told it is open.
+        /// <paramref name="held"/> is the hold taken before the file was read, <paramref name="taken"/> why there is none: a
+        /// file another holds or a read-only one is opened read-only instead, so that it is not saved over.
         /// </summary>
-        internal void Lock((long Written, long Size)? read = null)
+        internal void Lock(CadDrawingLock held, string taken)
         {
-            string taken = Path == null ? null : CadDrawingLock.TakenSince(Path, read);
-
             if (taken != null)
             {
                 Document.OpenedReadOnly(taken);
             }
 
-            Document.LockFile();
+            Document.LockFile(held);
+        }
+
+        /// <summary>Holds the drawing's file again, or a new drawing from its first save, as <see cref="Lock(CadDrawingLock, string)"/> does.</summary>
+        internal void Lock()
+        {
+            string taken = null;
+            CadDrawingLock held = Path == null ? null : CadDrawingLock.TryTake(Path, out taken);
+            Lock(held, taken);
         }
 
         /// <summary>Lets the drawing's file go.</summary>
@@ -32,6 +38,8 @@ namespace OpenCAD2D.Mcp
         /// <summary>Refuses a save of a drawing opened read-only to its own file, saying why and what to do.</summary>
         private void ThrowIfReadOnly()
         {
+            Document.CheckHold();
+
             if (Document.IsReadOnly)
             {
                 string why = Document.ReadOnlyReason == null ? string.Empty : " " + Document.ReadOnlyReason;

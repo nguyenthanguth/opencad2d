@@ -2047,6 +2047,7 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentException">Thrown when the version is none of those of a DXF.</exception>
         /// <exception cref="NotSupportedException">Thrown when the drawing is of R14 and the version is not its own.</exception>
         /// <exception cref="InvalidOperationException">Thrown when a group of edits is open.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when the drawing is read-only and the path is its own file.</exception>
         public IReadOnlyList<string> SaveCopy(string path, string version) => SaveCopy(path, version, null);
 
         /// <summary>Writes a DXF copy as <see cref="SaveCopy(string, string)"/> does, applying command-line DXF options.</summary>
@@ -2064,6 +2065,8 @@ namespace OpenCAD2D
                 throw new InvalidOperationException("A command is running: end it before saving.");
             }
 
+            // A copy over the drawing's own file is refused as a save of it is.
+            ThrowIfWriteProtected(CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path)));
             _ucs?.WriteTo(Database);
             _tiles?.WriteTo(Database);
 
