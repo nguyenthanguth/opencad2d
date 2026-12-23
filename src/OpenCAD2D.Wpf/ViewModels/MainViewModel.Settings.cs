@@ -681,7 +681,18 @@ namespace OpenCAD2D.Wpf
                 ApplyShortcuts(file.Session.Registry);
             }
 
+            if (firstApply)
+            {
+                RestoreWindowState();
+            }
+            else
+            {
+                // What the window shows stays, whatever the settings given say: they are what it opens with next.
+                StoreWindowState();
+            }
+
             _settingsApplied = true;
+            RaiseWorkspace();
             TrimHistory();
 
             foreach (KnownFile file in _files.Values.Where(f => f.Session != null))

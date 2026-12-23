@@ -125,6 +125,11 @@ namespace OpenCAD2D
             ["LIMMIN"] = "The lower-left limit of the drawing, as x,y. A drawing of 420 by 297 millimetres has 0,0.",
             ["LIMMAX"] = "The upper-right limit of the drawing, as x,y: 420,297 for an A3 sheet in millimetres.",
             ["LIMCHECK"] = "1 refuses a point outside the limits, 0 allows it.",
+            ["WSAUTOSAVE"] = "1 saves what changes in the window into the current workspace, 0 does not.",
+            ["WORKSPACELABEL"] = "1 writes the workspace's name beside the gear of the status bar, 0 does not.",
+            ["WSCURRENT"] = "The name of the workspace in use; setting it arranges the window as that one.",
+            ["RIBBONSTATE"] = "1 while the ribbon is shown, 0 while it is hidden.",
+            ["MENUBAR"] = "0 or 1, kept for routines that set it; there is no menu bar to show.",
             ["VIEWCTR"] = "The point at the centre of the view, in the current coordinate system.",
             ["VIEWSIZE"] = "The height of the view, in drawing units.",
             ["INSBASE"] =

@@ -61,15 +61,20 @@ namespace OpenCAD2D
 
             if (CommandLinePlace != null)
             {
-                w.Value("dock", CommandLinePlace.Dock);
-                w.Value("left", CommandLinePlace.Left);
-                w.Value("bottom", CommandLinePlace.BottomGap);
-                w.Value("width", CommandLinePlace.Width);
+                WriteCommandLinePlace(w);
             }
 
             w.Value("promptLines", _commandPromptLines);
             w.Value("transparency", _commandLineTransparency);
             w.Close();
+        }
+
+        private void WriteCommandLinePlace(JsonText w)
+        {
+            w.Value("dock", CommandLinePlace.Dock);
+            w.Value("left", CommandLinePlace.Left);
+            w.Value("bottom", CommandLinePlace.BottomGap);
+            w.Value("width", CommandLinePlace.Width);
         }
     }
 }

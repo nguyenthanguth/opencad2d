@@ -591,6 +591,13 @@ namespace OpenCAD2D
 
         private void CopyRecordsInto(GlobalSettings copy)
         {
+            // The workspaces are the user's own, as the records are; an entry is never changed once made.
+            copy._workspaces = new List<CadSavedWorkspace>(_workspaces);
+            copy.WorkspaceCurrent = WorkspaceCurrent;
+            copy.WorkspaceMine = WorkspaceMine;
+            copy.WorkspaceAutoSave = WorkspaceAutoSave;
+            copy.WorkspaceLabel = WorkspaceLabel;
+            copy.MenuBar = MenuBar;
             copy._uses = new SortedDictionary<string, int>(_uses, StringComparer.OrdinalIgnoreCase);
             copy._corrections = new List<GlobalAutoCorrection>(_corrections);
             copy._recent = new List<GlobalRecentFile>(_recent);

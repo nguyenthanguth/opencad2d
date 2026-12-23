@@ -10,6 +10,7 @@ namespace OpenCAD2D.Wpf
     public sealed class ToolPaletteNameViewModel : ObservableObject
     {
         private string _name;
+        private string _error = string.Empty;
 
         /// <summary>Makes the dialog.</summary>
         /// <param name="title">The title: "Rename Palette", "New Palette", "Add Text".</param>
@@ -38,8 +39,40 @@ namespace OpenCAD2D.Wpf
                 if (Set(ref _name, value ?? string.Empty))
                 {
                     Raise(nameof(CanOk));
+                    Error = string.Empty;
                 }
             }
+        }
+
+        /// <summary>Gets why OK did not take the name, shown under the box; empty while there is nothing to say.</summary>
+        public string Error
+        {
+            get => _error;
+            private set
+            {
+                if (Set(ref _error, value))
+                {
+                    Raise(nameof(HasError));
+                }
+            }
+        }
+
+        /// <summary>Gets whether <see cref="Error"/> says something.</summary>
+        public bool HasError => _error.Length > 0;
+
+        /// <summary>Gets or sets what says why a name is refused, null where it is not; with none every name is taken.</summary>
+        internal Func<string, string> Refusal { get; set; }
+
+        /// <summary>Takes the name, as OK does: false, with the reason in <see cref="Error"/>, where it is refused.</summary>
+        internal bool Accept()
+        {
+            if (!CanOk)
+            {
+                return false;
+            }
+
+            Error = Refusal?.Invoke(_name.Trim()) ?? string.Empty;
+            return !HasError;
         }
 
         /// <summary>Gets whether OK can be pressed: the name is not blank.</summary>

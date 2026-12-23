@@ -180,6 +180,7 @@ namespace OpenCAD2D.Wpf
 
             ApplyToggles();
             SyncStatusBarVisibility();
+            StartWorkspaces();
             PropertyChanged += OnInputSourceChanged;
             PropertyChanged += (_, e) =>
             {
@@ -2610,6 +2611,7 @@ namespace OpenCAD2D.Wpf
             AddCloseAllWindowCommands(registry);
             AddWindowCommands(registry);
             AddWindowVariables(registry);
+            AddWorkspaceVariables(registry);
             AddPythonCommands(registry);
             AttachPlugins(registry);
 

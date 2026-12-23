@@ -794,6 +794,7 @@ namespace OpenCAD2D.Wpf
             AddMisc2WindowCommands(registry);
             AddPgpR32WindowCommands(registry);
             AddManageWindowCommands(registry);
+            AddWorkspaceCommands(registry);
             var aliases = new Dictionary<string, string> { ["DS"] = "DSETTINGS", ["OS"] = "OSNAP" };
             registry.Shortcuts = new CadShortcuts(registry.Shortcuts.Aliases.Concat(aliases), registry.Shortcuts.Keys);
         }
