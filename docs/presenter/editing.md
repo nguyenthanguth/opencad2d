@@ -1059,9 +1059,9 @@ drawing's version, SAT text up to R2010 and SAB in the data store of the file fr
 and the bounding box, as AutoCAD lists one), measured by AREA and MEASUREGEOM (`Area = 1121.4602, Trimmed area = 0.0000 , Perimeter = 171.4159`; `AREA Object` writes `Selected object does not have an area` and keeps asking `Select objects:` on lines, arcs, rays or xlines, and Add/Subtract mode prints `Total area = ...` again on Enter after measuring at least one area),
 named Region with its area and perimeter in Properties, and exploded by EXPLODE into its curves as AutoCAD explodes it.
 A region is moved, rotated, scaled and mirrored by MOVE, ROTATE, SCALE and MIRROR, copied by COPY (and by pasting) and stretched
-as AutoCAD does: its ACIS data is written anew for the body it becomes, the loops in their order, a mirror turning its normal
-over, a copy with a record and a GUID of its own (a box 40 by 30 moved by (100, 50) has its first side from (100, 50), and
-mirrored across x = 50 its normal is (0, 0, -1)). STRETCH holds the start of each curve of a loop (the centre of a whole
+as AutoCAD does: its ACIS data is written anew for the body it becomes, the loops in their order, a mirror running them
+back, a copy with a record and a GUID of its own (a box 40 by 30 moved by (100, 50) has its first side from (100, 50), and
+mirrored across x = 50 it keeps its normal (0, 0, 1)). STRETCH holds the start of each curve of a loop (the centre of a whole
 circle) as its stretch points, and one inside the window moves the whole region, as AutoCAD's does; a region shows no grips
 (AutoCAD 2021's GetGripPoints gives it none). A DWG of R2004, R2010, R2013 or R2018 keeps it (the DWG
 writer writes no R2000 or R2007 yet), and saved as another version of DXF (`SAVEAS`, `DXFOUT`) a region is written for that

@@ -396,13 +396,13 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(100.0, side.EndPoint.X, 6);
             Assert.Equal(130.0, side.EndPoint.Y, 6);
 
-            // MIRROR keeps the source unless told to delete it: the copy is the mirrored region, with its normal down.
+            // MIRROR keeps the source unless told to delete it: the copy is the mirrored region, its normal still up, as AutoCAD's.
             Start(document, "MIRROR", new[] { handle }, Enter, P(100, 0), P(100, 10), Enter);
             DxfUnknownEntity mirroredRegion = Regions(document)
-                .Single(r => r.Layer == "LA" && r.GetRegionShape().Normal.Z < 0.0);
+                .Single(r => r.Layer == "LA" && r.Handle != handle);
             DxfRegionShape mirrored = mirroredRegion.GetRegionShape();
             Assert.Equal(4800.0, mirrored.Area, 6);
-            Assert.Equal(-1.0, mirrored.Normal.Z, 9);
+            Assert.Equal(1.0, mirrored.Normal.Z, 9);
             Assert.Equal("MIRROR", document.NextUndo.Name);
             Assert.True(document.Undo());
             Assert.Equal(2, Regions(document).Count);

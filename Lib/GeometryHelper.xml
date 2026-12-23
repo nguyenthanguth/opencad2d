@@ -51404,6 +51404,34 @@
             knots, then the knots in u and in v, then the control points one to a line.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgSat.Moved(System.Collections.Generic.IReadOnlyList{System.String},GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            The SAT in <paramref name="lines"/> with its bodies moved by a transformation that scales alike in every direction; null
+            where the data is of before ACIS 4.00 (AutoCAD 2000), holds no body, or a transform record that shears or cannot be read.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgSat.Moved(System.Byte[],GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            The SAB in <paramref name="sab"/> with its bodies moved by a transformation that scales alike in every direction; null
+            where it is not SAB, holds no body, or a transform record that shears or cannot be read.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgSat.SabRecord.Values">
+            <summary>Where the tag of each value after the name stands.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dwg.DwgSat.Placement">
+            <summary>
+            The numbers of a transform record, the identity to begin with: the images of the x, y and z axes (0 to 8), the
+            translation (9 to 11) and the scale (12).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgSat.Placement.Move(GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            Composes a transformation that scales alike after the record: its rows turned and mirrored, its translation moved,
+            its scale multiplied. A move alone leaves the rows and the scale as they are, to the bit, so that 1 000 moves and
+            their undoing give the numbers back. False where a number comes out that is none.
+            </summary>
+        </member>
         <member name="F:GeometryHelper.Dwg.DwgSat.Layouts">
             <summary>The records whose values the grammars leave to "*": each value with its kind, as the SAB gives it.</summary>
         </member>
@@ -52417,9 +52445,10 @@
         <member name="M:GeometryHelper.Dxf.AcisBody.Transformed(GeometryHelper.Geometry.GeoTransform3)">
             <summary>
             The body moved by a transformation that scales alike in every direction (a move, a turn, a scale, a mirror), as
-            AutoCAD moves a region: every edge moved, each face's normal moved with them. A mirror turns the normal over, so that
-            the outer loop still runs counter-clockwise about it: a region lying flat on the XY plane and mirrored across a
-            vertical plane has the normal (0, 0, -1), as AutoCAD's does, and its loops keep their order.
+            AutoCAD moves a region: every edge moved, each face's normal moved with them. The normal goes
+            where the transformation takes it, and a mirror runs the loops back, so that the outer loop still runs
+            counter-clockwise about it: a region lying flat on the XY plane keeps the normal (0, 0, 1) mirrored across a
+            vertical plane, and has (0, 0, -1) mirrored across a level one, as AutoCAD's does.
             </summary>
             <exception cref="T:System.NotSupportedException">Thrown when the transformation scales more one way than another, or shears.</exception>
         </member>
@@ -57768,8 +57797,11 @@
             <para>
             Every entity is checked before anything is written, its copy and its copy moved, so that a drawing this one cannot
             hold, a SPLINE into one of R12 or an INSERT the transformation would shear, changes nothing; nor does a drawing whose
-            model space holds an entity of a type the library has no class for (<see cref="T:GeometryHelper.Dxf.DxfUnknownEntity"/>, as a SHAPE or
-            a REGION), by any transformation but the identity, nor one holding an OLE2FRAME by one that would turn it. The
+            model space holds an entity of a type the library has no class for and does not move
+            (<see cref="T:GeometryHelper.Dxf.DxfUnknownEntity"/>, as a SHAPE or a SWEPTSURFACE), by any transformation but the identity, nor one
+            holding a 3DSOLID, a REGION, a BODY or a surface by one that scales unlike along its axes or shears, nor one
+            holding an OLE2FRAME by one that would turn it. A 3DSOLID moved by a move, a turn, a mirror and a scale alike keeps
+            its body where the rest is put. The
             extents of the header grow by the entities where they are moved to. The other drawing is left as it is. A 3DSOLID,
             REGION, BODY or surface this drawing's version cannot be given is left out and the rest inserted, as a save in that
             version leaves it out; <see cref="P:GeometryHelper.Dxf.DxfDatabase.CopyWarnings"/> says which.
@@ -57788,7 +57820,8 @@
             before anything is written: this drawing's P holding an INSERT of M, the other's A a line and M an INSERT of P,
             neither A nor M is merged.</exception>
             <exception cref="T:System.NotSupportedException">Thrown when the transformation is not the identity and model space holds an
-            entity of a type the library has no class for; nothing is written then.</exception>
+            entity of a type the library does not move, or a body of ACIS data the transformation cannot be given (see
+            <see cref="M:GeometryHelper.Dxf.DxfEntity.TransformBy(GeometryHelper.Geometry.GeoTransform3)"/>); nothing is written then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Insert(System.String,GeometryHelper.Dxf.DxfDatabase,System.Boolean)">
             <summary>
@@ -59364,7 +59397,8 @@
             <summary>
             Renames the records of a copy of a drawing referenced as binding names them: <c>GRID$0$WALL</c> for its layer WALL,
             the number raised past a name this drawing or the copy has; layer 0, Defpoints, ByBlock, ByLayer, Continuous, the
-            records of its own references and its blocks AutoCAD names itself keep theirs. Each new name is kept by table.
+            records of its own references and the blocks and layers AutoCAD names itself (<c>*ADSK_ASSOC_ENTITY_BACKUPS</c>, the
+            star of which it takes at the front of a name alone) keep theirs. Each new name is kept by table.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.RenameBoundDefinitions(GeometryHelper.Dxf.DxfDatabase,System.String)">
@@ -71706,6 +71740,9 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Square(System.Int32,System.Int32)">
             <summary>Whether the reflection lines of two flip parameters, by their ids, cross at a right angle.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.ShowWith(System.Int32,System.Int32)">
+            <summary>Has the visibility states list a grip added, by its node's id, only where they list its parameter.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.ListInStates">
             <summary>
             Lists in each state of the block's visibility parameter (the 333s after its 95) the parameters, their grips and the
@@ -71713,7 +71750,8 @@
             parameter is new. AutoCAD 2021 saved each state of its Door sample so: every parameter but the visibility parameter
             and the base point, every grip but the visibility grip and every action, in the order of the nodes; a state that
             lists none hides them, AutoCAD reading their properties as not visible in it and showing none of their grips
-            (plugin GhDb1). A node a state lists already is not listed again; a state that leaves out a node read is left so.
+            (plugin GhDb1). A node a state lists already is not listed again; a state that leaves out a node read is left so,
+            and a grip made for a parameter read (<see cref="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.ShowWith(System.Int32,System.Int32)"/>) is listed only where its parameter is.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Listed(System.String)">
@@ -79934,8 +79972,9 @@
             Gives an action of the associative network of a dynamic block (ACDBASSOCNETWORK, ACDBASSOCVARIABLE,
             ACDBASSOC2DCONSTRAINTGROUP) the layout of AutoCAD 2010 and 2007 when it goes to a version before R2013, as AutoCAD
             2021 writes it there: the action at version 1, without the four numbers the version 2 of R2013 and R2018 adds after
-            its three, and a constraint group in its first layout (see <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.GroupDown(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Int32)"/>). An action that is not at the
-            version 2 is left as it is.
+            its three, and a constraint group in its first layout (see <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.GroupDown(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Int32)"/>). The parameters and values an
+            action of a surface or of an array holds there go into its body (see <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.ParametersDown(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Int32,System.Int32)"/>). An action that
+            is not at the version 2 is left as it is.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfVersionConverter.ConstraintNode">
@@ -79957,6 +79996,40 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Count(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Int32@,System.Int32@)">
             <summary>Reads the whole number of the group (90) at <paramref name="at"/>, which moves past it; false where it is not one or is negative.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ParameterBody(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Int32)">
+            <summary>The body of an action (the 360 after its version, status and network) where it is one of those that hold parameters.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ActionRecord(System.String)">
+            <summary>The body or the argument of an action of a handle; null where there is none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.HandOver(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.String,System.String)">
+            <summary>
+            Gives the parameters an action or a body owns (360) the owner given: the body owns them before R2013, the action
+            from R2013, as their owner (330, and the 330 of the reactors) says.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.BodyVersion(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Int32)">
+            <summary>Where the version of an action body (90) stands, after its subclass; -1 where it is not the number given.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ParametersDown(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Int32,System.Int32)">
+            <summary>
+            Moves what an action of the version 2 holds after its dependencies (a number, the parameters it owns and the values,
+            each with its name, as an extrusion of 40.5 high) into its body, under AcDbAssocParamBasedActionBody after a number
+            0, the body and the action at the version 1, as AutoCAD 2021 writes a surface or an array of R2010. False where the
+            action has no such body, and nothing is changed.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ParametersUp(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Int32,System.Int32)">
+            <summary>The other way of <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.ParametersDown(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Int32,System.Int32)"/>, for a surface or an array going to R2013 or later.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ActionParameter(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Boolean)">
+            <summary>
+            Gives an argument of an action (an edge, a path or a point it works from) the layout of the version: before R2013
+            without the number 1 that AutoCAD 2013 and 2018 write at the head of AcDbAssocActionParam, and without the real 0
+            they write after a circle's, an arc's or an ellipse's (AutoCAD 2021 refuses a drawing of R2010 that has it:
+            "Premature end of object").
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ActionUp(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>
@@ -80136,7 +80209,18 @@
             <summary>
             Takes the pointers to records that are gone out of a record: a group of the codes of a pointer (330 to 369, 390 to
             399, 480, 481) naming one, with the name before it in a dictionary, and the whole of the list of the extension
-            dictionary where its one pointer goes. True where it left a dictionary with nothing in it.
+            dictionary where its one pointer goes. A record AutoCAD reads by the place of its groups keeps a pointer of its
+            data there, naming nothing (see <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.ReadByPlace(System.String)"/>), and so does extended data (1005), as an INSERT of
+            another drawing writes it. True where it left a dictionary with nothing in it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ReadByPlace(System.String)">
+            <summary>
+            Whether AutoCAD reads the data of a kind of record by the place of its groups, so that a pointer taken out of it
+            makes AutoCAD refuse the drawing ("Premature end of object", "Xdata wasn't read"): the associative records, the
+            parameters, actions and tables of a dynamic block, an association of a dimension, the history of a solid and the
+            solid that points at it, the context data of an annotative object, and an xrecord. Measured in AutoCAD 2021 with
+            one pointer at a time taken out of every kind a sample drawing holds; with 0 in its place each opens.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Classes">
@@ -82832,7 +82916,9 @@
             INSERT in the block that cannot hold the placing, one turned in its block under a scale unlike along the world's
             axes, is exploded in its turn and its parts placed, so that what is drawn stays where it was; a MINSERT so exploded
             comes out in every one of its cells (a circle in 3 columns by 2 rows, six ellipses), not the first alone. A type the
-            library neither moves nor reads, as a REGION or an OLE2FRAME, is left out, and so are a MULTILEADER and an ACAD_TABLE under a
+            library neither moves nor reads, as an OLE2FRAME, is left out; a REGION, a 3DSOLID, a BODY or a surface is moved
+            with the rest (<see cref="M:GeometryHelper.Dxf.DxfEntity.TransformBy(GeometryHelper.Geometry.GeoTransform3)"/>), and left out, as AutoCAD 2021's EXPLODE leaves it,
+            where the placing scales unlike along its axes, and a surface the library does not move; and so are a MULTILEADER and an ACAD_TABLE under a
             placing that scales them unlike along their axes or shears them, which they do not hold.
             </para>
             <para>
@@ -87826,7 +87912,8 @@
             shear it; nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the entity is erased.</exception>
             <exception cref="T:System.NotSupportedException">Thrown for an entity whose type the library keeps as it is, a
-            <see cref="T:GeometryHelper.Dxf.DxfUnknownEntity"/> (an MLINE or a REGION is moved by a transformation that scales alike).</exception>
+            <see cref="T:GeometryHelper.Dxf.DxfUnknownEntity"/> (an MLINE, a REGION, a 3DSOLID, a BODY, a SURFACE, a PLANESURFACE and a NURBSURFACE
+            are moved by a transformation that scales alike).</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfEntity.TransformEntity(GeometryHelper.Geometry.GeoTransform3)">
             <summary>
@@ -87850,8 +87937,8 @@
             MTEXT or an INSERT. The identity, to the bit, gives the entity's <see cref="M:GeometryHelper.Dxf.DxfEntity.Clone"/>, of any class.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the transformation is null.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the entity is erased, as AutoCAD refuses an erased object.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown for a <see cref="T:GeometryHelper.Dxf.DxfUnknownEntity"/> other than an MLINE or a REGION given another transformation
-            than the identity.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown for a <see cref="T:GeometryHelper.Dxf.DxfUnknownEntity"/> given another transformation than
+            the identity, where <see cref="M:GeometryHelper.Dxf.DxfEntity.TransformBy(GeometryHelper.Geometry.GeoTransform3)"/> refuses it.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfEntity.TransformedCopy(GeometryHelper.Geometry.GeoTransform3,System.Boolean,System.Nullable{System.Boolean})">
             <summary>
@@ -106471,15 +106558,16 @@
             <remarks>
             Its <see cref="P:GeometryHelper.Dxf.DxfEntity.Layer"/>, colour, linetype, lineweight and visibility are set as any entity's are, every other
             group of its record kept as it was; its geometry is not changed, so <see cref="M:GeometryHelper.Dxf.DxfEntity.TransformBy(GeometryHelper.Geometry.GeoTransform3)"/> is refused,
-            but for an MLINE, which a transformation that scales alike moves (<see cref="T:GeometryHelper.Dxf.DxfMlineBuilder"/> builds one), and a REGION,
-            whose ACIS data is written anew for the body it becomes (a move, a turn, a scale or a mirror).
+            but for an MLINE, which a transformation that scales alike moves (<see cref="T:GeometryHelper.Dxf.DxfMlineBuilder"/> builds one), and for a
+            REGION, a 3DSOLID, a BODY, a SURFACE, a PLANESURFACE and a NURBSURFACE, whose ACIS data such a transformation moves (a
+            move, a turn, a scale or a mirror).
             It is copied as it is by <see cref="M:GeometryHelper.Dxf.DxfEntity.Clone"/>, and by <see cref="M:GeometryHelper.Dxf.DxfEntity.GetTransformedCopy(GeometryHelper.Geometry.GeoTransform3)"/> with the
             identity. <see cref="M:GeometryHelper.Dxf.DxfEntity.GetGeometry"/> gives what <see cref="T:GeometryHelper.Dxf.DxfReader"/> reads of it, nothing for a type it
             does not read. An MLINE is exploded into its lines and caps, and a MESH into the 3DFACEs of its faces (<see cref="M:GeometryHelper.Dxf.DxfUnknownEntity.Explode"/>).
             </remarks>
             <content>
             A REGION: made from its shape, as AutoCAD 2021 writes it, read back from the ACIS data it holds, and moved by writing the
-            data of the body it becomes.
+            data of the body it becomes. And every entity of ACIS data: copied, turned into another version, and moved.
             </content>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfUnknownEntity.Groups">
@@ -106565,14 +106653,20 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.TransformEntity(GeometryHelper.Geometry.GeoTransform3)">
             <summary>
-            Moves an MLINE or a REGION by a transformation that scales alike (a move, a turn, a mirror, a scale). An MLINE has its points moved, its
-            normal moved (turned the other way by a mirror, so that its elements stay on the same side of its line), its scale
-            and the stretches of its cuts multiplied by the scale of the transformation. Refuses every other type, the geometry
-            of a type the library keeps as it is not being changed, and an MLINE or a REGION moved by a transformation that scales more one
-            way than another or shears. A REGION has every edge and plane moved and its ACIS data written anew for its drawing's version (<see cref="M:GeometryHelper.Dxf.DxfUnknownEntity.GetRegionShape"/>), the loops kept in their order, the normal turned over by a mirror, as AutoCAD's <c>TransformBy</c> leaves a region.
+            Moves, turns, scales or mirrors an MLINE or an entity of ACIS data by a transformation that scales alike. An MLINE has
+            its points moved, its normal moved (turned the other way by a mirror, so that its elements stay on the same side of its
+            line), its scale and the stretches of its cuts multiplied by the scale of the transformation. A REGION of flat faces
+            of lines and arcs has every edge and plane moved and its ACIS data written anew for its drawing's version
+            (<see cref="M:GeometryHelper.Dxf.DxfUnknownEntity.GetRegionShape"/>), its normal taken where the transformation takes it and its loops run back by a mirror,
+            as AutoCAD's <c>TransformBy</c> leaves a region. A 3DSOLID, a BODY, a SURFACE, a PLANESURFACE, a NURBSURFACE and any other REGION
+            keep their geometry as it is, and the transformation is composed into the transform record of their data, SAT or
+            SAB, one added where a body has none: a 3DSOLID box of 72 000 scaled by 2 has the volume 576 000. A 3DSOLID moved so
+            loses its history (350 of nought), which would build it where it was. The identity changes nothing.
             </summary>
             <param name="transform">The transformation.</param>
-            <exception cref="T:System.NotSupportedException">Thrown for a type other than MLINE and REGION, for an MLINE or a REGION moved by a transformation that does not scale alike, and for a REGION whose ACIS data is not readable flat faces.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown for every other type, an EXTRUDEDSURFACE, a REVOLVEDSURFACE, a
+            LOFTEDSURFACE and a SWEPTSURFACE among them; for a transformation that does not scale alike, which AutoCAD refuses as
+            eCannotScaleNonUniformly; and for a body with no ACIS data that can be moved. Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown for an MLINE whose drawing has no style of its handle or name.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.MlineGroups">
@@ -106721,10 +106815,14 @@
         <member name="P:GeometryHelper.Dxf.DxfUnknownEntity.RegionVersion">
             <summary>The version of the drawing the ACIS data of the region is written for: its file's, or the one it was made or copied for.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.TransformRegion(GeometryHelper.Geometry.GeoTransform3)">
+        <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.TransformBody(GeometryHelper.Geometry.GeoTransform3)">
             <summary>
-            Moves a REGION by writing the data of the body it becomes: every edge and plane moved, the loops kept in their order, the
-            data written as the drawing's version writes it, in place of the old (the SAT groups, or the record of the data store).
+            Moves an entity of ACIS data. A REGION of flat faces the library reads is written anew: every edge and plane moved,
+            the loops kept in their order, the data written as the drawing's version writes it, in place of the old (the SAT groups,
+            or the record of the data store). Every other body, a REGION with a spline among them, keeps its records and is moved by
+            its transform record (<see cref="T:GeometryHelper.Dwg.DwgSat"/>), in the form and the version its data has; a 3DSOLID with its history
+            pointer made nought. The four surfaces built from a profile are refused: AutoCAD moves the matrices and the profile
+            their entity keeps with them.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.WriteRegion(GeometryHelper.Dxf.AcisBody,GeometryHelper.Dxf.AcisFormat,System.Boolean)">
