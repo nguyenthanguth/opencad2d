@@ -403,8 +403,10 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static void Move(CommandLineHost host, string name, double left, double top)
         {
             System.Windows.Window window = WindowOf(host, name);
-            window.Left = left;
-            window.Top = top;
+            // Where it fits: a place that does not is changed when the window is shown again, and a build machine's screen is 1024 x 768.
+            System.Windows.Rect room = System.Windows.SystemParameters.WorkArea;
+            window.Left = Math.Max(room.Left, Math.Min(left, room.Right - window.Width));
+            window.Top = Math.Max(room.Top, Math.Min(top, room.Bottom - window.Height));
             host.Lay();
         }
 
