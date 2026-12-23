@@ -76,6 +76,13 @@ namespace OpenCAD2D.Mcp
         public IReadOnlyList<DynamicParameterRow> Parameters { get; set; }
 
         public IReadOnlyList<DynamicActionRow> Actions { get; set; }
+
+        /// <summary>Gets or sets the names of the grips insertion cycles through (Ctrl while INSERT drags the block), in order, as BCYCLEORDER lists them.</summary>
+        public IReadOnlyList<string> CyclingOrder { get; set; }
+
+        /// <summary>Gets or sets the places of the construction geometry in the block, from 0, as <c>get_block</c> lists them; omitted for none.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<int> Construction { get; set; }
     }
 
     /// <summary>One parameter of a dynamic block's definition.</summary>
@@ -116,6 +123,14 @@ namespace OpenCAD2D.Mcp
         /// <summary>Gets or sets the rows of a lookup table; omitted for another kind.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<LookupRowRow> LookupRows { get; set; }
+
+        /// <summary>Gets or sets false for a lookup property that is read only on a block reference; omitted where it can be chosen.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? ReverseLookup { get; set; }
+
+        /// <summary>Gets or sets what a lookup property shows where no row holds the inputs; omitted for <c>Custom</c>.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string Unmatched { get; set; }
 
         /// <summary>Gets or sets the descriptions of the properties, parallel to the labels; omitted where all are empty.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

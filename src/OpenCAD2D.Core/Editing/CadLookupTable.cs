@@ -310,16 +310,15 @@ namespace OpenCAD2D
         }
 
         /// <summary>The table of a lookup action of the block open.</summary>
-        internal static CadLookupTableRequest Of(CadDocument document, DxfBlockElement action)
+        internal static CadLookupTableRequest Of(CadDocument document, DxfBlockElement action) =>
+            Of(document.BlockEditor.Name, document.Database.Aunits, action);
+
+        /// <summary>The table of a lookup action of a block, its angles shown in the units given.</summary>
+        internal static CadLookupTableRequest Of(string blockName, int aunits, DxfBlockElement action)
         {
             DxfBlockTableRecord block = action.Block;
             DxfBlockLookupGrid grid = DxfDynamicBlockWriter.LookupGridOf(action);
-            var request = new CadLookupTableRequest(
-                document.BlockEditor.Name,
-                action.Name,
-                action.Handle,
-                document.Database.Aunits
-            );
+            var request = new CadLookupTableRequest(blockName, action.Name, action.Handle, aunits);
             List<DxfBlockElement> elements = DxfBlockAuthoring.Elements(block);
             List<DxfBlockLookupInput> inputs = DxfDynamicBlockWriter.LookupInputs(block);
 

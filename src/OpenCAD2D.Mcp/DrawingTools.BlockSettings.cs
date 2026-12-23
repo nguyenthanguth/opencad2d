@@ -188,7 +188,8 @@ namespace OpenCAD2D.Mcp
                     {
                         foreach (var property in insert.DynamicBlockReferencePropertyCollection)
                         {
-                            if (!property.ReadOnly && property.PropertyName != "Origin")
+                            // A lookup that does not look back is read only, and its label is what a trial is for.
+                            if ((!property.ReadOnly || property.Value is string) && property.PropertyName != "Origin")
                             {
                                 took[property.PropertyName] = property.Value switch
                                 {

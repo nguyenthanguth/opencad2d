@@ -146,6 +146,20 @@ namespace OpenCAD2D
                 case "movestate":
                     MoveState(block, change, where);
                     break;
+                case "convert":
+                case "revert":
+                    SetConstruction(block, change, where, entities, op == "convert");
+                    break;
+                case "cycleorder":
+                    CheckKeys(change, where, "op", "grips");
+
+                    if (!change.ContainsKey("grips"))
+                    {
+                        throw new ArgumentException("cycleOrder needs grips, the names of the grips in order.");
+                    }
+
+                    Cycle(block, GripNames(change, "grips", where));
+                    break;
                 case "show":
                 case "hide":
                     CheckKeys(change, where, "op", "entities", "state");
@@ -162,8 +176,45 @@ namespace OpenCAD2D
                     break;
                 default:
                     throw new ArgumentException(
-                        "op is add, change, remove, addState, renameState, deleteState, moveState, show or hide."
+                        "op is add, change, remove, addState, renameState, deleteState, moveState, show, hide, convert, revert or cycleOrder."
                     );
+            }
+        }
+
+        /// <summary>BCONSTRUCTION's Convert and Revert of some entities of the block.</summary>
+        private static void SetConstruction(
+            DxfBlockTableRecord block,
+            JsonObject change,
+            string where,
+            List<DxfEntity> entities,
+            bool convert
+        )
+        {
+            CheckKeys(change, where, "op", "entities");
+            List<int> chosen = Entities(change, "entities", where);
+            CheckEntities(chosen, where, entities.Count);
+
+            foreach (DxfEntity entity in chosen == null ? entities : chosen.Select(n => entities[n]))
+            {
+                // Revert leaves an ordinary object as it is, one a visibility state hides among them.
+                if (CadConstructionGeometry.Is(entity) == convert)
+                {
+                    continue;
+                }
+
+                if (convert)
+                {
+                    CadConstructionGeometry.Convert(entity);
+                }
+                else
+                {
+                    CadConstructionGeometry.Revert(entity);
+                }
+            }
+
+            if (!convert)
+            {
+                DxfBlockVisibility.KeepFirstState(block);
             }
         }
 
@@ -390,17 +441,28 @@ namespace OpenCAD2D
             List<DxfEntity> entities
         )
         {
-            foreach (string key in new[] { "from", "to", "at", "radius", "angle", "grips", "states", "inputs", "rows" })
+            foreach (string key in new[] { "from", "to", "at", "radius", "angle", "states" })
             {
                 if (change.ContainsKey(key))
                 {
                     throw new NotSupportedException(
-                        "The points, grips, states (op addState and the rest) and lookup table of a parameter are not changed in place: remove it and add it again, which gives its block references its value anew."
+                        "The points and states (op addState and the rest) of a parameter are not changed in place: remove it and add it again, which gives its block references its value anew."
                     );
                 }
             }
 
             var keys = new List<string> { "op", "name", "rename", "showProperties", "chainActions", "labelAt" };
+
+            if (DxfDynamicBlockWriter.GripCounts(element.Kind).Length > 0)
+            {
+                keys.Add("grips");
+            }
+
+            if (element.Kind == DxfBlockElementKind.Lookup)
+            {
+                keys.AddRange(new[] { "inputs", "rows", "reverseLookup", "unmatched" });
+            }
+
             string second = element.Kind == DxfBlockElementKind.Polar ? "angle" : "y";
 
             if (element.Labels.Count > 0)
@@ -455,6 +517,27 @@ namespace OpenCAD2D
             }
 
             Place(block, element, change, where);
+            string handle = element.Handle;
+
+            if (change.ContainsKey("grips"))
+            {
+                int count = ReadGrips(change, where, element.Kind);
+                DxfDynamicBlockWriter.SetGripCount(CadBlockAuthoring.Find(block, handle), count);
+            }
+
+            if (new[] { "inputs", "rows", "reverseLookup", "unmatched" }.Any(change.ContainsKey))
+            {
+                List<RowSpec> rows = change.ContainsKey("rows") ? ReadRows(change, where) : null;
+                SetTable(
+                    block,
+                    CadBlockAuthoring.Find(block, handle),
+                    change.ContainsKey("inputs") ? ReadInputs(change, where) : null,
+                    rows,
+                    YesNo(change, "reverseLookup", where),
+                    Text(change, "unmatched", where),
+                    where
+                );
+            }
 
             // Against every name a property has, a point parameter's two among them: the library's own check reads labels.
             if (change.ContainsKey("label") || change.ContainsKey(second + "Label"))
@@ -469,6 +552,209 @@ namespace OpenCAD2D
                 );
             }
         }
+
+        /// <summary>A lookup parameter with a table the spec cannot give the library's one call: BPARAMETER looKup, BACTION Lookup and BLOOKUPTABLE in turn.</summary>
+        private static void AddTabled(DxfBlockTableRecord block, ParameterSpec p, GeoPoint3 location)
+        {
+            DxfDynamicBlockWriter.AddLookupAlone(block, p.Label, p.Description ?? string.Empty, location);
+            DxfBlockElement parameter = DxfBlockAuthoring
+                .Elements(block)
+                .Last(e => e.Kind == DxfBlockElementKind.Lookup);
+            SetTable(block, parameter, p.Inputs, p.Rows, p.ReverseLookup ?? true, p.Unmatched, p.Where);
+        }
+
+        /// <summary>
+        /// Writes the Property Lookup Table of a lookup parameter as BLOOKUPTABLE's OK does, refused where its Audit finds a fault.
+        /// What is null stays as it is. A parameter with no lookup action gets one.
+        /// </summary>
+        private static void SetTable(
+            DxfBlockTableRecord block,
+            DxfBlockElement parameter,
+            List<string> inputs,
+            List<RowSpec> rows,
+            bool? reverse,
+            string unmatched,
+            string where
+        )
+        {
+            string handle = parameter.Handle;
+            int node = parameter.Node;
+
+            DxfBlockElement ActionOf() =>
+                DxfBlockAuthoring
+                    .Elements(block)
+                    .FirstOrDefault(e =>
+                        e.Kind == DxfBlockElementKind.LookupAction
+                        && DxfDynamicBlockWriter.LookupGridOf(e).Columns.Any(c => c.LookedUp && c.Node == node)
+                    );
+
+            DxfBlockElement action = ActionOf();
+
+            if (action == null)
+            {
+                GeoPoint3 at = parameter.At ?? block.Origin;
+                double step = CadBlockAuthoring.ExtentOf(block) * 0.1;
+                DxfDynamicBlockWriter.AddLookupAction(
+                    CadBlockAuthoring.Find(block, handle),
+                    new GeoPoint3(at.X + step, at.Y - step, at.Z)
+                );
+                action = ActionOf();
+            }
+
+            DxfBlockLookupGrid grid = DxfDynamicBlockWriter.LookupGridOf(action);
+
+            if (inputs != null)
+            {
+                if (rows == null)
+                {
+                    throw new ArgumentException(where + ": give rows with inputs, a value in each row for each input.");
+                }
+
+                List<DxfBlockLookupInput> available = DxfDynamicBlockWriter.LookupInputs(block);
+                var columns = new List<DxfBlockLookupGridColumn>();
+
+                foreach (string name in inputs)
+                {
+                    DxfBlockLookupInput input = available.Find(i =>
+                        string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase)
+                    )
+                        ?? throw new ArgumentException(
+                            where
+                                + " reads the property "
+                                + name
+                                + ", which no parameter of the block gives: "
+                                + string.Join(", ", available.Select(i => i.Name))
+                                + "."
+                        );
+
+                    if (columns.Any(c => c.Node == input.Node && c.Connection == input.Connection))
+                    {
+                        throw new ArgumentException(where + " reads a property twice: each input is listed once.");
+                    }
+
+                    // A column that stays is kept as it was read.
+                    columns.Add(
+                        grid.Columns.Find(c => c.Node == input.Node && c.Connection == input.Connection)
+                            ?? DxfBlockLookupGridColumn.Of(input)
+                    );
+                }
+
+                List<DxfBlockLookupGridColumn> lookups = grid.Columns.FindAll(c => c.LookedUp);
+                grid.Columns.Clear();
+                grid.Columns.AddRange(columns);
+                grid.Columns.AddRange(lookups);
+                grid.Rows.Clear();
+            }
+
+            int own = grid.Columns.FindIndex(c => c.LookedUp && c.Node == node);
+
+            if (rows != null)
+            {
+                if (grid.Columns.Count(c => c.LookedUp) > 1)
+                {
+                    throw new NotSupportedException(
+                        where
+                            + ": the table looks up another property too, and its rows are edited in the Block Editor (BLOOKUPTABLE)."
+                    );
+                }
+
+                List<string> names = grid.Columns.Where(c => !c.LookedUp).Select(c => c.Name).ToList();
+                grid.Rows.Clear();
+
+                foreach (RowSpec row in rows)
+                {
+                    CheckCells(row, names, where);
+                    var cells = new string[grid.Columns.Count];
+                    int next = 0;
+
+                    for (int c = 0; c < cells.Length; c++)
+                    {
+                        cells[c] = c == own ? row.Label : CellOf(block, grid.Columns[c], row.Values[next++], where);
+                    }
+
+                    grid.Rows.Add(cells);
+                }
+            }
+
+            grid.Columns[own].ReverseLookup = reverse ?? grid.Columns[own].ReverseLookup;
+
+            if (unmatched != null)
+            {
+                grid.Columns[own].Unmatched = unmatched.Length == 0 ? "Custom" : unmatched;
+            }
+
+            DxfDynamicBlockWriter.SetLookupGrid(action, grid);
+            string audit = CadLookupTableRequest.Of(block.Name, 0, ActionOf()).Audit(out int at0, out _);
+
+            if (audit != "No errors found.")
+            {
+                throw new ArgumentException(where + ": row " + (at0 + 1) + " of the table: " + audit);
+            }
+        }
+
+        /// <summary>A cell as the file holds it: numbers parted by commas (angles given in degrees), 0 or 1 of a flip, a state's name.</summary>
+        private static string CellOf(
+            DxfBlockTableRecord block,
+            DxfBlockLookupGridColumn column,
+            object value,
+            string where
+        )
+        {
+            string bad = where + ": " + column.Name + " does not take " + Words(value) + ".";
+
+            if (column.IsText)
+            {
+                string state = value is string text
+                    ? block
+                        .GetVisibilityStates()
+                        .Select(s => s.Name)
+                        .FirstOrDefault(n => string.Equals(n, text.Trim(), StringComparison.OrdinalIgnoreCase))
+                    : null;
+                return state ?? throw new ArgumentException(bad);
+            }
+
+            bool flip = column.Connection == "UpdatedFlip";
+            var numbers = new List<double>();
+
+            foreach (object item in ItemsOf(value))
+            {
+                if (item is string text)
+                {
+                    foreach (string part in text.Split(','))
+                    {
+                        string word = part.Trim();
+
+                        if (flip && word.Equals("Not flipped", StringComparison.OrdinalIgnoreCase))
+                        {
+                            numbers.Add(0.0);
+                        }
+                        else if (flip && word.Equals("Flipped", StringComparison.OrdinalIgnoreCase))
+                        {
+                            numbers.Add(1.0);
+                        }
+                        else
+                        {
+                            CheckNoRange(word, where);
+                            numbers.Add(
+                                DxfBlockLookupGridColumn.Numbers(word, out List<double> one)
+                                    ? one[0]
+                                    : throw new ArgumentException(bad)
+                            );
+                        }
+                    }
+                }
+                else
+                {
+                    numbers.Add(AsNumber(item, bad));
+                }
+            }
+
+            double unit = column.Connection == "UpdatedAngle" ? RadiansPerDegree : 1.0;
+            return string.Join(",", numbers.Select(n => (n * unit).ToString("R", CultureInfo.InvariantCulture)));
+        }
+
+        private static string Words(object value) =>
+            value is string text ? text : Convert.ToString(value, CultureInfo.InvariantCulture);
 
         /// <summary>Refuses a value set that leaves out the block's own value of a property, as the library refuses one given to a new parameter: the edit in place takes any.</summary>
         private static void HoldsOwn(DxfBlockElement element, int which, bool angle, DxfBlockParameterValueSet set)

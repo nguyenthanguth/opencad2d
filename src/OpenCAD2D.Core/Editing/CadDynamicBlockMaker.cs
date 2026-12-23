@@ -71,10 +71,11 @@ namespace OpenCAD2D
             public List<int> Entities;
         }
 
+        /// <summary>A row of a lookup table: its label and a cell for each input, a number, a text or a list of them.</summary>
         private sealed class RowSpec
         {
             public string Label;
-            public List<double> Values;
+            public List<object> Values;
         }
 
         private sealed class ParameterSpec
@@ -97,6 +98,9 @@ namespace OpenCAD2D
             public bool? Chain;
             public bool? Show;
             public GeoPoint2? LabelAt;
+            public int? Grips;
+            public bool? ReverseLookup;
+            public string Unmatched;
         }
 
         private sealed class ActionSpec
@@ -121,6 +125,13 @@ namespace OpenCAD2D
         {
             public List<ParameterSpec> Parameters = new List<ParameterSpec>();
             public List<ActionSpec> Actions = new List<ActionSpec>();
+
+            /// <summary>Whether the spec has construction: the entities made construction geometry, as BCONSTRUCTION's Convert, null for all.</summary>
+            public bool Converts;
+            public List<int> Construction;
+
+            /// <summary>The names of the grips insertion cycles through, in order, as BCYCLEORDER's; null where not given.</summary>
+            public List<string> Cycling;
         }
 
         /// <summary>
@@ -305,7 +316,7 @@ namespace OpenCAD2D
             }
 
             var spec = new Spec();
-            CheckKeys(top, "The spec", "parameters", "actions");
+            CheckKeys(top, "The spec", "parameters", "actions", "construction", "cycling");
             JsonArray parameters = ListOf(top, "parameters", "The spec", "objects {kind, label, ...}");
             JsonArray actions = ListOf(top, "actions", "The spec", "objects {kind, parameter, entities, ...}");
 
@@ -336,8 +347,31 @@ namespace OpenCAD2D
                 );
             }
 
+            if (top.ContainsKey("construction"))
+            {
+                spec.Converts = true;
+                spec.Construction = Entities(top, "construction", "The spec");
+            }
+
+            if (top.ContainsKey("cycling"))
+            {
+                spec.Cycling = GripNames(top, "cycling", "The spec");
+            }
+
             return spec;
         }
+
+        /// <summary>A list of grip names, as BCYCLEORDER takes them; it may be empty, which leaves no grip to cycle through.</summary>
+        private static List<string> GripNames(JsonObject o, string key, string where) =>
+            ListOf(o, key, where, "grip names")
+                .Select(item =>
+                    item is string name && !string.IsNullOrWhiteSpace(name)
+                        ? name.Trim()
+                        : throw new ArgumentException(
+                            where + ": " + key + " is a list of grip names, as [\"Width end\", \"Width start\"]."
+                        )
+                )
+                .ToList();
 
         /// <summary>Refuses a member the object does not take, by its name: a misspelt key is not dropped silently.</summary>
         private static void CheckKeys(JsonObject o, string where, params string[] allowed)
@@ -507,10 +541,32 @@ namespace OpenCAD2D
             p.Chain = YesNo(o, "chainActions", p.Where);
             p.Show = YesNo(o, "showProperties", p.Where);
 
+            if (o.ContainsKey("grips"))
+            {
+                p.Grips = ReadGrips(o, p.Where, ElementKindOf(p.Kind));
+            }
+
             if (o.ContainsKey("labelAt"))
             {
                 p.LabelAt = Point(o, "labelAt", p.Where, "where the label stands");
             }
+        }
+
+        /// <summary>The kind of element a kind of parameter is written as.</summary>
+        private static DxfBlockElementKind ElementKindOf(ParameterKind kind) =>
+            Enum.GetValues(typeof(DxfBlockElementKind)).Cast<DxfBlockElementKind>().First(k => KindOf(k) == kind);
+
+        /// <summary>The number of grips of a parameter, one that BGRIPSET offers its kind.</summary>
+        private static int ReadGrips(JsonObject o, string where, DxfBlockElementKind kind)
+        {
+            int[] counts = DxfDynamicBlockWriter.GripCounts(kind);
+            double count = Number(o, "grips", where, "the number of grips");
+
+            return counts.Any(c => c == count)
+                ? (int)count
+                : throw new ArgumentException(
+                    where + ": grips is " + string.Join(", ", counts) + " for this parameter."
+                );
         }
 
         private static string[] ParameterKeys(ParameterKind kind)
@@ -522,7 +578,12 @@ namespace OpenCAD2D
                 return own;
             }
 
-            var keys = new List<string>(own) { "description", "showProperties", "labelAt" };
+            var keys = new List<string>(own) { "description", "showProperties", "labelAt", "grips" };
+
+            if (kind == ParameterKind.Lookup)
+            {
+                keys.AddRange(new[] { "reverseLookup", "unmatched" });
+            }
 
             if (kind == ParameterKind.Polar)
             {
@@ -605,32 +666,12 @@ namespace OpenCAD2D
 
         private static void ReadLookup(JsonObject o, ParameterSpec p)
         {
-            p.Inputs = new List<string>();
+            p.Inputs = ReadInputs(o, p.Where);
+            p.ReverseLookup = YesNo(o, "reverseLookup", p.Where);
+            p.Unmatched = Text(o, "unmatched", p.Where);
+            p.Rows = ReadRows(o, p.Where);
 
-            foreach (object item in ListOf(o, "inputs", p.Where, "texts"))
-            {
-                if (!(item is string input) || string.IsNullOrWhiteSpace(input))
-                {
-                    throw new ArgumentException(
-                        p.Where
-                            + ": inputs lists the labels of the properties its table reads, as [\"Width\", \"Height\"]."
-                    );
-                }
-
-                p.Inputs.Add(input.Trim());
-            }
-
-            if (p.Inputs.Count == 0)
-            {
-                throw new ArgumentException(
-                    p.Where + " needs inputs, the labels of the properties its table reads, as [\"Width\", \"Height\"]."
-                );
-            }
-
-            p.Rows = new List<RowSpec>();
-            JsonArray rows = ListOf(o, "rows", p.Where, "objects {label, values}");
-
-            if (rows.Count == 0)
+            if (p.Rows.Count == 0)
             {
                 throw new ArgumentException(
                     p.Where
@@ -638,47 +679,110 @@ namespace OpenCAD2D
                 );
             }
 
-            foreach (object item in rows)
+            foreach (RowSpec row in p.Rows)
+            {
+                foreach (object cell in row.Values)
+                {
+                    foreach (object item in ItemsOf(cell))
+                    {
+                        if (item is string text)
+                        {
+                            CheckNoRange(text, p.Where);
+
+                            if (!DxfBlockLookupGridColumn.Numbers(text, out _))
+                            {
+                                throw new ArgumentException(p.Where + ": the values of a row are numbers.");
+                            }
+                        }
+                        else
+                        {
+                            AsNumber(item, p.Where + ": the values of a row are numbers.");
+                        }
+                    }
+                }
+
+                CheckCells(row, p.Inputs, p.Where);
+            }
+        }
+
+        private static List<string> ReadInputs(JsonObject o, string where)
+        {
+            var inputs = new List<string>();
+
+            foreach (object item in ListOf(o, "inputs", where, "texts"))
+            {
+                if (!(item is string input) || string.IsNullOrWhiteSpace(input))
+                {
+                    throw new ArgumentException(
+                        where
+                            + ": inputs lists the labels of the properties its table reads, as [\"Width\", \"Height\"]."
+                    );
+                }
+
+                inputs.Add(input.Trim());
+            }
+
+            if (inputs.Count == 0)
+            {
+                throw new ArgumentException(
+                    where + " needs inputs, the labels of the properties its table reads, as [\"Width\", \"Height\"]."
+                );
+            }
+
+            return inputs;
+        }
+
+        /// <summary>The rows {label, values} of a lookup table; a cell is kept as it is given, to be read by its column.</summary>
+        private static List<RowSpec> ReadRows(JsonObject o, string where)
+        {
+            var made = new List<RowSpec>();
+
+            foreach (object item in ListOf(o, "rows", where, "objects {label, values}"))
             {
                 JsonObject row =
                     item as JsonObject
-                    ?? throw new ArgumentException(
-                        p.Where + ": a row is {\"label\": \"Small\", \"values\": [100, 50]}."
-                    );
-                CheckKeys(row, p.Where + ", a row,", "label", "values");
-                var made = new RowSpec
-                {
-                    Label = Line(row, "label", p.Where, "lookup row"),
-                    Values = new List<double>(),
-                };
-
-                foreach (object cell in ListOf(row, "values", p.Where, "numbers"))
-                {
-                    if (cell is string range && range.IndexOfAny(new[] { '[', ']', '(', ')' }) >= 0)
+                    ?? throw new ArgumentException(where + ": a row is {\"label\": \"Small\", \"values\": [100, 50]}.");
+                CheckKeys(row, where + ", a row,", "label", "values");
+                made.Add(
+                    new RowSpec
                     {
-                        throw new ArgumentException(p.Where + ": " + CadLookupTableRequest.RangeRefusal);
+                        Label = Line(row, "label", where, "lookup row"),
+                        Values = ListOf(row, "values", where, "numbers").Cast<object>().ToList(),
                     }
+                );
+            }
 
-                    made.Values.Add(AsNumber(cell, p.Where + ": the values of a row are numbers."));
-                }
+            return made;
+        }
 
-                if (made.Values.Count != p.Inputs.Count)
-                {
-                    throw new ArgumentException(
-                        p.Where
-                            + ": the row "
-                            + made.Label
-                            + " has "
-                            + made.Values.Count
-                            + " values for "
-                            + p.Inputs.Count
-                            + " inputs ("
-                            + string.Join(", ", p.Inputs)
-                            + ")."
-                    );
-                }
+        private static void CheckCells(RowSpec row, IReadOnlyList<string> inputs, string where)
+        {
+            if (row.Values.Count != inputs.Count)
+            {
+                throw new ArgumentException(
+                    where
+                        + ": the row "
+                        + row.Label
+                        + " has "
+                        + row.Values.Count
+                        + " values for "
+                        + inputs.Count
+                        + " inputs ("
+                        + string.Join(", ", inputs)
+                        + ")."
+                );
+            }
+        }
 
-                p.Rows.Add(made);
+        /// <summary>The values a cell holds: those of a list, else the cell itself.</summary>
+        private static IEnumerable<object> ItemsOf(object cell) =>
+            cell is JsonArray list && list.Count > 0 ? list.Cast<object>() : new[] { cell };
+
+        private static void CheckNoRange(string cell, string where)
+        {
+            if (cell.IndexOfAny(new[] { '[', ']', '(', ')' }) >= 0)
+            {
+                throw new ArgumentException(where + ": " + CadLookupTableRequest.RangeRefusal);
             }
         }
 
@@ -1108,6 +1212,8 @@ namespace OpenCAD2D
 
                 CheckEntities(p.States?.SelectMany(s => s.Entities ?? new List<int>()), p.Where, entityCount);
             }
+
+            CheckEntities(spec.Construction, "construction", entityCount);
 
             foreach (
                 ParameterKind single in new[]
@@ -1586,17 +1692,82 @@ namespace OpenCAD2D
             {
                 Guarded(p.Where, entities, () =>
                 {
-                    List<DxfBlockLookupInput> columns = p.Inputs.Select(i => inputs[i]).ToList();
-                    List<DxfBlockLookupRow> rows = p
-                        .Rows.Select(r => new DxfBlockLookupRow(
-                            r.Label,
-                            r.Values.Select((v, i) => columns[i].IsAngle ? v * RadiansPerDegree : v).ToArray()
-                        ))
-                        .ToList();
-                    block.AddLookupParameter(p.Label, p.Description ?? string.Empty, Three(p.From), columns, rows);
+                    // Lists, texts and the settings of the lookup column are written as BLOOKUPTABLE writes them.
+                    if (
+                        p.ReverseLookup == false
+                        || p.Unmatched != null
+                        || p.Rows.Any(r => r.Values.Any(v => v is string || v is JsonArray))
+                    )
+                    {
+                        AddTabled(block, p, Three(p.From));
+                    }
+                    else
+                    {
+                        List<DxfBlockLookupInput> columns = p.Inputs.Select(i => inputs[i]).ToList();
+                        List<DxfBlockLookupRow> rows = p
+                            .Rows.Select(r => new DxfBlockLookupRow(
+                                r.Label,
+                                r.Values.Select(
+                                        (v, i) =>
+                                        {
+                                            double n = AsNumber(v, "The values of a row are numbers.");
+                                            return columns[i].IsAngle ? n * RadiansPerDegree : n;
+                                        }
+                                    )
+                                    .ToArray()
+                            ))
+                            .ToList();
+                        block.AddLookupParameter(p.Label, p.Description ?? string.Empty, Three(p.From), columns, rows);
+                    }
+
                     SetOptions(block, p, Three);
                 });
             }
+
+            // Last: the grips and their cycling go by every parameter written, and construction geometry is what any of them holds.
+            foreach (ParameterSpec p in spec.Parameters.Where(p => p.Grips.HasValue))
+            {
+                Guarded(p.Where, entities, () =>
+                    DxfDynamicBlockWriter.SetGripCount(
+                        DxfBlockAuthoring
+                            .Elements(block)
+                            .First(e => e.IsParameter && e.Labels.Count > 0 && e.Labels[0] == p.Label),
+                        p.Grips.Value
+                    )
+                );
+            }
+
+            if (spec.Cycling != null)
+            {
+                Guarded("cycling", entities, () => Cycle(block, spec.Cycling));
+            }
+
+            if (spec.Converts)
+            {
+                foreach (DxfEntity entity in pick(spec.Construction))
+                {
+                    CadConstructionGeometry.Convert(entity);
+                }
+            }
+        }
+
+        /// <summary>The grips named made the ones insertion cycles through, in the order named, as BCYCLEORDER's dialog leaves them.</summary>
+        private static void Cycle(DxfBlockTableRecord block, IReadOnlyList<string> names)
+        {
+            CadCycleOrderRequest request = CadCycleOrderRequest.Of(block.Name, DxfBlockAuthoring.Elements(block));
+            string unknown = request.Choose(names);
+
+            if (unknown != null)
+            {
+                throw new InvalidOperationException(
+                    "The block has no grip "
+                        + unknown
+                        + " to name once. Grips: "
+                        + string.Join(", ", request.Rows.Select(r => r.Name))
+                );
+            }
+
+            request.Write(block);
         }
 
         /// <summary>A stretch of a linear, an XY or a polar parameter, its frame a rectangle of two corners or, where a polygon is given, the polygon.</summary>
