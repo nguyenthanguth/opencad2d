@@ -493,36 +493,18 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                var order = new List<CadCycleOrderRow>();
+                string unknown = request.Choose(c.Input.Text.Split(',').Select(n => n.Trim()).Where(n => n.Length > 0));
 
-                foreach (string name in c.Input.Text.Split(',').Select(n => n.Trim()).Where(n => n.Length > 0))
+                if (unknown != null)
                 {
-                    CadCycleOrderRow row = request.Rows.FirstOrDefault(r =>
-                        !order.Contains(r) && string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)
+                    c.Write(
+                        "The block has no grip "
+                            + unknown
+                            + ". Grips: "
+                            + string.Join(", ", request.Rows.Select(r => r.Name))
                     );
-
-                    if (row == null)
-                    {
-                        c.Write(
-                            "The block has no grip "
-                                + name
-                                + ". Grips: "
-                                + string.Join(", ", request.Rows.Select(r => r.Name))
-                        );
-                        yield break;
-                    }
-
-                    order.Add(row);
+                    yield break;
                 }
-
-                foreach (CadCycleOrderRow row in request.Rows)
-                {
-                    row.Cycling = order.Contains(row);
-                }
-
-                order.AddRange(request.Rows.Where(r => !r.Cycling));
-                request.Rows.Clear();
-                order.ForEach(request.Rows.Add);
             }
 
             ChangeBlock(c, editor.Name, "Insertion cycling order", request.Write);
@@ -571,13 +553,17 @@ namespace OpenCAD2D
         /// <summary>What the window chose.</summary>
         public CadDialogAction Action { get; set; }
 
-        internal static CadCycleOrderRequest Of(CadBlockEditor editor)
+        internal static CadCycleOrderRequest Of(CadBlockEditor editor) =>
+            Of(editor.Name, editor.Elements.Select(e => e.Element));
+
+        /// <summary>The grips of the elements of a block, as the dialog lists them.</summary>
+        internal static CadCycleOrderRequest Of(string blockName, IEnumerable<DxfBlockElement> elements)
         {
             var found = new List<KeyValuePair<int, CadCycleOrderRow>>();
 
-            foreach (CadAuthoringElement element in editor.Elements.Where(e => e.IsParameter))
+            foreach (DxfBlockElement element in elements.Where(e => e.IsParameter))
             {
-                List<DxfBlockGripNode> grips = DxfDynamicBlockWriter.GripsOf(element.Element);
+                List<DxfBlockGripNode> grips = DxfDynamicBlockWriter.GripsOf(element);
                 string label = element.Labels.Count > 0 ? element.Labels[0] : element.Name;
 
                 foreach (DxfBlockGripNode grip in grips)
@@ -600,7 +586,7 @@ namespace OpenCAD2D
                 }
             }
 
-            var request = new CadCycleOrderRequest(editor.Name);
+            var request = new CadCycleOrderRequest(blockName);
 
             // OrderBy keeps the order of the graph between grips of one place.
             foreach (KeyValuePair<int, CadCycleOrderRow> row in found.OrderBy(f => f.Key))
@@ -609,6 +595,39 @@ namespace OpenCAD2D
             }
 
             return request;
+        }
+
+        /// <summary>
+        /// Makes the grips of the names the ones cycled through, in that order, the others after them; a name that no grip has,
+        /// or that is given twice, is returned and nothing is changed.
+        /// </summary>
+        internal string Choose(IEnumerable<string> names)
+        {
+            var order = new List<CadCycleOrderRow>();
+
+            foreach (string name in names)
+            {
+                CadCycleOrderRow row = Rows.FirstOrDefault(r =>
+                    !order.Contains(r) && string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)
+                );
+
+                if (row == null)
+                {
+                    return name;
+                }
+
+                order.Add(row);
+            }
+
+            foreach (CadCycleOrderRow row in Rows)
+            {
+                row.Cycling = order.Contains(row);
+            }
+
+            order.AddRange(Rows.Where(r => !r.Cycling));
+            Rows.Clear();
+            order.ForEach(Rows.Add);
+            return null;
         }
 
         internal void Write(DxfBlockTableRecord block)

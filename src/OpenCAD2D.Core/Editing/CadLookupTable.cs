@@ -250,6 +250,12 @@ namespace OpenCAD2D
 
                 if (column.IsFlip)
                 {
+                    // AutoCAD 2021 goes by the first of two states in one cell, so a cell holds one.
+                    if (cell.IndexOf(',') >= 0)
+                    {
+                        return null;
+                    }
+
                     if (word == "0" || word.Equals("Not flipped", StringComparison.OrdinalIgnoreCase))
                     {
                         value = 0.0;
@@ -292,34 +298,39 @@ namespace OpenCAD2D
         }
 
         /// <summary>A cell of the file as the table shows it.</summary>
-        internal string Show(CadLookupColumn column, string raw)
+        internal string Show(CadLookupColumn column, string raw) =>
+            column.IsText ? raw : Show(column.Connection, raw, Aunits);
+
+        /// <summary>A cell of numbers as the table shows it, by what its column reads; another cell as it is.</summary>
+        internal static string Show(string connection, string raw, int aunits)
         {
-            if (column.IsText || !DxfBlockLookupGridColumn.Numbers(raw, out List<double> values))
+            if (!DxfBlockLookupGridColumn.Numbers(raw, out List<double> values))
             {
                 return raw;
             }
 
+            bool angle = connection == "UpdatedAngle";
+
             return string.Join(
                 ", ",
                 values.Select(v =>
-                    column.IsFlip ? (v == 0.0 ? "Not flipped" : "Flipped")
-                    : column.IsAngle && Aunits != 0 ? CadUnits.Angle(v, Aunits, 8)
-                    : (column.IsAngle ? v * 180.0 / Math.PI : v).ToString("0.########", CultureInfo.InvariantCulture)
+                    connection == "UpdatedFlip" ? (v == 0.0 ? "Not flipped" : "Flipped")
+                    : angle && aunits != 0 ? CadUnits.Angle(v, aunits, 8)
+                    : (angle ? v * 180.0 / Math.PI : v).ToString("0.########", CultureInfo.InvariantCulture)
                 )
             );
         }
 
         /// <summary>The table of a lookup action of the block open.</summary>
-        internal static CadLookupTableRequest Of(CadDocument document, DxfBlockElement action)
+        internal static CadLookupTableRequest Of(CadDocument document, DxfBlockElement action) =>
+            Of(document.BlockEditor.Name, document.Database.Aunits, action);
+
+        /// <summary>The table of a lookup action of a block, its angles shown in the units given.</summary>
+        internal static CadLookupTableRequest Of(string blockName, int aunits, DxfBlockElement action)
         {
             DxfBlockTableRecord block = action.Block;
             DxfBlockLookupGrid grid = DxfDynamicBlockWriter.LookupGridOf(action);
-            var request = new CadLookupTableRequest(
-                document.BlockEditor.Name,
-                action.Name,
-                action.Handle,
-                document.Database.Aunits
-            );
+            var request = new CadLookupTableRequest(blockName, action.Name, action.Handle, aunits);
             List<DxfBlockElement> elements = DxfBlockAuthoring.Elements(block);
             List<DxfBlockLookupInput> inputs = DxfDynamicBlockWriter.LookupInputs(block);
 
@@ -361,10 +372,8 @@ namespace OpenCAD2D
                     CadLookupColumn column = request.ColumnList[c];
                     string shown = request.Show(column, cells[c]);
 
-                    if (!column.IsLookup)
-                    {
-                        column.Read[shown] = cells[c];
-                    }
+                    // A lookup's text is read trimmed: "440 lbs " goes back with its space.
+                    column.Read[column.IsLookup ? shown.Trim() : shown] = cells[c];
 
                     row.Add(shown);
                 }
@@ -436,7 +445,7 @@ namespace OpenCAD2D
                             (column, c) =>
                             {
                                 string cell = (row[c] ?? string.Empty).Trim();
-                                return column.IsLookup ? cell : Raw(column, cell) ?? cell;
+                                return Raw(column, cell) ?? cell;
                             }
                         )
                         .ToArray()
