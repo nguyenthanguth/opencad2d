@@ -1095,7 +1095,7 @@ namespace OpenCAD2D
                 && !string.Equals(linetype, "ByLayer", StringComparison.OrdinalIgnoreCase)
                 && (
                     string.Equals(linetype, "ByBlock", StringComparison.OrdinalIgnoreCase)
-                    || database.LinetypeTable.Has(linetype)
+                    || CadLinetypes.CanBeGiven(database, linetype)
                 )
             )
             {
@@ -2377,6 +2377,7 @@ namespace OpenCAD2D
 
                 IReadOnlyList<DxfEntity> pieces = insert.Explode();
                 CadLeaderNotes.PointToNone(pieces);
+                CadTableEditor.ScaleStyledWords(insert, pieces);
 
                 foreach (DxfEntity piece in pieces)
                 {

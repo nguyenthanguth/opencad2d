@@ -674,6 +674,11 @@ namespace OpenCAD2D
                 if (pieces != null)
                 {
                     CadLeaderNotes.PointToNone(pieces);
+
+                    if (entity is DxfBlockReference insert)
+                    {
+                        CadTableEditor.ScaleStyledWords(insert, pieces);
+                    }
                 }
 
                 return pieces != null && pieces.Count > 0 ? pieces : null;
@@ -1734,7 +1739,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (typed.Length > 0 && db.LinetypeTable.Has(typed))
+                if (typed.Length > 0 && CadLinetypes.CanBeGiven(db, typed))
                 {
                     got(db.LinetypeTable[typed].Name);
                     yield break;

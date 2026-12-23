@@ -146,7 +146,7 @@ namespace OpenCAD2D
         private static bool CenterLinetypeKnown(DxfDatabase database, string name) =>
             name.Trim().Length > 0
             && (
-                database.LinetypeTable.Has(name.Trim())
+                CadLinetypes.CanBeGiven(database, name.Trim())
                 || CadLinetypeFile.BuiltIn.Any(l =>
                     string.Equals(l.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)
                 )

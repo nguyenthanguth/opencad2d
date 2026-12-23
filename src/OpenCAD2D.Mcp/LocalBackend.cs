@@ -416,7 +416,13 @@ namespace OpenCAD2D.Mcp
                 && !string.Equals(linetype, "CONTINUOUS", StringComparison.OrdinalIgnoreCase)
             )
             {
-                if (!database.LinetypeTable.Has(linetype) && !(records != null && records.LinetypeTable.Has(linetype)))
+                if (
+                    linetype.IndexOf('|') >= 0
+                    || (
+                        !database.LinetypeTable.Has(linetype)
+                        && !(records != null && records.LinetypeTable.Has(linetype))
+                    )
+                )
                 {
                     throw new ArgumentException("The drawing has no linetype " + linetype + ".");
                 }

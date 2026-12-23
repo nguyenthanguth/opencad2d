@@ -318,6 +318,12 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            if (CadCommands.IsOfReference(SelectedRow.Name))
+            {
+                Message = "A linetype of an external reference cannot be made current.";
+                return;
+            }
+
             _current = SelectedRow.Name;
             MarkCurrent();
             Raise(nameof(CurrentLinetype));
@@ -465,7 +471,7 @@ namespace OpenCAD2D.Wpf
 
                 if (
                     !string.Equals(current, s.Database.Celtype, StringComparison.Ordinal)
-                    && (CadLinetypes.IsKept(current) || s.Database.LinetypeTable.Has(current))
+                    && (CadLinetypes.IsKept(current) || CadLinetypes.CanBeGiven(s.Database, current))
                 )
                 {
                     s.Database.Celtype = current;

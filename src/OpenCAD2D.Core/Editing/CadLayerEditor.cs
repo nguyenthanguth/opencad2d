@@ -12,7 +12,7 @@ namespace OpenCAD2D
     public static partial class CadLayerEditor
     {
         // The characters AutoCAD refuses in the name of a layer; | joins an external reference's name to its layer's.
-        private static readonly char[] InvalidNameCharacters =
+        internal static readonly char[] InvalidNameCharacters =
         {
             '<',
             '>',
@@ -532,7 +532,7 @@ namespace OpenCAD2D
                 return Refuse("A layer's linetype is one of the drawing's linetypes, not ByLayer or ByBlock.");
             }
 
-            if (!document.Database.LinetypeTable.Has(wanted))
+            if (!CadLinetypes.CanBeGiven(document.Database, wanted))
             {
                 return Refuse("The drawing has no linetype \"" + wanted + "\": load it into the drawing first.");
             }

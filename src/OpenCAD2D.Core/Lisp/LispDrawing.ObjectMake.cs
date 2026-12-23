@@ -163,7 +163,7 @@ namespace OpenCAD2D.Lisp
                 Take(elements, element, 6, "Continuous");
                 var linetype = (string)elements[2].Value;
 
-                if (!document.Database.LinetypeTable.Has(linetype))
+                if (!CadLinetypes.CanBeGiven(document.Database, linetype))
                 {
                     elements[2] = LispEntityData.Pair(6, "Continuous");
                 }

@@ -928,6 +928,11 @@ namespace OpenCAD2D
                     {
                         name = "ByBlock";
                     }
+                    else if (IsOfReference(typed))
+                    {
+                        c.Write("Invalid linetype name.");
+                        continue;
+                    }
                     else if (db.LinetypeTable.Has(typed))
                     {
                         name = db.LinetypeTable[typed].Name;

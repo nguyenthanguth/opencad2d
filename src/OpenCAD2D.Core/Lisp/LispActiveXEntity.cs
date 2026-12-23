@@ -392,7 +392,9 @@ namespace OpenCAD2D.Lisp
             }
 
             DxfLinetypeTable linetypes = Document.Database.LinetypeTable;
-            return linetypes.Has(name) ? linetypes[name].Name : throw Automation("Key not found");
+            return CadLinetypes.CanBeGiven(Document.Database, name)
+                ? linetypes[name].Name
+                : throw Automation("Key not found");
         }
 
         #endregion
@@ -1034,6 +1036,11 @@ namespace OpenCAD2D.Lisp
             try
             {
                 pieces = source.Explode();
+
+                if (source is DxfBlockReference insert)
+                {
+                    CadTableEditor.ScaleStyledWords(insert, pieces);
+                }
             }
             catch (Exception exception)
                 when (exception is ArgumentException
