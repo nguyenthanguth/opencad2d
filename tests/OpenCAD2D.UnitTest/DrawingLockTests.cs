@@ -346,9 +346,7 @@ namespace OpenCAD2D.UnitTest
             {
                 try
                 {
-                    var waited = Stopwatch.StartNew();
-
-                    while (!File.Exists(flag) && !holder.HasExited && waited.Elapsed.TotalSeconds < 30)
+                    for (int i = 0; i < 600 && !File.Exists(flag) && !holder.HasExited; i++)
                     {
                         System.Threading.Thread.Sleep(50);
                     }

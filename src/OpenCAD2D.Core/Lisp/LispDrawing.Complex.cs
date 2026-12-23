@@ -839,6 +839,7 @@ namespace OpenCAD2D.Lisp
                         old.Erase();
                     }
 
+                    s.Database.DropUnreadOf(record);
                     record.Origin = origin;
 
                     if (block.Comments != null)
