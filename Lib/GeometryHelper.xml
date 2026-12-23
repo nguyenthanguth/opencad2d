@@ -50675,6 +50675,18 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteViewMode(System.Int32)">
             <summary>The view mode of a VIEW or a VPORT: perspective, front clip, back clip, then the inverse of DXF's bit 16.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SubUnitsOf(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Collections.Generic.List{System.Int32}@)">
+            <summary>
+            The sub-units (codes 295 to 298) the list DSTYLE of the data of ACAD of a dimension style holds, by their codes,
+            and where they stand in the data, each the index of its 1070.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.HasSubUnits(GeometryHelper.Dwg.DwgRecord)">
+            <summary>Whether a dimension style holds a sub-unit other than AutoCAD's own: a factor not 100 or a suffix.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WithoutSubUnits(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
+            <summary>The data of a dimension style without its sub-units, without the list DSTYLE and ACAD where nothing else is left.</summary>
+        </member>
         <member name="T:GeometryHelper.Dwg.DwgObjectWriter.ViewColour">
             <summary>A colour of a view style's part from its DXF groups: 62, then 420 for a true colour; 257 is none.</summary>
         </member>
@@ -51974,10 +51986,22 @@
         <member name="M:GeometryHelper.Dwg.DwgTranscoder.ShapeFile(System.String)">
             <summary>The names of the shapes of the file of shapes <paramref name="named"/>, as <see cref="M:GeometryHelper.Dwg.DwgTranscoder.ShapeName(GeometryHelper.Dwg.DwgShapeName)"/> looks for it; null where it is not found.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.KeepSubUnitsInData(GeometryHelper.Dwg.DwgObject)">
+            <summary>
+            Moves the sub-units of a dimension style, fields of a DWG (codes 295 to 298), into the list DSTYLE of its data of
+            ACAD, where the library keeps them: AutoCAD 2021 refuses them as groups of a DIMSTYLE record of a DXF file. A field
+            takes the place of what the list already holds.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgTranscoder.NameWhereNoneIsNamed(System.String)">
             <summary>
             The name a header variable gets where its handle names no record: AutoCAD 2021 refuses a DXF whose current layer,
             text style or linetype has no name ("Invalid or incomplete DXF input"), so those are the ones every drawing has.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.IsSubUnitLeftOut(System.String,System.Object)">
+            <summary>
+            Whether a sub-unit of the header is AutoCAD's own, which is left out: AutoCAD's DXF has none of the four.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgTranscoder.WriteSummaryInfo(GeometryHelper.Dwg.DwgSummaryInfo.Fields)">
@@ -55836,7 +55860,7 @@
             <summary>
             Copies entities together as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> does; with <paramref name="groups"/>, as
             <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> copies a drawing, every GROUP of this drawing all of whose
-            entities are copied into model space or a layout comes too, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.CopyGroups(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.Dictionary{GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.HashSet{GeometryHelper.Dxf.DxfItem},System.Boolean)"/> says.
+            entities are copied comes too, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.CopyGroups(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.Dictionary{GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.HashSet{GeometryHelper.Dxf.DxfItem},System.Boolean)"/> says.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.BordersOf(System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfFile)">
@@ -55876,13 +55900,13 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.CopyGroups(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.Dictionary{GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.HashSet{GeometryHelper.Dxf.DxfItem},System.Boolean)">
             <summary>
-            Copies each GROUP of this drawing whose entities were all copied into model space or a layout of paper space into the
-            group dictionary of the drawing they were copied into: in the order of the dictionary, a group with no entity left
-            out; none where they were copied into a block that is no layout, whose entities a group does not hold (as ezdxf's
-            recover drops a group that holds one), nor into a drawing with no group dictionary, as one of R12. Its entities'
-            copies in its order, its description and selectability kept, under its own name, or that name and <c>_1</c>,
-            <c>_2</c> and on, the first the dictionary has not, where it has a group of the name; an anonymous group as the next
-            <c>*A1</c>, <c>*A2</c> and on.
+            Copies each GROUP of this drawing whose entities were all copied into the group dictionary of the drawing they were
+            copied into: in the order of the dictionary, a group with no entity left out; none into a drawing with no group
+            dictionary, as one of R12. Its entities' copies in its order, its description and selectability kept. Into model
+            space or a layout it comes under its own name, or that name and <c>_1</c>, <c>_2</c> and on, the first the
+            dictionary has not, where it has a group of the name; an anonymous group as the next <c>*A1</c>, <c>*A2</c> and on.
+            Where <paramref name="keepNames"/> is false, as when a drawing is inserted (<c>Insert</c>) or copied into a block
+            that is no layout (-XREF Bind), every group comes anonymous, as AutoCAD 2021 brings them.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.FreeGroupName(GeometryHelper.Dxf.DxfDBDictionary,System.String)">
@@ -56289,6 +56313,28 @@
             </summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the factor set is not a finite number above nought.</exception>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimaltmzf">
+            <summary>Gets or sets the <c>DIMALTMZF</c> new dimensions take (<c>$DIMALTMZF</c>), as AutoCAD's <c>Dimaltmzf</c>: see <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltmzf"/>; 100 where the header gives none. A DWG keeps it; AutoCAD's DXF has no such variable and passes it over.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the file written is older than R2010 (AC1024).</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimaltmzs">
+            <summary>Gets or sets the <c>DIMALTMZS</c> new dimensions take (<c>$DIMALTMZS</c>), as AutoCAD's <c>Dimaltmzs</c>: see <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltmzs"/>; empty where the header gives none. A DWG keeps it; AutoCAD's DXF has no such variable and passes it over.</summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the text set is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the text set has a line break in it.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the file written is older than R2010 (AC1024).</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimmzf">
+            <summary>Gets or sets the <c>DIMMZF</c> new dimensions take (<c>$DIMMZF</c>), as AutoCAD's <c>Dimmzf</c>: see <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimmzf"/>; 100 where the header gives none. A DWG keeps it; AutoCAD's DXF has no such variable and passes it over.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the file written is older than R2010 (AC1024).</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimmzs">
+            <summary>Gets or sets the <c>DIMMZS</c> new dimensions take (<c>$DIMMZS</c>), as AutoCAD's <c>Dimmzs</c>: see <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimmzs"/>; empty where the header gives none. A DWG keeps it; AutoCAD's DXF has no such variable and passes it over.</summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the text set is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the text set has a line break in it.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the file written is older than R2010 (AC1024).</exception>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimaltrnd">
             <summary>Gets or sets what alternate units are rounded to (<c>$DIMALTRND</c>), as AutoCAD's <c>Dimaltrnd</c>; nought, no rounding, where the header gives none.</summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not a finite number of nought or more.</exception>
@@ -56633,7 +56679,7 @@
         <member name="M:GeometryHelper.Dxf.DxfDatabase.GetDimstyleData">
             <summary>
             Gets the dimension variables new dimensions take, as AutoCAD's <c>GetDimstyleData</c>: a new
-            <see cref="T:GeometryHelper.Dxf.DxfDimStyleTableRecord"/> in no table, named as <see cref="P:GeometryHelper.Dxf.DxfDatabase.Dimstyle"/>, each of its 74 variables the header's,
+            <see cref="T:GeometryHelper.Dxf.DxfDimStyleTableRecord"/> in no table, named as <see cref="P:GeometryHelper.Dxf.DxfDatabase.Dimstyle"/>, each of its 78 variables the header's,
             as the properties of the drawing read them. Of ezdxf's drawing of R2018, <c>Dimasz</c> 2.5 and <c>Dimdec</c> 2.
             </summary>
             <returns>The record, to be read, given to a dimension or a leader by their <c>SetDimstyleData</c>, or added to the <see cref="P:GeometryHelper.Dxf.DxfDatabase.DimStyleTable"/>.</returns>
@@ -57483,7 +57529,7 @@
             Inserts another drawing into this one's model space, as AutoCAD's <c>Insert(transform, dataBase,
             preserveSourceDatabase)</c>: every entity of its model space copied into this model space and moved by the
             transformation, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> copies entities together, and its groups with them, each group
-            all of whose entities come under its name, or that name and <c>_1</c> where this drawing has it; and the records
+            all of whose entities come as an anonymous group (a named <c>G1</c> as <c>*A2</c>, its description kept); and the records
             of its tables and its named blocks that this drawing has none of the name of, merged by name, this drawing's own kept
             where it has one: its text styles, linetypes, layers, blocks and dimension styles. Its paper space is not inserted.
             </summary>
@@ -57502,6 +57548,12 @@
             or in a block merged or brought, as AutoCAD 2021's <c>Insert</c> copies one, placing nothing; where this drawing has
             a block of the name, the copy places it. One Debug line of <see cref="T:GeometryHelper.GeometryHelperLog"/> says how many there were.
             The other's M holding a line and an INSERT of Z, which it has not, gives this drawing M with its INSERT of Z.
+            </para>
+            <para>
+            Every style of multilines of the other drawing comes, used or not, in the order of their names. One that differs
+            from this drawing's of its name comes under the name and the first free number, as AutoCAD's <c>Insert</c> brings it:
+            ST1 as ST11, or ST12 where ST11 is taken. STANDARD is this drawing's own. A drawing whose ST1 has its elements 0.5
+            from the line, inserted into one whose ST1 has them 0.25 away, gives it ST11, by which the MLINE inserted draws.
             </para>
             <para>
             A dynamic block stays dynamic, as AutoCAD's own insert keeps it: its record's extended data
@@ -57542,9 +57594,10 @@
             Makes a block of another drawing's model space, as AutoCAD's <c>Insert(blockName, dataBase,
             preserveSourceDatabase)</c>: a new block of the name given, its origin the other drawing's base point
             (<c>$INSBASE</c>) and its units the other drawing's (<c>$INSUNITS</c>, from R2007), holding a copy of every entity of
-            that model space, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> copies entities together; and the records of the tables and the
-            named blocks merged by name as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> merges them. An INSERT of the
-            block then places the drawing, as AutoCAD's INSERT of a drawing file does.
+            that model space, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> copies entities together; and the records of the tables, the
+            named blocks and the styles of multilines merged as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> merges
+            them. Each group of that model space comes into the block as an anonymous group, as AutoCAD brings it. An INSERT of
+            the block then places the drawing, as AutoCAD's INSERT of a drawing file does.
             </summary>
             <remarks>
             A drawing of a circle of radius 5 about (20, 0), its base point (20, 0, 0), made the block PLATE, gives this drawing
@@ -57566,7 +57619,7 @@
             an INSERT of this drawing gives its name and it would come to insert itself through that INSERT: this drawing's P
             holding an INSERT of NEWB and the other's model space an INSERT of P, NEWB is not made.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.CopyIntoBlock(GeometryHelper.Dxf.DxfDatabase,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.String,System.Action,System.Func{GeometryHelper.Dxf.DxfBlockTableRecord})">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CopyIntoBlock(GeometryHelper.Dxf.DxfDatabase,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.String,GeometryHelper.Dxf.DxfFile.MlineStyleCopies,System.Action,System.Func{GeometryHelper.Dxf.DxfBlockTableRecord})">
             <summary>
             Copies entities of another drawing's model space into a block of this one, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(System.String,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> copies them: each checked first, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.CheckCopies(GeometryHelper.Dxf.DxfDatabase,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.String)"/> checks them; then what is to be done once they
             are found good (<paramref name="checkedFirst"/>); the tables and named blocks merged; the block got
@@ -59049,7 +59102,14 @@
             a multileader style under <c>Xref$0$</c> and its own, as AutoCAD names it, STANDARD kept as this drawing's; a
             material by its own name. Inserted, each is merged by name, this drawing's own kept: an image of the drawing
             referenced then shows this drawing's file of the name, as after AutoCAD's Insert. The styles of multilines and of
-            tables and the materials come whether anything draws by them or not. Groups do not come.
+            tables and the materials come whether anything draws by them or not.
+            </para>
+            <para>
+            A style of multilines that differs from this drawing's of its name comes, inserted, under the name and a number,
+            ST1 as ST11 (or ST12 where ST11 is taken), and its multilines draw by that: STANDARD too, as STANDARD1. It differs
+            by its fill, caps, joints, end angles or an element's offset, colour or linetype, not by its description. The groups
+            of the drawing whose entities are all in its model space come into the block as anonymous groups, G1 as <c>*A2</c>
+            with its description and selectability, as after -XREF Bind.
             </para>
             <para>
             A drawing of a line on WALL, its base point (100, 50, 0), bound as GRID gives the block GRID drawn about (100, 50, 0)
@@ -61330,6 +61390,32 @@
             <summary>Gets or sets the factor a measurement is multiplied by in alternate units (group 143), as AutoCAD's <c>Dimaltf</c>: 25.4 for inches shown as millimetres, where the record gives none.</summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the factor set is not a finite number.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the style is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltmzf">
+            <summary>Gets or sets the factor a measurement in alternate units under one is multiplied by where <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltmzs"/> is given and DIMALTZ leaves out leading zeros; 100 where none is given. AutoCAD 2021 applies it twice, once before DIMALTRND and once after: 0.508 with a factor of 7 is written 24.89 (code 295 in a DWG), as AutoCAD's <c>Dimaltmzf</c>. A record keeps it in its data of ACAD, as a DXF file of AutoCAD has no group for it.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the style's file is older than R2010 (AC1024), or the style is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltmzs">
+            <summary>Gets or sets the suffix of a measurement in alternate units under one, shown in sub-units (<c>cm</c> where the unit is the metre); empty, no sub-units, where none is given (code 296 in a DWG), as AutoCAD's <c>Dimaltmzs</c>. A record keeps it in its data of ACAD, as a DXF file of AutoCAD has no group for it.</summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the text set is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the text set has a line break in it.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the style's file is older than R2010 (AC1024), or the style is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimmzf">
+            <summary>Gets or sets the factor a measurement under one is multiplied by where <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimmzs"/> is given and DIMZIN leaves out leading zeros, 0.5 written 50cm with 100 and <c>cm</c>; 100 where none is given (code 297 in a DWG), as AutoCAD's <c>Dimmzf</c>. A record keeps it in its data of ACAD, as a DXF file of AutoCAD has no group for it.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the style's file is older than R2010 (AC1024), or the style is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimmzs">
+            <summary>Gets or sets the suffix of a measurement under one, shown in sub-units (<c>cm</c> where the unit is the metre), in place of the suffix of DIMPOST; empty, no sub-units, where none is given (code 298 in a DWG), as AutoCAD's <c>Dimmzs</c>. A record keeps it in its data of ACAD, as a DXF file of AutoCAD has no group for it.</summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the text set is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the text set has a line break in it.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the style's file is older than R2010 (AC1024), or the style is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimtaln">
+            <summary>Gets or sets DIMTALN, how tolerances are lined up, as AutoCAD's <c>ToleranceAlignment</c>: 0 at their signs, 1 at their decimal separators (<c>\S+0.2~.-0.1;</c> where 0 writes <c>\S+0.2^ -0.1;</c>); 0 where the record gives none. Kept in the record's data of <c>ACAD_DSTYLE_DIMTALN</c>.</summary>
+            <exception cref="T:System.InvalidOperationException">Thrown when the style is erased, or its file is older than R2000.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltrnd">
             <summary>Gets or sets what alternate units are rounded to (group 148), as AutoCAD's <c>Dimaltrnd</c>; 0 where the record gives none.</summary>
@@ -69502,7 +69588,8 @@
             DIMRND, DIMLUNIT, DIMDEC, DIMZIN, DIMDSEP, DIMFRAC and DIMPOST, with tolerances or limits by DIMTOL, DIMLIM, DIMTP,
             DIMTM, DIMTOLJ, DIMTDEC, DIMTZIN, DIMTFAC, DIMTXT and DIMSCALE, and its alternate units after it in brackets where
             DIMALT is on (with DIMALTTD and DIMALTTZ for alternate tolerances and limits); an angle by DIMAUNIT, DIMADEC,
-            DIMAZIN, DIMDSEP and DIMPOST.
+            DIMAZIN, DIMDSEP and DIMPOST. A length under one is written in sub-units by DIMMZF and DIMMZS (DIMALTMZF and DIMALTMZS
+            in alternate units), and DIMTALN lines tolerances up at their decimal separators.
             </summary>
             <remarks>
             A number is rounded as a .NET decimal of its 15 significant figures, half away from nought for decimal places (so that
@@ -69541,12 +69628,21 @@
             alignment code) unless the post string contains its placeholder (<c>&lt;&gt;</c> / <c>[]</c>).
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDimFormat.FormatWithTolerance(System.Func{System.Double,System.String},System.Func{System.Double,System.String},System.Double,System.Double,System.Double,System.Boolean,System.Boolean,System.Boolean,System.Double,System.Double,System.String,System.String,System.String)">
+        <member name="M:GeometryHelper.Dxf.DxfDimFormat.FormatWithTolerance(System.Func{System.Double,System.String},System.Func{System.Double,System.String},System.Double,System.Double,System.Double,System.Boolean,System.Boolean,System.Boolean,System.Double,System.Double,System.String,System.String,System.String,System.String)">
             <summary>
             Formats a measurement together with its tolerance or limits, optional kind prefix and prefix/suffix as AutoCAD 2021
             does: a post containing its placeholder wraps the whole result (replacing the kind prefix), while a pure suffix is
             appended to each number.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimFormat.InSubUnits(System.String,System.Int32,System.Int32,System.Double,System.Double)">
+            <summary>
+            Whether a length is written in sub-units: with a suffix for them and a factor other than nought, in decimal or
+            desktop units, the leading zeros left out (4), and under one as rounded.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimFormat.Suffixed(System.String,System.String,System.String)">
+            <summary>A prefix and suffix with another suffix: what stands before the mark kept, the rest given up.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimFormat.Scaled(System.String,System.Double,System.Double)">
             <summary>Wraps a tolerance or limits fragment in an MTEXT absolute-height override when DIMTFAC differs from 1.</summary>
@@ -69567,6 +69663,12 @@
             <summary>
             An angle, in radians, in units of DIMAUNIT: 0 decimal degrees, 1 degrees, minutes and seconds, 2 grads, 3 radians;
             any other as decimal degrees. DIMAZIN leaves out leading (1) and trailing (2) zeros.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimFormat.RoundSubUnits(System.Double,System.Double)">
+            <summary>
+            A length in sub-units rounded by DIMRND as AutoCAD 2021 rounds it: to the nearest multiple, and one a negative
+            DIMMZF makes to the multiple towards nought, -53 to -49 by 7.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimFormat.Round(System.Double,System.Double)">
@@ -69836,6 +69938,24 @@
         <member name="P:GeometryHelper.Dxf.DxfDimVariable.R12Code">
             <summary>Its group in a file of R12 where it is another than <see cref="P:GeometryHelper.Dxf.DxfDimVariable.Code"/>: a block named by 5, 6 or 7; nought where it is the same.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimVariable.InData">
+            <summary>
+            Whether a DIMSTYLE record keeps it in its extended data, not in a group: the sub-units (295 to 298), which AutoCAD
+            2021 refuses as groups of a DXF record ("Error in DIMSTYLE Table") and keeps in its DWG alone, and DIMTALN.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimVariable.IsSubUnit">
+            <summary>Whether it is one of the sub-units, DIMALTMZF to DIMMZS (295 to 298).</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimVariable.IsAlignment">
+            <summary>Whether it is DIMTALN, which a record and a dimension keep in the data of an application of its own.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfDimVariable.AlignmentApplication">
+            <summary>The application whose extended data holds DIMTALN, a 1070 of 392 and a 1070 of the value.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfDimVariable.AlignmentCode">
+            <summary>The 1070 that names DIMTALN in the data of <see cref="F:GeometryHelper.Dxf.DxfDimVariable.AlignmentApplication"/>.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDimVariable.Second">
             <summary>Whether it is the second group 70 of a DIMSTYLE record, DIMTFILLCLR, the first being the record's flags.</summary>
         </member>
@@ -69844,8 +69964,15 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimVariable.All">
             <summary>
-            The variables, in the order AutoCAD writes them in a DIMSTYLE record: the 74 of AutoCAD's
-            <c>DimStyleTableRecord</c> that a DXF file holds.
+            The variables, in the order AutoCAD writes them in a DIMSTYLE record: the 78 of AutoCAD's
+            <c>DimStyleTableRecord</c> that a file holds, the four sub-units (<see cref="P:GeometryHelper.Dxf.DxfDimVariable.IsSubUnit"/>) among them. DIMTALN
+            (<see cref="P:GeometryHelper.Dxf.DxfDimVariable.Alignment"/>), which is no variable of the header, stands apart.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimVariable.Alignment">
+            <summary>
+            DIMTALN, how the tolerances of a dimension are lined up: 0 at their signs, 1 at their decimal separators; kept in
+            extended data alone, by a style and by a dimension that overrides it.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimVariable.StyleOrder">
@@ -74555,6 +74682,46 @@
             it, are not given again, and an extension dictionary not kept is taken out with what it owns.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.MlineStyles">
+            <summary>
+            What one copy from another drawing has brought of its styles of multilines, kept while the copy lasts, so that two
+            MLINEs of one style there name one style here; null at any other time, when a style of the name here is taken for it.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.MlineStyleCopies.Inserting">
+            <summary>
+            Whether the copy is AutoCAD's <c>Database.Insert</c> (or INSERT of a drawing), which keeps this drawing's STANDARD;
+            its <c>WblockCloneObjects</c> and -XREF Insert bring a STANDARD that differs as STANDARD1.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.MlineStyleCopies.Names">
+            <summary>The name here of each style of the other drawing met.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.InsertMlineStyles(GeometryHelper.Dxf.DxfFile)">
+            <summary>
+            Brings every style of multilines of a drawing inserted, used or not, in the order of their names, as AutoCAD 2021's
+            Insert does before any entity.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.MlineStyleNameHere(GeometryHelper.Dxf.DxfDBDictionary,System.String,GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            The name a style of multilines of another drawing is to stand under here: its own where this drawing has none of the
+            name, or one that draws alike; else the name with the first number from 1 that is free, ST1 coming as ST11, or ST12
+            where ST11 is taken, whatever ST11 draws.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.DrawAlike(GeometryHelper.Dxf.DxfMlineStyle,GeometryHelper.Dxf.DxfMlineStyle)">
+            <summary>
+            Whether two styles of multilines draw alike, as AutoCAD 2021 compares them: the fill, the caps and joints, the angles
+            of the ends and each element's offset, colour and linetype; the description is not compared.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.RenamedMlineStyle(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile.Rec,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Pair},System.Int32,System.String@,System.String@)">
+            <summary>
+            The style an MLINE of another drawing is drawn by here, where that comes under another name: its handle and its name
+            as the MLINE is to write them; both null where the MLINE is drawn by the style of its own name.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.ObjectItem(System.String)">
             <summary>
             The item of an object of the OBJECTS section by its handle, the same item each time while the record is there: the
@@ -75698,13 +75865,22 @@
             <summary>The words below; none where the stack has no sign.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFonts.StackWords.Kind">
-            <summary>The sign between them: <c>/</c>, <c>#</c>, <c>^</c>, or nought.</summary>
+            <summary>The sign between them: <c>/</c>, <c>#</c>, <c>^</c>, <c>~</c>, or nought.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFonts.StackWords.Separator">
+            <summary>Of a stack of <c>~</c>, the letter its halves are lined up at, the point of <c>~.</c>; else nought.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFonts.StackWordsRead(System.String)">
+            <summary>
+            The words of a stack as they read without its code, a slash between its halves: <c>+0.2~.-0.1</c>, stacked at the
+            decimal separator its <c>~</c> names, as <c>+0.2/-0.1</c>, and <c>1^2</c> and <c>1#2</c> as <c>1/2</c>.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFonts.ReadStack(System.String,System.Int32,System.Int32@)">
             <summary>
             The words of a stack read from a place up to its <c>;</c> (up to the end of the words where it has none): the words
-            before the first sign (<c>/</c>, <c>#</c> or <c>^</c>) are the numerator and those after it the denominator, a
-            backslash taking the letter after it as it is, so that <c>\S1\2;</c> is the numerator 12 and no denominator.
+            before the first sign (<c>/</c>, <c>#</c>, <c>^</c>, or <c>~</c> and the decimal separator after it) are the
+            numerator and those after it the denominator, a backslash taking the letter after it as it is, so that <c>\S1\2;</c> is the numerator 12 and no denominator.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFonts.StackLine(GeometryHelper.Dxf.DxfFont,System.String,GeometryHelper.Dxf.DxfFonts.Letter,GeometryHelper.Dxf.DxfFonts.Big)">
@@ -78549,7 +78725,13 @@
             <summary>See <see cref="P:GeometryHelper.Dxf.DxfStackShape.LineX0"/>.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfStackShape.Ink">
-            <summary>The width of the stack's ink, from its start.</summary>
+            <summary>The width of the stack's ink, from its start, the move of a half of <c>~</c> to its separator left out.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfStackShape.Overhang">
+            <summary>
+            How far the half of a <c>~</c> moved to its separator reaches past <see cref="P:GeometryHelper.Dxf.DxfStackShape.Ink"/>; nought of any other stack. The pen
+            passes it, the width of the text does not count it.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfStackShape.NumeratorAdvance">
             <summary>How far the pen moves for the numerator's words: the length of the line AutoCAD draws through them when they are struck through.</summary>
@@ -85225,6 +85407,33 @@
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimtxtdirection"/>, as AutoCAD's <c>Dimtxtdirection</c>: its override (1070 294), else its style's.</summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2010.</exception>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimension.Dimaltmzf">
+            <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltmzf"/>, as AutoCAD's <c>Dimaltmzf</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the dimension's file is older than R2010 (AC1024), or the dimension is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimension.Dimaltmzs">
+            <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltmzs"/>, as AutoCAD's <c>Dimaltmzs</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the text set is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the text set has a line break in it.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the dimension's file is older than R2010 (AC1024), or the dimension is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimension.Dimmzf">
+            <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimmzf"/>, as AutoCAD's <c>Dimmzf</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the dimension's file is older than R2010 (AC1024), or the dimension is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimension.Dimmzs">
+            <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimmzs"/>, as AutoCAD's <c>Dimmzs</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the text set is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the text set has a line break in it.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the dimension's file is older than R2010 (AC1024), or the dimension is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDimension.Dimtaln">
+            <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimtaln"/>, DIMTALN, how tolerances are lined up, as AutoCAD's <c>ToleranceAlignment</c>: 0 at their signs, 1 at their decimal separators (<c>\S+0.2~.-0.1;</c> where 0 writes <c>\S+0.2^ -0.1;</c>): its own, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not 0 or 1.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2000.</exception>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimtzin">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimtzin"/>, as AutoCAD's <c>Dimtzin</c>: its override, else its style's.</summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 15.</exception>
@@ -85555,6 +85764,21 @@
             variable, else last in the list; the list and the data of ACAD made where there are none, the rest of ACAD's data
             kept.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimension.WriteListed(GeometryHelper.Dxf.DxfDBObject,GeometryHelper.Dxf.DxfDimVariable,System.String,System.Boolean)">
+            <summary>
+            Writes a variable into the list DSTYLE of the data of ACAD of a dimension, or of a dimension style, which keeps its
+            sub-units there.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimension.Listed(GeometryHelper.Dxf.DxfDBObject,System.Int32)">
+            <summary>The text of a variable in the list DSTYLE of the data of ACAD of an object; null where it has none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimension.AlignmentOf(GeometryHelper.Dxf.DxfDBObject)">
+            <summary>The DIMTALN an object holds in the data of its application, the 1070 after the 1070 that names it; null for none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimension.WriteAlignment(GeometryHelper.Dxf.DxfDBObject,System.String)">
+            <summary>Writes DIMTALN into the data of its application, as AutoCAD 2021 writes it.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.AcadData">
             <summary>The extended data of ACAD, its 1001 first, as a list to be changed; null where the dimension has none.</summary>
@@ -92814,9 +93038,14 @@
             at its top at scale 2, its second segment cut from 30 to 60, holds 0, 33 and 63 there for its third element, and 0,
             37.5 and 67.5 at scale 5. The lists of the first segment are measured anew, as AutoCAD measures them, from where
             the element on the justification line starts: a cut from the first vertex to 35 along a straight end, held as 35,
-            comes out as nought, and is gone. AutoCAD differs in three places: it leaves out the stop of a cut that runs into the
-            last but one vertex of an open multiline, where this keeps it; it draws elements turned inside out by a large scale
-            with fewer numbers; and on a closed multiline a number after the first of a list can differ, by more the larger the scale.
+            comes out as nought, and is gone. As AutoCAD does, the change moves the first vertex along the first segment to
+            where that measuring starts, so <see cref="P:GeometryHelper.Dxf.DxfMlineBuilder.Points"/> answers the moved point: a multiline from (0, 0) to (200, 0)
+            of elements 0, -2 and -3, its top element starting at 10 and the others at -35, is one from (10, 0) at scale 5,
+            and the record's start point (group 10) stays where the first vertex stood before the change. The last vertex
+            comes back where the measuring element is cut from a place to the end of the segment before it, and a closed
+            multiline keeps the direction of its closing segment. The first vertex is never moved backward. Not every multiline
+            comes out as AutoCAD's: of 22 950 restylings of random cut ones of ten styles at scales from -2 to 20, 493 draw
+            differently, most of them hairpins.
             </summary>
             <exception cref="T:System.ArgumentException">Thrown when the scale set is not a finite number.</exception>
         </member>
@@ -92902,13 +93131,31 @@
             (<paramref name="restyled"/>) the scale or the justification changed.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfMlineBuilder.MeasureFirstSegmentAnew(System.Collections.Generic.List{System.Collections.Generic.List{System.Double}})">
+        <member name="M:GeometryHelper.Dxf.DxfMlineBuilder.EndCutBack(System.Collections.Generic.List{System.Collections.Generic.List{System.Collections.Generic.List{System.Double}}},System.Int32,System.Double)">
+            <summary>
+            Where the last point goes on a new scale or justification, as AutoCAD 2021 moves it: back to the stop of the element
+            the first segment was measured by, where that element is cut from there to the end of the segment before the last
+            point. The elements that ran to the end are given the stop they had, so that they stay as they were. A multiline
+            from (0, 0) to (200, 0) justified to that element, cut from 50 on, is one to (50, 0), its other elements still drawn
+            to 200. The last point where nothing is to move.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMlineBuilder.FirstMoved(System.Double,GeometryHelper.Geometry.GeoPoint3)">
+            <summary>
+            Where the first point goes on a new scale or justification: along the first segment by what the numbers of that
+            segment were measured from, as AutoCAD 2021 moves it, so that the elements stay where they started. A multiline from
+            (0, 0) to (200, 0) of elements 0, -2 and -3, its top element starting at 10 and the others at -35, is at scale 5 one
+            from (10, 0), with 0, -10 and -10. The first point where nothing is to move.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMlineBuilder.MeasureFirstSegmentAnew(System.Collections.Generic.List{System.Collections.Generic.List{System.Double}},System.Int32@)">
             <summary>
             AutoCAD 2021 measures the lists of the first segment anew when the scale or the justification changes: every number
             below nought is taken as nought, then from every one is taken the first number of one element and how far that
             element now starts along the segment from the first vertex: the element that then stands on the justification line,
-            or where none does (STANDARD justified at its middle) the one with the greatest first number, the style's first of
-            equals. So a list of -35 beside an element's 10 comes out -10, and beside an element's 0 comes out 0.
+            or where none does (STANDARD justified at its middle) the one whose first number lies furthest along the segment, the
+            style's first of equals. So a list of -35 beside an element's 10 comes out -10, and beside an element's 0 comes out 0. Returns what
+            was taken from the numbers, and that element in <paramref name="by"/>.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMlineBuilder.Build">
@@ -105593,11 +105840,12 @@
             its segments by element where <paramref name="byElement"/> is set.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.Pieces(GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Collections.Generic.List{System.Double},System.Int32,System.Action{GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Int32},System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.Pieces(GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Dxf.DxfMline.Vertex,System.Int32,System.Action{GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Int32})">
             <summary>
             The pieces of an element along a segment, from where it stands at the vertex the segment starts to where it stands at
             the next: the whole of it where its parameters say no more than its offset and a start of nought, else each piece from
-            a start to the stop after it, the last to the end, measured along the segment from where it stands.
+            a start to the stop after it, the last to the next vertex, measured from where it stands along the direction the vertex
+            keeps, as AutoCAD 2021 measures them.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.Colour(GeometryHelper.Dxf.DxfEntity,System.Int32)">
