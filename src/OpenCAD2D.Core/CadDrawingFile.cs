@@ -170,6 +170,65 @@ namespace OpenCAD2D
         )
         {
             isDwg = IsDwg(path);
+
+            try
+            {
+                return Read(path, isDwg, progress, stop);
+            }
+            catch (IOException ex) when (CadDrawingLock.IsHeld(ex))
+            {
+                // Another program has the file open to write it, as AutoCAD has a drawing it edits: it is read as it lets it be.
+                return ReadShared(path, isDwg, progress, stop);
+            }
+        }
+
+        private static DxfDatabase ReadShared(
+            string path,
+            bool isDwg,
+            IProgress<double> progress,
+            CancellationToken stop
+        )
+        {
+            byte[] bytes;
+
+            using (
+                var stream = new FileStream(
+                    CadSettingsFile.LongIfNeeded(path),
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete
+                )
+            )
+            using (var copy = new MemoryStream())
+            {
+                stream.CopyTo(copy);
+                bytes = copy.ToArray();
+            }
+
+            if (!isDwg)
+            {
+                DxfDatabase database = DxfDatabase.Open(bytes, bytes.Length, stop);
+                database.Filename = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path));
+                progress?.Report(1.0);
+                return database;
+            }
+
+            // The library tells the progress of a DWG and stops it only when it reads a path.
+            string temporary = System.IO.Path.GetTempFileName();
+
+            try
+            {
+                File.WriteAllBytes(temporary, bytes);
+                return DwgReader.Open(temporary, null, progress, stop);
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
+        }
+
+        private static DxfDatabase Read(string path, bool isDwg, IProgress<double> progress, CancellationToken stop)
+        {
             string openPath = CadSettingsFile.LongIfNeeded(path);
             bool extended = openPath.StartsWith(@"\\?\", StringComparison.Ordinal);
 

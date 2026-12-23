@@ -57,13 +57,16 @@ namespace OpenCAD2D.Wpf
         /// <summary>Whether a program's request to open a file is in hand: no dialog may wait for a person then.</summary>
         private bool _openingForRemote;
 
+        // Set while a program saves a drawing: no box is shown for it.
+        private bool _savingForRemote;
+
         /// <summary>
         /// Opens a file and shows it, read at once on this thread, or shows it where it is open already. The Missing SHX files
         /// dialog is not shown for a file a program opens, as the Template Options dialog is not for a program's save: the
         /// fonts not found are drawn in the FONTALT replacement, and the command line says so as the text is drawn.
         /// </summary>
         /// <exception cref="InvalidOperationException">Thrown when the file cannot be opened; the message is what the command line said.</exception>
-        internal CadDocument OpenForRemote(string path)
+        internal CadDocument OpenForRemote(string path, bool readOnly = false)
         {
             long said = HistoryAdded;
             bool opened;
@@ -71,7 +74,7 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                opened = Open(path, false, out _);
+                opened = Open(path, false, out _, readOnly);
             }
             finally
             {
@@ -103,10 +106,18 @@ namespace OpenCAD2D.Wpf
         internal void SaveForRemote(CadDocument document)
         {
             long said = HistoryAdded;
+            _savingForRemote = true;
 
-            if (!ShowDocument(document) || !Save())
+            try
             {
-                throw new InvalidOperationException(SaidSince(said, "The drawing could not be saved."));
+                if (!ShowDocument(document) || !Save())
+                {
+                    throw new InvalidOperationException(SaidSince(said, "The drawing could not be saved."));
+                }
+            }
+            finally
+            {
+                _savingForRemote = false;
             }
         }
 

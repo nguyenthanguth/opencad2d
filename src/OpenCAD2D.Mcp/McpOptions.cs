@@ -35,6 +35,12 @@ namespace OpenCAD2D.Mcp
         /// <summary>Gets or sets whether every tool that writes is refused.</summary>
         public bool ReadOnly { get; set; }
 
+        /// <summary>
+        /// Gets or sets whether the drawing file the server works on is held as the app holds it, with its .dwl and .dwl2;
+        /// the program sets it.
+        /// </summary>
+        public bool LocksFiles { get; set; }
+
         /// <summary>Gets or sets whether <c>run_command</c> is allowed.</summary>
         public bool AllowScripts { get; set; }
 

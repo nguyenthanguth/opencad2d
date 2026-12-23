@@ -1760,6 +1760,7 @@ namespace OpenCAD2D
             }
 
             string full = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path));
+            ThrowIfWriteProtected(full);
             RunSaveHandlers(BeginSave, nameof(BeginSave), handler =>
                 ((EventHandler<CadSaveEventArgs>)handler)(this, new CadSaveEventArgs(full))
             );
@@ -1789,6 +1790,7 @@ namespace OpenCAD2D
                 {
                     // A viewport VPMAX has maximized is written as it was before: the maximizing is a view and not saved.
                     using (MinimizedForOutput())
+                    using (ReleasedToWrite(full))
                     {
                         leftOut = CadDrawingFile.Save(
                             Database,
@@ -1858,6 +1860,7 @@ namespace OpenCAD2D
                     _fromR12 = false;
                     _savedPosition = _position;
                     _modifiedSinceSave = false;
+                    SavedTo();
                     GeometryHelperLog.Info("CadDocument: saved " + full + ".");
                 }
             }
@@ -2068,6 +2071,7 @@ namespace OpenCAD2D
             try
             {
                 using (MinimizedForOutput())
+                using (ReleasedToWrite(path))
                 {
                     IReadOnlyList<string> said = CadDrawingFile.WriteDxf(Database, path, version, false, dxfOptions);
                     GeometryHelperLog.Info("CadDocument: wrote a DXF copy " + path + ".");

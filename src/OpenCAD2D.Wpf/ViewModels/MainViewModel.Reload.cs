@@ -14,7 +14,8 @@ namespace OpenCAD2D.Wpf
         /// document is closed and the new one opened, as a file opened is; the view of each space the user zoomed or panned,
         /// and the space that was current, are kept where the new document has a space of that name, and a view still fitted
         /// to its drawing is fitted to the new one. The undo history, the selection and the lines of the command line of the
-        /// old document are gone with it. A file that cannot be read leaves the old document as it was.
+        /// old document are gone with it. A file that cannot be read leaves the old document as it was. A drawing that was
+        /// read-only stays so, and one whose file another has taken meanwhile is read-only from now, the command line saying why.
         /// </summary>
         /// <param name="path">The path of the file.</param>
         /// <param name="discardChanges">
@@ -76,6 +77,11 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            if (old.IsReadOnly)
+            {
+                document.OpenedReadOnly(old.ReadOnlyReason);
+            }
+
             EndCommands(file.Session);
 
             // The views the user moved, by the name of their space: the spaces of the new document are other objects.
@@ -103,6 +109,14 @@ namespace OpenCAD2D.Wpf
             foreach (CadWorkspaceExtension extension in _extensions)
             {
                 extension.DocumentOpened(document);
+            }
+
+            // The old document's hold is let go by now: another may have taken the file.
+            string meanwhile = TakenMeanwhile(document);
+
+            if (meanwhile != null)
+            {
+                document.OpenedReadOnly(meanwhile);
             }
 
             Attach(file, document);
@@ -142,6 +156,7 @@ namespace OpenCAD2D.Wpf
             RaiseOpenDocumentsChanged();
             Say("Reloaded " + document.Title + " from its file.");
             SayReadLosses(document);
+            SayOpenedReadOnly(meanwhile);
             return true;
         }
     }

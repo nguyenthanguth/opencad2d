@@ -69,6 +69,7 @@ namespace OpenCAD2D.Remote
             public string Path = string.Empty;
             public bool IsActive;
             public bool IsModified;
+            public string ReadOnlyReason = string.Empty;
         }
 
         // What each object read is the copy of: the drawing it came from, its handle there and the small drawing it lives in.
@@ -105,6 +106,7 @@ namespace OpenCAD2D.Remote
                 Path = entry.GetString("path") ?? string.Empty,
                 IsActive = entry.GetBool("active"),
                 IsModified = entry.GetBool("modified"),
+                ReadOnlyReason = entry.GetString("readOnlyReason") ?? string.Empty,
             };
         }
 
@@ -122,6 +124,12 @@ namespace OpenCAD2D.Remote
 
         /// <summary>Gets whether the drawing has changes not saved; as the app last said.</summary>
         public bool IsModified => _info.IsModified;
+
+        /// <summary>Gets whether the app has the drawing open read-only, so that it is not saved over its file; as the app last said. False from an app that does not say.</summary>
+        public bool IsReadOnly => _info.ReadOnlyReason.Length > 0;
+
+        /// <summary>Gets why the drawing is open read-only, as "D:\plan.dwg is currently in use by an.tran, OTHER-PC."; empty where it is not.</summary>
+        public string ReadOnlyReason => _info.ReadOnlyReason;
 
         private JsonObject Ask(string op, Action<JsonObject> fill = null)
         {

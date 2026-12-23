@@ -433,12 +433,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            OpenDrawing(row.Path, null);
-
-            if (readOnly)
-            {
-                _main.Say("The presenter has no read-only drawings: the drawing is opened for editing.");
-            }
+            OpenDrawing(row.Path, null, readOnly);
 
             RefreshOpenState();
             return true;

@@ -323,12 +323,12 @@ namespace OpenCAD2D.Wpf
 
             OpenFileDialog dialog = BuildOpenDialog(_model.Document?.FileName);
 
-            if (dialog.ShowDialog(Window.GetWindow(this)) == true)
+            if (CadOpenDialog.Show(dialog, Window.GetWindow(this), out string[] files, out bool readOnly))
             {
                 // Every file chosen opens, one after another, the last one shown.
-                foreach (string file in dialog.FileNames)
+                foreach (string file in files)
                 {
-                    _model.Open(file);
+                    _model.Open(file, readOnly);
                 }
             }
         }
@@ -1279,6 +1279,7 @@ namespace OpenCAD2D.Wpf
                 _model.AskSaveChanges = document =>
                     CadQuestionWindow.AskSave(Window.GetWindow(this), new[] { document });
                 _model.AskSaveAll = documents => CadQuestionWindow.AskSave(Window.GetWindow(this), documents);
+                _model.AskOpenReadOnly = line => CadQuestionWindow.AskOpenReadOnly(Window.GetWindow(this), line);
                 _model.AskPublishInProgress = publish =>
                     CadQuestionWindow.AskPublishInProgress(Window.GetWindow(this), publish);
                 _model.PickColor = dialog => SelectColorWindow.Pick(Window.GetWindow(this), dialog);

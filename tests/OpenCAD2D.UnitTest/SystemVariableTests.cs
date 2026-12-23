@@ -644,6 +644,7 @@ namespace OpenCAD2D.UnitTest
                     "WMFBKGND",
                     "WMFFOREGND",
                     "WORLDUCS",
+                    "WRITESTAT",
                     "XCLIPFRAME",
                     "XDWGFADECTL",
                     "XEDIT",

@@ -913,6 +913,7 @@ namespace OpenCAD2D.Lisp
                 Path.GetFileName(Document.FileName ?? "") is string n && n.Length > 0 ? n : "Drawing1.dwg"
             );
             Property("FullName", doc, o => Document.FileName ?? "");
+            Property("ReadOnly", doc, o => Document.IsReadOnly);
             Property("Path", doc, o =>
                 string.IsNullOrEmpty(Document.FileName) ? "" : Path.GetDirectoryName(Document.FileName) ?? ""
             );

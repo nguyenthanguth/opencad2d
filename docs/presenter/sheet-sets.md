@@ -59,8 +59,8 @@ selected, white on its paper, from the drawing as it is on disk; a set, a subset
 
 **Open** (the bold item of a sheet's menu, a double click, or Enter) opens the sheet's drawing in the app and makes the
 sheet's layout current; a drawing that is open already is shown. With several sheets selected it opens them all. A sheet that
-is missing is not opened (the item is grey). The presenter has no read-only drawings, so **Open Read-Only** opens the drawing
-for editing and says so on the command line.
+is missing is not opened (the item is grey). **Open Read-Only** opens the drawing
+[read-only](app.md#drawings-in-use-and-read-only-drawings); one that is open already is shown as it is.
 
 ### Drag and drop
 
@@ -144,8 +144,7 @@ Details pane gives a view's drawing, folder, size in the drawing's unit ("32 000
 
 **Add New Location…** asks for a folder and adds it with its relative path, so a set folder that moves keeps its locations;
 a folder that is not there or is listed already is refused. **Remove Location** takes the folder out of the set and touches no
-file. **Open** opens the drawing in the app; the presenter has no read-only drawings, so Open Read-Only opens it for editing and
-says so. **See Model Space Views** of a drawing opens it in the tree, **eTransmit…** on a drawing or a view packages that single drawing with what it references (external references, images, PDF underlays, data links, fonts and layout plot style tables) into a zip — enabled even with no drawing open or in a read-only set — and **Expand**, **Collapse** and **Preview/Details Pane**
+file. **Open** opens the drawing in the app, and Open Read-Only opens it read-only. **See Model Space Views** of a drawing opens it in the tree, **eTransmit…** on a drawing or a view packages that single drawing with what it references (external references, images, PDF underlays, data links, fonts and layout plot style tables) into a zip — enabled even with no drawing open or in a read-only set — and **Expand**, **Collapse** and **Preview/Details Pane**
 (the tick shows or hides the pane under the tree) are on every menu.
 
 ### Place on Sheet

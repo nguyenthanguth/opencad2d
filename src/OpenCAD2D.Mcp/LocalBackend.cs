@@ -680,6 +680,7 @@ namespace OpenCAD2D.Mcp
             if (string.IsNullOrEmpty(target))
             {
                 target = Path ?? throw new ArgumentException("The drawing has no file yet: give save a path.");
+                ThrowIfReadOnly();
                 Document.SavingInGroup(Document.Save);
                 return target;
             }
@@ -877,7 +878,5 @@ namespace OpenCAD2D.Mcp
 
             return string.Join("\n", output);
         }
-
-        public void Dispose() { }
     }
 }
