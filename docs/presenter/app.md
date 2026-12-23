@@ -433,7 +433,7 @@ settings had Backups kept, which is gone; a settings file that still has `backup
 dropped). `AutosaveFormat` (Options › Open and Save › File Safety Precautions, **Autosave format**) is DXF by default, or DWG: the copy
 is then `plan.autosave.dwg` (`plan.dwg.autosave.dwg` for `plan.dwg`, or `Drawing1.dwg_a1b2c3d4.autosave.dwg` for an untitled drawing), written by the presenter's DWG writer in the version
 the drawing was last saved as, or AutoCAD 2018 for a drawing never saved as a DWG; a drawing the DWG writer refuses gets no
-copy that time, and the log says so. The numbered copies older versions wrote (`plan.autosave1.dxf`) are not written or
+copy that time, and the log says so. A DXF holds none of the objects a drawing opened from DWG keeps without reading them, such as what `vlax-ldata-put` writes, so a drawing recovered from a DXF copy is without them. The numbered copies older versions wrote (`plan.autosave1.dxf`) are not written or
 deleted any more, and the Drawing Recovery Manager still lists and opens them, after the one copy of their drawing.
 Each copy is written to a temporary file and put in the place of the last one when whole, so that a failed autosave leaves the last copy; an autosave never makes a `.bak`. A copy that could not be written (a file another program holds open and no fallback folder to write to) is said once on the command line, the drawing stays due, and the next autosave tries it again without another edit.
 The user's file itself is never written. A drawing with a command running, with a reference edited in
