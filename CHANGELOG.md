@@ -4,6 +4,7 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A save that puts in what AutoCAD needs to open the file now says so (SAVE, QSAVE, SAVEAS, and the MCP `save`, in `leftOut`); opening a drawing, and copying it to read back, put nothing in.
 - **FIXED.** DIMMZF, DIMMZS, DIMALTMZF and DIMALTMZS are not variables, as in AutoCAD ("Unknown command"), and -DIMSTYLE STatus lists them with AutoCAD's words.
 - **FIXED.** The tolerances of DIMTALN 1 are drawn and exploded stacked with their decimal points one over the other, where they were drawn as one line of text.
 - **FIXED.** EXPLODE of a block and -INSERT *name no longer drop a multiline or a region of the block. A multiline scaled unevenly comes out as its lines and arcs.

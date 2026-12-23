@@ -58,7 +58,8 @@ namespace OpenCAD2D.UnitTest
                 Assert.Contains("Total errors found 2 fixed 1", session.History);
                 Assert.Contains(session.History, l => l.StartsWith("The file ends on line ", StringComparison.Ordinal));
                 Assert.Contains(
-                    "The file has no OBJECTS section, though its records are of R13 or later: what it held is lost.",
+                    "The file has no OBJECTS section, though its records are of R13 or later: what it held is lost, and a save "
+                        + "puts the section in with what AutoCAD needs of it.",
                     session.History
                 );
             }
