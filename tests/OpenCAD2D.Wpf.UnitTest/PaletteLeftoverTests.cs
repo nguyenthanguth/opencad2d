@@ -258,16 +258,18 @@ namespace OpenCAD2D.Wpf.UnitTest
                 host.Model.OpenLayerManager();
                 host.Lay();
                 LayerManagerWindow window = host.Shown.OfType<LayerManagerWindow>().Single();
-                window.Left = 357.0;
-                window.Top = 211.0;
+
+                // The window is 860 wide: a place that is whole on the 1024 by 768 screen of a hosted runner too.
+                window.Left = 57.0;
+                window.Top = 41.0;
 
                 host.Run("HIDEPALETTES");
                 host.Run("SHOWPALETTES");
 
                 LayerManagerWindow again = host.Shown.OfType<LayerManagerWindow>().Last();
                 Assert.NotSame(window, again);
-                Assert.Equal(357.0, again.Left, 0);
-                Assert.Equal(211.0, again.Top, 0);
+                Assert.Equal(57.0, again.Left, 0);
+                Assert.Equal(41.0, again.Top, 0);
             });
         }
 

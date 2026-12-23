@@ -630,7 +630,7 @@ namespace OpenCAD2D
         /// <summary>A copy of a drawing with one layout kept and nothing in model space, as the template of that layout: the drawing as it is, read again, the other layouts and their blocks taken out and every entity of model space erased, unless <paramref name="keepModelSpace"/> keeps them (a new sheet of a sheet set is made so, as AutoCAD makes it).</summary>
         internal static DxfDatabase TemplateOf(DxfDatabase database, string layoutName, bool keepModelSpace = false)
         {
-            DxfDatabase copy = DxfDatabase.Parse(database.ToText());
+            DxfDatabase copy = CadDrawingFile.StateOf(database);
 
             // The one that holds *Paper_Space last: deleted, it takes the place of the layout that follows it, which is the one kept.
             foreach (

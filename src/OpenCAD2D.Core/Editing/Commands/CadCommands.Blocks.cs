@@ -3193,7 +3193,7 @@ namespace OpenCAD2D
 
                     if (request.Source == CadWriteBlockSource.EntireDrawing)
                     {
-                        target = DxfDatabase.Parse(c.Database.ToText());
+                        target = CadDrawingFile.StateOf(c.Database);
                         PurgeAllUnusedSymbols(target);
                         Keep(() => target.Insunits = units, target.Insunits != units);
                         writtenCount = target.ModelSpace.Count;

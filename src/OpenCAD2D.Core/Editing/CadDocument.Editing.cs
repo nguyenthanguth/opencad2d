@@ -1199,7 +1199,7 @@ namespace OpenCAD2D
             // of the array it was read from are packed once for every state, and only the records edited since are deflated here. 100
             // savepoints of a drawing of 50 000 lines cost 934 to 971 ms as full snapshots, 16 to 17 ms so.
             var saved = new SavedSlices();
-            Database.Save(saved);
+            Database.SaveState(saved);
             saved.Complete();
             _savedLength = (int)saved.Length;
             return new CadGroupMark(PackedDrawing.Pack(saved), kept);
@@ -2496,7 +2496,7 @@ namespace OpenCAD2D
         private PackedDrawing Snapshot()
         {
             MemoryStream raw = SaveBuffer();
-            Database.Save(raw);
+            Database.SaveState(raw);
             _savedLength = (int)raw.Length;
             return PackedDrawing.Pack(raw.GetBuffer(), _savedLength);
         }
@@ -2510,7 +2510,7 @@ namespace OpenCAD2D
         private KeptState Keep()
         {
             var saved = new SavedSlices();
-            Database.Save(saved);
+            Database.SaveState(saved);
             saved.Complete();
             _savedLength = (int)saved.Length;
             return new KeptState(saved, _savedLength > LargeDrawingLimit);
@@ -2946,7 +2946,7 @@ namespace OpenCAD2D
                 }
 
                 var saved = new MemoryStream(bytes.Length);
-                drawing.Save(saved);
+                drawing.SaveState(saved);
 
                 if (saved.Length != bytes.Length)
                 {
@@ -3004,7 +3004,7 @@ namespace OpenCAD2D
 
             EnsureStart();
             var raw = new MemoryStream();
-            Database.Save(raw);
+            Database.SaveState(raw);
             Encoding latin = Encoding.GetEncoding(28591);
             string text = latin.GetString(raw.GetBuffer(), 0, (int)raw.Length);
             string newline = text.Contains("\r\n") ? "\r\n" : "\n";
@@ -3085,6 +3085,13 @@ namespace OpenCAD2D
                 // for a drawing read from bytes has none and one kept from an earlier undo carries the path it had then, so that a relative
                 // path of an external reference is still checked against the folder of the file after an undo or a redo.
                 database.Filename = Database?.Filename;
+
+                // Nor are the objects of a DWG the library does not read part of the state: the drawing it replaces hands them on.
+                if (Database != null && !ReferenceEquals(Database, database))
+                {
+                    database.CarryUnread(Database);
+                }
+
                 Database = database;
                 _builder = new DisplayBuilder(database, this);
                 ForgetKeptLayouts();
