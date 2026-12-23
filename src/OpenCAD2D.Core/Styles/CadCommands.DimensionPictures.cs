@@ -22,6 +22,8 @@ namespace OpenCAD2D
         /// are erased and the new picture appended, broken again where the dimension keeps DIMBREAK's breaks (BREAKDATA), and the
         /// middle of the words at their default place and the measurement written into the dimension (groups 11 and 42), as
         /// AutoCAD writes them with the block it draws. False, and nothing changed, for another kind or a block not its own.
+        /// A dimension that names no block, or an anonymous one that is not there, is given one of its own where
+        /// <paramref name="database"/> is given.
         /// </summary>
         internal static bool Redraw(
             DxfDimension dimension,
@@ -30,6 +32,15 @@ namespace OpenCAD2D
         )
         {
             DxfBlockTableRecord block = dimension.DimBlock;
+
+            // A record that names no block at all, or a picture that is not there: the empty block it is given now stays
+            // where nothing can be drawn into it, and AutoCAD opens a file with such a block where it refuses one with none.
+            // The name of a block of the user's that is not there yet is left as it is.
+            if (block == null && database != null && NamesNoPicture(dimension))
+            {
+                GiveNewPicture(database, dimension);
+                block = dimension.DimBlock;
+            }
 
             if (block == null || !block.IsAnonymous)
             {
@@ -83,6 +94,66 @@ namespace OpenCAD2D
             dimension.ClearDimBlockPosition();
             BreakAgain(dimension);
             return true;
+        }
+
+        /// <summary>Whether the record of a dimension that has no block names none, or an anonymous one (group 2).</summary>
+        private static bool NamesNoPicture(DxfDimension dimension)
+        {
+            string name = dimension.Item.File.ValueOf(dimension.Item, 2)?.Trim();
+            return string.IsNullOrEmpty(name) || name[0] == '*';
+        }
+
+        /// <summary>
+        /// Draws the pictures a drawing just opened lacks, those of the dimensions of model space and the layouts, as AutoCAD
+        /// 2021 draws them when it opens the file: the dimensions of R2018 written by another program with no group 2, say, or
+        /// with an empty block and no dimension style (group 3). One inside a block definition or an external reference is left
+        /// as it is, and so is any other empty block, which AutoCAD takes for the picture. A 3-point angular one with an empty
+        /// block is drawn from a DXF. Nothing is marked changed and no undo step is made.
+        /// </summary>
+        /// <param name="database">The drawing.</param>
+        /// <param name="dxf">Whether it was read from a DXF of R13 or later, where an empty block can be no picture.</param>
+        internal static void DrawMissingPictures(DxfDatabase database, bool dxf)
+        {
+            var missing = new List<DxfDimension>();
+            CollectMissingPictures(database.ModelSpace, dxf, missing);
+
+            foreach (DxfLayout layout in database.Layouts)
+            {
+                if (layout.BlockTableRecord != null && layout.BlockTableRecord != database.ModelSpace)
+                {
+                    CollectMissingPictures(layout.BlockTableRecord, dxf, missing);
+                }
+            }
+
+            RedrawDimensions(database, missing);
+        }
+
+        private static void CollectMissingPictures(DxfBlockTableRecord space, bool dxf, List<DxfDimension> missing)
+        {
+            foreach (DxfEntity entity in space)
+            {
+                if (!(entity is DxfDimension dimension) || dimension.IsErased)
+                {
+                    continue;
+                }
+
+                DxfBlockTableRecord block = dimension.DimBlock;
+
+                if (
+                    block == null
+                    || (
+                        dxf
+                        && (
+                            dimension is DxfPoint3AngularDimension
+                            || dimension.Item.File.ValueOf(dimension.Item, 3) == null
+                        )
+                        && !block.Any(part => !part.IsErased)
+                    )
+                )
+                {
+                    missing.Add(dimension);
+                }
+            }
         }
 
         /// <summary>

@@ -502,6 +502,19 @@ none. Its thumbnails and AutoCAD's RECOVERALL, which also recovers the external 
 and QVDRAWINGCLOSE (QVDC) hides it, QVLAYOUT (QVL) shows the Model and layout tabs at the foot of the window and QVLAYOUTCLOSE
 (QVLC) hides them (as `LAYOUTTAB` `1` and `0` do, kept under `appearance` › `showLayoutTabs`, on by default; while hidden, right-clicking the status bar's `MODEL`/`PAPER` button offers **Display Layout and Model Tabs**): the presenter's own quick views, with no thumbnails of the drawings or the layouts, which AutoCAD draws. FILETAB and FILETABCLOSE, AutoCAD's names, show and hide the Drawings list too, and the read-only variable FILETABSTATE reads 1 while it is shown and 0 while it is hidden.
 
+### Dimensions with no picture
+
+A dimension is shown by a block of its own (`*D7`) that holds its lines, arrowheads and words. A file written by another program may
+leave it out. As AutoCAD 2021, the app draws it as the drawing opens, from the dimension's points and style, where the record
+names no block or one that is not there (AutoCAD itself refuses such a DXF, and draws such a DWG), and in a DXF where the block is
+empty and the record names no dimension style, or the dimension is a 3-point angular one. Any other empty block is the picture: the
+dimension shows nothing, as in AutoCAD, until it is edited.
+
+It is done in model space and in the layouts. A dimension inside a block definition or an external reference is left as it is, and
+is drawn when EXPLODE puts it into a space. Opening does not mark the drawing changed and leaves nothing to undo; a save writes
+the pictures. A drawing of 5 000 such linear dimensions opens in about 2.5 s on .NET Framework 4.8 and 1.2 s on .NET 10, against
+0.45 s and 0.3 s with their pictures.
+
 ## Drawings in use and read-only drawings
 
 A drawing open in the app's window is held as AutoCAD 2021 holds one: others may read the file but not write it, and

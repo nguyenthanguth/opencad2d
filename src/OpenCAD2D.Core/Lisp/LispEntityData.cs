@@ -974,6 +974,7 @@ namespace OpenCAD2D.Lisp
             string layer
         )
         {
+            pairs = WithoutProxyGraphics(pairs);
             int bodyStart = BodyStart(pairs);
             var result = new List<KeyValuePair<int, object>>(pairs.Count + 8);
             object handle = null;
@@ -1094,6 +1095,28 @@ namespace OpenCAD2D.Lisp
 
             result.AddRange(type == "LWPOLYLINE" ? Polyline(body) : Merge(type, body, true, true));
             return result;
+        }
+
+        // AutoCAD 2021 lists no proxy graphics, the picture (92 or 160, and 310) an entity keeps for programs without its
+        // class. It stands before the entity's own subclass; the same codes after it are the class's.
+        private static IReadOnlyList<KeyValuePair<int, object>> WithoutProxyGraphics(
+            IReadOnlyList<KeyValuePair<int, object>> pairs
+        )
+        {
+            var kept = new List<KeyValuePair<int, object>>(pairs.Count);
+            bool head = true;
+
+            foreach (KeyValuePair<int, object> pair in pairs)
+            {
+                head = head && !(pair.Key == 100 && !Same(pair.Value, "AcDbEntity"));
+
+                if (!head || (pair.Key != 92 && pair.Key != 160 && pair.Key != 310))
+                {
+                    kept.Add(pair);
+                }
+            }
+
+            return kept;
         }
 
         /// <summary>Where the body of a record starts: after the groups before its first subclass marker that is not AcDbEntity's, the lists of reactors (102) among them.</summary>
@@ -1424,6 +1447,11 @@ namespace OpenCAD2D.Lisp
                 return MarkDimension(groups);
             }
 
+            if (type == "ARC_DIMENSION" || type == "LARGE_RADIAL_DIMENSION")
+            {
+                return MarkArcOrJoggedDimension(type, groups);
+            }
+
             return Merge(type, groups, false);
         }
 
@@ -1472,11 +1500,35 @@ namespace OpenCAD2D.Lisp
             return result;
         }
 
-        private static List<KeyValuePair<int, object>> MarkDimension(List<KeyValuePair<int, object>> groups)
+        // An arc length or a jogged radius dimension has codes of its own class that the base one has too (70, 41, 71): what
+        // stands before the first extension point (13), as entget lists them, is the base dimension's, the rest the class's.
+        private static List<KeyValuePair<int, object>> MarkArcOrJoggedDimension(
+            string type,
+            List<KeyValuePair<int, object>> groups
+        )
+        {
+            int at = groups.FindIndex(p => p.Key == 13);
+            at = at < 0 ? groups.Count : at;
+            List<KeyValuePair<int, object>> own = groups.GetRange(at, groups.Count - at);
+
+            // The style's name (3) entmake adds at the end of a list that has none is the base dimension's.
+            List<KeyValuePair<int, object>> head = groups.GetRange(0, at);
+            head.AddRange(own.FindAll(p => p.Key == 3));
+            own.RemoveAll(p => p.Key == 3);
+            List<KeyValuePair<int, object>> result = MarkDimension(head, ofKind: false);
+            result.Add(Pair(100, type == "ARC_DIMENSION" ? "AcDbArcDimension" : "AcDbRadialDimensionLarge"));
+            result.AddRange(own);
+            return result;
+        }
+
+        private static List<KeyValuePair<int, object>> MarkDimension(
+            List<KeyValuePair<int, object>> groups,
+            bool ofKind = true
+        )
         {
             int flagsAt = groups.FindLastIndex(p => p.Key == 70);
             int flags = flagsAt >= 0 && groups[flagsAt].Value is int whole ? whole : 0;
-            int kind = flags & 15;
+            int kind = ofKind ? flags & 15 : -1;
             var rest = new List<KeyValuePair<int, object>>(groups);
             var result = new List<KeyValuePair<int, object>>(groups.Count + 6) { Pair(100, "AcDbDimension") };
 
@@ -2698,7 +2750,12 @@ namespace OpenCAD2D.Lisp
                 else
                 {
                     // A string handed to the drawing holds the characters of its \U+XXXX escapes, names and texts alike.
-                    pair = Pair(code, value is string text ? LispPrinter.Store(text) : value);
+                    pair = Pair(
+                        code,
+                        value is string text ? LispPrinter.Store(text)
+                            : value is double number && IsLongInteger(code) ? CutToInteger(number)
+                            : value
+                    );
                 }
 
                 if (throwOnBadGroup && !ValidEntityGroup(pair))
@@ -2712,6 +2769,15 @@ namespace OpenCAD2D.Lisp
 
             return cell == null && pairs.Count > 0 && (throwOnBadGroup || pairs.TrueForAll(p => Valid(p)));
         }
+
+        /// <summary>Whether a code holds a 32-bit integer.</summary>
+        private static bool IsLongInteger(int code) =>
+            (code >= 90 && code <= 99) || (code >= 420 && code <= 429) || (code >= 440 && code <= 459);
+
+        // AutoCAD 2021 takes a real where a code holds a 32-bit integer (not a 16-bit one), cut towards nought: (420 . 100.7)
+        // is 100, and a number no 32-bit integer holds is 0.
+        private static int CutToInteger(double number) =>
+            number > int.MinValue - 1.0 && number < int.MaxValue + 1.0 ? (int)number : 0;
 
         /// <summary>
         /// Whether a group's value has the LISP type AutoCAD 2021 requires for its code in <c>entmod</c>/<c>entmake</c>/<c>entmakex</c>.

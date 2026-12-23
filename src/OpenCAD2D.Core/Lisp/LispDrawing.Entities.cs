@@ -1804,6 +1804,14 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            if (
+                item.Type == "MLINE"
+                && ((given.Exists(p => p.Key == 11) && !MlineElementsFit(given)) || !MlineElementsFit(record))
+            )
+            {
+                return null;
+            }
+
             CadSpace targetSpace = owner == null && !inBlock ? TargetSpaceOf(document, handle, given) : null;
             string movedHandle = null;
             string failure = null;
@@ -2358,7 +2366,7 @@ namespace OpenCAD2D.Lisp
 
                 if (
                     pair.Key == 3
-                    && type == "DIMENSION"
+                    && IsDimensionType(type)
                     && !string.IsNullOrEmpty(text)
                     && !database.DimStyleTable.Has(text)
                 )
@@ -2523,7 +2531,13 @@ namespace OpenCAD2D.Lisp
             "HATCH",
             "LEADER",
             "DIMENSION",
+            "ARC_DIMENSION",
+            "LARGE_RADIAL_DIMENSION",
         };
+
+        /// <summary>Whether a type is one of the three records a dimension is, the arc length and jogged radius ones their own.</summary>
+        private static bool IsDimensionType(string type) =>
+            type == "DIMENSION" || type == "ARC_DIMENSION" || type == "LARGE_RADIAL_DIMENSION";
 
         /// <summary>The groups an entity cannot be made without.</summary>
         private static int[] RequiredOf(string type)
@@ -2588,15 +2602,19 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            if (type == "DIMENSION")
+            if (IsDimensionType(type))
             {
                 if (markers.Count == 0)
                 {
-                    return true;
+                    return type == "DIMENSION";
                 }
 
                 int kind = (LastOf(given, 70) is int flags ? flags : 0) & 15;
-                string[] needed = DimensionMarkersOf(kind);
+                string[] needed =
+                    type == "ARC_DIMENSION" ? new[] { "AcDbEntity", "AcDbDimension", "AcDbArcDimension" }
+                    : type == "LARGE_RADIAL_DIMENSION"
+                        ? new[] { "AcDbEntity", "AcDbDimension", "AcDbRadialDimensionLarge" }
+                    : DimensionMarkersOf(kind);
                 return needed != null && HasMarkersInOrder(markers, needed);
             }
 
@@ -2841,11 +2859,11 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            if (type == "DIMENSION")
+            if (IsDimensionType(type))
             {
                 int kind = (LastOf(groups, 70) is int flags ? flags : 0) & 15;
 
-                if (kind < 0 || kind > 6)
+                if (type == "DIMENSION" && (kind < 0 || kind > 6))
                 {
                     return null;
                 }

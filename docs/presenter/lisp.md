@@ -1405,6 +1405,19 @@ where the list lacks what is in the second column.
 | `ACAD_TABLE` (`AcDbBlockReference`) | `10`, `(100 . "AcDbTable")`, and as many `141`, `142` and `171` as the rows (`91`), the columns (`92`) and the cells | the table's groups, the current table style (`342`) among them; a list that names no block of its own gets the groups of the block reference too, and is drawn. A copy gets a table block of its own |
 | `REGION` (`AcDbModelerGeometry`) | `70` and the lines of its solid (`1`), complete | none; `290` and `2`, which say the solid is in the data store of the drawing it was in, are left out. `entget` lists the lines of a region of a drawing of AC1027 or later too |
 
+`entmake` and `entmakex` make an `ARC_DIMENSION` and a `LARGE_RADIAL_DIMENSION` too, and draw their pictures, from the list
+`entget` gives or from the points alone: `(100 . "AcDbEntity")`, `(100 . "AcDbDimension")`, `10`, `70`, then
+`(100 . "AcDbArcDimension")` or `(100 . "AcDbRadialDimensionLarge")` with `13`, `14` and `15`. Without those markers the answer
+is `nil`.
+
+Where a group holds a 32-bit integer (`90` to `99`, `420` to `429`, `440` to `459`), `entmake` and `entmod` take a real and cut it
+towards nought, as AutoCAD 2021 does: `(420 . 100.7)` is 100, and a number no 32-bit integer holds is 0. A real for a 16-bit
+integer, `(62 . 2.0)`, is `bad DXF group`.
+
+`entmod` of an MLINE answers `nil`, and leaves it as it was, where the elements do not fit the counts of vertices (`72`) and
+elements (`73`, `74`, `75`). AutoCAD 2021 reads past such a list, or crashes. `entmod` of a table whose list lacks its style
+(`342`) keeps the style. `entget` lists no proxy graphics (`92` or `160`, and `310`), as AutoCAD 2021 lists none.
+
 The words of a text are written to the drawing in the caret form of a DXF, as AutoCAD 2021 writes them: a line break as `^J`, a tab as
 `^I`, any other control character as the caret and the letter 64 above it, and a literal caret as `^` and a space, so that a string of
 `a`, a line break and `b` is `a^Jb` in the file; `entget` gives the characters back. The groups that hold words are group 1 of a TEXT

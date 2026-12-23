@@ -487,6 +487,19 @@ namespace OpenCAD2D.Lisp
             return at == body.Count;
         }
 
+        // Whether the element data of an entmod's list, or of the record it makes, fit its counts (see FitElements). With a
+        // group taken away AutoCAD 2021 reads what is not there, and with every 74 and 41 away it crashes.
+        private static bool MlineElementsFit(List<KeyValuePair<int, object>> pairs)
+        {
+            int from = pairs.FindIndex(p => p.Key == 100 && "AcDbMline".Equals(p.Value as string));
+            List<KeyValuePair<int, object>> body = pairs
+                .Skip(Math.Max(from, 0))
+                .TakeWhile(p => p.Key != -3 && p.Key < 1000)
+                .Where(p => !LispEntityData.IsHeadCode(p.Key))
+                .ToList();
+            return FitElements(body);
+        }
+
         // AutoCAD 2021 makes a MLINE of the style a list names by its object (340) or, without that, by its name (2), and none
         // of a list that names no style; the 340 is added where the list has the name alone.
         private static bool NameMultilineStyle(CadDocument document, List<KeyValuePair<int, object>> body)

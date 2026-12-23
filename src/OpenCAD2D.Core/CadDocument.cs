@@ -571,6 +571,9 @@ namespace OpenCAD2D
             _hasPath = hasPath;
             _fromR12 = CadR12.IsConverted(database);
             Selection = new CadSelection();
+
+            // Before anything reads or watches the drawing, so that it is opened with them, and unchanged.
+            CadCommands.DrawMissingPictures(database, !_fromR12 && !CadDrawingFile.IsDwgName(fileName));
             _builder = new DisplayBuilder(database, this);
             ShowDatabase(database);
             var model = new CadSpace(this, "Model", true, database.ModelSpace, null);
