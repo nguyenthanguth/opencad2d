@@ -171,7 +171,7 @@ namespace OpenCAD2D.Wpf
             {
                 foreach (CadEditRecord record in e.Records)
                 {
-                    _redefined |= record.RedrawsUsersOfBlock || record.RedefinesBlock;
+                    _redefined |= BlocksPaletteViewModel.Redraws(record);
                 }
             }
 

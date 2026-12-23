@@ -24,6 +24,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Puts everything where the settings say now.</summary>
         void EndSwitch();
+
+        /// <summary>
+        /// Shows again the one palette, of <see cref="GlobalSettings.PaletteNames"/> beside Properties or "QuickCalc", that
+        /// HIDEPALETTES or Clean Screen hid; false where it is not hidden, so that the toggle that asks goes on to close it.
+        /// </summary>
+        bool ShowHiddenPalette(string name);
     }
 
     /// <summary>
@@ -38,6 +44,9 @@ namespace OpenCAD2D.Wpf
         private readonly HashSet<string> _parkedPalettes = new HashSet<string>(StringComparer.Ordinal);
         private ICadWorkspaceHost _workspaceHost;
         private bool _arranging;
+
+        /// <summary>A toggle of a palette HIDEPALETTES hid shows it: closing it would close it unseen.</summary>
+        private bool ShowHiddenPalette(string name) => _workspaceHost?.ShowHiddenPalette(name) == true;
 
         /// <summary>Gets or sets the window that shows the palettes; null where there is none.</summary>
         internal ICadWorkspaceHost WorkspaceHost

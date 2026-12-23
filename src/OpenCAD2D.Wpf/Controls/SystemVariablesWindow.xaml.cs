@@ -38,15 +38,7 @@ namespace OpenCAD2D.Wpf
             model.PropertyChanged += OnModelChanged;
             Activated += (s, e) => Model.Refresh();
             PreviewKeyDown += OnWindowKeyDown;
-            Closing += (s, e) =>
-            {
-                CadWindowPlacement placement = e.Cancel ? null : CadWindowPlacer.Capture(this);
-
-                if (placement != null)
-                {
-                    Model.KeepPlacement(placement);
-                }
-            };
+            Closing += KeepPlace;
             Closed += (s, e) =>
             {
                 _flash.Stop();
@@ -56,6 +48,16 @@ namespace OpenCAD2D.Wpf
                 Model.PostRefresh = null;
                 Model.Dispose();
             };
+        }
+
+        private void KeepPlace(object sender, CancelEventArgs e)
+        {
+            CadWindowPlacement placement = e.Cancel ? null : CadWindowPlacer.Capture(this);
+
+            if (placement != null)
+            {
+                Model.KeepPlacement(placement);
+            }
         }
 
         /// <summary>Gets the view model.</summary>
@@ -103,6 +105,14 @@ namespace OpenCAD2D.Wpf
             CadWindowPlacer.Restore(window, model.SavedPlacement);
             _open = window;
             window.Closed += (s, e) => _open = null;
+
+            // A window owned by another gets no Closing when that one closes, as at a quit: the place is kept from the owner's.
+            if (owner != null)
+            {
+                owner.Closing += window.KeepPlace;
+                window.Closed += (s, e) => owner.Closing -= window.KeepPlace;
+            }
+
             show(window);
             return window;
         }

@@ -90,6 +90,11 @@ namespace OpenCAD2D.Wpf
         {
             if (_isToolPalettesShown && CloseToolPalettes != null)
             {
+                if (ShowHiddenPalette("ToolPalettes"))
+                {
+                    return true;
+                }
+
                 if (_current != null && _current.Session.CanRunTransparent)
                 {
                     RunTransparently("TOOLPALETTESCLOSE");

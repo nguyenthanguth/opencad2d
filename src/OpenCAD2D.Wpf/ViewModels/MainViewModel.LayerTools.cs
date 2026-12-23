@@ -268,6 +268,11 @@ namespace OpenCAD2D.Wpf
         {
             if (_isDesignCenterShown && CloseDesignCenter != null)
             {
+                if (ShowHiddenPalette("DesignCenter"))
+                {
+                    return true;
+                }
+
                 if (_current != null && _current.Session.CanRunTransparent)
                 {
                     RunTransparently("ADCCLOSE");

@@ -28,6 +28,10 @@ ROLES = {
     "#45C45A": "Green",
 }
 KNOCK_OUT = "#262B33"  # the panel colour, GhPanel
+BACKGROUND = "#1E2228"  # the window colour, GhBg, the inside of a sheet that stands over another
+# Written after the others and under this comment: they came after the drawings above, and the file keeps their place.
+LAST = ["GhIconSheetSet", "GhIconSystemVariables"]
+LAST_COMMENT = "    <!-- System Variables (SYSVDLG): three sliders, the knobs blue. -->"
 TINTS = {"0.3": "30", "0.6": "60"}
 MIME = "{http://www.w3.org/2000/svg}"
 
@@ -52,6 +56,8 @@ def read(path):
 def brush(colour):
     if colour == KNOCK_OUT:
         return "GhPanel"
+    if colour == BACKGROUND:
+        return "GhBg"
     return "GhIcon" + ROLES[colour]
 
 
@@ -93,6 +99,10 @@ def drawing(parts, indent, scale):
         geometry = "F1 " + d
         if stroke:
             attrs = [("Pen", "{StaticResource %s}" % pen_key(stroke, width, cap)), ("Geometry", geometry)]
+            # A closed part with its inside: the brush of its fill under its pen.
+            if fill not in (None, "none"):
+                inside = brush(fill) if opacity == "1" else tint_key(fill, opacity)
+                attrs.insert(0, ("Brush", "{StaticResource %s}" % inside))
         elif opacity == "1":
             attrs = [("Brush", "{StaticResource %s}" % brush(fill)), ("Geometry", geometry)]
         else:
@@ -107,6 +117,7 @@ def drawing(parts, indent, scale):
 def main():
     svg_dir = os.path.join(HERE, "svg")
     keys = sorted(set(re.sub(r"-(16|32)\.svg$", "", f) for f in os.listdir(svg_dir) if f.endswith(".svg")))
+    keys = [k for k in keys if k not in LAST] + LAST
     icons = []
     pens = set()
     tints = set()
@@ -118,7 +129,7 @@ def main():
         for part in large + small:
             if part[3]:
                 pens.add((part[3], part[4], part[5]))
-            elif part[2] != "1":
+            if part[2] != "1":
                 tints.add((part[1], part[2]))
         icons.append((key, large, small))
 
@@ -171,6 +182,8 @@ def main():
 
     for key, large, small in icons:
         out.append("")
+        if key == LAST[0]:
+            out.append(LAST_COMMENT)
         out += element(4, "local:RibbonIcon", [("x:Key", key + ".Color"), ("po:Freeze", "True")], False)
         out.append("        <local:RibbonIcon.Large>")
         out += drawing(large, 12, False)

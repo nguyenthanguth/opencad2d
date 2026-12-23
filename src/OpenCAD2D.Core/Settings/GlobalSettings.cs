@@ -2948,6 +2948,16 @@ namespace OpenCAD2D
                     Flag(group, "allowDocking", v => allow = v);
                     _s.KeepPaletteState(name, new CadPaletteState(dock, side, order, share, allow));
                 }
+
+                double from = 0.0;
+                bool ofProperties = false;
+                Number("designCenterWidened", "from", v => from = v);
+                Flag("designCenterWidened", "ofProperties", v => ofProperties = v);
+                // A width outside what a column can have would be refused when it is put back: it is not taken.
+                _s.DesignCenterWidened =
+                    from >= 180.0 && from <= 600.0 ? ((double, bool)?)(from, ofProperties) : _s.DesignCenterWidened;
+                Flag("designCenterWidthSet", "properties", v => _s.PropertiesWidthSetWithDesignCenter = v);
+                Flag("designCenterWidthSet", "column", v => _s.PaletteColumnWidthSetWithDesignCenter = v);
             }
 
             // Each value of the command line is taken alone; its place is taken where the group says where it is docked.

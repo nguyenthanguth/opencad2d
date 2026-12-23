@@ -887,7 +887,10 @@ renamed or deleted. The setups are kept with your settings. A setup has:
 | Include options | Include fonts (ticked at first), Include unloaded file references |
 
 The paths of references, images and underlays in the copies are written to fit the structure, so that the package opens
-from another folder; the paths of data links are not rewritten. What was done to the copies is listed on the command line
+from another folder; the paths of data links are not rewritten. A picture or underlay of a bound reference that is left out
+of the package keeps the path it had, as the drawing's own do. Where that path would find another file of the package, it is
+written as its folder and name (`Model\logo.png`), and where the name alone would still find one, as
+`Model\logo (not sent).png`. What was done to the copies is listed on the command line
 and under `Changes made in the copies` in the report. A drawing that cannot be saved in the version of the setup is saved
 in its own, and one that cannot be changed at all is sent as it is; both are listed there. A drawing with fields that FIELDEVAL evaluates on opening, saving or
 eTransmit has them updated in the copy.
