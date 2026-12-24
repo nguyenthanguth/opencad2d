@@ -242,7 +242,7 @@ namespace OpenCAD2D
 
                 if (_copy == null || !ReferenceEquals(_copyOf, live) || _copyAt != edits)
                 {
-                    _copy = DxfDatabase.Parse(live.ToText());
+                    _copy = CadDrawingFile.StateOf(live);
                     _copyOf = live;
                     _copyAt = live.File.EditCount;
                 }

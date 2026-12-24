@@ -301,10 +301,11 @@ namespace OpenCAD2D
 
             target.LayerTable.Add(new DxfLayerTableRecord { Name = from.Name, ColorIndex = 7 });
             DxfLayerTableRecord made = target.LayerTable[from.Name];
-            // A drawing older than AutoCAD 2004 has no true colours and no transparency: they are left out of the copy.
+            // A drawing older than AutoCAD 2004 has no transparency, and no true colours but in a DWG of AutoCAD 2000, which keeps
+            // them as data: they are left out of the copy.
             bool modern = target.Version == null || string.CompareOrdinal(target.Version, "AC1018") >= 0;
 
-            if (modern || !from.Color.IsByColor)
+            if (target.File.TakesTrueColours || !from.Color.IsByColor)
             {
                 made.Color = from.Color;
             }

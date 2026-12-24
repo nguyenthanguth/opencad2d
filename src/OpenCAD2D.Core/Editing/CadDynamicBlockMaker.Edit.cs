@@ -33,7 +33,7 @@ namespace OpenCAD2D
             DxfBlockTableRecord found = Eligible(document, blockName, true);
             string name = found.Name;
             bool dynamic = found.IsDynamicBlock;
-            Apply(DxfDatabase.Parse(database.ToText()).BlockTable[name], changes);
+            Apply(CadDrawingFile.StateOf(database).BlockTable[name], changes);
             CadEditResult result = document.ApplyEdit(
                 Step,
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, name) },
@@ -1085,7 +1085,7 @@ namespace OpenCAD2D
             bool frame
         )
         {
-            DxfBlockTableRecord copy = DxfDatabase.Parse(block.Item.File.Database.ToText()).BlockTable[block.Name];
+            DxfBlockTableRecord copy = CadDrawingFile.StateOf(block.Item.File.Database).BlockTable[block.Name];
             List<DxfEntity> entities = EntitiesOf(copy);
             DxfBlockElement parameter = DxfBlockAuthoring
                 .Elements(copy)

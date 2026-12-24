@@ -810,7 +810,7 @@ namespace OpenCAD2D
                 }
                 catch (InvalidOperationException exception)
                 {
-                    // A file older than R2004 has no background to give.
+                    // A file older than R2004 has no background to give, but a DWG of R2000.
                     GeometryHelperLog.Warn(
                         "CadCommands: the MTEXT editor's background mask was not written.",
                         exception

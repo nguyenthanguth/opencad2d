@@ -493,7 +493,7 @@ namespace OpenCAD2D
                             mtext.LineSpacingFactor = spacing;
                         }
 
-                        if (mtext.Item.File.Supports(1018))
+                        if (mtext.Item.File.TakesTrueColours)
                         {
                             CadMTextMask mask = CadMTextMask.Of(sourceMText);
 

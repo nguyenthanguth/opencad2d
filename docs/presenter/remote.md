@@ -453,7 +453,7 @@ drawing.CommitChanges();     // one undo step: the layer made, the line on it, S
 The app refuses, with nothing applied: a name AutoCAD does not take for a layer (`A<B`, or a new layer with `|` such as
 `Base|Steel`) or a layer of that name already (either case), a linetype the drawing does not list or `"ByLayer"` / `"ByBlock"`
 (even though the linetype table lists them), a colour index outside 1 to 255, an invalid 24-bit true colour (or any true colour
-on a drawing older than AutoCAD 2004), an invalid lineweight (including `ByLayer` or `ByBlock`, except when modifying a layer
+on a drawing older than AutoCAD 2004 but a DWG of AutoCAD 2000), an invalid lineweight (including `ByLayer` or `ByBlock`, except when modifying a layer
 without changing its existing non-standard lineweight), a layer to modify that is not
 there, and the freezing of the current layer. `ModifyLayer` is allowed on an external-reference layer (`Base|Steel`) and marks
 its overridden properties as XREF layer overrides; `AddLayer` and `CurrentLayer` still refuse it.

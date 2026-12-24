@@ -118,7 +118,7 @@ namespace OpenCAD2D
             file.CountClass(body);
 
             DxfItem network = EnsureNetwork(database, space, out DxfItem global);
-            int index = ActionsOf(network).Count + 1;
+            int index = HighestIndex(network) + 1;
 
             // The action first and empty, so that what it owns can name it; written whole at the end.
             DxfItem action = file.AddObject("ACDBASSOCACTION", null, b =>
@@ -374,7 +374,7 @@ namespace OpenCAD2D
             }
 
             var own = new Gs();
-            Network(own, top.Handle, ActionsOf(top).Count + 1, 360, Array.Empty<string>(), r2010);
+            Network(own, top.Handle, HighestIndex(top) + 1, 360, Array.Empty<string>(), r2010);
             DxfItem network = held.Add(NetworkKey, "ACDBASSOCNETWORK", own.Emit);
             List(file, top, 330, network.Handle);
             return network;
@@ -443,7 +443,7 @@ namespace OpenCAD2D
 
             if (
                 !int.TryParse(
-                    groups[at + 1].Value.Trim(),
+                    groups[at + 2].Value.Trim(),
                     NumberStyles.Integer,
                     CultureInfo.InvariantCulture,
                     out int count
@@ -461,7 +461,28 @@ namespace OpenCAD2D
             return handles;
         }
 
-        /// <summary>Lists a handle last in a network's list of objects, both counts one more, preserving any XData.</summary>
+        /// <summary>
+        /// The highest index the actions of a network have had, which it says before how many it lists: as many as those where
+        /// none was taken out, more in a drawing AutoCAD erased a constraint of.
+        /// </summary>
+        internal static int HighestIndex(DxfItem network)
+        {
+            IReadOnlyList<DxfTypedValue> groups = network.Groups;
+            int at = Start(groups, "AcDbAssocNetwork");
+            return
+                at >= 0
+                && at + 1 < groups.Count
+                && int.TryParse(
+                    groups[at + 1].Value.Trim(),
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out int highest
+                )
+                ? highest
+                : 0;
+        }
+
+        /// <summary>Lists a handle last in a network's list of objects, the count and the highest index one more, preserving any XData.</summary>
         internal static void List(DxfFile file, DxfItem network, int code, string handle)
         {
             List<KeyValuePair<int, string>> groups = Raw(network);
@@ -471,7 +492,7 @@ namespace OpenCAD2D
                 at < 0
                 || at + 2 >= groups.Count
                 || !int.TryParse(
-                    groups[at + 1].Value.Trim(),
+                    groups[at + 2].Value.Trim(),
                     NumberStyles.Integer,
                     CultureInfo.InvariantCulture,
                     out int count
@@ -484,13 +505,20 @@ namespace OpenCAD2D
             }
 
             groups.Insert(at + 3 + count, new KeyValuePair<int, string>(code, handle));
-            string next = (count + 1).ToString(CultureInfo.InvariantCulture);
-            groups[at + 1] = new KeyValuePair<int, string>(90, next);
-            groups[at + 2] = new KeyValuePair<int, string>(90, next);
+            Count(groups, at, HighestIndex(network) + 1, count + 1);
             file.ReplaceTail(network, 0, groups);
         }
 
-        /// <summary>Takes a handle out of a network's list, both counts one less, preserving any XData.</summary>
+        private static void Count(List<KeyValuePair<int, string>> groups, int at, int highest, int count)
+        {
+            groups[at + 1] = new KeyValuePair<int, string>(90, highest.ToString(CultureInfo.InvariantCulture));
+            groups[at + 2] = new KeyValuePair<int, string>(90, count.ToString(CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>
+        /// Takes a handle out of a network's list, the count one less, preserving any XData; the highest index goes with it where
+        /// it is the count, and starts again with nothing listed.
+        /// </summary>
         internal static void Unlist(DxfFile file, DxfItem network, string handle)
         {
             List<KeyValuePair<int, string>> groups = Raw(network);
@@ -500,7 +528,7 @@ namespace OpenCAD2D
                 at < 0
                 || at + 2 >= groups.Count
                 || !int.TryParse(
-                    groups[at + 1].Value.Trim(),
+                    groups[at + 2].Value.Trim(),
                     NumberStyles.Integer,
                     CultureInfo.InvariantCulture,
                     out int count
@@ -517,9 +545,8 @@ namespace OpenCAD2D
                 if (string.Equals(groups[i].Value.Trim(), handle, StringComparison.OrdinalIgnoreCase))
                 {
                     groups.RemoveAt(i);
-                    string next = (count - 1).ToString(CultureInfo.InvariantCulture);
-                    groups[at + 1] = new KeyValuePair<int, string>(90, next);
-                    groups[at + 2] = new KeyValuePair<int, string>(90, next);
+                    int highest = HighestIndex(network);
+                    Count(groups, at, highest == count || count == 1 ? count - 1 : highest, count - 1);
                     file.ReplaceTail(network, 0, groups);
                     return;
                 }

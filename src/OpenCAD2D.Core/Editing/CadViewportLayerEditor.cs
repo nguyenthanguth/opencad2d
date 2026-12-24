@@ -517,6 +517,7 @@ namespace OpenCAD2D
                 );
             }
 
+            // Not File.TakesTrueColours: GeometryHelper writes no true colour over a layer in a viewport of an R2000 drawing.
             if (color.IsByColor && string.CompareOrdinal(document.Database.Version, "AC1018") < 0)
             {
                 return CadEditResult.Refuse(

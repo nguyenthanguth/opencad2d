@@ -49,11 +49,15 @@ namespace OpenCAD2D
         /// <param name="from">The drawing the entities are of.</param>
         /// <param name="entities">The entities.</param>
         /// <param name="owner">The block they go into, of the drawing copied into.</param>
+        /// <param name="move">What the caller moves the copies by afterwards; null where they stay.</param>
+        /// <param name="brought">What came along beside the copies, constraint dimensions among it, not yet moved.</param>
         /// <returns>The copies of what went.</returns>
         public static IReadOnlyList<DxfEntity> CloneLeavingOut(
             DxfDatabase from,
             IReadOnlyList<DxfEntity> entities,
-            DxfBlockTableRecord owner
+            DxfBlockTableRecord owner,
+            GeoTransform3 move,
+            out IReadOnlyList<DxfEntity> brought
         )
         {
             DxfFile into = owner.File;
@@ -63,7 +67,7 @@ namespace OpenCAD2D
 
             try
             {
-                IReadOnlyList<DxfEntity> copies = from.WblockCloneObjects(entities, owner);
+                IReadOnlyList<DxfEntity> copies = from.CloneWithConstraints(entities, owner, move, out brought);
                 done = true;
                 return copies;
             }

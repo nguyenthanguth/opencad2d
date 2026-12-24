@@ -838,7 +838,7 @@ namespace OpenCAD2D
                 {
                     using (live.MinimizedForOutput())
                     {
-                        copy = CadDocument.From(DxfDatabase.Parse(live.Database.ToText()), live.FileName);
+                        copy = CadDocument.From(CadDrawingFile.StateOf(live.Database), live.FileName);
                     }
 
                     copy.PlotStyleFolder = live.PlotStyleFolder;

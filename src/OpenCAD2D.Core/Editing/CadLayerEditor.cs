@@ -229,7 +229,7 @@ namespace OpenCAD2D
         /// Gives a layer a colour as AutoCAD's Select Color dialog does: one of the index, written to group 62 (below nought
         /// while the layer is off), or a true colour, written to group 420 with the index nearest it in 62, so that red, green
         /// and blue 10, 20, 30 is written 420 = 660510 beside the nearest index. ByLayer and ByBlock are refused, as a layer cannot take
-        /// them, and a true colour in a file older than AutoCAD 2004 (AC1018), which has none.
+        /// them, and a true colour in a file older than AutoCAD 2004 (AC1018), which has none; a DWG of AutoCAD 2000 keeps one as data.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="name">The layer's name.</param>
@@ -251,7 +251,7 @@ namespace OpenCAD2D
                 );
             }
 
-            if (color.IsByColor && string.CompareOrdinal(document.Database.Version, "AC1018") < 0)
+            if (color.IsByColor && !document.Database.File.TakesTrueColours)
             {
                 return Refuse("A drawing older than AutoCAD 2004 has no true colours: pick a colour of the index.");
             }

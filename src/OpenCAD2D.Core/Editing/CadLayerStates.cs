@@ -400,7 +400,7 @@ namespace OpenCAD2D
         {
             int flags = Whole(groups, 90);
             flags = flags == int.MinValue ? 8 : flags;
-            bool trueColors = string.CompareOrdinal(database.Version, "AC1018") >= 0;
+            bool trueColors = database.File.TakesTrueColours;
             DxfColor wantedColor = ColorOf(groups);
             bool colorDiffers =
                 (mask & Color) != 0 && (trueColors || !wantedColor.IsByColor) && !wantedColor.Equals(layer.Color);
@@ -432,7 +432,7 @@ namespace OpenCAD2D
                 || weightDiffers
                 || (
                     (mask & Transparency) != 0
-                    && trueColors
+                    && database.File.Supports(1018)
                     && Whole(groups, 440) != int.MinValue
                     && Whole(groups, 440) != TransparencyValue(layer.Transparency)
                 )
@@ -611,6 +611,7 @@ namespace OpenCAD2D
             IReadOnlyList<DxfTypedValue> data = record.Data;
             int mask = MaskOf(data);
             mask = (mask & Hidden) != 0 ? All : mask;
+            // Not File.TakesTrueColours: GeometryHelper writes no true colour over a layer in a viewport of an R2000 drawing.
             bool trueColors = string.CompareOrdinal(database.Version, "AC1018") >= 0;
             var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var freeze = new List<DxfLayerTableRecord>();
@@ -693,7 +694,7 @@ namespace OpenCAD2D
 
                 int transparency = Whole(groups, 440);
 
-                if ((mask & Transparency) != 0 && transparency != int.MinValue && trueColors)
+                if ((mask & Transparency) != 0 && transparency != int.MinValue && database.File.Supports(1018))
                 {
                     var wanted =
                         (transparency & 0x02000000) != 0
@@ -815,7 +816,7 @@ namespace OpenCAD2D
             int flags = Whole(groups, 90);
             flags = flags == int.MinValue ? 8 : flags;
             bool current = string.Equals(layer.Name, database.Clayer, StringComparison.OrdinalIgnoreCase);
-            bool trueColors = string.CompareOrdinal(database.Version, "AC1018") >= 0;
+            bool trueColors = database.File.TakesTrueColours;
 
             if ((mask & Color) != 0)
             {
@@ -875,7 +876,7 @@ namespace OpenCAD2D
 
             int transparency = Whole(groups, 440);
 
-            if ((mask & Transparency) != 0 && transparency != int.MinValue && trueColors)
+            if ((mask & Transparency) != 0 && transparency != int.MinValue && database.File.Supports(1018))
             {
                 layer.Transparency =
                     (transparency & 0x02000000) != 0

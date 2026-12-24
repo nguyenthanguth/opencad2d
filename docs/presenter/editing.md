@@ -1119,7 +1119,7 @@ A block reference selected gives a loop for each of its objects, as AutoCAD 2021
 open one (a line, an arc, an open polyline) a loop flagged not closed (group 92 = 33, 48 inside a closed one), lines that
 meet ends not being joined into one. Point picking still follows what closes an area. SOLID and a gradient keep the open
 loops beside a closed one and fill the closed ones alone; where nothing is closed they say `Unable to fill the boundary with
-solid.` A pattern takes open loops alone, but one line or one arc by itself says `Unable to hatch the boundary.` A hatch
+solid.` A drawing that holds a colour hatch of open loops alone draws and plots nothing for it. A pattern takes open loops alone, but one line or one arc by itself says `Unable to hatch the boundary.` A hatch
 with an open loop has no area. `recreate Boundary` and HATCHGENERATEBOUNDARY make an open polyline of each open loop.
 HATCHSETBOUNDARY joins the lines of a block that meet ends, as before.
 
@@ -3136,7 +3136,7 @@ Highlight < hides both dialogs and steps through the members on the canvas one a
 [Next/Previous/eXit]:`, Next and Previous going round; eXit or Enter brings Object Grouping back.
 LAYERSTATE shows the Layer States Manager and -LAYER State asks the same on the command line: a state is an XRECORD of
 ACAD_LAYERSTATES, written group for group as AutoCAD 2021 writes it (mask 2047 for every property, group 290 `0` in model space and `1` in paper space, the layers last first
-by handle), restored in the properties its mask holds (creating layers present in the state that are missing from the drawing and applying the properties in the state's mask, such as after `-LAYER stAte Import`, while on an R2000 drawing without true colours or transparency a state entry's true colour leaves the layer's existing colour untouched, matching viewport-override restore), and exported to a .las file AutoCAD 2021 writes to the byte; each
+by handle), restored in the properties its mask holds (creating layers present in the state that are missing from the drawing and applying the properties in the state's mask, such as after `-LAYER stAte Import`, while on an R2000 DXF, which has no true colours (an R2000 DWG has them), a state entry's true colour leaves the layer's existing colour untouched; restored as viewport overrides, it sets no override in an R2000 drawing of either kind), and exported to a .las file AutoCAD 2021 writes to the byte; each
 run is one undo step. `-LAYER stAte Save` rejects an existing state name (`Layer state "ST1" already exists.`) and asks again for a new name. Saving, renaming, editing or deleting a layer state changes no layer, so the model space is not drawn again (a layout still is); the same holds for a view or its layer snapshot saved, renamed or deleted. With "Apply properties as viewport overrides" ticked while a viewport of a layout is worked
 through, or is the one selected on the paper, Restore leaves the layers alone and writes the state into that viewport:
 a colour, linetype, lineweight, transparency or (in named-plot-style drawings) plot style of the state that is not the layer's own becomes its override there (one
@@ -4368,6 +4368,27 @@ Perpendicular, Parallel, Tangent (honouring `TangentAtIntersection`), Coincident
 the boxes there allow (Fix is listed unchecked in the AutoConstrain tab but is not applied by AUTOCONSTRAIN), within a distance of 0.01 and an angle of 1 degree (the tolerances of the tab), the ones that conflict with
 the others left out; `3 constraint(s) applied to 2 object(s)`. CONSTRAINTSETTINGS shows the dialog (Geometric, Dimensional, AutoConstrain tabs).
 `CONSTRAINTINFER` is kept as AutoCAD keeps it (typed command-line points leave no constraints); `DYNCONSTRAINTMODE` is kept without hiding shown dynamic constraints (`DCDISPLAY` hides them, and `*ADSK_CONSTRAINTS` never plots); `PARAMETERCOPYMODE` controls whether `COPY`/`MIRROR` skips (`0`) or copies (`1`–`4`) dimensional constraints with AutoCAD's fresh parameter naming and remapped references; `CONSTRAINTNAMEFORMAT` (`0` name, `1` value, `2` name and expression) updates all existing dimensional constraints in one undo step when changed; `CONSTRAINTSOLVEMODE` is kept as AutoCAD keeps it; `PARAMETERSSTATUS` is read-only; and `CONSTRAINTRELAX` is read-only at `SETVAR` while writable (`0` or `1`) via AutoLISP `(setvar)`. **Left:** interactive viewport constraint inference under `CONSTRAINTINFER` and selection-time display of hidden dynamic constraints under `DYNCONSTRAINTMODE` are not implemented yet, and constraints refuse the arc segments of polylines (`GCSMOOTH` included).
+
+**Copies.** The constraints of the objects copied go with them, cut to what is copied, with their constraint dimensions: by
+COPY and MIRROR (see `PARAMETERCOPYMODE`), BLOCK, PASTECLIP, PASTEBLOCK, PASTEORIG, WBLOCK, INSERT of a file, BSAVEAS, a
+block taken from another drawing, `entmod` to another space and REFEDIT of an external reference. A line with a horizontal
+constraint and a length d1, pasted beside itself, has both, the length named d2. OOPS, NCOPY and a layout made from a
+template bring none, as AutoCAD 2021. BLOCK and `-INSERT name=file` over a block there is give it the constraints of the new
+objects under their own names, d1 staying d1. A constraint dimension picked for BLOCK without the geometry it measures stays
+in the drawing with its constraint, as AutoCAD 2021 leaves it.
+
+REFEDIT of an external reference saves the constraints under the names and expressions the file had (d1 = Wide*8), whatever
+names the drawing holds. Of two parallel lines with one taken into the edit, both constraints and lengths stay in the file, and
+the line left there moves to meet them; where no place does, the save is refused. The drawing's own constraints stay as they
+are. A reference inserted scaled shows no lengths while it is edited, and the file keeps them. REFEDIT of a block of the
+drawing itself takes its constraints out when it is saved: change such a block with BEDIT.
+
+Two things differ from AutoCAD 2021. `entmod` of the space of one object (67 and 410) takes its constraint dimensions along and
+drops the constraints it had with objects left behind; AutoCAD leaves the dimension and the constraints in the first space.
+EXPLODE of a block drops its constraints and leaves its constraint dimensions as plain ones; AutoCAD brings the constraints
+into the drawing.
+
+A drawing of AutoCAD 2010 is read and written with the constraint groups of that version.
 
 **What is written.** The constraints of a space live in the associative network of its block record, as AutoCAD 2021 keeps them
 (`ACAD_ASSOCNETWORK` of the block record's extension dictionary): an `ACDBASSOC2DCONSTRAINTGROUP` listing the nodes (the geometry,
@@ -5758,7 +5779,7 @@ error.
 
 A flip that carries the block's base point moves the INSERT, as AutoCAD 2021 moves it: its Door at x 0 flipped about the
 middle of an opening 750 wide stands at x 750, its attributes where they were. Of such an INSERT a flip grip works, and a
-drag of another custom grip is refused on the command line ("set the flip back first"), nothing changed. An associative
+drag of another custom grip is refused on the command line ("set it back first"), nothing changed. An associative
 hatch of the INSERT is not moved with it: its loops are read anew from what the block now draws, as AutoCAD's are, after a
 flip and after a stretch or another value alike. Of a hatch made by picking a point, each loop is the area its point lies
 in then, or the one nearest it, so a hatch in the smaller of two rooms stays there though it becomes the larger. A
@@ -6788,7 +6809,7 @@ Defpoints and any layer another mapping goes to; the current layer translated aw
 drawing with 40 lines on OLD-WALL and 12 on OLD-DOOR, mapped to WALL (colour 3) and DOOR of a standards file, has the 52 lines
 on WALL and DOOR, WALL green, and neither old layer (with any layout viewport freeze on deleted layers thawed together), in one undo step named LAYTRANS. The log, `plan.log` beside `plan.dxf`,
 says `Layer OLD-WALL translated to layer WALL: 40 objects.`, `Layer WALL created.` and `Layer OLD-WALL deleted.`. A drawing of
-R2000 or older has no true colours or transparency, and those of a mapping are left out. The Manage tab's CAD Standards panel
+R2000 or older has no transparency, and no true colours unless it is an R2000 DWG; those of a mapping are left out. The Manage tab's CAD Standards panel
 has Layer Translator (Configure and Check stay parked). Without a window LAYTRANS says it is the window's dialog.
 [`CadLayerTranslatorRequest`](xref:OpenCAD2D.CadLayerTranslatorRequest) (`Load`, `Map`, `MapSame`,
 `NewLayer`, `Edit`, `Remove`, `Save`, `Translate`, `Settings`) and
