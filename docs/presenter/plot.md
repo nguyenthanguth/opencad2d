@@ -694,9 +694,9 @@ text with a letter above code 255, or one beyond ASCII in a TCVN (`.Vn...`) or V
 own font, filled (AutoCAD 2021 writes every text as geometry); only where that font cannot be read is it set in the base
 font, a letter above code 255 then `?` (`\077`).
 
-**STLOUT** asks `Select solids or watertight meshes:` and, as the presenter has no solids, answers what is selected with
-`2 were filtered out` (`1 was filtered out`) and asks again, as AutoCAD 2021's console does for a drawing of no solids
-(probed); Enter on no objects asks again too, and only Esc ends it. Nothing is written. EXPORT of Lithography does the same.
+**STLOUT** asks `Select solids or watertight meshes:` and, as the presenter draws solids but writes none to an STL file,
+answers what is selected with `2 were filtered out` (`1 was filtered out`) and asks again, as AutoCAD 2021's console does
+for a drawing of no solids (probed); Enter on no objects asks again too, and only Esc ends it. Nothing is written. EXPORT of Lithography does the same.
 
 **SVGOUT** is the presenter's own: AutoCAD 2021 writes no SVG. It asks the file, then `Select objects or <all objects and
 viewports>:`, and writes an SVG 1.1 file in UTF-8 whose viewBox is the box of the objects in drawing units with y turned
