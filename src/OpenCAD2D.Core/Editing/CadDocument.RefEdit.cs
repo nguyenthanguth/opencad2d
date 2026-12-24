@@ -1126,7 +1126,9 @@ namespace OpenCAD2D
             CadEditResult result = ApplyEdit(closeName, new[] { closing }, s =>
             {
                 closing.RedrawnHandles.Clear();
-                notes = WriteBack(s, header, save, closing.RedrawnHandles);
+                var replaced = new HashSet<DxfBlockTableRecord>();
+                notes = WriteBack(s, header, save, closing.RedrawnHandles, replaced);
+                PurgeUnnamed(s.Database, header, replaced);
 
                 // The constraints on the copies erased go; those of the drawing's own objects in the same space stay.
                 CadConstraints.FollowErased(this, closing.RedrawnHandles, notes);
@@ -1323,7 +1325,13 @@ namespace OpenCAD2D
         /// Writes the working set back into the block, or erases its copies, and takes the XRECORD out; run inside the closing edit.
         /// The handles of the copies and objects erased are added to <paramref name="erased"/>, where it is given.
         /// </summary>
-        private List<string> WriteBack(CadEditScope s, RefEditHeader header, bool save, List<string> erased = null)
+        private List<string> WriteBack(
+            CadEditScope s,
+            RefEditHeader header,
+            bool save,
+            List<string> erased,
+            HashSet<DxfBlockTableRecord> replaced
+        )
         {
             DxfDatabase database = s.Database;
 
@@ -1372,6 +1380,7 @@ namespace OpenCAD2D
                 {
                     var insert = (DxfBlockReference)original;
                     arrays.Add((original.Handle, record, insert.BlockTableRecord, insert.BlockTransform));
+                    replaced.UnionWith(CadArrays.BlocksOf(database, record, insert));
                 }
             }
 
@@ -1392,7 +1401,7 @@ namespace OpenCAD2D
 
                 if (save)
                 {
-                    bool replaced = false;
+                    bool handedOver = false;
 
                     if (!pair.Released && host != null && !CadBodies.Goes(host, inverse))
                     {
@@ -1404,13 +1413,13 @@ namespace OpenCAD2D
 
                         // The actions and parameters of a dynamic block name its objects by handle: the object written back
                         // takes the place of its original, handle and all.
-                        replaced =
+                        handedOver =
                             block.IsDynamicBlock
                             && original != null
                             && !original.IsErased
                             && original.GetType() == back.GetType();
 
-                        if (replaced)
+                        if (handedOver)
                         {
                             Array(original);
                             HandOver(database, original, back);
@@ -1425,11 +1434,11 @@ namespace OpenCAD2D
 
                         if (original != null)
                         {
-                            backs[replaced ? back.Handle : original.Handle] = back;
+                            backs[handedOver ? back.Handle : original.Handle] = back;
                         }
                     }
 
-                    if (!replaced && original != null && !original.IsErased)
+                    if (!handedOver && original != null && !original.IsErased)
                     {
                         Array(original);
                         original.Erase();
@@ -1497,6 +1506,41 @@ namespace OpenCAD2D
 
             database.NamedObjectsDictionary.Remove(RefEditKey);
             return stay.Count == 0 ? null : new List<string> { CadBodies.Sentence(stay, "saved back") };
+        }
+
+        // The unnamed blocks a closed edit leaves with nothing to name them are erased: those made while it ran, as the items of
+        // the arrays copied into the working set, and those of the arrays of the block that the copies took the places of. The
+        // items block of an array names its source block, so it is asked again until nothing more is free.
+        private static void PurgeUnnamed(
+            DxfDatabase database,
+            RefEditHeader header,
+            HashSet<DxfBlockTableRecord> replaced
+        )
+        {
+            List<DxfDBObject> left = database
+                .BlockTable.Where(b =>
+                    !b.IsErased
+                    && b.Name.StartsWith("*U", StringComparison.OrdinalIgnoreCase)
+                    && (replaced.Contains(b) || MadeDuringEdit(header, b.Handle))
+                )
+                .ToList<DxfDBObject>();
+
+            while (left.Count > 0)
+            {
+                var free = new HashSet<DxfDBObject>(database.Purge(left));
+
+                if (free.Count == 0)
+                {
+                    return;
+                }
+
+                foreach (DxfBlockTableRecord block in left.Where(free.Contains))
+                {
+                    block.Erase();
+                }
+
+                left.RemoveAll(free.Contains);
+            }
         }
 
         /// <summary>

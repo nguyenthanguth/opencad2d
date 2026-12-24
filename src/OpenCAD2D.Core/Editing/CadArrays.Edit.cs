@@ -595,6 +595,20 @@ namespace OpenCAD2D
             return SourceBlock(insert);
         }
 
+        /// <summary>The blocks an array draws with: of its items, of its source objects and of the items replaced.</summary>
+        internal static IEnumerable<DxfBlockTableRecord> BlocksOf(
+            DxfDatabase database,
+            Record record,
+            DxfBlockReference insert
+        )
+        {
+            ReadArray(database, record, out List<CadArrayItem> items);
+            return new[] { insert.BlockTableRecord, SourceBlock(database, record, insert) }
+                .Concat(items?.Select(i => i.ReplacementBlock) ?? Enumerable.Empty<DxfBlockTableRecord>())
+                .Where(b => b != null)
+                .ToList();
+        }
+
         /// <summary>The block that holds the source objects of an array: the block its item INSERTs name.</summary>
         internal static DxfBlockTableRecord SourceBlock(DxfBlockReference insert)
         {
@@ -1880,8 +1894,8 @@ namespace OpenCAD2D
         /// Follows an edit: an array whose INSERT was moved, turned or scaled has its transformation kept in the body. A path
         /// array moved with its path has the items written again on the path where it is and the INSERT put back as it was; one
         /// turned or mirrored with its path stays tied to it; one moved alone, or scaled, stays an array that keeps the curve
-        /// and no path. One whose INSERT or path curve was erased is taken out of the network; one whose path curve was changed
-        /// is written again from the curve as it is now. Returns the records of the INSERTs it changed, for the edit's step.
+        /// and no path. One whose INSERT was erased is taken out of the network; one whose path curve was erased stays an array
+        /// that keeps the curve and no path; one whose path curve was changed is written again from the curve as it is now. Returns the records of the INSERTs it changed, for the edit's step.
         /// </summary>
         internal static List<CadEditRecord> Follow(
             CadDocument document,
@@ -1962,12 +1976,15 @@ namespace OpenCAD2D
             {
                 string space = document.FindSpace(record.InsertHandle)?.Name;
 
-                if (
-                    erased.Contains(record.InsertHandle)
-                    || (record.PathHandle != null && erased.Contains(record.PathHandle))
-                )
+                if (erased.Contains(record.InsertHandle))
                 {
                     Release(document, record);
+                    continue;
+                }
+
+                if (record.PathHandle != null && erased.Contains(record.PathHandle))
+                {
+                    KeepCurve(document, record);
                     continue;
                 }
 
@@ -2026,6 +2043,25 @@ namespace OpenCAD2D
             }
 
             return followed;
+        }
+
+        // The array of an erased path keeps the curve and no path, as AutoCAD 2021's ERASE leaves it: the curve in the frame of
+        // its INSERT, its items as they stand.
+        private static void KeepCurve(CadDocument document, Record record)
+        {
+            CadAssocArray array = ReadArray(document, record, out List<CadArrayItem> items);
+
+            if (array == null || !(document.FindEntity(record.InsertHandle) is DxfBlockReference insert))
+            {
+                Release(document, record);
+                return;
+            }
+
+            // Read without its path, the curve is the drawing's, as the action of a tied array holds it.
+            TieTo(array, array.Path, insert);
+            array.FromEnd ^= array.PathReversed;
+            Untie(array, array.Path);
+            Rewrite(document.Database, record, array, insert, items);
         }
 
         // Writes the items of a path array again along its path where it now runs; false where the array is not read.

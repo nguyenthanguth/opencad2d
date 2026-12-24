@@ -4,6 +4,16 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** ERASE of the path of an associative path array leaves the array an array that keeps the curve and no path, as
+AutoCAD 2021 does; it became a plain block reference.
+
+**FIXED.** REFCLOSE leaves no unused `*U` blocks behind: a session on a block that holds arrays left two for each array. A
+table of a reference scaled has its words scaled in the working set of REFEDIT, and back on Save.
+
+**FIXED.** Writing a space's constraints takes time that grows with their number, not with its square: EXPLODE of 2,000
+references of a constrained block takes about 3 seconds instead of 4.6 to 7.5, and a second EXPLODE of 1,000 into a space that has
+1,000 takes 2.2 seconds instead of 5.5.
+
 **CHANGED.** U, `UNDO <N>`, `UNDO Back` and Ctrl+Z stop at the start of a group `UNDO BEgin` left open and write `Start of
 Group encountered.` and `Must enter UNDO END to go back further.`, as AutoCAD 2021 does; they took back what was made before
 the group. `BEgin` and `End` with nothing between them are a step (`GROUP`), REDO of a group brings it without the steps U

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Export;
 using GeometryHelper.Geometry;
@@ -81,6 +82,9 @@ namespace OpenCAD2D
 
             DxfFile file = database.File;
 
+            var gone = new List<string>();
+            var records = new List<DxfItem>();
+
             foreach (string handle in CadCenterMarks.ActionsOf(network))
             {
                 DxfItem action = file.ObjectItem(handle);
@@ -97,9 +101,16 @@ namespace OpenCAD2D
                         RemoveDependency(file, dependency, entityOf);
                     }
 
-                    CadCenterMarks.Unlist(file, network, handle);
-                    file.RemoveRecord(action);
+                    gone.Add(handle);
+                    records.Add(action);
                 }
+            }
+
+            CadCenterMarks.Unlist(file, network, gone);
+
+            foreach (DxfItem record in records)
+            {
+                file.RemoveRecord(record);
             }
         }
 
@@ -394,6 +405,14 @@ namespace OpenCAD2D
             private readonly Dictionary<string, List<string>> _owned = new Dictionary<string, List<string>>(
                 StringComparer.OrdinalIgnoreCase
             );
+
+            // The variable of a handle and the parameter of a name, looked up once for each of thousands.
+            private readonly Dictionary<string, string> _nameOf = new Dictionary<string, string>(
+                StringComparer.OrdinalIgnoreCase
+            );
+            private readonly Dictionary<string, CadParameter> _parameters = new Dictionary<string, CadParameter>(
+                StringComparer.OrdinalIgnoreCase
+            );
             private DxfItem _group;
             private int _next = 1;
             private int _order;
@@ -427,6 +446,8 @@ namespace OpenCAD2D
                     });
                     parameter.Source = item.Handle;
                     _variableItems[parameter.Name] = item;
+                    _nameOf[item.Handle] = parameter.Name;
+                    _parameters[parameter.Name] = parameter;
                     _owned[parameter.Name] = new List<string>();
                 }
 
@@ -455,15 +476,15 @@ namespace OpenCAD2D
 
                 WriteVariables();
 
-                foreach (CadParameter parameter in _set.Parameters)
-                {
-                    CadCenterMarks.List(_file, _network, 360, parameter.Source);
-                }
+                // Listed in one write of the network: one for each rewrote its whole list for each.
+                List<string> listed = _set.Parameters.Select(p => p.Source).ToList();
 
                 if (hasGroup)
                 {
-                    CadCenterMarks.List(_file, _network, 360, _group.Handle);
+                    listed.Add(_group.Handle);
                 }
+
+                CadCenterMarks.List(_file, _network, 360, listed);
             }
 
             #region Nodes
@@ -878,7 +899,7 @@ namespace OpenCAD2D
             private Node AddDimensional(CadDimConstraint c)
             {
                 Prepare(c.Refs);
-                CadParameter parameter = _set.Parameter(c.Name);
+                CadParameter parameter = _parameters[c.Name];
                 DxfItem variable = _variableItems[c.Name];
                 string valueDependency = AddValueDependency(
                     variable.Handle,
@@ -1089,18 +1110,8 @@ namespace OpenCAD2D
                 return made.Handle;
             }
 
-            private string NameOf(string variableHandle)
-            {
-                foreach (KeyValuePair<string, DxfItem> pair in _variableItems)
-                {
-                    if (string.Equals(pair.Value.Handle, variableHandle, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return pair.Key;
-                    }
-                }
-
-                return string.Empty;
-            }
+            private string NameOf(string variableHandle) =>
+                _nameOf.TryGetValue(variableHandle, out string name) ? name : string.Empty;
 
             private string AddDimensionDependency(CadDimConstraint c)
             {
@@ -1300,7 +1311,7 @@ namespace OpenCAD2D
                     {
                         if (_variableItems.TryGetValue(name, out DxfItem read) && !ReferenceEquals(read, item))
                         {
-                            CadParameter source = _set.Parameter(name);
+                            CadParameter source = _parameters[name];
                             depends.Add(
                                 AddValueDependency(
                                     read.Handle,

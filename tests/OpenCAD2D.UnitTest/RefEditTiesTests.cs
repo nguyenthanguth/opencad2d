@@ -212,6 +212,84 @@ namespace OpenCAD2D.UnitTest
             AssertTied(document, document.Database.BlockTable["HOLDER"], 100, 50);
         }
 
+        // The *U blocks of a drawing, which the items of arrays are.
+        private static int Unnamed(CadDocument document) =>
+            document.Database.BlockTable.Count(b =>
+                !b.IsErased && b.Name.StartsWith("*U", StringComparison.OrdinalIgnoreCase)
+            );
+
+        [Theory]
+        [InlineData("S", false)]
+        [InlineData("D", false)]
+        [InlineData("S", true)]
+        [InlineData("D", true)]
+        public void ARefEditClosed_LeavesNoBlockNothingNames_AndUndoAndRedoTakeItThrough(string close, bool edited)
+        {
+            CadDocument document = Held();
+            int blocks = Unnamed(document);
+            string before = document.Database.ToText();
+
+            for (int session = 0; session < 3; session++)
+            {
+                Run(Session(document), "-REFEDIT", P(100, 100), "O", "A");
+                Assert.NotNull(document.RefEdit);
+
+                if (edited)
+                {
+                    DxfBlockReference array = Array(document, document.ModelSpace.Block);
+                    Run(Session(document), "ARRAYEDIT", new[] { array.Handle }, "I", "40", "4", "X");
+                }
+
+                Run(Session(document), "REFCLOSE", close);
+                Assert.Null(document.RefEdit);
+                Assert.Equal(blocks, Unnamed(document));
+                AssertTied(document, document.Database.BlockTable["HOLDER"], 100, 50);
+            }
+
+            string after = document.Database.ToText();
+
+            while (document.CanUndo && document.Database.ToText() != before)
+            {
+                Assert.True(document.Undo());
+            }
+
+            Assert.Equal(before, document.Database.ToText());
+
+            while (document.CanRedo)
+            {
+                Assert.True(document.Redo());
+            }
+
+            Assert.Equal(after, document.Database.ToText());
+        }
+
+        [Fact]
+        public void ATableInAScaledReference_HasWordsAsScaledAsItIsInTheSession()
+        {
+            var db = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "TABLED" };
+            db.BlockTable.Add(block);
+            block.AppendEntity(new DxfTable(new GeoPoint3(0, 0, 0), 3, 2, 8, 30));
+            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block)
+            {
+                ScaleFactors = new GeoVector3(2, 2, 2),
+            };
+            db.ModelSpace.AppendEntity(insert);
+            CadDocument document = CadDocument.From(db, "tabled.dxf");
+            var style = block.OfType<DxfTable>().Single().TableStyle as DxfTableStyle;
+            double own = style?.TextHeight(DxfRowType.DataRow) ?? 4.5;
+
+            Assert.True(document.OpenRefEdit(new[] { insert.Handle }, null).Succeeded);
+
+            DxfTable open = Assert.Single(document.ModelSpace.Block.OfType<DxfTable>(), e => !e.IsErased);
+            Assert.Equal(2 * own, open.TextHeight(2, 0).Value, 9);
+
+            Run(Session(document), "REFCLOSE", "S");
+
+            DxfTable saved = Assert.Single(block.OfType<DxfTable>(), e => !e.IsErased);
+            Assert.Equal(own, saved.TextHeight(2, 0) ?? own, 9);
+        }
+
         // The array of the working set, or of the block.
         private static DxfBlockReference Array(CadDocument document, DxfBlockTableRecord block) =>
             Assert.Single(block.OfType<DxfBlockReference>(), e =>

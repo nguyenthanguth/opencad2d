@@ -658,5 +658,60 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Contains("-5,300", Said(Starts(LastArray(model))).Split(' '));
         }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ThePathErased_TheArrayStaysOne_OnTheCurveItHad(bool turned)
+        {
+            CadDocument document = OnPath();
+
+            if (turned)
+            {
+                Run(Session(document), "ROTATE", Every(document), Enter, P(0, 0), "90");
+            }
+
+            DxfBlockReference insert = LastArray(document.ModelSpace.Block);
+            string items = Said(Starts(insert));
+            string path = LastPath(document.ModelSpace.Block).Handle;
+
+            Run(Session(document), "ERASE", new[] { path }, Enter);
+
+            // AutoCAD 2021: the dependency on the path goes, the curve stays with the array, in the frame of its INSERT.
+            CadArrays.Record record = CadArrays.Find(document.Database, insert);
+            Assert.NotNull(record);
+            Assert.Null(record.PathHandle);
+            Assert.Equal(items, Said(Starts(insert)));
+
+            Run(Session(document), "ARRAYEDIT", new[] { insert.Handle }, "I", "30", "4", "X");
+
+            List<GeoPoint3> starts = Starts(LastArray(document.ModelSpace.Block));
+            Assert.Equal(4, starts.Count);
+            Assert.All(starts, p => Assert.Equal(0.0, turned ? p.X : p.Y, 6));
+            Assert.All(starts, p => Assert.InRange(turned ? p.Y : p.X, -1E-6, 200.0));
+
+            Assert.True(document.Undo());
+            Assert.True(document.Undo());
+
+            StandsOnItsPath(document, document.ModelSpace.Block);
+            Assert.True(document.Redo());
+            Assert.Null(CadArrays.Find(document.Database, LastArray(document.ModelSpace.Block)).PathHandle);
+        }
+
+        [Fact]
+        public void TheArrayErasedWithItsPath_LeavesNoActionBehind()
+        {
+            CadDocument document = OnPath();
+
+            Run(Session(document), "ERASE", Every(document), Enter);
+
+            Assert.DoesNotContain(
+                "ACDBASSOCARRAYACTIONBODY\n",
+                document
+                    .Database.ToText()
+                    .Replace("\r", string.Empty)
+                    .Split(new[] { "\nOBJECTS\n" }, StringSplitOptions.None)[1]
+            );
+        }
     }
 }
