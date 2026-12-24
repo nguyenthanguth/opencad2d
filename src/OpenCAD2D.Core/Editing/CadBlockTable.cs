@@ -152,7 +152,6 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The column of a name: the one spelt so, else one that differs in case alone; null for none.</summary>
         /// <summary>
         /// The key of a column's default in <c>unmatched</c>: its name, and for a column whose name an earlier one has too,
         /// the name with its count, <c>Width (2)</c>.
@@ -164,6 +163,7 @@ namespace OpenCAD2D
             return count == 1 ? name : name + " (" + count.ToString(CultureInfo.InvariantCulture) + ")";
         }
 
+        /// <summary>The column of a name: the one spelt so, else one that differs in case alone; null for none.</summary>
         internal static CadBlockTableColumn Named(IEnumerable<CadBlockTableColumn> columns, string name) =>
             columns.FirstOrDefault(c => c.Name == name)
             ?? columns.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));

@@ -61,7 +61,7 @@ namespace OpenCAD2D
         /// <summary>Exact boundary edges (lines, arcs, ellipses, splines) for a loop that carries analytic curve edges; null for a plain corner/bulge or single-curve loop.</summary>
         internal IReadOnlyList<object> Edges { get; set; }
 
-        /// <summary>Whether the loop is an open polyline selected directly, stored as <see cref="DxfHatchLoopTypes.NotClosed"/> with its N-1 edges.</summary>
+        /// <summary>Whether the loop is an open polyline selected directly, or an open object of a block reference (<see cref="Edges"/> then), stored as <see cref="DxfHatchLoopTypes.NotClosed"/> with its own edges.</summary>
         internal bool IsOpen { get; set; }
 
         /// <summary>Whether the loop is the padded bounding box of a TEXT or MTEXT entity.</summary>
@@ -527,8 +527,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Makes the loops of closed objects selected, as HATCH's Select objects takes them: a circle, a closed polyline, a whole
-        /// ellipse or a closed spline each a loop, the depth of each the count of the others round it; the others passed over
-        /// and counted.
+        /// ellipse or a closed spline each a loop, and open ones that meet end to end one loop, the depth of each the count of
+        /// the others round it; the others passed over and counted. A block reference gives a loop for each of its objects, an
+        /// open one a loop of its own, of no area, which is not joined to the others.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="handles">The handles of the objects.</param>
@@ -544,8 +545,8 @@ namespace OpenCAD2D
         ) => LoopsOfObjects(document, handles, tolerance, false, out passed);
 
         /// <summary>
-        /// The same with the open objects of each block reference joined end to end where <paramref name="chain"/> is true, as a
-        /// picked loop that lies outside its area after a change takes the nearest one.
+        /// The same with the open objects of each block reference joined end to end where <paramref name="chain"/> is true, as
+        /// HATCHSETBOUNDARY takes the area they close, and a picked loop that lies outside its area after a change the nearest.
         /// </summary>
         internal static IReadOnlyList<CadBoundaryLoop> LoopsOfObjects(
             CadDocument document,

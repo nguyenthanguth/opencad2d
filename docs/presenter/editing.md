@@ -1116,10 +1116,17 @@ edges and seeds are three-dimensional, `(72 . 1) (10 0.0 0.0 0.0) (11 10.0 0.0 0
 the pattern prompt offers `<Solid>`, choosing `_S` writes `_SOLID` (while `S`/`SOLID` writes `SOLID`), choosing `_U` writes `_U` (while `U`/`_USER` writes `_USER`), and gradients write `SOLID` (Normal), `SOLID,_O` (Outer) or `SOLID,_I` (Ignore) while leaving `Current hatch pattern:` on the non-gradient pattern.
 
 A block reference selected gives a loop for each of its objects, as AutoCAD 2021: a closed one a loop of its own, and an
-open one (a line, an arc, an open polyline) a loop flagged not closed (group 92 = 33), lines that meet ends not being
-joined into one. Point picking still follows what closes an area. A pattern is clipped at such an open line inside a
-closed loop, where AutoCAD 2021 fills past it. A solid or gradient fill leaves out the loose objects of a block that lie in no closed loop, and with nothing else says `Unable to fill the boundary with solid.`, as AutoCAD 2021 does. A hatch of a block
-reference whose block is defined again reads its loops anew when the reference is next moved or changed.
+open one (a line, an arc, an open polyline) a loop flagged not closed (group 92 = 33, 48 inside a closed one), lines that
+meet ends not being joined into one. Point picking still follows what closes an area. SOLID and a gradient keep the open
+loops beside a closed one and fill the closed ones alone; where nothing is closed they say `Unable to fill the boundary with
+solid.` A pattern takes open loops alone, but one line or one arc by itself says `Unable to hatch the boundary.` A hatch
+with an open loop has no area. `recreate Boundary` and HATCHGENERATEBOUNDARY make an open polyline of each open loop.
+HATCHSETBOUNDARY joins the lines of a block that meet ends, as before.
+
+A line inside a closed shape does not cut the pattern, unless lines close an island there. AutoCAD 2021 leaves the middle
+crossing out where a pattern line crosses the loops an odd number of times, so its lines near such an open loop can differ
+from ours. A hatch of a block reference whose block is defined again reads its loops anew when the reference is next moved or
+changed.
 
 The Hatch dialog of HATCH's seTtings and of HATCHEDIT has the same settings in a third column: Gradient colours (One color
 with a Shade to Tint slider, the second swatch hidden, or Two color), Hatch color, Background, Layer and Transparency (Use
@@ -2455,11 +2462,13 @@ nothing.
 A point snapped on an object inside a block reference, or inside a reference nested in one, is tied to it as AutoCAD 2021
 ties it: DIMLINEAR, DIMALIGNED, DIMRADIUS, DIMDIAMETER, DIMANGULAR and DIMREASSOCIATE keep the chain of references and the
 object of the block definition, and the dimension follows a move, turn or scale of the reference, another value of a
-dynamic block, an edit of the block (BEDIT, REFEDIT) and, on an external reference, the reference's own move. A circle in
-a reference scaled unevenly or mirrored is not taken by DIMRADIUS or DIMDIAMETER (`Mirrored or non-uniformly scaled block
-references are not permitted.`). Where a reference already tied is later scaled unevenly, the tie is kept and the points
+dynamic block, an edit of the block (BEDIT, REFEDIT) and, on an external reference, the reference's own move. An
+object of a reference scaled unevenly is not taken by DIMRADIUS, DIMDIAMETER, DIMANGULAR or `Select object` of DIMLINEAR and
+DIMALIGNED (`Mirrored or non-uniformly scaled block references are not permitted.`, AutoCAD's words; one of a mirrored
+reference is taken, as there). Where a reference already tied is later scaled unevenly, the tie is kept and the points
 stay where they are; AutoCAD 2021 moves them to the block's own coordinates. A drawing copied into another one (COPYCLIP,
-WBLOCK, INSERT of a file) does not take ties into blocks with it yet.
+WBLOCK, INSERT of a file) does not take ties into blocks with it yet. XREF Bind lets go the ties into the external
+reference, where AutoCAD 2021 keeps them.
 
 PEDIT (PE) asks AutoCAD 2021's prompts and stores what AutoCAD stores, checked against AutoCAD's own console. A line or an
 arc picked is made a LWPOLYLINE after `Do you want to turn it into one? <Y>`, an arc's from its start counter-clockwise:
@@ -6595,8 +6604,9 @@ A dynamic block reference has the Custom group between Geometry and Misc
 ([`CadProperties.CustomGroup`](xref:OpenCAD2D.CadProperties.CustomGroup)), as AutoCAD's palette: each
 property it shows and the visibility state shown holds, by its name. A visibility state, a lookup's row and a flip's state
 (by the names its parameter gives them, Not flipped and Flipped) are drop-downs; a distance is typed to 4 places, an angle in
-the drawing's AUNITS (a full turn shows as `360` or `400g`, not nought; `CadDynamicBlocks.SetProperty` called from a program
-takes degrees). The distances a grip lists follow LUNITS. Its rows are set by the property's name through
+the drawing's AUNITS, from ANGBASE and the way of ANGDIR, or with a mark of its own (`100g`, `45d30'`, `1.57r`); outside
+decimal degrees a full turn shows as `360d0'` or `400g`, not nought. `CadDynamicBlocks.SetProperty` called from a program takes
+degrees from the X axis. The distances a grip lists follow LUNITS. Its rows are set by the property's name through
 [`CadDynamicBlocks.SetProperty`](xref:OpenCAD2D.CadDynamicBlocks),
 one undo step `Properties`, a value taken to the value set: the panel's Width typed 170 is 150. Misc's Name reads
 the dynamic block's name, not that of the anonymous block the INSERT places.

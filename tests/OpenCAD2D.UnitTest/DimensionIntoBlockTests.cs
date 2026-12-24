@@ -284,6 +284,46 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(All<DxfRadialDimension>(document.ModelSpace));
         }
 
+        [Theory]
+        [InlineData("DIMLINEAR", true)]
+        [InlineData("DIMALIGNED", true)]
+        [InlineData("DIMANGULAR", false)]
+        public void ALineOfAnInsertScaledDifferentlyInXAndY_IsRefusedInAutoCadsWords_AndAskedAgain(
+            string command,
+            bool enter
+        )
+        {
+            Blocks(out CadCommandSession session, out string[] inserts, out _);
+            Run(session, command);
+
+            if (enter)
+            {
+                Run(session, Enter);
+            }
+
+            string asked = session.Prompt.Text;
+            session.FeedPickedObject(inserts[3], P(1050, 800));
+
+            Assert.Contains("Mirrored or non-uniformly scaled block references are not permitted.", session.History);
+            Assert.DoesNotContain("Object selected is not a line, arc or circle.", session.History);
+            Assert.Equal(asked, session.Prompt.Text);
+        }
+
+        [Theory]
+        [InlineData("DIMRADIUS", 20.0)]
+        [InlineData("DIMDIAMETER", 40.0)]
+        public void ACircleOfAMirroredInsert_IsTaken_AsAutoCadTakesIt(string command, double measured)
+        {
+            CadDocument document = Blocks(out CadCommandSession session, out string[] inserts, out string[] lines);
+            Run(session, command);
+            session.FeedPickedObject(inserts[1], P(1870, 530));
+            Run(session, P(1900, 570));
+
+            DxfDimension made = Assert.Single(All<DxfDimension>(document.ModelSpace));
+            Assert.Equal(measured, made.Measurement, 6);
+            TiedInto(document, made.Handle, inserts[1], lines[3]);
+        }
+
         [Fact]
         public void DimAngular_OfTwoLinesInsideAnInsert_IsTiedAndFollowsIt()
         {

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using GeometryHelper.Dxf;
@@ -7360,13 +7361,27 @@ namespace OpenCAD2D
                 }
             }
 
+            // A colour fills the closed loops alone, as AutoCAD 2021 plots it: an open polyline beside one is not filled, and
+            // one inside it cuts nothing out. Open loops alone are filled as their edges lie.
+            bool IsOpen(DxfHatchLoopTypes type) => (type & DxfHatchLoopTypes.NotClosed) != 0;
+            List<double[]> filled = rings;
+            List<DxfHatchLoopTypes> filledTypes = ringTypes;
+
+            if (ringTypes.Exists(IsOpen) && !ringTypes.TrueForAll(IsOpen))
+            {
+                filled = rings.Where((ring, i) => !IsOpen(ringTypes[i])).ToList();
+                filledTypes = ringTypes.Where(type => !IsOpen(type)).ToList();
+            }
+
             if (rings.Count > 1)
             {
                 DxfHatchStyle islands = hatch.HatchStyle;
 
                 if (islands != DxfHatchStyle.Normal)
                 {
+                    bool same = ReferenceEquals(filled, rings);
                     rings = RingsOfStyle(rings, ringTypes, islands);
+                    filled = same ? rings : RingsOfStyle(filled, filledTypes, islands);
                 }
             }
 
@@ -7451,7 +7466,7 @@ namespace OpenCAD2D
                 bool reflected = frame.Matrix.Determinant < 0.0;
                 list.Add(
                     new DisplayGradient2(
-                        rings,
+                        filled,
                         DisplayGradient2.KindOf(hatch.GradientName),
                         angle,
                         hatch.GradientShift,
@@ -7471,7 +7486,7 @@ namespace OpenCAD2D
 
             if (hatch.IsSolidFill)
             {
-                AddFilled(list, rings, style, handle, layerName, hatchFill: true);
+                AddFilled(list, filled, style, handle, layerName, hatchFill: true);
                 return;
             }
 
@@ -7481,7 +7496,7 @@ namespace OpenCAD2D
             {
                 // Past MaxHatchLines (ours; AutoCAD's HPMAXLINES is 100 000), a pattern is drawn as AutoCAD 2021 draws one past
                 // its limit: a solid fill when FILLMODE is 1 (FILLMODE 0 already returned above with extents only).
-                AddFilled(list, rings, style, handle, layerName, hatchFill: true);
+                AddFilled(list, filled, style, handle, layerName, hatchFill: true);
                 return;
             }
 
@@ -7495,7 +7510,7 @@ namespace OpenCAD2D
                 ResolveColor(background, frame, layer, out int bgRgb, out int bgIndex);
                 AddFilled(
                     list,
-                    rings,
+                    filled,
                     PlainStyleOf(bgRgb, style.LineWeight, bgIndex, style.Alpha),
                     handle,
                     layerName,
@@ -7728,7 +7743,7 @@ namespace OpenCAD2D
         {
             if (!_patterns.TryGetValue(hatch, out HatchPattern pattern))
             {
-                pattern = ReadPattern(hatch);
+                pattern = ReadPattern(CutBy(hatch));
                 _patterns[hatch] = pattern;
             }
 
@@ -7889,6 +7904,78 @@ namespace OpenCAD2D
             {
                 return HatchPattern.Boundary;
             }
+        }
+
+        /// <summary>
+        /// The hatch whose loops cut the pattern: itself, or a copy without the loose edges that lie inside its loops and close
+        /// nothing, as the lines of a title block do. The core stops a pattern line at such an edge up to the next loop, where
+        /// AutoCAD 2021 draws it on; four lines that close an island are kept.
+        /// </summary>
+        private DxfHatch CutBy(DxfHatch hatch)
+        {
+            var open = new List<int>();
+            var starts = new List<GeoPoint3>();
+            var ends = new List<GeoPoint3>();
+            var single = new List<bool>();
+
+            for (int i = 0; i < hatch.NumberOfLoops; i++)
+            {
+                DxfHatchLoopTypes type = hatch.LoopTypeAt(i);
+
+                if (
+                    (type & DxfHatchLoopTypes.NotClosed) == 0
+                    || (type & (DxfHatchLoopTypes.External | DxfHatchLoopTypes.Outermost)) == DxfHatchLoopTypes.External
+                )
+                {
+                    continue;
+                }
+
+                DxfHatchLoop loop = hatch.GetLoopAt(i);
+                var chain = new List<double>();
+
+                if (loop.IsPolyline)
+                {
+                    FlattenInto(loop.Polyline, Affine2.Identity, chain);
+                }
+                else
+                {
+                    foreach (object curve in loop.Curves)
+                    {
+                        FlattenInto(curve, Affine2.Identity, chain);
+                    }
+                }
+
+                if (chain.Count >= 4)
+                {
+                    open.Add(i);
+                    starts.Add(new GeoPoint3(chain[0], chain[1], 0.0));
+                    ends.Add(new GeoPoint3(chain[chain.Count - 2], chain[chain.Count - 1], 0.0));
+                    single.Add(!loop.IsPolyline && loop.Curves.Count == 1);
+                }
+            }
+
+            if (!single.Contains(true))
+            {
+                return hatch;
+            }
+
+            var closing = new HashSet<int>(
+                CadBoundaryFinder
+                    .ChainClosedLoops(starts, ends, GeometryHelper.Tolerance.Default.EqualPoint)
+                    .SelectMany(chain => chain)
+                    .Select(piece => piece.Index)
+            );
+            var cut = (DxfHatch)hatch.Clone();
+
+            for (int k = open.Count - 1; k >= 0; k--)
+            {
+                if (single[k] && !closing.Contains(k))
+                {
+                    cut.RemoveLoopAt(open[k]);
+                }
+            }
+
+            return cut;
         }
 
         private enum HatchPatternKind

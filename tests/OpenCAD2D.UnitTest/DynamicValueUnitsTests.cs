@@ -40,6 +40,68 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("200g", Custom(document, insert, "Angle1"));
         }
 
+        [Theory]
+        [InlineData((short)0, "90.00")]
+        [InlineData((short)1, "90d0'")]
+        [InlineData((short)2, "100.00g")]
+        [InlineData((short)3, "1.57r")]
+        [InlineData((short)4, "N")]
+        public void AnAngleTypedAsItIsShown_LeavesTheBlockAsItIs(short aunits, string shown)
+        {
+            CadDocument document = Needle(aunits, out string insert);
+
+            Assert.Equal(shown, Custom(document, insert, "Angle1"));
+            Assert.True(CadDynamicBlocks.SetTypedProperty(document, new[] { insert }, "Angle1", shown).Succeeded);
+            Assert.Equal(Math.PI / 2.0, Radians(document, insert), 2);
+        }
+
+        [Theory]
+        [InlineData((short)0)]
+        [InlineData((short)2)]
+        public void AnAngleIsTypedWithTheMarkOfItsUnits_WhateverAunits(short aunits)
+        {
+            CadDocument document = Needle(aunits, out string insert);
+
+            foreach (string typed in new[] { "50g", "45d0'0\"", "0.7853981633974483r" })
+            {
+                Assert.True(CadDynamicBlocks.SetTypedProperty(document, new[] { insert }, "Angle1", "10d").Succeeded);
+                Assert.True(CadDynamicBlocks.SetTypedProperty(document, new[] { insert }, "Angle1", typed).Succeeded);
+                Assert.Equal(Math.PI / 4.0, Radians(document, insert), 9);
+            }
+        }
+
+        [Theory]
+        [InlineData((short)0, "0.00", "30")]
+        [InlineData((short)2, "0.00g", "30d")]
+        public void AnAngleIsTypedFromAngbase_AndTheWayOfAngdir_AsItIsShown(short aunits, string shown, string thirty)
+        {
+            CadDocument document = Needle(aunits, out string insert);
+            document.Database.Angbase = Math.PI / 2.0;
+            document.Database.Angdir = true;
+
+            Assert.Equal(shown, Custom(document, insert, "Angle1"));
+            Assert.True(CadDynamicBlocks.SetTypedProperty(document, new[] { insert }, "Angle1", shown).Succeeded);
+            Assert.Equal(Math.PI / 2.0, Radians(document, insert), 9);
+
+            Assert.True(CadDynamicBlocks.SetTypedProperty(document, new[] { insert }, "Angle1", thirty).Succeeded);
+            Assert.Equal(Math.PI / 3.0, Radians(document, insert), 9);
+        }
+
+        private static CadDocument Needle(short aunits, out string insert)
+        {
+            CadDocument document = CadDocument.From(DynamicBlockDrawings.Needle(out insert), "needle.dxf");
+            Assert.True(CadDynamicBlocks.SetProperty(document, new[] { insert }, "Angle1", "90").Succeeded);
+            document.Database.Aunits = aunits;
+            document.Database.Auprec = 2;
+            return document;
+        }
+
+        private static double Radians(CadDocument document, string insert) =>
+            (double)
+                ((DxfBlockReference)document.FindEntity(insert))
+                    .DynamicBlockReferencePropertyCollection.Single(p => p.PropertyName == "Angle1")
+                    .Value;
+
         [Fact]
         public void TheDistancesOfATableGripsList_FollowLunits()
         {

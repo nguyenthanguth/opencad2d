@@ -47,7 +47,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.False(refused.Succeeded);
             Assert.Equal(
-                "The property Width is read only, as AutoCAD keeps it: the block properties table holds it. Set Block Table1 to a row.",
+                "The property Width is read only, as AutoCAD keeps it: the block properties table holds it. Set Block Table1 to a row. A row is given by its place from 0.",
                 refused.Message
             );
             Assert.Equal(100.0, (double)ValueOf(document, insert, "Width"), 9);

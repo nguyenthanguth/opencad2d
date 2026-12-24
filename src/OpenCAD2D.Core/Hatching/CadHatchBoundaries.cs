@@ -489,7 +489,8 @@ namespace OpenCAD2D
         /// <summary>
         /// The boundary entities of loop <paramref name="loopIndex"/> of <paramref name="hatch"/>, in no drawing yet:
         /// a circle (when <paramref name="wholeCircle"/> is true) or closed polyline for plain polyline/line+arc loops,
-        /// a <see cref="DxfEllipse"/> or <see cref="DxfSpline"/> for single-curve loops, or individual polylines and
+        /// a <see cref="DxfEllipse"/> or <see cref="DxfSpline"/> for single-curve loops, an open polyline of two vertices for an
+        /// open loop of one line or arc, or individual polylines and
         /// ellipses/splines for composite curve loops (matching AutoCAD 2021 HATCHGENERATEBOUNDARY and -HATCHEDIT recreate
         /// Boundary). Null when the hatch is tilted or the loop cannot be converted.
         /// </summary>
@@ -549,6 +550,13 @@ namespace OpenCAD2D
                         return new List<DxfEntity> { EllipseOf(ellipse) };
                     case GeoSpline3 spline:
                         return new List<DxfEntity> { SplineOf(spline, tolerance) };
+                    // An open loop of one line or arc, as HATCH of a block reference makes them.
+                    case GeoLine3 line:
+                        return new List<DxfEntity> { SegmentPolyline(line.StartPoint, line.EndPoint, 0.0) };
+                    case GeoArc3 arc:
+                        return new List<DxfEntity> { EdgePolyline(new GeoEdge3(arc)) };
+                    case GeoEdge3 edge:
+                        return new List<DxfEntity> { EdgePolyline(edge) };
                     default:
                         return null;
                 }
@@ -941,6 +949,8 @@ namespace OpenCAD2D
         /// Measures a hatch's filled area matching AutoCAD 2021's <c>AREA</c>: <see cref="DxfHatchLoopTypes.Textbox"/>
         /// mask loops are excluded (both inside an outer boundary and when moved outside as <c>External | Textbox</c>).
         /// </summary>
+        /// <exception cref="InvalidOperationException">Thrown when a loop is not closed: the hatch has no area then, as AutoCAD
+        /// 2021 says of one.</exception>
         internal static double MeasureArea(DxfHatch hatch)
         {
             int count = hatch.NumberOfLoops;
@@ -954,10 +964,12 @@ namespace OpenCAD2D
 
             for (int i = 0; i < count; i++)
             {
-                if ((hatch.LoopTypeAt(i) & DxfHatchLoopTypes.Textbox) != 0)
+                DxfHatchLoopTypes type = hatch.LoopTypeAt(i);
+                hasTextbox |= (type & DxfHatchLoopTypes.Textbox) != 0;
+
+                if ((type & DxfHatchLoopTypes.NotClosed) != 0)
                 {
-                    hasTextbox = true;
-                    break;
+                    throw new InvalidOperationException("The hatch has a loop that is not closed, so it has no area.");
                 }
             }
 

@@ -219,7 +219,7 @@ namespace OpenCAD2D
                             c.Input.ViewportHandle != null
                                 ? c.Document.FindEntity(c.Input.ViewportHandle) as DxfViewport
                                 : null;
-                        DxfEntity picked = Dimensioned(c, vp, inside, out _);
+                        DxfEntity picked = Dimensioned(c, vp, inside, out bool scaled);
                         GeoPoint2? pickedAt = c.Input.IsPickedAt
                             ? (vp != null ? CadViewports.ToModel(vp, c.Input.Point) : c.Input.Point)
                             : (GeoPoint2?)null;
@@ -238,7 +238,11 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write("Object selected is not a line, arc or circle.");
+                        c.Write(
+                            scaled && picked is DxfBlockReference
+                                ? CadDimAssociation.NotPermitted
+                                : "Object selected is not a line, arc or circle."
+                        );
                     }
                 }
 
@@ -1283,7 +1287,7 @@ namespace OpenCAD2D
                         c.Input.ViewportHandle != null
                             ? c.Document.FindEntity(c.Input.ViewportHandle) as DxfViewport
                             : null;
-                    DxfEntity candidate = Dimensioned(c, at, inside, out _);
+                    DxfEntity candidate = Dimensioned(c, at, inside, out bool scaled);
 
                     if (IsAngularObject(candidate))
                     {
@@ -1292,7 +1296,11 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    c.Write("Object selected is not a line, arc or circle.");
+                    c.Write(
+                        scaled && candidate is DxfBlockReference
+                            ? CadDimAssociation.NotPermitted
+                            : "Object selected is not a line, arc or circle."
+                    );
                     continue;
                 }
 

@@ -449,8 +449,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets what a visibility, a lookup or a block table grip lists when clicked, as AutoCAD's list at the grip: the values
         /// allowed, in the parameter's order, and the one the INSERT shows, ticked; of a block table its rows, each its cells
-        /// parted by commas, a number to 4 places, as "100.0000, 50.0000", the row the INSERT shows ticked, none where it shows
-        /// none.
+        /// parted by commas, a distance in the drawing's units (LUNITS and LUPREC), as "100.0000, 50.0000", the row the INSERT
+        /// shows ticked, none where it shows none.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="handle">The handle of the INSERT.</param>
@@ -581,9 +581,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The rows of the block properties table of an INSERT's dynamic block as the list at its grip names them: the cells of
-        /// each, a number to 4 places as the palette writes a distance, an angle in the drawing's angle units (AUNITS and AUPREC),
-        /// parted by commas. A table of Width and Height of the rows 100 by 50 and 200 by 80 lists "100.0000, 50.0000" and
-        /// "200.0000, 80.0000".
+        /// each, a distance in the drawing's units (LUNITS and LUPREC), an angle in its angle units (AUNITS and AUPREC), parted
+        /// by commas. A table of Width and Height of the rows 100 by 50 and 200 by 80 lists "100.0000, 50.0000" and
+        /// "200.0000, 80.0000" where LUNITS is 2 and LUPREC 4.
         /// </summary>
         private static IReadOnlyList<string> RowsOf(DxfDatabase database, DxfBlockReference insert)
         {
@@ -930,8 +930,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// <see cref="SetProperty"/> of a value typed into Properties, which shows an angle in the drawing's units (AUNITS):
-        /// 100 typed where AUNITS is 2 is 100 grads. <see cref="SetProperty"/> itself takes an angle in degrees.
+        /// <see cref="SetProperty"/> of a value typed into Properties, an angle read as Properties shows it: in the drawing's
+        /// units (AUNITS) or with the mark of its own (100g, 45d30', 1.57r), from ANGBASE and clockwise with ANGDIR 1. 100 typed
+        /// where AUNITS is 2 is 100 grads. <see cref="SetProperty"/> itself takes an angle in degrees from the X axis.
         /// </summary>
         internal static CadEditResult SetTypedProperty(
             CadDocument document,
@@ -940,18 +941,17 @@ namespace OpenCAD2D
             string typed
         )
         {
-            int aunits = document.Database.Aunits;
+            DxfDatabase database = document.Database;
 
             if (
-                aunits != 0
-                && handles.Any(h =>
+                handles.Any(h =>
                     document.FindEntity(h) is DxfBlockReference insert
-                    && Find(insert, name)?.UnitsType == DxfDynamicBlockReferencePropertyUnitsType.Angular
-                )
-                && CadUnits.TryAngle(typed, aunits, out double radians)
+                    && FindVisible(insert, name)?.UnitsType == DxfDynamicBlockReferencePropertyUnitsType.Angular
+                ) && CadUnits.TryAngle(typed, database.Aunits, out double radians)
             )
             {
-                typed = (radians * 180.0 / Math.PI).ToString("R", CultureInfo.InvariantCulture);
+                double direction = CadUnits.ToDirection(radians, database.Angbase, database.Angdir);
+                typed = (direction * 180.0 / Math.PI).ToString("R", CultureInfo.InvariantCulture);
             }
 
             return SetProperty(document, handles, name, typed);
