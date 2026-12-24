@@ -1791,6 +1791,11 @@ namespace OpenCAD2D.Lisp
             LispEntityData.Apply(item.Type, record, changes);
             LispEntityData.KeepFlatPoints(recordBefore, record);
 
+            if (IsDimensionType(item.Type) && changes.Exists(p => p.Key == 70))
+            {
+                KeepDimensionKind(entity as DxfDimension, recordBefore, record);
+            }
+
             // A spline of fit points is fitted to them again, whatever knots the list gives. Knots that fall in one of control
             // points make no spline: AutoCAD 2021 refuses a file that has them ("Bad spline data").
             if (
@@ -2544,6 +2549,30 @@ namespace OpenCAD2D.Lisp
         /// <summary>Whether a group is a negative number of vertices (90) of an LWPOLYLINE.</summary>
         private static bool IsNegativeVertexCount(KeyValuePair<int, object> pair) =>
             pair.Key == 90 && pair.Value is int count && count < 0;
+
+        /// <summary>
+        /// Of the group 70 <c>entmod</c> is given for a dimension AutoCAD 2021 keeps whether the words were put by hand (128)
+        /// and which axis an ordinate measures (64): the type stays what it was, and the picture drawn is the dimension's own
+        /// (32), without which a move leaves it behind.
+        /// </summary>
+        private static void KeepDimensionKind(
+            DxfDimension dimension,
+            List<KeyValuePair<int, object>> before,
+            List<KeyValuePair<int, object>> record
+        )
+        {
+            int at = record.FindIndex(p => p.Key == 70);
+            int wasAt = before.FindIndex(p => p.Key == 70);
+
+            if (at < 0 || wasAt < 0 || !(record[at].Value is int given) || !(before[wasAt].Value is int was))
+            {
+                return;
+            }
+
+            int kept = dimension is DxfOrdinateDimension ? 128 | 64 : 128;
+            int own = dimension?.DimBlock?.IsAnonymous == true ? 32 : was & 32;
+            record[at] = new KeyValuePair<int, object>(70, (was & 15) | (given & kept) | own);
+        }
 
         /// <summary>Whether a type is one of the three records a dimension is, the arc length and jogged radius ones their own.</summary>
         private static bool IsDimensionType(string type) =>

@@ -47,6 +47,9 @@ namespace OpenCAD2D
 
             if (lacks && dimension.Annotative == DxfAnnotativeStates.True)
             {
+                // One whose style nothing can be drawn with throws here, before anything of it is changed.
+                DxfDimStyleTableRecord style = dimension.GetDimstyleData();
+                Picture(dimension, style, style.Dimtxt);
                 give();
                 block = dimension.DimBlock;
                 lacks = false;
@@ -153,33 +156,23 @@ namespace OpenCAD2D
                 return;
             }
 
-            HashSet<string> sharedPictures = CadPropertyEditor.SharedPictures(database);
-
             // A drawing of R12 opened as it is stored has no subclass markers, and is left as it is.
-            if (database.File.HasMarkers)
+            if (database.File.HasMarkers && unmarked.Count > 0)
             {
-                foreach (DxfDimension dimension in unmarked)
-                {
-                    if (!sharedPictures.Contains(dimension.DimBlock.Name))
-                    {
-                        dimension.DimBlock = dimension.DimBlock;
-                    }
-                }
+                MarkOwnPictures(database, unmarked);
             }
 
+            HashSet<string> sharedPictures =
+                missing.Count > 0 ? CadPropertyEditor.SharedPictures(database) : new HashSet<string>();
             int last = -1;
 
             foreach (DxfDimension dimension in missing)
             {
-                // The mark of an arc length dimension is of the linetype Continuous, which AutoCAD adds to a drawing without it.
-                bool added =
-                    dimension is DxfArcDimension
-                    && database.File.TableItem("LTYPE") != null
-                    && !database.LinetypeTable.Has("Continuous");
-
                 try
                 {
-                    if (added)
+                    // The mark of an arc length dimension is of the linetype Continuous, which AutoCAD adds to any drawing
+                    // without it.
+                    if (dimension is DxfArcDimension && database.File.TableItem("LTYPE") != null)
                     {
                         CadDrawingFile.AddContinuous(database);
                     }
@@ -187,7 +180,14 @@ namespace OpenCAD2D
                     void Give()
                     {
                         last = last < 0 ? LastPictureNumber(database) : last;
-                        GiveMissingBlock(database, dimension, ++last);
+
+                        // A dimension that shared an empty block was given one the table named, which may be the next number.
+                        do
+                        {
+                            last++;
+                        } while (database.BlockTable.Has(PictureName(last)));
+
+                        GiveMissingBlock(database, dimension, last);
                     }
 
                     // The block drawn is the dimension's own (flag 32 of group 70), as AutoCAD writes it: a move takes it along.
@@ -210,18 +210,46 @@ namespace OpenCAD2D
                     {
                         part.Erase();
                     }
-
-                    if (added)
-                    {
-                        database.LinetypeTable["Continuous"].Erase();
-                    }
                 }
             }
         }
 
         /// <summary>
-        /// The highest number of a <c>*D</c> the drawing has a block of, or a dimension or one of its annotation scale
-        /// contexts names. The table's own naming reads the whole file for each block while the file names blocks it has not:
+        /// Marks the picture of each dimension its own (flag 32 of group 70) where nothing else of the drawing is drawn by it:
+        /// no other dimension, in a layout or a block, no INSERT and no annotation scale context of another dimension.
+        /// </summary>
+        private static void MarkOwnPictures(DxfDatabase database, List<DxfDimension> unmarked)
+        {
+            Dictionary<string, int> drawn = database.File.UsageOfRecords().Drawn;
+            var ofOthers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfDimension dimension in CadPropertyEditor.ActiveDimensions(database))
+            {
+                string own = dimension.Item.File.ValueOf(dimension.Item, 2)?.Trim();
+
+                foreach ((string Key, string Block, bool Default) context in ContextPictureNames(dimension))
+                {
+                    if (context.Block != null && !string.Equals(context.Block, own, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ofOthers.Add(context.Block);
+                    }
+                }
+            }
+
+            foreach (DxfDimension dimension in unmarked)
+            {
+                DxfBlockTableRecord block = dimension.DimBlock;
+
+                if (drawn.TryGetValue(block.Name, out int uses) && uses == 1 && !ofOthers.Contains(block.Name))
+                {
+                    dimension.DimBlock = block;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The highest number of a <c>*D</c> the drawing has a block of, or an INSERT, a dimension or one of its annotation
+        /// scale contexts names. The table's own naming reads the whole file for each block while the file names blocks it has not:
         /// 41 s for 5 000 dimensions.
         /// </summary>
         private static int LastPictureNumber(DxfDatabase database)
@@ -233,10 +261,13 @@ namespace OpenCAD2D
                 last = Math.Max(last, PictureNumber(block.Name));
             }
 
+            foreach (string name in database.File.UsageOfRecords().Drawn.Keys)
+            {
+                last = Math.Max(last, PictureNumber(name));
+            }
+
             foreach (DxfDimension dimension in CadPropertyEditor.ActiveDimensions(database))
             {
-                last = Math.Max(last, PictureNumber(dimension.Item.File.ValueOf(dimension.Item, 2)?.Trim()));
-
                 foreach ((string Key, string Block, bool Default) context in ContextPictureNames(dimension))
                 {
                     last = Math.Max(last, PictureNumber(context.Block));
@@ -252,11 +283,7 @@ namespace OpenCAD2D
         /// </summary>
         private static void GiveMissingBlock(DxfDatabase database, DxfDimension dimension, int number)
         {
-            var own = new DxfBlockTableRecord
-            {
-                Name = "*D" + number.ToString(CultureInfo.InvariantCulture),
-                MadeFlags = 1,
-            };
+            var own = new DxfBlockTableRecord { Name = PictureName(number), MadeFlags = 1 };
             database.BlockTable.AddAnonymous(own);
             dimension.DimBlock = own;
 
@@ -314,6 +341,9 @@ namespace OpenCAD2D
                 yield return (entry.Key, block, isDefault);
             }
         }
+
+        /// <summary>The name of an anonymous picture block of a number: <c>*D7</c>.</summary>
+        private static string PictureName(int number) => "*D" + number.ToString(CultureInfo.InvariantCulture);
 
         /// <summary>The number of an anonymous picture block's name, 7 for <c>*D7</c>; 0 for any other name.</summary>
         private static int PictureNumber(string name) =>

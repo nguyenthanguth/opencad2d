@@ -38,18 +38,20 @@ namespace OpenCAD2D.UnitTest
         }
 
         private static DxfDimension Make(string kind, DxfDimStyleTableRecord style) =>
-            kind == "ARC_DIMENSION"
+            kind == "DIMENSION" ? new DxfRotatedDimension(0.0, P(0, 200), P(100, 230), P(100, 260), "", style)
+            : kind == "ORDINATE" ? new DxfOrdinateDimension(true, P(500, 200), P(500, 250), "", style)
+            : kind == "ARC_DIMENSION"
                 ? new DxfArcDimension(P(600, 0), P(650, 0), P(550, 0), P(645, 77.94228634059948), "", style)
-                : (DxfDimension)
-                    new DxfRadialDimensionLarge(
-                        P(600, 0),
-                        P(550.0431966814719, -2.077932191843597),
-                        P(600, -150),
-                        P(599.0638480854395, -75.03893884457169),
-                        Math.PI / 4.0,
-                        "",
-                        style
-                    );
+            : (DxfDimension)
+                new DxfRadialDimensionLarge(
+                    P(600, 0),
+                    P(550.0431966814719, -2.077932191843597),
+                    P(600, -150),
+                    P(599.0638480854395, -75.03893884457169),
+                    Math.PI / 4.0,
+                    "",
+                    style
+                );
 
         private static GeometryHelper.Geometry.GeoPoint3 P(double x, double y) =>
             new GeometryHelper.Geometry.GeoPoint3(x, y, 0.0);
@@ -107,6 +109,35 @@ namespace OpenCAD2D.UnitTest
                 stream.Position = 0;
                 Assert.Equal(2, CadDocument.Open(stream).Database.ModelSpace.OfType<DxfDimension>().Count());
             }
+        }
+
+        // AutoCAD 2021 keeps of the 70 entmod is given the 128 of words put by hand and the 64 of an ordinate's axis alone. The
+        // 32 taken away, MOVE left the picture behind.
+        [Theory]
+        [InlineData("LARGE_RADIAL_DIMENSION", 1, 41)]
+        [InlineData("LARGE_RADIAL_DIMENSION", 128, 169)]
+        [InlineData("ARC_DIMENSION", 0, 37)]
+        [InlineData("DIMENSION", 1, 32)]
+        [InlineData("DIMENSION", 128, 160)]
+        [InlineData("DIMENSION", 64, 32)]
+        [InlineData("ORDINATE", 70, 102)]
+        [InlineData("ORDINATE", 6, 38)]
+        public void Entmod_KeepsTheTypeOfADimensionAndItsPictureItsOwn(string kind, int given, int listed)
+        {
+            CadCommandSession session = NewSession(kind);
+
+            session.Feed("(entmod (subst '(70 . " + given + ") (assoc 70 l) l))");
+
+            Assert.Equal("(70 . " + listed + ")", Ask(session, "(assoc 70 (entget (entlast)))"));
+            double Words() =>
+                Assert
+                    .Single(session.Document.Database.ModelSpace.OfType<DxfDimension>())
+                    .DimBlock.OfType<DxfMText>()
+                    .Single(w => !w.IsErased)
+                    .Location.Y;
+            double before = Words();
+            session.Feed("(command \"_.MOVE\" \"_ALL\" \"\" \"0,0\" \"0,500\")");
+            Assert.Equal(before + 500.0, Words(), 3);
         }
 
         // AutoCAD 2021 keeps of the group 70 given only the bit of words put by hand (128): type 9 and its own block (32).

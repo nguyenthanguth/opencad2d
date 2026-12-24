@@ -500,6 +500,189 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(diameter ? -40.0 : 40.0, words.Location.Y, 6);
         }
 
+        /// <summary>The text of a drawing without its linetype Continuous.</summary>
+        private static string WithoutContinuous(string text)
+        {
+            int name = text.IndexOf("\n2\nContinuous\n", StringComparison.OrdinalIgnoreCase);
+            int start = text.LastIndexOf("\n0\nLTYPE\n", name, StringComparison.Ordinal);
+            int end = new[] { "\n0\nLTYPE\n", "\n0\nENDTAB\n" }
+                .Select(next => text.IndexOf(next, name, StringComparison.Ordinal))
+                .Where(at => at >= 0)
+                .Min();
+            return text.Remove(start, end - start);
+        }
+
+        /// <summary>The text of a drawing whose styles have a DIMDSEP no measurement can be written with.</summary>
+        private static string WithBadSeparator(string text)
+        {
+            const string Marker = "AcDbDimStyleTableRecord\n";
+            return text.Insert(text.IndexOf(Marker, StringComparison.Ordinal) + Marker.Length, "278\n10\n");
+        }
+
+        /// <summary>The ENTITIES section of a drawing, and the picture each annotation scale context names.</summary>
+        private static string EntitiesAndContexts(string text)
+        {
+            text = text.Replace("\r", string.Empty);
+            int start = text.IndexOf("\nENTITIES\n", StringComparison.Ordinal);
+            IEnumerable<string> contexts = System
+                .Text.RegularExpressions.Regex.Matches(text, "AcDbDimensionObjectContextData\n *2\n.*\n")
+                .Cast<System.Text.RegularExpressions.Match>()
+                .Select(match => match.Value);
+            return text.Substring(start, text.IndexOf("\nOBJECTS\n", start, StringComparison.Ordinal) - start)
+                + string.Concat(contexts);
+        }
+
+        // The linetype was to be taken back where the arc length could not be drawn, and Continuous is one no drawing gives
+        // back: the drawing was refused whole.
+        [Fact]
+        public void A_drawing_with_no_linetype_Continuous_opens_where_its_arc_length_cannot_be_drawn()
+        {
+            string text = Encoding.UTF8.GetString(Dxf(Drawing(), Without.EntitiesAndStyle));
+
+            CadDocument document = Open(Encoding.UTF8.GetBytes(WithoutContinuous(WithBadSeparator(text))));
+
+            Assert.Equal(9, In(document.Database.ModelSpace).Count);
+        }
+
+        // An annotative dimension is given its block before the picture is made.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_dimension_that_cannot_be_drawn_is_left_as_it_was(bool annotative)
+        {
+            CadDocument made = CadDocument.From(new DxfDatabase("AC1032"), "left.dxf");
+            DxfDimension dimension = WithBlock(
+                made.Database,
+                Dimensions(made.Database.DimStyleTable["Standard"])[0],
+                made.Database.ModelSpace
+            );
+
+            if (annotative)
+            {
+                Assert.Null(CadCommands.MakeDimensionAnnotative(made.Database, dimension, true));
+            }
+
+            string text = WithBadSeparator(Encoding.UTF8.GetString(Dxf(made.Database, Without.Name)));
+            DxfDatabase before = DxfDatabase.Open(new MemoryStream(Encoding.UTF8.GetBytes(text)));
+
+            DxfDatabase opened = Open(Encoding.UTF8.GetBytes(text)).Database;
+
+            Assert.Equal(0, Count(Assert.Single(In(opened.ModelSpace))));
+            Assert.Equal(before.BlockTable.Select(b => b.Name), opened.BlockTable.Select(b => b.Name));
+            Assert.Equal(EntitiesAndContexts(before.ToText()), EntitiesAndContexts(opened.ToText()));
+        }
+
+        [Fact]
+        public void Pictures_given_to_dimensions_with_none_and_to_those_that_share_one_have_a_name_each()
+        {
+            DxfDatabase drawing = Drawing(database =>
+            {
+                DxfDimStyleTableRecord style = database.DimStyleTable["Standard"];
+                WithBlock(database, Dimensions(style)[0], database.ModelSpace);
+                DxfDimension first = WithBlock(database, Dimensions(style)[1], database.ModelSpace);
+                DxfDimension second = Dimensions(style)[1];
+                second.DimBlock = first.DimBlock;
+                database.ModelSpace.AppendEntity(second);
+                WithBlock(database, Dimensions(style)[0], database.ModelSpace);
+                WithBlock(database, Dimensions(style)[0], database.ModelSpace);
+            });
+            string text = Encoding.UTF8.GetString(Dxf(drawing, Without.EntitiesAndStyle));
+
+            foreach (string name in new[] { "*D1", "*D3", "*D4" })
+            {
+                int record = text.IndexOf("AcDbDimension\n", StringComparison.Ordinal);
+
+                while (text.IndexOf("\n2\n" + name + "\n", record, StringComparison.Ordinal) is int at && at >= 0)
+                {
+                    text = text.Remove(at, ("\n2\n" + name).Length);
+                }
+            }
+
+            DxfDatabase opened = Open(Encoding.UTF8.GetBytes(text)).Database;
+            List<DxfDimension> dimensions = In(opened.ModelSpace);
+
+            Assert.Equal(5, dimensions.Count);
+            Assert.Equal(5, dimensions.Select(d => d.DimBlock.Name).Distinct().Count());
+            Assert.Equal(new[] { 10, 10, 10, 10, 10 }, dimensions.Select(Count).ToArray());
+            Assert.Equal(opened.BlockTable.Count(), opened.BlockTable.Select(b => b.Name).Distinct().Count());
+        }
+
+        [Fact]
+        public void A_picture_is_not_numbered_as_a_block_that_is_not_there_and_an_insert_names()
+        {
+            DxfDatabase drawing = Drawing(database =>
+            {
+                WithBlock(database, Dimensions(database.DimStyleTable["Standard"])[0], database.ModelSpace);
+                var block = new DxfBlockTableRecord { Name = "ZZ" };
+                database.BlockTable.Add(block);
+                database.ModelSpace.AppendEntity(new DxfBlockReference(P(0, 0), block));
+            });
+            string text = Encoding.UTF8.GetString(Dxf(drawing, Without.Name));
+            string named = text.Replace("AcDbBlockReference\n2\nZZ\n", "AcDbBlockReference\n2\n*D1\n");
+            Assert.NotEqual(text, named);
+
+            DxfDatabase opened = Open(Encoding.UTF8.GetBytes(named)).Database;
+
+            Assert.Equal("*D2", Assert.Single(In(opened.ModelSpace)).DimBlock.Name);
+        }
+
+        // Marked its own, a picture goes with a move of the dimension, and an INSERT or another dimension drawn by it would
+        // change with it.
+        [Theory]
+        [InlineData("alone", true)]
+        [InlineData("insert", false)]
+        [InlineData("context", false)]
+        [InlineData("definition", false)]
+        [InlineData("layout", false)]
+        public void A_picture_of_the_file_is_marked_a_dimensions_own_only_where_nothing_else_is_drawn_by_it(
+            string user,
+            bool own
+        )
+        {
+            CadDocument made = CadDocument.From(new DxfDatabase("AC1032"), "own.dxf");
+            DxfDatabase database = made.Database;
+            DxfDimStyleTableRecord style = database.DimStyleTable["Standard"];
+            DxfDimension dimension = WithBlock(database, Dimensions(style)[0], database.ModelSpace);
+            Assert.True(CadCommands.Redraw(dimension, database));
+            DxfBlockTableRecord picture = dimension.DimBlock;
+
+            if (user == "insert")
+            {
+                database.ModelSpace.AppendEntity(new DxfBlockReference(P(0, 0), picture));
+            }
+            else if (user == "context")
+            {
+                DxfDimension other = WithBlock(database, Dimensions(style)[0], database.ModelSpace);
+                Assert.Null(CadCommands.MakeDimensionAnnotative(database, other, true));
+                Assert.Equal(new[] { "*D1", "*D2" }, new[] { picture.Name, other.DimBlock.Name });
+            }
+            else if (user != "alone")
+            {
+                var block = new DxfBlockTableRecord { Name = "DEF" };
+                database.BlockTable.Add(block);
+                DxfDimension other = Dimensions(style)[0];
+                other.DimBlock = picture;
+                (user == "layout" ? database.PaperSpace : block).AppendEntity(other);
+            }
+
+            // Entities takes nothing away where the pictures are drawn.
+            string text = Encoding.UTF8.GetString(Dxf(database, Without.Entities));
+            text = text.Replace("AcDbDimensionObjectContextData\n2\n*D2\n", "AcDbDimensionObjectContextData\n2\n*D1\n");
+            Assert.Contains("\n70\n32\n", text);
+            text = text.Replace("\n70\n32\n", "\n70\n0\n");
+
+            DxfDatabase opened = Open(Encoding.UTF8.GetBytes(text)).Database;
+            string saved = Encoding.UTF8.GetString(Dxf(opened, Without.Entities));
+
+            int record = saved.IndexOf(
+                "\nAcDbDimension\n",
+                saved.IndexOf("\nENTITIES\n", StringComparison.Ordinal),
+                StringComparison.Ordinal
+            );
+            int flags = saved.IndexOf("\n70\n", record, StringComparison.Ordinal) + "\n70\n".Length;
+            Assert.Equal(own ? "32" : "0", saved.Substring(flags, saved.IndexOf('\n', flags) - flags));
+        }
+
         // AutoCAD 2021 takes an empty block of an R12 file for the picture; eTransmit opens such a file as it is stored.
         [Fact]
         public void An_R12_drawing_opened_as_it_is_stored_keeps_its_empty_blocks()

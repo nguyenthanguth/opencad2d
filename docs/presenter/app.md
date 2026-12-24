@@ -513,8 +513,9 @@ dimension shows nothing, as in AutoCAD, until it is edited.
 It is done in model space and in the layouts. A dimension inside a block definition or an external reference is left as it is, and
 is drawn when EXPLODE puts it into a space. Opening does not mark the drawing changed and leaves nothing to undo; a save writes
 the pictures. Annotative dimensions get a block each, past every number the drawing and their scale contexts name. A picture
-that cannot be drawn is logged, and the drawing opens without it. A picture that came with the file, is one dimension's alone
-and lacks flag 32 of group 70 is given the flag, so that MOVE takes it along as in AutoCAD; `entget` and a save then show the
+that cannot be drawn is logged, and the drawing opens without it. A picture that came with the file, by which nothing but its
+dimension is drawn (no other dimension or scale of one, no INSERT), and that lacks flag 32 of group 70 is given the flag, so
+that MOVE takes it along as in AutoCAD; `entget` and a save then show the
 flag, which AutoCAD leaves out. A drawing of 5 000 such linear dimensions opens in about 2.5 s on .NET Framework 4.8 and 1.2 s on .NET 10, against
 0.45 s and 0.3 s with their pictures.
 
