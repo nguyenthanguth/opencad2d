@@ -301,13 +301,10 @@ namespace OpenCAD2D
             if (!editor.IsCurrentDrawing)
             {
                 // The dimensions of the space tied into the INSERTs of the block follow what was saved, a step the save merges.
-                var saved = new CadEditRecord(
-                    CadEditRecordKind.TableChanged,
-                    null,
-                    "Redefine block",
-                    null,
-                    editor.Name
-                );
+                var saved = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, editor.Name)
+                {
+                    RedrawsUsersOfBlock = !editor.Space.Block.IsDynamicBlock,
+                };
                 ApplyEdit("BSAVE", new[] { saved }, s => { });
             }
 
