@@ -7743,7 +7743,7 @@ namespace OpenCAD2D
         {
             if (!_patterns.TryGetValue(hatch, out HatchPattern pattern))
             {
-                pattern = ReadPattern(CutBy(hatch));
+                pattern = ReadPattern(hatch);
                 _patterns[hatch] = pattern;
             }
 
@@ -7904,78 +7904,6 @@ namespace OpenCAD2D
             {
                 return HatchPattern.Boundary;
             }
-        }
-
-        /// <summary>
-        /// The hatch whose loops cut the pattern: itself, or a copy without the loose edges that lie inside its loops and close
-        /// nothing, as the lines of a title block do. The core stops a pattern line at such an edge up to the next loop, where
-        /// AutoCAD 2021 draws it on; four lines that close an island are kept.
-        /// </summary>
-        private DxfHatch CutBy(DxfHatch hatch)
-        {
-            var open = new List<int>();
-            var starts = new List<GeoPoint3>();
-            var ends = new List<GeoPoint3>();
-            var single = new List<bool>();
-
-            for (int i = 0; i < hatch.NumberOfLoops; i++)
-            {
-                DxfHatchLoopTypes type = hatch.LoopTypeAt(i);
-
-                if (
-                    (type & DxfHatchLoopTypes.NotClosed) == 0
-                    || (type & (DxfHatchLoopTypes.External | DxfHatchLoopTypes.Outermost)) == DxfHatchLoopTypes.External
-                )
-                {
-                    continue;
-                }
-
-                DxfHatchLoop loop = hatch.GetLoopAt(i);
-                var chain = new List<double>();
-
-                if (loop.IsPolyline)
-                {
-                    FlattenInto(loop.Polyline, Affine2.Identity, chain);
-                }
-                else
-                {
-                    foreach (object curve in loop.Curves)
-                    {
-                        FlattenInto(curve, Affine2.Identity, chain);
-                    }
-                }
-
-                if (chain.Count >= 4)
-                {
-                    open.Add(i);
-                    starts.Add(new GeoPoint3(chain[0], chain[1], 0.0));
-                    ends.Add(new GeoPoint3(chain[chain.Count - 2], chain[chain.Count - 1], 0.0));
-                    single.Add(!loop.IsPolyline && loop.Curves.Count == 1);
-                }
-            }
-
-            if (!single.Contains(true))
-            {
-                return hatch;
-            }
-
-            var closing = new HashSet<int>(
-                CadBoundaryFinder
-                    .ChainClosedLoops(starts, ends, GeometryHelper.Tolerance.Default.EqualPoint)
-                    .SelectMany(chain => chain)
-                    .Select(piece => piece.Index)
-            );
-            var cut = (DxfHatch)hatch.Clone();
-
-            for (int k = open.Count - 1; k >= 0; k--)
-            {
-                if (single[k] && !closing.Contains(k))
-                {
-                    cut.RemoveLoopAt(open[k]);
-                }
-            }
-
-            return cut;
         }
 
         private enum HatchPatternKind
