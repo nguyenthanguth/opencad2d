@@ -50,6 +50,9 @@ namespace OpenCAD2D.Lisp
 
             internal List<XdataChange> PartXdata { get; } = new List<XdataChange>();
 
+            internal List<List<KeyValuePair<int, string>>> PartLines { get; } =
+                new List<List<KeyValuePair<int, string>>>();
+
             internal XdataChange EndXdata { get; set; }
 
             internal bool HasXdata => HeadXdata != null || EndXdata != null || PartXdata.Exists(x => x != null);
@@ -277,10 +280,22 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            List<KeyValuePair<int, object>> part =
-                type == "VERTEX" ? CheckedVertex(given) : CheckedAttribute(session.Document, given);
+            var listed = new List<KeyValuePair<int, object>>(given);
+            List<KeyValuePair<int, object>> lines = TakeLines(type, listed);
 
-            if (part == null)
+            if (type == "ATTRIB" && lines == null)
+            {
+                TakeHeadOfLines(listed, false);
+            }
+
+            List<KeyValuePair<int, object>> part =
+                type == "VERTEX" ? CheckedVertex(given) : CheckedAttribute(session.Document, listed);
+            List<KeyValuePair<int, string>> lineGroups =
+                part == null || lines == null || !HasLineMarkers(type, given)
+                    ? null
+                    : LineGroups(session.Document, type, part, lines);
+
+            if (part == null || (lines != null && lineGroups == null))
             {
                 pending.Complex = null;
                 return null;
@@ -288,6 +303,7 @@ namespace OpenCAD2D.Lisp
 
             complex.Parts.Add(part);
             complex.PartXdata.Add(partXdata);
+            complex.PartLines.Add(lineGroups);
             return list;
         }
 
@@ -391,17 +407,6 @@ namespace OpenCAD2D.Lisp
                 IsMirroredInY = (textGen & 4) != 0,
             };
 
-            if (groups.FindLast(p => p.Key == 210).Value is double[] normal && normal.Length >= 3)
-            {
-                var vector = new GeoVector3(normal[0], normal[1], normal[2]);
-                double length = vector.Length;
-
-                if (length > 0.0 && !double.IsNaN(length) && !double.IsInfinity(length))
-                {
-                    attribute.Normal = vector;
-                }
-            }
-
             if (groups.FindLast(p => p.Key == 280).Value is int lockPos)
             {
                 attribute.LockPositionInBlock = lockPos != 0;
@@ -415,6 +420,18 @@ namespace OpenCAD2D.Lisp
                 if (groups.FindLast(p => p.Key == 11).Value is double[] held)
                 {
                     attribute.AlignmentPoint = new GeoPoint3(held[0], held[1], held.Length > 2 ? held[2] : 0.0);
+                }
+            }
+
+            // Last: the points of the list are in the plane of the normal already.
+            if (groups.FindLast(p => p.Key == 210).Value is double[] normal && normal.Length >= 3)
+            {
+                var vector = new GeoVector3(normal[0], normal[1], normal[2]);
+                double length = vector.Length;
+
+                if (length > 0.0 && !double.IsNaN(length) && !double.IsInfinity(length))
+                {
+                    attribute.Normal = vector;
                 }
             }
 
@@ -472,7 +489,7 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            place = WithComplexXdata(place, complex);
+            place = WithComplexXdata(WithPartLines(place, complex), complex);
 
             if (pending.Block != null)
             {
@@ -493,6 +510,35 @@ namespace OpenCAD2D.Lisp
             DxfItem last = count > 1 ? file.FollowerOf(created.Item, count - 1) : null;
             madeHandle = last != null && last.Type == "SEQEND" ? last.Handle : created.Handle;
             return list;
+        }
+
+        /// <summary>Wraps a complex entity's placement so its attributes of several lines get their lines.</summary>
+        private static Placement WithPartLines(Placement placed, PendingComplex complex)
+        {
+            if (complex.PartLines.TrueForAll(lines => lines == null))
+            {
+                return placed;
+            }
+
+            return (s, block, space) =>
+            {
+                DxfEntity made = placed(s, block, space);
+
+                if (made != null)
+                {
+                    DxfFile file = made.Item.File;
+
+                    for (int i = 0; i < complex.PartLines.Count && i + 1 < file.RecordCount(made.Item); i++)
+                    {
+                        if (complex.PartLines[i] != null)
+                        {
+                            WriteLines(file.FollowerOf(made.Item, i + 1), complex.PartLines[i]);
+                        }
+                    }
+                }
+
+                return made;
+            };
         }
 
         /// <summary>Wraps a complex entity's placement so its head (POLYLINE or INSERT) and parts (VERTEX or ATTRIB) keep their -3 XDATA.</summary>

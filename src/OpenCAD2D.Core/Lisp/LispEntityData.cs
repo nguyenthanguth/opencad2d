@@ -185,6 +185,8 @@ namespace OpenCAD2D.Lisp
                 case "TOLERANCE":
                     return code == 1;
                 case "REGION":
+                case "BODY":
+                case "3DSOLID":
                     return code == 1 || code == 3;
                 default:
                     return false;
@@ -1672,8 +1674,8 @@ namespace OpenCAD2D.Lisp
                 changes.RemoveAll(p => IsOfAnotherDimension(record, p.Key) && !record.Exists(r => r.Key == p.Key));
             }
 
-            // The solid of a region of AC1027 or later is in the data store: what entget lists of it is not the record's.
-            if (type == "REGION" && !record.Exists(p => p.Key == 1))
+            // The solid of a region, body or solid of AC1027 or later is in the data store: what entget lists of it is not the record's.
+            if (LispDrawing.IsSolidType(type) && !record.Exists(p => p.Key == 1))
             {
                 changes.RemoveAll(p => p.Key == 1 || p.Key == 3 || p.Key == 70);
             }
@@ -2778,7 +2780,7 @@ namespace OpenCAD2D.Lisp
 
         // AutoCAD 2021 takes a real where a code holds a 32-bit integer (not a 16-bit one), cut towards nought: (420 . 100.7)
         // is 100, and a number no 32-bit integer holds is 0.
-        private static int CutToInteger(double number) =>
+        internal static int CutToInteger(double number) =>
             number > int.MinValue - 1.0 && number < int.MaxValue + 1.0 ? (int)number : 0;
 
         /// <summary>
