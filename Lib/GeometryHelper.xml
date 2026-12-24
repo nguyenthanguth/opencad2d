@@ -52927,6 +52927,9 @@
             loops of lines and arcs of ellipses. Anything else (a face on a cone or a spline, an edge that is a spline) is not read:
             the data gives no body.
             </summary>
+            <content>
+            The faces and edges of a body of any surfaces, read as far as they can be: what is not read is counted by name.
+            </content>
         </member>
         <member name="T:GeometryHelper.Dxf.AcisReader.Token">
             <summary>A value of a record, the same whether it came from SAT or from SAB: a pointer, a number, or a flag.</summary>
@@ -52976,6 +52979,146 @@
             against the edge; as the edge itself runs where <paramref name="alongLoop"/> is false.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.AcisReader.FrameFromSat(System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>The faces and edges of the body in SAT text; null where the data holds no body or is not read.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisReader.FrameFromSab(System.Byte[])">
+            <summary>The faces and edges of the body in SAB bytes, as <see cref="M:GeometryHelper.Dxf.AcisReader.FrameFromSat(System.Collections.Generic.IReadOnlyList{System.String})"/> gives them.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.AcisCoedge">
+            <summary>A use of an edge by a loop.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisCoedge.Reversed">
+            <summary>Whether the loop runs against the edge.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.AcisFrameEdge">
+            <summary>An edge of a body, kept once however many faces use it.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisFrameEdge.Piece">
+            <summary>The curve, run as the edge runs; null for an edge of no curve (a vertex alone) and for one not read.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.AcisFrameFace">
+            <summary>A face of a body: its surface and its loops.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisFrameFace.Surface">
+            <summary>The surface; null where the data gives none the reader knows.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.AcisFrame">
+            <summary>
+            The faces and edges of ACIS data, in the body's own coordinates, with the transformation the body places them by; and
+            what of it was not read, by the name of its record.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisFrame.Edges">
+            <summary>The edges in the order the faces first use them.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisFrame.Transform">
+            <summary>The body's transformation; null for the identity.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisFrame.Read(System.Int64)">
+            <summary>Counts the control points of a spline read.</summary>
+            <exception cref="T:System.FormatException">Thrown when the body has more than any real one.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisFrame.Search(System.Int64)">
+            <summary>Counts the control points of a spline looked through for a point on it.</summary>
+            <exception cref="T:System.FormatException">Thrown when the body asks for more than any real one.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisFrame.Walk(System.Int64)">
+            <summary>Counts the steps the loops of a face are walked by.</summary>
+            <exception cref="T:System.FormatException">Thrown when the body has more than any real one.</exception>
+        </member>
+        <member name="T:GeometryHelper.Dxf.AcisSpline">
+            <summary>
+            The spline ACIS data gives of an edge or of an isoline: a clamped B-spline, rational where the weights are not all one.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisSpline.Weights">
+            <summary>One weight to each point; null for a spline that is not rational.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisSpline.ParameterOf(GeometryHelper.Dxf.AcisVec)">
+            <summary>The parameter of the point of the spline nearest a point.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisSpline.Piece(System.Double,System.Double)">
+            <summary>The piece between two parameters, cut by putting knots in (the curve is kept).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisSpline.Reversed">
+            <summary>The curve run the other way.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisSpline.Then(GeometryHelper.Dxf.AcisSpline)">
+            <summary>This curve with another of the same degree run after it, from where this one ends.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.AcisPiece">
+            <summary>
+            A wire of a body: a line, an arc of an ellipse or a spline, run from <see cref="P:GeometryHelper.Dxf.AcisPiece.T0"/> to <see cref="P:GeometryHelper.Dxf.AcisPiece.T1"/>.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisPiece.Reach(GeometryHelper.Dxf.AcisVec,System.Double,System.Action{GeometryHelper.Dxf.AcisVec})">
+            <summary>
+            Gives the points where the wire can reach farthest along a direction, its ends and its turns, but for those of a
+            spline that reach no farther than <paramref name="known"/>, a reach already found.
+            </summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.AcisSurface">
+            <summary>
+            A surface a face of ACIS data lies on, in parameters of its own here: <c>u</c> and <c>v</c>. On a surface of revolution
+            <c>u</c> is the angle about its axis; <c>v</c> the height on a cone or a cylinder, the latitude on a sphere, the angle
+            about the tube on a torus. The normal points along the derivative by <c>u</c> crossed with that by <c>v</c>, or against it
+            (<see cref="P:GeometryHelper.Dxf.AcisSurface.Inward"/>).
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisSurface.Inward">
+            <summary>Whether the normal of the surface is against the cross product of its derivatives.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisSurface.TryParam(GeometryHelper.Dxf.AcisVec,System.Double@,System.Double@)">
+            <summary>
+            The parameters of a point of the surface; <paramref name="u"/> and <paramref name="v"/> come in as a guess, the
+            point's neighbour. False where <c>u</c> says nothing, as at the pole of a sphere or the apex of a cone.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisSurface.AlongV(System.Double,System.Double,System.Double)">
+            <summary>The curve of constant <c>u</c> from one <c>v</c> to another; null where it is of no length.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisSurface.AlongU(System.Double,System.Double,System.Double)">
+            <summary>The curve of constant <c>v</c> from one <c>u</c> to another; null where it is of no length.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisSurface.AngleOf(System.Double)">
+            <summary>The angle about the axis a <c>v</c> stands for on a surface a spline gives of a turn; elsewhere v itself.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisSurface.AtAngle(System.Double)">
+            <summary>The <c>v</c> of an angle <see cref="M:GeometryHelper.Dxf.AcisSurface.AngleOf(System.Double)"/> gives.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisSurface.Arc(GeometryHelper.Dxf.AcisVec,GeometryHelper.Dxf.AcisVec,GeometryHelper.Dxf.AcisVec,System.Double,System.Double)">
+            <summary>An arc of the ellipse of two axes at right angles, from one parameter to another.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.AcisConeSurface">
+            <summary>A cone or a cylinder of a circle or an ellipse: its radius grows along the axis by sine over cosine.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisConeSurface.FarthestU(GeometryHelper.Dxf.AcisVec)">
+            <summary>The <c>u</c> of the ruling that reaches farthest along a direction; the other turn is half a turn on.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisTorusSurface.Major">
+            <summary>The radius of the circle the tube runs about; negative on a lemon.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisTorusSurface.Minor">
+            <summary>The radius of the tube.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.AcisSplineSurface">
+            <summary>A surface the data gives as a B-spline, its own or the approximation of the shape it was made by.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisSplineSurface.Count">
+            <summary>How many control points the surface has.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisSplineSurface.Patch(System.Double,System.Double,System.Double,System.Double)">
+            <summary>The curves along v the control points of the surface run by, of the part of it in a range each way.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisSplineSurface.Revolved">
+            <summary>Whether the data makes the surface by turning a curve about an axis, v the angle; a sphere made into a spline
+            is divided by the spline's own parameter.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisSplineSurface.IsTurned">
+            <summary>Whether v is an angle: of a revolved surface, arcs of the second degree over knots as far apart as each arc
+            turns.</summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.AcisWire">
             <summary>
             One use of an edge by a face, as AutoCAD writes a solid or a region for R12: the edge as the edge itself runs (a line
@@ -53010,6 +53153,41 @@
         <member name="M:GeometryHelper.Dxf.AcisWires.Transformed(GeometryHelper.Geometry.GeoTransform3)">
             <summary>The wires moved by a transformation that scales alike in every direction.</summary>
             <exception cref="T:System.NotSupportedException">Thrown when the transformation scales more one way than another, or shears.</exception>
+        </member>
+        <member name="T:GeometryHelper.Dxf.AcisDensity">
+            <summary>How many isolines a face is drawn with, each way.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisDensity.Solid(System.Int32)">
+            <summary>A solid or a region, drawn by the drawing's ISOLINES.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisDensity.Surface(System.Int32,System.Int32)">
+            <summary>A surface, drawn by its own U and V isolines (groups 71 and 72).</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.AcisTrimmedFace">
+            <summary>
+            A face in the parameters of its surface: its loops as short steps in <c>(u, v)</c>, against which a line of constant
+            <c>u</c> or <c>v</c> is cut to the parts that lie on the face, the face on the left of its loops as seen from outside.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.AcisTrimmedFace.Crossing.Enters">
+            <summary>Whether the line goes into the face here, as its parameter grows.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisTrimmedFace.Intervals(System.Boolean,System.Double)">
+            <summary>The parts of the line of constant u (or v) that lie on the face, as ranges of the other parameter.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisTrimmedFace.Range(System.Boolean,System.Double@,System.Double@,System.Boolean@)">
+            <summary>
+            The range of u (or v) the face spans, and whether it is a whole turn that starts nowhere in particular.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisTrimmedFace.Isolines(GeometryHelper.Dxf.AcisDensity)">
+            <summary>The isolines of the face, cut to it: those of constant u first, then those of constant v.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisTrimmedFace.Reach(GeometryHelper.Dxf.AcisVec,System.Double,System.Action{GeometryHelper.Dxf.AcisVec})">
+            <summary>
+            Gives the points inside the face where its surface reaches farthest along a direction, the edges aside; those that
+            reach no farther than <paramref name="known"/> may be left out.
+            </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfAnnotationScale">
             <summary>
@@ -108111,6 +108289,9 @@
             A REGION: made from its shape, as AutoCAD 2021 writes it, read back from the ACIS data it holds, and moved by writing the
             data of the body it becomes. And every entity of ACIS data: copied, turned into another version, and moved.
             </content>
+            <content>
+            The wireframe of an entity of ACIS data: a REGION, a 3DSOLID, a BODY or a surface.
+            </content>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfUnknownEntity.Groups">
             <summary>
@@ -108403,6 +108584,38 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.Appended(System.Boolean)">
             <summary>A region of R2013 or R2018 is given its record in the data store of the file, under its handle.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.GetWireframe(System.Int32,GeometryHelper.Tolerance)">
+            <summary>
+            Gets the wires AutoCAD 2021 draws a REGION, a 3DSOLID, a BODY or a surface by in its 2D Wireframe style, worked out
+            from the ACIS data of the entity: its edges, the isolines of its curved faces and the box they fill; null for an
+            entity of another type.
+            </summary>
+            <param name="isolines">The drawing's ISOLINES (<see cref="P:GeometryHelper.Dxf.DxfDatabase.Isolines"/>), 0 to 2047, for a REGION, a 3DSOLID
+            and a BODY; a surface is drawn by its own U and V isolines (its groups 71 and 72) instead.</param>
+            <param name="tolerance">The tolerance: a wire no longer than its <see cref="P:GeometryHelper.Tolerance.EqualPoint"/> is left out.</param>
+            <returns>The wireframe, or null.</returns>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when <paramref name="isolines"/> is below 0 or above 2047.</exception>
+            <remarks>
+            <para>
+            Flat faces of a solid have no isolines. Round a cylinder, a cone, a sphere and a torus run ISOLINES lines, or the
+            share of them its angle takes where the face spans less than a turn, at least one: a quarter cylinder at 8 has 2,
+            evenly spaced short of its two straight edges. A torus has as many circles about its tube as about its axis; a
+            sphere 2 x floor(3 x ISOLINES / 8) + 1 parallels, 7 at 8, whatever its size; a face on a spline ISOLINES less 4
+            lines each way. A whole turn starts at nought of the surface's own angle on a cone and a cylinder and half way round
+            on a sphere and a torus, so the lines turn with the solid. Each line is cut to its face: the isolines of a cylinder
+            stop at a hole through its side. At an odd ISOLINES AutoCAD starts some whole faces elsewhere (a cone to its point,
+            an elliptical cylinder and a hole half a turn on, a sphere cut by a plane a quarter turn on, at 2 and 30 too, and one
+            cut aslant at any), which is not followed.
+            </para>
+            <para>
+            Every wire is exactly a curve of the library, so none is flattened into a polyline; only a helix, which the data
+            gives by its numbers, becomes a spline within 2E-7 of its radius. Nothing is kept: the data is read
+            again on each call, in well under a millisecond for a box, so keep the result while the entity and ISOLINES do not
+            change. What of the data is not read is told in <see cref="P:GeometryHelper.Dxf.DxfWireframe.Skipped"/>; broken data gives no wires and
+            does not throw. Silhouettes, which AutoCAD draws by the view (<c>DISPSILH</c>), are not among them.
+            </para>
+            </remarks>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfVertex">
             <summary>
@@ -109355,6 +109568,50 @@
             <see cref="M:GeometryHelper.Dxf.DxfEntity.TransformBy(GeometryHelper.Geometry.GeoTransform3)"/> moves it otherwise, mirrored too.
             </summary>
             <exception cref="T:System.ArgumentException">Thrown when the transformation is not one of a single scale.</exception>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfWireframe">
+            <summary>
+            The wires AutoCAD 2021 draws a solid, a body, a surface or a region by in its 2D Wireframe style, as
+            <see cref="M:GeometryHelper.Dxf.DxfUnknownEntity.GetWireframe(System.Int32,GeometryHelper.Tolerance)"/> gives them: its edges and the isolines of its curved faces, in the
+            coordinates of the entity's owner.
+            </summary>
+            <remarks>
+            A cylinder of radius 10 and height 30 gives two edges, its circles, and at 4 isolines four lines up its side; a sphere of
+            radius 15 no edge and at 4 isolines seven curves, four meridians and three parallels; a box its twelve edges. AutoCAD's
+            object snaps END, MID, CEN and QUA work on the edges and not on the isolines.
+            </remarks>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfWireframe.Edges">
+            <summary>
+            Gets the edges, each once however many faces meet there: a <see cref="T:GeometryHelper.Dxf.DxfLine"/>, a <see cref="T:GeometryHelper.Dxf.DxfCircle"/>, a
+            <see cref="T:GeometryHelper.Dxf.DxfArc"/>, a <see cref="T:GeometryHelper.Dxf.DxfEllipse"/> or a <see cref="T:GeometryHelper.Dxf.DxfSpline"/>, each in no drawing and with the
+            entity's look, running as the edge of the data runs.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfWireframe.Isolines">
+            <summary>
+            Gets the isolines, cut to their faces, face by face: lines, circles, arcs, ellipses and splines like the
+            <see cref="P:GeometryHelper.Dxf.DxfWireframe.Edges"/>.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfWireframe.Skipped">
+            <summary>
+            Gets what of the body was not read and so is missing from the wires: the name of the record in the ACIS data (such as
+            <c>spline-surface</c> or <c>intcurve-curve</c>) and how many of it, in order of the names; <c>ACIS data</c> where
+            none of the data was read. Empty where nothing is missing.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfWireframe.Extents">
+            <summary>
+            Gets the box of the faces and edges, as AutoCAD's <c>GeometricExtents</c>: a sphere of radius 15 fills 30 each way
+            whatever its isolines; null where there is nothing to bound.
+            </summary>
+            <remarks>
+            A face on a spline counts by the control points of its surface, as AutoCAD counts it, which may lie past the face:
+            a spline through (0, 0), (20, 15), (40, 5) and (60, 20) extruded 25 fills from y = -3.2 to 23.2, not 0 to 20. A face
+            made by turning a spline counts by the circles its control points run round, and one that is cut only as far as it is
+            left.
+            </remarks>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfXline">
             <summary>
