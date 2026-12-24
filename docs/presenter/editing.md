@@ -5658,11 +5658,21 @@ a distance to nought or below is refused, the drawing as it was. The end grip of
 the GRIPLOC AutoCAD wrote; so do the end grip of a linear parameter, the end corner of an XY parameter, the other two corners of an XY parameter (`MoveCornerPoint`: one `GRIPLOC` of the corner, the base point along the other axis moved in the same drag), the grip of a point parameter and the end grip of a rotation parameter (`MoveEndPoint`, which the presenter uses for each), and a base grip dragged after an end grip is worked out from the edits one after the other (the end grip to (0, 50), the base grip by 30 and the end grip to (35, 0) leave the first line at (45.43, 25.72), probe GhDb4a); the Origin of each parameter is a hidden property and is not listed in the Custom group. A flip grip clicked
 flips the block ([`CadDynamicBlocks.Click`](xref:OpenCAD2D.CadDynamicBlocks)); a visibility, lookup or
 block table grip lists its values, the one shown ticked (`ValuesOf`), and one chosen is set (`Choose`): a block table
-lists its rows, each its cells parted by commas, "100.0000" and "200.0000" for a table of Width, and the row chosen sets
-Block Table1 to its index and Width with it. The right-click menu of a
+lists its rows, each its cells parted by commas, "100.0000" and "200.0000" for a table of Width, an angle written in the
+drawing's angular units (`90`, `100g`, `1.5708r`), and the row chosen, by its place in the list though another reads
+alike, sets Block Table1 to its index and Width with it. The right-click menu of a
 selection holding a dynamic block offers Reset Block, which runs RESETBLOCK. AutoCAD 2021 read every value the presenter set
 so on the library's dynamic samples as the library reads it (96 values, 61 grip edits and 6 resets), and AUDIT found no
 error.
+
+A flip that carries the block's base point moves the INSERT, as AutoCAD 2021 moves it: its Door at x 0 flipped about the
+middle of an opening 750 wide stands at x 750, its attributes where they were. Of such an INSERT a flip grip works, and a
+drag of another custom grip is refused on the command line ("set the flip back first"), nothing changed. An associative
+hatch of the INSERT is not moved with it: its loops are read anew from what the block now draws, as AutoCAD's are, after a
+flip and after a stretch or another value alike.
+
+A block properties table set to match, whose column holds a value twice, shows that property read only in Properties, as
+AutoCAD 2021 does; a row of Block Table1 sets it, and so does ActiveX.
 
 ## Model space through a viewport
 

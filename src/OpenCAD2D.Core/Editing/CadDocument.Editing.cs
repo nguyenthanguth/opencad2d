@@ -601,10 +601,8 @@ namespace OpenCAD2D
                 // the edit back as well, where it used to reach the caller with the edit kept.
                 try
                 {
-                    Dictionary<string, GeoTransform3> insertBefore = CadHatchAssociation.CaptureBlockTransforms(
-                        this,
-                        planned
-                    );
+                    Dictionary<string, CadHatchAssociation.BlockBefore> insertBefore =
+                        CadHatchAssociation.CaptureBlocks(this, planned);
                     HashSet<string> closedPolylinesBefore = CadHatchAssociation.CaptureClosedPolylines(this, planned);
                     // Read before the edit: a text it erases is no longer found to read.
                     CadTextBorders.HandlesOf(Database);

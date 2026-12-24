@@ -141,7 +141,7 @@ namespace OpenCAD2D
 
                 if (property.ReadOnly)
                 {
-                    return CadEditResult.Refuse("The property " + name + " is read only.");
+                    return CadEditResult.Refuse(ReadOnlyWords(insert, name));
                 }
 
                 if (CadLayerEditor.IsLocked(document.Database, insert.Layer))
@@ -184,6 +184,26 @@ namespace OpenCAD2D
             return lacking.Count == 0
                 ? result
                 : CadEditResult.Done(result.Records, result.Notices.Concat(lacking).ToList());
+        }
+
+        /// <summary>
+        /// Why a read only property is not typed: for a column of a table to match, which AutoCAD 2021's Properties shows read
+        /// only where it holds a value twice, the row of the table is what is set.
+        /// </summary>
+        private static string ReadOnlyWords(DxfBlockReference insert, string name) =>
+            HeldByTable(insert, name)
+                ? "The property "
+                    + name
+                    + " is read only, as AutoCAD keeps it: the block properties table holds it. Set "
+                    + insert.DynamicBlockTableRecord.BlockPropertiesTable.Name
+                    + " to a row."
+                : "The property " + name + " is read only.";
+
+        /// <summary>Whether a property is a column of a block properties table to match, which its rows set.</summary>
+        internal static bool HeldByTable(DxfBlockReference insert, string name)
+        {
+            DxfBlockPropertiesTable table = insert.DynamicBlockTableRecord.BlockPropertiesTable;
+            return table != null && table.MustMatch && table.Columns.Any(c => c.Name == name);
         }
 
         // A block the reference places of its own, made of the dynamic block's entities, has none of those the DWG holds that are
@@ -350,7 +370,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Clicks a custom grip of a dynamic INSERT, as AutoCAD does: a flip grip flips the block (its state 0 to 1, 1 to 0), one
         /// undo step. A grip of another kind is refused: a visibility, a lookup or a block table grip lists its values
-        /// (<see cref="ValuesOf"/>), the others are dragged.
+        /// (<see cref="ValuesOf(CadDocument, string, int, out string)"/>), the others are dragged.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="handle">The handle of the INSERT.</param>
@@ -412,7 +432,23 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(document));
             }
 
+            return ValuesOf(document, handle, gripIndex, out current, out _);
+        }
+
+        /// <summary>
+        /// The list of a grip as <see cref="ValuesOf(CadDocument, string, int, out string)"/> gives it, with the place in it of
+        /// the value shown, -1 for none: two rows of a table may read alike.
+        /// </summary>
+        internal static IReadOnlyList<string> ValuesOf(
+            CadDocument document,
+            string handle,
+            int gripIndex,
+            out string current,
+            out int place
+        )
+        {
             current = null;
+            place = -1;
 
             if (
                 !(GripOf(document, handle, gripIndex, out _) is CadGrip grip)
@@ -428,7 +464,16 @@ namespace OpenCAD2D
 
             if (grip.Custom.GripType == DxfDynamicBlockGripType.BlockTable)
             {
-                return RowsOf((DxfBlockReference)document.FindEntity(handle), property, out current);
+                var insert = (DxfBlockReference)document.FindEntity(handle);
+                IReadOnlyList<string> rows = RowsOf(document.Database, insert);
+
+                if (property.Value is short row && row >= 0 && row < rows.Count)
+                {
+                    current = rows[row];
+                    place = row;
+                }
+
+                return rows;
             }
 
             current = property.Value as string;
@@ -442,6 +487,7 @@ namespace OpenCAD2D
                 }
             }
 
+            place = values.IndexOf(current);
             return values;
         }
 
@@ -453,7 +499,7 @@ namespace OpenCAD2D
         /// <param name="document">The document.</param>
         /// <param name="handle">The handle of the INSERT.</param>
         /// <param name="gripIndex">The index of the grip, as <see cref="CadGrips.Of"/> gives it.</param>
-        /// <param name="value">The value chosen, one of <see cref="ValuesOf"/>.</param>
+        /// <param name="value">The value chosen, one of <see cref="ValuesOf(CadDocument, string, int, out string)"/>.</param>
         /// <returns>What came of it: refused for a grip of another kind or a value not listed.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the document or the value is null.</exception>
         public static CadEditResult Choose(CadDocument document, string handle, int gripIndex, string value)
@@ -468,45 +514,41 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(value));
             }
 
+            IReadOnlyList<string> values = ValuesOf(document, handle, gripIndex, out _);
+            int place = ((IList<string>)values).IndexOf(value);
+
+            return place < 0
+                ? CadEditResult.Refuse("The grip lists no value " + value + ".")
+                : ChooseAt(document, handle, gripIndex, place);
+        }
+
+        /// <summary>
+        /// Chooses the value at a place of the list of a grip, as <see cref="Choose"/> does a value: of a block table the row
+        /// there, though an earlier one reads alike (200.00001 and 200.00002 both read 200.0000).
+        /// </summary>
+        internal static CadEditResult ChooseAt(CadDocument document, string handle, int gripIndex, int place)
+        {
             IReadOnlyList<string> values = ValuesOf(document, handle, gripIndex, out string current);
 
-            if (!((IList<string>)values).Contains(value))
+            if (place < 0 || place >= values.Count)
             {
-                return CadEditResult.Refuse("The grip lists no value " + value + ".");
+                return CadEditResult.Refuse("The grip lists no value at " + place + ".");
             }
 
             DxfDynamicBlockGrip custom = CadGrips.Of(document.FindEntity(handle))[gripIndex].Custom;
             string name = custom.PropertyNames[0];
-            object set = value;
-
-            if (custom.GripType == DxfDynamicBlockGripType.BlockTable)
-            {
-                short row = 0;
-
-                while (values[row] != value)
-                {
-                    row++;
-                }
-
-                set = row;
-            }
-
-            return Apply(document, handle, "Grip " + gripIndex, current, value, i => Set(i, name, set));
+            object set = custom.GripType == DxfDynamicBlockGripType.BlockTable ? (short)place : (object)values[place];
+            return Apply(document, handle, "Grip " + gripIndex, current, values[place], i => Set(i, name, set));
         }
 
         /// <summary>
         /// The rows of the block properties table of an INSERT's dynamic block as the list at its grip names them: the cells of
-        /// each, a number to 4 places as the palette writes a distance, parted by commas; the row the INSERT shows, by Block
-        /// Table1, as the current one, none where it shows no row (-1). A table of Width and Height of the rows 100 by 50 and
-        /// 200 by 80 lists "100.0000, 50.0000" and "200.0000, 80.0000".
+        /// each, a number to 4 places as the palette writes a distance, an angle in the drawing's angle units (AUNITS and AUPREC),
+        /// parted by commas. A table of Width and Height of the rows 100 by 50 and 200 by 80 lists "100.0000, 50.0000" and
+        /// "200.0000, 80.0000".
         /// </summary>
-        private static IReadOnlyList<string> RowsOf(
-            DxfBlockReference insert,
-            DxfDynamicBlockReferenceProperty property,
-            out string current
-        )
+        private static IReadOnlyList<string> RowsOf(DxfDatabase database, DxfBlockReference insert)
         {
-            current = null;
             DxfBlockPropertiesTable table = insert.DynamicBlockTableRecord.BlockPropertiesTable;
 
             if (table == null)
@@ -520,21 +562,18 @@ namespace OpenCAD2D
             {
                 var cells = new List<string>();
 
-                foreach (object cell in row.Values)
+                for (int i = 0; i < row.Values.Count; i++)
                 {
                     cells.Add(
-                        cell is double number
-                            ? number.ToString("0.0000", CultureInfo.InvariantCulture)
-                            : Convert.ToString(cell, CultureInfo.InvariantCulture)
+                        row.Values[i] is double number
+                            ? table.Columns[i].Kind == DxfBlockPropertiesTableColumnKind.Angle
+                                ? CadUnits.Angle(number, database.Aunits, database.Auprec)
+                                : number.ToString("0.0000", CultureInfo.InvariantCulture)
+                            : Convert.ToString(row.Values[i], CultureInfo.InvariantCulture)
                     );
                 }
 
                 rows.Add(string.Join(", ", cells));
-            }
-
-            if (property.Value is short shown && shown >= 0 && shown < rows.Count)
-            {
-                current = rows[shown];
             }
 
             return rows;
@@ -616,8 +655,20 @@ namespace OpenCAD2D
                     return i => MoveBase(i, custom.PropertyNames[0], by);
                 }
 
+                // The side of the base point the grip stands on: a flip that mirrored the parameter leaves the grip's direction
+                // as the block has it.
+                double side =
+                    (custom.Position.X - custom.BasePoint.X) * custom.Direction.X
+                        + (custom.Position.Y - custom.BasePoint.Y) * custom.Direction.Y
+                    < 0.0
+                        ? -1.0
+                        : 1.0;
                 double distance =
-                    (to.X - custom.BasePoint.X) * custom.Direction.X + (to.Y - custom.BasePoint.Y) * custom.Direction.Y;
+                    side
+                    * (
+                        (to.X - custom.BasePoint.X) * custom.Direction.X
+                        + (to.Y - custom.BasePoint.Y) * custom.Direction.Y
+                    );
 
                 if (!(distance > Tolerance.Default.EqualPoint) || !Guard.IsFinite(distance))
                 {

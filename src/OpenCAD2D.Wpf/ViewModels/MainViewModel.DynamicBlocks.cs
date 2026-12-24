@@ -48,7 +48,7 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            IReadOnlyList<string> values = CadDynamicBlocks.ValuesOf(document, handle, gripIndex, out string shown);
+            IReadOnlyList<string> values = CadDynamicBlocks.ValuesOf(document, handle, gripIndex, out _, out int shown);
 
             if (values.Count == 0)
             {
@@ -64,22 +64,23 @@ namespace OpenCAD2D.Wpf
 
             var rows = new List<CadMenuItemViewModel>();
 
-            foreach (string value in values)
+            for (int i = 0; i < values.Count; i++)
             {
-                string chosen = value;
+                // By its place: two rows of a block properties table may read alike.
+                int place = i;
                 rows.Add(
                     new CadMenuItemViewModel(
-                        value,
+                        values[i],
                         () =>
                         {
-                            CadEditResult result = CadDynamicBlocks.Choose(document, handle, gripIndex, chosen);
+                            CadEditResult result = CadDynamicBlocks.ChooseAt(document, handle, gripIndex, place);
 
                             if (!result.Succeeded)
                             {
                                 Say(result.Message);
                             }
                         },
-                        isChecked: value == shown
+                        isChecked: place == shown
                     )
                 );
             }

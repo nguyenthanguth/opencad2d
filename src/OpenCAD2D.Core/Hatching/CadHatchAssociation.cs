@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -116,13 +117,26 @@ namespace OpenCAD2D
         private static bool IsNonGeometricProperty(string property) =>
             !string.IsNullOrEmpty(property) && NonGeometricProperties.Contains(property);
 
+        /// <summary>What a block reference was before an edit, as <see cref="CaptureBlocks"/> reads it.</summary>
+        internal sealed class BlockBefore
+        {
+            /// <summary>Where it placed its block.</summary>
+            internal GeoTransform3 Transform;
+
+            /// <summary>What it held, as <see cref="ContentsOf"/> gives it; null for one no hatch is made of or of no dynamic block.</summary>
+            internal string Contents;
+
+            /// <summary>The loops its objects made, where <see cref="Contents"/> is given.</summary>
+            internal IReadOnlyList<CadBoundaryLoop> Loops;
+        }
+
         /// <summary>
-        /// Captures the pre-edit <see cref="DxfBlockReference.BlockTransform"/> of any block reference targeted by a
-        /// geometric <see cref="CadEditRecordKind.PropertyChanged"/> or <see cref="CadEditRecordKind.Reshaped"/> record
-        /// so <see cref="Follow"/> can compute the exact placement delta (<c>after * before.Inverse()</c>) for
-        /// Properties palette edits (Position, Scale, Rotation).
+        /// Captures what each block reference targeted by a geometric <see cref="CadEditRecordKind.PropertyChanged"/> or
+        /// <see cref="CadEditRecordKind.Reshaped"/> record was before the edit, so that <see cref="Follow"/> can compute the
+        /// exact placement delta (<c>after * before.Inverse()</c>) for Properties palette edits (Position, Scale, Rotation),
+        /// and tell them from an edit of a dynamic block's properties, which changes what the block reference holds.
         /// </summary>
-        internal static Dictionary<string, GeoTransform3> CaptureBlockTransforms(
+        internal static Dictionary<string, BlockBefore> CaptureBlocks(
             CadDocument document,
             IReadOnlyList<CadEditRecord> planned
         )
@@ -132,7 +146,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            Dictionary<string, GeoTransform3> captured = null;
+            Dictionary<string, BlockBefore> captured = null;
 
             for (int r = 0; r < planned.Count; r++)
             {
@@ -156,14 +170,27 @@ namespace OpenCAD2D
                 {
                     if (captured == null)
                     {
-                        captured = new Dictionary<string, GeoTransform3>(StringComparer.OrdinalIgnoreCase);
+                        captured = new Dictionary<string, BlockBefore>(StringComparer.OrdinalIgnoreCase);
                     }
 
                     if (!captured.ContainsKey(blockRef.Handle))
                     {
                         try
                         {
-                            captured[blockRef.Handle] = blockRef.BlockTransform;
+                            var before = new BlockBefore { Transform = blockRef.BlockTransform };
+
+                            if (CadDynamicBlocks.IsDynamic(blockRef) && HasHatchReactor(document, blockRef))
+                            {
+                                before.Contents = ContentsOf(blockRef);
+                                before.Loops = CadBoundaryFinder.FromObjects(
+                                    document,
+                                    new[] { blockRef.Handle },
+                                    document.EditTolerance,
+                                    out _
+                                );
+                            }
+
+                            captured[blockRef.Handle] = before;
                         }
                         catch (Exception e) when (e is ArgumentException || e is InvalidOperationException) { }
                     }
@@ -172,6 +199,25 @@ namespace OpenCAD2D
 
             return captured;
         }
+
+        private static bool HasHatchReactor(CadDocument document, DxfEntity entity) =>
+            entity
+                .GetPersistentReactorIds()
+                .Any(id => document.Database.TryGetObject(id, out DxfDBObject found) && found is DxfHatch);
+
+        /// <summary>
+        /// The block a block reference places and the values of its dynamic properties: a flip of AutoCAD's Door changes them and
+        /// moves the INSERT 750 while the door stays in place, so its hatch is not to be moved by what the INSERT moved.
+        /// </summary>
+        private static string ContentsOf(DxfBlockReference insert) =>
+            insert.BlockTableRecord.Name
+            + "|"
+            + string.Join(
+                "|",
+                CadDynamicBlocks
+                    .PropertiesOf(insert)
+                    .Select(p => p.PropertyName + "=" + Convert.ToString(p.Value, CultureInfo.InvariantCulture))
+            );
 
         /// <summary>
         /// Captures the handles of closed polylines (<see cref="DxfPolyline"/> and <see cref="DxfPolyline2d"/> whose
@@ -242,7 +288,7 @@ namespace OpenCAD2D
             IReadOnlyList<CadEditRecord> planned,
             IReadOnlyList<CadEditRecord> made,
             List<string> notices,
-            Dictionary<string, GeoTransform3> insertBefore = null,
+            Dictionary<string, BlockBefore> insertBefore = null,
             HashSet<string> closedPolylinesBefore = null
         )
         {
@@ -370,9 +416,12 @@ namespace OpenCAD2D
                 }
             }
 
+            // The dynamic block references whose properties the edit set: their loops are read out of them anew.
+            var rewritten = new Dictionary<string, BlockBefore>(StringComparer.OrdinalIgnoreCase);
+
             if (insertBefore != null)
             {
-                foreach (KeyValuePair<string, GeoTransform3> pair in insertBefore)
+                foreach (KeyValuePair<string, BlockBefore> pair in insertBefore)
                 {
                     if (
                         !transforms.ContainsKey(pair.Key)
@@ -381,7 +430,13 @@ namespace OpenCAD2D
                         && !afterRef.IsErased
                     )
                     {
-                        GeoTransform3 delta = TryBlockDelta(pair.Value, afterRef);
+                        if (pair.Value.Contents != null && pair.Value.Contents != ContentsOf(afterRef))
+                        {
+                            rewritten.Add(pair.Key, pair.Value);
+                            continue;
+                        }
+
+                        GeoTransform3 delta = TryBlockDelta(pair.Value.Transform, afterRef);
 
                         if (delta != null)
                         {
@@ -411,7 +466,8 @@ namespace OpenCAD2D
                         erased,
                         geoPropChanged,
                         closedByRow,
-                        closedPolylinesBefore
+                        closedPolylinesBefore,
+                        rewritten
                     );
 
                     if (outcome == FollowResult.Disassociated)
@@ -479,7 +535,8 @@ namespace OpenCAD2D
             HashSet<string> erased,
             HashSet<string> geoPropChanged,
             HashSet<string> closedByRow,
-            HashSet<string> closedPolylinesBefore
+            HashSet<string> closedPolylinesBefore,
+            Dictionary<string, BlockBefore> rewritten
         )
         {
             List<List<string>> rawLoopSources = ReadLoopSourceHandles(hatch);
@@ -558,6 +615,7 @@ namespace OpenCAD2D
             int loopCount = hatch.NumberOfLoops;
             var rebuiltEntries = new List<RebuiltLoop>(loopCount);
             bool anyLoopChanged = false;
+            var reread = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             for (int i = 0; i < loopCount; i++)
             {
@@ -634,6 +692,52 @@ namespace OpenCAD2D
                 }
 
                 DxfHatchLoopTypes flags = originalType & ~DxfHatchLoopTypes.Polyline;
+
+                // A property of a dynamic block set: AutoCAD 2021 reads the loops of its block reference anew, those of one
+                // selected whole and the one a picked point gave alike (the mirrored leaf of a flipped door, its seed left behind).
+                if (liveEntities.Count == 1 && rewritten.TryGetValue(liveEntities[0].Handle, out BlockBefore before))
+                {
+                    string handle = liveEntities[0].Handle;
+                    IReadOnlyList<CadBoundaryLoop> now = CadBoundaryFinder.FromObjects(
+                        document,
+                        new[] { handle },
+                        tolerance,
+                        out _
+                    );
+
+                    if (!isPickedLoop)
+                    {
+                        if (reread.Add(handle))
+                        {
+                            foreach (CadBoundaryLoop loop in ReadAnew(hatch, rawLoopSources, handle, now))
+                            {
+                                rebuiltEntries.Add(
+                                    new RebuiltLoop(null, loop, liveEntities, isExternal, null, oldShape)
+                                );
+                            }
+                        }
+
+                        anyLoopChanged = true;
+                        continue;
+                    }
+
+                    int at = 0;
+
+                    while (at < before.Loops.Count && !SameCorners(existingLoop, before.Loops[at], tolerance))
+                    {
+                        at++;
+                    }
+
+                    if (at < before.Loops.Count && now.Count == before.Loops.Count)
+                    {
+                        now[at].Flags = flags;
+                        now[at].Selected = !wasPolyline;
+                        anyLoopChanged = true;
+                        rebuiltEntries.Add(new RebuiltLoop(null, now[at], liveEntities, isExternal, null, oldShape));
+                        continue;
+                    }
+                }
+
                 GeoTransform3 commonTransform = CommonTransformOf(liveEntities, transforms, reshaped, geoPropChanged);
 
                 // A moved/rotated/scaled INSERT or REGION (whether via MOVE/SCALE/ROTATE/MIRROR or via Properties Position/Scale/Rotation)
@@ -865,6 +969,69 @@ namespace OpenCAD2D
             hatch.SetAssociatedObjects(associated);
             UpdateSeedPoints(hatch, rebuiltEntries, tolerance);
             return FollowResult.Updated;
+        }
+
+        /// <summary>
+        /// Whether a stored loop has the corners of a loop, in any order: a picked point gives a rectangle's corners from
+        /// another of them, and the other way round, than the rectangle itself does.
+        /// </summary>
+        private static bool SameCorners(DxfHatchLoop existing, CadBoundaryLoop loop, Tolerance tolerance)
+        {
+            CadGrips.HatchBoundary shape = CadGrips.BoundaryOf(existing, 0);
+            IReadOnlyList<GeoPoint2> corners =
+                loop.Vertices.Count > 0 ? loop.Vertices
+                : loop.Edges != null
+                    ? loop.Edges.OfType<GeoLine3>().Select(l => new GeoPoint2(l.StartPoint.X, l.StartPoint.Y)).ToList()
+                : new List<GeoPoint2>();
+
+            return shape != null
+                && !shape.IsCircle
+                && corners.Count > 0
+                && shape.Points.Count == corners.Count
+                && shape.Points.All(p => corners.Any(c => c.IsEqualTo(p, tolerance)));
+        }
+
+        /// <summary>
+        /// The loops a block reference gives now, in place of those it gave: with the flags those had where it gives as many,
+        /// and none of them external where none of those was, as an island's.
+        /// </summary>
+        private static IReadOnlyList<CadBoundaryLoop> ReadAnew(
+            DxfHatch hatch,
+            List<List<string>> loopSources,
+            string handle,
+            IReadOnlyList<CadBoundaryLoop> now
+        )
+        {
+            var were = new List<DxfHatchLoopTypes>();
+
+            for (int i = 0; i < loopSources.Count; i++)
+            {
+                if (
+                    loopSources[i].Count == 1
+                    && string.Equals(loopSources[i][0], handle, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    were.Add(hatch.LoopTypeAt(i));
+                }
+            }
+
+            bool external = were.Exists(t => (t & DxfHatchLoopTypes.External) != 0);
+
+            for (int i = 0; i < now.Count; i++)
+            {
+                if (were.Count == now.Count)
+                {
+                    now[i].Flags =
+                        (were[i] & ~(DxfHatchLoopTypes.Polyline | DxfHatchLoopTypes.NotClosed))
+                        | (now[i].Flags & DxfHatchLoopTypes.NotClosed);
+                }
+                else if (!external)
+                {
+                    now[i].Flags &= ~DxfHatchLoopTypes.External;
+                }
+            }
+
+            return now;
         }
 
         private sealed class RebuiltLoop
@@ -1281,7 +1448,8 @@ namespace OpenCAD2D
             HashSet<string> closedPolylinesBefore
         )
         {
-            if (liveEntities.Count == 1)
+            // A point picked inside a block reference is looked for from the hatch's seeds, not taken as the whole reference.
+            if (liveEntities.Count == 1 && !(wasPolyline && liveEntities[0] is DxfBlockReference))
             {
                 DxfEntity single = liveEntities[0];
 
