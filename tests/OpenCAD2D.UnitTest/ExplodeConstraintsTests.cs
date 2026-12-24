@@ -16,7 +16,7 @@ namespace OpenCAD2D.UnitTest
     {
         // A block "B" of a line 56 long under a horizontal constraint and a length d1 = wide*8 of a user parameter wide 7,
         // and a second line fixed at its start; the space has a parameter wide of its own, 7 or the value given.
-        private static CadDocument Blocked(string spaceWide = null)
+        internal static CadDocument Blocked(string spaceWide = null)
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
@@ -47,7 +47,7 @@ namespace OpenCAD2D.UnitTest
             return document;
         }
 
-        private static CadConstraintSet Set(CadDocument document, string block)
+        internal static CadConstraintSet Set(CadDocument document, string block)
         {
             DxfBlockTableRecord record = document.Database.BlockTable[block];
             return CadConstraintStore.Read(document.Database, record, h =>
@@ -235,35 +235,6 @@ namespace OpenCAD2D.UnitTest
                     .OrderBy(t => t, StringComparer.Ordinal)
             );
             Assert.Equal(new[] { "wide" }, set.Parameters.Where(p => p.Name.StartsWith("wide")).Select(p => p.Name));
-        }
-
-        [Fact]
-        public void AThousandReferencesExploded_AreWrittenOnce()
-        {
-            CadDocument blocked = Blocked("100");
-            DxfDatabase db = blocked.Database;
-            var inserts = new string[1000];
-
-            for (int i = 0; i < inserts.Length; i++)
-            {
-                var insert = new DxfBlockReference(new GeoPoint3(0, 100 + 30 * i, 0), db.BlockTable["B"]);
-                db.ModelSpace.AppendEntity(insert);
-                inserts[i] = insert.Handle;
-            }
-
-            CadDocument document = CadDocument.From(db, "many.dxf");
-            CadCommandSession session = Session(document);
-            session.Tolerance = Tolerance.Default;
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-
-            Run(session, "EXPLODE", inserts, Enter);
-
-            // Reading and writing the space's constraints for each reference took 24 s for 350 of them.
-            Assert.True(watch.Elapsed.TotalSeconds < 30.0, "took " + watch.Elapsed.TotalSeconds + " s");
-            CadConstraintSet set = Set(document, "*Model_Space");
-            Assert.Equal(1000, set.Dimensional.Count);
-            Assert.Equal(1000, set.Dimensional.Select(d => d.Name).Distinct().Count());
-            Assert.Equal("wide1000*8", set.Parameter("d1000").Expression);
         }
 
         [Fact]
