@@ -244,6 +244,29 @@ namespace OpenCAD2D
                 return copied;
             }
 
+            DxfDBDictionary scales = ScaleContextsOf(entity);
+
+            if (scales == null)
+            {
+                return null;
+            }
+
+            var items = new List<DxfItem>();
+
+            foreach (DxfDBDictionaryEntry entry in scales)
+            {
+                if (entry.Value?.Item != null)
+                {
+                    items.Add(entry.Value.Item);
+                }
+            }
+
+            return items;
+        }
+
+        /// <summary>The dictionary of an entity's annotation scale contexts, in its extension dictionary; null where it has none.</summary>
+        internal static DxfDBDictionary ScaleContextsOf(DxfDBObject entity)
+        {
             DxfDBDictionary extension = entity.ExtensionDictionary;
 
             if (extension == null || !extension.Contains(ContextManagerName))
@@ -261,22 +284,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            if (!(manager.GetAt(DxfObjectContextManager.AnnotationScales) is DxfDBDictionary scales))
-            {
-                return null;
-            }
-
-            var items = new List<DxfItem>();
-
-            foreach (DxfDBDictionaryEntry entry in scales)
-            {
-                if (entry.Value?.Item != null)
-                {
-                    items.Add(entry.Value.Item);
-                }
-            }
-
-            return items;
+            return manager.GetAt(DxfObjectContextManager.AnnotationScales) as DxfDBDictionary;
         }
 
         /// <summary>Reads per-scale position, alignment point, rotation and horizontal mode for an annotative TEXT/ATTDEF/ATTRIB.</summary>
