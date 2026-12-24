@@ -125,10 +125,17 @@ namespace OpenCAD2D
         private static List<string> CopyItems(CadCommandContext c, IReadOnlyList<GeoTransform3> moves)
         {
             var plans = new List<CadEditPlan>(moves.Count);
+            IReadOnlyList<string> selected =
+                moves.Count == 0 ? c.Selected : CadBodies.Going(c, c.Selected, moves[0], "copied");
+
+            if (selected.Count == 0)
+            {
+                return new List<string>();
+            }
 
             foreach (GeoTransform3 move in moves)
             {
-                plans.Add(CadEdits.Transform(c.Selected, move, true));
+                plans.Add(CadEdits.Transform(selected, move, true));
             }
 
             CadEditResult applied = c.Apply(null, s =>
@@ -145,8 +152,8 @@ namespace OpenCAD2D
             {
                 foreach (CadEditPlan plan in plans)
                 {
-                    c.Session.RaiseDeepCloneBegins(c.Selected);
-                    c.Session.RaiseDeepCloneEnds(c.Selected, applied.Succeeded ? plan.Made : null, applied.Succeeded);
+                    c.Session.RaiseDeepCloneBegins(selected);
+                    c.Session.RaiseDeepCloneEnds(selected, applied.Succeeded ? plan.Made : null, applied.Succeeded);
                 }
             }
 

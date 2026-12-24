@@ -577,6 +577,13 @@ namespace OpenCAD2D
                 return;
             }
 
+            handles = CadBodies.Going(c, handles, moves[0], "copied");
+
+            if (handles.Count == 0)
+            {
+                return;
+            }
+
             bool moveFirst = !moves[0].IsIdentity(c.Session.Tolerance);
             List<CadEditRecord> planned = null;
 

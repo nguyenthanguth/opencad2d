@@ -135,6 +135,7 @@ namespace OpenCAD2D
             GeoTransform3 transform = fromModel ? toPaper : toPaper.Inverse();
             CadSpace target = fromModel ? shown : document.ModelSpace;
             var movable = new List<string>();
+            var left = new List<DxfEntity>();
 
             foreach (string handle in chosen)
             {
@@ -150,10 +151,21 @@ namespace OpenCAD2D
                     entity.GetTransformedCopy(transform);
                     movable.Add(handle);
                 }
-                catch (ArgumentException) { }
-                catch (InvalidOperationException) { }
-                catch (NotSupportedException) { }
+                catch (ArgumentException)
+                {
+                    left.Add(entity);
+                }
+                catch (InvalidOperationException)
+                {
+                    left.Add(entity);
+                }
+                catch (NotSupportedException)
+                {
+                    left.Add(entity);
+                }
             }
+
+            CadBodies.Say(c, left, "moved");
 
             if (movable.Count == 0)
             {

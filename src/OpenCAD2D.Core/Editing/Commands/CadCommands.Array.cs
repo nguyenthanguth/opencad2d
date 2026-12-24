@@ -1322,6 +1322,13 @@ namespace OpenCAD2D
                 return;
             }
 
+            handles = CadBodies.Going(c, handles, moves[0], "copied");
+
+            if (handles.Count == 0)
+            {
+                return;
+            }
+
             c.Apply(null, s =>
             {
                 var redrawDimensions = new List<DxfDimension>();

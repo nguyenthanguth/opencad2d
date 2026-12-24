@@ -145,6 +145,8 @@ namespace OpenCAD2D
             GeoVector3 by = move.Value.Value;
             var planned = new List<CadEditRecord>();
             var stretched = new List<KeyValuePair<string, bool[]>>();
+            var left = new List<DxfEntity>();
+            GeoTransform3 moved = GeoTransform3.Translation(by);
 
             foreach (string handle in handles)
             {
@@ -158,6 +160,12 @@ namespace OpenCAD2D
 
                 if (held == null || Array.TrueForAll(held, h => h))
                 {
+                    if (!CadBodies.Goes(entity, moved))
+                    {
+                        left.Add(entity);
+                        continue;
+                    }
+
                     planned.Add(
                         new CadEditRecord(CadEditRecordKind.Transformed, handle, "Move", null, Values(by.X, by.Y))
                     );
@@ -189,6 +197,8 @@ namespace OpenCAD2D
                 stretched.Add(new KeyValuePair<string, bool[]>(handle, held));
             }
 
+            CadBodies.Say(c, left, "moved");
+
             if (planned.Count == 0)
             {
                 yield break;
@@ -209,7 +219,7 @@ namespace OpenCAD2D
 
                     if (one.Value == null)
                     {
-                        entity.TransformBy(GeoTransform3.Translation(by));
+                        entity.TransformBy(moved);
                     }
                     else
                     {

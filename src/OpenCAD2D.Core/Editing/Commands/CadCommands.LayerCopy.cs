@@ -372,7 +372,16 @@ namespace OpenCAD2D
 
             if (move.HasValue)
             {
-                Transform(c, copies, GeoTransform3.Translation(move.Value), false);
+                // The copy of what cannot be moved would stay on its source: it is taken out again.
+                GeoTransform3 by = GeoTransform3.Translation(move.Value);
+                IReadOnlyList<string> going = CadBodies.Going(c, copies, by, "copied");
+
+                if (going.Count < copies.Count)
+                {
+                    EraseAll(c, copies.Except(going).ToList());
+                }
+
+                Transform(c, going, by, false);
             }
         }
     }
