@@ -1242,7 +1242,7 @@ namespace OpenCAD2D
 
             if (left.LeftOutOfDwg.Length > 0)
             {
-                c.Write("Left out of the DWG, not written yet: " + left.LeftOutOfDwg + ".");
+                c.Write("Left out of the DWG: " + left.LeftOutOfDwg + ".");
             }
 
             foreach (string sentence in left.LeftOutOfDxf)

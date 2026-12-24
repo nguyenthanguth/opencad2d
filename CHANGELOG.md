@@ -4,6 +4,7 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **CHANGED.** What a DWG leaves out is said as "Left out of the DWG: RASTERVARIABLES 1.", without the words "not written yet": the list also names what the version of the file cannot hold.
 - **FIXED.** 3DSOLIDs, BODYs, REGIONs and plane and NURBS surfaces go with MOVE, COPY, ROTATE, SCALE, MIRROR, MIRROR3D, ALIGN, the arrays, STRETCH, BLOCK, WBLOCK, REFEDIT, EXPLODE, BURST, the pastes, CHSPACE and NCOPY as in AutoCAD 2021. Before, one solid in the selection made MOVE, COPY and a paste fail whole, and BLOCK and WBLOCK left the solid where it stood. What still cannot go (an extruded, revolved, lofted or swept surface, a solid with no data of its shape) is left as it is, the rest done, and said: "1 object cannot be moved (EXTRUDEDSURFACE 1): it is left as it is."
 - **FIXED.** No solid or surface is erased where its copy was not made: CUTCLIP leaves in the drawing what no paste could move, WBLOCK with Delete what the DWG does not hold, and REFCLOSE keeps an extruded surface in the block or in the file of a reference at (0, 0).
 - **NEW.** INSERT of a file, a reference bound (XREF Bind) and a paste say on the command line what they leave out: a solid or surface the drawing's version cannot hold ("Left out of the copy, having no ACIS data to give AC1032: 3DSOLID 1."). The rest is copied. PASTECLIP of a selection that holds such a solid pastes the rest and says so, and a block defined again from a file leaves it out too.

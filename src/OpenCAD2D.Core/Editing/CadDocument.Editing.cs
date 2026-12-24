@@ -2197,8 +2197,8 @@ namespace OpenCAD2D
         public IReadOnlyList<string> LeftOutOfDxf { get; private set; } = Array.Empty<string>();
 
         /// <summary>
-        /// Gets what the last save as a DWG left out of the file, the types of record the DWG writer does not write yet, each
-        /// with how many, in ordinal order: "IMAGE 1" for a drawing with one picture attached. Empty where nothing was, or the
+        /// Gets what the last save as a DWG left out of the file, the types of record its version cannot hold and those
+        /// the DWG writer does not write yet, each with how many, in ordinal order: "RASTERVARIABLES 1". Empty where nothing was, or the
         /// drawing was last saved as a DXF or not at all.
         /// </summary>
         public string LeftOutOfDwg { get; private set; } = string.Empty;

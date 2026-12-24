@@ -728,8 +728,8 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
 - What the version could not hold is said after "Saved plan.dxf.", a sentence each (`CadDocument.LeftOutOfDxf`): "Left out of
   the drawing, which AC1015 cannot hold as it is: 3DSOLID 2, VISUALSTYLE 24." or "Replaced by the block each is drawn with,
   written as AC1015 cannot write it: ACAD_TABLE 2.".
-- What the DWG writer does not write yet is left out of the file and said after "Saved plan.dwg.": "Left out of the DWG,
-  not written yet: RASTERVARIABLES 1." (`CadDocument.LeftOutOfDwg` holds it). Saved as a DXF of the drawing's own version,
+- What a DWG leaves out, because its version cannot hold it or the writer does not write it yet, is said after "Saved
+  plan.dwg.": "Left out of the DWG: RASTERVARIABLES 1." (`CadDocument.LeftOutOfDwg` holds it). Saved as a DXF of the drawing's own version,
   nothing is left out.
 - A DWG is attached by XATTACH, -XREF and the External References palette, and inserted by INSERT, -INSERT and the Blocks
   palette's Other drawing, as a DXF is; WBLOCK defaults to DWG (or writes a DXF where the file named ends in .dxf).

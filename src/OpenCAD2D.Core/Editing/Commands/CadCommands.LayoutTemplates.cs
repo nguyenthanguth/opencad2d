@@ -613,7 +613,7 @@ namespace OpenCAD2D
                     if (left.Count > 0)
                     {
                         c.Write(
-                            "Left out of the DWG, not written yet: "
+                            "Left out of the DWG: "
                                 + string.Join(
                                     ", ",
                                     left.OrderBy(p => p.Key, StringComparer.Ordinal)

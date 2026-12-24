@@ -390,14 +390,14 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>"Left out of the DWG, not written yet: IMAGE 1." where the drawing was just saved as a DWG that left something out.</summary>
+        /// <summary>"Left out of the DWG: IMAGE 1." where the drawing was just saved as a DWG that left something out.</summary>
         internal static void SayLeftOut(CadCommandContext c) => SayLeftOut(c.Document, c.Write);
 
         internal static void SayLeftOut(CadDocument document, Action<string> write)
         {
             if (document.LeftOutOfDwg.Length > 0)
             {
-                write("Left out of the DWG, not written yet: " + document.LeftOutOfDwg + ".");
+                write("Left out of the DWG: " + document.LeftOutOfDwg + ".");
             }
 
             foreach (string sentence in document.LeftOutOfDxf)

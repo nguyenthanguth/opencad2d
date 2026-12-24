@@ -849,7 +849,7 @@ namespace OpenCAD2D.UnitTest
                 );
                 File.WriteAllText(source, text.Insert(at, region));
                 CadCommandSession session = Loaded(Session(CadDocument.Open(source)));
-                string said = "Left out of the DWG, not written yet: REGION 1.";
+                string said = "Left out of the DWG: REGION 1.";
 
                 Value(session, "(progn (vla-SaveAs doc \"" + folder.Replace('\\', '/') + "/out\") (princ))");
                 Assert.Single(session.History, l => l == said);
