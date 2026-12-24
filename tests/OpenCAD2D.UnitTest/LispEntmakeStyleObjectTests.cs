@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using GeometryHelper.Dxf;
 using Xunit;
@@ -127,6 +128,17 @@ namespace OpenCAD2D.UnitTest
             "((5 0 0) (255) (3 7 7) (65280))"
         )]
         [InlineData("(7 . \"Standard\") (62 . 300) (284 . 7) (283 . 7)", "62 284 283", "((256 0 0) (1 1 1) (1 0 0))")]
+        [InlineData("(7 . \"Standard\") (62 . 257)", "62", "((257 0 0))")]
+        // The true colour counts right after its colour alone, the first of two.
+        [InlineData("(7 . \"Standard\") (420 . 255)", "62 420", "((0 0 0) nil)")]
+        [InlineData("(7 . \"Standard\") (62 . 1) (63 . 2) (420 . 255)", "62 420", "((1 0 0) nil)")]
+        [InlineData("(7 . \"Standard\") (62 . 1) (420 . 255) (420 . 65280)", "62 420", "((5 0 0) (255))")]
+        // A description, a margin or upwards sets the bit 8 of the flags.
+        [InlineData("(3 . \"a\")", "71", "((8))")]
+        [InlineData("(71 . 0) (40 . 0.5)", "71", "((8))")]
+        [InlineData("(70 . 1)", "71", "((8))")]
+        [InlineData("(3 . \"a\") (71 . 0)", "71", "((0))")]
+        [InlineData("(70 . 0) (281 . 1) (7 . \"Standard\")", "71", "((0))")]
         [InlineData("(7 . \"Standard\") (63 . 2)", "283", "((1 0 0))")]
         [InlineData("(7 . \"Standard\") (283 . 0) (63 . 2)", "283", "((0 0 0))")]
         public void ATableStyle_TakesTheGroupsAsAutoCadDoes(string groups, string codes, string expected)
@@ -143,6 +155,37 @@ namespace OpenCAD2D.UnitTest
         public void AListAutoCadTakesNoStyleFrom_IsNil(string list)
         {
             Assert.Equal("nil", Ask(NewSession(), "(entmakex '" + list + ")"));
+        }
+
+        [Theory]
+        [InlineData("ACAD_MLEADERSTYLE", Mleader)]
+        [InlineData("ACAD_TABLESTYLE", Table)]
+        public void AStyleErased_GoesFromBothItsNames(string dictionary, string groups)
+        {
+            CadCommandSession session = NewSession();
+            session.Feed(
+                "(setq s (entmakex '("
+                    + groups
+                    + ")) d (cdr (assoc -1 (dictsearch (namedobjdict) \""
+                    + dictionary
+                    + "\"))))"
+            );
+            session.Feed("(defun names () (mapcar 'cdr (vl-remove-if-not '(lambda (g) (= (car g) 3)) (entget d))))");
+            string names = Ask(session, "(names)");
+            session.Feed("(progn (dictadd d \"A1\" s) (dictadd d \"A2\" s) (dictrename d \"A1\" \"B1\"))");
+            Assert.Equal("(T T)", Ask(session, "(list (if (member \"B1\" (names)) T) (if (member \"A2\" (names)) T))"));
+            Assert.Equal(names, Ask(session, "(progn (entdel s) (names))"));
+
+            Assert.Equal("(nil nil)", Ask(session, "(list (dictsearch d \"A2\") (dictsearch d \"B1\"))"));
+            Assert.Equal(names, Ask(session, "(names)"));
+
+            using (var stream = new MemoryStream())
+            {
+                session.Document.Database.Save(stream);
+                string[] file = Encoding.UTF8.GetString(stream.ToArray()).Split('\n').Select(l => l.Trim()).ToArray();
+                Assert.DoesNotContain("A2", file);
+                Assert.DoesNotContain("B1", file);
+            }
         }
 
         [Theory]

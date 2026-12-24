@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Text;
 using GeometryHelper.Dxf;
 using Xunit;
 
@@ -153,11 +155,48 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
-        // A group of the lines given otherwise than listed is changed; their point and height are not.
+        // A group of the lines given otherwise than listed is changed; their point is not.
         [InlineData("(chg a 1 \"new\")", "(list (lin a 1) (val a 1))", "(\"new\" \"\")")]
         [InlineData("(chg a 41 5.0)", "(lin a 41)", "5.0")]
         [InlineData("(chg a 10 (list 70.0 70.0 0.0))", "(lin a 10)", "(10.0 10.0 0.0)")]
         [InlineData("(chg a 40 9.0)", "(lin a 40)", "2.5")]
+        // Their width is that of their own height, and becomes that of the attribute's.
+        [InlineData("(chg a 40 5.0)", "(lin a 41)", "10.0")]
+        [InlineData("(both a 40 5.0)", "(lin a 41)", "40.0")]
+        // The direction, the plane and the style are the attribute's.
+        [InlineData("(chg a 11 (list 0.0 1.0 0.0))", "(list (lin a 11) (lin a 50))", "((1.0 0.0 0.0) 0.0)")]
+        [InlineData("(chg a 50 0.5)", "(list (lin a 11) (lin a 50))", "((1.0 0.0 0.0) 0.0)")]
+        [InlineData("(chg a 210 (list 0.0 0.0 -1.0))", "(lin a 210)", "(0.0 0.0 1.0)")]
+        [InlineData("(chg a 7 \"Nope\")", "(lin a 7)", "\"Standard\"")]
+        [InlineData(
+            "(both a 50 (/ pi 2))",
+            "(list (rtos (lin a 50) 2 4) (rtos (cadr (lin a 11)) 2 4))",
+            "(\"1.5708\" \"1\")"
+        )]
+        [InlineData("(entmod (list (cons -1 a) '(50 . 0.5)))", "(rtos (lin a 50) 2 4)", "\"0.5\"")]
+        [InlineData("(both a 71 2)", "(list (val a 71) (lin a 210) (lin a 11))", "(2 (0.0 0.0 -1.0) (-1.0 0.0 0.0))")]
+        // Another justification keeps the words where they are, 20 wide, and moves the point; it has the last word.
+        [InlineData(
+            "(both a 72 1)",
+            "(list (val a 72) (lin a 71) (lin a 10) (val a 11))",
+            "(1 2 (20.0 10.0 0.0) (20.0 10.0 0.0))"
+        )]
+        [InlineData("(chg a 71 3)", "(list (lin a 71) (lin a 10))", "(1 (-10.0 10.0 0.0))")]
+        // The width factor of the attribute opens the words, once.
+        [InlineData("(both a 41 0.5)", "(lin a 1)", "\"\\\\W0.5000;first\\\\Psecond\"")]
+        [InlineData("(progn (both a 41 0.5) (both a 41 0.7))", "(lin a 1)", "\"\\\\W0.7000;first\\\\Psecond\"")]
+        [InlineData("(progn (both a 41 0.5) (both a 41 1.0))", "(lin a 1)", "\"first\\\\Psecond\"")]
+        // The last alignment point of the list is where the lines go; alone, the attribute's.
+        [InlineData(
+            "(both a 11 (list 70.0 80.0 0.0))",
+            "(list (val a 11) (lin a 10))",
+            "((10.0 10.0 0.0) (10.0 10.0 0.0))"
+        )]
+        [InlineData(
+            "(entmod (list (cons -1 a) '(11 70.0 80.0 0.0)))",
+            "(list (val a 11) (lin a 10))",
+            "((70.0 80.0 0.0) (70.0 80.0 0.0))"
+        )]
         // The attribute's own text does not go into lines the list gives, its height does.
         [InlineData("(both a 1 \"MAIN\")", "(list (lin a 1) (val a 1))", "(\"first\\\\Psecond\" \"MAIN\")")]
         [InlineData("(both a 40 4.0)", "(list (lin a 40) (val a 40))", "(4.0 4.0)")]
@@ -170,6 +209,114 @@ namespace OpenCAD2D.UnitTest
             session.Feed(change);
 
             Assert.Equal(expected, Ask(session, ask));
+        }
+
+        // AutoCAD 2021 empties the words here; that loses them for a new colour, and they stay.
+        [Theory]
+        [InlineData("(entmod (list (cons -1 a) '(62 . 1)))")]
+        [InlineData("(entmod (list (cons -1 a) '(8 . \"L1\")))")]
+        public void APartialListWithNoText_LeavesTheWords(string change)
+        {
+            CadCommandSession session = WithAttribute();
+            session.Feed(change);
+
+            Assert.Equal("\"first\\\\Psecond\"", Ask(session, "(lin a 1)"));
+        }
+
+        [Fact]
+        public void LongWords_AreCutInPiecesOf250_AndTheirFirstPiecesCanBeChanged()
+        {
+            CadCommandSession session = WithAttribute();
+            session.Feed("(defun rep (s n / r) (setq r \"\") (repeat n (setq r (strcat r s))) r)");
+            session.Feed(
+                "(defun sizes (e) (mapcar '(lambda (g) (list (car g) (strlen (cdr g)))) (vl-remove-if-not '(lambda (g) (member (car g) '(1 3))) (member (assoc 101 (entget e)) (entget e)))))"
+            );
+            session.Feed("(chg a 1 (rep \"abcdefghij\" 60))");
+            Assert.Equal("((3 250) (3 250) (1 100))", Ask(session, "(sizes a)"));
+
+            session.Feed("(chg a 3 (rep \"Z\" 250))");
+            Assert.Equal("(\"ZZZ\" 3)", Ask(session, "(list (substr (lin a 3) 1 3) (length (sizes a)))"));
+        }
+
+        [Theory]
+        [InlineData("(entmod (vl-remove '(100 . \"AcDbText\") (entget a)))")]
+        [InlineData("(entmod (vl-remove '(100 . \"AcDbAttribute\") (entget a)))")]
+        [InlineData("(entmod (list (cons -1 a) '(101 . \"Embedded Object\") '(1 . \"new\")))")]
+        [InlineData(
+            "(entmod (append (list (cons -1 a)) (member (assoc 101 (entget a)) (entget a)) (cdr (head (entget a)))))"
+        )]
+        public void LinesBeforeTheMarkersOfTheirAttribute_AreNil(string change)
+        {
+            CadCommandSession session = WithAttribute();
+            string was = Ask(session, "(entget a)");
+
+            Assert.Equal("nil", Ask(session, change));
+            Assert.Equal(was, Ask(session, "(entget a)"));
+        }
+
+        [Fact]
+        public void AnAttributeOfOneLineGivenLines_BecomesOneOfSeveral()
+        {
+            CadCommandSession session = WithAttribute(
+                "(0 . \"ATTRIB\") "
+                    + Head
+                    + "(72 . 0) (11 10.0 10.0 0.0) (100 . \"AcDbAttribute\") (2 . \"TAG1\") (70 . 0) (74 . 3) (280 . 1)"
+            );
+            session.Feed("(entmod (append (entget a) '((71 . 2) (72 . 0) (11 10.0 10.0 0.0) " + Lines + ")))");
+
+            Assert.Equal(Listed, Ask(session, "(tail a)"));
+            Assert.Equal("(0 1.0)", Ask(session, "(list (val a 71) (val a 41))"));
+        }
+
+        [Fact]
+        public void AListWithoutItsLines_MakesNoTextBackToFront()
+        {
+            CadCommandSession session = WithAttribute(Attribute.Replace("(1 . \"\")", "(1 . \"\") (71 . 0) (72 . 0)"));
+
+            Assert.Equal("(0 nil)", Ask(session, "(list (val a 71) (assoc 101 (entget a)))"));
+        }
+
+        [Fact]
+        public void AMovedAttribute_HasNoPointOfItsLinesLeftBehind()
+        {
+            CadCommandSession session = WithAttribute();
+            session.Feed("(command \"_.MOVE\" (entlast) \"\" \"0,0\" \"50,20\")");
+            session.Feed("(defun points (l) (mapcar 'cdr (vl-remove-if-not '(lambda (g) (= (car g) 11)) l)))");
+
+            Assert.Equal("((60.0 30.0 0.0) (60.0 30.0 0.0) (1.0 0.0 0.0))", Ask(session, "(points (entget a))"));
+            // AutoCAD 2021 reads a second 11 of the record as the place of the lines.
+            var ss = new MemoryStream();
+            session.Document.Database.Save(ss, "AC1032");
+            string file = Encoding.UTF8.GetString(ss.ToArray()).Replace("\r", string.Empty);
+            string record = file.Substring(file.IndexOf("\nATTRIB\n", StringComparison.Ordinal));
+            record = record.Substring(0, record.IndexOf("Embedded Object", StringComparison.Ordinal));
+            Assert.Single(record.Split(new[] { "\n 11\n" }, StringSplitOptions.None).AsEnumerable().Skip(1));
+        }
+
+        [Fact]
+        public void AnAttributeOfAMirroredPlane_StandsWhereTheListPutsIt()
+        {
+            CadCommandSession session = WithAttribute(
+                Attribute.Replace("(100 . \"AcDbAttribute\")", "(210 0.0 0.0 -1.0) (100 . \"AcDbAttribute\")") + Lines
+            );
+
+            // The point of the lines is one of the world, the attribute's own is in its plane.
+            Assert.Equal(
+                "((-10.0 10.0 0.0) (10.0 10.0 0.0) (0.0 0.0 -1.0) (-1.0 0.0 0.0) 0.0)",
+                Ask(session, "(list (val a 11) (lin a 10) (lin a 210) (lin a 11) (lin a 50))")
+            );
+        }
+
+        [Theory]
+        [InlineData("(setin d 72 1)", "(2 (10.0 10.0 0.0))")]
+        [InlineData("(setin d 40 5.0)", "(1 (10.0 10.0 0.0))")]
+        public void AnAttributeDefinition_KeepsItsPointWithAnotherJustification(string changed, string expected)
+        {
+            CadCommandSession session = NewSession();
+            session.Feed("(setq e (entnext (tblobjname \"BLOCK\" \"MB\")) l (entget e) d (head l))");
+            session.Feed("(entmod (append " + changed + " (member (assoc 101 l) l)))");
+
+            Assert.Equal(expected, Ask(session, "(list (lin e 71) (lin e 10))"));
         }
 
         [Fact]

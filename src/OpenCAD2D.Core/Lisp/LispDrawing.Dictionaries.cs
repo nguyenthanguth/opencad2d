@@ -735,6 +735,20 @@ namespace OpenCAD2D.Lisp
                 if (gone != null)
                 {
                     DxfDBDictionary.EraseFromOwner(DxfDBObject.OfObject(gone), f);
+
+                    // An object put in under two names goes from both.
+                    if (f.ObjectItem(ownerHandle) is DxfItem held)
+                    {
+                        List<DictEntry> entries = EntriesOf(f, held);
+
+                        if (
+                            entries.RemoveAll(e => string.Equals(e.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                            > 0
+                        )
+                        {
+                            WriteEntries(f, held, entries);
+                        }
+                    }
                 }
             });
             return name;

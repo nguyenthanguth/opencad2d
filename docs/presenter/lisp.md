@@ -1207,10 +1207,17 @@ An ATTRIB or ATTDEF of several lines is its own list, then `71` (2 for an ATTRIB
 lines after the lock of the position (the second `280`), then `(101 . "Embedded Object")` and the groups of the MTEXT it is
 made of: `10` point, `40` height, `41` width, `46`, `71`, `72`, `3` and `1` words, `7` style, `210` normal, `11` direction,
 `42` and `43` measured width and height (0 for an ATTDEF), `50`, `73`, `44`. `entmake` takes the `101` and what follows it
-(the markers must be there): the MTEXT stands at the alignment point with the attribute's height, so
-`(101 . "Embedded Object") (1 . "first\\Psecond")` is enough. `entmod` changes a group of the lines given otherwise than
-`entget` listed it, except their `10` and `40`; a new height of the attribute goes into them, a new text `1` of the attribute
-only where the list has no `101`, so `(entmod (list (cons -1 e) '(1 . "PART")))` changes both. Columns are not made.
+(the markers `AcDbEntity`, `AcDbText` and `AcDbAttribute` or `AcDbAttributeDefinition` must stand before it, else `nil`): the
+MTEXT stands at the alignment point with the attribute's height, style, plane and angle, so
+`(101 . "Embedded Object") (1 . "first\\Psecond")` is enough. `entmod` works as AutoCAD 2021's. The attribute places its
+lines: a new `11`, `40`, `7`, `50` or `210` of the attribute goes into them, while a `10`, `7`, `11`, `50` or `210` of the lines
+themselves is passed over; their `41` is a width at their own `40`, so it scales with the attribute's height; a width factor
+(`41` of the attribute) other than 1 opens the words with `\W0.8000;`; and the `72` and `74` of the attribute give the lines
+their justification. The words, `41`, `71` to `73`, `44` and the background (`90`, `63`, `45`, `441`) are changed after the
+`101`. A new text `1` of the attribute goes into the lines only where the list has no `101`, so
+`(entmod (list (cons -1 e) '(1 . "PART")))` changes both. Words longer than 250 characters are listed in pieces, `3` and a last
+`1`. One difference: AutoCAD empties the lines for a list with neither a `101` nor a `1`, such as a new colour alone; here they
+keep their words. Columns are not made.
 
 A `BLOCK` (a name in `2`, a base point in `10`, the flags in `70`) gives its list at once and makes nothing; the entities
 made after it, ATTDEFs and polylines among them, go into the definition, not the space, and `(entlast)` does not change. Then
@@ -1394,7 +1401,7 @@ As in AutoCAD 2021, `dictadd` and `dictrename` give a material the key as its na
 | `MATERIAL` (`AcDbMaterial`) | `1`, its name | every other group of a new material |
 | `IMAGEDEF` (`AcDbRasterImageDef`) | nothing more | `90` 0, `1` empty, `10` 1 by 1, `11` 0 by 0, `280` and `281` 0. AutoCAD also reads the pixels of a file it finds; here the list's are kept |
 | `MLEADERSTYLE` (`AcDbMLeaderStyle`) | nothing more | every other group of a new style (`42` 0.4, `43` 2.0, `44` 0.18, no text style `342` or linetype `340`). A description (`3`) sets `295` to 1; a colour (`91`, `93`, `94`) that is no raw colour is left out |
-| `TABLESTYLE` (`AcDbTableStyle`) | nothing more; a first `280`, the version, is 0 | the style's groups and three cells (data, title, header), each begun by its text style (`7`): a cell group before the first `7`, or of a fourth cell, is left out. A fill colour (`63`) turns the fill on (`283`), and a true colour (`420` to `427`) gives its colour the nearest index |
+| `TABLESTYLE` (`AcDbTableStyle`) | nothing more; a first `280`, the version, is 0 | the style's groups and three cells (data, title, header), each begun by its text style (`7`): a cell group before the first `7`, or of a fourth cell, is left out. A description (`3`), a margin (`40`, `41`) or a `70` of 1 sets 8 in the `71` before it. A fill colour (`63`) turns the fill on (`283`), and a true colour (`420` to `427`) gives its colour the nearest index, where it stands right after that colour |
 
 The angles `51` and `52` of a multiline style are radians in `entget`, `entmake` and `entmod`, from 10 to 170 degrees (`nil`
 outside), and degrees in the file. Its elements are listed from the highest offset down, a later one first among equal
@@ -1419,8 +1426,8 @@ where the list lacks what is in the second column.
 | `IMAGE` (`AcDbRasterImage`) | a boundary as a WIPEOUT's, or pixels (`13`, or those of its definition, `340`) | as a WIPEOUT but `13` 0 by 0; without a boundary, the rectangle of all the pixels (`71` 1). An image with a definition gets an IMAGEDEF_REACTOR of its own |
 | `MULTILEADER` (`AcDbMLeader`) | the content, `(300 . "CONTEXT_DATA{")`, with every bracket (`300` to `305`) closed, and the words (`304`) or the block (`296`) it says it has | the groups of the content, the leaders and the entity, the current MLEADERSTYLE (`340`) among them |
 | `ACAD_TABLE` (`AcDbBlockReference`) | `10`, `(100 . "AcDbTable")`, and as many `141`, `142` and `171` as the rows (`91`), the columns (`92`) and the cells | the table's groups, the current table style (`342`) among them; a list that names no block of its own gets the groups of the block reference too, and is drawn. A copy gets a table block of its own |
-| `REGION` (`AcDbModelerGeometry`) | `70` and the lines of its solid (`1`), complete | none; `290` and `2`, which say the solid is in the data store of the drawing it was in, are left out. `entget` lists the lines of a region of a drawing of AC1027 or later too |
-| `BODY`, `3DSOLID` (`AcDbModelerGeometry`) | as `REGION`; a `3DSOLID` list with the marker `AcDb3dSolid` needs a `2` and a `350` too, whatever they hold | none; the `290`, `2` and `350` of the drawing it was in are left out (the copy lists `350 . <Entity name: 0>`). `entget` lists the lines in a drawing of AC1027 or later |
+| `REGION` (`AcDbModelerGeometry`) | `70`, which is 1, and the lines of its solid (`1`), complete: as many records as the first line says, each naming the ones it needs, of a modeler no newer than AutoCAD 2021's | none; `290` and `2`, which say the solid is in the data store of the drawing it was in, are left out. `entget` lists the lines of a region of a drawing of AC1027 or later too. `entmod` gives it other lines on the same terms, and passes over lines given without the marker |
+| `BODY`, `3DSOLID` (`AcDbModelerGeometry`) | as `REGION`; a `3DSOLID` list with the marker `AcDb3dSolid` needs a `350` too, whatever it holds (AutoCAD also wants the `2`, which a solid of a drawing of R2007 or R2010 does not list here), and a `BODY` with it is `nil` | none; the `290`, `2` and `350` of the drawing it was in are left out (the copy lists `350 . <Entity name: 0>`). `entget` lists the lines in a drawing of AC1027 or later |
 
 `entmake` and `entmakex` make an `ARC_DIMENSION` and a `LARGE_RADIAL_DIMENSION` too, and draw their pictures, from the list
 `entget` gives or from the points alone: `(100 . "AcDbEntity")`, `(100 . "AcDbDimension")`, `10`, `70`, then

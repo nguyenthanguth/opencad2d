@@ -1734,19 +1734,27 @@ namespace OpenCAD2D.Lisp
             }
 
             // A multiline attribute's lines are changed apart from the attribute: their groups repeat its codes.
-            int linesAt = IndexOfLines(item);
             List<KeyValuePair<int, object>> givenLines = null;
             var head = new List<KeyValuePair<int, object>>(given);
 
-            if (linesAt >= 0)
+            if ((item.Type == "ATTRIB" || item.Type == "ATTDEF") && given.Exists(p => p.Key == 101))
             {
+                if (!HasLineMarkers(item.Type, given))
+                {
+                    return null;
+                }
+
                 givenLines = TakeLines(item.Type, head);
             }
 
-            List<KeyValuePair<int, object>> record = LispEntityData.Read(
-                linesAt < 0 ? item.Groups : item.Groups.Take(linesAt).ToList(),
-                item.Type
-            );
+            List<KeyValuePair<int, object>> record = LispEntityData.Read(item.Groups, item.Type);
+            List<KeyValuePair<int, object>> heldLines = TakeLines(item.Type, record);
+
+            if (heldLines != null && givenLines == null)
+            {
+                TakeHeadOfLines(head, false);
+            }
+
             List<KeyValuePair<int, object>> changes = EntityChangesOf(head);
             CompletePoints(item.Type, changes);
             LeaveOutEmbedded(item.Type, changes);
@@ -1790,6 +1798,7 @@ namespace OpenCAD2D.Lisp
             DefaultRadius(lisp, item.Type, changes);
 
             List<KeyValuePair<int, object>> listedLines = null;
+            Placement solid = null;
 
             // What entget listed and the list gives back as it was is left out where putting it back would change the record.
             if (item.Type != "BLOCK")
@@ -1799,7 +1808,13 @@ namespace OpenCAD2D.Lisp
                     item,
                     LispEntityData.Read(item.Groups, item.Type)
                 );
-                listedLines = linesAt < 0 ? null : TakeLines(item.Type, whole);
+                listedLines = TakeLines(item.Type, whole);
+
+                if (IsSolidType(item.Type) && !TakeSolidLines(session, item.Type, given, whole, changes, out solid))
+                {
+                    return null;
+                }
+
                 List<KeyValuePair<int, object>> listed = EntityChangesOf(whole);
                 CompletePoints(item.Type, listed);
                 LispEntityData.LeaveOutListed(item.Type, record, listed, changes);
@@ -1844,9 +1859,13 @@ namespace OpenCAD2D.Lisp
 
             List<KeyValuePair<int, string>> lines = null;
 
-            if (linesAt >= 0)
+            if (heldLines != null || givenLines != null)
             {
-                lines = ChangedLines(item, linesAt, listedLines, givenLines, recordBefore, record);
+                // An attribute of one line becomes one of several by a list that has them.
+                lines =
+                    heldLines == null
+                        ? LineGroups(document, item.Type, record, givenLines)
+                        : ChangedLines(document, item.Type, heldLines, listedLines, givenLines, recordBefore, record);
 
                 if (lines == null)
                 {
@@ -1920,6 +1939,11 @@ namespace OpenCAD2D.Lisp
 
                     target.Item.File.ReplaceTail(target.Item, 0, written);
 
+                    if (solid != null)
+                    {
+                        GiveSolid(target.Item, solid(s, s.Database.ModelSpace, null));
+                    }
+
                     if (xdata != null)
                     {
                         WriteXdata(target.Item.File, target.Item, xdata);
@@ -1929,11 +1953,10 @@ namespace OpenCAD2D.Lisp
                     {
                         // A text is placed again only for a group that places it: its letters are measured by the fonts at hand,
                         // and a Fit text whose font is missing came out wider for a new colour alone.
-                        // A multiline attribute keeps the first point a list gives it (AutoCAD 2021).
+                        // An ATTRIB keeps the first point a list with its lines gives it (AutoCAD 2021).
                         if (
-                            PlacingCodes.Any(code =>
-                                (code != 10 || lines == null) && !LispEntityData.SameGroups(record, recordBefore, code)
-                            )
+                            (givenLines == null || item.Type == "ATTDEF")
+                            && PlacingCodes.Any(code => !LispEntityData.SameGroups(record, recordBefore, code))
                         )
                         {
                             AlignText(s.Document, text);
@@ -2888,9 +2911,8 @@ namespace OpenCAD2D.Lisp
             var listed = new List<KeyValuePair<int, object>>(given);
             List<KeyValuePair<int, object>> lines = TakeLines(type, listed);
             List<KeyValuePair<int, object>> groups = EntityChangesOf(listed);
-            List<KeyValuePair<int, string>> lineGroups = lines == null ? null : LineGroups(type, groups, lines);
 
-            if (lines != null && lineGroups == null)
+            if (lines != null && !HasLineMarkers(type, given))
             {
                 return null;
             }
@@ -2908,6 +2930,13 @@ namespace OpenCAD2D.Lisp
 
             DefaultRadius(lisp, type, groups);
             DefaultInsertScales(lisp, type, groups);
+            List<KeyValuePair<int, string>> lineGroups =
+                lines == null ? null : LineGroups(session.Document, type, groups, lines);
+
+            if (lines != null && lineGroups == null)
+            {
+                return null;
+            }
 
             // A text takes the last justification groups (72, 73), and one left on its baseline has no second point: AutoCAD keeps group 11 at 0,0,0.
             if (type == "TEXT")

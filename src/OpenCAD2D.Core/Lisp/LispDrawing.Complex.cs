@@ -282,10 +282,18 @@ namespace OpenCAD2D.Lisp
 
             var listed = new List<KeyValuePair<int, object>>(given);
             List<KeyValuePair<int, object>> lines = TakeLines(type, listed);
+
+            if (type == "ATTRIB" && lines == null)
+            {
+                TakeHeadOfLines(listed, false);
+            }
+
             List<KeyValuePair<int, object>> part =
                 type == "VERTEX" ? CheckedVertex(given) : CheckedAttribute(session.Document, listed);
             List<KeyValuePair<int, string>> lineGroups =
-                part == null || lines == null ? null : LineGroups(type, part, lines);
+                part == null || lines == null || !HasLineMarkers(type, given)
+                    ? null
+                    : LineGroups(session.Document, type, part, lines);
 
             if (part == null || (lines != null && lineGroups == null))
             {
@@ -399,17 +407,6 @@ namespace OpenCAD2D.Lisp
                 IsMirroredInY = (textGen & 4) != 0,
             };
 
-            if (groups.FindLast(p => p.Key == 210).Value is double[] normal && normal.Length >= 3)
-            {
-                var vector = new GeoVector3(normal[0], normal[1], normal[2]);
-                double length = vector.Length;
-
-                if (length > 0.0 && !double.IsNaN(length) && !double.IsInfinity(length))
-                {
-                    attribute.Normal = vector;
-                }
-            }
-
             if (groups.FindLast(p => p.Key == 280).Value is int lockPos)
             {
                 attribute.LockPositionInBlock = lockPos != 0;
@@ -423,6 +420,18 @@ namespace OpenCAD2D.Lisp
                 if (groups.FindLast(p => p.Key == 11).Value is double[] held)
                 {
                     attribute.AlignmentPoint = new GeoPoint3(held[0], held[1], held.Length > 2 ? held[2] : 0.0);
+                }
+            }
+
+            // Last: the points of the list are in the plane of the normal already.
+            if (groups.FindLast(p => p.Key == 210).Value is double[] normal && normal.Length >= 3)
+            {
+                var vector = new GeoVector3(normal[0], normal[1], normal[2]);
+                double length = vector.Length;
+
+                if (length > 0.0 && !double.IsNaN(length) && !double.IsInfinity(length))
+                {
+                    attribute.Normal = vector;
                 }
             }
 

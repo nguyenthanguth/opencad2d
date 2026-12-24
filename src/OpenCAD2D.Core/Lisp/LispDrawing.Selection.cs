@@ -1012,7 +1012,7 @@ namespace OpenCAD2D.Lisp
 
             if (lines != null)
             {
-                pairs.AddRange(ListedLines(document, item, lines, pairs.Find(p => p.Key == 11).Value));
+                pairs.AddRange(ListedLines(document, item, lines));
             }
 
             if (item.Type == "SEQEND" && item.Parent != null)

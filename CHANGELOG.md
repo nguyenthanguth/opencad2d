@@ -4,8 +4,10 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **NEW.** `entmake` makes attributes and attribute definitions of several lines (the `101` "Embedded Object" part of their list), and `entmod` changes their lines.
+- **NEW.** `entmake` makes attributes and attribute definitions of several lines (the `101` "Embedded Object" part of their list), and `entmod` changes their lines as AutoCAD 2021 does: a new point, height, style, angle, plane or justification of the attribute goes into them.
 - **NEW.** `entmake` makes a `BODY` and a `3DSOLID` from the list `entget` gives, and `entget` lists the lines of their solid in drawings of R2013 and later.
+- **FIXED.** `entmake` and `entmod` of a `REGION`, `BODY` or `3DSOLID` whose lines are cut short or damaged answer `nil`: AutoCAD 2021 did not open a DWG with such a solid. `entmod` gives a solid other lines in drawings of R2013 and later too, where it answered as if it had and changed nothing.
+- **FIXED.** `entdel` of an object put in a dictionary under two names takes it out of both.
 - **FIXED.** `entget` of a multiline attribute made by the commands lists the `71`, `72` and `11` of its lines after the lock of the position and the whole embedded object, with the measured `42` and `43`.
 - **NEW.** `entmake` and `entmakex` make multileader styles and table styles, so a routine can copy one with `dictsearch`, change it and put it in its dictionary with `dictadd`; groups left out get the values AutoCAD 2021 gives them.
 - **FIXED.** A dimension on a point inside a block reference, nested ones too, is tied to it as AutoCAD 2021 ties it and follows the reference, a change of a dynamic block and an edit of the block; it had no tie. DIMLINEAR, DIMALIGNED, DIMRADIUS, DIMDIAMETER, DIMANGULAR and DIMREASSOCIATE do, in DXF and DWG.

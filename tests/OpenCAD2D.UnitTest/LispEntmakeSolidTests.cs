@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text;
 using GeometryHelper.Dxf;
 using Xunit;
 
@@ -19,11 +20,11 @@ namespace OpenCAD2D.UnitTest
 
         private const string Modeler = "(100 . \"AcDbEntity\") (100 . \"AcDbModelerGeometry\") (70 . 1) ";
 
-        private const string Marked = "(100 . \"AcDb3dSolid\") (2 . \"{x}\") (cons 350 (entlast))";
-
-        private static CadCommandSession NewSession()
+        private static CadCommandSession NewSession(string version = null)
         {
-            var session = new CadCommandSession(CadDocument.From(CadTemplate.CreateMetric(), "em2c.dxf"));
+            var session = new CadCommandSession(
+                CadDocument.From(version == null ? CadTemplate.CreateMetric() : new DxfDatabase(version), "em2c.dxf")
+            );
             session.Feed("(entmake '((0 . \"LINE\") (10 0.0 0.0 0.0) (11 1.0 0.0 0.0)))");
             session.Feed("(defun sat (e) (mapcar 'cdr (vl-remove-if-not '(lambda (p) (= (car p) 1)) (entget e))))");
             return session;
@@ -65,16 +66,128 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("3", Ask(session, "(sslength (ssget \"_X\"))"));
         }
 
-        [Theory]
-        [InlineData("'(100 . \"AcDb3dSolid\") (cons 350 (entlast))")]
-        [InlineData("'(100 . \"AcDb3dSolid\") '(2 . \"{x}\")")]
-        public void ASolidMarkedAsOneWithoutIts2Or350_IsNil(string tail)
+        [Fact]
+        public void ASolidMarkedAsOneWithoutIts350_IsNil()
         {
             CadCommandSession session = NewSession();
 
-            Assert.Equal("nil", Make(session, "3DSOLID", tail));
+            Assert.Equal("nil", Make(session, "3DSOLID", "'(100 . \"AcDb3dSolid\") '(2 . \"{x}\")"));
 
             Assert.Equal("1", Ask(session, "(sslength (ssget \"_X\"))"));
+        }
+
+        // The list of a solid of a drawing of R2007 or R2010 has its marker and 350 without a 2.
+        [Theory]
+        [InlineData("AC1015")]
+        [InlineData("AC1018")]
+        [InlineData("AC1021")]
+        [InlineData("AC1024")]
+        [InlineData("AC1027")]
+        [InlineData("AC1032")]
+        public void ASolidOfADrawingOfAnyVersion_IsMadeAgainOfItsOwnList(string version)
+        {
+            foreach (string type in new[] { "3DSOLID", "BODY", "REGION" })
+            {
+                CadCommandSession session = NewSession(version);
+
+                Assert.Equal("T", Make(session, type));
+                Assert.Equal("T", Ask(session, "(if (entmake (entget (setq a (entlast)))) T)"));
+                Assert.Equal("(T T)", Ask(session, "(list (equal (sat a) (sat (entlast))) (> (length (sat a)) 13))"));
+            }
+        }
+
+        // Two of the lines changed about, one taken out, a newer modeler (23100): AutoCAD 2021 makes a solid of nothing, and
+        // opens no DWG with the first two.
+        [Theory]
+        [InlineData("(append (take 6 l) (list (nth 7 l) (nth 6 l)) (after 8 l))")]
+        [InlineData("(append (take 6 l) (after 7 l))")]
+        [InlineData("(take (1- (length l)) l)")]
+        [InlineData("(take 3 l)")]
+        [InlineData("(cons '(1 . \"mlnoo nm m k          \") (cdr l))")]
+        [InlineData("'((1 . \"hello world\") (1 . \"abc\") (1 . \"def\") (1 . \"ghi\"))")]
+        public void ASolidOfDamagedLines_IsNilInADrawingOfAnyVersion(string lines)
+        {
+            foreach (string version in new[] { "AC1015", "AC1018", "AC1024", "AC1032" })
+            {
+                foreach (string type in new[] { "3DSOLID", "BODY", "REGION" })
+                {
+                    CadCommandSession session = NewSession(version);
+                    session.Feed("(defun take (n l / r) (repeat n (setq r (cons (car l) r) l (cdr l))) (reverse r))");
+                    session.Feed("(defun after (n l) (repeat n (setq l (cdr l))) l)");
+                    session.Feed("(setq l '(" + Lines + ") h '((0 . \"" + type + "\") " + Modeler + "))");
+
+                    Assert.Equal("T", Ask(session, "(if (entmake (append h l)) T)"));
+                    Assert.Equal("nil", Ask(session, "(entmake (append h " + lines + "))"));
+                    Assert.Equal("2", Ask(session, "(sslength (ssget \"_X\"))"));
+                }
+            }
+        }
+
+        // AutoCAD 2021 gives a solid the lines of another, passes over lines given without their marker, and answers nil for
+        // lines it reads no solid from.
+        [Theory]
+        [InlineData("AC1015")]
+        [InlineData("AC1024")]
+        [InlineData("AC1032")]
+        public void EntmodOfASolid_TakesLinesThatAreASolidAndNoOthers(string version)
+        {
+            foreach (string type in new[] { "3DSOLID", "BODY", "REGION" })
+            {
+                CadCommandSession session = NewSession(version);
+                Make(session, type);
+                session.Feed("(progn (setq a (entlast)) (entmake (entget a)) (setq b (entlast)))");
+                session.Feed("(command \"_.MOVE\" b \"\" \"0,0\" \"100,0\")");
+                session.Feed("(setq was (sat a) other (sat b))");
+                session.Feed(
+                    "(defun given (l / r d) (foreach g (entget a) (if (= (car g) 1) (if (not d) (setq d T r (append "
+                        + "(reverse (mapcar '(lambda (x) (cons 1 x)) l)) r))) (setq r (cons g r)))) (reverse r))"
+                );
+
+                Assert.Equal("nil", Ask(session, "(equal was other)"));
+                Assert.Equal("nil", Ask(session, "(entmod (given '(\"zzz\")))"));
+                Assert.Equal("nil", Ask(session, "(entmod (given nil))"));
+                Assert.Equal("nil", Ask(session, "(entmod (given (reverse (cdr (reverse other)))))"));
+                Assert.Equal(
+                    "(T T)",
+                    Ask(session, "(list (if (entmod (list (cons -1 a) '(1 . \"zzz\"))) T) (equal was (sat a)))")
+                );
+                Assert.Equal("(T T)", Ask(session, "(list (if (entmod (given other)) T) (equal other (sat a)))"));
+                Assert.Equal("3", Ask(session, "(sslength (ssget \"_X\"))"));
+
+                session.Feed("(command \"_.UNDO\" \"1\")");
+
+                Assert.Equal("(T 3)", Ask(session, "(list (equal was (sat a)) (sslength (ssget \"_X\")))"));
+            }
+        }
+
+        // AutoCAD 2021 discards a DXF of R2010 that has a 3DSOLID without: "Class separator for class AcDb3dSolid expected".
+        [Theory]
+        [InlineData("AC1015", 0)]
+        [InlineData("AC1024", 1)]
+        [InlineData("AC1032", 1)]
+        public void ASolidOfAListWithoutItsMarker_HasItInTheFile(string version, int markers)
+        {
+            CadCommandSession session = NewSession(version);
+            Make(session, "3DSOLID");
+            var file = new MemoryStream();
+            session.Document.Database.Save(file);
+
+            Assert.Equal(
+                markers,
+                Encoding.UTF8.GetString(file.ToArray()).Split(new[] { "AcDb3dSolid" }, StringSplitOptions.None).Length
+                    - 1
+            );
+        }
+
+        [Theory]
+        [InlineData("BODY")]
+        [InlineData("REGION")]
+        public void ABodyMarkedAsASolid_IsNil(string type)
+        {
+            Assert.Equal(
+                "nil",
+                Make(NewSession(), type, "'(100 . \"AcDb3dSolid\") '(2 . \"{x}\") (cons 350 (entlast))")
+            );
         }
 
         [Theory]

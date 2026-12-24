@@ -129,7 +129,8 @@ namespace OpenCAD2D.Lisp
         // A TABLESTYLE: its own groups, which count wherever the list has them, and three cells (data, title and header), each
         // begun by its text style (7): a list's groups of a cell before the first 7, and those of a fourth cell, are left out.
         // The first 280 is the version, which must be 0, the second whether the title is left out. A true colour (420 to 427)
-        // gives the colour before it (62 to 69) its nearest index.
+        // counts right after its colour (62 to 69) alone, which gets its nearest index. A description, a margin or a style read
+        // upwards given sets the bit 8 of the flags (71).
         private static List<KeyValuePair<int, object>> TableStyleGroups(
             CadDocument document,
             List<KeyValuePair<int, object>> given
@@ -153,14 +154,22 @@ namespace OpenCAD2D.Lisp
             var fillSaid = new bool[cells.Length];
             int cell = -1;
             int flags280 = 0;
+            int previous = 0;
 
             foreach (KeyValuePair<int, object> pair in given)
             {
                 int code = pair.Key;
+                bool follows = code == previous + 358;
+                previous = code;
 
                 if (IsNoStyleGroup(code))
                 {
                     return null;
+                }
+
+                if (code == 3 || code == 40 || code == 41 || (code == 70 && (int)pair.Value == 1))
+                {
+                    head[3] = LispEntityData.Pair(71, (int)head[3].Value | 8);
                 }
 
                 if (code == 280)
@@ -207,7 +216,7 @@ namespace OpenCAD2D.Lisp
                             .Value?.Trim();
                     }
                 }
-                else if (cell >= 0 && cell < cells.Length)
+                else if (cell >= 0 && cell < cells.Length && (follows || code < 420 || code > 427))
                 {
                     // A fill colour (63) turns the fill on (283) where the cell's list says neither way.
                     filled[cell] |= code == 63;
@@ -302,7 +311,7 @@ namespace OpenCAD2D.Lisp
             }
             else if (code >= 62 && code <= 69)
             {
-                value = Math.Min((int)value, 256);
+                value = (int)value > 257 ? 256 : value;
                 trueColours.Remove(code);
             }
 

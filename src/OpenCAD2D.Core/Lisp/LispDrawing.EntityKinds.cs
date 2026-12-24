@@ -97,14 +97,14 @@ namespace OpenCAD2D.Lisp
                 Marker = "AcDbModelerGeometry",
                 Body = Array.Empty<KeyValuePair<int, object>>(),
                 // Without the lines of its solid (1) AutoCAD 2021 answers as if it had made one and lists nothing.
-                Enough = HasSolidLines,
+                Enough = body => HasSolidLines(body) && !HasMarker(body, "AcDb3dSolid"),
             },
             new EntityKind
             {
                 Type = "BODY",
                 Marker = "AcDbModelerGeometry",
                 Body = Array.Empty<KeyValuePair<int, object>>(),
-                Enough = HasSolidLines,
+                Enough = body => HasSolidLines(body) && !HasMarker(body, "AcDb3dSolid"),
             },
             new EntityKind
             {
@@ -112,22 +112,172 @@ namespace OpenCAD2D.Lisp
                 Marker = "AcDbModelerGeometry",
                 Body = Array.Empty<KeyValuePair<int, object>>(),
                 // With its AcDb3dSolid marker AutoCAD 2021 also wants the 2 and the 350 of its own list, whatever they hold.
-                // Our list of a solid of a drawing before R2007 has none of the three.
+                // Our list of a solid of a drawing of R2007 or R2010 has no 2, and of one before R2007 none of the three.
                 Enough = body =>
-                    HasSolidLines(body)
-                    && (
-                        !body.Exists(p => p.Key == 100 && "AcDb3dSolid".Equals(p.Value))
-                        || (body.Exists(p => p.Key == 2) && body.Exists(p => p.Key == 350))
-                    ),
+                    HasSolidLines(body) && (!HasMarker(body, "AcDb3dSolid") || body.Exists(p => p.Key == 350)),
             },
         };
 
-        // A region, body or solid is its modeler's version (70) and the lines of its solid (1, with 3 for a long one).
-        private static bool HasSolidLines(List<KeyValuePair<int, object>> body) =>
-            body.Exists(p => p.Key == 70) && body.Exists(p => p.Key == 1);
+        // A region, body or solid is its modeler's version (70), which is 1, and the lines of its solid (1, with 3 for a long
+        // one). The first number of the first line is the version, 22300 the newest AutoCAD 2021 reads, the second how many
+        // records there are, each ending in #.
+        // AutoCAD 2021 makes an empty solid of lines cut short, and opens no DWG that holds them.
+        private static bool HasSolidLines(List<KeyValuePair<int, object>> body)
+        {
+            if (
+                !body.Exists(p => p.Key == 1)
+                || !body.Exists(p => p.Key == 70 && p.Value is int version && version == 1)
+            )
+            {
+                return false;
+            }
+
+            List<string> lines = body.Where(p => p.Key == 1 || p.Key == 3)
+                .Select(p => DxfUnknownEntity.Plain((string)p.Value))
+                .ToList();
+            string[] head = Words(lines[0]);
+
+            if (
+                head.Length < 2
+                || !int.TryParse(head[0], NumberStyles.None, CultureInfo.InvariantCulture, out int modeler)
+                || modeler > 22300
+                || !int.TryParse(head[1], NumberStyles.None, CultureInfo.InvariantCulture, out int count)
+            )
+            {
+                return false;
+            }
+
+            // The two lines after the first name the program and the tolerances.
+            string[][] records = string.Concat(lines.Skip(3)).Split('#').Select(Words).ToArray();
+            return records.Length > count && HangsTogether(records);
+        }
+
+        private static string[] Words(string line) => line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+
+        // Whether each record of a solid that is reached from its body names one of the next kind, by its number ($4): a body
+        // a lump, a lump a shell, a shell a face or a wire, a loop a coedge and a coedge an edge.
+        private static bool HangsTogether(string[][] records)
+        {
+            string KindOf(string[] record)
+            {
+                string name = record.Length == 0 ? string.Empty : record[0];
+                return name.Substring(name.LastIndexOf('-') + 1);
+            }
+
+            int first = Array.FindIndex(records, r => KindOf(r) == "body");
+
+            if (first < 0)
+            {
+                return false;
+            }
+
+            var seen = new HashSet<int> { first };
+            var open = new Stack<int>(seen);
+
+            while (open.Count > 0)
+            {
+                string[] record = records[open.Pop()];
+                bool found = false;
+                string kind = KindOf(record);
+                string next =
+                    kind == "body" ? "lump"
+                    : kind == "lump" ? "shell"
+                    : kind == "shell" ? "face wire subshell"
+                    : kind == "loop" ? "coedge"
+                    : kind == "coedge" ? "edge"
+                    : null;
+
+                foreach (string word in record.Where(w => w[0] == '$'))
+                {
+                    if (
+                        !int.TryParse(word.Substring(1), NumberStyles.None, CultureInfo.InvariantCulture, out int to)
+                        || to >= records.Length
+                    )
+                    {
+                        continue;
+                    }
+
+                    found |= next != null && Array.IndexOf(next.Split(' '), KindOf(records[to])) >= 0;
+
+                    if (seen.Add(to))
+                    {
+                        open.Push(to);
+                    }
+                }
+
+                if (next != null && !found)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // Whether the lines of a solid read as one: not where a record names one that is not of the kind it needs.
+        private static bool ReadsAsSolid(DxfDatabase fragment) =>
+            fragment
+                .ModelSpace.OfType<DxfUnknownEntity>()
+                .All(solid =>
+                    solid.GetWireframe(0, Tolerance.Default) is DxfWireframe wires
+                    && !wires.Skipped.Any(s => s.Key == "ACIS data" || s.Key == "face of no surface")
+                );
 
         /// <summary>Whether a type is one whose list carries a solid of the modeler.</summary>
         internal static bool IsSolidType(string type) => type == "REGION" || type == "BODY" || type == "3DSOLID";
+
+        // Takes the groups of the solid out of the changes to a region, body or solid; false where the list has it with its
+        // marker and AutoCAD 2021 can read no solid of it. Without the marker AutoCAD passes over the lines it gives. The solid
+        // makes the entity the lines are of; it is null where they are as they were, or passed over.
+        private static bool TakeSolidLines(
+            CadCommandSession session,
+            string type,
+            List<KeyValuePair<int, object>> given,
+            List<KeyValuePair<int, object>> listed,
+            List<KeyValuePair<int, object>> changes,
+            out Placement solid
+        )
+        {
+            bool OfLines(KeyValuePair<int, object> p) => p.Key == 1 || p.Key == 3 || p.Key == 70;
+
+            solid = null;
+            changes.RemoveAll(p => OfLines(p) || p.Key == 290 || p.Key == 2 || p.Key == 350);
+            EntityKind kind = EntityKindOf(type);
+
+            if (!HasMarker(given, kind.Marker) || given.Where(OfLines).SequenceEqual(listed.Where(OfLines)))
+            {
+                return true;
+            }
+
+            List<KeyValuePair<int, object>> body = KindBody(session.Document, kind, given);
+            solid = body == null ? null : PrepareKind(session, kind, "0", new List<KeyValuePair<int, object>>(), body);
+            return solid != null;
+        }
+
+        // Gives an entity the solid of one made of other lines, as the drawing's version holds it, and erases that one.
+        private static void GiveSolid(DxfItem item, DxfEntity made)
+        {
+            DxfFile file = item.File;
+            byte[] sab = file.AcisData(made.Handle);
+
+            if (sab == null)
+            {
+                List<KeyValuePair<int, string>> groups = item.Groups.Select(g => LineOf(g)).ToList();
+                int at = groups.FindIndex(g => g.Key == 70) + 1;
+                groups.RemoveAll(g => g.Key == 1 || g.Key == 3);
+                groups.InsertRange(at, made.Item.Groups.Where(g => g.TypeCode == 1 || g.TypeCode == 3).Select(LineOf));
+                file.ReplaceTail(item, 0, groups);
+            }
+            else if (!file.SetAcisData(item.Handle, sab))
+            {
+                file.AddAcisData(item.Handle, sab);
+            }
+
+            made.Erase();
+        }
+
+        private static KeyValuePair<int, string> LineOf(DxfTypedValue group) =>
+            new KeyValuePair<int, string>(group.TypeCode, group.Value);
 
         /// <summary>The body of a WIPEOUT and of an IMAGE, which differ in the pixels (13) a list that gives none makes.</summary>
         private static KeyValuePair<int, object>[] RasterBody(double[] pixels) =>
@@ -205,8 +355,16 @@ namespace OpenCAD2D.Lisp
             // The solid's history (350) names an object of the drawing it was in; AutoCAD 2021's copy has none.
             if (IsSolidType(kind.Type))
             {
-                body.RemoveAll(p => p.Key == 290 || p.Key == 2);
-                body = body.ConvertAll(p => p.Key == 350 ? LispEntityData.Pair(350, "0") : p);
+                body.RemoveAll(p =>
+                    p.Key == 290 || p.Key == 2 || p.Key == 350 || (p.Key == 100 && !kind.Marker.Equals(p.Value))
+                );
+
+                // AutoCAD 2021 discards a DXF of R2007 or R2010 whose solid has no history; an older one has none written.
+                if (kind.Type == "3DSOLID")
+                {
+                    body.Add(LispEntityData.Pair(100, "AcDb3dSolid"));
+                    body.Add(LispEntityData.Pair(350, "0"));
+                }
             }
 
             if (kind.Type == "MULTILEADER")
@@ -681,7 +839,11 @@ namespace OpenCAD2D.Lisp
 
             Placement copy = PlaceFragment(fragment);
 
-            if (copy == null || !Takes(session.Document, fragment))
+            if (
+                copy == null
+                || (IsSolidType(kind.Type) && !ReadsAsSolid(fragment))
+                || !Takes(session.Document, fragment)
+            )
             {
                 return null;
             }
