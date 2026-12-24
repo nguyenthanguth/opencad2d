@@ -61,7 +61,7 @@ namespace OpenCAD2D.Wpf
 
         // The columns built and the cells of each row, kept so that a row added builds its own cells alone.
         private readonly List<CadLookupColumn> _built = new List<CadLookupColumn>();
-        private readonly List<Control[]> _cells = new List<Control[]>();
+        private readonly TableCells _cells = new TableCells();
         private readonly List<Control[]> _footers = new List<Control[]>();
         private bool _filling;
 
@@ -78,42 +78,13 @@ namespace OpenCAD2D.Wpf
             IReadOnlyList<IReadOnlyList<string>> values = Model.Rows;
             int rows = values.Count;
             _filling = true;
-
-            while (_cells.Count > rows)
-            {
-                foreach (Control cell in _cells[_cells.Count - 1])
-                {
-                    ((Grid)cell.Parent).Children.Remove(cell);
-                }
-
-                _cells.RemoveAt(_cells.Count - 1);
-            }
-
-            for (int r = 0; r < _cells.Count; r++)
-            {
-                for (int c = 0; c < _built.Count; c++)
-                {
-                    Fill(_cells[r][c], values[r][c]);
-                }
-            }
-
-            while (_cells.Count < rows)
-            {
-                var row = new Control[_built.Count];
-                int r = _cells.Count;
-
-                for (int c = 0; c < _built.Count; c++)
-                {
-                    CadLookupColumn column = _built[c];
-                    row[c] = Cell(r, c, column, values[r][c]);
-
-                    // Tab goes across the row and on to the next, not down the column the cells were made in.
-                    row[c].TabIndex = r * _built.Count + c;
-                    Place(column.IsLookup ? Lookups : Inputs, row[c], r + 1, ColumnOf(c));
-                }
-
-                _cells.Add(row);
-            }
+            _cells.Sync(
+                values,
+                _built.Count,
+                (r, c, text) => Cell(r, c, _built[c], text),
+                (cell, r, c, text) => Fill(cell, c, text),
+                (cell, r, c) => TableCells.Place(_built[c].IsLookup ? Lookups : Inputs, cell, r + 1, ColumnOf(c))
+            );
 
             _filling = false;
 
@@ -138,7 +109,7 @@ namespace OpenCAD2D.Wpf
 
             if (anew && had.HasValue)
             {
-                Focus(had.Value.Row, had.Value.Column);
+                _cells.Focus(had.Value.Row, had.Value.Column);
             }
         }
 
@@ -168,23 +139,16 @@ namespace OpenCAD2D.Wpf
                 Grid grid = column.IsLookup ? Lookups : Inputs;
                 double width = column.IsLookup ? LookupWidth : CellWidth;
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width) });
-                Place(grid, Heading(c, column), 0, ColumnOf(c));
+                TableCells.Place(grid, Heading(c, column), 0, ColumnOf(c));
 
                 if (column.IsLookup)
                 {
                     var footer = new Control[] { Unmatched(column), Reverse(column) };
-                    Place(grid, footer[0], 1, ColumnOf(c));
-                    Place(grid, footer[1], 2, ColumnOf(c));
+                    TableCells.Place(grid, footer[0], 1, ColumnOf(c));
+                    TableCells.Place(grid, footer[1], 2, ColumnOf(c));
                     _footers.Add(footer);
                 }
             }
-        }
-
-        private static void Place(Grid grid, UIElement element, int row, int column)
-        {
-            Grid.SetRow(element, row);
-            Grid.SetColumn(element, column);
-            grid.Children.Add(element);
         }
 
         private Brush Theme(string key) => (Brush)FindResource(key);
@@ -206,26 +170,13 @@ namespace OpenCAD2D.Wpf
                 ToolTip = column.Parameter + " (" + column.Type + ")",
             };
             var menu = new ContextMenu();
-            Item(menu, "Sort", () => Model.Sort(c));
+            TableCells.Item(menu, "Sort", () => Model.Sort(c));
             menu.Items.Add(new Separator());
-            Item(menu, "Delete property column", () => Model.DeleteColumn(c));
-            Item(menu, "Clear contents", () => Model.ClearColumn(c));
+            TableCells.Item(menu, "Delete property column", () => Model.DeleteColumn(c));
+            TableCells.Item(menu, "Clear contents", () => Model.ClearColumn(c));
             heading.ContextMenu = menu;
             return heading;
         }
-
-        private TextBox Box(string text) =>
-            new TextBox
-            {
-                Text = text,
-                Background = Theme("GhInput"),
-                Foreground = Theme("GhText"),
-                CaretBrush = Theme("GhText"),
-                BorderBrush = Theme("GhBorder"),
-                BorderThickness = new Thickness(0, 0, 1, 1),
-                Padding = new Thickness(4, 2, 4, 2),
-                VerticalContentAlignment = VerticalAlignment.Center,
-            };
 
         // A cell typed, or for a flip and a visibility state one chosen from a list.
         private Control Cell(int r, int c, CadLookupColumn column, string text)
@@ -234,14 +185,14 @@ namespace OpenCAD2D.Wpf
 
             if (column.Choices == null)
             {
-                TextBox box = Box(text);
+                TextBox box = TableCells.Box(this, text);
                 box.LostKeyboardFocus += (sender, e) => Commit(box);
                 box.PreviewKeyDown += (sender, e) =>
                 {
                     if (e.Key == Key.Enter)
                     {
                         Commit(box);
-                        Focus(Math.Min(r + 1, Model.Rows.Count - 1), c);
+                        _cells.Focus(Math.Min(r + 1, Model.Rows.Count - 1), c);
                         e.Handled = true;
                     }
                 };
@@ -250,7 +201,7 @@ namespace OpenCAD2D.Wpf
             else
             {
                 var list = new ComboBox { Style = (Style)FindResource("GhComboBox") };
-                Fill(list, text, column);
+                TableCells.Fill(list, text, column.Choices);
                 list.SelectionChanged += (sender, e) =>
                 {
                     if (!_filling && list.SelectedItem is string chosen)
@@ -261,20 +212,19 @@ namespace OpenCAD2D.Wpf
                 cell = list;
             }
 
-            cell.Tag = (r, c);
             System.Windows.Automation.AutomationProperties.SetName(cell, column.Name + " " + (r + 1));
             var menu = new ContextMenu();
-            Item(menu, "Insert row", () => Model.InsertRow(r));
-            Item(menu, "Delete row", () => Model.DeleteRow(r));
-            Item(menu, "Clear contents", () => Model.ClearRow(r));
+            TableCells.Item(menu, "Insert row", () => Model.InsertRow(r));
+            TableCells.Item(menu, "Delete row", () => Model.DeleteRow(r));
+            TableCells.Item(menu, "Clear contents", () => Model.ClearRow(r));
             menu.Items.Add(new Separator());
-            Item(menu, "Move up", () => Model.MoveRow(r, -1));
-            Item(menu, "Move down", () => Model.MoveRow(r, 1));
+            TableCells.Item(menu, "Move up", () => Model.MoveRow(r, -1));
+            TableCells.Item(menu, "Move down", () => Model.MoveRow(r, 1));
             cell.ContextMenu = menu;
             return cell;
         }
 
-        private void Fill(Control cell, string text)
+        private void Fill(Control cell, int column, string text)
         {
             if (cell is TextBox box)
             {
@@ -285,29 +235,8 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                Fill((ComboBox)cell, text, _built[(((int, int))cell.Tag).Item2]);
+                TableCells.Fill((ComboBox)cell, text, _built[column].Choices);
             }
-        }
-
-        // The choices, and what the cell holds where it is none of them, so that it is seen until another is chosen.
-        private static void Fill(ComboBox list, string text, CadLookupColumn column)
-        {
-            string[] items =
-                column.Choices.Contains(text) || text.Length == 0
-                    ? column.Choices.ToArray()
-                    : column.Choices.Concat(new[] { text }).ToArray();
-
-            if (!list.Items.Cast<string>().SequenceEqual(items))
-            {
-                list.Items.Clear();
-
-                foreach (string item in items)
-                {
-                    list.Items.Add(item);
-                }
-            }
-
-            list.SelectedItem = text.Length == 0 ? null : text;
         }
 
         private void Commit(TextBox box)
@@ -321,17 +250,9 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private void Focus(int row, int column)
-        {
-            if (row >= 0 && row < _cells.Count && column >= 0 && column < _cells[row].Length)
-            {
-                _cells[row][column].Focus();
-            }
-        }
-
         private TextBox Unmatched(CadLookupColumn column)
         {
-            TextBox box = Box(column.Unmatched);
+            TextBox box = TableCells.Box(this, column.Unmatched);
             box.Foreground = Theme("GhTextMuted");
             box.ToolTip = "What the property reads when no row fits";
             box.TextChanged += (sender, e) => column.Unmatched = box.Text;
@@ -346,13 +267,6 @@ namespace OpenCAD2D.Wpf
             box.SelectedIndex = column.ReverseLookup ? 0 : 1;
             box.SelectionChanged += (sender, e) => column.ReverseLookup = box.SelectedIndex == 0;
             return box;
-        }
-
-        private static void Item(ContextMenu menu, string header, Action run)
-        {
-            var item = new MenuItem { Header = header };
-            item.Click += (sender, e) => run();
-            menu.Items.Add(item);
         }
 
         // The two sides scroll their rows together.
@@ -372,7 +286,7 @@ namespace OpenCAD2D.Wpf
 
             if (row >= 0)
             {
-                Focus(row, column);
+                _cells.Focus(row, column);
             }
         }
 

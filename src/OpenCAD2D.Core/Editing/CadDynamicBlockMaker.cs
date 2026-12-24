@@ -132,6 +132,9 @@ namespace OpenCAD2D
 
             /// <summary>The names of the grips insertion cycles through, in order, as BCYCLEORDER's; null where not given.</summary>
             public List<string> Cycling;
+
+            /// <summary>The block properties table, null where not given.</summary>
+            public TableSpec Table;
         }
 
         /// <summary>
@@ -181,6 +184,7 @@ namespace OpenCAD2D
                     }
 
                     Write(target, spec, EntitiesOf(target));
+                    WriteTable(target, spec.Table, "The table");
                     UpdateAnonymous(target);
                 }
             );
@@ -316,7 +320,7 @@ namespace OpenCAD2D
             }
 
             var spec = new Spec();
-            CheckKeys(top, "The spec", "parameters", "actions", "construction", "cycling");
+            CheckKeys(top, "The spec", "parameters", "actions", "construction", "cycling", "table");
             JsonArray parameters = ListOf(top, "parameters", "The spec", "objects {kind, label, ...}");
             JsonArray actions = ListOf(top, "actions", "The spec", "objects {kind, parameter, entities, ...}");
 
@@ -356,6 +360,11 @@ namespace OpenCAD2D
             if (top.ContainsKey("cycling"))
             {
                 spec.Cycling = GripNames(top, "cycling", "The spec");
+            }
+
+            if (top.Get("table") != null)
+            {
+                spec.Table = ReadTable(top.Get("table"), "The table");
             }
 
             return spec;
@@ -1410,6 +1419,7 @@ namespace OpenCAD2D
             }
 
             Write(copy, spec, copied);
+            WriteTable(copy, spec.Table, "The table");
             return true;
         }
 

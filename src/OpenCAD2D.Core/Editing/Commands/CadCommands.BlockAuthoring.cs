@@ -53,6 +53,7 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("BCONSTRUCTION", BlockConstruction));
             registry.Add(new CadCommand("BATTORDER", BlockAttributeOrder));
             registry.Add(new CadCommand("BLOOKUPTABLE", BlockLookupTable));
+            registry.Add(new CadCommand("BTABLE", BlockPropertiesTable));
             registry.Add(new CadCommand("BGRIPSET", BlockGripSet));
             registry.Add(new CadCommand("BCYCLEORDER", BlockCycleOrder));
             registry.Add(new CadCommand("BTESTBLOCK", BlockTest));

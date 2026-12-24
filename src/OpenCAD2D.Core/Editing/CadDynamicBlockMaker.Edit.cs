@@ -118,6 +118,28 @@ namespace OpenCAD2D
         {
             switch (op)
             {
+                case "add" when change.ContainsKey("table"):
+                    CheckKeys(change, where, "op", "table");
+
+                    if (CadBlockTableRequest.HasTable(block))
+                    {
+                        throw new ArgumentException(
+                            "The block has a block table already: op change puts another in it."
+                        );
+                    }
+
+                    WriteTable(block, ReadTable(change.Get("table"), where), where);
+                    break;
+                case "change" when change.ContainsKey("table"):
+                    CheckKeys(change, where, "op", "table");
+
+                    if (!CadBlockTableRequest.HasTable(block))
+                    {
+                        throw new ArgumentException("The block has no block table: op add makes one.");
+                    }
+
+                    WriteTable(block, ReadTable(change.Get("table"), where), where);
+                    break;
                 case "add":
                     Add(block, change, where, entities);
                     break;
@@ -273,6 +295,10 @@ namespace OpenCAD2D
 
             return elements.FirstOrDefault(e => e.IsParameter && e.Labels.Any(Same))
                 ?? elements.FirstOrDefault(e => Same(e.Name))
+                // A block table goes by the name of its property too: Block Table1.
+                ?? elements.FirstOrDefault(e =>
+                    e.Kind == DxfBlockElementKind.BlockTable && Same(block.BlockPropertiesTable?.Name)
+                )
                 ?? throw new ArgumentException(
                     "The block has no parameter or action "
                         + name

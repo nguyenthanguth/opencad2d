@@ -1,0 +1,227 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+
+namespace OpenCAD2D
+{
+    // BTABLE of the Block Editor, the block properties table.
+    internal static partial class CadCommands
+    {
+        /// <summary>
+        /// BTABLE: "Specify parameter location or [Palette]:", "Enter number of grips [0/1] &lt;1&gt;:", then the Block
+        /// Properties Table; with a table in the block already, the table alone.
+        /// </summary>
+        private static IEnumerable<CadPrompt> BlockPropertiesTable(CadCommandContext c)
+        {
+            CadBlockEditor editor = AuthoringEditor(c);
+
+            if (editor == null)
+            {
+                yield break;
+            }
+
+            DxfBlockTableRecord block = editor.Space.Block;
+            var options = new ParameterOptions();
+            GeoPoint3 location = block.Origin;
+            bool isNew = !CadBlockTableRequest.HasTable(block);
+
+            if (isNew)
+            {
+                GeoPoint2? at = null;
+
+                foreach (
+                    CadPrompt prompt in FirstPoint(
+                        c,
+                        block,
+                        "BlockTable",
+                        "Specify parameter location",
+                        new[] { "Palette" },
+                        options,
+                        p => at = p
+                    )
+                )
+                {
+                    yield return prompt;
+                }
+
+                if (!at.HasValue)
+                {
+                    yield break;
+                }
+
+                location = new GeoPoint3(at.Value.X, at.Value.Y, block.Origin.Z);
+
+                while (true)
+                {
+                    yield return CadPrompt.ForKeyword("Enter number of grips", new[] { "0", "1" }, "1");
+
+                    if (c.Input.IsNone || c.Input.Is("1"))
+                    {
+                        break;
+                    }
+
+                    if (!c.Input.Is("0"))
+                    {
+                        yield break;
+                    }
+
+                    // The library writes a block table with its grip and cannot take it away.
+                    c.Write("A block table with no grip cannot be written yet.");
+                }
+            }
+
+            CadBlockTableRequest table = CadBlockTableRequest.Of(block, editor.Name, location, c.Database.Aunits);
+
+            if (table == null)
+            {
+                c.Write("The block table of this block cannot be read.");
+                yield break;
+            }
+
+            if (c.Session.Request("BTABLE", c.Document, table))
+            {
+                if (table.Action != CadDialogAction.Ok)
+                {
+                    yield break;
+                }
+            }
+            else
+            {
+                bool typed = false;
+
+                foreach (CadPrompt prompt in TypedBlockTable(c, table, any => typed = any))
+                {
+                    yield return prompt;
+                }
+
+                if (!typed)
+                {
+                    yield break;
+                }
+            }
+
+            ChangeBlock(c, editor.Name, "Block Properties Table", target =>
+            {
+                table.Write(target);
+
+                if (isNew && options.Palette == false)
+                {
+                    DxfBlockElement made = DxfBlockAuthoring
+                        .Elements(target)
+                        .First(e => e.Kind == DxfBlockElementKind.BlockTable);
+                    DxfBlockAuthoring.SetShowProperties(made, false);
+                }
+            });
+        }
+
+        // With no window: the properties of a new table by name, then a line for each row, the values parted by semicolons.
+        private static IEnumerable<CadPrompt> TypedBlockTable(
+            CadCommandContext c,
+            CadBlockTableRequest table,
+            Action<bool> got
+        )
+        {
+            while (table.Columns.Count == 0)
+            {
+                string all = string.Join("; ", table.Available.Select(a => a.Name));
+
+                if (all.Length == 0)
+                {
+                    c.Write("The block has no parameter or attribute for a table.");
+                    yield break;
+                }
+
+                yield return CadPrompt
+                    .ForString("Enter properties separated by semicolons <" + all + ">")
+                    .AllowingSpaces();
+                string typed = c.Input.IsNone || string.IsNullOrWhiteSpace(c.Input.Text) ? all : c.Input.Text;
+                var wanted = new List<CadBlockTableColumn>();
+
+                foreach (string name in typed.Split(';').Select(n => n.Trim()).Where(n => n.Length > 0))
+                {
+                    CadBlockTableColumn found = table.Available.FirstOrDefault(a =>
+                        !wanted.Contains(a) && string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase)
+                    );
+
+                    if (found == null)
+                    {
+                        c.Write("The block has no property " + name + " to add.");
+                        wanted.Clear();
+                        break;
+                    }
+
+                    wanted.Add(found);
+                }
+
+                wanted.ForEach(table.AddColumn);
+            }
+
+            var had = table.Rows.ToList();
+            var rows = new List<List<string>>();
+            string shape = string.Join("; ", table.Columns.Select(column => column.Name));
+
+            while (true)
+            {
+                yield return CadPrompt.ForString("Enter row (" + shape + ") or press Enter to finish").AllowingSpaces();
+
+                if (c.Input.IsNone || string.IsNullOrWhiteSpace(c.Input.Text))
+                {
+                    break;
+                }
+
+                List<string> cells = c.Input.Text.Split(';').Select(cell => cell.Trim()).ToList();
+
+                if (cells.Count != table.Columns.Count)
+                {
+                    c.Write(
+                        "A row is "
+                            + table.Columns.Count.ToString(CultureInfo.InvariantCulture)
+                            + " values separated by semicolons."
+                    );
+                    continue;
+                }
+
+                // The row is audited with those taken before it, in place of the rows the table had.
+                table.Rows.Clear();
+                rows.ForEach(table.Rows.Add);
+                table.Rows.Add(cells);
+                CadBlockTableFault fault = table.Audit().FirstOrDefault(f => f.Row == rows.Count);
+                table.Rows.Clear();
+                had.ForEach(table.Rows.Add);
+
+                if (fault != null)
+                {
+                    c.Write(fault.Message);
+                    continue;
+                }
+
+                rows.Add(cells);
+            }
+
+            if (rows.Count == 0)
+            {
+                if (table.IsNew)
+                {
+                    c.Write("Table is empty.");
+                }
+
+                yield break;
+            }
+
+            table.Rows.Clear();
+            rows.ForEach(table.Rows.Add);
+            CadBlockTableFault left = table.Audit().FirstOrDefault();
+
+            if (left != null)
+            {
+                c.Write(left.Message);
+                yield break;
+            }
+
+            got(true);
+        }
+    }
+}

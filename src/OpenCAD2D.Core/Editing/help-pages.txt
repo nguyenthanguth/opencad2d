@@ -103,6 +103,7 @@ BREAK editing.html#the-commands
 BREAKATPOINT editing.html#the-commands
 BSAVE editing.html#the-commands
 BSAVEAS editing.html#the-commands
+BTABLE editing.html#the-commands
 BTESTBLOCK editing.html#the-commands
 BURST editing.html#the-commands
 BVHIDE editing.html#the-commands

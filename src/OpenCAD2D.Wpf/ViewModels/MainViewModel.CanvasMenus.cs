@@ -85,6 +85,7 @@ namespace OpenCAD2D.Wpf
 
             if (document.BlockEditor != null && !document.BlockEditor.IsCurrentDrawing)
             {
+                items.Add(MenuCommand("Block Table...", "BTABLE"));
                 items.Add(MenuCommand("Attribute Order...", "BATTORDER"));
                 items.Add(MenuCommand("Insertion Cycling Order...", "BCYCLEORDER"));
                 items.Add(CadMenuItemViewModel.Separator());
