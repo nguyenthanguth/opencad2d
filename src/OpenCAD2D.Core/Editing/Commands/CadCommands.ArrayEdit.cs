@@ -787,7 +787,7 @@ namespace OpenCAD2D
         )
         {
             GeoTransform3 world = insert.BlockTransform;
-            GeoPoint3 local = array.Kind == CadArrayKind.Path ? at : world.Inverse().Transform(at);
+            GeoPoint3 local = world.Inverse().Transform(at);
             List<DxfEntity> sources = CadArrays.SourcesOf(database, record, insert);
 
             switch (array.Kind)
@@ -818,7 +818,7 @@ namespace OpenCAD2D
                     GeoTransform3 first = items.Count > 0 ? items[0].Matrix : GeoTransform3.Identity;
                     GeoTransform3 to =
                         GeoTransform3.RotationZ(turnBefore)
-                        * GeoTransform3.Translation(new GeoVector3(-at.X, -at.Y, -at.Z))
+                        * GeoTransform3.Translation(new GeoVector3(-local.X, -local.Y, -local.Z))
                         * first;
 
                     var redrawDimensions = new List<DxfDimension>();
@@ -831,7 +831,7 @@ namespace OpenCAD2D
 
                     RedrawDimensions(database, redrawDimensions);
 
-                    array.BasePoint = at;
+                    array.BasePoint = local;
                     break;
                 }
             }
@@ -1152,9 +1152,11 @@ namespace OpenCAD2D
                 }
 
                 GeoTransform3 world = now.BlockTransform;
+                GeoPoint3 held = world.Inverse().Transform(base3);
                 GeoTransform3 into =
                     GeoTransform3.RotationZ(model.SourceTurn())
-                    * GeoTransform3.Translation(new GeoVector3(-base3.X, -base3.Y, -base3.Z));
+                    * GeoTransform3.Translation(new GeoVector3(-held.X, -held.Y, -held.Z))
+                    * world.Inverse();
 
                 if (model.Kind != CadArrayKind.Path)
                 {

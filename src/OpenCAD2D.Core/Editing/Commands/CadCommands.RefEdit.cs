@@ -265,6 +265,8 @@ namespace OpenCAD2D
 
             c.Write(document.RefEdit.WorkingSet.Count.ToString(CultureInfo.InvariantCulture) + " Added to working set");
 
+            SayLeftOut(c, document.RefEdit.LeftOut);
+
             if (document.RefEdit.Skipped > 0)
             {
                 c.Write(Objects(document.RefEdit.Skipped) + " cannot be edited in place and stay in the block.");

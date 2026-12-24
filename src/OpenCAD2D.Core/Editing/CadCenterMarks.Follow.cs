@@ -701,7 +701,7 @@ namespace OpenCAD2D
 
             if (network != null && !network.IsRemoved && ActionsOf(network).Count == 0)
             {
-                ReleaseNetwork(document, file, network);
+                ReleaseNetwork(document.Database, file, network);
             }
         }
 
@@ -721,9 +721,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>Takes out a network that holds no action: out of the list of the network of the drawing, with the dictionaries round it, and the extension dictionary of the space where that holds nothing else.</summary>
-        internal static void ReleaseNetwork(CadDocument document, DxfFile file, DxfItem network)
+        internal static void ReleaseNetwork(DxfDatabase database, DxfFile file, DxfItem network)
         {
-            DxfDatabase database = document.Database;
             DxfItem holder = file.ObjectItem(file.OwnerOf(network) ?? string.Empty);
             DxfItem wrapper = holder == null ? null : file.ObjectItem(file.OwnerOf(holder) ?? string.Empty);
             DxfItem owner = wrapper == null ? null : file.ObjectItem(file.OwnerOf(wrapper) ?? string.Empty);

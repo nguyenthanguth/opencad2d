@@ -792,6 +792,7 @@ namespace OpenCAD2D
 
                     foreach (DxfEntity old in record.ToList())
                     {
+                        CadArrays.ReleaseOf(s.Database, old);
                         old.Erase();
                     }
 
@@ -846,6 +847,8 @@ namespace OpenCAD2D
                             TurnCopy(copy, into);
                         }
                     }
+
+                    CadArrays.ReassociateCopies(s.Database, record, entities, copies);
                 }
 
                 if (request.ObjectAction == CadBlockObjectAction.Retain)
@@ -1853,6 +1856,7 @@ namespace OpenCAD2D
         {
             foreach (DxfEntity old in record.ToList())
             {
+                CadArrays.ReleaseOf(record.Item.File.Database, old);
                 old.Erase();
             }
 
@@ -3228,6 +3232,7 @@ namespace OpenCAD2D
             GeoVector3 shift = new GeoVector3(0.0, 0.0, 0.0);
             GeoTransform3 placing = null;
             string leftOut;
+            IReadOnlyList<string> notWritten = Array.Empty<string>();
             DxfDatabase target = null;
             DxfUnits units = request.Units;
             GeoPoint3 basePoint = GeoPoint3.Origin;
@@ -3318,7 +3323,8 @@ namespace OpenCAD2D
                             // The definitions of a block written go into model space.
                             using (CadDefinitionWords.Measuring(c.Document, target, entities))
                             {
-                                copies = c.Database.WblockCloneObjects(entities, target.ModelSpace);
+                                copies = CadBodies.CloneLeavingOut(c.Database, entities, target.ModelSpace);
+                                notWritten = target.CopyWarnings;
                             }
 
                             if (placing != null || shift.X != 0.0 || shift.Y != 0.0 || shift.Z != 0.0)
@@ -3333,6 +3339,8 @@ namespace OpenCAD2D
                                 {
                                     TurnCopy(copy, move);
                                 }
+
+                                CadArrays.FollowCopies(target, copies);
                             }
                         }
 
@@ -3383,6 +3391,8 @@ namespace OpenCAD2D
                     {
                         c.Write(sentence);
                     }
+
+                    SayLeftOut(c, notWritten);
 
                     // A file of the whole drawing keeps them as the drawing does; one of a block or of objects takes copies.
                     if (request.Source != CadWriteBlockSource.EntireDrawing)
@@ -3454,8 +3464,17 @@ namespace OpenCAD2D
                 return;
             }
 
-            // What the DWG does not hold stays in the drawing, said, a reference of a block that holds such an object too.
-            List<DxfEntity> kept = entities.Where(e => Holds(e, leftOut, new HashSet<string>())).ToList();
+            // What the file does not hold stays in the drawing, said, a reference of a block that holds such an object too:
+            // what the DWG was written without, and what the copies for the file were made without.
+            string notHeld = string.Join(
+                ", ",
+                notWritten
+                    .Where(said => said.StartsWith("Left out of the copy", StringComparison.Ordinal))
+                    .Select(said => said.Substring(said.LastIndexOf(": ", StringComparison.Ordinal) + 2))
+                    .Concat(new[] { leftOut })
+                    .Where(kinds => kinds.Length > 0)
+            );
+            List<DxfEntity> kept = entities.Where(e => Holds(e, notHeld, new HashSet<string>())).ToList();
             List<string> written = entities.Except(kept).Select(e => e.Handle).ToList();
 
             if (kept.Count > 0)

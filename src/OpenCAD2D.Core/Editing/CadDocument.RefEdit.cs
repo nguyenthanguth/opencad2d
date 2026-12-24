@@ -626,6 +626,7 @@ namespace OpenCAD2D
             );
             var pairs = new List<RefEditPair>();
             int skipped = 0;
+            IReadOnlyList<string> leftOut = Array.Empty<string>();
             CadEditResult result = ApplyEdit(
                 arraySource ? "ARRAYEDIT" : "REFEDIT",
                 new[] { OpenedRecord(block.Name, inThisDrawing) },
@@ -637,6 +638,7 @@ namespace OpenCAD2D
                     if (last.IsExternal)
                     {
                         CopyFromXref(s, host, last, taken, placing, unique, pairs, out skipped);
+                        leftOut = s.Database.CopyWarnings;
                     }
                     else
                     {
@@ -685,6 +687,7 @@ namespace OpenCAD2D
             _refEdit = new CadRefEdit(this, header, start, _position)
             {
                 Skipped = skipped,
+                LeftOut = leftOut,
                 XrefFile = last.Xref?.FullPath,
                 FormatNotice = last.IsExternal ? FormatNoticeOf(last.Xref.Database) : null,
             };
@@ -1197,6 +1200,8 @@ namespace OpenCAD2D
             var seenHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var stay = new List<DxfEntity>();
             var saved = new List<KeyValuePair<DxfEntity, DxfEntity>>();
+            var arrays = new List<KeyValuePair<string, CadArrays.Record>>();
+            var backs = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
 
             foreach (RefEditPair pair in ReadRefEditPairs(database, out _))
             {
@@ -1226,19 +1231,60 @@ namespace OpenCAD2D
                         saved.Add(new KeyValuePair<DxfEntity, DxfEntity>(host, back));
                         host.Erase();
                         erased?.Add(host.Handle);
+
+                        if (original != null)
+                        {
+                            backs[original.Handle] = back;
+                        }
                     }
 
                     if (original != null && !original.IsErased)
                     {
+                        // The array the block held is tied to what takes its place once every object is back.
+                        if (CadArrays.Find(database, original) is CadArrays.Record record)
+                        {
+                            arrays.Add(new KeyValuePair<string, CadArrays.Record>(original.Handle, record));
+                        }
+
                         original.Erase();
                     }
                 }
                 else if (host != null && ErasedOnDiscard(header, pair))
                 {
+                    CadArrays.ReleaseOf(database, host);
                     host.Erase();
                     erased?.Add(host.Handle);
                 }
             }
+
+            foreach (KeyValuePair<string, CadArrays.Record> array in arrays)
+            {
+                if (backs.TryGetValue(array.Key, out DxfEntity back) && back is DxfBlockReference insert)
+                {
+                    DxfEntity path = null;
+
+                    if (array.Value.PathHandle != null)
+                    {
+                        // A path taken into the edit has a new object in its place; one left in the block is still there.
+                        if (
+                            !backs.TryGetValue(array.Value.PathHandle, out path)
+                            && originals.TryGetValue(array.Value.PathHandle, out DxfEntity left)
+                            && !left.IsErased
+                        )
+                        {
+                            path = left;
+                        }
+                    }
+
+                    CadArrays.Retie(this, array.Value, insert, path);
+                }
+                else
+                {
+                    CadArrays.Release(database, array.Value);
+                }
+            }
+
+            var made = new List<DxfEntity>();
 
             foreach (DxfEntity added in ObjectsMadeDuringEdit(header, seenHosts))
             {
@@ -1256,6 +1302,20 @@ namespace OpenCAD2D
                     saved.Add(new KeyValuePair<DxfEntity, DxfEntity>(added, back));
                 }
 
+                made.Add(added);
+            }
+
+            // An array made while the edit was open goes into the block as one, on its path where that went there too.
+            CadArrays.ReassociateCopies(
+                database,
+                block,
+                saved.Select(p => p.Key).ToList(),
+                saved.Select(p => p.Value).ToList()
+            );
+
+            foreach (DxfEntity added in made)
+            {
+                CadArrays.ReleaseOf(database, added);
                 added.Erase();
                 erased?.Add(added.Handle);
             }
@@ -1478,6 +1538,8 @@ namespace OpenCAD2D
                 pairs.Add(new RefEditPair(copy.Handle, taken[i].Handle, false));
             }
 
+            CadArrays.FollowCopies(s.Document, kept);
+
             if (unique)
             {
                 GiveUniqueLayers(hostDatabase, from, kept, layersBefore);
@@ -1687,6 +1749,8 @@ namespace OpenCAD2D
                         }
                     }
 
+                    notes.AddRange(hostEntities.Count == 0 ? Array.Empty<string>() : file.CopyWarnings);
+                    CadArrays.FollowCopies(file, copies);
                     GiveOwnNames(file, copies, before);
                     notes.AddRange(AddedSymbolLines(file, before));
 
@@ -1699,6 +1763,7 @@ namespace OpenCAD2D
                         )
                         {
                             CadTextBorders.EraseWith(file, original);
+                            CadArrays.ReleaseOf(file, original);
                             original.Erase();
                         }
                     }
@@ -1709,6 +1774,7 @@ namespace OpenCAD2D
 
                 foreach (DxfEntity host in hostEntities)
                 {
+                    CadArrays.ReleaseOf(database, host);
                     host.Erase();
                 }
 
@@ -2451,6 +2517,7 @@ namespace OpenCAD2D
 
                 if (host != null && ErasedOnDiscard(header, pair))
                 {
+                    CadArrays.ReleaseOf(database, host);
                     host.Erase();
                     erased?.Add(host.Handle);
                 }
@@ -2458,6 +2525,7 @@ namespace OpenCAD2D
 
             foreach (DxfEntity added in ObjectsMadeDuringEdit(header, HostsOf(pairs)))
             {
+                CadArrays.ReleaseOf(database, added);
                 added.Erase();
                 erased?.Add(added.Handle);
             }
@@ -3343,6 +3411,9 @@ namespace OpenCAD2D
         /// drawing: that the edits saved back are in the release of the file; null otherwise.
         /// </summary>
         public string FormatNotice { get; internal set; }
+
+        /// <summary>What the copy of the reference's objects into the drawing left out or made plain, as <c>CopyWarnings</c> says it.</summary>
+        internal IReadOnlyList<string> LeftOut { get; set; } = Array.Empty<string>();
 
         /// <summary>Gets the name of the block being edited: REFEDITNAME.</summary>
         public string Name => Header.Name;

@@ -724,7 +724,12 @@ namespace OpenCAD2D
 
             if (content.Count > 0)
             {
-                source.WblockCloneObjects(content, record);
+                IReadOnlyList<DxfEntity> copies = source.WblockCloneObjects(content, record);
+
+                if (ReferenceEquals(source, database))
+                {
+                    CadArrays.ReassociateCopies(database, record, content, copies);
+                }
             }
         }
 
