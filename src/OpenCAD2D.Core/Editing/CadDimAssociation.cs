@@ -2122,7 +2122,19 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="s">The edit.</param>
         /// <param name="copies">Each copy by the handle of its original.</param>
-        internal static void TieCopies(CadEditScope s, IReadOnlyDictionary<string, DxfEntity> copies)
+        internal static void TieCopies(CadEditScope s, IReadOnlyDictionary<string, DxfEntity> copies) =>
+            TieCopies(copies, s.Document.FindEntity);
+
+        /// <summary>
+        /// As <see cref="TieCopies(CadEditScope, IReadOnlyDictionary{string, DxfEntity})"/>, for originals that stand in a
+        /// block definition, which the drawing's index of handles does not hold.
+        /// </summary>
+        /// <param name="copies">Each copy by the handle of its original.</param>
+        /// <param name="originalOf">The original of a handle.</param>
+        internal static void TieCopies(
+            IReadOnlyDictionary<string, DxfEntity> copies,
+            Func<string, DxfEntity> originalOf
+        )
         {
             var originals = new List<string>(copies.Keys);
             originals.Sort(StringComparer.Ordinal);
@@ -2130,7 +2142,7 @@ namespace OpenCAD2D
             foreach (string original in originals)
             {
                 if (
-                    !(s.Document.FindEntity(original) is DxfDimension dimension)
+                    !(originalOf(original) is DxfDimension dimension)
                     || dimension.DimAssoc == null
                     || !(copies[original] is DxfDimension copy)
                 )

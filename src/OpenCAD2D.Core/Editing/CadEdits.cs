@@ -101,6 +101,7 @@ namespace OpenCAD2D
                     var together = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
                     var clippedViewports = new List<DxfViewport>();
                     var redrawDimensions = new List<DxfDimension>();
+                    var transformed = new List<DxfEntity>();
                     Dictionary<string, CadCommands.ReadableMirror> readAhead = ReadAhead(s, handles, copy, readable);
 
                     foreach (string handle in handles)
@@ -185,6 +186,8 @@ namespace OpenCAD2D
                                 CadCommands.CarryManualBreaks(s.Document, entity, applied);
                             }
 
+                            transformed.Add(entity);
+
                             kept?.Finish(entity);
 
                             if (kept == null)
@@ -200,6 +203,7 @@ namespace OpenCAD2D
                     }
 
                     CadCommands.RedrawDimensions(s.Database, redrawDimensions);
+                    CadArrays.Transformed(s, transformed, transform);
 
                     foreach (DxfViewport clipped in clippedViewports)
                     {

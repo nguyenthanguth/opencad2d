@@ -20,6 +20,16 @@ and the end brought to within one turn above it, and an arc of no sweep is `nil`
 only flags 1 and 128 of an LWPOLYLINE; `entget` lists a MULTILEADER's leader line settings (and `270` to `295` of one
 read from a drawing older than R2010) and a table's block reference groups, as AutoCAD 2021 does.
 **FIXED.** A DWG of AutoCAD 2000 opens with the true colours, colour book names, gradients and MTEXT background masks AutoCAD 2021 keeps in it as data, and saves them so again; it opened with the nearest index colours and solid fills. Layers of such a drawing take true colours, by hand, from a layer state, a layer translation, DesignCenter or a reference, and for one viewport. A drawing opened from a DXF of AutoCAD 2000 still takes index colours only.
+**FIXED.** EXPLODE of a block, and INSERT with `*`, bring the block's 2D constraints into the drawing as AutoCAD 2021 does; they were dropped. A reference turned by other than a multiple of 90 degrees still leaves out its horizontal and vertical ones. A dynamic block with constraint parameters brings its geometric ones.
+
+**FIXED.** 2D constraints made in AutoCAD under a turned UCS, or by exploding a turned block, are read in the drawing's axes: a vertical line read as Horizontal, which the next edit would have turned flat, distances were refused as slanting, and a horizontal or vertical distance could be measured to the far side, moving the line it measured. Those that slant in the drawing's axes are kept and not worked out.
+
+**FIXED.** SCALE and ALIGN of an associative array scale its spacings, radius and source objects as AutoCAD 2021 does, and leave its INSERT unscaled; a path array scaled with its path, or copied by SCALE with Copy, stays tied to it, where it lost it.
+
+**FIXED.** REFEDIT of a block keeps its associative arrays, dimensions and hatches tied while it is edited and after it is saved: an array in the working set was a plain block reference, and a dimension or hatch of the block was left tied to nothing by a save.
+
+**FIXED.** A DWG of AutoCAD 2000 opens with the true colours, colour book names, gradients and MTEXT background masks AutoCAD 2021 keeps in it as data, and saves them so again; it opened with the nearest index colours and solid fills. Layers of such a drawing take true colours, by hand, from a layer state, a layer translation, DesignCenter or a reference. A DXF of AutoCAD 2000 still takes index colours only.
+**FIXED.** A DWG of AutoCAD 2000 opens with the true colours, colour book names, gradients and MTEXT background masks AutoCAD 2021 keeps in it as data, and saves them so again; it opened with the nearest index colours and solid fills. Layers of such a drawing take true colours, by hand, from a layer state, a layer translation, DesignCenter or a reference. A layer's colour in one viewport is still of the index there. A drawing opened from a DXF of AutoCAD 2000 still takes index colours only.
 
 **FIXED.** True colours and colour book names of table cells and table styles are kept in a DWG of every version; they were lost on saving.
 

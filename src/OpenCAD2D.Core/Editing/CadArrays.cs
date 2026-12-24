@@ -792,7 +792,7 @@ namespace OpenCAD2D
             {
                 // As AutoCAD 2021 keeps it: the curve of the drawing where it is while the array is tied to it, else in the
                 // frame of the INSERT.
-                Edge(g, dependency == null ? array.Path : array.PathEntity ?? array.Path);
+                Edge(g, dependency == null ? array.Path : array.PathBefore ?? array.PathEntity ?? array.Path);
             }
             else
             {

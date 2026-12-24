@@ -178,15 +178,16 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void APathArrayScaledWithItsPath_StaysAnArrayWithoutIt_AsItsItemsAreNotTheScaledSource()
+        public void APathArrayScaledWithItsPath_StaysTiedToIt()
         {
             CadDocument document = PathArrayWithItsPath(out string insert, out string path);
 
             Start(document, "SCALE", new[] { insert, path }, Enter, P(0, 0), "2");
 
+            // As AutoCAD 2021 leaves it.
             CadArrays.Record record = CadArrays.Find(document.Database, TheArray(document));
             Assert.NotNull(record);
-            Assert.Null(record.PathHandle);
+            Assert.Equal(path, record.PathHandle);
         }
 
         [Fact]
