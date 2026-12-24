@@ -556,10 +556,7 @@ namespace OpenCAD2D
             var loops = new List<CadBoundaryLoop>();
             var openPieces = new List<OpenPiece>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var hidden = new HashSet<string>(
-                document.Layers.Where(l => !l.IsOn || l.IsFrozen).Select(l => l.Name),
-                StringComparer.OrdinalIgnoreCase
-            );
+            HashSet<string> hidden = HiddenLayers(document);
             double tol = Math.Max(tolerance.EqualPoint, 1E-9);
             passed = 0;
 
@@ -2671,6 +2668,20 @@ namespace OpenCAD2D
                 IsTextbox = true,
             };
         }
+
+        /// <summary>The objects a block reference shows, in the world, those of the blocks in it too.</summary>
+        internal static List<DxfEntity> ObjectsOf(CadDocument document, DxfBlockReference insert)
+        {
+            var objects = new List<DxfEntity>();
+            ExpandBlock(insert, HiddenLayers(document), 0, null, objects);
+            return objects;
+        }
+
+        private static HashSet<string> HiddenLayers(CadDocument document) =>
+            new HashSet<string>(
+                document.Layers.Where(l => !l.IsOn || l.IsFrozen).Select(l => l.Name),
+                StringComparer.OrdinalIgnoreCase
+            );
 
         /// <summary>
         /// Expands a <see cref="DxfBlockReference"/> (including <see cref="DxfMInsertBlock"/>) recursively into placed world-space entities using <see cref="CadFlatten.ExpandInsertPieces"/>, skipping invisible/hidden/attribute-definition/hatch children.

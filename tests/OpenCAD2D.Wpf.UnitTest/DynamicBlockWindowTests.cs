@@ -170,6 +170,54 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void TheBlockTableGripsList_SetsAndTicksTheRowClicked_ThoughTwoReadAlike()
+        {
+            DxfDatabase database = CadTemplate.CreateMetric();
+            var block = new DxfBlockTableRecord { Name = "OC_BAR", Origin = new GeoPoint3(0, 0, 0) };
+            database.BlockTable.Add(block);
+            var bar = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0));
+            block.AppendEntity(bar);
+            DxfBlockLinearParameter width = block.AddLinearParameter(
+                "Width",
+                null,
+                new GeoPoint3(0, 0, 0),
+                new GeoPoint3(100, 0, 0),
+                -10,
+                null
+            );
+            block.AddStretchAction(width, new GeoPoint2(90, -5), new GeoPoint2(110, 5), new DxfEntity[] { bar });
+            block.AddBlockPropertiesTable(
+                new GeoPoint3(0, -20, 0),
+                new[] { DxfBlockPropertiesTableColumn.Distance(width) },
+                new[]
+                {
+                    new DxfBlockPropertiesTableRow(100.0),
+                    new DxfBlockPropertiesTableRow(200.00001),
+                    new DxfBlockPropertiesTableRow(200.00002),
+                }
+            );
+            var placed = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+            database.ModelSpace.AppendEntity(placed);
+            CadDocument document = CadDocument.From(database, "bar.dxf");
+            MainViewModel model = Open(document);
+            int grip = CadGrips
+                .Of(document.FindEntity(placed.Handle))
+                .Single(g => g.Kind == CadGripKind.CustomList)
+                .Index;
+
+            IReadOnlyList<CadMenuItemViewModel> rows = model.ClickCustomGrip(placed.Handle, grip);
+            Assert.Equal(new[] { "100.0000", "200.0000", "200.0000" }, rows.Select(r => r.Header));
+            rows[2].Command.Execute(null);
+
+            Assert.Equal((short)2, ValueOf(document, placed.Handle, "Block Table1"));
+            Assert.Equal(200.00002, (double)ValueOf(document, placed.Handle, "Width"), 7);
+            Assert.Equal(
+                new[] { false, false, true },
+                model.ClickCustomGrip(placed.Handle, grip).Select(r => r.IsChecked)
+            );
+        }
+
+        [Fact]
         public void TheRightClickMenu_OffersResetBlock_ForADynamicSelection_WhichPutsItBack()
         {
             CadDocument document = Plan(out string[] handles);

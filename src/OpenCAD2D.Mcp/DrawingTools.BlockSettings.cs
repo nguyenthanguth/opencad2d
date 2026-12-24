@@ -126,7 +126,7 @@ namespace OpenCAD2D.Mcp
 
         [McpServerTool(Name = "test_block", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
         [Description(
-            "Tries a block, as BTESTBLOCK: places it at scale 1 once for each set of property values, side by side in one picture, and gives for each the values it took, its box around the insertion point and how many entities show. A read-only lookup's label is listed with the values. The drawing is not touched."
+            "Tries a block, as BTESTBLOCK: places it at scale 1 once for each set of property values, side by side in one picture, and gives for each the values it took, its box around the insertion point and how many entities show. A read-only lookup's label and what a block properties table holds are listed with the values. The drawing is not touched."
         )]
         public CallToolResult TestBlock(
             [Description("The name of a block of the drawing (list_blocks).")] string block,
@@ -188,8 +188,14 @@ namespace OpenCAD2D.Mcp
                     {
                         foreach (var property in insert.DynamicBlockReferencePropertyCollection)
                         {
-                            // A lookup that does not look back is read only, and its label is what a trial is for.
-                            if ((!property.ReadOnly || property.Value is string) && property.PropertyName != "Origin")
+                            // A lookup that does not look back is read only, and its label is what a trial is for; a value a
+                            // table to match holds is read only too where its column repeats one, and its row sets it.
+                            bool listed =
+                                !property.ReadOnly
+                                || property.Value is string
+                                || CadDynamicBlocks.HeldByTable(insert, property.PropertyName);
+
+                            if (listed && property.PropertyName != "Origin")
                             {
                                 took[property.PropertyName] = property.Value switch
                                 {
