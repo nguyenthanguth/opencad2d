@@ -335,7 +335,7 @@ namespace OpenCAD2D
 
                 try
                 {
-                    dimension.SetDimAssoc(tie.Value);
+                    CadDimAssociation.SetAssoc(dimension, tie.Value);
                     s.Record(
                         new CadEditRecord(
                             CadEditRecordKind.PropertyChanged,

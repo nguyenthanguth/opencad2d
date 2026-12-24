@@ -76,6 +76,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Open();
 
             Assert.Equal(8, session.Document.Database.Isolines);
+            Assert.Equal("8", Lisp(session, "(getvar \"ISOLINES\")"));
             Assert.Empty(session.Document.ReadLosses);
             foreach (string handle in new[] { Box, Cylinder, Sphere, "163", "167", "16B", "174", "175", Scaled })
             {

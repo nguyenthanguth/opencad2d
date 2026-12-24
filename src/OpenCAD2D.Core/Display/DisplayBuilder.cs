@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using GeometryHelper.Dxf;
@@ -7360,13 +7361,27 @@ namespace OpenCAD2D
                 }
             }
 
+            // A colour fills the closed loops alone, as AutoCAD 2021 plots it: an open polyline beside one is not filled, and
+            // one inside it cuts nothing out. Open loops alone are filled as their edges lie.
+            bool IsOpen(DxfHatchLoopTypes type) => (type & DxfHatchLoopTypes.NotClosed) != 0;
+            List<double[]> filled = rings;
+            List<DxfHatchLoopTypes> filledTypes = ringTypes;
+
+            if (ringTypes.Exists(IsOpen) && !ringTypes.TrueForAll(IsOpen))
+            {
+                filled = rings.Where((ring, i) => !IsOpen(ringTypes[i])).ToList();
+                filledTypes = ringTypes.Where(type => !IsOpen(type)).ToList();
+            }
+
             if (rings.Count > 1)
             {
                 DxfHatchStyle islands = hatch.HatchStyle;
 
                 if (islands != DxfHatchStyle.Normal)
                 {
+                    bool same = ReferenceEquals(filled, rings);
                     rings = RingsOfStyle(rings, ringTypes, islands);
+                    filled = same ? rings : RingsOfStyle(filled, filledTypes, islands);
                 }
             }
 
@@ -7451,7 +7466,7 @@ namespace OpenCAD2D
                 bool reflected = frame.Matrix.Determinant < 0.0;
                 list.Add(
                     new DisplayGradient2(
-                        rings,
+                        filled,
                         DisplayGradient2.KindOf(hatch.GradientName),
                         angle,
                         hatch.GradientShift,
@@ -7471,7 +7486,7 @@ namespace OpenCAD2D
 
             if (hatch.IsSolidFill)
             {
-                AddFilled(list, rings, style, handle, layerName, hatchFill: true);
+                AddFilled(list, filled, style, handle, layerName, hatchFill: true);
                 return;
             }
 
@@ -7481,7 +7496,7 @@ namespace OpenCAD2D
             {
                 // Past MaxHatchLines (ours; AutoCAD's HPMAXLINES is 100 000), a pattern is drawn as AutoCAD 2021 draws one past
                 // its limit: a solid fill when FILLMODE is 1 (FILLMODE 0 already returned above with extents only).
-                AddFilled(list, rings, style, handle, layerName, hatchFill: true);
+                AddFilled(list, filled, style, handle, layerName, hatchFill: true);
                 return;
             }
 
@@ -7495,7 +7510,7 @@ namespace OpenCAD2D
                 ResolveColor(background, frame, layer, out int bgRgb, out int bgIndex);
                 AddFilled(
                     list,
-                    rings,
+                    filled,
                     PlainStyleOf(bgRgb, style.LineWeight, bgIndex, style.Alpha),
                     handle,
                     layerName,

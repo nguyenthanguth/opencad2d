@@ -537,10 +537,25 @@ namespace OpenCAD2D.UnitTest
 
         [Theory]
         [MemberData(nameof(SelectedKinds))]
-        public void ABlockSelectedWhoseEntitiesAreAtHeightFiveAndWhichIsInsertedAtThree_MakesItsLoop(string kind)
+        public void ABlockSelectedWhoseEntitiesAreAtHeightFiveAndWhichIsInsertedAtThree_MakesItsLoops(string kind)
         {
             CadDocument document = InsertOf(kind, 5.0, 3.0);
             string insert = document.ModelSpace.Block.OfType<DxfBlockReference>().Select(r => r.Handle).Single();
+
+            // AutoCAD 2021 (accoreconsole, -HATCH Select objects): the loose lines of a block are not joined, each is a loop of
+            // its own flagged NotClosed, four of them for four lines and two for two arcs.
+            if (kind == "four lines" || kind == "two arcs")
+            {
+                IReadOnlyList<CadBoundaryLoop> open = CadBoundaryFinder.FromObjects(
+                    document,
+                    new[] { insert },
+                    Tol,
+                    out _
+                );
+                Assert.Equal(kind == "four lines" ? 4 : 2, open.Count);
+                Assert.All(open, o => Assert.Equal(0.0, o.Area));
+                return;
+            }
 
             CadBoundaryLoop loop = Assert.Single(
                 CadBoundaryFinder.FromObjects(document, new[] { insert }, Tol, out int passed)

@@ -651,7 +651,11 @@ namespace OpenCAD2D.Mcp.UnitTest
                     {
                         ("block", "NEWBLK"),
                         ("parameters", JsonNode.Parse("[{\"kind\": \"point\", \"label\": \"Tag\", \"at\": [120, 0]}]")),
-                        ("actions", JsonNode.Parse("[]")),
+                        // A parameter no action follows is read only, as AutoCAD 2021 reads it.
+                        (
+                            "actions",
+                            JsonNode.Parse("[{\"kind\": \"move\", \"parameter\": \"Tag\", \"entities\": [0]}]")
+                        ),
                     },
                 ["edit_dynamic_block"] = () =>
                     new (string, object)[]

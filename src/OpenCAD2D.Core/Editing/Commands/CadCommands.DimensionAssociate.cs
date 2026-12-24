@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -110,6 +111,7 @@ namespace OpenCAD2D
                 }
 
                 var references = new Dictionary<int, DxfOsnapPointRef>();
+                var inside = new List<CadDimAssociation.Leaf>();
                 bool changed = false;
 
                 foreach (DxfOsnapPointRef reference in dimension.DimAssoc?.PointReferences ?? new DxfOsnapPointRef[0])
@@ -134,7 +136,7 @@ namespace OpenCAD2D
                                 break;
                             }
 
-                            DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
+                            DxfEntity picked = Dimensioned(c, null, inside, out _);
                             GeoPoint2? pickedAt = c.Input.IsPickedAt ? c.Input.Point : (GeoPoint2?)null;
 
                             if (
@@ -231,7 +233,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        if (c.Document.FindEntity(c.Input.Handles[0]) is DxfLine line1)
+                        if (Dimensioned(c, null, inside, out _) is DxfLine line1)
                         {
                             firstLine = line1;
                             break;
@@ -249,7 +251,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        if (c.Document.FindEntity(c.Input.Handles[0]) is DxfLine line2)
+                        if (Dimensioned(c, null, inside, out _) is DxfLine line2)
                         {
                             secondLine = line2;
                             break;
@@ -292,7 +294,7 @@ namespace OpenCAD2D
                                 break;
                             }
 
-                            DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
+                            DxfEntity picked = Dimensioned(c, null, inside, out _);
 
                             if (picked is DxfArc arc)
                             {
@@ -451,7 +453,13 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
+                        DxfEntity picked = Dimensioned(c, null, inside, out bool scaled);
+
+                        if (scaled && picked is DxfBlockReference)
+                        {
+                            c.Write(CadDimAssociation.NotPermitted);
+                            continue;
+                        }
 
                         if (picked is DxfCircle || picked is DxfArc)
                         {
@@ -476,7 +484,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                var list = new List<DxfOsnapPointRef>(references.Values);
+                var list = new List<DxfOsnapPointRef>(CadDimAssociation.Nest(references.Values.ToArray(), inside));
                 list.Sort((a, b) => a.PointIndex.CompareTo(b.PointIndex));
                 c.Apply(
                     new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Associative", null, "Yes") },
@@ -632,7 +640,7 @@ namespace OpenCAD2D
                     {
                         if (!s.IsHandled(handle))
                         {
-                            ((DxfDimension)s.Document.FindEntity(handle)).ReleaseDimAssoc();
+                            CadDimAssociation.ReleaseAssoc((DxfDimension)s.Document.FindEntity(handle));
                         }
                     }
                 });

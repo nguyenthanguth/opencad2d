@@ -166,10 +166,12 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForSelection("Select objects to be used for the new boundary");
-            IReadOnlyList<CadBoundaryLoop> loops = CadBoundaryFinder.FromObjects(
+            // One closed loop is what it takes, so the loose lines of a block are joined into the area they close.
+            IReadOnlyList<CadBoundaryLoop> loops = CadBoundaryFinder.LoopsOfObjects(
                 c.Document,
                 c.Input.Handles.Where(h => !string.Equals(h, handle, StringComparison.OrdinalIgnoreCase)),
                 c.Session.Tolerance,
+                true,
                 out int passed
             );
 

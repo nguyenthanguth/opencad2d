@@ -29,6 +29,18 @@ namespace OpenCAD2D.UnitTest
             Assert.True(result.Succeeded, result.Message);
         }
 
+        /// <summary>The closed loops of the hatch, those of the door's leaf, span the X given; the jambs are open loops.</summary>
+        private static void AssertLeaf(DxfHatch hatch, double from, double to)
+        {
+            double[] xs = CadHatchBoundaries
+                .Shapes(hatch)
+                .Where(shape => shape != null && (shape.Type & DxfHatchLoopTypes.NotClosed) == 0)
+                .SelectMany(shape => shape.Points.Select(v => v.X))
+                .ToArray();
+            Assert.Equal(from, xs.Min(), 6);
+            Assert.Equal(to, xs.Max(), 6);
+        }
+
         private static void AssertSpan(DxfHatch hatch, double left, double right)
         {
             GeoAabb3 box = hatch.GeometricExtents;
@@ -56,14 +68,16 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = CadDocument.From(FlipDoorDrawing.Door(out string insert), "f.dxf");
             DxfHatch hatch = HatchOf(document, insert);
-            AssertSpan(hatch, 0, 620);
+            AssertSpan(hatch, 0, 750);
+            AssertLeaf(hatch, 0, 620);
 
             Set(document, insert, "Hinge", "1");
 
             Assert.True(hatch.Associative);
-            AssertSpan(hatch, 130, 750);
+            AssertSpan(hatch, 0, 750);
+            AssertLeaf(hatch, 130, 750);
             Assert.True(document.Undo());
-            AssertSpan(Assert.Single(document.ModelSpace.Block.OfType<DxfHatch>()), 0, 620);
+            AssertSpan(Assert.Single(document.ModelSpace.Block.OfType<DxfHatch>()), 0, 750);
             Assert.Equal(0.0, Insert(document, insert).Position.X, 6);
         }
 
@@ -89,10 +103,10 @@ namespace OpenCAD2D.UnitTest
             Set(document, insert, "Hinge", "1");
 
             Assert.True(CadPropertyEditor.Set(document, new[] { insert }, "Position X", "850").Succeeded);
-            AssertSpan(hatch, 230, 850);
+            AssertSpan(hatch, 100, 850);
             Run(Session(document), "MOVE", new[] { insert }, Enter, P(0, 0), P(100, 0));
 
-            AssertSpan(hatch, 330, 950);
+            AssertSpan(hatch, 200, 950);
         }
 
         [Fact]

@@ -727,9 +727,9 @@ and closing the drawing or the app asks "Save changes?" as it does for any chang
 A 3DSOLID, a BODY and a surface are drawn as AutoCAD 2021 draws them in 2D Wireframe: every edge of their faces and `ISOLINES`
 lines on each curved face, from the top view, in model space, in blocks, in layouts through viewports and in every plot and
 picture. Colour, layer, linetype, lineweight and transparency are the entity's. `ISOLINES` is a whole number from 0 to 2047,
-4 in a new drawing and saved in it, and `REGEN` draws the drawing by it again. A DXF keeps no `ISOLINES` where AutoCAD saved
-it, and AutoCAD 2021 reads one at 8: a DXF with a 3DSOLID or a BODY is opened at 8 too and keeps it. The `ISOLINES` of a DWG saved by AutoCAD is not read yet (it opens at 4), and AutoCAD opens a DWG saved here at 8. `DISPSILH` is kept, but
-silhouettes are not drawn: a sphere or a cylinder shows its isolines and edges alone.
+8 where a drawing gives none (a new one, and any DXF: AutoCAD 2021 writes no `ISOLINES` in a DXF and reads one at 8), and
+`REGEN` draws the drawing by it again. The `ISOLINES` of a DWG is read and saved: 12 set in AutoCAD opens as 12. `DISPSILH` is
+kept, but silhouettes are not drawn: a sphere or a cylinder shows its isolines and edges alone.
 
 A solid in a reference that is turned out of the plane, and one seen through a viewport with a 3D view, in a block too, are
 drawn as they are seen from there. A dashed linetype is laid out along each wire as along a line or a circle of its own.

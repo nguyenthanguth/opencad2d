@@ -284,6 +284,8 @@ namespace OpenCAD2D
         )
         {
             var followed = new List<CadEditRecord>();
+            NoteRedefined(document, planned);
+            NoteRedefined(document, made);
 
             if (!document.HasHatch)
             {
@@ -433,6 +435,23 @@ namespace OpenCAD2D
                         {
                             transforms[pair.Key] = delta;
                         }
+                    }
+                }
+            }
+
+            // A block redefined: AutoCAD 2021 leaves the hatches of its references as they are until a reference is
+            // modified, and reads its loops anew then.
+            if (document.RedefinedBlocks.Count > 0)
+            {
+                foreach (string handle in transformed.Concat(insertBefore?.Keys ?? Enumerable.Empty<string>()))
+                {
+                    if (
+                        document.FindEntity(handle) is DxfBlockReference moved
+                        && !moved.IsErased
+                        && document.RedefinedBlocks.Contains(CadDynamicBlocks.NameOf(moved))
+                    )
+                    {
+                        rewritten.Add(handle);
                     }
                 }
             }
@@ -700,12 +719,20 @@ namespace OpenCAD2D
                     }
 
                     string handle = liveEntities[0].Handle;
-                    bool first = !reread.TryGetValue(handle, out IReadOnlyList<CadBoundaryLoop> now);
+                    // A picked loop takes the areas the block's open objects close; a selected one its objects as selected.
+                    string key = isPickedLoop ? "*" + handle : handle;
+                    bool first = !reread.TryGetValue(key, out IReadOnlyList<CadBoundaryLoop> now);
 
                     if (first)
                     {
-                        now = CadBoundaryFinder.FromObjects(document, new[] { handle }, tolerance, out _);
-                        reread.Add(handle, now);
+                        now = CadBoundaryFinder.LoopsOfObjects(
+                            document,
+                            new[] { handle },
+                            tolerance,
+                            isPickedLoop,
+                            out _
+                        );
+                        reread.Add(key, now);
                     }
 
                     if (!isPickedLoop)
@@ -715,7 +742,18 @@ namespace OpenCAD2D
                         if (first)
                         {
                             bool external = loopCount == 1 || HasExternalLoop(hatch, rawLoopSources, handle);
-                            AddReadAnew(document, hatch, liveEntities, now, external, tolerance, rebuiltEntries);
+                            // A block whose closed shapes are gone, only open objects left of them, closes nothing.
+                            bool nothing =
+                                now.Count > 0 && now.All(l => l.IsOpen) && HasClosedLoop(hatch, rawLoopSources, handle);
+                            AddReadAnew(
+                                document,
+                                hatch,
+                                liveEntities,
+                                nothing ? Array.Empty<CadBoundaryLoop>() : now,
+                                external,
+                                tolerance,
+                                rebuiltEntries
+                            );
                         }
 
                         continue;
@@ -1050,6 +1088,43 @@ namespace OpenCAD2D
             return false;
         }
 
+        private static void NoteRedefined(CadDocument document, IReadOnlyList<CadEditRecord> records)
+        {
+            foreach (CadEditRecord record in records)
+            {
+                if (
+                    record.Kind == CadEditRecordKind.TableChanged
+                    && (
+                        record.RedefinesBlock
+                        || record.Property == "Redefine block"
+                        || record.Property == "Reference edit"
+                    )
+                    && (record.NewValue ?? record.OldValue) is string name
+                )
+                {
+                    document.RedefinedBlocks.Add(name);
+                }
+            }
+        }
+
+        /// <summary>Whether a loop of a source is closed.</summary>
+        private static bool HasClosedLoop(DxfHatch hatch, List<List<string>> loopSources, string handle)
+        {
+            for (int i = 0; i < loopSources.Count; i++)
+            {
+                if (
+                    loopSources[i].Count == 1
+                    && string.Equals(loopSources[i][0], handle, StringComparison.OrdinalIgnoreCase)
+                    && !IsNotClosed(hatch.GetLoopAt(i))
+                )
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>
         /// Adds the loops a selected block reference gives now, in place of those it gave: flagged by their depth, one deeper
         /// where it is an island. One that closes nothing leaves its open edges, as AutoCAD 2021 does, so that the hatch takes
@@ -1125,7 +1200,11 @@ namespace OpenCAD2D
 
             return found != null && found.Count > 0
                 ? found[0]
-                : Nearest(CadBoundaryFinder.FromObjects(document, new[] { handle }, tolerance, out _), seed, null);
+                : Nearest(
+                    CadBoundaryFinder.LoopsOfObjects(document, new[] { handle }, tolerance, true, out _),
+                    seed,
+                    null
+                );
         }
 
         /// <summary>The loop nearest a point that lies outside it, of those not taken yet; the last of those equally near.</summary>
