@@ -2098,7 +2098,7 @@ namespace OpenCAD2D
             {
                 try
                 {
-                    GeoAabb3 one = c.Document.FindEntity(handle).GeometricExtents;
+                    GeoAabb3 one = CadSolids.ExtentsOf(c.Document.FindEntity(handle));
 
                     if (!one.IsEmpty)
                     {

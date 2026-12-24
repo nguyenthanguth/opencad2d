@@ -5369,10 +5369,12 @@ A 3DSOLID, a BODY, a REGION and a plane or NURBS surface go with the editing com
 SCALE, MIRROR, MIRROR3D, ALIGN, the arrays, STRETCH, BLOCK, WBLOCK, REFEDIT, EXPLODE and BURST of a reference scaled alike,
 `-INSERT *name`, PASTECLIP, PASTEBLOCK, PASTEORIG, CHSPACE and NCOPY. A solid 60 by 40 by 30 scaled by 2 is 120 by 80 by 60.
 They are drawn by their wires, as [display](display.md#solids-and-surfaces) says, and are picked, snapped and measured by them.
-STRETCH moves one whose every grip point lies in the window, or one selected without a window whole. A solid has the grips
-AutoCAD 2021 gives it: the ends of its edges and the centres of its whole circles and ellipses (a box its eight corners, a
-cylinder its two centres, a sphere or a torus its centre), each moving the whole solid; a REGION has its corners the same way.
-The apex of a cone is not read, so it has no grip.
+STRETCH moves the whole of one with any of its grip points in the window (one corner of a box is enough; a window over an edge
+alone, with no point in it, moves nothing), and one selected without a window. A solid has the grips AutoCAD 2021 gives it: the
+ends of its edges, the centres of its whole circles and ellipses, the apex of a cone and the centre of a whole sphere or torus
+(a box its eight corners, a cylinder its two centres, a cone the centre of its base and its apex, two spheres in one solid two
+centres), each moving the whole solid; a REGION and a plane surface have their corners the same way, and any other surface one
+grip, at the centre of its box.
 
 An extruded, revolved, lofted or swept surface cannot be moved yet, nor can a solid whose drawing holds no data of its shape.
 A command does the other objects and says which it left: `2 objects cannot be moved (EXTRUDEDSURFACE 1, SWEPTSURFACE 1):
@@ -5381,8 +5383,6 @@ point; WBLOCK with Delete keeps in the drawing what the DWG does not hold (`1 ob
 hold it whole.`), a surface or a reference of a block that holds one. A block holding one keeps its objects as they stand (BLOCK, above), and EXPLODE leaves whole a
 reference it would take such an object from, as it does one scaled unlike along its axes that holds a solid, which AutoCAD
 2021 explodes without the solid (`3 were not able to be exploded.`).
-
-A DWG's surfaces are not read: they stay where they are in it, and are left out of a DXF saved from it, as said on saving.
 
 ## User coordinate systems
 

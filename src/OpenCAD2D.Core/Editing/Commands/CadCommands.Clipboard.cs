@@ -101,7 +101,7 @@ namespace OpenCAD2D
 
                 try
                 {
-                    box = box.Union(entity.GeometricExtents);
+                    box = box.Union(CadSolids.ExtentsOf(entity));
                 }
                 catch (Exception)
                 {

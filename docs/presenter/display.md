@@ -731,8 +731,13 @@ picture. Colour, layer, linetype, lineweight and transparency are the entity's. 
 it, and AutoCAD 2021 reads one at 8: a DXF with a 3DSOLID or a BODY is opened at 8 too and keeps it. The `ISOLINES` of a DWG saved by AutoCAD is not read yet (it opens at 4), and AutoCAD opens a DWG saved here at 8. `DISPSILH` is kept, but
 silhouettes are not drawn: a sphere or a cylinder shows its isolines and edges alone.
 
+A solid in a reference that is turned out of the plane, and one seen through a viewport with a 3D view, in a block too, are
+drawn as they are seen from there. A dashed linetype is laid out along each wire as along a line or a circle of its own.
+
 A wire is picked, windowed, crossed and highlighted as a line is; the face between the wires is not: a click or a crossing
-window wholly inside a face takes nothing. END, MID, CEN, QUA, INT, NEA, PER and TAN take the edges only, never an isoline. The
+window wholly inside a face takes nothing. END, MID, CEN, QUA, INT, NEA, PER and TAN take the edges, not
+the isolines; two things that are no edge give a point, as in AutoCAD: the apex of a cone gives END and NEA, whatever
+`ISOLINES` is, and an isoline of a sphere or a torus gives its centre to CEN, so none does at `ISOLINES` 0. The
 extents (ZOOM Extents, `EXTMIN` and `EXTMAX`, plot Extents) take in the box of a solid even where no line of it reaches, as of a
 sphere with `ISOLINES` 0.
 
@@ -740,7 +745,8 @@ A face of a kind the reader does not know is left out: the file is opened, the e
 opening `1 solid or surface of this drawing cannot be drawn whole (... 1). The drawing keeps it as it is.`
 
 The wires of a solid are read once and kept with it while its data and `ISOLINES` do not change, so a zoom or a pan reads
-nothing and a move or a uniform scale carries them along.
+nothing and a move or a uniform scale carries them along. A drawing opened has them read on every processor: 5 000 boxes with
+a hole open in 1.0 s, where one processor took 2.2 s.
 
 ### Viewports
 

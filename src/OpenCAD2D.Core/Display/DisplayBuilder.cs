@@ -963,7 +963,7 @@ namespace OpenCAD2D
                 AnnotationKey = annotation,
                 ModelSpaceLinetypeScale = msLtFactor,
             };
-            var root = new Frame(_rootMatrix, _defaultWeight);
+            var root = new Frame(_rootMatrix, _defaultWeight) { Transform3D = _projection };
             string previousSpace = _spaceName;
             HashSet<string> previousMaximizedOff = _maximizedOff;
             bool previousPsltscale = _psltscale;

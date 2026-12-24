@@ -1318,7 +1318,7 @@ namespace OpenCAD2D
                 box =
                     reference != null
                         ? reference.GeometryExtentsBestFit(placing)
-                        : placing.Transform(entity.GeometricExtents);
+                        : placing.Transform(CadSolids.ExtentsOf(entity));
             }
             catch (Exception exception)
                 when (exception is ArgumentException
@@ -1434,8 +1434,25 @@ namespace OpenCAD2D
 
             foreach (DisplayItem2 item in items)
             {
-                if (item.IsIsoline || item.IsHiddenBy(HiddenLayers))
+                if (item.IsHiddenBy(HiddenLayers))
                 {
+                    continue;
+                }
+
+                // AutoCAD 2021 snaps to no isoline of a solid, but takes the centre of the sphere or the torus one lies on.
+                if (item.IsIsoline)
+                {
+                    if (
+                        Has(CadSnapModes.Center)
+                        && item.SnapMeta?.GeometricCenter is GeoPoint2 centre
+                        && ItemMeetsBox(item, cursor, aperture)
+                    )
+                    {
+                        onObject.Add(
+                            new Candidate(CadSnapKind.Center, centre, item.Handle, item.DistanceTo(cursor.X, cursor.Y))
+                        );
+                    }
+
                     continue;
                 }
 

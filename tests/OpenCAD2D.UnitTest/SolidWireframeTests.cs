@@ -10,7 +10,7 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// 3DSOLIDs are drawn, selected, snapped and measured by their wires as AutoCAD 2021 does in 2D Wireframe: edges and
-    /// isolines are drawn and picked, only the edges are snapped to, and the faces between the wires are not picked. The
+    /// isolines are drawn and picked, the edges are snapped to, and the faces between the wires are not picked. The
     /// shapes are <see cref="SolidDrawings"/>.
     /// </summary>
     public class SolidWireframeTests : IDisposable
@@ -229,7 +229,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void StretchMovesASolidWhoseEveryPointIsInTheWindow()
+        public void StretchMovesASolidThatIsWhollyInTheWindow()
         {
             CadCommandSession session = Open();
 
@@ -240,7 +240,7 @@ namespace OpenCAD2D.UnitTest
 
         [Theory]
         // AutoCAD 2021's GetGripPoints: the vertices of a box, the two centres of a cylinder, the centre of a sphere, the
-        // centre of the base and the apex of a cone (the apex is not read), the vertices and hole centres of a box with a hole.
+        // centre of the base and the apex of a cone, the vertices and hole centres of a box with a hole.
         [InlineData("157", 4)]
         [InlineData("15B", 1)]
         [InlineData("15F", 1)]

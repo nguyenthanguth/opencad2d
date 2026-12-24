@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
+using System.Threading.Tasks;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -15,17 +16,64 @@ namespace OpenCAD2D
     /// by its loops) as <see cref="DxfUnknownEntity.GetWireframe"/> gives them, kept while the entity's data and ISOLINES do
     /// not change: a cylinder with a hole takes 1.5 ms to read, and 1 000 of them would cost that at every regeneration.
     /// </summary>
-    internal static class CadSolids
+    internal static partial class CadSolids
     {
         /// <summary>The wires of one body: its curves, and the shapes they are drawn by.</summary>
         internal sealed class Wires
         {
-            internal Wires(DxfWireframe read)
+            private Wires(DxfWireframe read)
             {
                 Read = read;
                 EdgeShapes = ShapesOf(read.Edges);
                 IsolineShapes = ShapesOf(read.Isolines);
             }
+
+            /// <summary>The wires read of a body, at an ISOLINES.</summary>
+            internal static Wires Of(DxfUnknownEntity body, int isolines)
+            {
+                var wires = new Wires(body.GetWireframe(isolines, Tolerance.Default));
+                bool round = wires.EdgeShapes.Length == 0 || wires.EdgeShapes.Any(e => !(e.Value is GeoLine3));
+
+                // Too few isolines, as at ISOLINES 0, show no apex and no centre: those of a cone and a sphere do not follow it.
+                object[] shown = (
+                    round && isolines < EnoughIsolines
+                        ? ShapesOf(body.GetWireframe(EnoughIsolines, Tolerance.Default).Isolines)
+                        : wires.IsolineShapes
+                )
+                    .Select(shape => shape.Value)
+                    .ToArray();
+                IReadOnlyList<Round> rounds = RoundsOf(shown);
+                wires.Apexes = ApexesOf(shown, rounds);
+                wires.WholeCentres = rounds
+                    .Where(r => !r.HasTips && !wires.EdgeShapes.Any(e => r.Holds(e.Value)))
+                    .Select(r => r.Centre)
+                    .ToArray();
+                wires.IsolineCentres = Array.ConvertAll(wires.IsolineShapes, shape =>
+                    RoundHolding(rounds, shape.Value)?.Centre
+                );
+                return wires;
+            }
+
+            /// <summary>The wires after a move or an even scale of their body.</summary>
+            internal Wires Moved(GeoTransform3 by) =>
+                new Wires(
+                    new DxfWireframe(
+                        Moved(Read.Edges, by),
+                        Moved(Read.Isolines, by),
+                        Read.Skipped,
+                        Read.Extents?.TransformBy(by)
+                    )
+                )
+                {
+                    Apexes = Apexes.Select(by.Transform).ToArray(),
+                    WholeCentres = WholeCentres.Select(by.Transform).ToArray(),
+                    IsolineCentres = Array.ConvertAll(IsolineCentres, centre =>
+                        centre.HasValue ? by.Transform(centre.Value) : (GeoPoint3?)null
+                    ),
+                };
+
+            private static DxfCurve[] Moved(IReadOnlyList<DxfCurve> curves, GeoTransform3 by) =>
+                curves.Select(curve => (DxfCurve)curve.GetTransformedCopy(by)).ToArray();
 
             internal DxfWireframe Read { get; }
 
@@ -33,6 +81,15 @@ namespace OpenCAD2D
             internal KeyValuePair<DxfCurve, object>[] EdgeShapes { get; }
 
             internal KeyValuePair<DxfCurve, object>[] IsolineShapes { get; }
+
+            /// <summary>The centre of the sphere or the torus each of the <see cref="IsolineShapes"/> lies on; null on any other face.</summary>
+            internal GeoPoint3?[] IsolineCentres { get; private set; }
+
+            /// <summary>The apexes of cones, which end no edge.</summary>
+            internal IReadOnlyList<GeoPoint3> Apexes { get; private set; }
+
+            /// <summary>The centres of the spheres and tori that are whole, without an edge; a torus with tips has those instead.</summary>
+            internal IReadOnlyList<GeoPoint3> WholeCentres { get; private set; }
 
             private static KeyValuePair<DxfCurve, object>[] ShapesOf(IReadOnlyList<DxfCurve> curves)
             {
@@ -65,6 +122,7 @@ namespace OpenCAD2D
             internal int Isolines;
             internal int Edits;
             internal byte[] Sab;
+            internal ulong SabHash;
             internal ulong Text;
         }
 
@@ -85,7 +143,7 @@ namespace OpenCAD2D
             // A body in no file, as a copy a preview moves, is drawn once and let go.
             if (!body.IsResident)
             {
-                return Read(body, isolines);
+                return Wires.Of(body, isolines);
             }
 
             Kept kept = Cache.GetOrCreateValue(body);
@@ -94,7 +152,7 @@ namespace OpenCAD2D
             {
                 if (!IsFresh(body, kept) || kept.Isolines != isolines)
                 {
-                    kept.Wires = Read(body, isolines);
+                    kept.Wires = Wires.Of(body, isolines);
                     kept.Isolines = isolines;
                     Stamp(body, kept);
                 }
@@ -102,9 +160,6 @@ namespace OpenCAD2D
                 return kept.Wires;
             }
         }
-
-        private static Wires Read(DxfUnknownEntity body, int isolines) =>
-            new Wires(body.GetWireframe(isolines, Tolerance.Default));
 
         // Whether the data of the body is the data its wires were read from. The count of edits of the file answers where nothing
         // was edited; else the data itself is compared, so that a change of colour or an edit of another entity reads nothing.
@@ -122,7 +177,10 @@ namespace OpenCAD2D
                 return true;
             }
 
-            if (!ReferenceEquals(kept.Sab, body.Item.File.AcisData(body.Handle)) || kept.Text != TextOf(body))
+            // The file keeps the bytes it has read up to a size, and past it gives the same ones in another array.
+            byte[] sab = body.Item.File.AcisData(body.Handle);
+
+            if ((!ReferenceEquals(kept.Sab, sab) && kept.SabHash != HashOf(sab)) || kept.Text != TextOf(body))
             {
                 return false;
             }
@@ -135,7 +193,20 @@ namespace OpenCAD2D
         {
             kept.Edits = body.Item.File.EditCount;
             kept.Sab = body.Item.File.AcisData(body.Handle);
+            kept.SabHash = HashOf(kept.Sab);
             kept.Text = TextOf(body);
+        }
+
+        private static ulong HashOf(byte[] sab)
+        {
+            ulong hash = 14695981039346656037UL;
+
+            foreach (byte b in sab ?? Array.Empty<byte>())
+            {
+                hash = (hash ^ b) * 1099511628211UL;
+            }
+
+            return hash;
         }
 
         // FNV-1a over the groups the wires are read from: the lines of SAT (1, 3) and a surface's U and V isolines (71, 72).
@@ -171,6 +242,13 @@ namespace OpenCAD2D
                 : BoxOf((DxfUnknownEntity)entity)
                     ?? throw new InvalidOperationException("The entity has no shape the library reads.");
 
+        /// <summary>
+        /// The box of an entity moved by a transformation: of a 3DSOLID, a BODY or a surface that of its own box moved, which a
+        /// reference scaled unevenly places too, where the library moves no such entity.
+        /// </summary>
+        internal static GeoAabb3 ExtentsOf(DxfEntity entity, GeoTransform3 by) =>
+            Is(entity) ? ExtentsOf(entity).TransformBy(by) : entity.GetTransformedCopy(by).GeometricExtents;
+
         /// <summary>The box of the faces of a body; null where none of it is read.</summary>
         internal static GeoAabb3? BoxOf(DxfUnknownEntity body)
         {
@@ -195,16 +273,22 @@ namespace OpenCAD2D
             body.Item.File.OwnGroupsOf(body.Item, 0).Any(g => g.TypeCode == 350 && g.Value.Trim() != "0");
 
         /// <summary>
-        /// The points AutoCAD 2021 gives a body as its grips and stretch points (GetGripPoints and GetStretchPoints of a box, a
-        /// cylinder, a sphere, a torus, a box with a hole and a REGION, SOLIDHIST 0): the ends of its straight and curved edges
-        /// and the centres of its whole circles and ellipses; isolines give none. A sphere and a torus, which have no edge, give
-        /// the centre of their box.
+        /// The points AutoCAD 2021 gives a body as its grips and stretch points (GetGripPoints and GetStretchPoints of 40 solids
+        /// and surfaces, SOLIDHIST 0): the ends of its straight and curved edges, the centres of its whole circles and ellipses,
+        /// the apexes of its cones and the centres of its whole spheres and tori. A surface other than a PLANESURFACE has one,
+        /// the centre of its box.
         /// </summary>
         internal static IReadOnlyList<GeoPoint3> PointsOf(DxfUnknownEntity body)
         {
             DxfDatabase database = body.IsResident ? body.Item.File.Database : null;
-            DxfWireframe read = Of(body, IsolinesOf(database)).Read;
+            Wires wires = Of(body, IsolinesOf(database));
+            DxfWireframe read = wires.Read;
             var points = new List<GeoPoint3>();
+            bool byItsBox =
+                body.DxfName != "3DSOLID"
+                && body.DxfName != "BODY"
+                && body.DxfName != "REGION"
+                && body.DxfName != "PLANESURFACE";
 
             void Add(GeoPoint3 point)
             {
@@ -215,7 +299,7 @@ namespace OpenCAD2D
                 }
             }
 
-            foreach (DxfCurve edge in read.Edges)
+            foreach (DxfCurve edge in byItsBox ? Array.Empty<DxfCurve>() : read.Edges)
             {
                 switch (edge)
                 {
@@ -230,6 +314,11 @@ namespace OpenCAD2D
                         Add(edge.EndPoint);
                         break;
                 }
+            }
+
+            foreach (GeoPoint3 point in byItsBox ? Array.Empty<GeoPoint3>() : wires.Apexes.Concat(wires.WholeCentres))
+            {
+                Add(point);
             }
 
             if (points.Count == 0 && read.Extents is GeoAabb3 box)
@@ -300,25 +389,16 @@ namespace OpenCAD2D
                 return;
             }
 
-            DxfWireframe before = carried.Wires.Read;
-            var after = new DxfWireframe(
-                Moved(before.Edges, by),
-                Moved(before.Isolines, by),
-                before.Skipped,
-                before.Extents?.TransformBy(by)
-            );
+            Wires after = carried.Wires.Moved(by);
             Kept kept = Cache.GetOrCreateValue(body);
 
             lock (kept)
             {
-                kept.Wires = new Wires(after);
+                kept.Wires = after;
                 kept.Isolines = carried.Isolines;
                 Stamp(body, kept);
             }
         }
-
-        private static DxfCurve[] Moved(IReadOnlyList<DxfCurve> curves, GeoTransform3 by) =>
-            curves.Select(curve => (DxfCurve)curve.GetTransformedCopy(by)).ToArray();
 
         private static bool OnlyScalesAndMoves(GeoTransform3 by)
         {
@@ -386,6 +466,13 @@ namespace OpenCAD2D
             var lost = new SortedDictionary<string, int>(StringComparer.Ordinal);
             int partly = 0;
             int isolines = IsolinesOf(database);
+
+            // Read on every processor, as nothing else has the drawing yet: 5 000 boxes with a hole took 2 s on one of them.
+            // The first is read alone, as it has the file look up where the data of its bodies stands.
+            Of(bodies[0], isolines);
+            Parallel.For(1, bodies.Count, new ParallelOptions { CancellationToken = stop }, i =>
+                Of(bodies[i], isolines)
+            );
 
             foreach (DxfUnknownEntity body in bodies)
             {

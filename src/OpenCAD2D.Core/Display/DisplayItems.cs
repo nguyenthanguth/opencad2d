@@ -723,7 +723,7 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Gets or sets whether the item is an isoline of a solid or a surface, which object snaps do not take.</summary>
+        /// <summary>Gets or sets whether the item is an isoline of a solid or a surface, which object snaps do not take but for the centre of a sphere or a torus (<see cref="SnapMeta"/>).</summary>
         internal bool IsIsoline
         {
             get => _look.IsIsoline;

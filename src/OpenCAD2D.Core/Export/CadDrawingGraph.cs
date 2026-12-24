@@ -429,7 +429,7 @@ namespace OpenCAD2D
 
                 try
                 {
-                    GeoAabb3 box = flat.Entity.GeometricExtents;
+                    GeoAabb3 box = CadSolids.ExtentsOf(flat.Entity);
 
                     if (
                         Guard.IsFinite(box.Min.X)
