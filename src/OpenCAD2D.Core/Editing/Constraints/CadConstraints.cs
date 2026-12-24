@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -25,6 +26,9 @@ namespace OpenCAD2D
         /// <summary>The heaviest weight, that of a number an edit has just placed (or a symmetry axis held still).</summary>
         private const double Pinned = 1E30;
 
+        /// <summary>The power the weights are taken to where the heaviest are too far from the lightest to be solved with.</summary>
+        private const double Mild = 0.2;
+
         /// <summary>The weight of the object a constraint is made on first, or the unmoved parts of an edited object.</summary>
         private const double Anchored = 1E20;
 
@@ -41,8 +45,14 @@ namespace OpenCAD2D
                 StringComparer.OrdinalIgnoreCase
             );
 
-            /// <summary>The object of a handle, as the document finds it.</summary>
-            internal DxfEntity Entity(string handle) => Kept ? Document.FindKept(handle) : Document.FindEntity(handle);
+            /// <summary>The object of a handle, as the document finds it, or in the block edited in place, which no space shows.</summary>
+            internal DxfEntity Entity(string handle) =>
+                Own != null ? (Own.TryGetValue(handle, out DxfEntity own) ? own : null)
+                : Kept ? Document.FindKept(handle)
+                : Document.FindEntity(handle);
+
+            /// <summary>The objects of the block by their handles, where it is in no space of the document; else null.</summary>
+            internal IReadOnlyDictionary<string, DxfEntity> Own;
 
             /// <summary>Whether an object an edit erased is still found, as it is while the edit is followed.</summary>
             internal bool Kept;
@@ -70,13 +80,19 @@ namespace OpenCAD2D
         /// <summary>
         /// Opens the constraints of a space: the set read from its network, and the shape of each object it ties.
         /// </summary>
-        internal static Work Open(CadDocument document, CadSpace space, bool kept = false)
+        internal static Work Open(
+            CadDocument document,
+            CadSpace space,
+            bool kept = false,
+            IReadOnlyDictionary<string, DxfEntity> own = null
+        )
         {
             var work = new Work
             {
                 Document = document,
                 Space = space,
                 Kept = kept,
+                Own = own,
             };
             work.Set = CadConstraintStore.Read(document.Database, space.Block, work.Entity, kept);
 
@@ -199,7 +215,8 @@ namespace OpenCAD2D
             string anchor,
             IReadOnlyDictionary<string, HashSet<int>> pinnedVars = null,
             IReadOnlyDictionary<string, HashSet<int>> pivotVars = null,
-            IReadOnlyList<KeyValuePair<CadRef, double>> keepLengths = null
+            IReadOnlyList<KeyValuePair<CadRef, double>> keepLengths = null,
+            bool mild = false
         )
         {
             Func<string, double?> parameter = name =>
@@ -212,7 +229,8 @@ namespace OpenCAD2D
             {
                 if (pinnedVars != null && pinnedVars.TryGetValue(handle, out HashSet<int> moved))
                 {
-                    return moved.Contains(index) ? Pinned : Anchored;
+                    double held = moved.Contains(index) ? Pinned : Anchored;
+                    return mild ? Math.Pow(held, Mild) : held;
                 }
 
                 double w = 1.0;
@@ -251,7 +269,7 @@ namespace OpenCAD2D
                     w *= Anchored;
                 }
 
-                return w;
+                return mild ? Math.Pow(w, Mild) : w;
             };
 
             return CadConstraintSolver.Solve(work.Set, work.Shapes, parameter, weight, keepLengths);
@@ -391,7 +409,7 @@ namespace OpenCAD2D
         internal static void Write(Work work)
         {
             CadConstraintStore.Write(work.Document.Database, work.Space.Block, work.Set, work.Shapes, h =>
-                work.Document.FindEntity(h)
+                work.Own != null ? work.Entity(h) : work.Document.FindEntity(h)
             );
         }
 
@@ -495,7 +513,7 @@ namespace OpenCAD2D
             var works = new List<Work>();
             var planned = new List<CadEditRecord>();
 
-            foreach (CadSpace space in document.Spaces)
+            foreach (CadSpace space in document.AllSpaces)
             {
                 if (CadConstraintStore.NetworkOf(space.Block) == null)
                 {
@@ -503,6 +521,12 @@ namespace OpenCAD2D
                 }
 
                 Work work = Open(document, space);
+
+                if (work.Set.BlockParameters)
+                {
+                    continue;
+                }
+
                 bool anyInSpace = false;
 
                 foreach (CadDimConstraint constraint in work.Set.Dimensional)
@@ -596,7 +620,7 @@ namespace OpenCAD2D
                 }
             }
 
-            foreach (CadSpace space in s.Document.Spaces)
+            foreach (CadSpace space in s.Document.AllSpaces)
             {
                 if (CadConstraintStore.NetworkOf(space.Block) == null)
                 {
@@ -605,7 +629,8 @@ namespace OpenCAD2D
 
                 Work work = Open(s.Document, space);
 
-                if (work.Set.IsEmpty)
+                // The copies of a block's measured geometry are free, as AutoCAD's: the library writes that network.
+                if (work.Set.IsEmpty || work.Set.BlockParameters)
                 {
                     continue;
                 }
@@ -858,7 +883,8 @@ namespace OpenCAD2D
         internal static List<CadEditRecord> Follow(
             CadDocument document,
             IReadOnlyList<CadEditRecord> planned,
-            IReadOnlyList<CadEditRecord> made
+            IReadOnlyList<CadEditRecord> made,
+            List<string> notices
         )
         {
             var followed = new List<CadEditRecord>();
@@ -924,7 +950,7 @@ namespace OpenCAD2D
 
             foreach (string network in networks)
             {
-                foreach (CadSpace space in document.Spaces)
+                foreach (CadSpace space in document.AllSpaces)
                 {
                     DxfItem held = CadConstraintStore.NetworkOf(space.Block);
 
@@ -933,7 +959,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    FollowSpace(document, space, edited, erased, followed);
+                    FollowSpace(document, space, edited, erased, followed, notices);
                 }
             }
 
@@ -1017,10 +1043,24 @@ namespace OpenCAD2D
             CadSpace space,
             ISet<string> edited,
             ISet<string> erased,
-            List<CadEditRecord> followed
+            List<CadEditRecord> followed,
+            List<string> notices,
+            IReadOnlyDictionary<string, DxfEntity> own = null
         )
         {
-            Work work = Open(document, space, true);
+            Work work = Open(document, space, true, own);
+
+            // The last parameter of a block gone with what it measured, the network is this writer's to write again.
+            if (work.Set.BlockParameters && DropMeasured(work, erased, notices))
+            {
+                work = Open(document, space, true, own);
+            }
+
+            if (work.Set.BlockParameters)
+            {
+                FollowBlock(work, edited, erased, followed);
+                return;
+            }
 
             if (work.Set.Refusal != null || work.Set.IsEmpty)
             {
@@ -1065,9 +1105,35 @@ namespace OpenCAD2D
             if (work.Set.IsEmpty)
             {
                 Write(work);
+
+                // AutoCAD drops a block's network of no action as it reads it, and then reports the dictionary that names it.
+                if (!space.Block.IsLayout)
+                {
+                    DxfBlockConstraints.Release(space.Block);
+                    CadDynamicBlockMaker.DropGraph(space.Block);
+                }
+
                 return;
             }
 
+            CadSolveResult result = SolveEdited(work, editedMine);
+
+            foreach (CadEditRecord record in Moves(work, result))
+            {
+                if (!editedMine.Contains(record.Handle))
+                {
+                    followed.Add(
+                        new CadEditRecord(CadEditRecordKind.Reshaped, record.Handle, OwnProperty) { Space = space.Name }
+                    );
+                }
+            }
+
+            Commit(work, result);
+        }
+
+        /// <summary>Solves the constraints with what an edit placed held; throws <see cref="CannotSatisfy"/> where no place meets them.</summary>
+        private static CadSolveResult SolveEdited(Work work, HashSet<string> editedMine)
+        {
             var pinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var pinnedVars = new Dictionary<string, HashSet<int>>(StringComparer.OrdinalIgnoreCase);
 
@@ -1095,20 +1161,61 @@ namespace OpenCAD2D
 
             if (!result.Succeeded)
             {
+                result = SolveMildly(work, pinned, pinnedVars);
+            }
+
+            if (!result.Succeeded)
+            {
                 throw new InvalidOperationException(CannotSatisfy);
             }
 
-            foreach (CadEditRecord record in Moves(work, result))
+            return result;
+        }
+
+        /// <summary>
+        /// Solves with weights near one another, where the heaviest leave the equations none that can be told from rounding: a
+        /// line moved whose two neighbours a dimension is between says that dimension a second time. What was edited gives way a
+        /// millionth part at each pass, so it is put back where it was placed and the others solved about it again.
+        /// </summary>
+        private static CadSolveResult SolveMildly(
+            Work work,
+            HashSet<string> pinned,
+            Dictionary<string, HashSet<int>> pinnedVars
+        )
+        {
+            var placed = new Dictionary<string, CadShape>(work.Shapes, StringComparer.OrdinalIgnoreCase);
+            CadSolveResult result;
+            int pass = 0;
+
+            try
             {
-                if (!editedMine.Contains(record.Handle))
+                do
                 {
-                    followed.Add(
-                        new CadEditRecord(CadEditRecordKind.Reshaped, record.Handle, OwnProperty) { Space = space.Name }
-                    );
+                    result = Solve(work, pinned, null, pinnedVars, mild: true);
+
+                    foreach (KeyValuePair<string, double[]> pair in result.Values)
+                    {
+                        double[] own = placed[pair.Key].Values;
+                        pinnedVars.TryGetValue(pair.Key, out HashSet<int> moved);
+                        work.Shapes[pair.Key] = placed[pair.Key]
+                            .WithValues(
+                                pair.Value.Select(
+                                        (v, i) => pinned.Contains(pair.Key) || moved?.Contains(i) == true ? own[i] : v
+                                    )
+                                    .ToArray()
+                            );
+                    }
+                } while (result.Succeeded && ++pass < 4);
+            }
+            finally
+            {
+                foreach (KeyValuePair<string, CadShape> pair in placed)
+                {
+                    work.Shapes[pair.Key] = pair.Value;
                 }
             }
 
-            Commit(work, result);
+            return result;
         }
 
         /// <summary>

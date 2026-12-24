@@ -316,7 +316,7 @@ namespace OpenCAD2D
         {
             CadConstraints.Work work = CadConstraints.Open(_document, space);
 
-            if (work.Set.Refusal != null)
+            if (work.Set.Refusal != null && !work.Set.BlockParameters)
             {
                 return CadEditResult.Refuse(work.Set.Refusal);
             }
@@ -345,7 +345,16 @@ namespace OpenCAD2D
                 }
             }
 
-            return _document.ApplyEdit("DELCONSTRAINT", planned, s => CadConstraints.Write(work));
+            return _document.ApplyEdit("DELCONSTRAINT", planned, s =>
+            {
+                if (work.Set.BlockParameters)
+                {
+                    CadConstraints.RemoveFromBlock(work, new[] { constraint }, new CadDimConstraint[0]);
+                    return;
+                }
+
+                CadConstraints.Write(work);
+            });
         }
     }
 

@@ -2,6 +2,7 @@
 -ATTDEF editing.html#the-commands
 -ATTEDIT editing.html#the-commands
 -ATTEXT editing.html#the-commands
+-BCPARAMETER editing.html#the-commands
 -BEDIT editing.html#the-commands
 -BLOCK editing.html#the-commands
 -BLOCKREPLACE editing.html#the-commands
@@ -98,6 +99,7 @@ BLOCKSPALETTECLOSE editing.html#the-commands
 BLOOKUPTABLE editing.html#the-commands
 BMPOUT editing.html#the-commands
 BOUNDARY editing.html#the-commands
+BCPARAMETER editing.html#the-commands
 BPARAMETER editing.html#the-commands
 BREAK editing.html#the-commands
 BREAKATPOINT editing.html#the-commands

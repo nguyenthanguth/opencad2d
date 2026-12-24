@@ -1128,6 +1128,12 @@ namespace OpenCAD2D
                 closing.RedrawnHandles.Clear();
                 notes = WriteBack(s.Database, header, save, closing.RedrawnHandles);
 
+                if (save && inThisDrawing && s.Database.BlockTable.Has(name))
+                {
+                    notes = notes ?? new List<string>();
+                    CadConstraints.FollowSaved(this, s.Database.BlockTable[name], notes);
+                }
+
                 if (save && s.Database.BlockTable.Has(name) && s.Database.BlockTable[name].IsDynamicBlock)
                 {
                     UpdateAnonymousBlocksOf(s.Database, name);

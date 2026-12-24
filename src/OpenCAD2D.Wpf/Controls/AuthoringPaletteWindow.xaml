@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="{Binding Title}"
-    Width="220"
+    Width="270"
     Height="420"
     WindowStyle="None"
     ResizeMode="NoResize"
@@ -48,7 +48,7 @@
                 </DockPanel>
             </Border>
 
-            <!-- Two tabs, as AutoCAD's palette names them; each a column of tools that start BPARAMETER or BACTION. -->
+            <!-- Three tabs, as AutoCAD's palette names them; each a column of tools that start BPARAMETER, BCPARAMETER or BACTION. -->
             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,8,8,0">
                 <RadioButton
                     x:Name="ParametersTab"
@@ -60,9 +60,18 @@
                     AutomationProperties.Name="Parameters tab"
                 />
                 <RadioButton
+                    x:Name="ConstraintsTab"
+                    Style="{StaticResource BlockRadio}"
+                    Content="Constraints"
+                    Checked="OnTab"
+                    Margin="0,0,12,0"
+                    AutomationProperties.Name="Constraints tab"
+                />
+                <RadioButton
                     x:Name="ActionsTab"
                     Style="{StaticResource BlockRadio}"
                     Content="Actions"
+                    Margin="0"
                     Checked="OnTab"
                     AutomationProperties.Name="Actions tab"
                 />
@@ -70,6 +79,26 @@
 
             <Grid Margin="8">
                 <ItemsControl x:Name="ParametersList" ItemsSource="{Binding Parameters}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button
+                                Style="{StaticResource GhDialogButton}"
+                                Content="{Binding Name}"
+                                Command="{Binding Command}"
+                                ToolTip="{Binding ToolTip}"
+                                HorizontalContentAlignment="Left"
+                                Padding="10,4"
+                                Margin="0,0,0,4"
+                            />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ItemsControl
+                    x:Name="ConstraintsList"
+                    ItemsSource="{Binding Constraints}"
+                    Focusable="False"
+                    Visibility="Collapsed"
+                >
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Button

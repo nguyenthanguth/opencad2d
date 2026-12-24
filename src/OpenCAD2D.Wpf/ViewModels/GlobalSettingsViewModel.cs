@@ -1000,6 +1000,8 @@ namespace OpenCAD2D.Wpf
             ["BLOCKSPALETTECLOSE"] = "Close the Blocks palette",
             ["BMPOUT"] = "Save the view as a BMP image",
             ["BOUNDARY"] = "Make a polyline round an enclosed area",
+            ["-BCPARAMETER"] = "Add a constraint parameter at the command line",
+            ["BCPARAMETER"] = "Add a constraint parameter in the Block Editor",
             ["BPARAMETER"] = "Add a parameter in the Block Editor",
             ["BREAK"] = "Break an object between two points",
             ["BREAKATPOINT"] = "Break an object at a point",

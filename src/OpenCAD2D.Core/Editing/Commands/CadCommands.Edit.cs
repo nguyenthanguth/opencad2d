@@ -36,10 +36,16 @@ namespace OpenCAD2D
 
             if (move.Value.HasValue)
             {
-                if (elements.Count > 0)
+                // A constraint parameter goes where the objects moved with it take its geometry.
+                List<string> alone =
+                    c.Selected.Count == 0
+                        ? elements
+                        : elements.FindAll(h => c.Document.BlockEditor?.ElementOf(h)?.Constraint == null);
+
+                if (alone.Count > 0)
                 {
                     c.OpenUndoStep();
-                    CadEditResult moved = c.Document.MoveBlockElements(elements, move.Value.Value);
+                    CadEditResult moved = c.Document.MoveBlockElements(alone, move.Value.Value);
 
                     if (!moved.Succeeded)
                     {

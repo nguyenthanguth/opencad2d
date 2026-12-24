@@ -29,14 +29,21 @@ namespace OpenCAD2D
             internal int PointType;
         }
 
+        internal static CadConstraintSet Read(
+            DxfDatabase database,
+            DxfBlockTableRecord space,
+            Func<string, DxfEntity> entityOf,
+            bool allowUnsupported = false
+        ) => Read(database.File, space, entityOf, allowUnsupported);
+
         /// <summary>Reads the constraints of a space.</summary>
-        /// <param name="database">The drawing.</param>
+        /// <param name="file">The drawing's file.</param>
         /// <param name="space">The block of the space.</param>
         /// <param name="entityOf">The object of a handle; null where there is none.</param>
         /// <param name="allowUnsupported">True while following an edit so objects that became unsupported can have their constraints dropped instead of refusing the space.</param>
         /// <returns>The set; empty, with no network, where the space holds none.</returns>
         internal static CadConstraintSet Read(
-            DxfDatabase database,
+            DxfFile file,
             DxfBlockTableRecord space,
             Func<string, DxfEntity> entityOf,
             bool allowUnsupported = false
@@ -51,7 +58,22 @@ namespace OpenCAD2D
             }
 
             set.Network = network.Handle;
-            DxfFile file = database.File;
+
+            // A block's parameters are tied into its network in ways this writer would not write again.
+            if (
+                DxfBlockAuthoring
+                    .Elements(space)
+                    .Exists(e =>
+                        e.Item.Type == "BLOCKUSERPARAMETER"
+                        || e.Item.Type.EndsWith("CONSTRAINTPARAMETER", StringComparison.Ordinal)
+                    )
+            )
+            {
+                set.BlockParameters = true;
+                set.Refusal =
+                    "This block has constraint or user parameters: make its dimensional constraints with BCPARAMETER and its geometric ones one at a time, and change its values with -PARAMETERS or the Properties palette.";
+            }
+
             var groups = new List<DxfItem>();
             var variables = new List<DxfItem>();
 
@@ -82,7 +104,12 @@ namespace OpenCAD2D
 
                 if (parameter == null)
                 {
-                    Refuse(set, "a parameter it cannot read");
+                    // A user parameter of a block may hold a text, which measures nothing.
+                    if (!set.BlockParameters)
+                    {
+                        Refuse(set, "a parameter it cannot read");
+                    }
+
                     continue;
                 }
 
@@ -117,10 +144,9 @@ namespace OpenCAD2D
 
         private static void Refuse(CadConstraintSet set, string why)
         {
-            if (set.Refusal == null)
-            {
-                set.Refusal = "The constraints of this space hold " + why + ", which the presenter does not work out.";
-            }
+            set.Unread = set.Unread
+                ?? "The constraints of this space hold " + why + ", which the presenter does not work out.";
+            set.Refusal = set.Refusal ?? set.Unread;
         }
 
         private static CadParameter ReadVariable(DxfItem item)
@@ -299,7 +325,13 @@ namespace OpenCAD2D
             {
                 if (!node.Class.StartsWith("AcConstrained", StringComparison.Ordinal))
                 {
+                    int known = set.Geometric.Count;
                     ReadConstraint(file, node, byId, set, variables, entityOf);
+
+                    for (int i = known; i < set.Geometric.Count; i++)
+                    {
+                        set.Geometric[i].Source = node.Id.ToString(CultureInfo.InvariantCulture);
+                    }
                 }
             }
         }
@@ -631,6 +663,12 @@ namespace OpenCAD2D
                 default:
                     Refuse(set, "a point of a kind it does not work out");
                     return false;
+            }
+
+            // The middle of an arc's curve, which the library moves and the presenter's solver does not.
+            if (set.BlockParameters && part == CadPart.Mid && of.Class == "AcConstrainedArc")
+            {
+                Refuse(set, "the middle of an arc");
             }
 
             node.Owner = of;
@@ -1080,6 +1118,18 @@ namespace OpenCAD2D
                     {
                         Refuse(set, "a distance along a slanting direction");
                         return;
+                    }
+
+                    // The library writes the direction of a block's parameter either way along the axis: its points say which it is.
+                    if (set.BlockParameters && (dimKind == CadDimKind.Horizontal || dimKind == CadDimKind.Vertical))
+                    {
+                        double[] p = CachedPlace(linked[0]);
+                        double[] q = CachedPlace(linked[1]);
+
+                        if (p != null && q != null)
+                        {
+                            direction = (dimKind == CadDimKind.Horizontal ? q[0] - p[0] : q[1] - p[1]) < 0.0 ? -1 : 1;
+                        }
                     }
 
                     break;

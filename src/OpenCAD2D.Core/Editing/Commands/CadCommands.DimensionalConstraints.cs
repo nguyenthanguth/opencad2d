@@ -1509,7 +1509,7 @@ namespace OpenCAD2D
             + "Expression: "
             + (row.Expression ?? string.Empty).PadRight(22)
             + "Value: "
-            + FormatParameterValue(c, row);
+            + (row.Text ?? FormatParameterValue(c, row));
 
         private static IEnumerable<CadPrompt> ParametersTyped(CadCommandContext c)
         {

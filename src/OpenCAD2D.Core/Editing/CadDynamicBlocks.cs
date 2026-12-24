@@ -677,6 +677,14 @@ namespace OpenCAD2D
             DxfDynamicBlockGrip custom = grip.Custom;
             refused = null;
 
+            if (
+                grip.Kind == CadGripKind.CustomLinear
+                && ConstraintOf(insert, custom) is DxfBlockConstraintParameter held
+            )
+            {
+                return PlanConstraint(insert, custom, held, to, out refused);
+            }
+
             if (grip.Kind == CadGripKind.CustomLinear)
             {
                 // The base grip of a linear parameter moves its base point along the line, the end point staying.
@@ -840,6 +848,79 @@ namespace OpenCAD2D
                     refused = "The grip is not dragged.";
                     return null;
             }
+        }
+
+        // The constraint parameter a grip is of, by its property; null of another parameter's grip.
+        private static DxfBlockConstraintParameter ConstraintOf(DxfBlockReference insert, DxfDynamicBlockGrip grip)
+        {
+            try
+            {
+                return insert.DynamicBlockTableRecord?.ConstraintParameters.FirstOrDefault(p =>
+                    p.Name == grip.PropertyNames[0]
+                );
+            }
+            catch (NotSupportedException)
+            {
+                return null;
+            }
+        }
+
+        // A constraint parameter's grip sets the value the point gives, which the block's constraints solve: a distance along
+        // the grip's direction, of an angle the sweep from its other arm. The library moves no end point of it.
+        private static Action<DxfBlockReference> PlanConstraint(
+            DxfBlockReference insert,
+            DxfDynamicBlockGrip grip,
+            DxfBlockConstraintParameter parameter,
+            GeoPoint2 to,
+            out string refused
+        )
+        {
+            refused = null;
+            double value;
+
+            if (parameter.Type == DxfConstraintParameterType.Angular)
+            {
+                if (!insert.BlockTransform.TryGetInverse(out GeoTransform3 inverse, Tolerance.Default))
+                {
+                    refused = "The block reference cannot be worked back to its block's coordinates.";
+                    return null;
+                }
+
+                // The turn from where the grip stands, added to the value it has.
+                GeoPoint3 vertex = parameter.Vertex ?? parameter.BasePoint;
+                GeoPoint3 now = inverse.Transform(grip.Position);
+                GeoPoint3 then = inverse.Transform(new GeoPoint3(to.X, to.Y, grip.Position.Z));
+                double turn =
+                    Math.Atan2(then.Y - vertex.Y, then.X - vertex.X) - Math.Atan2(now.Y - vertex.Y, now.X - vertex.X);
+                value = Convert.ToDouble(
+                    PropertiesOf(insert).First(p => p.PropertyName == grip.PropertyNames[0]).Value,
+                    CultureInfo.InvariantCulture
+                );
+                value = (value + turn) % (2.0 * Math.PI);
+                value = value < 0.0 ? value + 2.0 * Math.PI : value;
+            }
+            else
+            {
+                value = Math.Abs(
+                    (to.X - grip.BasePoint.X) * grip.Direction.X + (to.Y - grip.BasePoint.Y) * grip.Direction.Y
+                );
+            }
+
+            if (!(value > Tolerance.Default.EqualPoint) || !Guard.IsFinite(value))
+            {
+                refused = "The distance must be above nought.";
+                return null;
+            }
+
+            string name = grip.PropertyNames[0];
+            return i =>
+            {
+                DxfDynamicBlockReferenceProperty property = Find(i, name)
+                    ?? throw new InvalidOperationException(
+                        "The block reference " + i.Handle + " has no property " + name + "."
+                    );
+                SetValue(property, value);
+            };
         }
 
         /// <summary>The custom grips of an INSERT, as <see cref="DxfBlockReference.GetDynamicGrips"/> gives them; none where they cannot be read.</summary>
@@ -1055,7 +1136,20 @@ namespace OpenCAD2D
                 ?? throw new InvalidOperationException(
                     "The block reference " + insert.Handle + " has no property " + name + "."
                 );
-            property.Value = value;
+            SetValue(property, value);
+        }
+
+        // A value the library refuses is refused in its words, without the tail .NET puts to them.
+        private static void SetValue(DxfDynamicBlockReferenceProperty property, object value)
+        {
+            try
+            {
+                property.Value = value;
+            }
+            catch (ArgumentException exception)
+            {
+                throw new InvalidOperationException(CadBlockAuthoring.Readable(exception), exception);
+            }
         }
 
         /// <summary>Moves the base point of the parameter a property of a name of an INSERT is of, read anew, as the library works the block out.</summary>

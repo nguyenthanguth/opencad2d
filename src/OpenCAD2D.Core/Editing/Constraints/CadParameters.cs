@@ -12,7 +12,7 @@ namespace OpenCAD2D
     /// expression may name others (<c>d1=2*d2</c>, <c>up1=d1*2+3</c>); changing one moves the objects its constraints hold, as
     /// AutoCAD 2021 does, and each change is one undo step. The palette and -PARAMETERS both work through these.
     /// </summary>
-    public static class CadParameters
+    public static partial class CadParameters
     {
         /// <summary>The parameters of the working space, in the order the drawing keeps them.</summary>
         /// <param name="document">The document.</param>
@@ -23,6 +23,7 @@ namespace OpenCAD2D
 
             if (document == null || !CadConstraints.HoldsAny(document.Database))
             {
+                AddTexts(document, rows);
                 return rows;
             }
 
@@ -39,6 +40,7 @@ namespace OpenCAD2D
                 );
             }
 
+            AddTexts(document, rows);
             return rows;
         }
 
@@ -49,6 +51,18 @@ namespace OpenCAD2D
         /// <returns>What came of it; refused, with the reason, where the expression cannot be worked out or the constraints cannot be met.</returns>
         public static CadEditResult Edit(CadDocument document, string name, string expression)
         {
+            CadEditResult own = OfBlock(
+                document,
+                name,
+                (block, p) => block.SetConstraintParameter(p, p.Name, p.Description, expression, p.ValueSet, p.Grips),
+                (block, p) => block.SetUserParameter(p, p.Name, p.Description, expression)
+            );
+
+            if (own != null)
+            {
+                return own;
+            }
+
             CadConstraints.Work work = Begin(document, out CadEditResult refusal);
 
             if (work == null)
@@ -87,6 +101,13 @@ namespace OpenCAD2D
         /// <returns>What came of it.</returns>
         public static CadEditResult New(CadDocument document, string name, string expression)
         {
+            if (EditorBlock(document) != null)
+            {
+                return BlockEdit(document, name, block =>
+                    block.AddUserParameter(name, DxfUserParameterType.Real, expression)
+                );
+            }
+
             CadConstraints.Work work = Begin(document, out CadEditResult refusal);
 
             if (work == null)
@@ -137,6 +158,32 @@ namespace OpenCAD2D
         /// <returns>What came of it.</returns>
         public static CadEditResult Rename(CadDocument document, string name, string newName)
         {
+            CadEditResult own = OfBlock(
+                document,
+                name,
+                (block, p) =>
+                    block.SetConstraintParameter(
+                        p,
+                        newName,
+                        p.Description,
+                        CadBlockAuthoring.ExpressionOf(p),
+                        p.ValueSet,
+                        p.Grips
+                    ),
+                (block, p) =>
+                    block.SetUserParameter(
+                        p,
+                        newName,
+                        p.Description,
+                        p.Expression.Length > 0 ? p.Expression : Convert.ToString(p.Value, CultureInfo.InvariantCulture)
+                    )
+            );
+
+            if (own != null)
+            {
+                return own;
+            }
+
             CadConstraints.Work work = Begin(document, out CadEditResult refusal);
 
             if (work == null)
@@ -201,6 +248,18 @@ namespace OpenCAD2D
         /// <returns>What came of it.</returns>
         public static CadEditResult Delete(CadDocument document, string name)
         {
+            CadEditResult own = OfBlock(
+                document,
+                name,
+                (block, p) => block.RemoveConstraintParameter(p),
+                (block, p) => block.RemoveUserParameter(p)
+            );
+
+            if (own != null)
+            {
+                return own;
+            }
+
             CadConstraints.Work work = Begin(document, out CadEditResult refusal);
 
             if (work == null)
@@ -420,7 +479,12 @@ namespace OpenCAD2D
 
             if (work.Set.Refusal != null)
             {
-                refusal = CadEditResult.Refuse(work.Set.Refusal);
+                // The block's own parameters are changed through the library before this is asked.
+                refusal = CadEditResult.Refuse(
+                    work.Set.BlockParameters
+                        ? "A dimensional constraint made with DIMCONSTRAINT is not changed while its block has constraint or user parameters."
+                        : work.Set.Refusal
+                );
                 return null;
             }
 

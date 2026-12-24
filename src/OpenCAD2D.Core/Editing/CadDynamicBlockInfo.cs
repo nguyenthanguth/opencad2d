@@ -50,6 +50,12 @@ namespace OpenCAD2D
 
             foreach (DxfBlockElement element in elements)
             {
+                // The constraint and user parameters are listed by themselves.
+                if (IsVariable(element))
+                {
+                    continue;
+                }
+
                 if (!element.IsParameter)
                 {
                     actions.Add(
@@ -109,6 +115,10 @@ namespace OpenCAD2D
 
             return new CadDynamicBlockInfo(block.Name, parameters, actions);
         }
+
+        private static bool IsVariable(DxfBlockElement element) =>
+            element.Item.Type == "BLOCKUSERPARAMETER"
+            || element.Item.Type.EndsWith("CONSTRAINTPARAMETER", StringComparison.Ordinal);
 
         /// <summary>The names of the grips of a block that Ctrl goes through while INSERT drags it, in order, as BCYCLEORDER lists them.</summary>
         internal static IReadOnlyList<string> CyclingOrderOf(DxfBlockTableRecord block) =>

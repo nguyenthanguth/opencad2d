@@ -216,7 +216,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether the button is live.</summary>
         public bool IsEnabled { get; }
 
-        /// <summary>Gets the command that starts BPARAMETER or BACTION with the kind answered.</summary>
+        /// <summary>Gets the command that starts BPARAMETER, BCPARAMETER or BACTION with the kind answered.</summary>
         public ICommand Command { get; }
     }
 
@@ -236,6 +236,14 @@ namespace OpenCAD2D.Wpf
                     () => model.StartCommandWithOption("BPARAMETER " + kind[1])
                 ))
                 .ToList();
+            Constraints = BlockAuthoringKinds
+                .Constraints.Select(kind => new AuthoringPaletteItemViewModel(
+                    kind[0],
+                    "BCPARAMETER " + kind[1],
+                    true,
+                    () => model.StartCommandWithOption("BCPARAMETER " + kind[1])
+                ))
+                .ToList();
             Actions = BlockAuthoringKinds
                 .Actions.Select(kind => new AuthoringPaletteItemViewModel(
                     kind[0],
@@ -251,6 +259,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the parameters tab: one button for each kind.</summary>
         public IReadOnlyList<AuthoringPaletteItemViewModel> Parameters { get; }
+
+        /// <summary>Gets the constraints tab: one button for each kind of constraint parameter, and Convert.</summary>
+        public IReadOnlyList<AuthoringPaletteItemViewModel> Constraints { get; }
 
         /// <summary>Gets the actions tab: one button for each kind.</summary>
         public IReadOnlyList<AuthoringPaletteItemViewModel> Actions { get; }
@@ -274,6 +285,18 @@ namespace OpenCAD2D.Wpf
             new[] { "Visibility", "Visibility" },
             new[] { "Lookup", "looKup" },
             new[] { "Base Point", "Base" },
+        };
+
+        internal static readonly string[][] Constraints =
+        {
+            new[] { "Linear", "Linear" },
+            new[] { "Horizontal", "Horizontal" },
+            new[] { "Vertical", "Vertical" },
+            new[] { "Aligned", "Aligned" },
+            new[] { "Angular", "ANgular" },
+            new[] { "Radial", "Radius" },
+            new[] { "Diameter", "Diameter" },
+            new[] { "Convert", "Convert" },
         };
 
         internal static readonly string[][] Actions =

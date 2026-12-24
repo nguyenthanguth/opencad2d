@@ -23,15 +23,21 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The kind of what the column sets, in words: "Linear", "Rotation", "Visibility", "Attribute", "User",
-        /// "Dimensional constraint".
+        /// "Dimensional constraint"; a constraint parameter's column is named by its kind, "Aligned" or "Radial".
         /// </summary>
         public string Type { get; }
 
         /// <summary>The value the block itself shows, as Add Parameter Properties lists it: 900 for a width of 900.</summary>
         public string Value { get; }
 
-        /// <summary>Whether the cells of the rows the table has are not typed over: the column of a constraint parameter.</summary>
-        public bool IsReadOnly => Column.Kind == DxfBlockPropertiesTableColumnKind.Other;
+        /// <summary>
+        /// Whether the cells of the rows the table has are not typed over: a column of a property that is no parameter the
+        /// block holds, which is read and written back as it is.
+        /// </summary>
+        public bool IsReadOnly => Column.Kind == DxfBlockPropertiesTableColumnKind.Other && !IsConstraint;
+
+        // The column of a constraint parameter the block holds, which the library writes.
+        internal bool IsConstraint { get; set; }
 
         /// <summary>What the column takes where no row matches, as text; empty for "Last Value", the value it had.</summary>
         public string DefaultValue { get; set; } = string.Empty;
@@ -128,6 +134,76 @@ namespace OpenCAD2D
         internal List<CadBlockTableColumn> AvailableList { get; } = new List<CadBlockTableColumn>();
 
         internal int Aunits { get; }
+
+        // Makes a user parameter in the block, set by the command that shows the table: name, type, value and whether it is
+        // shown in the Properties palette.
+        internal Func<string, DxfUserParameterType, string, bool, DxfBlockUserParameter> MakeParameter { get; set; }
+
+        /// <summary>
+        /// New Parameter (fx): makes a user parameter in the block and puts its column after the columns. The parameter is made
+        /// at once, in the undo step of BTABLE, and stays where the table is not saved. A table takes no column of an angle or of
+        /// a parameter worked out from an expression: Gap = "Width/10" is made and listed by the Parameters Manager alone.
+        /// </summary>
+        /// <param name="name">The name: a letter, then letters, digits or underscores.</param>
+        /// <param name="value">A number, an expression of the block's parameters (Width/10), or a text for a string.</param>
+        /// <param name="type">Real, distance, area, volume, angle (in degrees) or text.</param>
+        /// <param name="showProperties">Whether a block reference shows it in the Properties palette.</param>
+        /// <returns>Null where a column was made, else why the parameter has none.</returns>
+        /// <exception cref="ArgumentException">Thrown with AutoCAD's words where the name or the value is refused.</exception>
+        public string NewParameter(string name, string value, DxfUserParameterType type, bool showProperties)
+        {
+            name = (name ?? string.Empty).Trim();
+            value = (value ?? string.Empty).Trim();
+
+            if (name.Length == 0 || !char.IsLetter(name[0]) || !name.All(c => char.IsLetterOrDigit(c) || c == '_'))
+            {
+                throw new ArgumentException("Only alphanumeric names, starting with alpha characters, are allowed.");
+            }
+
+            if (value.Length == 0 && type != DxfUserParameterType.Text)
+            {
+                throw new ArgumentException(BadValue);
+            }
+
+            if (MakeParameter == null)
+            {
+                throw new InvalidOperationException("A new parameter is made while BTABLE runs.");
+            }
+
+            DxfBlockUserParameter made = MakeParameter(name, type, value, showProperties);
+
+            if (!TakesColumn(made))
+            {
+                return made.Type == DxfUserParameterType.Angle
+                    ? made.Name + " is made. A table takes no column of an angle yet."
+                    : made.Name + " is made. A table takes no column of a parameter worked out from an expression.";
+            }
+
+            var column = new CadBlockTableColumn(
+                DxfBlockPropertiesTableColumn.UserParameter(made),
+                "User",
+                ShownOf(made)
+            );
+            AvailableList.Add(column);
+            AddColumn(column);
+            return null;
+        }
+
+        internal const string BadValue =
+            "The syntax is incorrect or a variable is not defined. Reenter the expression or value.";
+
+        private static string ShownOf(DxfBlockUserParameter parameter) =>
+            parameter.Value as string
+            ?? CadBlockAuthoring.Plain(Convert.ToDouble(parameter.Value, CultureInfo.InvariantCulture));
+
+        private static bool TakesColumn(DxfBlockUserParameter parameter) =>
+            parameter.NodeHandle != null
+            && parameter.Type != DxfUserParameterType.Angle
+            && (
+                parameter.Type == DxfUserParameterType.Text
+                || parameter.Expression.Length == 0
+                || double.TryParse(parameter.Expression, NumberStyles.Float, CultureInfo.InvariantCulture, out double _)
+            );
 
         /// <summary>
         /// Puts an available property after the columns, with an empty cell in each row; a constraint parameter's column taken
@@ -427,7 +503,10 @@ namespace OpenCAD2D
             foreach (DxfBlockPropertiesTableColumn read in table.Columns)
             {
                 CadBlockTableColumn known = candidates.Find(c => c.Same(read));
-                var column = new CadBlockTableColumn(read, known?.Type ?? TypeOf(read), known?.Value ?? string.Empty);
+                var column = new CadBlockTableColumn(read, known?.Type ?? TypeOf(read), known?.Value ?? string.Empty)
+                {
+                    IsConstraint = known?.IsConstraint ?? false,
+                };
                 column.DefaultValue = request.Show(column, read.UnmatchedValue);
                 request.ColumnList.Add(column);
             }
@@ -717,6 +796,22 @@ namespace OpenCAD2D
 
                         break;
                 }
+            }
+
+            foreach (DxfBlockConstraintParameter parameter in block.ConstraintParameters)
+            {
+                bool angle = parameter.Type == DxfConstraintParameterType.Angular;
+                Add(
+                    DxfBlockPropertiesTableColumn.Distance(parameter),
+                    parameter.Type == DxfConstraintParameterType.Diametric ? "Diameter" : parameter.Type.ToString(),
+                    angle ? Angle(parameter.Distance) : Length(parameter.Distance)
+                );
+                found[found.Count - 1].IsConstraint = true;
+            }
+
+            foreach (DxfBlockUserParameter parameter in block.UserParameters.Where(TakesColumn))
+            {
+                Add(DxfBlockPropertiesTableColumn.UserParameter(parameter), "User", ShownOf(parameter));
             }
 
             foreach (DxfAttributeDefinition definition in block.OfType<DxfAttributeDefinition>())

@@ -22,6 +22,9 @@ namespace OpenCAD2D
         /// <summary>The element as the library reads it.</summary>
         internal DxfBlockElement Element { get; }
 
+        /// <summary>The constraint parameter the element is, BCPARAMETER's; null for another element.</summary>
+        internal DxfBlockConstraintParameter Constraint { get; set; }
+
         /// <summary>The handle of the element's object, which selects it.</summary>
         internal string Handle => Element.Handle;
 
@@ -38,7 +41,11 @@ namespace OpenCAD2D
         internal string Name => Element.Name;
 
         /// <summary>The kind in words, as the selection box of Properties shows it: "Linear parameter", "Stretch action".</summary>
-        internal string TypeName => CadBlockAuthoring.TypeName(Element.Kind);
+        internal string TypeName =>
+            Constraint == null
+                ? CadBlockAuthoring.TypeName(Element.Kind)
+                : (Constraint.Type == DxfConstraintParameterType.Diametric ? "Diameter" : Constraint.Type.ToString())
+                    + " constraint parameter";
 
         /// <summary>The labels of the properties a parameter gives; none for an action.</summary>
         internal IReadOnlyList<string> Labels => Element.Labels;
@@ -216,6 +223,34 @@ namespace OpenCAD2D
             }
         }
 
+        // The constraint parameters by their handles; none where the block has none, or they cannot be read.
+        private static Dictionary<string, DxfBlockConstraintParameter> ConstraintsOf(
+            DxfBlockTableRecord block,
+            List<DxfBlockElement> read
+        )
+        {
+            var found = new Dictionary<string, DxfBlockConstraintParameter>(StringComparer.OrdinalIgnoreCase);
+
+            if (!read.Exists(e => e.Item.Type.EndsWith("CONSTRAINTPARAMETER", StringComparison.Ordinal)))
+            {
+                return found;
+            }
+
+            try
+            {
+                foreach (DxfBlockConstraintParameter parameter in block.ConstraintParameters)
+                {
+                    found[parameter.Handle] = parameter;
+                }
+            }
+            catch (NotSupportedException exception)
+            {
+                GeometryHelperLog.Warn("CadBlockEditor: the constraint parameters could not be read.", exception);
+            }
+
+            return found;
+        }
+
         /// <summary>The parameter or action of a handle; null where the block has none of it.</summary>
         internal CadAuthoringElement ElementOf(string handle)
         {
@@ -265,9 +300,18 @@ namespace OpenCAD2D
             {
                 List<DxfBlockElement> read = DxfBlockAuthoring.Elements(block);
 
+                Dictionary<string, DxfBlockConstraintParameter> constraints = ConstraintsOf(block, read);
+
                 foreach (DxfBlockElement element in read)
                 {
-                    elements.Add(new CadAuthoringElement(element));
+                    // A user parameter is a variable of the Parameters Manager, which the editor does not draw.
+                    if (element.Item.Type == "BLOCKUSERPARAMETER")
+                    {
+                        continue;
+                    }
+
+                    constraints.TryGetValue(element.Handle, out DxfBlockConstraintParameter constraint);
+                    elements.Add(new CadAuthoringElement(element) { Constraint = constraint });
                 }
 
                 // The size of the block is worked out when a glyph first needs it, which a parameter of one point alone does.
@@ -427,6 +471,13 @@ namespace OpenCAD2D
 
             GeoPoint3? b = element.Base;
             GeoPoint3? e = element.End;
+
+            if (owner.Constraint != null)
+            {
+                var measured = new CadAuthoringGlyph(element.Handle, true, LabelOf(owner.Constraint));
+                ConstraintGlyph(measured, owner.Constraint);
+                return measured;
+            }
 
             switch (element.Kind)
             {
