@@ -792,6 +792,7 @@ namespace OpenCAD2D
 
                     foreach (DxfEntity old in record.ToList())
                     {
+                        CadArrays.ReleaseOf(s.Database, old);
                         old.Erase();
                     }
 
@@ -846,6 +847,8 @@ namespace OpenCAD2D
                             TurnCopy(copy, into);
                         }
                     }
+
+                    CadArrays.ReassociateCopies(s.Database, record, entities, copies);
                 }
 
                 if (request.ObjectAction == CadBlockObjectAction.Retain)
@@ -1853,6 +1856,7 @@ namespace OpenCAD2D
         {
             foreach (DxfEntity old in record.ToList())
             {
+                CadArrays.ReleaseOf(record.Item.File.Database, old);
                 old.Erase();
             }
 

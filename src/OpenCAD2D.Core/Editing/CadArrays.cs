@@ -290,7 +290,7 @@ namespace OpenCAD2D
         /// </summary>
         internal static Record WriteObjects(
             DxfDatabase database,
-            CadSpace space,
+            DxfBlockTableRecord space,
             CadAssocArray array,
             DxfBlockReference insert,
             DxfBlockTableRecord source,
@@ -314,7 +314,7 @@ namespace OpenCAD2D
             }
 
             bool r2010 = CadCenterMarks.IsR2010(database);
-            DxfItem network = CadCenterMarks.EnsureNetwork(database, space.Block, out _);
+            DxfItem network = CadCenterMarks.EnsureNetwork(database, space, out _);
             int index = CadCenterMarks.ActionsOf(network).Count + 1;
 
             // The action and body first and empty, so that what they own can name them; written whole at the end.
@@ -334,9 +334,14 @@ namespace OpenCAD2D
             int order = 0;
             string pathDependency = null;
 
-            if (array.Kind == CadArrayKind.Path && !array.PathUnlinked && array.Path?.Item != null)
+            if (
+                array.Kind == CadArrayKind.Path
+                && !array.PathUnlinked
+                && (array.PathEntity ?? array.Path) is DxfCurve tied
+                && tied.Item != null
+            )
             {
-                pathDependency = AddDependency(file, action, array.Path, 1, 0, 0, ++order);
+                pathDependency = AddDependency(file, action, tied, 1, 0, 0, ++order);
                 dependencies.Add(pathDependency);
             }
 
@@ -785,7 +790,9 @@ namespace OpenCAD2D
 
             if (array.Kind == CadArrayKind.Path)
             {
-                Edge(g, array.Path);
+                // As AutoCAD 2021 keeps it: the curve of the drawing where it is while the array is tied to it, else in the
+                // frame of the INSERT.
+                Edge(g, dependency == null ? array.Path : array.PathEntity ?? array.Path);
             }
             else
             {
@@ -1067,9 +1074,13 @@ namespace OpenCAD2D
                     Add("MaintainZ", a.MaintainZ ? 1.0 : 0.0);
                     Add("Orientation", a.Tangent == CadPathTangent.Normal ? 2 : 1);
 
-                    if (a.FromEnd)
+                    // Bit 1 is the way along the curve; AutoCAD 2021 sets bit 2 where the INSERT was turned or mirrored with
+                    // the curve, and takes the curve into the frame of the INSERT by it (without it, it puts the items off the curve).
+                    int direction = (a.FromEnd ^ a.PathReversed ? 0 : 1) | (a.PathEntity != null ? 2 : 0);
+
+                    if (direction != 1)
                     {
-                        Add("PathDirection", 0);
+                        Add("PathDirection", direction);
                     }
 
                     if (a.Divide)

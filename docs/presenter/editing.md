@@ -4194,16 +4194,20 @@ rectangular, polar and path arrays, with the row axis angle, clockwise and unrot
 from its end, Divide, Align items off, the Vector and Normal tangents, and circle, arc and polyline paths, were read, and the
 items made again from the parameters were equal to AutoCAD's to a millionth). `LIST` and `DBLIST` report associative arrays as `ARRAY` with AutoCAD 2021's Rectangular, Polar and Path property tables rather than `BLOCK REFERENCE`. EXPLODE of an array breaks it into the source (or per-item replacement) objects
 of each non-erased item, put where the item stands, and takes the objects (including any `ACDBASSOCARRAYMODIFYACTIONBODY` actions) out of the network; ERASE does the same; MOVE, ROTATE and SCALE of
-the INSERT keep the array (the matrix of the INSERT that the body keeps follows it; a linked path array moved on its own is made plain,
-as its items stand on the path, and one turned, scaled or mirrored together with its path too, while one moved together with its
-path by a translation stays an array, its items written again on the path where it is); the path curve moved or stretched writes the array again along it (updating `Divide` `ItemSpacing` and growing or shrinking `FillPath` Measure item counts as the curve length changes); COPY and MIRROR make an associative array
-of their own, with blocks of their own, so that a change of the one leaves the other (a copy of a path array alone stores its curve inline in `RowProfile` without a path dependency, staying associative and editable with `ARRAYEDIT`). A path array copied together with its path by COPY, ROTATE with Copy, MIRROR or -ARRAY is
-tied to the copy of the path, as AutoCAD 2021 ties it; a scaled copy keeps no path.
+the INSERT keep the array (the matrix of the INSERT that the body keeps follows it). A path array and its path stay tied when both are moved
+(the items are written again on the path where it is), turned or mirrored (the INSERT keeps the turn, and a later change of the path or an
+ARRAYEDIT writes the items on the path where it is); one moved, turned or scaled without its path, or scaled with it, stays an array that
+keeps the curve it had and no path, editable with ARRAYEDIT. AutoCAD 2021 does the same, but for a path array scaled with its path, which it
+keeps tied with its distances scaled. The path curve moved or stretched writes the array again along it (updating `Divide` `ItemSpacing` and growing or shrinking `FillPath` Measure item counts as the curve length changes); COPY and MIRROR make an associative array
+of their own, with blocks of their own, so that a change of the one leaves the other (a copy of a path array alone stores its curve inline in `RowProfile` without a path dependency, staying associative and editable with `ARRAYEDIT`). A path array copied together with its path by COPY, ROTATE with Copy, MIRROR or -ARRAY,
+taken with it into a block by BLOCK, or copied with it by LAYOUT Copy, is
+tied to the copy of the path, as AutoCAD 2021 ties it; BSAVEAS does the same, and a scaled copy keeps no path.
 
 Arrays stay associative arrays between drawings: PASTECLIP, PASTEBLOCK and PASTEORIG, INSERT of a file, XREF Bind, WBLOCK and REFEDIT of an external reference bring the array with its parameters, and UNDO and REDO give the
-drawing back as it was. A pasted or written array keeps its new place as a moved one does, and a path array pasted with its path is written again on the pasted path. REFEDIT of a block saves an array of the block back tied to
-its path; while the edit is open the copy of it is a plain block reference. An array made during the edit goes into the block as a plain block reference. Where an array cannot come associative (a drawing older than R2010, or a
+drawing back as it was. A pasted or written array keeps its new place as a moved one does, and a path array pasted with its path is written again on the pasted path; pasted into a drawing of other units both are scaled, and it keeps the curve and no path. REFEDIT of a block saves an array of the block back tied to
+its path, its items written along the path where the edit left it, or without a path where the array alone was moved; while the edit is open the copy of it is a plain block reference, and a COPY of that copy goes into the block as one. An array made during the edit goes into the block as an array. Where an array cannot come associative (a drawing older than R2010, or a
 DWG with associative surfaces), the command says so: `Associative arrays copied as plain blocks, beside associative records of a DWG that are not read: 1.`
+An array with an item AutoCAD moved on its own is not read as one: copied within its drawing it becomes a plain block reference, while a paste into another drawing keeps it.
 
 ARRAYEDIT asks `Select array:` (objects on locked layers say `1 was on a locked layer.`, any other non-array object says `Object selected is not an associative array.` and `1 was filtered out`,
 and it asks again), then offers the options of the array's kind until eXit or Enter, each change made at once (one undo step, the

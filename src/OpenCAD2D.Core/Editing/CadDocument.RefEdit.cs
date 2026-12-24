@@ -1276,13 +1276,15 @@ namespace OpenCAD2D
                         }
                     }
 
-                    CadArrays.Retie(database, array.Value, insert, path);
+                    CadArrays.Retie(this, array.Value, insert, path);
                 }
                 else
                 {
                     CadArrays.Release(database, array.Value);
                 }
             }
+
+            var made = new List<DxfEntity>();
 
             foreach (DxfEntity added in ObjectsMadeDuringEdit(header, seenHosts))
             {
@@ -1300,6 +1302,19 @@ namespace OpenCAD2D
                     saved.Add(new KeyValuePair<DxfEntity, DxfEntity>(added, back));
                 }
 
+                made.Add(added);
+            }
+
+            // An array made while the edit was open goes into the block as one, on its path where that went there too.
+            CadArrays.ReassociateCopies(
+                database,
+                block,
+                saved.Select(p => p.Key).ToList(),
+                saved.Select(p => p.Value).ToList()
+            );
+
+            foreach (DxfEntity added in made)
+            {
                 CadArrays.ReleaseOf(database, added);
                 added.Erase();
                 erased?.Add(added.Handle);

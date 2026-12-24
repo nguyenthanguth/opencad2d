@@ -361,13 +361,13 @@ namespace OpenCAD2D
 
             if (entities.Count > 0)
             {
-                CarryOverrides(
-                    source,
-                    target,
-                    entities,
-                    source.WblockCloneObjects(entities, layout.BlockTableRecord),
-                    false
-                );
+                IReadOnlyList<DxfEntity> copies = source.WblockCloneObjects(entities, layout.BlockTableRecord);
+                CarryOverrides(source, target, entities, copies, false);
+
+                if (ReferenceEquals(source, target))
+                {
+                    CadArrays.ReassociateCopies(target, layout.BlockTableRecord, entities, copies);
+                }
             }
         }
 

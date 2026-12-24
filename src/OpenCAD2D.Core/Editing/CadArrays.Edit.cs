@@ -82,7 +82,7 @@ namespace OpenCAD2D
             );
             look?.Invoke(insert);
             s.Append(space, insert);
-            WriteObjects(database, space, array, insert, source, block, items);
+            WriteObjects(database, space.Block, array, insert, source, block, items);
             return insert;
         }
 
@@ -141,12 +141,76 @@ namespace OpenCAD2D
             CadSpace space,
             DxfBlockReference original,
             DxfBlockReference copy
+        ) => Reassociate(s.Database, space.Block, original, copy, null);
+
+        /// <summary>
+        /// Gives the copies made within one drawing of arrays that <c>WblockCloneObjects</c> copied as plain blocks, as BLOCK
+        /// and LAYOUT Copy make them, blocks and an association of their own, a path array copied with its path tied to the
+        /// copy of it, as AutoCAD 2021 leaves them; one whose copy is scaled keeps the curve and no path.
+        /// </summary>
+        /// <param name="database">The drawing.</param>
+        /// <param name="space">The block the copies are in.</param>
+        /// <param name="originals">The objects copied, not yet erased.</param>
+        /// <param name="copies">The copy of each, in the same order, all transformed alike.</param>
+        internal static void ReassociateCopies(
+            DxfDatabase database,
+            DxfBlockTableRecord space,
+            IReadOnlyList<DxfEntity> originals,
+            IReadOnlyList<DxfEntity> copies
         )
         {
-            DxfDatabase database = s.Database;
+            if (!originals.Any(e => e is DxfBlockReference) || !Holds(database))
+            {
+                return;
+            }
+
+            var paths = new Dictionary<string, DxfCurve>(StringComparer.OrdinalIgnoreCase);
+            int count = Math.Min(originals.Count, copies.Count);
+
+            for (int i = 0; i < count; i++)
+            {
+                if (originals[i].Handle != null && copies[i] is DxfCurve curve && curve.IsResident)
+                {
+                    paths[originals[i].Handle] = curve;
+                }
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                if (
+                    originals[i] is DxfBlockReference original
+                    && copies[i] is DxfBlockReference copy
+                    && copy.IsResident
+                    && Find(database, original, false) is Record record
+                )
+                {
+                    DxfCurve path = null;
+
+                    if (
+                        record.PathHandle != null
+                        && Rigid(copy.BlockTransform * original.BlockTransform.Inverse(Tolerance.Default), out _)
+                    )
+                    {
+                        paths.TryGetValue(record.PathHandle, out path);
+                    }
+
+                    Reassociate(database, space, original, copy, path);
+                }
+            }
+        }
+
+        // The copy tied to the path given, or without a path.
+        private static void Reassociate(
+            DxfDatabase database,
+            DxfBlockTableRecord space,
+            DxfBlockReference original,
+            DxfBlockReference copy,
+            DxfCurve path
+        )
+        {
             Record record = Find(database, original);
             List<CadArrayItem> items = null;
-            CadAssocArray array = record == null ? null : ReadArray(s.Document, record, out items);
+            CadAssocArray array = record == null ? null : ReadArray(database, record, out items);
 
             if (array == null)
             {
@@ -185,7 +249,14 @@ namespace OpenCAD2D
 
             if (array.Kind == CadArrayKind.Path)
             {
-                array.PathUnlinked = true;
+                if (path != null)
+                {
+                    TieTo(array, path, copy);
+                }
+                else
+                {
+                    Untie(array, array.Path);
+                }
             }
 
             WriteObjects(database, space, array, copy, source, block, items);
@@ -194,9 +265,9 @@ namespace OpenCAD2D
         /// <summary>
         /// Ties each path array copied together with its path to the copy of that path, as AutoCAD 2021's COPY, ROTATE with
         /// Copy and MIRROR do (measured: a path array and its path copied 300 up leave the new action depending on the new
-        /// line). A copy turned or moved is written again on the copied path with the transformation the original's body
-        /// keeps; a mirrored one keeps its INSERT mirrored. A scaled copy, and a copy without its path, keep the curve in
-        /// the array and no path.
+        /// line). A copy moved is written again on the copied path with the transformation the original's body keeps; a
+        /// turned or mirrored one keeps its INSERT turned or mirrored. A scaled copy, and a copy without its path, keep the
+        /// curve in the array and no path.
         /// </summary>
         /// <param name="s">The edit that made the copies.</param>
         /// <param name="handles">The handles of the objects copied, in order.</param>
@@ -212,7 +283,7 @@ namespace OpenCAD2D
             DxfDatabase database = s.Database;
 
             // No path is copied where no curve is: a thousand arrays copied alone are not read once more.
-            if (!copies.Values.Any(e => e is DxfCurve) || !Rigid(transform, out bool mirrored) || !Holds(database))
+            if (!copies.Values.Any(e => e is DxfCurve) || !Rigid(transform, out bool turned) || !Holds(database))
             {
                 return;
             }
@@ -250,26 +321,16 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                array.Path = curve;
-                array.PathUnlinked = false;
-                array.PathLength = CurveLength(curve);
-
-                if (mirrored)
+                if (turned)
                 {
-                    DxfBlockTableRecord block = insert.BlockTableRecord;
-                    DxfBlockTableRecord from = SourceBlock(database, record, insert);
-                    Release(database, record);
-                    WriteObjects(
-                        database,
-                        s.Document.FindSpace(insert.Handle) ?? s.Document.ModelSpace,
-                        array,
-                        insert,
-                        from,
-                        block,
-                        items
-                    );
+                    TieTo(array, curve, insert);
+                    Rewrite(database, record, array, insert, items);
                     continue;
                 }
+
+                insert.BlockTransform = StoredTransform(source);
+                TieTo(array, curve, insert);
+                array.PathLength = CurveLength(array.Path);
 
                 double turn = array.SourceTurn();
 
@@ -279,23 +340,80 @@ namespace OpenCAD2D
                     turn = -Math.Atan2(m[1, 0], m[0, 0]);
                 }
 
-                insert.BlockTransform = StoredTransform(source);
                 Rebuild(s.Document, record, array, insert, turn);
             }
         }
 
-        // Whether a transformation only moves, turns and mirrors, and whether it mirrors.
-        private static bool Rigid(GeoTransform3 transform, out bool mirrored)
+        // Whether a transformation only moves, turns and mirrors, and whether it does more than move.
+        private static bool Rigid(GeoTransform3 transform, out bool turned)
         {
             GeoPoint3 origin = transform.Transform(GeoPoint3.Origin);
             GeoVector3 x = transform.Transform(new GeoPoint3(1, 0, 0)) - origin;
             GeoVector3 y = transform.Transform(new GeoPoint3(0, 1, 0)) - origin;
             double tolerance = Tolerance.Default.EqualVector;
-            mirrored = x.X * y.Y - x.Y * y.X < 0.0;
+            turned = Math.Abs(x.X - 1.0) > tolerance || Math.Abs(y.Y - 1.0) > tolerance;
             return Math.Abs(x.Length - 1.0) <= tolerance
                 && Math.Abs(y.Length - 1.0) <= tolerance
                 && Math.Abs(x.X * y.X + x.Y * y.Y + x.Z * y.Z) <= tolerance;
         }
+
+        // Ties an array to a curve of the drawing, held as well in the frame of the INSERT where that is not the drawing's.
+        private static void TieTo(CadAssocArray array, DxfCurve curve, DxfBlockReference insert)
+        {
+            array.PathUnlinked = false;
+            array.PathEntity = null;
+            array.PathReversed = false;
+            array.Path = curve;
+
+            // An INSERT just scaled is not tied to its path any more, and its frame holds no circle.
+            if (
+                insert != null
+                && !insert.BlockTransform.IsIdentity(Tolerance.Default)
+                && Rigid(insert.BlockTransform, out _)
+            )
+            {
+                GeoTransform3 into = insert.BlockTransform.Inverse(Tolerance.Default);
+                array.PathEntity = curve;
+                array.Path = (DxfCurve)curve.GetTransformedCopy(into);
+                array.PathReversed = RunsBack(curve, array.Path, into);
+            }
+        }
+
+        // Leaves an array a curve of its own, in the frame of its INSERT, and no path.
+        private static void Untie(CadAssocArray array, DxfCurve curve)
+        {
+            array.PathUnlinked = true;
+            array.PathEntity = null;
+            array.PathReversed = false;
+            array.Path = curve;
+        }
+
+        // Whether the copy of a curve runs the other way than the curve, as an arc, always counterclockwise, does mirrored.
+        private static bool RunsBack(DxfCurve curve, DxfCurve copy, GeoTransform3 into)
+        {
+            double at = curve.GetParameterAtDistance(CurveLength(curve) / 3.0);
+            GeoVector3 along = into.Transform(curve.GetFirstDerivative(at));
+            GeoPoint3 there = copy.GetClosestPointTo(into.Transform(curve.GetPointAtParameter(at)), false);
+            return along.DotProduct(copy.GetFirstDerivative(copy.GetParameterAtPoint(there))) < 0.0;
+        }
+
+        // Writes the objects of an array anew over its INSERT, blocks and items as they are.
+        private static void Rewrite(
+            DxfDatabase database,
+            Record record,
+            CadAssocArray array,
+            DxfBlockReference insert,
+            List<CadArrayItem> items
+        )
+        {
+            DxfBlockTableRecord source = SourceBlock(database, record, insert);
+            Release(database, record);
+            WriteObjects(database, BlockOf(database, insert), array, insert, source, insert.BlockTableRecord, items);
+        }
+
+        // The block an INSERT stands in, whether a space or a definition.
+        private static DxfBlockTableRecord BlockOf(DxfDatabase database, DxfBlockReference insert) =>
+            database.BlockTable.ByHandle(database.File.OwnerOf(insert.Item)) ?? database.ModelSpace;
 
         private static DxfBlockTableRecord CloneBlock(DxfDatabase database, DxfBlockTableRecord from)
         {
@@ -365,17 +483,23 @@ namespace OpenCAD2D
             );
         }
 
+        // The INSERT of an array; null where it is erased.
+        private static DxfBlockReference InsertOf(DxfDatabase database, Record record) =>
+            record.InsertHandle != null
+            && database.TryGetObject(record.InsertHandle, out DxfDBObject found)
+            && found is DxfBlockReference insert
+            && !insert.IsErased
+                ? insert
+                : null;
+
         /// <summary>The block that holds the main source objects of an array, resolving the action's source-block dependency first so a replaced first item cannot shadow it.</summary>
         internal static DxfBlockTableRecord SourceBlock(DxfDatabase database, Record record, DxfBlockReference insert)
         {
             if (database != null && !string.IsNullOrEmpty(record?.SourceBlockHandle))
             {
-                foreach (DxfBlockTableRecord candidate in database.BlockTable)
+                if (database.BlockTable.ByHandle(record.SourceBlockHandle) is DxfBlockTableRecord source)
                 {
-                    if (string.Equals(candidate.Handle, record.SourceBlockHandle, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return candidate;
-                    }
+                    return source;
                 }
             }
 
@@ -567,7 +691,9 @@ namespace OpenCAD2D
 
                     array.Divide = Number("Method", 1.0) < 0.5;
                     array.FillPath = !array.Divide && Number("FillPath", 0.0) > 0.5;
-                    array.FromEnd = Number("PathDirection", 1.0) < 0.5;
+
+                    // The second bit says that the INSERT was turned or mirrored with the path.
+                    array.FromEnd = ((int)Math.Round(Number("PathDirection", 1.0)) & 1) == 0;
 
                     DxfCurve path =
                         record.PathHandle != null
@@ -579,7 +705,10 @@ namespace OpenCAD2D
 
                     if (path != null)
                     {
-                        array.PathUnlinked = false;
+                        // AutoCAD 2021 leaves the INSERT turned or mirrored with the path it is tied to.
+                        TieTo(array, path, InsertOf(database, record));
+                        array.FromEnd ^= array.PathReversed;
+                        path = array.Path;
                     }
                     else
                     {
@@ -591,9 +720,9 @@ namespace OpenCAD2D
                         }
 
                         array.PathUnlinked = true;
+                        array.Path = path;
                     }
 
-                    array.Path = path;
                     array.PathLength = CurveLength(path);
 
                     if (!(array.PathLength > 0.0))
@@ -624,13 +753,7 @@ namespace OpenCAD2D
 
             if (readItems)
             {
-                DxfBlockReference arrayInsert =
-                    record.InsertHandle != null
-                    && database.TryGetObject(record.InsertHandle, out DxfDBObject foundInsert)
-                    && foundInsert is DxfBlockReference foundRef
-                    && !foundRef.IsErased
-                        ? foundRef
-                        : null;
+                DxfBlockReference arrayInsert = InsertOf(database, record);
                 mainSource = SourceBlock(database, record, arrayInsert);
 
                 if (arrayInsert?.BlockTableRecord != null)
@@ -910,7 +1033,7 @@ namespace OpenCAD2D
                 }
                 case 11:
                 {
-                    if (k + 12 >= groups.Count)
+                    if (k + 11 >= groups.Count)
                     {
                         return null;
                     }
@@ -921,7 +1044,6 @@ namespace OpenCAD2D
                     double radius = RealAt(groups, k++);
                     double startAngle = RealAt(groups, k++);
                     double endAngle = RealAt(groups, k++);
-                    k++; // trailing 40 = 0.0
                     var normal = new GeoVector3(normalPt.X, normalPt.Y, normalPt.Z);
                     double sweep = endAngle - startAngle;
 
@@ -940,7 +1062,7 @@ namespace OpenCAD2D
                 }
                 case 17:
                 {
-                    if (k + 13 >= groups.Count)
+                    if (k + 12 >= groups.Count)
                     {
                         return null;
                     }
@@ -952,7 +1074,6 @@ namespace OpenCAD2D
                     double minorR = RealAt(groups, k++);
                     double startParam = RealAt(groups, k++);
                     double endParam = RealAt(groups, k++);
-                    k++; // trailing 40 = 0.0
                     var majorVec = new GeoVector3(majorUnit.X, majorUnit.Y, majorUnit.Z);
                     var minorVec = new GeoVector3(minorUnit.X, minorUnit.Y, minorUnit.Z);
                     GeoVector3 normal = majorVec.CrossProduct(minorVec);
@@ -1036,7 +1157,7 @@ namespace OpenCAD2D
                             a = new GeoPoint2(p0.X, p0.Y);
                             b = new GeoPoint2(p0.X + d.X, p0.Y + d.Y);
                         }
-                        else if (segKind == 11 && k + 12 < groups.Count)
+                        else if (segKind == 11 && k + 11 < groups.Count)
                         {
                             GeoPoint3 center = ReadPoint10(groups, ref k);
                             GeoPoint3 normalPt = ReadPoint10(groups, ref k);
@@ -1044,7 +1165,13 @@ namespace OpenCAD2D
                             double r = RealAt(groups, k++);
                             double a0 = RealAt(groups, k++);
                             double a1 = RealAt(groups, k++);
-                            k++; // 0.0
+
+                            // A nought follows the end angle, except in AutoCAD's drawings of R2010.
+                            if (k < groups.Count && groups[k].TypeCode == 40)
+                            {
+                                k++;
+                            }
+
                             z = center.Z;
                             bool ccw = normalPt.Z >= 0.0;
                             double sweep = a1 - a0;
@@ -1278,14 +1405,17 @@ namespace OpenCAD2D
         /// <summary>
         /// Gives the association of an array to the INSERT that takes the place of its own, as REFEDIT saves an object back
         /// into its block as a new one: the dependency on the INSERT names the new one, that on the path the new path, and the
-        /// body keeps the new INSERT's transformation. The array is released where it cannot keep its path.
+        /// body keeps the new INSERT's transformation. A path changed while the edit was open has the items written again
+        /// along it, an INSERT moved without its path leaves it, and the array is released where its path is gone.
         /// </summary>
-        /// <param name="database">The drawing.</param>
+        /// <param name="document">The drawing.</param>
         /// <param name="record">The array, read from the old INSERT before it was erased.</param>
         /// <param name="insert">The INSERT that takes its place.</param>
         /// <param name="path">The entity that takes the place of the path; null where the array has none or it has none.</param>
-        internal static void Retie(DxfDatabase database, Record record, DxfBlockReference insert, DxfEntity path)
+        internal static void Retie(CadDocument document, Record record, DxfBlockReference insert, DxfEntity path)
         {
+            DxfDatabase database = document.Database;
+
             if (record.PathHandle != null && path == null)
             {
                 Release(database, record);
@@ -1295,12 +1425,90 @@ namespace OpenCAD2D
             DxfFile file = database.File;
             Name(file, record.InsertDependency, insert);
 
-            if (record.PathHandle != null)
+            if (record.PathHandle == null)
             {
-                Name(file, record.PathDependency, path);
+                KeepTransform(file, record, insert);
+                return;
             }
 
-            KeepTransform(file, record, insert);
+            Name(file, record.PathDependency, path);
+            Record now = Read(file, record.Action);
+            GeoTransform3 by = insert.BlockTransform * StoredTransform(record).Inverse(Tolerance.Default);
+
+            if (!by.IsIdentity(Tolerance.Default))
+            {
+                FollowInsert(database, now, insert);
+            }
+            else if (WentWith(now, path as DxfCurve, by))
+            {
+                KeepTransform(file, now, insert);
+            }
+            else
+            {
+                FollowPath(document, now, insert);
+            }
+        }
+
+        // An INSERT of a path array was moved, turned, mirrored or scaled: tied still where its path went with it and neither
+        // was scaled, else an array that keeps its curve and no path, as AutoCAD 2021 leaves one moved alone.
+        private static void FollowInsert(DxfDatabase database, Record record, DxfBlockReference insert)
+        {
+            GeoTransform3 stored = StoredTransform(record);
+            CadAssocArray array = ReadArray(database, record, out List<CadArrayItem> items);
+
+            if (array == null || !(ReadEdgeCurve(record.ProfileEdge) is DxfCurve edge))
+            {
+                Release(database, record);
+                return;
+            }
+
+            // The way along the path is the one of the curve as it was.
+            GeoTransform3 into = stored.Inverse(Tolerance.Default);
+            DxfCurve path = array.PathEntity ?? array.Path;
+            var was = (DxfCurve)edge.GetTransformedCopy(into);
+            array.FromEnd ^= array.PathReversed ^ RunsBack(edge, was, into);
+
+            if (WentWith(record, path, insert.BlockTransform * into))
+            {
+                TieTo(array, path, insert);
+            }
+            else
+            {
+                Untie(array, was);
+            }
+
+            Rewrite(database, record, array, insert, items);
+        }
+
+        // Whether the path of an array is where a move, a turn or a mirror takes the curve its parameters keep of it.
+        private static bool WentWith(Record record, DxfCurve path, GeoTransform3 by)
+        {
+            if (path == null || !Rigid(by, out _) || !(ReadEdgeCurve(record.ProfileEdge) is DxfCurve was))
+            {
+                return false;
+            }
+
+            double length = CurveLength(was);
+            double tolerance = Tolerance.Default.EqualPoint;
+
+            if (Math.Abs(length - CurveLength(path)) > tolerance)
+            {
+                return false;
+            }
+
+            const int Parts = 8;
+
+            for (int i = 0; i <= Parts; i++)
+            {
+                GeoPoint3 there = by.Transform(was.GetPointAtDist(length * i / Parts));
+
+                if (path.GetClosestPointTo(there, false).DistanceTo(there) > tolerance)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         // Points a dependency at an entity, which lists it among its reactors.
@@ -1398,7 +1606,7 @@ namespace OpenCAD2D
                 }
             }
 
-            CadSpace space = document.FindSpace(insert.Handle) ?? document.ModelSpace;
+            DxfBlockTableRecord space = BlockOf(database, insert);
             double turn = array.SourceTurn() - turnBefore;
 
             if (source != null && Math.Abs(turn) > 1E-12)
@@ -1580,11 +1788,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Follows an edit: an array whose INSERT was moved, turned or scaled has its transformation kept in the body (where
-        /// a path array is disassociated, as its items stand on the path and not on the INSERT, unless its path was moved with it by a
-        /// translation alone, which writes the items again on the path where it is and puts the INSERT back as it was); one whose INSERT or path
-        /// curve was erased is taken out of the network; one whose path curve was changed is written again from the
-        /// curve as it is now. Returns the records of the INSERTs it changed, for the edit's step.
+        /// Follows an edit: an array whose INSERT was moved, turned or scaled has its transformation kept in the body. A path
+        /// array moved with its path has the items written again on the path where it is and the INSERT put back as it was; one
+        /// turned or mirrored with its path stays tied to it; one moved alone, or scaled, stays an array that keeps the curve
+        /// and no path. One whose INSERT or path curve was erased is taken out of the network; one whose path curve was changed
+        /// is written again from the curve as it is now. Returns the records of the INSERTs it changed, for the edit's step.
         /// </summary>
         internal static List<CadEditRecord> Follow(
             CadDocument document,
@@ -1667,11 +1875,6 @@ namespace OpenCAD2D
                 if (
                     erased.Contains(record.InsertHandle)
                     || (record.PathHandle != null && erased.Contains(record.PathHandle))
-                    || (
-                        record.PathHandle != null
-                        && moved.Contains(record.InsertHandle)
-                        && !(moved.Contains(record.PathHandle) && OnlyMoved(document, record))
-                    )
                 )
                 {
                     Release(document, record);
@@ -1683,7 +1886,19 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (record.PathHandle != null && moved.Contains(record.PathHandle))
+                bool pathMoved = record.PathHandle != null && moved.Contains(record.PathHandle);
+
+                if (
+                    record.PathHandle != null
+                    && moved.Contains(record.InsertHandle)
+                    && !(pathMoved && OnlyMoved(document, record))
+                )
+                {
+                    FollowInsert(document.Database, record, insert);
+                    continue;
+                }
+
+                if (pathMoved)
                 {
                     // Moved with its path, the INSERT goes back to the transformation its items are written from.
                     if (moved.Contains(record.InsertHandle))
@@ -1691,30 +1906,8 @@ namespace OpenCAD2D
                         insert.BlockTransform = StoredTransform(record);
                     }
 
-                    CadAssocArray array = ReadArray(document, record, out List<CadArrayItem> oldItems);
-
-                    if (array != null)
+                    if (FollowPath(document, record, insert))
                     {
-                        if (array.Divide)
-                        {
-                            array.Spacing = CadPathArray.DivideSpacing(array.PathLength, array.PathClosed, array.Items);
-                        }
-                        else if (array.FillPath)
-                        {
-                            long other = (long)Math.Max(1, array.Rows) * Math.Max(1, array.Levels);
-                            int fit = array.MostAlongPath(array.Spacing);
-                            array.Items = (int)Math.Max(1L, Math.Min(fit, CadAssocArray.MostItems / other));
-                        }
-
-                        double turn = array.SourceTurn();
-
-                        if (!array.Align && array.Tangent == CadPathTangent.Path && oldItems.Count > 0)
-                        {
-                            GeoTransform3 m = oldItems[0].Matrix;
-                            turn = -Math.Atan2(m[1, 0], m[0, 0]);
-                        }
-
-                        Rebuild(document, record, array, insert, turn);
                         followed.Add(new CadEditRecord(CadEditRecordKind.Reshaped, insert.Handle) { Space = space });
                     }
 
@@ -1730,10 +1923,43 @@ namespace OpenCAD2D
             return followed;
         }
 
+        // Writes the items of a path array again along its path where it now runs; false where the array is not read.
+        private static bool FollowPath(CadDocument document, Record record, DxfBlockReference insert)
+        {
+            CadAssocArray array = ReadArray(document, record, out List<CadArrayItem> oldItems);
+
+            if (array == null)
+            {
+                return false;
+            }
+
+            if (array.Divide)
+            {
+                array.Spacing = CadPathArray.DivideSpacing(array.PathLength, array.PathClosed, array.Items);
+            }
+            else if (array.FillPath)
+            {
+                long other = (long)Math.Max(1, array.Rows) * Math.Max(1, array.Levels);
+                int fit = array.MostAlongPath(array.Spacing);
+                array.Items = (int)Math.Max(1L, Math.Min(fit, CadAssocArray.MostItems / other));
+            }
+
+            double turn = array.SourceTurn();
+
+            if (!array.Align && array.Tangent == CadPathTangent.Path && oldItems.Count > 0)
+            {
+                GeoTransform3 m = oldItems[0].Matrix;
+                turn = -Math.Atan2(m[1, 0], m[0, 0]);
+            }
+
+            Rebuild(document, record, array, insert, turn);
+            return true;
+        }
+
         /// <summary>
         /// Follows copies brought from another drawing and then transformed where they were put, as <see cref="Follow"/>
         /// follows what MOVE moves: each array keeps the new transformation of its INSERT in its body, and a path array
-        /// pasted with its path is written again on the pasted path (released where the paste turned or scaled both). A paste
+        /// pasted with its path is written again on the pasted path (without a path where the paste scaled both). A paste
         /// of a path array and its path 500 up so ends with the INSERT where the original's stood and the items on the path.
         /// Nothing where no copy is an array.
         /// </summary>
