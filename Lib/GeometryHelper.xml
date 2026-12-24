@@ -47809,6 +47809,14 @@
             those of a dynamic block's definition need what R2007 and later alone hold.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgDrawing.MergeKeptNetworks(System.Collections.Generic.List{GeometryHelper.Dwg.DwgRawObject},System.Int32)">
+            <summary>
+            Merges each network a DWG read kept without reading it with the one made since under its name in the same
+            dictionary: one network under the handle of the kept one, which its actions point at from their bytes, listing
+            them and then the new ones, numbered on from its last index. <paramref name="version"/> is the DWG written; a kept
+            network it cannot hold is not merged. Call before <see cref="M:GeometryHelper.Dwg.DwgDrawing.AddRawObjects(System.Collections.Generic.List{GeometryHelper.Dwg.DwgRawObject})"/>.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgDrawing.AddRawObjects(System.Collections.Generic.List{GeometryHelper.Dwg.DwgRawObject})">
             <summary>
             Adds to the objects those a DWG read kept without reading them, each under its handle; one whose handle a record of
@@ -51037,6 +51045,18 @@
             What an entity carries that an object does not; null for an object. An entity that cannot be kept has this and
             no <see cref="F:GeometryHelper.Dwg.DwgRawObject.Bytes"/>: it is only named where a drawing is saved.
             </summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Actions">
+            <summary>
+            For an ACDBASSOCNETWORK: the actions it lists, each with its group code (360 where it owns it), and the last index
+            it gave one; a network made since under its name is merged with it. Null for every other object.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.LastIndex">
+            <summary>The last index a network gave an action.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Variable">
+            <summary>For an ACDBASSOCVARIABLE: its name, which no other of its network is to be given. Null for every other object.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgRawObject.OwnedBy(System.UInt64)">
             <summary>The same object owned by another record, as an entity that goes to another block.</summary>
@@ -57327,6 +57347,11 @@
             given by itself that cannot be turned is refused; one in a block brought along is left out and said
             (<see cref="P:GeometryHelper.Dxf.DxfDatabase.CopyWarnings"/> of the drawing copied into).
             </para>
+            <para>
+            The 2D constraints of the entities given stay behind, and a constraint dimension given is copied as a plain one:
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.CloneWithConstraints(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Geometry.GeoTransform3,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity}@)"/> brings them, and is told where the copies are to go. The constraints in the blocks
+            the copies bring come with their blocks by either.
+            </para>
             </remarks>
             <param name="source">The entities, of this drawing and not erased, each once.</param>
             <param name="owner">The block of model space, paper space or a block of a drawing the copies are added to.</param>
@@ -57338,9 +57363,48 @@
             or make the block insert itself, at any depth, which AutoCAD's AUDIT takes out. Nothing is added then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block is in no drawing.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.CloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CloneWithConstraints(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Geometry.GeoTransform3,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity}@)">
             <summary>
-            Copies entities together as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> does; with <paramref name="groups"/>, as
+            Copies entities together as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> does, with their 2D constraints, as AutoCAD 2021's
+            <c>WblockCloneObjects</c> and <c>DeepCloneObjects</c> bring them: a group cut to what was copied, the variables of
+            its dimensions under free names, and the constraint dimensions of the geometry copied. What joined the block without
+            being given is told (<paramref name="brought"/>), for the caller to move, list or erase with the copies.
+            </summary>
+            <remarks>
+            <para>
+            A line under a horizontal constraint and a length d1, given alone and copied beside itself, gains both: the length is
+            named d2, and its dimension is the one entity brought. A constraint dimension given without the geometry it measures
+            is not copied, as in AutoCAD: its place in the list given back holds a copy that is in no drawing (its handle is
+            null).
+            </para>
+            <para>
+            A group of constraints keeps the places of its geometry, a fixed point among them. Where the copies are to be
+            moved, give the transformation (<paramref name="move"/>) and then move the copies and what was brought by it: the
+            group is put where they will be. Moved without it, a line fixed at (100, 125) and pasted at (1000, 525) is drawn
+            back to (100, 125) by the first edit that solves the constraints. One that scales leaves every dimensional
+            constraint and its dimension out, as an <c>Insert</c> scaled does.
+            </para>
+            </remarks>
+            <param name="source">The entities, of this drawing and not erased, each once.</param>
+            <param name="owner">The block of model space, paper space or a block of a drawing the copies are added to.</param>
+            <param name="move">What the caller moves the copies by afterwards; null where they stay.</param>
+            <param name="brought">The entities added to the block beside the copies given back: constraint dimensions, the
+            annotation of a LEADER, the boundary of a clipped viewport; empty for none. They are not moved.</param>
+            <returns>The copies, in the order of the entities given.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the entities or the block are null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown as by <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/>; nothing is added then.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the block is in no drawing.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CloneDrawing(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>
+            Copies the entities of a drawing together, their 2D constraints with them, as
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> copies a drawing.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,System.Boolean,System.Boolean,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity}@)">
+            <summary>
+            Copies entities together as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> does, with their 2D constraints where
+            <paramref name="constraints"/> is set; with <paramref name="groups"/>, as
             <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> copies a drawing, every GROUP of this drawing all of whose
             entities are copied comes too, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.CopyGroups(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.Dictionary{GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.HashSet{GeometryHelper.Dxf.DxfItem},System.Boolean)"/> says.
             </summary>
@@ -57594,8 +57658,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.UnreadEntities">
             <summary>
-            The entities of a source DWG that are not read, counted by class, as a sentence for one who saves a DXF, which
-            holds none of them; null where there is none. Those of a block erased since are gone with it.
+            The entities of a source DWG that are not read, counted by class, and the groups of 2D constraints that are not, as
+            where the drawing has associative surfaces: as sentences for one who saves a DXF, which holds none of them; null
+            where there is none. The entities of a block erased since are gone with it.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.UnreadEntitiesNotCopied(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockTableRecord})">
@@ -71492,6 +71557,73 @@
         <member name="M:GeometryHelper.Dxf.DxfConstraintExpression.InRange(System.Double)">
             <summary>Whether a value is within a whole number of 32 bits, as AutoCAD 2021 keeps a whole value.</summary>
         </member>
+        <member name="T:GeometryHelper.Dxf.DxfConstraintGraph">
+            <summary>
+            The nodes and dependencies of a group of 2D constraints (ACDBASSOC2DCONSTRAINTGROUP), taken apart to be cut to what is
+            kept and put together again, as AutoCAD 2021 cuts a group when its entities are copied without the rest or erased:
+            a geometry that no constraint is left on goes with its points, a constraint goes with whatever it ties that went,
+            the node ids and the indices of the dependencies stay as they were. Both layouts are read and written: that of R2018,
+            which lists the classes and ids first, and that of R2010, which writes each node after its class.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfConstraintGraph.Node.Flags">
+            <summary>The group 70 of the node.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfConstraintGraph.Node.Fields">
+            <summary>The groups of the node's class.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.Node.Owner">
+            <summary>The curve an implicit point is a point of: the last group 90 of its class.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.Node.Datum">
+            <summary>The datum line a horizontal or vertical constraint takes its direction from; -1 where none.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.Node.Dependency">
+            <summary>The dependency of a geometry on its entity; null for none.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.Node.Values">
+            <summary>The dependencies a dimensional constraint takes its value and its dimension from (340).</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfConstraintGraph.Listed">
+            <summary>Whether the classes and ids of the nodes are listed first, as R2018 writes them.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.Index">
+            <summary>The index of the group among the actions of its network.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.Network">
+            <summary>The network the group is listed by.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.LastDependency">
+            <summary>The greatest index a dependency of the group has been given.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.LastNode">
+            <summary>The greatest id a node of the group has been given.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintGraph.Read(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue})">
+            <summary>
+            Takes apart the groups of a constraint group's record, as <see cref="M:GeometryHelper.Dxf.DxfFile.TailOf(GeometryHelper.Dxf.DxfItem,System.Int32)"/> reads them; null where they
+            are not as either layout writes them.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintGraph.Groups(System.String)">
+            <summary>The groups of the group's record as they are now, for <see cref="M:GeometryHelper.Dxf.DxfFile.ReplaceTail(GeometryHelper.Dxf.DxfItem,System.Int32,System.Collections.Generic.IList{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})"/>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintGraph.Cut(System.Func{System.String,System.Boolean},System.Boolean)">
+            <summary>
+            Cuts the group to the geometry whose dependency stays, as AutoCAD 2021 does; without its dimensional constraints
+            where <paramref name="dimensional"/> is false, as it inserts a drawing scaled. A constraint goes with whatever it
+            ties that went, a geometry with no constraint left goes with its points, and a helper line with the constraints
+            that take their direction from it. Gives the dependencies that stay: those of the geometry kept and those the
+            dimensional constraints kept take their values and dimensions from.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintGraph.Place(System.Func{GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3},System.Func{GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoVector3},System.Double)">
+            <summary>
+            Takes every point and direction of the nodes by the maps given, and every radius by the factor: a line its base,
+            direction, start and end, a circle and an arc its centre, normal, reference direction and ends, an ellipse its
+            centre, major axis and ends, a helper line and a distance its direction.
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfConstraintNodes">
             <summary>
             The classes of the nodes of a constraint group (ACDBASSOC2DCONSTRAINTGROUP) that are known, and the groups each holds
@@ -74830,6 +74962,40 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.FirstFreeHandle">
             <summary>The first handle no record of the file has and no group points to, at least <c>$HANDSEED</c>.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.CopyTransform">
+            <summary>Set while entities are copied that are then moved so: by <c>Insert</c>, or by the caller of <c>CloneWithConstraints</c>.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.MovedBlock">
+            <summary>The handle of the block whose copies <see cref="P:GeometryHelper.Dxf.DxfFile.CopyTransform"/> moves: those of the blocks brought stay.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.HoldsConstraints">
+            <summary>Whether this drawing can be given a group of 2D constraints.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ConstraintDimensions(GeometryHelper.Dxf.DxfBlockTableRecord,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.List{GeometryHelper.Dxf.DxfItem}@,System.Collections.Generic.HashSet{GeometryHelper.Dxf.DxfItem}@)">
+            <summary>
+            The dimensions of the constraints that stay when the entities given are copied into the file of the owner, as
+            AutoCAD 2021 brings each with its geometry (<paramref name="brought"/>, those not among the entities), and the
+            dimensions of constraints among them that do not stay, which it leaves behind: a constraint dimension copied
+            without what it measures, and every one of a drawing inserted scaled. Nothing into a drawing that holds no
+            constraint, and a dimension of a group that cannot be read is an entity like any other.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CopyConstraints(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem},System.Int32,System.Boolean)">
+            <summary>
+            Gives the copies of entities their 2D constraints, those of the blocks brought alone where <paramref name="own"/> is
+            not set, as AutoCAD 2021's <c>Insert</c>, <c>WblockCloneObjects</c>,
+            <c>BindXrefs</c> and copies within a drawing carry them: the constraints among what was copied, the group cut to them,
+            with the variables and dimensions of the dimensional ones. A group of the block copied into on the same plane takes
+            them, its new nodes and dependencies numbered after its own; else a group of their own is listed by the block's
+            network. A variable whose name the drawing has is named after it with the first number free (<c>d1</c> becomes
+            <c>d4</c> beside d1, d2 and d3), and expressions follow. A reference to a variable not copied is kept within a
+            drawing; in another, its value stands in its place (d2 = d1*2 - 7 of d1*2 - Wide), the expression left empty where
+            nothing but numbers remains, but for a drawing inserted whole, which brings its user variables, one of the name the
+            drawing has standing for it. <paramref name="from"/> are the
+            entities copied, the first <paramref name="given"/> those given and the rest those of the blocks brought, and
+            <paramref name="to"/> their copies.
+            </summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.Losses">
             <summary>
             What the copy going into this drawing leaves behind, gathered to be said as one once it ends; null between copies.
@@ -74852,6 +75018,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.BesideUnread">
             <summary>Counts an associative array left without its association for records of a DWG that are not read.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.Constraints(System.Int32)">
+            <summary>Counts groups of 2D constraints left out of the copy.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.InVersion(GeometryHelper.Dxf.DxfFile,System.String)">
             <summary>The other drawing in this one's version, made once in a copy, which does not change it.</summary>
