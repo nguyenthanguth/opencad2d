@@ -86,6 +86,7 @@ namespace OpenCAD2D
         private readonly Dictionary<List<string>, Origin> _origins = new Dictionary<List<string>, Origin>();
         private readonly DxfBlockTableRecord _source;
         private string _description = string.Empty;
+        private bool _givenWhole;
 
         private CadBlockTableRequest(DxfBlockTableRecord source, string blockName, GeoPoint3 location, int aunits)
         {
@@ -128,7 +129,10 @@ namespace OpenCAD2D
 
         internal int Aunits { get; }
 
-        /// <summary>Puts an available property after the columns, with an empty cell in each row.</summary>
+        /// <summary>
+        /// Puts an available property after the columns, with an empty cell in each row; a constraint parameter's column taken
+        /// out before gets the cells of the drawing's rows back, which are not typed over.
+        /// </summary>
         /// <param name="column">One of <see cref="Available"/>.</param>
         /// <exception cref="ArgumentException">Thrown when the column is not available.</exception>
         public void AddColumn(CadBlockTableColumn column)
@@ -138,9 +142,20 @@ namespace OpenCAD2D
 
             foreach (List<string> row in Rows)
             {
-                row.Add(string.Empty);
+                row.Add(
+                    column.IsReadOnly
+                    && _origins.TryGetValue(row, out Origin origin)
+                    && origin.Values.TryGetValue(column, out object held)
+                        ? Show(column, held)
+                        : string.Empty
+                );
             }
         }
+
+        /// <summary>The column of a name: the one spelt so, else one that differs in case alone; null for none.</summary>
+        internal static CadBlockTableColumn Named(IEnumerable<CadBlockTableColumn> columns, string name) =>
+            columns.FirstOrDefault(c => c.Name == name)
+            ?? columns.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
 
         /// <summary>Takes a property out of the table with its cells.</summary>
         /// <param name="column">One of <see cref="Columns"/>.</param>
@@ -178,8 +193,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Puts other columns and rows in the place of the table's, for one who gives the whole table. A row given as the
-        /// table has it keeps its number and its values to the last digit; the rest take the numbers of the rows left, in order.
-        /// Refused in words where the cell of a constraint parameter in a row the drawing holds is given another value.
+        /// table has it keeps its number and its values to the last digit; the rest take the numbers of the rows left, in order,
+        /// each of one with the same cells of constraint parameters, else it is a new row. Refused in words where the cell of a
+        /// constraint parameter alone is given another value in a row the drawing holds. An empty row is not passed over.
         /// </summary>
         internal void Replace(IReadOnlyList<CadBlockTableColumn> columns, IReadOnlyList<IReadOnlyList<string>> rows)
         {
@@ -188,9 +204,13 @@ namespace OpenCAD2D
             var left = Rows.ToList();
             var taken = new List<string>[rows.Count];
 
-            bool SameCells(List<string> old, IReadOnlyList<string> given) =>
+            _givenWhole = true;
+
+            // Whether a row there has the cells given, those of constraint parameters alone or the others alone where asked.
+            bool SameCells(List<string> old, IReadOnlyList<string> given, bool? readOnly = null) =>
                 columns
-                    .Select((column, c) => (At: before.IndexOf(column), New: given[c]))
+                    .Select((column, c) => (Column: column, At: before.IndexOf(column), New: given[c]))
+                    .Where(cell => readOnly == null || cell.Column.IsReadOnly == readOnly)
                     .All(cell => cell.At < 0 || old[cell.At] == cell.New);
 
             for (int r = 0; r < rows.Count; r++)
@@ -201,10 +221,19 @@ namespace OpenCAD2D
 
             for (int r = 0; r < rows.Count; r++)
             {
-                if (taken[r] == null && left.Count > 0)
+                if (taken[r] == null)
                 {
-                    taken[r] = left[0];
-                    left.RemoveAt(0);
+                    taken[r] = left.Find(old => SameCells(old, rows[r], true));
+                    left.Remove(taken[r]);
+                }
+            }
+
+            for (int r = 0; r < rows.Count; r++)
+            {
+                if (taken[r] == null)
+                {
+                    taken[r] = left.Find(old => SameCells(old, rows[r], false));
+                    left.Remove(taken[r]);
                 }
             }
 
@@ -490,11 +519,16 @@ namespace OpenCAD2D
             );
         }
 
-        // The places of the rows that are written: all but those with every cell empty, unless the drawing held one so.
+        // The places of the rows that are written: all but those with every cell empty, unless the drawing held one so or the
+        // table was given whole.
         private List<int> Places() =>
             Enumerable
                 .Range(0, Rows.Count)
-                .Where(r => !IsBlank(Rows[r]) || (_origins.TryGetValue(Rows[r], out Origin origin) && origin.Blank))
+                .Where(r =>
+                    _givenWhole
+                    || !IsBlank(Rows[r])
+                    || (_origins.TryGetValue(Rows[r], out Origin origin) && origin.Blank)
+                )
                 .ToList();
 
         // A cell as the file is to hold it; false where the column does not take what is typed.

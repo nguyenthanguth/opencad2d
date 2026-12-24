@@ -23,9 +23,7 @@ namespace OpenCAD2D
             public bool MustMatch;
             public List<string> Columns;
             public List<List<string>> Rows = new List<List<string>>();
-            public Dictionary<string, string> Unmatched = new Dictionary<string, string>(
-                StringComparer.OrdinalIgnoreCase
-            );
+            public Dictionary<string, string> Unmatched = new Dictionary<string, string>(StringComparer.Ordinal);
         }
 
         private static TableSpec ReadTable(object value, string where)
@@ -97,9 +95,17 @@ namespace OpenCAD2D
                     ?? (
                         value is bool
                             ? throw new ArgumentException(where + ": a cell is a number, a text or null.")
-                            : AsNumber(value, where + ": a cell is a number, a text or null.")
-                                .ToString("R", CultureInfo.InvariantCulture)
+                            : Cell(AsNumber(value, where + ": a cell is a number, a text or null."))
                     );
+
+        // As the table shows the number (0.00001235, not 1.235E-05), so that one handed back is known; else to the last digit.
+        private static string Cell(double number)
+        {
+            string shown = number.ToString("0.########", CultureInfo.InvariantCulture);
+            return double.Parse(shown, CultureInfo.InvariantCulture) == number
+                ? shown
+                : number.ToString("R", CultureInfo.InvariantCulture);
+        }
 
         /// <summary>Writes a table into a block, new or in the place of the one it has; refused where its Audit finds a fault.</summary>
         private static void WriteTable(DxfBlockTableRecord block, TableSpec table, string where)
@@ -134,9 +140,12 @@ namespace OpenCAD2D
 
             foreach (string name in table.Columns)
             {
-                CadBlockTableColumn column = free.Find(c =>
-                    string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)
-                );
+                if (columns.Exists(c => c.Name == name) && !free.Exists(c => c.Name == name))
+                {
+                    throw new ArgumentException(where + ": the column " + name + " is given twice.");
+                }
+
+                CadBlockTableColumn column = CadBlockTableRequest.Named(free, name);
 
                 if (column == null)
                 {
@@ -154,12 +163,13 @@ namespace OpenCAD2D
                 columns.Add(column);
             }
 
+            var defaults = new Dictionary<string, string>(StringComparer.Ordinal);
+
             foreach (string name in table.Unmatched.Keys.OrderBy(k => k, StringComparer.Ordinal))
             {
-                if (!columns.Exists(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)))
-                {
-                    throw new ArgumentException(where + ": unmatched names " + name + ", which is not a column.");
-                }
+                CadBlockTableColumn column = CadBlockTableRequest.Named(columns, name)
+                    ?? throw new ArgumentException(where + ": unmatched names " + name + ", which is not a column.");
+                defaults[column.Name] = table.Unmatched[name];
             }
 
             request.Replace(columns, table.Rows);
@@ -168,7 +178,7 @@ namespace OpenCAD2D
 
             foreach (CadBlockTableColumn column in columns)
             {
-                column.DefaultValue = table.Unmatched.TryGetValue(column.Name, out string given) ? given : string.Empty;
+                column.DefaultValue = defaults.TryGetValue(column.Name, out string given) ? given : string.Empty;
             }
 
             IReadOnlyList<CadBlockTableFault> faults = request.Audit();

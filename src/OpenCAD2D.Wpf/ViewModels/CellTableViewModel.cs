@@ -161,6 +161,7 @@ namespace OpenCAD2D.Wpf
                 ? value
                 : double.MaxValue;
 
-        private List<string> Blank() => Enumerable.Repeat(string.Empty, Width).ToList();
+        /// <summary>A row of empty cells.</summary>
+        private protected List<string> Blank() => Enumerable.Repeat(string.Empty, Width).ToList();
     }
 }

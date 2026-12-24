@@ -180,7 +180,7 @@ namespace OpenCAD2D.Wpf
             {
                 while (_request.Rows.Count <= row + i)
                 {
-                    InsertRow(_request.Rows.Count);
+                    _request.Rows.Add(Blank());
                 }
 
                 string[] cells = lines[i].Split('\t');

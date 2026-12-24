@@ -395,5 +395,219 @@ namespace OpenCAD2D.UnitTest
                 9
             );
         }
+
+        /// <summary>
+        /// A block SIZED of the linear parameters Width and Height and the attributes WIDTH and MARK, saved and open again, with
+        /// a table of MARK, Width and Height; <paramref name="held"/> makes Height's column one of a property the library
+        /// reads and does not type over, as a constraint parameter's.
+        /// </summary>
+        private static CadDocument Sized(bool held)
+        {
+            var database = new DxfDatabase("AC1032") { Insunits = DxfUnits.Millimeters };
+            var block = new DxfBlockTableRecord { Name = "SIZED", Units = DxfUnits.Millimeters };
+            database.BlockTable.Add(block);
+            var side = new DxfLine(new GeoPoint3(100, 0, 0), new GeoPoint3(100, 50, 0));
+            block.AppendEntity(side);
+            var mark = new DxfAttributeDefinition(new GeoPoint3(10, 10, 0), "A", "MARK", "Mark", null) { Height = 5 };
+            block.AppendEntity(mark);
+            block.AppendEntity(
+                new DxfAttributeDefinition(new GeoPoint3(10, 20, 0), "100", "WIDTH", "Width", null) { Height = 5 }
+            );
+            DxfBlockLinearParameter width = block.AddLinearParameter(
+                "Width",
+                null,
+                new GeoPoint3(0, 0, 0),
+                new GeoPoint3(100, 0, 0),
+                -10,
+                null
+            );
+            DxfBlockLinearParameter height = block.AddLinearParameter(
+                "Height",
+                null,
+                new GeoPoint3(0, 0, 0),
+                new GeoPoint3(0, 50, 0),
+                10,
+                null
+            );
+
+            if (!held)
+            {
+                return CadDocument.From(database, "sized.dxf");
+            }
+
+            block.AddBlockPropertiesTable(
+                new GeoPoint3(0, -20, 0),
+                new[]
+                {
+                    DxfBlockPropertiesTableColumn.Attribute(mark),
+                    DxfBlockPropertiesTableColumn.Distance(width),
+                    DxfBlockPropertiesTableColumn.Distance(height),
+                },
+                new[]
+                {
+                    new DxfBlockPropertiesTableRow("A", 100.0, 50.0),
+                    new DxfBlockPropertiesTableRow("B", 200.0, 60.0),
+                    new DxfBlockPropertiesTableRow("C", 300.0, 70.123456789012),
+                }
+            );
+            string text = database.ToText();
+            int at = text.IndexOf(
+                "UpdatedDistance",
+                text.IndexOf("AcDbBlockPropertiesTable", StringComparison.Ordinal),
+                StringComparison.Ordinal
+            );
+            at = text.IndexOf("UpdatedDistance", at + 1, StringComparison.Ordinal);
+            database = DxfDatabase.Parse(text.Substring(0, at) + "UpdatedElsewhere" + text.Substring(at + 15));
+            Assert.Equal(
+                DxfBlockPropertiesTableColumnKind.Other,
+                database.BlockTable["SIZED"].BlockPropertiesTable.Columns[2].Kind
+            );
+            return CadDocument.From(database, "sized.dxf");
+        }
+
+        private static string[] Held(CadDocument document) =>
+            document
+                .Database.BlockTable["SIZED"]
+                .BlockPropertiesTable.Rows.Select(r => string.Join("|", r.Values))
+                .ToArray();
+
+        private static void Change(CadDocument document, string table) =>
+            CadDynamicBlockMaker.Edit(
+                document,
+                "SIZED",
+                ("[{'op': 'change', 'table': " + table + "}]").Replace('\'', '"')
+            );
+
+        [Fact]
+        public void AConstraintColumnDeletedAndAddedBack_HasItsCellsAgain()
+        {
+            CadDocument document = Sized(true);
+            CadCommandSession session = Run(Session(document), "-BEDIT", "SIZED");
+            string[] shown = null;
+
+            Window(session, table =>
+            {
+                CadBlockTableColumn height = table.Columns[2];
+                Assert.True(height.IsReadOnly);
+                table.RemoveColumn(height);
+                table.Rows.Add(new List<string> { "D", "400" });
+                table.AddColumn(height);
+                shown = Shown(table);
+                Assert.False(table.CanEdit(0, 2));
+                Assert.True(table.CanEdit(3, 2));
+                table.Rows[3][2] = "80";
+                Assert.Empty(table.Audit());
+            });
+
+            Assert.Equal(new[] { "A|100|50", "B|200|60", "C|300|70.12345679", "D|400|" }, shown);
+            Assert.Equal(new[] { "A|100|50", "B|200|60", "C|300|70.123456789012", "D|400|80" }, Held(document));
+        }
+
+        [Fact]
+        public void ARowRemovedAndAnotherChanged_KeepTheCellsOfTheConstraintParameter()
+        {
+            CadDocument document = Sized(true);
+
+            Change(
+                document,
+                "{'columns': ['MARK', 'Width', 'Height'], 'rows': [['B', 200, 60], ['C2', 300, 70.12345679], ['N', 5, 6]]}"
+            );
+
+            Assert.Equal(new[] { "B|200|60", "C2|300|70.123456789012", "N|5|6" }, Held(document));
+            var refused = Assert.Throws<InvalidOperationException>(() =>
+                Change(
+                    document,
+                    "{'columns': ['MARK', 'Width', 'Height'], 'rows': [['C2', 300, 71], ['B', 200, 60], ['N', 5, 6]]}"
+                )
+            );
+            Assert.Contains(
+                "Row 1, Height: the cell of a constraint parameter is kept as it is, 70.12345679.",
+                refused.Message
+            );
+            Assert.Equal(new[] { "B|200|60", "C2|300|70.123456789012", "N|5|6" }, Held(document));
+        }
+
+        [Fact]
+        public void AnAttributeNamedAsAParameterButForItsCase_IsTheColumnAsked()
+        {
+            CadDocument document = Sized(false);
+            CadDynamicBlockMaker.Edit(
+                document,
+                "SIZED",
+                "[{'op': 'add', 'table': {'columns': ['WIDTH', 'Width'], 'rows': [['7', 100], ['8', 200]], 'unmatched': {'WIDTH': 'none', 'Width': 55}}}]".Replace(
+                    '\'',
+                    '"'
+                )
+            );
+
+            DxfBlockPropertiesTable made = document.Database.BlockTable["SIZED"].BlockPropertiesTable;
+            Assert.Equal(new[] { "WIDTH", "Width" }, made.ColumnNames);
+            Assert.Equal(new object[] { "7", 100.0 }, made.Rows[0].Values);
+            Assert.Equal(new object[] { "none", 55.0 }, made.Columns.Select(c => c.UnmatchedValue));
+        }
+
+        [Fact]
+        public void AnAttributeNamedAsAParameterButForItsCase_IsTheColumnTyped()
+        {
+            CadDocument document = Sized(false);
+            Run(
+                Session(document),
+                "-BEDIT",
+                "SIZED",
+                "BTABLE",
+                "0,-20",
+                "1",
+                "WIDTH; Width",
+                "7; 100",
+                "8; 200",
+                Enter
+            );
+
+            DxfBlockPropertiesTable made = document.Database.BlockTable["SIZED"].BlockPropertiesTable;
+            Assert.Equal(new[] { "WIDTH", "Width" }, made.ColumnNames);
+            Assert.Equal(new object[] { "7", 100.0 }, made.Rows[0].Values);
+        }
+
+        [Fact]
+        public void AColumnGivenTwice_IsRefused_NotTakenForOneOfAnotherCase()
+        {
+            CadDocument document = Sized(true);
+            var refused = Assert.Throws<InvalidOperationException>(() =>
+                Change(document, "{'columns': ['Width', 'Width'], 'rows': [[100, 7], [200, 8]]}")
+            );
+
+            Assert.Contains("the column Width is given twice", refused.Message);
+        }
+
+        [Fact]
+        public void ASmallNumberHandedBack_KeepsItsDigits()
+        {
+            CadDocument document = Sized(false);
+            CadDynamicBlockMaker.Edit(
+                document,
+                "SIZED",
+                "[{\"op\": \"add\", \"table\": {\"columns\": [\"Width\"], \"rows\": [[0.000012345678901], [100]]}}]"
+            );
+
+            Change(document, "{'columns': ['Width'], 'rows': [[0.00001235], [100]]}");
+
+            Assert.Equal(
+                0.000012345678901,
+                document.Database.BlockTable["SIZED"].BlockPropertiesTable.Rows[0].Values[0]
+            );
+        }
+
+        [Fact]
+        public void ABlankRowGiven_IsRefused()
+        {
+            var refused = Assert.Throws<InvalidOperationException>(() =>
+                CadDynamicBlockMaker.Edit(
+                    Sized(false),
+                    "SIZED",
+                    "[{\"op\": \"add\", \"table\": {\"columns\": [\"Width\"], \"rows\": [[100], [null], [200]]}}]"
+                )
+            );
+            Assert.Contains("Row 2, Width: a cell value is blank or invalid.", refused.Message);
+        }
     }
 }

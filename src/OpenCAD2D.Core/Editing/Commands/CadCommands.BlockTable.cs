@@ -142,9 +142,7 @@ namespace OpenCAD2D
 
                 foreach (string name in typed.Split(';').Select(n => n.Trim()).Where(n => n.Length > 0))
                 {
-                    CadBlockTableColumn found = table.Available.FirstOrDefault(a =>
-                        !wanted.Contains(a) && string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase)
-                    );
+                    CadBlockTableColumn found = CadBlockTableRequest.Named(table.Available.Except(wanted), name);
 
                     if (found == null)
                     {

@@ -207,6 +207,21 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal("Block Table1", opened.TableName);
             });
 
+        [Fact]
+        public void RowsPasted_AreShownOnce_NotOnceForEachRowAdded() => OnSta(() => Make(Edit(), dialog =>
+                {
+                    AddAll(dialog);
+                    var window = new BlockTableWindow(dialog);
+                    int shown = 0;
+                    dialog.Changed += (sender, e) => shown++;
+
+                    dialog.Paste(0, 0, string.Join("\n", Enumerable.Range(1, 300).Select(i => i + "\tD" + i)));
+
+                    Assert.Equal(1, shown);
+                    Assert.Equal(301, dialog.Rows.Count);
+                    Assert.Equal(new[] { "300", "D300", "", "" }, Texts(window).Skip(598));
+                }));
+
         // The pictures compared with the board are written where OPENCAD2D_SHOTS names a folder.
         [Fact]
         public void TheDialogs_AreDrawn() => OnSta(() => Make(Edit(), dialog =>
