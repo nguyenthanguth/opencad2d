@@ -29,8 +29,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Reads the constraints the pieces of a block reference take with them, and takes out of the pieces the constraint
-        /// dimensions of a reference scaled, which keeps no lengths. Null where there are none to take: a block of none, a
-        /// reference scaled unevenly, and one whose pieces are not the objects of its block one for one.
+        /// dimensions of a reference scaled, which keeps no lengths. Of a block with constraint parameters only the geometric
+        /// ones are taken. Null where there are none to take: a block of none, a reference scaled unevenly, and one whose
+        /// pieces are not the objects of its block one for one.
         /// </summary>
         /// <param name="database">The drawing.</param>
         /// <param name="insert">The reference, not yet erased.</param>
@@ -86,10 +87,16 @@ namespace OpenCAD2D
                 own.TryGetValue(h, out DxfEntity found) ? found : null
             );
 
-            // The parameters of a dynamic block measure its geometry: AutoCAD leaves the pieces free.
-            if (set.Refusal != null || set.IsEmpty || set.BlockParameters)
+            // A block with constraint parameters is refused for editing alone: Unread is what was not understood.
+            if (set.Unread != null || set.IsEmpty)
             {
                 return null;
+            }
+
+            // Of a block with constraint parameters AutoCAD 2021 brings the geometric constraints alone, no lengths.
+            if (set.BlockParameters)
+            {
+                set.Dimensional.Clear();
             }
 
             bool scaled = Math.Abs(x.Length - 1.0) > tolerance;
@@ -113,18 +120,28 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gives the pieces of an exploded reference the constraints read by <see cref="ReadExploded"/>, after they were
-        /// appended: the geometric ones but for Fix, and the lengths and angles of a reference not scaled, under the next
-        /// free names; the parameters of a scaled one stay as user parameters. A user parameter an expression reads is the
-        /// space's where it has one of that name, expression and value, else a new one, numbered where the name is taken.
+        /// Gives the pieces of the references exploded in a space the constraints read by <see cref="ReadExploded"/>, after
+        /// they were appended, the references taken in the order given: the geometric ones but for Fix, and the lengths and
+        /// angles of a reference not scaled, under the next free names; the parameters of a scaled one stay as user
+        /// parameters. A user parameter an expression reads is the space's where it has one of that name, expression and
+        /// value, else a new one, numbered where the name is taken. The space's constraints are read and written once, however
+        /// many references there are: 1,000 of a line with a length take about a second.
         /// </summary>
-        internal static void WriteExploded(CadEditScope s, CadSpace space, Exploding exploding)
+        internal static void WriteExploded(CadEditScope s, CadSpace space, IReadOnlyList<Exploding> exploding)
         {
-            if (exploding == null)
+            if (exploding.Count > 0 && !TryWriteExploded(s, space, exploding) && exploding.Count > 1)
             {
-                return;
+                // The expressions of one of them have no value in the space: each by itself, and that one is left out.
+                foreach (Exploding one in exploding)
+                {
+                    TryWriteExploded(s, space, new[] { one });
+                }
             }
+        }
 
+        // False where the constraints brought cannot be worked out, and nothing is written then.
+        private static bool TryWriteExploded(CadEditScope s, CadSpace space, IReadOnlyList<Exploding> exploding)
+        {
             var own = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
 
             foreach (DxfEntity entity in space.Block)
@@ -145,7 +162,7 @@ namespace OpenCAD2D
 
             if (set.Refusal != null || set.BlockParameters)
             {
-                return;
+                return true;
             }
 
             foreach (string handle in set.Handles())
@@ -154,151 +171,50 @@ namespace OpenCAD2D
             }
 
             bool copied = false;
-
-            foreach (CadGeoConstraint constraint in exploding.Block.Geometric)
-            {
-                // AutoCAD 2021 leaves out a Fix.
-                if (
-                    constraint.Kind != CadGeoKind.Fix
-                    && TurnedKind(constraint.Kind, exploding.Transform) is CadGeoKind kind
-                    && ExplodedRefs(constraint.Refs, exploding, work) is List<CadRef> refs
-                )
-                {
-                    var made = new CadGeoConstraint(kind, refs);
-                    set.Geometric.Add(made);
-                    s.Document.ConstraintBars.Added(made);
-                    copied = true;
-                }
-            }
-
-            var carried = new List<(CadDimConstraint Source, List<CadRef> Refs, CadDimKind Kind, int Direction)>();
-
-            foreach (CadDimConstraint constraint in exploding.Block.Dimensional)
-            {
-                if (
-                    ExplodedRefs(constraint.Refs, exploding, work) is List<CadRef> refs
-                    && Turned(constraint, exploding.Transform, out CadDimKind kind, out int direction)
-                )
-                {
-                    carried.Add((constraint, refs, kind, direction));
-                }
-            }
-
-            // AutoCAD 2021 names them last first, and lists them in the order the block has them.
-            var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            var named = new CadParameter[carried.Count];
-
-            for (int i = carried.Count - 1; i >= 0; i--)
-            {
-                CadDimConstraint source = carried[i].Source;
-                CadParameter was = exploding.Block.Parameter(source.Name);
-
-                if (was == null)
-                {
-                    continue;
-                }
-
-                string name = set.NextName(CadDimConstraint.PrefixOf(source.Kind));
-                named[i] = new CadParameter(name, was.Expression, was.Value, exploding.Scaled);
-                renamed[source.Name] = name;
-                set.Parameters.Add(named[i]);
-            }
-
-            int first = set.Parameters.Count - named.Count(p => p != null);
-            set.Parameters.RemoveRange(first, set.Parameters.Count - first);
-            set.Parameters.AddRange(named.Where(p => p != null));
-
-            // The parameters the expressions read, each after those it reads itself.
-            var brought = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            void Bring(string expression)
-            {
-                foreach (string name in CadConstraintExpression.NamesIn(expression))
-                {
-                    if (
-                        renamed.ContainsKey(name)
-                        || !(exploding.Block.Parameter(name) is CadParameter was)
-                        || !brought.Add(name)
-                    )
-                    {
-                        continue;
-                    }
-
-                    Bring(was.Expression);
-                    string read = DxfFile.Renamed(was.Expression, renamed);
-                    CadParameter there = set.Parameter(name);
-                    string now = name;
-
-                    // Two numbers are the same however each is written: AutoCAD keeps 7 with no expression, the presenter as "7".
-                    if (
-                        there != null
-                        && !CadConstraintShapes.Differs(there.Value, was.Value)
-                        && (
-                            string.Equals(there.Expression, read, StringComparison.OrdinalIgnoreCase)
-                            || CadConstraintExpression.NamesIn(there.Expression).Count == 0
-                                && CadConstraintExpression.NamesIn(read).Count == 0
-                        )
-                    )
-                    {
-                        continue;
-                    }
-
-                    for (int i = 1; set.Parameter(now) != null; i++)
-                    {
-                        now = name + i.ToString(CultureInfo.InvariantCulture);
-                    }
-
-                    if (now != name)
-                    {
-                        renamed[name] = now;
-                    }
-
-                    set.Parameters.Add(new CadParameter(now, read, was.Value, true));
-                    copied = true;
-                }
-            }
-
-            foreach (CadParameter parameter in named.Where(p => p != null).ToList())
-            {
-                Bring(parameter.Expression);
-            }
-
-            foreach (CadParameter parameter in named.Where(p => p != null))
-            {
-                parameter.Expression = DxfFile.Renamed(parameter.Expression, renamed);
-                copied = true;
-            }
-
             var shown = new List<CadDimConstraint>();
+            var added = new List<CadGeoConstraint>();
 
-            for (int i = 0; i < carried.Count && !exploding.Scaled; i++)
+            // The parameters by their names, and where the numbering of each prefix and each name taken has got to.
+            var byName = new Dictionary<string, CadParameter>(StringComparer.OrdinalIgnoreCase);
+            var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (CadParameter parameter in set.Parameters)
             {
-                (CadDimConstraint source, List<CadRef> refs, CadDimKind kind, int direction) = carried[i];
-
-                if (
-                    named[i] == null
-                    || source.DimensionHandle == null
-                    || !exploding.Pieces.TryGetValue(source.DimensionHandle, out DxfEntity piece)
-                )
-                {
-                    continue;
-                }
-
-                var made = new CadDimConstraint(kind, refs, named[i].Name)
-                {
-                    Direction = direction,
-                    Dynamic = source.Dynamic,
-                    NameFormat = source.NameFormat,
-                    IsReference = source.IsReference,
-                    DimensionHandle = piece.Handle,
-                };
-                set.Dimensional.Add(made);
-                shown.Add(made);
+                byName[parameter.Name] = parameter;
             }
 
-            if (!copied || !Evaluate(set, out _))
+            string Free(string prefix)
             {
-                return;
+                counts.TryGetValue(prefix, out int i);
+                string name;
+
+                do
+                {
+                    name = prefix + (++i).ToString(CultureInfo.InvariantCulture);
+                } while (byName.ContainsKey(name));
+
+                counts[prefix] = i;
+                return name;
+            }
+
+            foreach (Exploding one in exploding)
+            {
+                Bring(one);
+            }
+
+            if (!copied)
+            {
+                return true;
+            }
+
+            if (!Evaluate(set, out _))
+            {
+                return false;
+            }
+
+            foreach (CadGeoConstraint made in added)
+            {
+                s.Document.ConstraintBars.Added(made);
             }
 
             foreach (CadDimConstraint constraint in shown)
@@ -310,6 +226,150 @@ namespace OpenCAD2D
             }
 
             CadConstraintStore.Write(s.Database, space.Block, set, work.Shapes, work.Entity);
+            return true;
+
+            void Bring(Exploding one)
+            {
+                foreach (CadGeoConstraint constraint in one.Block.Geometric)
+                {
+                    // AutoCAD 2021 leaves out a Fix.
+                    if (
+                        constraint.Kind != CadGeoKind.Fix
+                        && TurnedKind(constraint.Kind, one.Transform) is CadGeoKind kind
+                        && ExplodedRefs(constraint.Refs, one, work) is List<CadRef> refs
+                    )
+                    {
+                        var made = new CadGeoConstraint(kind, refs);
+                        set.Geometric.Add(made);
+                        added.Add(made);
+                        copied = true;
+                    }
+                }
+
+                var carried = new List<(CadDimConstraint Source, List<CadRef> Refs, CadDimKind Kind, int Direction)>();
+
+                foreach (CadDimConstraint constraint in one.Block.Dimensional)
+                {
+                    if (
+                        ExplodedRefs(constraint.Refs, one, work) is List<CadRef> refs
+                        && Turned(constraint, one.Transform, out CadDimKind kind, out int direction)
+                    )
+                    {
+                        carried.Add((constraint, refs, kind, direction));
+                    }
+                }
+
+                // AutoCAD 2021 names them last first, and lists them in the order the block has them.
+                var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                var named = new CadParameter[carried.Count];
+
+                for (int i = carried.Count - 1; i >= 0; i--)
+                {
+                    CadDimConstraint source = carried[i].Source;
+                    CadParameter was = one.Block.Parameter(source.Name);
+
+                    if (was == null)
+                    {
+                        continue;
+                    }
+
+                    string name = Free(CadDimConstraint.PrefixOf(source.Kind));
+                    named[i] = new CadParameter(name, was.Expression, was.Value, one.Scaled);
+                    renamed[source.Name] = name;
+                    set.Parameters.Add(named[i]);
+                    byName[name] = named[i];
+                }
+
+                int first = set.Parameters.Count - named.Count(p => p != null);
+                set.Parameters.RemoveRange(first, set.Parameters.Count - first);
+                set.Parameters.AddRange(named.Where(p => p != null));
+
+                // The parameters the expressions read, each after those it reads itself.
+                var brought = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                void Read(string expression)
+                {
+                    foreach (string name in CadConstraintExpression.NamesIn(expression))
+                    {
+                        if (
+                            renamed.ContainsKey(name)
+                            || !(one.Block.Parameter(name) is CadParameter was)
+                            || !brought.Add(name)
+                        )
+                        {
+                            continue;
+                        }
+
+                        Read(was.Expression);
+                        string read = DxfFile.Renamed(was.Expression, renamed);
+                        byName.TryGetValue(name, out CadParameter there);
+                        string now = name;
+
+                        // Two numbers are the same however each is written: AutoCAD keeps 7 with no expression, the presenter as "7".
+                        if (
+                            there != null
+                            && !CadConstraintShapes.Differs(there.Value, was.Value)
+                            && (
+                                string.Equals(there.Expression, read, StringComparison.OrdinalIgnoreCase)
+                                || CadConstraintExpression.NamesIn(there.Expression).Count == 0
+                                    && CadConstraintExpression.NamesIn(read).Count == 0
+                            )
+                        )
+                        {
+                            continue;
+                        }
+
+                        if (byName.ContainsKey(now))
+                        {
+                            now = Free(name);
+                        }
+
+                        if (now != name)
+                        {
+                            renamed[name] = now;
+                        }
+
+                        set.Parameters.Add(byName[now] = new CadParameter(now, read, was.Value, true));
+                        copied = true;
+                    }
+                }
+
+                foreach (CadParameter parameter in named.Where(p => p != null).ToList())
+                {
+                    Read(parameter.Expression);
+                }
+
+                foreach (CadParameter parameter in named.Where(p => p != null))
+                {
+                    parameter.Expression = DxfFile.Renamed(parameter.Expression, renamed);
+                    copied = true;
+                }
+
+                for (int i = 0; i < carried.Count && !one.Scaled; i++)
+                {
+                    (CadDimConstraint source, List<CadRef> refs, CadDimKind kind, int direction) = carried[i];
+
+                    if (
+                        named[i] == null
+                        || source.DimensionHandle == null
+                        || !one.Pieces.TryGetValue(source.DimensionHandle, out DxfEntity piece)
+                    )
+                    {
+                        continue;
+                    }
+
+                    var made = new CadDimConstraint(kind, refs, named[i].Name)
+                    {
+                        Direction = direction,
+                        Dynamic = source.Dynamic,
+                        NameFormat = source.NameFormat,
+                        IsReference = source.IsReference,
+                        DimensionHandle = piece.Handle,
+                    };
+                    set.Dimensional.Add(made);
+                    shown.Add(made);
+                }
+            }
         }
 
         /// <summary>The pieces a constraint ties; null where one of its objects made none.</summary>

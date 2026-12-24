@@ -2531,7 +2531,11 @@ namespace OpenCAD2D
                 }
 
                 insert.Erase();
-                CadConstraints.WriteExploded(s, space, held);
+                if (held != null)
+                {
+                    CadConstraints.WriteExploded(s, space, new[] { held });
+                }
+
                 RedrawExplodedDimensions(s.Database, explodedDimensions);
             });
 

@@ -3749,7 +3749,8 @@ The working set is tied as the block is. An associative array of the block is on
 and moving its path writes its items along the path again. A dimension, hatch or leader follows the object of the set it
 is tied to. REFCLOSE Save ties the block's objects the same way, with what was changed; Discard leaves the block as it
 was. A reference inserted scaled has its path arrays without their paths while it is edited, and the block keeps them tied
-when it is saved. REFEDIT cannot run in AutoCAD 2021's console, so how AutoCAD ties its working set was not measured.
+when it is saved; what ARRAYEDIT changed of one is saved too, its items along the path, and the same where the path was
+left out of the working set. REFEDIT cannot run in AutoCAD 2021's console, so how AutoCAD ties its working set was not measured.
 
 **An external reference edited in place.** REFEDIT on an INSERT of an external reference works as it does on a block, on
 the objects of the model space of the drawing the reference names (the drawing is only read, and its file is not touched while
@@ -4395,7 +4396,13 @@ length d1 = wide*8, exploded twice beside a parameter wide of 100, gives d1 = wi
 left out. A reference scaled evenly keeps the geometric constraints; its lengths and their dimensions go, and the names stay
 as user parameters. A reference scaled unevenly brings none. Turned by 90 degrees, Horizontal becomes Vertical. Turned by any
 other angle that is not a multiple of 90, horizontal and vertical constraints and lengths are not brought (AutoCAD keeps them
-along the turned axis, which the presenter cannot hold), and their dimensions stay plain.
+along the turned axis, which the presenter cannot hold), and their dimensions stay plain. A block with constraint parameters
+(a dynamic block) brings its geometric constraints only. Several references exploded at once are named in the order they
+stand in the drawing.
+
+AutoCAD keeps a constraint in the axes of the work plane of its group: one made under a turned UCS, or brought by exploding a
+turned block. The presenter reads those into the drawing's axes: a line made horizontal under a UCS turned 90 degrees is a
+Vertical. A drawing where one of them slants in the drawing's axes has its constraints kept and not worked out.
 
 One thing differs from AutoCAD 2021. `entmod` of the space of one object (67 and 410) takes its constraint dimensions along and
 drops the constraints it had with objects left behind; AutoCAD leaves the dimension and the constraints in the first space.

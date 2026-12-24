@@ -434,7 +434,7 @@ namespace OpenCAD2D
         }
 
         // Whether a transformation only moves, turns and mirrors, and whether it does more than move.
-        private static bool Rigid(GeoTransform3 transform, out bool turned)
+        internal static bool Rigid(GeoTransform3 transform, out bool turned)
         {
             GeoPoint3 origin = transform.Transform(GeoPoint3.Origin);
             GeoVector3 x = transform.Transform(new GeoPoint3(1, 0, 0)) - origin;
@@ -2029,7 +2029,7 @@ namespace OpenCAD2D
         }
 
         // Writes the items of a path array again along its path where it now runs; false where the array is not read.
-        private static bool FollowPath(CadDocument document, Record record, DxfBlockReference insert)
+        internal static bool FollowPath(CadDocument document, Record record, DxfBlockReference insert)
         {
             CadAssocArray array = ReadArray(document, record, out List<CadArrayItem> oldItems);
 

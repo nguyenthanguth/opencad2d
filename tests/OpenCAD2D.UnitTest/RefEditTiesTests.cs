@@ -211,5 +211,88 @@ namespace OpenCAD2D.UnitTest
 
             AssertTied(document, document.Database.BlockTable["HOLDER"], 100, 50);
         }
+
+        // The array of the working set, or of the block.
+        private static DxfBlockReference Array(CadDocument document, DxfBlockTableRecord block) =>
+            Assert.Single(block.OfType<DxfBlockReference>(), e =>
+                !e.IsErased && CadArrays.Find(document.Database, e) != null
+            );
+
+        private static int Items(DxfBlockReference array) =>
+            array.BlockTableRecord.OfType<DxfBlockReference>().Count(e => !e.IsErased);
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void AnArrayEditedWhereTheWorkingSetCouldNotTieIt_IsSavedAsItWasLeft(bool scaled)
+        {
+            CadDocument document = Held();
+            DxfBlockTableRecord holder = document.Database.BlockTable["HOLDER"];
+            string placed = Assert.Single(document.ModelSpace.Block.OfType<DxfBlockReference>()).Handle;
+            IReadOnlyList<string> chain = new[] { placed };
+            List<string> taken = null;
+
+            if (scaled)
+            {
+                Run(Session(document), "SCALE", new[] { placed }, Enter, P(0, 0), "2");
+            }
+            else
+            {
+                // All but the path, the line 200 long.
+                taken = holder
+                    .Where(e => !(e is DxfLine l && Math.Abs(l.EndPoint.DistanceTo(l.StartPoint) - 200) < 1E-6))
+                    .Select(e => e.Handle)
+                    .ToList();
+            }
+
+            Assert.True(document.OpenRefEdit(chain, taken).Succeeded);
+            DxfBlockReference array = Array(document, document.ModelSpace.Block);
+            Run(Session(document), "ARRAYEDIT", new[] { array.Handle }, "I", "40", "4", "X");
+            Assert.Equal(4, Items(Array(document, document.ModelSpace.Block)));
+
+            Run(Session(document), "REFCLOSE", "S");
+
+            Assert.Equal(4, Items(Array(document, holder)));
+            AssertTied(document, holder, 100, 50);
+        }
+
+        [Fact]
+        public void AnArrayMadeInTheSession_IsSavedAsOneArray()
+        {
+            CadDocument document = Held();
+            int before = Actions(document);
+            Run(Session(document), "-REFEDIT", P(100, 100), "O", "A");
+            DxfLine measured = Line(document, 50, 200);
+            Run(Session(document), "ARRAYRECT", new[] { measured.Handle }, Enter, Enter);
+
+            Run(Session(document), "REFCLOSE", "S");
+
+            // The working set's actions are gone; the block has the one made beside its own.
+            Assert.Equal(before + 1, Actions(document));
+        }
+
+        private static int Actions(CadDocument document) =>
+            document
+                .Database.ToText()
+                .Replace("\r", string.Empty)
+                .Split(new[] { "\nACDBASSOCACTION\n" }, StringSplitOptions.None)
+                .Length - 1;
+
+        [Fact]
+        public void AnArrayMovedOffItsPathInAScaledReference_StaysOffIt()
+        {
+            CadDocument document = Held();
+            string placed = Assert.Single(document.ModelSpace.Block.OfType<DxfBlockReference>()).Handle;
+            Run(Session(document), "SCALE", new[] { placed }, Enter, P(0, 0), "2");
+            Assert.True(document.OpenRefEdit(new[] { placed }, null).Succeeded);
+            DxfBlockReference array = Array(document, document.ModelSpace.Block);
+            Run(Session(document), "MOVE", new[] { array.Handle }, Enter, P(0, 0), P(0, 14));
+
+            Run(Session(document), "REFCLOSE", "S");
+
+            DxfBlockReference saved = Array(document, document.Database.BlockTable["HOLDER"]);
+            Assert.Null(CadArrays.Find(document.Database, saved).PathHandle);
+            Assert.Equal(7.0, saved.Position.Y, 6);
+        }
     }
 }

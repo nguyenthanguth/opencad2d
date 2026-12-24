@@ -4,7 +4,9 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-**FIXED.** EXPLODE of a block, and INSERT with `*`, bring the block's 2D constraints into the drawing as AutoCAD 2021 does; they were dropped. A reference turned by other than a multiple of 90 degrees still leaves out its horizontal and vertical ones.
+**FIXED.** EXPLODE of a block, and INSERT with `*`, bring the block's 2D constraints into the drawing as AutoCAD 2021 does; they were dropped. A reference turned by other than a multiple of 90 degrees still leaves out its horizontal and vertical ones. A dynamic block with constraint parameters brings its geometric ones.
+
+**FIXED.** 2D constraints made in AutoCAD under a turned UCS, or by exploding a turned block, are read in the drawing's axes: a vertical line read as Horizontal, which the next edit would have turned flat, distances were refused as slanting, and a horizontal or vertical distance could be measured to the far side, moving the line it measured. Those that slant in the drawing's axes are kept and not worked out.
 
 **FIXED.** SCALE and ALIGN of an associative array scale its spacings, radius and source objects as AutoCAD 2021 does, and leave its INSERT unscaled; a path array scaled with its path, or copied by SCALE with Copy, stays tied to it, where it lost it.
 

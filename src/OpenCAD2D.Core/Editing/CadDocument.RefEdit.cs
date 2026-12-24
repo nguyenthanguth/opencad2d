@@ -1172,16 +1172,18 @@ namespace OpenCAD2D
             return result;
         }
 
-        // The arrays of the block are tied to what took the places of their INSERTs and paths. One the working set tied too is
-        // written as it stands there, so that what the edit changed of it stays. One it did not (a reference scaled, the array
-        // moved off its path, or its path left in the block) keeps the record and the items it had.
+        // The arrays of the block are tied to what took the places of their INSERTs and paths. One the working set holds as an
+        // array is written as it stands there, so that what the edit changed of it stays. Where the set could not tie it to its
+        // path (a reference scaled, or the path left in the block) and the array was not moved, it is tied there again and its
+        // items follow the path. An array the set does not hold as one keeps the record and the items it had.
         private void RetieArrays(
             DxfDatabase database,
             DxfBlockTableRecord block,
-            List<(string Handle, CadArrays.Record Record, DxfBlockTableRecord Items)> arrays,
+            List<(string Handle, CadArrays.Record Record, DxfBlockTableRecord Items, GeoTransform3 Placed)> arrays,
             Dictionary<string, DxfEntity> backs,
             Dictionary<string, DxfEntity> originals,
-            List<KeyValuePair<DxfEntity, DxfEntity>> saved
+            List<KeyValuePair<DxfEntity, DxfEntity>> saved,
+            HashSet<string> taken
         )
         {
             var copies = saved.ToDictionary(p => p.Key.Handle, p => p.Value, StringComparer.OrdinalIgnoreCase);
@@ -1201,27 +1203,49 @@ namespace OpenCAD2D
                 var was = held.Values.FirstOrDefault(a =>
                     backs.TryGetValue(a.Handle, out DxfEntity back) && back == insert
                 );
+                DxfEntity path = null;
+                bool again = false;
 
-                if (was.Record == null || was.Record.PathHandle == null || record.PathHandle != null)
+                if (record.PathHandle != null)
                 {
-                    DxfEntity path = null;
-
-                    if (record.PathHandle != null)
+                    copies.TryGetValue(record.PathHandle, out path);
+                }
+                else if (
+                    was.Record?.PathHandle != null
+                    && !taken.Contains(was.Record.PathHandle)
+                    && insert
+                        .BlockTransform.Multiply(was.Placed.Inverse(Tolerance.Default))
+                        .IsIdentity(Tolerance.Default)
+                )
+                {
+                    // A path taken into the edit has a new object in its place; one left in the block is still there.
+                    if (
+                        !backs.TryGetValue(was.Record.PathHandle, out path)
+                        && originals.TryGetValue(was.Record.PathHandle, out DxfEntity left)
+                        && !left.IsErased
+                    )
                     {
-                        copies.TryGetValue(record.PathHandle, out path);
+                        path = left;
                     }
 
-                    CadArrays.MoveInto(database, block, host, insert, path as DxfCurve);
+                    again = path != null;
+                }
 
-                    if (was.Record != null)
-                    {
-                        CadArrays.Release(database, was.Record);
-                        written.Add(was.Handle);
-                    }
+                CadArrays.MoveInto(database, block, host, insert, path as DxfCurve);
+
+                if (again && CadArrays.Find(database, insert) is CadArrays.Record tied)
+                {
+                    CadArrays.FollowPath(this, tied, insert);
+                }
+
+                if (was.Record != null)
+                {
+                    CadArrays.Release(database, was.Record);
+                    written.Add(was.Handle);
                 }
             }
 
-            foreach ((string handle, CadArrays.Record record, DxfBlockTableRecord items) in arrays)
+            foreach ((string handle, CadArrays.Record record, DxfBlockTableRecord items, _) in arrays)
             {
                 if (written.Contains(handle))
                 {
@@ -1334,8 +1358,10 @@ namespace OpenCAD2D
             var seenHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var stay = new List<DxfEntity>();
             var saved = new List<KeyValuePair<DxfEntity, DxfEntity>>();
-            // The arrays the block held, with the block of items of each, and the copies of the working set saved back.
-            var arrays = new List<(string Handle, CadArrays.Record Record, DxfBlockTableRecord Items)>();
+            // The arrays the block held, with the block of items and the placing of each, and the copies of the working set
+            // saved back.
+            var arrays =
+                new List<(string Handle, CadArrays.Record Record, DxfBlockTableRecord Items, GeoTransform3 Placed)>();
             var finished = new List<DxfEntity>();
             var backs = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
 
@@ -1344,7 +1370,8 @@ namespace OpenCAD2D
             {
                 if (CadArrays.Find(database, original) is CadArrays.Record record)
                 {
-                    arrays.Add((original.Handle, record, ((DxfBlockReference)original).BlockTableRecord));
+                    var insert = (DxfBlockReference)original;
+                    arrays.Add((original.Handle, record, insert.BlockTableRecord, insert.BlockTransform));
                 }
             }
 
@@ -1444,7 +1471,22 @@ namespace OpenCAD2D
             // open goes into the block as one, on its path where that went there too.
             var working = new HashSet<DxfEntity>(finished);
             TieAsCopied(s, block, saved.Where(p => !(p.Key is DxfBlockReference && working.Contains(p.Key))).ToList());
-            RetieArrays(database, block, arrays, backs, originals, saved);
+            if (save)
+            {
+                // The working set could tie an array to its path where the path was taken into it and nothing was scaled.
+                var taken = new HashSet<string>(
+                    ReadRefEditPairs(database, out _).Select(p => p.Original),
+                    StringComparer.OrdinalIgnoreCase
+                );
+
+                if (!CadArrays.Rigid(inverse, out _))
+                {
+                    taken.Clear();
+                }
+
+                List<KeyValuePair<DxfEntity, DxfEntity>> set = saved.Where(p => working.Contains(p.Key)).ToList();
+                RetieArrays(database, block, arrays, backs, originals, set, taken);
+            }
 
             foreach (DxfEntity added in finished.Concat(made))
             {
