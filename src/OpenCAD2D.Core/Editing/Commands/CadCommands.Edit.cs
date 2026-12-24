@@ -2773,7 +2773,7 @@ namespace OpenCAD2D
             {
                 c.Session.CloseGroup();
                 c.Session.RaiseUndoOption("End");
-                c.Document.EndUndoGroup();
+                c.Document.EndUndoGroup(stepWhereEmpty: true);
                 yield break;
             }
 
@@ -2788,9 +2788,11 @@ namespace OpenCAD2D
             if (c.Input.Is("Back"))
             {
                 c.Session.RaiseUndoOption("Back");
-                bool marked = c.Document.PeekUndoMark(out int mark);
+                // In a group still open UNDO Back goes to a mark of the group or to its start, and asks nothing.
+                bool grouped = c.Document.IsUndoGroupOpen;
+                bool marked = c.Document.PeekUndoMark(out int mark) && (!grouped || c.Document.HasGroupUndoMark);
 
-                if (!marked)
+                if (!marked && !grouped)
                 {
                     yield return ConfirmYesNo("This will undo everything. OK?", "Y");
 
@@ -2814,7 +2816,7 @@ namespace OpenCAD2D
             var names = new List<string>();
             int ops = 0;
 
-            while (c.Document.UndoPosition > mark)
+            while (c.Document.UndoPosition > mark && !c.Document.IsAtUndoGroupStart)
             {
                 string name = c.Document.NextUndoLabel;
 
@@ -2852,7 +2854,11 @@ namespace OpenCAD2D
                 c.Write(string.Join(" ", names));
             }
 
-            if (marked)
+            if (!marked && c.Document.IsUndoGroupOpen)
+            {
+                StoppedAtGroupStart(c, ops);
+            }
+            else if (marked)
             {
                 c.Write("Mark encountered");
             }
@@ -2872,6 +2878,22 @@ namespace OpenCAD2D
                     c.Document.LastUndoBatch = 0;
                 }
             }
+        }
+
+        /// <summary>
+        /// What U and UNDO write where they stop at the start of a group UNDO BEgin left open, as AutoCAD 2021 words it. One that
+        /// took nothing leaves REDO nothing it may put back ("REDO must immediately follow the U or UNDO command.").
+        /// </summary>
+        private static void StoppedAtGroupStart(CadCommandContext c, int taken)
+        {
+            if (taken == 0)
+            {
+                c.Document.LastUndoBatch = 0;
+                c.Document.UndoTookNothingAt = -1;
+            }
+
+            c.Write("Start of Group encountered.");
+            c.Write("Must enter UNDO END to go back further.");
         }
 
         private static IEnumerable<CadPrompt> UndoOne(CadCommandContext c)
@@ -2900,9 +2922,16 @@ namespace OpenCAD2D
             int ops = 0;
             bool ranOut = false;
             bool hitMark = false;
+            bool atGroupStart = false;
 
             for (int i = 0; i < count; i++)
             {
+                if (c.Document.IsAtUndoGroupStart)
+                {
+                    atGroupStart = true;
+                    break;
+                }
+
                 if (c.Document.UndoMarkAtPosition())
                 {
                     ops++;
@@ -2945,11 +2974,22 @@ namespace OpenCAD2D
                 c.Session.WriteOnEchoLine(string.Join(" ", names));
             }
 
+            if (atGroupStart)
+            {
+                StoppedAtGroupStart(c, ops);
+                return;
+            }
+
             if (hitMark)
             {
                 c.Write("Mark encountered");
 
-                if (!c.Document.CanUndo && !c.Document.HasUndoMarkAtPosition && !c.Document.UndoListEnded)
+                if (
+                    !c.Document.CanUndo
+                    && !c.Document.HasUndoMarkAtPosition
+                    && !c.Document.UndoListEnded
+                    && !c.Document.IsUndoGroupOpen
+                )
                 {
                     c.Write("Everything has been undone");
                     c.Document.UndoListEnded = true;

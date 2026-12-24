@@ -147,8 +147,10 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal("nil", Ask(session, "(entmod (given '(\"zzz\")))"));
                 Assert.Equal("nil", Ask(session, "(entmod (given nil))"));
                 Assert.Equal("nil", Ask(session, "(entmod (given (reverse (cdr (reverse other)))))"));
+                // Lines alone, with no marker: taken on a 3DSOLID and changing nothing, nil on a BODY and a REGION (console,
+                // 2026-12-25).
                 Assert.Equal(
-                    "(T T)",
+                    type == "3DSOLID" ? "(T T)" : "(nil T)",
                     Ask(session, "(list (if (entmod (list (cons -1 a) '(1 . \"zzz\"))) T) (equal was (sat a)))")
                 );
                 Assert.Equal("(T T)", Ask(session, "(list (if (entmod (given other)) T) (equal other (sat a)))"));
