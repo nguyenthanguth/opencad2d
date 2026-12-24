@@ -975,7 +975,7 @@ namespace OpenCAD2D
 
             try
             {
-                GeoAabb3 box = entity.GeometricExtents;
+                GeoAabb3 box = CadSolids.ExtentsOf(entity);
 
                 if (box.IsEmpty)
                 {
@@ -2291,6 +2291,11 @@ namespace OpenCAD2D
             if (entity is DxfUnknownEntity mline && mline.DxfName == "MLINE")
             {
                 return "multiline";
+            }
+
+            if (CadSolids.Is(entity))
+            {
+                return entity.Item.Type.ToLowerInvariant();
             }
 
             string name = entity.GetType().Name;

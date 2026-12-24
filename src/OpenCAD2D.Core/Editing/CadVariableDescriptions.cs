@@ -341,6 +341,10 @@ namespace OpenCAD2D
             ["MIRRHATCH"] = "1 mirrors the pattern of a hatch with MIRROR, 0 keeps the pattern as it was.",
             ["FILLMODE"] =
                 "1 fills solids, wide polylines and hatches; 0 draws solids and wide polylines as outlines and hides hatches.",
+            ["ISOLINES"] =
+                "How many lines a curved face of a solid is drawn with, 0 to 2047; REGEN redraws the solids with them.",
+            ["DISPSILH"] =
+                "Kept in the drawing: whether AutoCAD draws the silhouettes of solids in wireframe. Here they are not drawn.",
             ["QTEXTMODE"] = "1 shows text as a plain box to draw quickly, 0 shows the text itself.",
             ["SKETCHINC"] = "The length of one piece of a SKETCH line, in drawing units.",
             ["SKPOLY"] = "What SKETCH makes: 0 lines, 1 a polyline, 2 a spline.",

@@ -765,7 +765,8 @@ namespace OpenCAD2D
 
             // What the conversion of a drawing of R12 said is told with what could not be read.
             lost = lost.Concat(CadR12.Sentences(database)).ToArray();
-            var document = new CadDocument(WithHandles(database), fileName, hasPath) { ReadLosses = lost };
+            var document = new CadDocument(WithHandles(database), fileName, hasPath);
+            document.ReadLosses = lost.Concat(CadSolids.Opened(document.Database, !isDwg, cancellationToken)).ToArray();
 
             // A template opened to be edited keeps its description: QSAVE writes it again, and Save As shows it.
             if (isDwg && CadDrawingFile.IsTemplateName(fileName))
@@ -797,7 +798,12 @@ namespace OpenCAD2D
             DxfDatabase database = AsAutoCadReads(DxfDatabase.Open(stream));
             CadAnnotationScale.EnsureList(database);
             CadCommands.SyncRasterVariablesUnit(database);
-            return new CadDocument(WithHandles(database), name) { ReadLosses = CadR12.Sentences(database) };
+            var document = new CadDocument(WithHandles(database), name);
+            document.ReadLosses = CadR12
+                .Sentences(database)
+                .Concat(CadSolids.Opened(document.Database, true, default))
+                .ToArray();
+            return document;
         }
 
         /// <summary>

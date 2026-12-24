@@ -372,6 +372,17 @@ namespace OpenCAD2D
 
                 switch (entity)
                 {
+                    case DxfUnknownEntity body when CadSolids.Is(body):
+                    {
+                        if (!(CadSolids.BoxOf(body) is GeoAabb3 faces))
+                        {
+                            return BoundsEmpty;
+                        }
+
+                        box = new DisplayBox(faces.Min.X, faces.Min.Y, faces.Max.X, faces.Max.Y);
+                        return IsFiniteBox(box) ? BoundsFinite : BoundsUnbounded;
+                    }
+
                     case DxfBlockReference reference:
                         return ComputeInsertLocalBox(reference, depth, out box);
                     case DxfHatch hatch:

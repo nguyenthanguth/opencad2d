@@ -487,6 +487,27 @@ namespace OpenCAD2D
                 case DxfOle2Frame frame:
                     OleGrips(frame, Add);
                     break;
+                case DxfUnknownEntity body when CadSolids.Is(body) || body.DxfName == "REGION":
+                {
+                    // The points AutoCAD 2021's GetGripPoints gives, seen in plan: any of them drags the whole object.
+                    var shown = new List<GeoPoint3>();
+
+                    foreach (GeoPoint3 point in CadSolids.PointsOf(body))
+                    {
+                        if (
+                            !shown.Exists(p =>
+                                new GeoPoint2(p.X, p.Y).IsEqualTo(new GeoPoint2(point.X, point.Y), Tolerance.Default)
+                            )
+                        )
+                        {
+                            shown.Add(point);
+                            Add(CadGripKind.Insertion, point.X, point.Y);
+                        }
+                    }
+
+                    break;
+                }
+
                 case DxfUnknownEntity mline when CadMlineEdit.IsMline(mline) && IsPlan(mline.MlineNormal()):
                     // A grip at each vertex of the line the multiline is drawn on, as AutoCAD 2021's GetGripPoints gives them.
                     foreach (GeoPoint3 vertex in new DxfMlineBuilder(mline).Points)

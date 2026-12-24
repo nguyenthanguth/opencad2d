@@ -5368,8 +5368,13 @@ and works in the Block Editor. A command that opens a dialog in AutoCAD asks on 
 A 3DSOLID, a BODY, a REGION and a plane or NURBS surface go with the editing commands as in AutoCAD 2021: MOVE, COPY, ROTATE,
 SCALE, MIRROR, MIRROR3D, ALIGN, the arrays, STRETCH, BLOCK, WBLOCK, REFEDIT, EXPLODE and BURST of a reference scaled alike,
 `-INSERT *name`, PASTECLIP, PASTEBLOCK, PASTEORIG, CHSPACE and NCOPY. A solid 60 by 40 by 30 scaled by 2 is 120 by 80 by 60.
-They are not drawn, so no window or pick takes them: they are selected by ALL, L, P, by a filter or before the command, and
-STRETCH moves one selected so whole.
+They are drawn by their wires, as [display](display.md#solids-and-surfaces) says, and are picked, snapped and measured by them.
+STRETCH moves the whole of one with any of its grip points in the window (one corner of a box is enough; a window over an edge
+alone, with no point in it, moves nothing), and one selected without a window. A solid has the grips AutoCAD 2021 gives it: the
+ends of its edges, the centres of its whole circles and ellipses, the apex of a cone and the centre of a whole sphere or torus
+(a box its eight corners, a cylinder its two centres, a cone the centre of its base and its apex, two spheres in one solid two
+centres), each moving the whole solid; a REGION and a plane surface have their corners the same way, and any other surface one
+grip, at the centre of its box.
 
 An extruded, revolved, lofted or swept surface cannot be moved yet, nor can a solid whose drawing holds no data of its shape.
 A command does the other objects and says which it left: `2 objects cannot be moved (EXTRUDEDSURFACE 1, SWEPTSURFACE 1):
@@ -5378,8 +5383,6 @@ point; WBLOCK with Delete keeps in the drawing what the DWG does not hold (`1 ob
 hold it whole.`), a surface or a reference of a block that holds one. A block holding one keeps its objects as they stand (BLOCK, above), and EXPLODE leaves whole a
 reference it would take such an object from, as it does one scaled unlike along its axes that holds a solid, which AutoCAD
 2021 explodes without the solid (`3 were not able to be exploded.`).
-
-A DWG's surfaces are not read: they stay where they are in it, and are left out of a DXF saved from it, as said on saving.
 
 ## User coordinate systems
 
@@ -6411,8 +6414,9 @@ The row "Text override" of a dimension is set as in AutoCAD: `<>` stands for the
 and one undo takes it back. On a model drawing the edit goes through its owner as a hand edit (see
 [Owners](owners.md#what-a-model-drawing-makes-of-each)).
 
-These kinds have AutoCAD 2021's rows too, each set the same way. A kind not in the list above or below (a 3D solid, a
-mesh or a surface) shows the General group alone:
+These kinds have AutoCAD 2021's rows too, each set the same way. A 3D solid, a body or a surface shows also the lower and upper
+corners of its box and, a 3D solid, its Solid History; a kind not in the list above or below (a mesh) shows the General group
+alone:
 
 | Kind | Rows that can be set | Read only |
 |---|---|---|

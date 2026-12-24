@@ -643,7 +643,7 @@ namespace OpenCAD2D.Lisp
 
                 using (NeedsFonts(entity) ? Measuring() : null)
                 {
-                    box = CadDefinitionWords.Shown(entity).GeometricExtents;
+                    box = CadSolids.ExtentsOf(CadDefinitionWords.Shown(entity));
                 }
             }
             catch (InvalidOperationException)

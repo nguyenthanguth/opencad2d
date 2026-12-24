@@ -47956,6 +47956,48 @@
         <member name="M:GeometryHelper.Dwg.DwgDxfWriter.Fixed(System.Boolean,System.UInt64,System.Int32)">
             <summary>The number <paramref name="digits"/> over ten to the power of <paramref name="scale"/> as decimal text, the zeros at the end cut.</summary>
         </member>
+        <member name="T:GeometryHelper.Dwg.DwgEmbeddedCurve">
+            <summary>
+            The curve or point an extruded, revolved, lofted or swept surface keeps as what it was made from (its profile, cross
+            sections, guides and path), in the bits DXF gives under 90 and 310, and moved by a transformation that scales alike,
+            as AutoCAD 2021 moves it. The layouts were measured from AutoCAD's files: the bits are those of the entity's own data
+            in a DWG, but that a line is two points and its normal, a circle and an arc have no thickness, and a helix has no
+            spline; they are padded to a whole byte with the bits of CC.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgEmbeddedCurve.Moved(System.Boolean,System.Int32,System.Byte[],System.Int32,System.Boolean,GeometryHelper.Dwg.DwgEmbeddedCurve.Similarity)">
+            <summary>
+            Moves the data of an embedded entity of <paramref name="type"/>; the arcs of the path of a swept surface
+            (<paramref name="path"/>) keep the way they run. Null where the type is not known, or the data written back
+            unmoved are not the data given: nothing is then known of them.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgEmbeddedCurve.Has2013Layout(System.String)">
+            <summary>Whether a version of drawing, as AC1027, writes the data of R2013 on.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgEmbeddedCurve.Retarget(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Boolean,System.Boolean)">
+            <summary>
+            Gives the curves among the groups of a surface's class the layout of the data of R2013 on, or that of R2010 and
+            before: they differ for a spline alone, which has flags and the choice of knots from R2013, as AutoCAD 2021
+            writes it saved in either. False where one cannot be given it, a spline through fit points by square roots or
+            even knots, which R2010 has no room for.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgEmbeddedCurve.Bytes(System.Collections.Generic.IReadOnlyList{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32,System.Int32)">
+            <summary>The bytes of a run of groups 310, or null where they are not hexadecimal.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgEmbeddedCurve.AddData(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Byte[])">
+            <summary>
+            The count of the bits (90) and the data (310) of a curve: AutoCAD writes one byte of CC after the bytes of the
+            bits, 127 bytes a group.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgEmbeddedCurve.Rewritten(System.Int32,System.Byte[],System.Int32,System.Boolean,System.Boolean,GeometryHelper.Dwg.DwgEmbeddedCurve.Similarity,System.Boolean)">
+            <summary>The data read and written again, moved where <paramref name="by"/> is given.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dwg.DwgEmbeddedCurve.Similarity">
+            <summary>A transformation that scales alike in every direction.</summary>
+        </member>
         <member name="T:GeometryHelper.Dwg.DwgFileWriter">
             <summary>
             Writes the DWG file of a DXF drawing: the header variables, the classes, the objects with their map, the small
@@ -48067,6 +48109,9 @@
             here: the table takes the handle B where the drawing has none, as AutoCAD gives it, and the headers the next
             handles past every one the drawing names, in the order of the viewports' numbers.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgFileWriter.TiesWrittenObjects(GeometryHelper.Dwg.DwgRecord)">
+            <summary>Whether a DIMASSOC has a point whose objects are all written.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgFileWriter.PointersAreWritten(GeometryHelper.Dwg.DwgRecord,System.Int32,System.String,System.Boolean)">
             <summary>Whether the pointers of the groups of <paramref name="code"/> past the marker <paramref name="after"/> (none: all) are to written objects; the first only where <paramref name="first"/> is set.</summary>
@@ -49628,6 +49673,13 @@
             hatch, with the angles of the hatch.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadPersSubentManager">
+            <summary>
+            An ACDBPERSSUBENTMANAGER, which the named object dictionary holds as ACAD_PERSUBENTMGR beside solids and surfaces:
+            whole numbers to the end of its data, such as 2, 0, 2, 20, 0 and 0, as AutoCAD's DXF gives them. Left out, that
+            entry names no object, and AutoCAD's AUDIT of the DXF reports it as permanently erased.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocPersSubentManager">
             <summary>
             An ACDBASSOCPERSSUBENTMANAGER, which AutoCAD keeps beside solids: whole numbers to the end of its data, among them
@@ -50477,6 +50529,12 @@
             rotated dimension type (71), and one AcDbOsnapPointRef per set bit in bits 0..3.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TiedPoints(GeometryHelper.Dwg.DwgGroups,System.Collections.Generic.HashSet{System.UInt64},System.Collections.Generic.List{System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}})">
+            <summary>
+            The bits of the points of a DIMASSOC to be written, and their references added to <paramref name="kept"/>: a point
+            that names an object not written is left out, and so is one with a last point that does.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.IsSurface(System.String)">
             <summary>Whether <paramref name="type"/> is the DXF name of one of the seven surfaces.</summary>
         </member>
@@ -50486,7 +50544,8 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SurfaceEntities(GeometryHelper.Dwg.DwgGroups)">
             <summary>
             The entities of the groups of a class of surface: the code (90, 91 or 92) with the type, 90 with the count of the
-            bits, then the bits under 310. Null where one holds fewer bytes than its bits, or lacks the count.
+            bits, then the bits under 310. Null where one holds fewer bytes than its bits, or is kept as ACIS text, as a REGION
+            is: a loft written without that cross section would be another loft.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SurfaceDataIsWritable(GeometryHelper.Dwg.DwgRecord)">
@@ -50856,6 +50915,11 @@
             dictionary of a style of R2013 and before and its record of the display name and the flags.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WritePersSubentManager">
+            <summary>
+            An ACDBPERSSUBENTMANAGER: its whole numbers (90) in their order.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteAssocPersSubentManager">
             <summary>
             An ACDBASSOCPERSSUBENTMANAGER: its whole numbers (90) and reals (40) in their order, then its yes or no (290), as
@@ -50967,6 +51031,18 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgRawObject.OnLayer(System.UInt64)">
             <summary>The same entity on the layer of the handle <paramref name="layer"/>, everything else shared.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgRawObject.Makes(System.UInt64)">
+            <summary>
+            Whether it is the dependency (ACDBASSOCDEPENDENCY) of the action that makes the entity of a handle: its second flag
+            says the action writes what it depends on, its first handle.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgRawObject.WithLengthsScaled(System.Double)">
+            <summary>
+            The same action (ACDBASSOCACTION), or body of one, with the lengths among its values scaled, those whose unit is 1;
+            itself where it holds none. An action holds its values from version 2 on, the version of R2013, its body before.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgRawObject.AddNamedHandles(System.Collections.Generic.HashSet{System.UInt64})">
             <summary>
@@ -51459,6 +51535,13 @@
         <member name="F:GeometryHelper.Dwg.DwgSat.ExactTail">
             <summary>The exact spline surface that ends the subtypes of a spline swept, extruded or turned along a curve.</summary>
         </member>
+        <member name="F:GeometryHelper.Dwg.DwgSat.LoftSection">
+            <summary>
+            One cross section, guide or path of a loft: the count of its curves (2 for a path of a line and an arc), each with
+            the surface and curve on it that it keeps, its law and the direction it takes where it has one, then the curve they
+            make together and the splines of the last.
+            </summary>
+        </member>
         <member name="F:GeometryHelper.Dwg.DwgSat.Subtypes">
             <summary>The subtypes a spline curve or surface holds between braces, each by its name: AutoCAD's names of R2004 and those of R2007 on.</summary>
         </member>
@@ -51467,6 +51550,12 @@
         </member>
         <member name="F:GeometryHelper.Dwg.DwgSat.Curves">
             <summary>The curves a subtype holds in line, each by its name.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgSat.Deepest">
+            <summary>
+            How many subtypes deep one is read: the deepest of 1 527 bodies of AutoCAD went three, and a made-up text of a thousand
+            levels ended the program with its stack full.
+            </summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgSat.Head">
             <summary>The bytes that start every SAB.</summary>
@@ -51708,8 +51797,9 @@
             <summary>
             Between the forms of R2004 and R2007: the names of the exact curve and surface and the parametric curve of intersection
             change (exactcur, exactsur, parcur, exppc to exact_int_cur, exact_spl_sur, par_int_cur, exp_par_cur), the first and the
-            third hold a whole number of nought before what they ended with, and the surface the number 22600 at its head and a
-            word that says it is unextended at its tail. False for the others, whose forms are not known.
+            third hold a whole number of nought before what they ended with, the surface the number 22600 at its head and a
+            word that says it is unextended at its tail, and a helix (helixintcur, helix_int_cur) the axis it rises along and
+            the two surfaces and two parameter curves it has none of. False for the others, whose forms are not known.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgSat.Newer(System.String)">
@@ -51726,9 +51816,9 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgSat.Numbers(System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token},System.Boolean)">
             <summary>
-            Between the forms of R2007 and R2010: the curves of intersection of the exact, interpolated and parametric kinds carry
-            the number of their version after their name (22600), and the exact curve two words that say it is unextended before its
-            closing brace.
+            Between the forms of R2007 and R2010: the curves of intersection of the exact, interpolated and parametric kinds and
+            the helices carry the number of their version after their name (22600), which in a helix of R2007 makes AutoCAD 2021
+            refuse the file, and the exact curve two words that say it is unextended before its closing brace.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgSat.EdgeEnds(System.Collections.Generic.List{System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token}},System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token},System.Boolean,System.Boolean)">
@@ -53350,7 +53440,13 @@
             <summary>The straight distance, AutoCAD's Aligned (BLOCKALIGNEDCONSTRAINTPARAMETER).</summary>
         </member>
         <member name="F:GeometryHelper.Dxf.DxfConstraintParameterType.Radial">
-            <summary>The radius of an arc or a circle, AutoCAD's Radius (BLOCKRADIALCONSTRAINTPARAMETER): read, not made or changed.</summary>
+            <summary>The radius of an arc or a circle, AutoCAD's Radius (BLOCKRADIALCONSTRAINTPARAMETER).</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfConstraintParameterType.Angular">
+            <summary>An angle at a vertex, from a first point anticlockwise to a second, AutoCAD's Angular (BLOCKANGULARCONSTRAINTPARAMETER).</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfConstraintParameterType.Diametric">
+            <summary>The diameter of an arc or a circle, AutoCAD's Diameter (BLOCKDIAMETRICCONSTRAINTPARAMETER).</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfGeometricConstraintType">
             <summary>A geometric constraint of a dynamic block, as AutoCAD's GEOMCONSTRAINT names them.</summary>
@@ -53401,6 +53497,9 @@
             does not change it.
             </remarks>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockConstraintParameter.Vertex">
+            <summary>Gets the vertex an angle is measured at; null of another parameter.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfBlockConstraintParameter.Block">
             <summary>The block the parameter is of.</summary>
         </member>
@@ -53441,7 +53540,10 @@
             <summary>Gets the expression of the parameter's variable as the parameters manager shows it, as <c>100</c> or <c>Width*0.5</c>.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfBlockConstraintParameter.Distance">
-            <summary>Gets the distance the parameter measures, the value every INSERT of the block shows until its property is set.</summary>
+            <summary>
+            Gets what the parameter measures, the value every INSERT of the block shows until its property is set: a length, or of
+            an angle parameter the angle in radians, from the base point the way its arc goes.
+            </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfBlockFlipParameter">
             <summary>
@@ -53597,7 +53699,8 @@
             <summary>
             Makes the column of the distance of a constraint parameter, its connection UpdatedDistance: each row gives the
             distance, above the point tolerance and of the parameter's value set where it has one, and the block's constraints
-            are solved at it.
+            are solved at it. The column of an angular one gives its angle in radians, its connection UpdatedAngle: AutoCAD 2021
+            set a lookup's row of an angle by that connection and did nothing by UpdatedDistance.
             </summary>
             <param name="parameter">One of <see cref="P:GeometryHelper.Dxf.DxfBlockTableRecord.ConstraintParameters"/>.</param>
             <returns>The column.</returns>
@@ -54024,7 +54127,8 @@
             <summary>
             Makes the column of the distance of a constraint parameter, its connection UpdatedDistance as AutoCAD writes it: each
             row gives the distance, above the point tolerance and of the parameter's value set where it has one. Its
-            <see cref="P:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.Kind"/> reads <see cref="F:GeometryHelper.Dxf.DxfBlockPropertiesTableColumnKind.Other"/>.
+            <see cref="P:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.Kind"/> reads <see cref="F:GeometryHelper.Dxf.DxfBlockPropertiesTableColumnKind.Other"/>. The column of an angular one gives its
+            angle in radians, its connection UpdatedAngle and its kind <see cref="F:GeometryHelper.Dxf.DxfBlockPropertiesTableColumnKind.Angle"/>.
             </summary>
             <param name="parameter">One of <see cref="P:GeometryHelper.Dxf.DxfBlockTableRecord.ConstraintParameters"/>.</param>
             <returns>The column.</returns>
@@ -54649,6 +54753,52 @@
             <param name="grips">The grips it is shown with: 0, 1 or 2.</param>
             <returns>The parameter.</returns>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddRadialConstraintParameter(System.String,System.String,GeometryHelper.Dxf.DxfConstraintReference,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet,System.Int32)">
+            <summary>
+            Adds a radius constraint parameter, as AutoCAD's BCPARAMETER Radial: the radius of an arc or a circle of the block, a
+            dynamic property of every INSERT of the block. See <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddHorizontalConstraintParameter(System.String,System.String,GeometryHelper.Dxf.DxfConstraintReference,GeometryHelper.Dxf.DxfConstraintReference,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet,System.Int32)"/> for the name, the
+            value set, the grips and what is refused.
+            </summary>
+            <param name="name">The name of the parameter.</param>
+            <param name="description">The description of the property; null or empty for none.</param>
+            <param name="arcOrCircle">The arc or the circle itself, <see cref="M:GeometryHelper.Dxf.DxfConstraintReference.Object(GeometryHelper.Dxf.DxfEntity)"/>.</param>
+            <param name="labelOffset">How far the label of the dimension stands from the centre.</param>
+            <param name="valueSet">The values the radius may take; null for any.</param>
+            <param name="grips">The grips it is shown with: 0, 1 (on the curve) or 2 (at the centre too).</param>
+            <returns>The parameter.</returns>
+            <remarks>A circle of radius 20 with R on it, R set to 30 on an INSERT, is drawn with radius 30 about its centre.</remarks>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddDiametricConstraintParameter(System.String,System.String,GeometryHelper.Dxf.DxfConstraintReference,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet,System.Int32)">
+            <summary>
+            Adds a diameter constraint parameter, as AutoCAD's BCPARAMETER Diameter: the diameter of an arc or a circle of the
+            block. See <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddRadialConstraintParameter(System.String,System.String,GeometryHelper.Dxf.DxfConstraintReference,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet,System.Int32)"/>.
+            </summary>
+            <param name="name">The name of the parameter.</param>
+            <param name="description">The description of the property; null or empty for none.</param>
+            <param name="arcOrCircle">The arc or the circle itself, <see cref="M:GeometryHelper.Dxf.DxfConstraintReference.Object(GeometryHelper.Dxf.DxfEntity)"/>.</param>
+            <param name="labelOffset">How far the label of the dimension stands from the centre.</param>
+            <param name="valueSet">The values the diameter may take; null for any.</param>
+            <param name="grips">The grips it is shown with: 0, 1 or 2.</param>
+            <returns>The parameter.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddAngularConstraintParameter(System.String,System.String,GeometryHelper.Dxf.DxfConstraintReference,GeometryHelper.Dxf.DxfConstraintReference,GeometryHelper.Dxf.DxfConstraintReference,System.Double,System.Int32)">
+            <summary>
+            Adds an angle constraint parameter between three points, as AutoCAD's BCPARAMETER Angular 3Point: the angle at the
+            vertex from the first point anticlockwise to the second, a dynamic property of every INSERT of the block, in radians
+            there and in degrees in the parameter's <see cref="P:GeometryHelper.Dxf.DxfBlockConstraintParameter.Expression"/>. A value set turns the
+            second point about the vertex, its distance from it kept, or the first where another parameter's base point is at
+            the second or a distance parameter is at other than the block's own value, as AutoCAD 2021 turns them.
+            </summary>
+            <param name="name">The name of the parameter.</param>
+            <param name="description">The description of the property; null or empty for none.</param>
+            <param name="vertex">The point the angle is at.</param>
+            <param name="basePoint">The point the angle is measured from.</param>
+            <param name="endPoint">The point it is measured to.</param>
+            <param name="labelRadius">The radius of the dimension's arc, above nought.</param>
+            <param name="grips">The grips it is shown with: 0, 1 (at the end point) or 2.</param>
+            <returns>The parameter.</returns>
+            <remarks>Lines from (0, 0) to (100, 0) and to (70, 70) with A on their three points, A set to pi / 2, have the second run to (0, 99).</remarks>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddGeometricConstraint(GeometryHelper.Dxf.DxfGeometricConstraintType,GeometryHelper.Dxf.DxfConstraintReference[])">
             <summary>
             Puts a geometric constraint on the geometry of the block, as AutoCAD's GEOMCONSTRAINT: two points (or a point and a
@@ -54671,7 +54821,6 @@
         <member name="P:GeometryHelper.Dxf.DxfBlockTableRecord.ConstraintParameters">
             <summary>
             Gets the constraint parameters of the block, in the order of their nodes in its graph; empty where it has none.
-            Horizontal, vertical, aligned and radial ones are listed; angular and diametric ones are not yet.
             </summary>
             <exception cref="T:System.NotSupportedException">Thrown when the block's constraints hold what the library cannot read.</exception>
         </member>
@@ -57384,6 +57533,12 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.MoveUnreadToLayer(System.String,System.String)">
             <summary>Puts the entities not read that are on one layer on another, as AutoCAD's LAYMRG does.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.ScaleUnreadActionOf(System.UInt64,System.Double)">
+            <summary>
+            Scales the lengths the actions not read keep for the entity they make, as <see cref="M:GeometryHelper.Dxf.DxfFile.ScaleSurfaceAction(GeometryHelper.Dxf.DxfItem,System.Double)"/>
+            does those of a DXF: a DWG keeps the network of its associative surfaces unread.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.SaveState(System.IO.Stream)">
             <summary>
@@ -70280,6 +70435,12 @@
             whether no way to move the geometry that meets them, from where the block has it, changes it.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.DeterminesRadius(System.String,System.Int32)">
+            <summary>Whether the constraints fix the radius of an arc's or a circle's node already, as <see cref="M:GeometryHelper.Dxf.DxfBlockConstraints.Determines(System.String,System.Int32,System.Int32,System.Int32,System.Int32,System.Double[])"/> says of a distance.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.DeterminesAngle(System.String,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>Whether the constraints fix the angle at a point from a second point to a third already, each given as in <see cref="M:GeometryHelper.Dxf.DxfBlockConstraints.Determines(System.String,System.Int32,System.Int32,System.Int32,System.Int32,System.Double[])"/>.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.FixedBy(System.Collections.Generic.List{System.Func{System.Double[],System.Double}},System.Double[],System.Double[])">
             <summary>
             Whether the equations leave no way to move the unknowns along a gradient. Only the equations joined to the unknowns it
@@ -70325,6 +70486,62 @@
             the lowest of two as far left (review of cp1: 48 of 48 boxes of a Width and a Height, whatever the order they were
             made, named or drawn in).
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Arm(GeometryHelper.Dxf.DxfBlockConstraints.Rule,System.Double[],System.Boolean)">
+            <summary>
+            What an angular parameter keeps of the geometry of its constraint: one arm, the first or the second, whole; the other
+            line's end at the vertex, or the vertex; and the other's length. AutoCAD 2021 set the angle of two lines of 100 and 99
+            by turning the second about their common end, its length kept.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Second(GeometryHelper.Dxf.DxfBlockConstraints.Rule,GeometryHelper.Geometry.GeoPoint3)">
+            <summary>Whether the base point of an angle stands on the second of its two arms, as the block itself is drawn.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Far(GeometryHelper.Dxf.DxfBlockConstraints.Rule,GeometryHelper.Dxf.DxfBlockConstraints.Node,System.Double[])">
+            <summary>The end (0 the start, 1 the end) of a line of an angle farther from where the two cross.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Tip(GeometryHelper.Dxf.DxfBlockConstraints.Rule,System.Boolean,System.Double[])">
+            <summary>The far end of the first or the second arm of an angle.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfBlockConstraints.Elbow">
+            <summary>An angle that changes: which of its arms its base point is on, and what stands about it.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockConstraints.Elbow.Second">
+            <summary>Whether the second arm stands first, the first arm turned about the vertex, and not the other way round.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockConstraints.Elbow.Held">
+            <summary>Whether another parameter's base point holds the far end of the arm the base point is not on.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockConstraints.Elbow.Linked">
+            <summary>Whether another line ends at the far end of an arm, so that what turns carries more than the arm.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockConstraints.Elbow.Either">
+            <summary>
+            Whether either arm may stand: other parameters' base points hold both, or a distance from the vertex was set
+            to other than the block's own. AutoCAD 2021 then turned the one or the other, by no rule its answers show.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockConstraints.Elbow.Pinned">
+            <summary>Whether a distance from the vertex along the arm the base point is not on holds the vertex.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Elbows(System.Double[],System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.IDictionary{System.String,GeometryHelper.Geometry.GeoPoint3})">
+            <summary>
+            The angles that change. AutoCAD 2021 kept the arm of the base point and turned the other, but turned the first where
+            another parameter has its base point at the other's far end, or where any distance of the block, of a line apart too,
+            is at other than the block's own value, unless a base point holds the first's far end (review of cp1).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Turned(GeometryHelper.Dxf.DxfBlockConstraints.Rule,System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.IDictionary{System.String,GeometryHelper.Geometry.GeoPoint3},GeometryHelper.Geometry.GeoPoint3@)">
+            <summary>Whether a rule is an angle that changes, of a parameter with a base point.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Lengths(GeometryHelper.Dxf.DxfBlockConstraints.Elbow,System.Double[])">
+            <summary>The far end of the base point's arm and the lengths of both, kept, the vertex free to move.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Way(GeometryHelper.Dxf.DxfBlockConstraints.Rule,System.Boolean,System.Double[])">
+            <summary>From the vertex of an angle to the far end of the first or the second of its arms.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Lengths(GeometryHelper.Dxf.DxfBlockConstraints.Rule,System.Double[])">
+            <summary>The lengths of the two arms of an angle, kept.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Step(System.Double[],System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.IDictionary{System.String,GeometryHelper.Geometry.GeoPoint3},System.Collections.Generic.IReadOnlyList{System.String})">
             <summary>The geometry at the values after, from where it is at the values before.</summary>
@@ -70388,8 +70605,13 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Tangent(GeometryHelper.Dxf.DxfBlockConstraints.Node,GeometryHelper.Dxf.DxfBlockConstraints.Node,System.Double[],System.Collections.Generic.List{System.Func{System.Double[],System.Double}})">
             <summary>A tangency: the centre of an arc or a circle as far from a line as its radius, on the side it is; two arcs or circles apart by the sum of their radii, or by the difference, as they touch.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Reading(System.Double,System.Double)">
-            <summary>How an angle constraint reads the angle from its first line to its second: the one of the readings that gives its value at the block's own geometry.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Reading(System.Double,System.Double,System.Int32)">
+            <summary>
+            How an angle constraint reads the angle from its first line to its second: as its sector says (0 anticlockwise, 2
+            clockwise, 3 and 1 the same with one line turned round), or, where that does not give its value at the block's own
+            geometry, the first of the readings that does. The value alone does not tell at a right angle or a straight one:
+            an angle of 270 is as far anticlockwise as it is clockwise from the opposite way.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Newton(System.Collections.Generic.List{System.Func{System.Double[],System.Double}},System.Double[])">
             <summary>
@@ -70413,6 +70635,12 @@
             The singular value decomposition of a matrix of the rows given, its columns given, by one-sided Jacobi rotations of
             its columns: the columns left as the left singular vectors times their values, the values and the right singular
             vectors.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Parts(System.Double[][],System.Int32)">
+            <summary>
+            The columns of a matrix of the rows given in the sets that hang together, two columns by a row neither has nought
+            in: each set's columns and rows, both from the least up, the sets by their least column.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfBlockConstraints.Decomposition">
@@ -70469,6 +70697,16 @@
             of a distance the constraint's two points, in the order the parameter's own are; of a radius the centre and the point
             of the arc the parameter's own end shows the way to.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.PlacesAngle(GeometryHelper.Dxf.DxfBlockConstraints.Dimension,GeometryHelper.Dxf.DxfBlockConstraints.Solution,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3@,GeometryHelper.Geometry.GeoPoint3@,GeometryHelper.Geometry.GeoPoint3@)">
+            <summary>
+            The vertex and the two points an angular parameter shows at a solution, from its own: the vertex where the two lines
+            of the constraint cross, or its first point; each point as far from the vertex as the parameter's own, along the line
+            or towards the point it stands on in the block.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Crossing(GeometryHelper.Dxf.DxfBlockConstraints.Rule,System.Double[])">
+            <summary>Where the two lines of an angle constraint cross; the start of the first where they run alike.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfBlockConstraints.Solution">
             <summary>The geometry solved: the unknowns, and the writing of them into the copies of the block's entities.</summary>
@@ -71164,6 +71402,18 @@
         <member name="M:GeometryHelper.Dxf.DxfConstraintSheet.Distance(GeometryHelper.Dxf.DxfConstraintSheet.Node,GeometryHelper.Dxf.DxfConstraintSheet.Node,System.Double[],System.String,System.String)">
             <summary>A distance from a point to another, along a direction or straight (null), of a value and a parameter by their dependencies.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintSheet.Radius(GeometryHelper.Dxf.DxfConstraintSheet.Node,System.Boolean,System.String,System.String)">
+            <summary>A radius or a diameter of an arc or a circle, of a value and a parameter by their dependencies.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintSheet.Angle(GeometryHelper.Dxf.DxfConstraintSheet.Node,GeometryHelper.Dxf.DxfConstraintSheet.Node,GeometryHelper.Dxf.DxfConstraintSheet.Node,System.Double[],System.Double[],System.Double[],System.String,System.String)">
+            <summary>
+            The angle at a point anticlockwise from a first point to a second, of a value and a parameter by their dependencies.
+            An arm no line of the group runs along, through its point and the vertex both, has a construction line of its own,
+            as AutoCAD 2021 ties one: without it, it took the value set and moved nothing. The sector is 0 where the two lines
+            run alike from the vertex and 3 where one of them runs towards it, as AutoCAD writes them; with the other it took
+            the value and moved nothing as well.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfConstraintSheet.Ensure(GeometryHelper.Dxf.DxfEntity,System.Int32)">
             <summary>
             The node of geometry of an entity (or a segment of a polyline), made where the group has none, with the points AutoCAD
@@ -71224,6 +71474,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfConstraintSheet.Variables">
             <summary>The network's variables, in its order.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintSheet.RemoveArms(System.Int32,System.Int32)">
+            <summary>The construction lines through a vertex and a point that no angle left is measured along, with what tied them.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfConstraintSheet.RemoveDimension(GeometryHelper.Dxf.DxfItem)">
             <summary>
@@ -72395,7 +72648,7 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param.Records(System.Double[],System.Double[])">
             <summary>The records of the cache the parameter gives, at the value given, carried by the move given (in x and y), or by none where it is null.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param.TwoPoints(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.String,System.String,System.String)">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param.TwoPoints(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.String,System.String,System.String,System.String)">
             <summary>The base point and the end point of a parameter of two points, read; refused where they cannot be read or its distance is measured from its middle.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param.FlagsOf(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Int32)">
@@ -72426,6 +72679,18 @@
             network it drives; and its two points as the last solution of the constraints placed them, where one did.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Dimensional.Angular">
+            <summary>Whether it is an angular parameter, its value an angle in radians from its base point round its vertex to its end point, the way its arc goes.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Dimensional.Turns">
+            <summary>Whether it is an angular parameter the library sets: of no value set.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Dimensional.Vertex">
+            <summary>The vertex of an angular parameter, the block's own.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Dimensional.PlacedVertex">
+            <summary>The vertex of an angular parameter as the last solution placed it, where one did.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Dimensional.Mirrored">
             <summary>Whether a flip has mirrored the parameter's points: its record's normal is then up (0, 0, 1), as AutoCAD 2021 wrote DoorWidth's flipped.</summary>
         </member>
@@ -72434,6 +72699,12 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Dimensional.Take(System.Double,System.Double)">
             <summary>A value, in the INSERT's units (the block's scaled), taken to the value set, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Distance(System.Double,System.Double,System.Double)"/> says.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Dimensional.TakeAngle(System.Double,System.String)">
+            <summary>
+            An angle in radians, taken into a turn and to the value set, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.AngleOfConstraint(System.Double,System.Double)"/> says:
+            AutoCAD 2021 read 5.283185 of an angular constraint parameter set to -1 and 0.216815 of one set to 6.5.
+            </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed">
             <summary>
@@ -72447,6 +72718,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Of(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Int32,System.Int32,System.Int32)">
             <summary>The set of a subclass of a parameter, of the codes of its flags, its minimum and its count.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.AllTurn">
+            <summary>Whether the set bounds no angle of a turn: no list, no increment, no minimum above nought, and no maximum below a turn, as AutoCAD 2021 keeps the angular parameters it makes, from 0 to 6.283185.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Distance(System.Double,System.Double,System.Double)">
             <summary>
@@ -72474,6 +72748,19 @@
             <see cref="P:GeometryHelper.Tolerance.Default"/>, to the one behind the angle asked, clockwise, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Tie(System.Double,System.Double,System.Double)"/> says. The block's
             own angle is one of a list written without it, as AutoCAD 2021 took 0.3 and 315 degrees to the own 0 of the list 90,
             180 (plugin D26b). Read into a turn.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Admits(System.Double)">
+            <summary>Whether the minimum and the maximum, where the set has them, hold the block's own angle.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.AngleOfConstraint(System.Double,System.Double)">
+            <summary>
+            An angle of an angular constraint parameter, taken into a turn, taken to the value set: as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Angle(System.Double,System.Double)"/>,
+            but the steps of an increment (flags 4) count from the block's own angle, not from the minimum, and the nearest
+            round the circle of those within the minimum and the maximum is taken. Of steps of 20 degrees from 30 to 120 and
+            an own 45, AutoCAD 2021 took 100 to 105 and 25 to 45; it took 359 of 360 values, of 30 lists, ranges and steps at
+            random, as this does, the other one a tie, which it takes by its rounding (185 of 360 ties to the step nearer the
+            own angle).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Tie(System.Double,System.Double,System.Double)">
@@ -72745,8 +73032,8 @@
         <member name="T:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Sheet">
             <summary>
             A block properties table: its node's id and its table (<see cref="T:GeometryHelper.Dxf.DxfPropertiesTable"/>), each column of a parameter
-            the library works out (a linear, a polar or a constraint parameter's distance, an XY parameter's distances, a polar or
-            a rotation parameter's angle, a point parameter's x and y), of a user parameter (UserVariable), of the visibility state
+            the library works out (a linear, a polar or a constraint parameter's distance, an XY parameter's distances, a polar,
+            a rotation or an angular constraint parameter's angle, a point parameter's x and y), of a user parameter (UserVariable), of the visibility state
             (VisibilityState, plugin D26b) or of an attribute definition of the block, as AutoCAD 2021 set them (plugin D26); a
             row that changes a constraint parameter's distance has the constraints solved at it.
             </summary>
@@ -72835,11 +73122,14 @@
         <member name="T:GeometryHelper.Dxf.DxfDynamicBlockWriter.Spot">
             <summary>A point, or a piece of geometry, a constraint is put on, resolved in the block's plane.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddConstraint(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfConstraintParameterType,System.String,System.String,GeometryHelper.Dxf.DxfConstraintReference,GeometryHelper.Dxf.DxfConstraintReference,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet,System.Int32)">
+        <member name="T:GeometryHelper.Dxf.DxfDynamicBlockWriter.Measure">
+            <summary>What a constraint parameter to be written measures: the points it is put between and the value there.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddConstraint(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfConstraintParameterType,System.String,System.String,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfConstraintReference},System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet,System.Int32)">
             <summary>
-            Writes a constraint parameter: the geometry of its two points and their points in the constraint group, the variable of
-            its value with the group's dependency on it, the parameter's node, the group's dependency on the parameter, the distance
-            that ties the four, its grips and their edges. Everything is checked before anything is written.
+            Writes a constraint parameter: the geometry it measures and its points in the constraint group, the variable of its
+            value with the group's dependency on it, the parameter's node, the group's dependency on the parameter, the dimensional
+            constraint that ties them, its grips and their edges. Everything is checked before anything is written.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddGeometric(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfGeometricConstraintType,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfConstraintReference})">
@@ -72848,8 +73138,8 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Off(GeometryHelper.Dxf.DxfDynamicBlockWriter.Spot,GeometryHelper.Geometry.GeoPoint2)">
             <summary>How far a point lies off the straight line of a piece of line, to its left.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Refuse(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfConstraintSheet,GeometryHelper.Dxf.DxfDynamicBlockWriter.Spot,GeometryHelper.Dxf.DxfDynamicBlockWriter.Spot,System.Double[])">
-            <summary>Refuses a distance the block's constraints fix already, as AutoCAD refuses one that over-constrains.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Refuse(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfConstraintSheet,GeometryHelper.Dxf.DxfConstraintParameterType,GeometryHelper.Dxf.DxfDynamicBlockWriter.Measure)">
+            <summary>Refuses a value the block's constraints fix already, as AutoCAD refuses one that over-constrains.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.GripConnection(GeometryHelper.Dxf.DxfFile.Builder,System.Int32,System.Int32,System.Int32,System.String)">
             <summary>The connections of a parameter's point to its grip: none (0), or one with the grip's id and what it gives.</summary>
@@ -73511,7 +73801,7 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Regrip(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,GeometryHelper.Dxf.DxfItem,System.Int32)">
             <summary>Takes a constraint parameter's grips out and gives it the number asked, at its points.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Way(GeometryHelper.Dxf.DxfConstraintParameterType,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3)">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Way(GeometryHelper.Dxf.DxfConstraintParameterType,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double[])">
             <summary>The direction of the end grip of a constraint parameter.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Express(GeometryHelper.Dxf.DxfConstraintSheet.Variable,System.String,System.Boolean)">
@@ -73631,6 +73921,19 @@
             one, as AutoCAD 2021 read Width and Height of its Fluorescent sample (plugin D26); of no allowed value, as AutoCAD
             read them. A horizontal, a vertical or a radial one is set by solving the block's constraints
             (<see cref="T:GeometryHelper.Dxf.DxfBlockConstraints"/>, plugin D27), and an aligned one as AutoCAD 2021 set a block it wrote itself.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.ConstraintSubclass(System.String)">
+            <summary>The name of the subclass a constraint parameter of a type keeps its label and value set in.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Sweep(System.Double[],System.Double[],System.Double[])">
+            <summary>The angle round a vertex from one point to another, anticlockwise in x and y, from 0 up to a turn.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Clockwise(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Double[],System.Double[],System.Double[])">
+            <summary>
+            Whether an angular constraint parameter runs clockwise from its first point to its second: the point of its arc
+            (1012) stands outside the anticlockwise sweep. AutoCAD 2021 showed 315 degrees of one from 0 to 45 whose arc and
+            constraint went the long way round, and turned its second line clockwise.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Constrained(System.String,System.Double[],System.Double[])">
@@ -76996,6 +77299,30 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.Bound(System.Double[],System.Int32,System.Boolean)">
             <summary>The value of a group 10, 20 or 30 of an extent grown to hold a box: lower where it is the least, higher where the most; null where it holds it already.</summary>
         </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.Untied">
+            <summary>A dimension or leader as it was tied before an erasure, for OOPS to tie it again.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.ConstraintGroupsDropped">
+            <summary>
+            How many groups of 2D constraints were taken out of the drawing because an entity they held was erased: AutoCAD 2021
+            cuts such a group to what is left, which is not done here, so the whole group goes. A DWG saved names them as left out.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.LetGoOfRemoved(System.Collections.Generic.HashSet{System.UInt64})">
+            <summary>Sees to what names the entities erased since the last cleaning, and to each DIMASSOC naming what is gone.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.TieAgain(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity})">
+            <summary>
+            Ties again what erasures untied, for the entities brought back, as AutoCAD's OOPS does: each dimension and leader to
+            the points whose objects are there, each hatch to its boundaries once all are there.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ForgetUntied(System.Collections.Generic.HashSet{System.UInt64})">
+            <summary>
+            Lets go of what was kept to tie again, as <see cref="M:GeometryHelper.Dxf.DxfFile.ForgetUnerase(System.Collections.Generic.HashSet{System.UInt64})"/> lets go of the rest, but for what involves an
+            entity of the handles given.
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfFile.Uses">
             <summary>
             What the records of a file refer to, counted in one walk of it: each handle a hard pointer or a hard owner names, and
@@ -77519,6 +77846,15 @@
             Writes an INSERT (with the attributes and end it holds) anew as a TEXT in its place, as AutoCAD's AUDIT puts a text where
             it deletes the INSERT of a block that comes round to itself: the handle, owner, layer, colour, linetype, linetype scale
             and lineweight kept, the text standing as the file reads it from then on.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ScaleSurfaceAction(GeometryHelper.Dxf.DxfItem,System.Double)">
+            <summary>
+            Scales the lengths kept by the action that makes an associative surface: the height of an extrusion, the distance
+            of an offset, the radius of a fillet (<c>ExtrusionHeight</c>, <c>OffsetDistance</c>, <c>FilletRadius</c>), which
+            AutoCAD 2021 scales with the surface. Left as they were, the surface went back to its old height at the next change
+            of the curve it was made from: 20 where AutoCAD's own had 50. The angles and factors of the action stay, and so do
+            the copies it keeps of the curves, which AutoCAD takes anew from the curves themselves.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Inside(GeometryHelper.Dxf.DxfFile.Section)">
@@ -82531,6 +82867,12 @@
             dimension that is not of the constraints, are not given a record. A drawing going down to R2000 or R2004, which have
             no identifier in a LWPOLYLINE either, is given the first record on each polyline an association works on, as
             AutoCAD 2021 keeps it there: without it AUDIT finds an error in each dependency on an edge of the polyline.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.IdentifierBytes(System.Collections.Generic.IReadOnlyList{System.Int32})">
+            <summary>
+            The bytes of the round trip record of vertex identifiers, as hexadecimal groups 310: the count of the whole numbers
+            and then each identifier, four bytes each, the lowest first.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.VertexIdentifiers(GeometryHelper.Dxf.DxfVersionConverter.Record)">
@@ -88407,6 +88749,12 @@
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is in no file, is erased, or its file has no
             OBJECTS section (R12).</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimension.Tie(GeometryHelper.Dxf.DxfEntity,System.Collections.Generic.List{GeometryHelper.Dxf.DxfOsnapPointRef})">
+            <summary>
+            Writes the DIMASSOC of a dimension or a leader with references checked already, sorted by their points, and puts
+            it among the reactors of the objects they name.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.TransformDimAssoc(GeometryHelper.Geometry.GeoTransform3)">
             <summary>
             Moves the points the DIMASSOC keeps (the places its objects were snapped at) by a transformation the dimension itself
@@ -88422,6 +88770,9 @@
             dimension keeps its points and its picture. Nothing for a dimension tied to nothing.
             </summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimension.Release(GeometryHelper.Dxf.DxfEntity,GeometryHelper.Dxf.DxfDimAssoc)">
+            <summary>Takes the DIMASSOC of a dimension or a leader out, as <see cref="M:GeometryHelper.Dxf.DxfDimension.ReleaseDimAssoc"/> does.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.TiedObjects(GeometryHelper.Dxf.DxfDimAssoc)">
             <summary>The handles of the objects a DIMASSOC names, each once, in the order of its references.</summary>
@@ -99115,6 +99466,20 @@
             whole numbers and then each.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfPolyline.KeptIdRecord">
+            <summary>The round trip record that holds the identifiers of the vertices, or null.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfPolyline.ReadKeptIds(GeometryHelper.Dxf.DxfItem,System.Int32[])">
+            <summary>Reads as many identifiers of the round trip record as there are places for.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfPolyline.MoveKeptIds(System.Func{System.Int32,System.Int32})">
+            <summary>
+            After vertices are put in, taken out or turned about, moves the identifiers a drawing older than R2010 keeps in the
+            round trip record as the vertices moved: the vertex now of index i had the index <paramref name="was"/> gives, or is
+            new where that is below nought, and has nought, as AutoCAD numbers a new vertex. An identifier a vertex holds itself
+            (group 91) moves with its groups, and needs nothing here.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfPolyline.IdentifyVertices">
             <summary>
             The identifiers of the vertices, each vertex that has none, or another's, given one above the highest, as AutoCAD
@@ -108460,11 +108825,13 @@
             as AutoCAD's <c>TransformBy</c> leaves a region. A 3DSOLID, a BODY, a SURFACE, a PLANESURFACE, a NURBSURFACE and any other REGION
             keep their geometry as it is, and the transformation is composed into the transform record of their data, SAT or
             SAB, one added where a body has none: a 3DSOLID box of 72 000 scaled by 2 has the volume 576 000. A 3DSOLID moved so
-            loses its history (350 of nought), which would build it where it was. The identity changes nothing.
+            loses its history (350 of nought), which would build it where it was. An EXTRUDEDSURFACE, a REVOLVEDSURFACE, a
+            LOFTEDSURFACE and a SWEPTSURFACE have the matrices, the sweep vector or axis, and the profile, path and cross
+            sections their entity keeps moved with the body. The identity changes nothing.
             </summary>
             <param name="transform">The transformation.</param>
-            <exception cref="T:System.NotSupportedException">Thrown for every other type, an EXTRUDEDSURFACE, a REVOLVEDSURFACE, a
-            LOFTEDSURFACE and a SWEPTSURFACE among them; for a transformation that does not scale alike, which AutoCAD refuses as
+            <exception cref="T:System.NotSupportedException">Thrown for every other type; for a surface built from a profile that keeps
+            a curve the library does not read; for a transformation that does not scale alike, which AutoCAD refuses as
             eCannotScaleNonUniformly; and for a body with no ACIS data that can be moved. Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown for an MLINE whose drawing has no style of its handle or name.</exception>
         </member>
@@ -108620,8 +108987,8 @@
             the loops kept in their order, the data written as the drawing's version writes it, in place of the old (the SAT groups,
             or the record of the data store). Every other body, a REGION with a spline among them, keeps its records and is moved by
             its transform record (<see cref="T:GeometryHelper.Dwg.DwgSat"/>), in the form and the version its data has; a 3DSOLID with its history
-            pointer made nought. The four surfaces built from a profile are refused: AutoCAD moves the matrices and the profile
-            their entity keeps with them.
+            pointer made nought. Of the four surfaces built from a profile, the matrices, vectors and curves their entity keeps
+            are moved with the body.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.WriteRegion(GeometryHelper.Dxf.AcisBody,GeometryHelper.Dxf.AcisFormat,System.Boolean)">
@@ -108660,6 +109027,16 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.Appended(System.Boolean)">
             <summary>A region of R2013 or R2018 is given its record in the data store of the file, under its handle.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.MovedSurfaceData(GeometryHelper.Geometry.GeoTransform3,System.String)">
+            <summary>
+            The groups of a surface's own class as a transformation leaves them, as AutoCAD 2021 does: the matrices of the
+            entity and of its sweep and path composed with it, the sweep vector or the axis carried, and the curves it was
+            made from written anew (<see cref="T:GeometryHelper.Dwg.DwgEmbeddedCurve"/>). Nothing is written here.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.WriteSurfaceData(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.String)">
+            <summary>Writes the groups of a surface's own class that <see cref="M:GeometryHelper.Dxf.DxfUnknownEntity.MovedSurfaceData(GeometryHelper.Geometry.GeoTransform3,System.String)"/> gave.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfUnknownEntity.GetWireframe(System.Int32,GeometryHelper.Tolerance)">
             <summary>

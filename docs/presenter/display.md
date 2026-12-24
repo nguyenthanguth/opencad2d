@@ -722,6 +722,32 @@ drawing and closing the app all close the MTEXT editor keeping what was typed, a
 (Multiline Text - Unsaved Changes is for Esc only). The drawing then counts as changed: Ctrl+S writes the words into the file,
 and closing the drawing or the app asks "Save changes?" as it does for any change.
 
+### Solids and surfaces
+
+A 3DSOLID, a BODY and a surface are drawn as AutoCAD 2021 draws them in 2D Wireframe: every edge of their faces and `ISOLINES`
+lines on each curved face, from the top view, in model space, in blocks, in layouts through viewports and in every plot and
+picture. Colour, layer, linetype, lineweight and transparency are the entity's. `ISOLINES` is a whole number from 0 to 2047,
+4 in a new drawing and saved in it, and `REGEN` draws the drawing by it again. A DXF keeps no `ISOLINES` where AutoCAD saved
+it, and AutoCAD 2021 reads one at 8: a DXF with a 3DSOLID or a BODY is opened at 8 too and keeps it. The `ISOLINES` of a DWG saved by AutoCAD is not read yet (it opens at 4), and AutoCAD opens a DWG saved here at 8. `DISPSILH` is kept, but
+silhouettes are not drawn: a sphere or a cylinder shows its isolines and edges alone.
+
+A solid in a reference that is turned out of the plane, and one seen through a viewport with a 3D view, in a block too, are
+drawn as they are seen from there. A dashed linetype is laid out along each wire as along a line or a circle of its own.
+
+A wire is picked, windowed, crossed and highlighted as a line is; the face between the wires is not: a click or a crossing
+window wholly inside a face takes nothing. END, MID, CEN, QUA, INT, NEA, PER and TAN take the edges, not
+the isolines; two things that are no edge give a point, as in AutoCAD: the apex of a cone gives END and NEA, whatever
+`ISOLINES` is, and an isoline of a sphere or a torus gives its centre to CEN, so none does at `ISOLINES` 0. The
+extents (ZOOM Extents, `EXTMIN` and `EXTMAX`, plot Extents) take in the box of a solid even where no line of it reaches, as of a
+sphere with `ISOLINES` 0.
+
+A face of a kind the reader does not know is left out: the file is opened, the entity kept as it is, and the drawing says at
+opening `1 solid or surface of this drawing cannot be drawn whole (... 1). The drawing keeps it as it is.`
+
+The wires of a solid are read once and kept with it while its data and `ISOLINES` do not change, so a zoom or a pan reads
+nothing and a move or a uniform scale carries them along. A drawing opened has them read on every processor: 5 000 boxes with
+a hole open in 1.0 s, where one processor took 2.2 s.
+
 ### Viewports
 
 A layout shows model space through its viewports. A `DisplayViewport2` has the frame in paper units (`CenterX`, `CenterY`,

@@ -140,6 +140,23 @@ namespace OpenCAD2D
             registry.AddVariable(
                 Flag("FILLMODE", s => s.Document.Database.Fillmode, (c, v) => c.Database.Fillmode = v, "$FILLMODE")
             );
+            // How many lines a curved face of a solid is drawn with: taken up at the next regeneration, as in AutoCAD.
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "ISOLINES",
+                        true,
+                        0,
+                        2047,
+                        s => ReadDrawingIntVariable(s.Document.Database, "ISOLINES", 4, 4, 0, 2047),
+                        (c, v) => WriteDrawingIntVariable(c.Database, "ISOLINES", v, null),
+                        "ISOLINES"
+                    )
+                    .StoredInDictionary()
+            );
+            registry.AddVariable(
+                Flag("DISPSILH", s => s.Document.Database.DispSilh, (c, v) => c.Database.DispSilh = v, "$DISPSILH")
+            );
             registry.AddVariable(
                 CadSystemVariable.Number(
                     "ELEVATION",
