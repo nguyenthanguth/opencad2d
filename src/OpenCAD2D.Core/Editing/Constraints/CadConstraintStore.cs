@@ -51,6 +51,20 @@ namespace OpenCAD2D
             }
 
             set.Network = network.Handle;
+
+            // A block's parameters are tied into its network in ways this writer would not write again.
+            if (
+                DxfBlockAuthoring
+                    .Elements(space)
+                    .Exists(e =>
+                        e.Item.Type == "BLOCKUSERPARAMETER"
+                        || e.Item.Type.EndsWith("CONSTRAINTPARAMETER", StringComparison.Ordinal)
+                    )
+            )
+            {
+                set.BlockParameters = true;
+                Refuse(set, "a block's parameters");
+            }
             DxfFile file = database.File;
             var groups = new List<DxfItem>();
             var variables = new List<DxfItem>();

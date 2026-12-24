@@ -88,6 +88,14 @@
                         Command="{Binding LinearConstraintCommand}"
                         ToolTip="DCLINEAR: a distance between two points; the other dimensional constraints are on the Parametric tab"
                     />
+                    <Button
+                        Style="{DynamicResource BigButton}"
+                        Tag="{DynamicResource GhIconAligned.Color}"
+                        Content="Parameter Constraint ▾"
+                        IsEnabled="True"
+                        Click="OnConstraintMenu"
+                        ToolTip="BCPARAMETER: a dimension of the block that each block reference can set"
+                    />
                     <WrapPanel Style="{DynamicResource SmallColumn}">
                         <Button
                             Style="{DynamicResource SmallButton}"

@@ -9,7 +9,7 @@ using System.Windows.Media;
 namespace OpenCAD2D.Wpf
 {
     /// <summary>
-    /// AutoCAD's Block Properties Table, which BTABLE shows: Add Properties and Audit, a row of cells for each row of the
+    /// AutoCAD's Block Properties Table, which BTABLE shows: Add Properties, New Parameter (fx) and Audit, a row of cells for each row of the
     /// table, "Block properties must match a row in the table", the default value of the column the keyboard was last in, OK
     /// and Cancel. Tab and Enter go to the next cell, Alt+Up and Alt+Down move a row, rows of text paste from a spreadsheet, a
     /// right click on a row or a heading gives its menu. Its logic is <see cref="BlockTableViewModel"/>.
@@ -370,6 +370,12 @@ namespace OpenCAD2D.Wpf
 
         private void OnAddProperties(object sender, RoutedEventArgs e) =>
             new AddPropertiesWindow(Model) { Owner = this }.ShowDialog();
+
+        private void OnNewParameter(object sender, RoutedEventArgs e)
+        {
+            CommitTyped();
+            new NewParameterWindow(Model) { Owner = this }.ShowDialog();
+        }
 
         private void OnHeaderDown(object sender, MouseButtonEventArgs e)
         {

@@ -405,6 +405,12 @@ namespace OpenCAD2D
                 {
                     return CadEditResult.Refuse("The block has no parameter or action " + handle + ".");
                 }
+
+                // It measures the geometry its constraints hold, so it stays where that is.
+                if (editor.ElementOf(handle).Constraint != null)
+                {
+                    return CadEditResult.Refuse("A constraint parameter is not moved apart from its geometry.");
+                }
             }
 
             return ApplyEdit(

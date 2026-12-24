@@ -20,10 +20,11 @@ namespace OpenCAD2D.Wpf
             _expression = row.Expression;
             IsUser = row.IsUser;
             IsAngle = row.IsAngle;
-            Value = row.Value.ToString(
-                "F" + Math.Max(0, row.IsAngle ? auprec : luprec).ToString(CultureInfo.InvariantCulture),
-                CultureInfo.InvariantCulture
-            );
+            Value = row.Text
+                ?? row.Value.ToString(
+                    "F" + Math.Max(0, row.IsAngle ? auprec : luprec).ToString(CultureInfo.InvariantCulture),
+                    CultureInfo.InvariantCulture
+                );
         }
 
         /// <summary>Gets or sets the name; changed in the row, the parameter is renamed.</summary>

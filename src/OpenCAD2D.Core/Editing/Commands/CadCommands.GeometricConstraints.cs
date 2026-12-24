@@ -36,7 +36,11 @@ namespace OpenCAD2D
         #region Picking
 
         /// <summary>The work on the constraints of the working space, or null with the reason written where the drawing cannot hold them.</summary>
-        private static CadConstraints.Work ConstraintWork(CadCommandContext c, bool beginCommand = true)
+        private static CadConstraints.Work ConstraintWork(
+            CadCommandContext c,
+            bool beginCommand = true,
+            bool geometric = false
+        )
         {
             if (beginCommand)
             {
@@ -52,7 +56,8 @@ namespace OpenCAD2D
 
             CadConstraints.Work work = CadConstraints.Open(c.Document, c.Space);
 
-            if (work.Set.Refusal != null)
+            // A geometric constraint of a block with parameters is written by the library.
+            if (work.Set.Refusal != null && !(geometric && work.Set.BlockParameters))
             {
                 c.Write(work.Set.Refusal);
                 return null;
@@ -248,6 +253,11 @@ namespace OpenCAD2D
             string anchorOverride = null
         )
         {
+            if (work.Set.BlockParameters)
+            {
+                return ApplyToBlock(c, constraint);
+            }
+
             string anchor = anchorOverride ?? (constraint.Refs.Count > 0 ? constraint.Refs[0].Handle : null);
             var held =
                 constraint.Kind == CadGeoKind.Symmetric
@@ -310,6 +320,53 @@ namespace OpenCAD2D
 
             c.Document.ConstraintBars.Added(constraint);
             return true;
+        }
+
+        // In a block with parameters the constraint is written as the objects stand; the library moves nothing to meet it.
+        private static bool ApplyToBlock(CadCommandContext c, CadGeoConstraint constraint)
+        {
+            DxfGeometricConstraintType type;
+
+            switch (constraint.Kind)
+            {
+                case CadGeoKind.PointOnCurve:
+                    type = DxfGeometricConstraintType.Coincident;
+                    break;
+                case CadGeoKind.EqualLength:
+                case CadGeoKind.EqualRadius:
+                    type = DxfGeometricConstraintType.Equal;
+                    break;
+                case CadGeoKind.Smooth:
+                    c.Write("A smooth constraint cannot be written in a block with parameters.");
+                    return false;
+                default:
+                    type = (DxfGeometricConstraintType)
+                        Enum.Parse(typeof(DxfGeometricConstraintType), constraint.Kind.ToString());
+                    break;
+            }
+
+            string blockName = c.Document.BlockEditor?.Name;
+            CadEditResult applied = ChangeBlock(c, blockName, type + " constraint", block =>
+            {
+                try
+                {
+                    block.AddGeometricConstraint(
+                        type,
+                        constraint
+                            .Refs.Select(r => CadBlockAuthoring.ReferenceOf(c.Document.FindEntity(r.Handle), r))
+                            .ToArray()
+                    );
+                }
+                catch (Exception exception)
+                    when (exception is ArgumentException
+                        || exception is InvalidOperationException
+                        || exception is NotSupportedException
+                    )
+                {
+                    throw new InvalidOperationException(CadBlockAuthoring.Readable(exception), exception);
+                }
+            });
+            return applied.Succeeded;
         }
 
         private static Dictionary<string, HashSet<int>> PivotMap(
@@ -495,7 +552,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> GcCoincident(CadCommandContext c)
         {
-            CadConstraints.Work work = ConstraintWork(c);
+            CadConstraints.Work work = ConstraintWork(c, geometric: true);
 
             if (work == null)
             {
@@ -569,7 +626,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    work = ConstraintWork(c, beginCommand: false);
+                    work = ConstraintWork(c, beginCommand: false, geometric: true);
 
                     if (work == null || !work.Take(curve.Handle))
                     {
@@ -639,7 +696,7 @@ namespace OpenCAD2D
             Func<CadConstraints.Work, CadRef, CadRef, string> pairRefusal = null
         )
         {
-            CadConstraints.Work work = ConstraintWork(c);
+            CadConstraints.Work work = ConstraintWork(c, geometric: true);
 
             if (work == null)
             {
@@ -751,7 +808,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> GcSmooth(CadCommandContext c)
         {
-            CadConstraints.Work work = ConstraintWork(c);
+            CadConstraints.Work work = ConstraintWork(c, geometric: true);
 
             if (work == null)
             {
@@ -863,7 +920,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> GcEqual(CadCommandContext c)
         {
-            CadConstraints.Work work = ConstraintWork(c);
+            CadConstraints.Work work = ConstraintWork(c, geometric: true);
 
             if (work == null)
             {
@@ -893,7 +950,7 @@ namespace OpenCAD2D
             string rule
         )
         {
-            CadConstraints.Work work = ConstraintWork(c);
+            CadConstraints.Work work = ConstraintWork(c, geometric: true);
 
             if (work == null)
             {
@@ -1009,7 +1066,7 @@ namespace OpenCAD2D
                 }
 
                 // The work is read again: the objects moved.
-                work = ConstraintWork(c, beginCommand: false);
+                work = ConstraintWork(c, beginCommand: false, geometric: true);
 
                 if (work == null || !work.Take(first.Handle))
                 {
@@ -1025,7 +1082,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> GcFix(CadCommandContext c)
         {
-            CadConstraints.Work work = ConstraintWork(c);
+            CadConstraints.Work work = ConstraintWork(c, geometric: true);
 
             if (work == null)
             {
@@ -1070,7 +1127,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> GcLevel(CadCommandContext c, bool horizontal)
         {
-            CadConstraints.Work work = ConstraintWork(c);
+            CadConstraints.Work work = ConstraintWork(c, geometric: true);
 
             if (work == null)
             {
@@ -1156,7 +1213,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> GcSymmetric(CadCommandContext c)
         {
-            CadConstraints.Work work = ConstraintWork(c);
+            CadConstraints.Work work = ConstraintWork(c, geometric: true);
 
             if (work == null)
             {

@@ -365,6 +365,17 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>Gets the items of the menu the Parameter Constraint button opens: the seven kinds and Convert.</summary>
+        internal IReadOnlyList<CadMenuItemViewModel> ConstraintItems =>
+            BlockAuthoringKinds
+                .Constraints.Select(kind => new CadMenuItemViewModel(
+                    kind[0],
+                    () => _model.StartCommandWithOption("BCPARAMETER " + kind[1]),
+                    true,
+                    "BCPARAMETER " + kind[1]
+                ))
+                .ToList();
+
         /// <summary>Gets the items of the menu the Action button opens, one for each kind of action; Lookup is greyed, as its table is not in this version.</summary>
         internal IReadOnlyList<CadMenuItemViewModel> ActionItems
         {

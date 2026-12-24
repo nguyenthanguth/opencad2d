@@ -45,6 +45,8 @@ namespace OpenCAD2D
         internal static void AddBlockAuthoringTo(CadCommandRegistry registry)
         {
             registry.Add(new CadCommand("BPARAMETER", BlockParameter));
+            registry.Add(new CadCommand("BCPARAMETER", BlockConstraintParameter));
+            registry.Add(new CadCommand("-BCPARAMETER", BlockConstraintParameter));
             registry.Add(new CadCommand("BACTION", BlockAction));
             registry.Add(new CadCommand("BVSTATE", BlockVisibilityStates));
             registry.Add(new CadCommand("-BVSTATE", BlockVisibilityStatesTyped));

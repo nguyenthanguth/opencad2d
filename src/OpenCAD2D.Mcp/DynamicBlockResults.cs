@@ -77,6 +77,18 @@ namespace OpenCAD2D.Mcp
 
         public IReadOnlyList<DynamicActionRow> Actions { get; set; }
 
+        /// <summary>Gets or sets the geometric constraints, each {type, on: [references]} as they are taken back; omitted for none.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<IReadOnlyDictionary<string, object>> Constraints { get; set; }
+
+        /// <summary>Gets or sets the constraint parameters: type, name, expression, value, grips and the rest; omitted for none.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<IReadOnlyDictionary<string, object>> ConstraintParameters { get; set; }
+
+        /// <summary>Gets or sets the user parameters: type, name, value and description; omitted for none.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<IReadOnlyDictionary<string, object>> UserParameters { get; set; }
+
         /// <summary>Gets or sets the names of the grips insertion cycles through (Ctrl while INSERT drags the block), in order, as BCYCLEORDER lists them.</summary>
         public IReadOnlyList<string> CyclingOrder { get; set; }
 

@@ -135,6 +135,11 @@ namespace OpenCAD2D
 
             /// <summary>The block properties table, null where not given.</summary>
             public TableSpec Table;
+
+            /// <summary>The geometric constraints, the constraint parameters and the user parameters.</summary>
+            public List<GeometricSpec> Constraints = new List<GeometricSpec>();
+            public List<HeldSpec> Held = new List<HeldSpec>();
+            public List<UserSpec> Users = new List<UserSpec>();
         }
 
         /// <summary>
@@ -178,6 +183,11 @@ namespace OpenCAD2D
                 {
                     DxfBlockTableRecord target = s.Database.BlockTable[name];
 
+                    if (replace)
+                    {
+                        EraseConstraints(target);
+                    }
+
                     if (replace && target.IsDynamicBlock)
                     {
                         EraseAll(target);
@@ -200,6 +210,10 @@ namespace OpenCAD2D
         /// <summary>The labels of the properties the INSERTs of a block show, in the order of its parameters.</summary>
         private static IReadOnlyList<string> PropertiesShown(DxfBlockTableRecord block)
         {
+            var shown = new HashSet<string>(
+                DxfBlockAuthoring.Elements(block).Where(e => e.ShowProperties).Select(e => e.Handle),
+                StringComparer.OrdinalIgnoreCase
+            );
             CadDynamicBlockInfo info = CadDynamicBlocks.Describe(block);
             var labels = new List<string>();
 
@@ -219,6 +233,8 @@ namespace OpenCAD2D
                 }
             }
 
+            labels.AddRange(block.ConstraintParameters.Where(p => shown.Contains(p.Handle)).Select(p => p.Name));
+            labels.AddRange(block.UserParameters.Where(p => shown.Contains(p.NodeHandle)).Select(p => p.Name));
             return labels;
         }
 
@@ -324,11 +340,42 @@ namespace OpenCAD2D
             }
 
             var spec = new Spec();
-            CheckKeys(top, "The spec", "parameters", "actions", "construction", "cycling", "table");
+            CheckKeys(
+                top,
+                "The spec",
+                "parameters",
+                "actions",
+                "construction",
+                "cycling",
+                "table",
+                "constraints",
+                "constraintParameters",
+                "userParameters"
+            );
             JsonArray parameters = ListOf(top, "parameters", "The spec", "objects {kind, label, ...}");
             JsonArray actions = ListOf(top, "actions", "The spec", "objects {kind, parameter, entities, ...}");
 
-            if (parameters.Count == 0)
+            void Objects<T>(string key, string what, Func<JsonObject, string, T> read, List<T> into)
+            {
+                JsonArray list = ListOf(top, key, "The spec", "objects");
+
+                for (int i = 0; i < list.Count; i++)
+                {
+                    string where = what + " " + (i + 1).ToString(CultureInfo.InvariantCulture);
+                    into.Add(
+                        read(
+                            list[i] as JsonObject ?? throw new ArgumentException(where + " is not a JSON object."),
+                            where
+                        )
+                    );
+                }
+            }
+
+            Objects("constraints", "Constraint", ReadGeometric, spec.Constraints);
+            Objects("constraintParameters", "Constraint parameter", ReadHeld, spec.Held);
+            Objects("userParameters", "User parameter", ReadUser, spec.Users);
+
+            if (parameters.Count + spec.Constraints.Count + spec.Held.Count + spec.Users.Count == 0)
             {
                 throw new ArgumentException("A dynamic block needs at least one parameter in the spec.");
             }
@@ -1466,6 +1513,7 @@ namespace OpenCAD2D
             inputs = inputs ?? new Dictionary<string, DxfBlockLookupInput>(StringComparer.OrdinalIgnoreCase);
             Func<List<int>, List<DxfEntity>> pick = indexes =>
                 indexes == null ? entities : indexes.Select(i => entities[i]).ToList();
+            WriteConstraints(block, spec, entities);
 
             foreach (ParameterSpec p in spec.Parameters.Where(p => p.Kind != ParameterKind.Lookup))
             {

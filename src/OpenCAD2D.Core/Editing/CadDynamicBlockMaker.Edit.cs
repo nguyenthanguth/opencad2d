@@ -116,6 +116,11 @@ namespace OpenCAD2D
             List<DxfEntity> entities
         )
         {
+            if (ChangeVariable(block, change, op, where))
+            {
+                return;
+            }
+
             switch (op)
             {
                 case "add" when change.ContainsKey("table"):
@@ -347,7 +352,35 @@ namespace OpenCAD2D
         /// <summary>Adds one parameter or action, checked against the parameters the block has as a spec's are against each other.</summary>
         private static void Add(DxfBlockTableRecord block, JsonObject change, string where, List<DxfEntity> entities)
         {
-            CheckKeys(change, where, "op", "parameter", "action");
+            CheckKeys(change, where, "op", "parameter", "action", "constraint", "constraintParameter", "userParameter");
+            var variables = new Spec();
+
+            if (change.Members.Count(m => m.Key != "op") != 1)
+            {
+                throw new ArgumentException(
+                    "An add takes one of parameter, action, constraint, constraintParameter and userParameter."
+                );
+            }
+
+            if (change.Get("constraint") is JsonObject constraint)
+            {
+                variables.Constraints.Add(ReadGeometric(constraint, "Constraint"));
+            }
+            else if (change.Get("constraintParameter") is JsonObject held)
+            {
+                variables.Held.Add(ReadHeld(held, "Constraint parameter"));
+            }
+            else if (change.Get("userParameter") is JsonObject user)
+            {
+                variables.Users.Add(ReadUser(user, "User parameter"));
+            }
+
+            if (variables.Constraints.Count + variables.Held.Count + variables.Users.Count == 1)
+            {
+                WriteConstraints(block, variables, entities);
+                return;
+            }
+
             var parameter = change.Get("parameter") as JsonObject;
             var action = change.Get("action") as JsonObject;
 

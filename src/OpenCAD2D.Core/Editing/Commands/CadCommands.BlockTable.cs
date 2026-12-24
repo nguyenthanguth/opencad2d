@@ -88,6 +88,9 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            table.MakeParameter = (name, type, value, show) =>
+                NewUserParameter(c, editor.Name, name, type, value, show);
+
             if (c.Session.Request("BTABLE", c.Document, table))
             {
                 if (table.Action != CadDialogAction.Ok)
@@ -122,6 +125,59 @@ namespace OpenCAD2D
                     DxfBlockAuthoring.SetShowProperties(made, false);
                 }
             });
+        }
+
+        // New Parameter (fx) of the window: the user parameter made at once, a refusal in AutoCAD's words.
+        private static DxfBlockUserParameter NewUserParameter(
+            CadCommandContext c,
+            string blockName,
+            string name,
+            DxfUserParameterType type,
+            string value,
+            bool showProperties
+        )
+        {
+            DxfBlockUserParameter made = null;
+            string refused = null;
+
+            ChangeBlock(c, blockName, "New Parameter", target =>
+            {
+                if (
+                    DxfBlockAuthoring
+                        .Elements(target)
+                        .Exists(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase))
+                    || target.UserParameters.Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
+                )
+                {
+                    refused = "Parameter with the new name already exists.";
+                    throw new InvalidOperationException(refused);
+                }
+
+                try
+                {
+                    made = target.AddUserParameter(name, type, value);
+                }
+                catch (Exception e)
+                {
+                    refused =
+                        (e as ArgumentException)?.ParamName == "name"
+                            ? CadBlockAuthoring.Readable(e)
+                            : CadBlockTableRequest.BadValue;
+                    throw new InvalidOperationException(refused);
+                }
+
+                if (!showProperties)
+                {
+                    DxfBlockElement element = DxfBlockAuthoring
+                        .Elements(target)
+                        .First(e => e.Handle == made.NodeHandle);
+                    DxfBlockAuthoring.SetShowProperties(element, false);
+                }
+            });
+
+            return refused == null && made != null
+                ? made
+                : throw new ArgumentException(refused ?? "The parameter cannot be made.");
         }
 
         // With no window: the properties of a new table by name, then a line for each row, the values parted by semicolons.

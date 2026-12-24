@@ -471,7 +471,7 @@ command is typed; the console does not clear it between lines as long as the lin
 | layers | -LAYER (?, Make, Set, New, Rename, ON, OFF, Color, Ltype, LWeight, TRansparency, MATerial, Plot, PStyle, Freeze, Thaw, LOck, Unlock, Description, rEconcile, stAte: ?, Save, Restore, Edit, Name, Delete, Import, EXport), LAYERSTATE, LAYOFF, LAYON, LAYFRZ, LAYTHW, LAYLCK, LAYULK, LAYISO (Settings: Off [Vpfreeze/Off], Lock and fade), LAYUNISO, LAYERP, LAYERPMODE, LAYWALK, LAYTRANS, LAYMRG and -LAYMRG (Name, Undo), LAYDEL and -LAYDEL (Name, Undo), LAYCUR, LAYMCUR, LAYMCH and -LAYMCH (Name), COPYTOLAYER and -COPYTOLAYER (?, =, Displacement, eXit), VPLAYER (?, Color, Ltype, LWeight, TRansparency, Freeze, Thaw, Reset, reMoveoverrides, Newfrz, Vpvisdflt), LAYVPI, and the variable LAYLOCKFADECTL |
 | utilities | SELECTALL, SELECTSIMILAR (SEttings), ADDSELECTED, ADCENTER (ADC, DC, DCENTER), ADCCLOSE, SHEETSET, SHEETSETHIDE (see [Sheet sets](sheet-sets.md)), TOOLPALETTES (TP), TOOLPALETTESCLOSE, TEXTSCR, HELP (F1, 'HELP: the guide, see [HELP and F1](#help-and-f1)), CHECKUPDATES (see [Updates](app.md#updates)), UNITS, -UNITS, SCRIPT, RSCRIPT, DELAY, RESUME, UNDEFINE, REDEFINE, REINIT, SAVE, SETVAR (?), SYSVDLG, COLOR, -COLOR (Truecolor, COlorbook), LWEIGHT, -LWEIGHT (?), QUICKCALC, CAL, QUICKPROPERTIES |
 | modify | TRIM, EXTEND, BREAK, BREAKATPOINT, JOIN, LENGTHEN, PEDIT (Close, Open, Join, Width, Edit vertex — with 3D polyline Move and Insert honouring the current construction-plane elevation and snapped Z when `OSNAPZ = 0` — Fit, Spline, Decurve, Ltype gen, Reverse, Undo; Multiple; a 3D polyline's Spline curve too; a spline made a polyline within a precision), REVCLOUDPROPERTIES (Arc length), OFFSET, FILLET, CHAMFER, STRETCH (honours 3D Z displacements for whole objects, `LINE` endpoints, `ARC` centres and `DIMLINEAR` origin points while keeping `DIMLINEAR` dimension-line Z and `LWPOLYLINE` elevation), ARRAY, ARRAYRECT, ARRAYPATH, ARRAYPOLAR, ARRAYEDIT, -ARRAY, OVERKILL, -OVERKILL, ALIGN, CHANGE (Properties: Color, Elev, LAyer, LType, ltScale, LWeight, Thickness, TRansparency, Material, PLotstyle in named-plot-style drawings, Annotative — offering the shared value of selected objects or `<varies>` and preserving values on Enter), CHPROP (the same less Elev), SETBYLAYER and -SETBYLAYER (Settings; `SETBYLAYERMODE` bits: 1 Color, 2 Linetype, 4 Lineweight, 8 Material, 16 PlotStyle, 32 ByBlock, 64 Include blocks, 128 Transparency), REVERSE, CHSPACE, BURST, TXTEXP, and the variable SETBYLAYERMODE |
-| blocks | BLOCK, -BLOCK, INSERT, -INSERT, BLOCKSPALETTE, BLOCKSPALETTECLOSE, MINSERT, WBLOCK, -WBLOCK, ATTDEF, -ATTDEF, EATTEDIT, ATTEDIT, -ATTEDIT, ATTSYNC (?, Name, Select; a name typed may be a wildcard and every attributed block it matches is synced; what is picked that is no block, or a block with no attribute definitions, refused and another asked for, in the words of AutoCAD's own table of strings; an INSERT of a dynamic block naming the dynamic block, not its anonymous *U block; a dynamic block synced bringing in line the INSERTs of its *U blocks too, against its own definitions, each keeping its dynamic properties and the places they give its attributes; an attribute made anew for a tag out of order keeps its extended data and extension dictionary, as one synced in place does), BATTMAN, ATTEXT, -ATTEXT (Cdf, Sdf, Dxf, Objects), BASE, BEDIT, -BEDIT (?), BSAVE, BSAVEAS, BCLOSE (Save, Discard, Cancel), ATTREDEF, BAUTHORPALETTE, BAUTHORPALETTECLOSE, BPARAMETER (Alignment, Base, pOint, Linear, Polar, Xy, Rotation, Flip, Visibility, looKup; Name, Label, Chain, Description, Palette, Value set), BACTION (Array, Lookup, Flip, Move, Rotate, Scale, sTretch, Polar stretch; Multiplier, Offset), BVSTATE, -BVSTATE (New, Set, Delete), BVHIDE, BVSHOW (Current, All), BCONSTRUCTION (Show all, Hide all; Convert, Revert), BATTORDER, BLOOKUPTABLE, BTABLE (Palette), BGRIPSET (0, 1, 2, 4, Reposition), BCYCLEORDER, BTESTBLOCK, RESETBLOCK, REFEDIT, -REFEDIT (Ok, Next; All, Nested), REFSET (Add, Remove), REFCLOSE (Save, Discard), and the variables REFEDITNAME and XFADECTL |
+| blocks | BLOCK, -BLOCK, INSERT, -INSERT, BLOCKSPALETTE, BLOCKSPALETTECLOSE, MINSERT, WBLOCK, -WBLOCK, ATTDEF, -ATTDEF, EATTEDIT, ATTEDIT, -ATTEDIT, ATTSYNC (?, Name, Select; a name typed may be a wildcard and every attributed block it matches is synced; what is picked that is no block, or a block with no attribute definitions, refused and another asked for, in the words of AutoCAD's own table of strings; an INSERT of a dynamic block naming the dynamic block, not its anonymous *U block; a dynamic block synced bringing in line the INSERTs of its *U blocks too, against its own definitions, each keeping its dynamic properties and the places they give its attributes; an attribute made anew for a tag out of order keeps its extended data and extension dictionary, as one synced in place does), BATTMAN, ATTEXT, -ATTEXT (Cdf, Sdf, Dxf, Objects), BASE, BEDIT, -BEDIT (?), BSAVE, BSAVEAS, BCLOSE (Save, Discard, Cancel), ATTREDEF, BAUTHORPALETTE, BAUTHORPALETTECLOSE, BPARAMETER (Alignment, Base, pOint, Linear, Polar, Xy, Rotation, Flip, Visibility, looKup; Name, Label, Chain, Description, Palette, Value set), BACTION (Array, Lookup, Flip, Move, Rotate, Scale, sTretch, Polar stretch; Multiplier, Offset), BCPARAMETER, -BCPARAMETER (LInear, Horizontal, Vertical, Aligned, ANgular, Radial, Diameter, Convert), BVSTATE, -BVSTATE (New, Set, Delete), BVHIDE, BVSHOW (Current, All), BCONSTRUCTION (Show all, Hide all; Convert, Revert), BATTORDER, BLOOKUPTABLE, BTABLE (Palette), BGRIPSET (0, 1, 2, 4, Reposition), BCYCLEORDER, BTESTBLOCK, RESETBLOCK, REFEDIT, -REFEDIT (Ok, Next; All, Nested), REFSET (Add, Remove), REFCLOSE (Save, Discard), and the variables REFEDITNAME and XFADECTL |
 | text and clipboard | TEXTEDIT, MLEADERCONTENTEDIT, MTEDIT, COPYCLIP, CUTCLIP, COPYBASE, PASTECLIP, PASTEBLOCK, PASTEORIG, PASTESPEC |
 | annotation | DIMOVERRIDE (Clear overrides), TEXTALIGN (alIgnment, Options, Point), MLEADEREDIT / AIMLEADEREDITADD / AIMLEADEREDITREMOVE (Remove leaders, Add leaders), MLEADERALIGN (Options), MLEADERCOLLECT (Vertical, Horizontal, Wrap), ATTIPEDIT, SPELL (All, Dictionary), SCALETEXT (Existing, Left, Center, Middle, Right, TL to BR; Paper height, Match object, Scale factor, Reference), JUSTIFYTEXT (Left, Align, Fit, Center, Middle, Right, TL to BR), TXT2MTXT (Settings), ATTDISP (Normal, ON, OFF), FIELD (Height, Justify), UPDATEFIELD, ANNORESET, ANNOUPDATE (see [Annotation commands](#annotation-commands)) |
 | plot | PLOT, -PLOT, PREVIEW, PAGESETUP, PNGOUT, JPGOUT, BMPOUT, WMFOUT, PSOUT (what to plot, preview, units, scale, size), STLOUT, SVGOUT, EXPORT, -EXPORT (Dwf, dwfX, Pdf) ([Plotting](plot.md)) |
@@ -3515,13 +3515,33 @@ uncommitted block edits are never written to disk and a close answered Save keep
 BEDIT opens in the World UCS, and UCS and UCSMAN are refused inside it (`** UCS command not allowed in block editor. **` and `** UCSMAN command not allowed in block editor. **`),
 as in AutoCAD 2021. BCLOSE, by Save, Discard or with nothing changed, gives model space its UCS back as it was before
 BEDIT, without its name; UCS Previous then gives the World UCS, and once more that UCS.
-The Geometric and Dimensional panels of the Block Editor tab start the constraint commands on the block's objects: Auto Constrain (AUTOCONSTRAIN), Linear (DCLINEAR), Delete (DELCONSTRAINT) and the Parameter Manager (PARAMETERS); the constraints are kept in the block and saved with it by BSAVE. Construction starts BCONSTRUCTION; Block Table (which needs the lookup table) is greyed, with the reason.
+The Geometric and Dimensional panels of the Block Editor tab start the constraint commands on the block's objects: Auto Constrain (AUTOCONSTRAIN), Linear (DCLINEAR), Delete (DELCONSTRAINT) and the Parameter Manager (PARAMETERS); the constraints are kept in the block and saved with it by BSAVE. Parameter Constraint opens a menu of BCPARAMETER's seven kinds and Convert, which the Block Authoring Palettes list on their Constraints tab. Construction starts BCONSTRUCTION and Block Table starts BTABLE.
 The Visibility State box of the Block Editor tab is live for a block of visibility states
 ([`CadBlockEditor.VisibilityStates`](xref:OpenCAD2D.CadBlockEditor.VisibilityStates)): the first is shown
 when the block opens, and another chosen (`CadDocument.SetBlockEditorVisibilityState`) hides what another state lists and
 it does not, which is then neither drawn nor picked; an object drawn in the editor joins every state. Choosing a state is a
 view of the block, no undo step. RESETBLOCK puts the dynamic block references selected back to their blocks' own values,
 one undo step, and says `2 blocks reset.`, counting every block reference selected as AutoCAD 2021 counts them.
+
+BCPARAMETER (and -BCPARAMETER, which asks the same) makes a constraint parameter in the Block Editor: a dimensional
+constraint of the block with a name, grips and a value set, which is a property of every block reference. It asks
+`Enter an option [LInear/Horizontal/Vertical/Aligned/ANgular/Radial/Diameter/Convert] <LInear>:`, then the points
+(`Specify first constraint point or [Object] <Object>:`), the circle or the arc, or the two lines of an angle
+(`[3Point]` takes its vertex and ends), the dimension line location, `Enter number of grips [0/1/2] <1>:` and
+`Enter value or name and value <d1=100>:`. LInear takes horizontal or vertical from where the dimension line stands.
+A value typed other than the one measured moves the block's geometry, held by its geometric constraints: a plate of
+100 by 50 whose sides are held level and upright, given `Width=150` on its lower side, is 150 wide. The name,
+description, grips, expression and value set are set in Properties; the Parameters Manager lists them, and
+-PARAMETERS changes and deletes them by name. ERASE and UNDO work on them; MOVE does not move one apart from its
+geometry. On a block reference each is a property, set in Properties, by the grip of its end, or in the quick
+properties, and Reset Block puts them back. An expression such as `Gap*12` is read only there.
+
+The geometric constraint commands (GCHORIZONTAL and the rest) add their constraint to a block that has parameters
+without moving the geometry, so put the objects in place first; Smooth cannot be added there. Once a block has
+parameters, the dimensional constraint commands (DCLINEAR and the others) are refused in it: use BCPARAMETER.
+Not yet: Convert (`0 dimensional constraints converted.`), an aligned parameter of a point and a line or of two
+lines, the middle of an arc, the middle or the centre of a polyline segment, a value set of an angle, and a grip at
+the base point (two grips are kept in the file).
 
 BCONSTRUCTION makes construction geometry in the Block Editor: it asks `Select objects or [Show all/Hide all]:`, then
 `Enter an option [Convert/Revert] <Convert>:`. A converted object is drawn grey and dashed in the editor, in every
@@ -3576,7 +3596,11 @@ BTABLE makes the Block Properties Table of the block, as AutoCAD 2021: it asks `
 [Palette]:` and `Enter number of grips [0/1] <1>:`, then shows the window. Where the block has a table already, BTABLE,
 a double click on its symbol or Block Table... of the right-click menu opens the window at once; MOVE and ERASE move and
 erase the symbol. Add properties lists the parameter properties and the attribute definitions not yet in the table, and
-each becomes a column, headed by the property's name. A column's header sorts, moves, deletes or clears it; a cell's
+each becomes a column, headed by the property's name; constraint parameters and user parameters are among them. The
+`fx` button makes a new user parameter and its column: a name, a value or an expression, a type (Real, Distance, Area,
+Volume, Angle, String) and `Display in Properties palette`. A refusal is said in AutoCAD's words
+(`Parameter with the new name already exists.`). The parameter is made at once, its own undo step, and stays where the
+table is cancelled; an angle and a parameter worked out from an expression get no column. A column's header sorts, moves, deletes or clears it; a cell's
 right-click menu inserts, deletes, clears and moves rows, Alt+Up and Alt+Down move them, and text pasted from a
 spreadsheet fills the cells from the one focused. A distance is in the drawing's units and an angle in the units of the
 drawing; a cell not typed over keeps the value of the file to the last digit (33.333333333333336 stays so). `Default
@@ -3591,9 +3615,8 @@ values separated by semicolons; `Palette` `No` keeps `Block Table1` out of Prope
 A drawing older than AutoCAD 2010 cannot hold the table, and BTABLE says so before it asks anything. A row is set by its
 place from 0: a number with no row is refused with the number of rows the table has.
 
-Not yet: the `fx` button (a new user parameter cannot be written; the user parameter and constraint columns of a drawing
-are kept, the constraint ones read only in the rows the drawing has), an expression in a cell such as `d1*0.5` (the
-window says it is not taken), a table with no grip (answer 1), and a table with no rows.
+Not yet: an expression in a cell such as `d1*0.5` (the window says it is not taken), a column of an angular user
+parameter, a table with no grip (answer 1), and a table with no rows.
 
 BGRIPSET asks `Select parameter object:` and `Enter number of grip objects for parameter or reset position
 [0/1/2/Reposition]:`, the numbers being those of the parameter's kind. BCYCLEORDER shows the Insertion Cycling Order
@@ -3651,8 +3674,8 @@ and BVSHOW asks `Select objects to make visible:` and `Make visible for current 
 parameter did not govern is governed by hiding it and stays shown in the other states, and one hidden in every state is kept
 invisible. A new state is added last and the current state is not changed; the first state is the one an INSERT shows until
 its property is set, and the block is kept in it. The current state cannot be deleted (`Cannot delete the current visibility
-state.`), nor the last one. BAUTHORPALETTE shows the Block Authoring Palettes, a small window with a Parameters and an Actions
-tab, each tool starting BPARAMETER or BACTION with its kind answered (BAUTHORPALETTECLOSE closes it); the Parameter and Action
+state.`), nor the last one. BAUTHORPALETTE shows the Block Authoring Palettes, a small window with Parameters, Constraints and
+Actions tabs, each tool starting BPARAMETER, BCPARAMETER or BACTION with its kind answered (BAUTHORPALETTECLOSE closes it); the Parameter and Action
 buttons of the Block Editor tab list the same kinds. BTESTBLOCK opens the block as it stands, saved or not, alone in a copy of
 the drawing, as the drawing `Test Block Window - DOOR`, to try its grips and properties; the block open is not changed.
 

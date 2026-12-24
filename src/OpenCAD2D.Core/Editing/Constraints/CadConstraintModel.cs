@@ -312,6 +312,9 @@ namespace OpenCAD2D
         /// </summary>
         internal string Refusal { get; set; }
 
+        /// <summary>Whether the space is a block with constraint or user parameters, which the library alone writes again.</summary>
+        internal bool BlockParameters { get; set; }
+
         /// <summary>The handle of the network the set was read from; null for a set made here and not yet written.</summary>
         internal string Network { get; set; }
 

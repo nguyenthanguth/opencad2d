@@ -22,6 +22,10 @@ namespace OpenCAD2D.Wpf
         private void OnActionMenu(object sender, RoutedEventArgs e) =>
             Open(sender as Button, (DataContext as BlockEditorRibbonViewModel)?.ActionItems);
 
+        /// <summary>The Parameter Constraint button: a menu of the kinds, each starting BCPARAMETER with its kind answered.</summary>
+        private void OnConstraintMenu(object sender, RoutedEventArgs e) =>
+            Open(sender as Button, (DataContext as BlockEditorRibbonViewModel)?.ConstraintItems);
+
         private static void Open(Button button, IReadOnlyList<CadMenuItemViewModel> items)
         {
             if (button == null || items == null)
