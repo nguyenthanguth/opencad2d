@@ -83,6 +83,34 @@ namespace OpenCAD2D.Mcp
         /// <summary>Gets or sets the places of the construction geometry in the block, from 0, as <c>get_block</c> lists them; omitted for none.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<int> Construction { get; set; }
+
+        /// <summary>Gets or sets the block properties table (BTABLE), as it is taken back; omitted for none.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DynamicTableRow Table { get; set; }
+    }
+
+    /// <summary>The block properties table of a dynamic block.</summary>
+    internal sealed class DynamicTableRow
+    {
+        /// <summary>Gets or sets the name of the property a block reference shows the table by: <c>Block Table1</c>.</summary>
+        public string Name { get; set; }
+
+        /// <summary>Gets or sets where its grip stands, <c>[x, y]</c>.</summary>
+        public double[] Location { get; set; }
+
+        /// <summary>Gets or sets true where the block's properties must match a row; omitted where they need not.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? MustMatch { get; set; }
+
+        /// <summary>Gets or sets the names of the properties the columns set.</summary>
+        public IReadOnlyList<string> Columns { get; set; }
+
+        /// <summary>Gets or sets the rows, a value for each column: a number, a text, or null for an empty cell.</summary>
+        public IReadOnlyList<object[]> Rows { get; set; }
+
+        /// <summary>Gets or sets what a column takes where no row matches, by its name; omitted where each keeps its last value.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyDictionary<string, object> Unmatched { get; set; }
     }
 
     /// <summary>One parameter of a dynamic block's definition.</summary>

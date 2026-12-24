@@ -990,6 +990,7 @@ namespace OpenCAD2D.Wpf
             ["BCYCLEORDER"] = "Order the grips Ctrl cycles through at INSERT",
             ["BGRIPSET"] = "Set the grips of a block parameter",
             ["BLOOKUPTABLE"] = "Edit the table of a lookup action",
+            ["BTABLE"] = "Make or edit the block properties table",
             ["BCLOSE"] = "Close the Block Editor",
             ["BCONSTRUCTION"] = "Make construction geometry of objects",
             ["BEDIT"] = "Open a block in the Block Editor",

@@ -31,6 +31,9 @@ namespace OpenCAD2D
         /// <summary>The kind of the element.</summary>
         internal DxfBlockElementKind Kind => Element.Kind;
 
+        /// <summary>Whether the element is the block properties table, which BTABLE edits.</summary>
+        internal bool IsBlockTable => Element.Kind == DxfBlockElementKind.BlockTable;
+
         /// <summary>The name of the element, as the Name row of its properties shows it.</summary>
         internal string Name => Element.Name;
 

@@ -90,6 +90,13 @@ namespace OpenCAD2D.Wpf
             CadDocument document = Document;
             DxfEntity entity = document?.FindEntity(handle);
 
+            // The block properties table's symbol in the Block Editor is no entity: its double click opens the table.
+            if (session?.IsRunning == false && document?.BlockEditor?.ElementOf(handle)?.IsBlockTable == true)
+            {
+                StartCommand("BTABLE");
+                return true;
+            }
+
             if (session == null || entity == null || session.IsRunning)
             {
                 return false;
