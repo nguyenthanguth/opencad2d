@@ -1115,6 +1115,19 @@ object first, as AutoCAD 2021 does (console, probes pg and pi). For AutoLISP the
 edges and seeds are three-dimensional, `(72 . 1) (10 0.0 0.0 0.0) (11 10.0 0.0 0.0)`, as AutoCAD gives them. After SOLID
 the pattern prompt offers `<Solid>`, choosing `_S` writes `_SOLID` (while `S`/`SOLID` writes `SOLID`), choosing `_U` writes `_U` (while `U`/`_USER` writes `_USER`), and gradients write `SOLID` (Normal), `SOLID,_O` (Outer) or `SOLID,_I` (Ignore) while leaving `Current hatch pattern:` on the non-gradient pattern.
 
+A block reference selected gives a loop for each of its objects, as AutoCAD 2021: a closed one a loop of its own, and an
+open one (a line, an arc, an open polyline) a loop flagged not closed (group 92 = 33, 48 inside a closed one), lines that
+meet ends not being joined into one. Point picking still follows what closes an area. SOLID and a gradient keep the open
+loops beside a closed one and fill the closed ones alone; where nothing is closed they say `Unable to fill the boundary with
+solid.` A pattern takes open loops alone, but one line or one arc by itself says `Unable to hatch the boundary.` A hatch
+with an open loop has no area. `recreate Boundary` and HATCHGENERATEBOUNDARY make an open polyline of each open loop.
+HATCHSETBOUNDARY joins the lines of a block that meet ends, as before.
+
+A line inside a closed shape does not cut the pattern, unless lines close an island there. AutoCAD 2021 leaves the middle
+crossing out where a pattern line crosses the loops an odd number of times, so its lines near such an open loop can differ
+from ours. A hatch of a block reference whose block is defined again reads its loops anew when the reference is next moved or
+changed.
+
 The Hatch dialog of HATCH's seTtings and of HATCHEDIT has the same settings in a third column: Gradient colours (One color
 with a Shade to Tint slider, the second swatch hidden, or Two color), Hatch color, Background, Layer and Transparency (Use
 Current, ByLayer, ByBlock or a value from 0 to 90, 95 refused `Requires an integer between 0 and 90.`), Hatch origin (Use
@@ -2446,6 +2459,17 @@ picture with it. The window hands the
 snap with its point through `CadCommandSession.Feed(CadSnapResult, bool)`; a point typed or fed with `Feed(GeoPoint2)` ties
 nothing.
 
+A point snapped on an object inside a block reference, or inside a reference nested in one, is tied to it as AutoCAD 2021
+ties it: DIMLINEAR, DIMALIGNED, DIMRADIUS, DIMDIAMETER, DIMANGULAR and DIMREASSOCIATE keep the chain of references and the
+object of the block definition, and the dimension follows a move, turn or scale of the reference, another value of a
+dynamic block, an edit of the block (BEDIT, REFEDIT) and, on an external reference, the reference's own move. An
+object of a reference scaled unevenly is not taken by DIMRADIUS, DIMDIAMETER, DIMANGULAR or `Select object` of DIMLINEAR and
+DIMALIGNED (`Mirrored or non-uniformly scaled block references are not permitted.`, AutoCAD's words; one of a mirrored
+reference is taken, as there). Where a reference already tied is later scaled unevenly, the tie is kept and the points
+stay where they are; AutoCAD 2021 moves them to the block's own coordinates. A drawing copied into another one (COPYCLIP,
+WBLOCK, INSERT of a file) does not take ties into blocks with it yet. XREF Bind lets go the ties into the external
+reference, where AutoCAD 2021 keeps them.
+
 PEDIT (PE) asks AutoCAD 2021's prompts and stores what AutoCAD stores, checked against AutoCAD's own console. A line or an
 arc picked is made a LWPOLYLINE after `Do you want to turn it into one? <Y>`, an arc's from its start counter-clockwise:
 the arc through (100, 0), (150, 50) and (200, 0) is the vertex (200, 0) of bulge 1, then (100, 0). Fit and Spline make the
@@ -3564,6 +3588,9 @@ values a value set no longer takes opens with its faults listed, and saves once 
 Properties. With no window the command asks the properties, separated by semicolons, and then a line for each row, its
 values separated by semicolons; `Palette` `No` keeps `Block Table1` out of Properties.
 
+A drawing older than AutoCAD 2010 cannot hold the table, and BTABLE says so before it asks anything. A row is set by its
+place from 0: a number with no row is refused with the number of rows the table has.
+
 Not yet: the `fx` button (a new user parameter cannot be written; the user parameter and constraint columns of a drawing
 are kept, the constraint ones read only in the rows the drawing has), an expression in a cell such as `d1*0.5` (the
 window says it is not taken), a table with no grip (answer 1), and a table with no rows.
@@ -3650,7 +3677,9 @@ the command line; see below). A block BOX of a line from (0, 0) to (100, 0) and 
 references of the block draw it without those two objects while the edit lasts. The attribute definitions of the block stay in
 it unless they are displayed, and the attributes of the references are never touched (no ATTSYNC is run). A block placed
 with scale factors that differ in size (2, 3, 1) is refused, ** Cannot REFEDIT a non-uniformly scaled block **, as AutoCAD
-does (a mirror, -2, 2, 2, is not a difference); an anonymous block says ** Cannot REFEDIT anonymous block **, and a
+does (a mirror, -2, 2, 2, is not a difference); a reference of a dynamic block whose values are changed (it places an anonymous
+`*U` block) opens the block's definition, and saving works the references out again, each with its own values; any other
+anonymous block says ** Cannot REFEDIT anonymous block **, and a
 dimension's or a table's ** Cannot REFEDIT dimension or table blocks **.
 
 While the edit lasts the objects of the drawing that are not in the working set are locked: a command's selection leaves them
@@ -6575,7 +6604,9 @@ A dynamic block reference has the Custom group between Geometry and Misc
 ([`CadProperties.CustomGroup`](xref:OpenCAD2D.CadProperties.CustomGroup)), as AutoCAD's palette: each
 property it shows and the visibility state shown holds, by its name. A visibility state, a lookup's row and a flip's state
 (by the names its parameter gives them, Not flipped and Flipped) are drop-downs; a distance is typed to 4 places, an angle in
-degrees. Its rows are set by the property's name through
+the drawing's AUNITS, from ANGBASE and the way of ANGDIR, or with a mark of its own (`100g`, `45d30'`, `1.57r`); outside
+decimal degrees a full turn shows as `360d0'` or `400g`, not nought. `CadDynamicBlocks.SetProperty` called from a program takes
+degrees from the X axis. The distances a grip lists follow LUNITS. Its rows are set by the property's name through
 [`CadDynamicBlocks.SetProperty`](xref:OpenCAD2D.CadDynamicBlocks),
 one undo step `Properties`, a value taken to the value set: the panel's Width typed 170 is 150. Misc's Name reads
 the dynamic block's name, not that of the anonymous block the INSERT places.

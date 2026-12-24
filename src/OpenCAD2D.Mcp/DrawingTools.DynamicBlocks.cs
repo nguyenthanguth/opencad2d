@@ -467,7 +467,7 @@ namespace OpenCAD2D.Mcp
             {
                 if (table.Columns[c].DefaultValue.Length > 0)
                 {
-                    unmatched[table.Columns[c].Name] = Given(c, table.Columns[c].DefaultValue);
+                    unmatched[CadBlockTableRequest.KeyOf(table.Columns, c)] = Given(c, table.Columns[c].DefaultValue);
                 }
             }
 

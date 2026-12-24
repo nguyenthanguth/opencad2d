@@ -76,6 +76,15 @@ namespace OpenCAD2D
             return LispUnits.SignedAngle(radians, mode, places);
         }
 
+        /// <summary>
+        /// Writes an angle that is an amount and no direction, as a value of a dynamic block: a full turn as a full turn
+        /// (<c>360d</c>, <c>400g</c>), not as nought; less than a full turn as <see cref="Angle(double, int, int)"/> writes it.
+        /// </summary>
+        internal static string Turned(double radians, int aunits, int auprec) =>
+            Math.Abs(radians) >= 2.0 * Math.PI - 1E-9
+                ? SignedAngle(radians, aunits, auprec)
+                : Angle(radians, aunits, auprec);
+
         /// <summary>Wraps an angle in radians into <c>[0, 2*pi)</c>, avoiding negative drift on huge magnitudes.</summary>
         internal static double NormalizeAngle(double radians)
         {

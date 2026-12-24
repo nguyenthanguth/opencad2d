@@ -315,7 +315,7 @@ namespace OpenCAD2D
                 ", ",
                 values.Select(v =>
                     connection == "UpdatedFlip" ? (v == 0.0 ? "Not flipped" : "Flipped")
-                    : angle && aunits != 0 ? CadUnits.Angle(v, aunits, 8)
+                    : angle && aunits != 0 ? CadUnits.Turned(v, aunits, 8)
                     : (angle ? v * 180.0 / Math.PI : v).ToString("0.########", CultureInfo.InvariantCulture)
                 )
             );

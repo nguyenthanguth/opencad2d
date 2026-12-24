@@ -1265,7 +1265,8 @@ namespace OpenCAD2D
         /// <summary>The reference of the point a dimension's DIMASSOC ties: the object and the end, middle or centre of it the snap named; null for another snap.</summary>
         private static CadRef AssocRef(CadConstraints.Work work, DxfOsnapPointRef point)
         {
-            if (!work.Take(point.ObjectHandle))
+            // A constraint cannot take an object inside a block.
+            if (CadDimAssociation.IsNested(point) || !work.Take(point.ObjectHandle))
             {
                 return null;
             }
@@ -1457,7 +1458,7 @@ namespace OpenCAD2D
                         EnsureConstraintLayer(s.Database);
                     }
 
-                    dimension.ReleaseDimAssoc();
+                    CadDimAssociation.ReleaseAssoc(dimension);
 
                     if (layer != null)
                     {

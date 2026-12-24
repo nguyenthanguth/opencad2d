@@ -222,6 +222,16 @@ namespace OpenCAD2D
             return labels;
         }
 
+        /// <summary>Why a drawing is too old to hold a dynamic block; null where it is not.</summary>
+        internal static string TooOld(DxfDatabase database) =>
+            string.CompareOrdinal(database.Version ?? string.Empty, "AC1024") >= 0
+                ? null
+                : (
+                    string.IsNullOrEmpty(database.Version)
+                        ? "The drawing has no file version, so it is not known to be AutoCAD 2010 or later"
+                        : "The drawing is of the version " + database.Version + ", older than AutoCAD 2010"
+                ) + ": dynamic blocks need a drawing of R2010 (AC1024) or later, so save it as one first.";
+
         /// <summary>The block of the name where it can be made dynamic; refused, in words, where it cannot.</summary>
         private static DxfBlockTableRecord Eligible(CadDocument document, string blockName, bool replace)
         {
@@ -267,15 +277,9 @@ namespace OpenCAD2D
                 throw new InvalidOperationException(document.RefEdit.NotAllowedFor("BEDIT"));
             }
 
-            if (string.CompareOrdinal(database.Version ?? string.Empty, "AC1024") < 0)
+            if (TooOld(database) is string old)
             {
-                throw new InvalidOperationException(
-                    (
-                        string.IsNullOrEmpty(database.Version)
-                            ? "The drawing has no file version, so it is not known to be AutoCAD 2010 or later"
-                            : "The drawing is of the version " + database.Version + ", older than AutoCAD 2010"
-                    ) + ": dynamic blocks need a drawing of R2010 (AC1024) or later, so save it as one first."
-                );
+                throw new InvalidOperationException(old);
             }
 
             if (block.IsDynamicBlock && !replace)

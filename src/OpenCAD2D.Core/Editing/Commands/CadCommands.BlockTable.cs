@@ -23,6 +23,13 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            // Refused before anything is asked, not after every row is typed.
+            if (CadDynamicBlockMaker.TooOld(c.Database) is string old)
+            {
+                c.Write(old);
+                yield break;
+            }
+
             DxfBlockTableRecord block = editor.Space.Block;
             var options = new ParameterOptions();
             GeoPoint3 location = block.Origin;

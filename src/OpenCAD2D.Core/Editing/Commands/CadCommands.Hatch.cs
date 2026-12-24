@@ -1107,6 +1107,12 @@ namespace OpenCAD2D
                     anyDerived = true;
                 }
 
+                if (loop.IsOpen && loop.Edges != null)
+                {
+                    hatch.AppendLoop(CadHatchBoundaries.BuildEdgeLoop(type | DxfHatchLoopTypes.NotClosed, loop.Edges));
+                    continue;
+                }
+
                 if ((isDrawn && run.Open.Contains(loop)) || loop.IsOpen)
                 {
                     try

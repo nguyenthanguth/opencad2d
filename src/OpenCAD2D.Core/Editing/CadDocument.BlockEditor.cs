@@ -297,6 +297,20 @@ namespace OpenCAD2D
             }
 
             UpdateAnonymousBlocks(editor);
+
+            if (!editor.IsCurrentDrawing)
+            {
+                // The dimensions of the space tied into the INSERTs of the block follow what was saved, a step the save merges.
+                var saved = new CadEditRecord(
+                    CadEditRecordKind.TableChanged,
+                    null,
+                    "Redefine block",
+                    null,
+                    editor.Name
+                );
+                ApplyEdit("BSAVE", new[] { saved }, s => { });
+            }
+
             var redrawn = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, editor.Name)
             {
                 // Only the references to the block, and the blocks that place it, are drawn again; where the editor holds the
@@ -338,42 +352,51 @@ namespace OpenCAD2D
                 },
                 s =>
                 {
+                    if (dynamic)
+                    {
+                        UpdateAnonymousBlocksOf(s.Database, name);
+                        return;
+                    }
+
                     try
                     {
-                        if (!dynamic)
-                        {
-                            // Every parameter was taken out: the block references place the block itself again.
-                            DxfDynamicBlockRepresentation.Release(s.Database.BlockTable[name]);
-                            return;
-                        }
-
-                        // The objects erased in the editor are no longer governed by the visibility parameter nor shown by a state.
-                        DxfBlockVisibility.Prune(s.Database.BlockTable[name]);
-                        List<string> made = DxfDynamicBlockRepresentation.UpdateAnonymous(s.Database.BlockTable[name]);
-
-                        if (made.Count > 0)
-                        {
-                            GeometryHelperLog.Debug(
-                                "CadDocument: the anonymous blocks of "
-                                    + name
-                                    + " made anew: "
-                                    + string.Join(", ", made)
-                                    + "."
-                            );
-                        }
+                        // Every parameter was taken out: the block references place the block itself again.
+                        DxfDynamicBlockRepresentation.Release(s.Database.BlockTable[name]);
                     }
                     catch (NotSupportedException exception)
                     {
-                        GeometryHelperLog.Debug(
-                            "CadDocument: the anonymous blocks of "
-                                + name
-                                + " were left as they were: "
-                                + exception.Message
-                        );
+                        LogKept(name, exception);
                     }
                 }
             );
         }
+
+        /// <summary>The *U blocks of a dynamic block worked out anew from it, run inside an edit.</summary>
+        private static void UpdateAnonymousBlocksOf(DxfDatabase database, string name)
+        {
+            try
+            {
+                // The objects erased are no longer governed by the visibility parameter nor shown by a state.
+                DxfBlockVisibility.Prune(database.BlockTable[name]);
+                List<string> made = DxfDynamicBlockRepresentation.UpdateAnonymous(database.BlockTable[name]);
+
+                if (made.Count > 0)
+                {
+                    GeometryHelperLog.Debug(
+                        "CadDocument: the anonymous blocks of " + name + " made anew: " + string.Join(", ", made) + "."
+                    );
+                }
+            }
+            catch (NotSupportedException exception)
+            {
+                LogKept(name, exception);
+            }
+        }
+
+        private static void LogKept(string name, Exception exception) =>
+            GeometryHelperLog.Debug(
+                "CadDocument: the anonymous blocks of " + name + " were left as they were: " + exception.Message
+            );
 
         /// <summary>
         /// Saves the content of the Block Editor as a new block, as BSAVEAS: the block opened is read back as it was opened or

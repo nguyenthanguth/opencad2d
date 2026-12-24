@@ -277,15 +277,16 @@ namespace OpenCAD2D
                 {
                     // AutoCAD 2021 says so when the shapes drawn closed no area; a gradient is a fill too.
                     c.Write(
-                        settings.Type == CadHatchType.Solid || settings.Type == CadHatchType.Gradient
-                            ? "Unable to fill the boundary with solid."
-                            : "Unable to hatch the boundary."
+                        UnableToFill(settings.Type == CadHatchType.Solid || settings.Type == CadHatchType.Gradient)
                     );
                 }
 
                 KeepStrayPolylines(c, run);
             }
         }
+
+        private static string UnableToFill(bool fill) =>
+            fill ? "Unable to fill the boundary with solid." : "Unable to hatch the boundary.";
 
         /// <summary>
         /// The colours of a gradient asked as "Single color" and "Two color" ask them: "New gradient color
@@ -639,6 +640,19 @@ namespace OpenCAD2D
             HatchRun run
         )
         {
+            // Open objects alone take no fill of colour, and one open edge alone no pattern, as AutoCAD 2021: the four lines of a
+            // block are hatched with ANSI31 and refused with SOLID; beside a closed loop they are kept in either.
+            bool fill = settings.Type == CadHatchType.Solid || settings.Type == CadHatchType.Gradient;
+
+            if (
+                picks.TrueForAll(pick => pick.All(l => l.IsOpen))
+                && (fill || (picks.Count == 1 && picks[0].Count == 1 && picks[0][0].Edges?.Count == 1))
+            )
+            {
+                c.Write(UnableToFill(fill));
+                return;
+            }
+
             var groups = new List<List<IReadOnlyList<CadBoundaryLoop>>>();
 
             if (separate)
