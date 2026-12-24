@@ -1135,7 +1135,9 @@ namespace OpenCAD2D
         private static IReadOnlyList<string> SetDynamicProperty(CadDocument document, CadMakeArgs args)
         {
             IReadOnlyList<string> handles = args.Texts("handles");
-            string name = Required(args, "name");
+            // Not trimmed: a block may hold a "Width" and a "Width ".
+            Required(args, "name");
+            string name = args.Text("name");
             string value = args.Text("value") ?? throw new ArgumentException("The edit needs value.");
 
             if (handles.Count == 0)

@@ -141,7 +141,7 @@ namespace OpenCAD2D
 
                 if (property.ReadOnly)
                 {
-                    return CadEditResult.Refuse(ReadOnlyWords(insert, name));
+                    return CadEditResult.Refuse(ReadOnlyWords(insert, property.PropertyName));
                 }
 
                 if (CadLayerEditor.IsLocked(document.Database, insert.Layer))
@@ -163,7 +163,13 @@ namespace OpenCAD2D
 
                 values.Add(handle, value);
                 planned.Add(
-                    new CadEditRecord(CadEditRecordKind.Reshaped, handle, name, TextOf(property, Degrees), text.Trim())
+                    new CadEditRecord(
+                        CadEditRecordKind.Reshaped,
+                        handle,
+                        property.PropertyName,
+                        TextOf(property, Degrees),
+                        text.Trim()
+                    )
                 );
             }
 
@@ -176,7 +182,12 @@ namespace OpenCAD2D
             {
                 foreach (CadEditRecord record in planned)
                 {
-                    Set((DxfBlockReference)s.Document.FindEntity(record.Handle), name, values[record.Handle], true);
+                    Set(
+                        (DxfBlockReference)s.Document.FindEntity(record.Handle),
+                        record.Property,
+                        values[record.Handle],
+                        true
+                    );
                 }
             });
 
@@ -1101,18 +1112,18 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The visible property of a name of an INSERT, the first shown in the current visibility state; null for none.</summary>
+        /// <summary>
+        /// The visible property of a name of an INSERT, the first shown in the current visibility state; null for none. A
+        /// property may be named "Width " with a space at its end, which nobody sees: where none has the name as it is given,
+        /// the first that differs from it only in the spaces at its ends is the one meant.
+        /// </summary>
         private static DxfDynamicBlockReferenceProperty FindVisible(DxfBlockReference insert, string name)
         {
-            foreach (DxfDynamicBlockReferenceProperty property in PropertiesOf(insert))
-            {
-                if (property.PropertyName == name && property.Show && property.VisibleInCurrentVisibilityState)
-                {
-                    return property;
-                }
-            }
-
-            return null;
+            List<DxfDynamicBlockReferenceProperty> visible = PropertiesOf(insert)
+                .Where(p => p.Show && p.VisibleInCurrentVisibilityState)
+                .ToList();
+            return visible.Find(p => p.PropertyName == name)
+                ?? visible.Find(p => p.PropertyName?.Trim() == name?.Trim());
         }
 
         /// <summary>The property of a name of an INSERT, the first of it; null for none.</summary>

@@ -203,9 +203,8 @@ namespace OpenCAD2D.Mcp
         ) => _session.Run("set_dynamic_property", true, drawing =>
             {
                 List<string> list = Handles(handles);
-                string label = name?.Trim();
 
-                if (string.IsNullOrEmpty(label))
+                if (string.IsNullOrWhiteSpace(name))
                 {
                     throw new ArgumentException(
                         "Give the name of the property: get_dynamic_properties lists the ones a block reference has."
@@ -225,7 +224,7 @@ namespace OpenCAD2D.Mcp
                     changed = MakeDynamic(
                         drawing,
                         "set_dynamic_property",
-                        new CadMakeArgs().Set("handles", list.ToArray()).Set("name", label).Set("value", value)
+                        new CadMakeArgs().Set("handles", list.ToArray()).Set("name", name).Set("value", value)
                     );
                 }
                 catch (Exception exception)

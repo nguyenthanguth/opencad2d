@@ -4,6 +4,10 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** Dynamic blocks of a drawing saved in AutoCAD 2000 to 2007 are dynamic blocks again, under their own names, in the app, Python and MCP: they were plain blocks named `*U1`. Saved in such a version, the drawing keeps them as AutoCAD 2021 does. A property whose name ends in a space, as `Width `, is listed as AutoCAD lists it and is set by its name with or without the space.
+
+**FIXED.** In a dynamic block, an associative hatch follows its boundary when a stretch or a move reshapes it, an arc of a polyline stretched by one end keeps its height, and a visibility state that a table of sizes chooses changes with the sizes, all as in AutoCAD 2021. What cannot be worked out is refused with a message, not drawn wrong.
+
 - **NEW.** BCPARAMETER and -BCPARAMETER make constraint parameters in the Block Editor, as AutoCAD 2021: horizontal, vertical, aligned, angular, radial and diameter, or Linear, which takes horizontal or vertical from where the line stands. A plate of 100 by 50 whose sides are held level and upright, given `Width=150`, is 150 wide, and each block reference has the property `Width` in Properties, with its grip and value set. The Block Editor tab has a Parameter Constraint menu and the Authoring Palettes a Constraints tab. Geometry moved, stretched, trimmed, exploded or erased afterwards takes its constraints and parameters with it, in the Block Editor and by REFEDIT. Convert answers that nothing can be converted yet.
 - **NEW.** The `fx` button of the Block Properties Table makes a user parameter (name, value or expression, type, Display in Properties palette) and its column; constraint parameters and user parameters are columns that Add properties offers, and their cells are typed over. A name or value refused leaves the window and what was made in it as they were.
 - **FIXED.** Redefining a dynamic block with -BLOCK left its parameters and constraints on objects that were gone; the block is a plain one now, as AutoCAD 2021 makes it.
