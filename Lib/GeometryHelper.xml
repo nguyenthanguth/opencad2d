@@ -48974,10 +48974,11 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadColour(System.Boolean)">
             <summary>A CMC colour, of the form of R2004 where <paramref name="later"/> is set, as a type newer than R2004 keeps it in an older file.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectReader.AddColour(System.Collections.Generic.List{GeometryHelper.Dwg.DwgGroup},GeometryHelper.Dwg.DwgColour,System.Boolean,System.Int32,System.Int32)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.AddColour(System.Collections.Generic.List{GeometryHelper.Dwg.DwgGroup},GeometryHelper.Dwg.DwgColour,System.Boolean,System.Int32,System.Int32,System.Int32)">
             <summary>
             Adds the groups of a colour: <paramref name="indexCode"/> the index (of an entity only where it is not by layer),
-            <paramref name="rgbCode"/> a true colour, 430 the name of a colour of a book, 440 a transparency.
+            <paramref name="rgbCode"/> a true colour, <paramref name="nameCode"/> the name of a colour of a book, 440 a
+            transparency.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.Join(System.Byte[],System.Byte[])">
@@ -49298,7 +49299,7 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadFlagged(System.Collections.Generic.List{GeometryHelper.Dwg.DwgGroup},System.Int32,System.Int32,System.Int32,System.Char)">
             <summary>
             A value present where <paramref name="bit"/> is set in <paramref name="flags"/>, under <paramref name="code"/>:
-            <c>S</c> a bit short, <c>B</c> a bit, <c>C</c> a CMC colour (its index), <c>H</c> a handle, <c>D</c> a bit double.
+            <c>S</c> a bit short, <c>B</c> a bit, <c>C</c> a CMC colour (its index, true colour and name), <c>H</c> a handle, <c>D</c> a bit double.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadTableOverrides(System.Collections.Generic.List{GeometryHelper.Dwg.DwgGroup})">
@@ -49503,7 +49504,7 @@
         <member name="T:GeometryHelper.Dwg.DwgObjectReader.Looks">
             <summary>The properties of a cell's looks, in the order AutoCAD 2021 writes a cell's own: 170, 7, 63, 64, 283, 140.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectReader.Looks.Take(System.Int32,GeometryHelper.Dwg.DwgContentFormat,System.Int32)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.Looks.Take(System.Int32,GeometryHelper.Dwg.DwgContentFormat,System.Int32,System.String)">
             <summary>Takes from a cell style or a content format the properties its flags override that are not taken yet.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.Looks.TakeDiffering(GeometryHelper.Dwg.DwgCellStyle,GeometryHelper.Dwg.DwgCellStyle)">
@@ -49582,8 +49583,8 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.WrittenOf(GeometryHelper.Dwg.DwgCellBorder,GeometryHelper.Dwg.DwgCellBorder)">
             <summary>
-            The lineweight and the colour an edge of a cell is written with, of a border: its own where it overrides it, else that
-            of the line under it (<see cref="M:GeometryHelper.Dwg.DwgObjectReader.Under(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle},System.Int32,System.Int32,System.Int32)"/>).
+            The lineweight, the colour and the name of the colour an edge of a cell is written with, of a border: its own where it
+            overrides it, else that of the line under it (<see cref="M:GeometryHelper.Dwg.DwgObjectReader.Under(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle},System.Int32,System.Int32,System.Int32)"/>).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.Under(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle},System.Int32,System.Int32,System.Int32)">
@@ -49627,6 +49628,12 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.AddRowStyle(GeometryHelper.Dwg.DwgCellStyle)">
             <summary>A row style of R2007 from a cell style: its text, colours, format and borders.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.AddOwnColour(System.Collections.Generic.List{GeometryHelper.Dwg.DwgGroup},System.Int32,System.Int32,System.String)">
+            <summary>
+            Adds the groups of a colour a table or a cell overrides, as AutoCAD 2021 writes them: its index, the true colour 358
+            codes on and the name of a colour of a book 368 on.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.IndexOf(System.Int32)">
             <summary>The colour index of a CMC colour given as its one number: 256 by layer, 0 by block, else its index.</summary>
@@ -50416,11 +50423,19 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteLeaderLine(GeometryHelper.Dwg.DwgObjectWriter.Cursor)">
             <summary>One line of a leader of a multileader: its points, breaks, index and, from R2010, what it overrides.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteRawColour(System.Int32,System.Boolean)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Extends(GeometryHelper.Dwg.DwgObjectWriter.Cursor,System.Int32,System.String)">
+            <summary>
+            Whether the multileader (295) or multileader style (298) written extends its leaders to the words: its own group, or in
+            a drawing older than R2013 the one its round trip record keeps under <paramref name="name"/>; without the group in a
+            drawing of R2013 or later it does, as AutoCAD 2021 reads it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteRawColour(System.Int32,System.Boolean,System.String)">
             <summary>
             A CMC colour given as its one number (<see cref="F:GeometryHelper.Dwg.DwgColour.Raw"/>): before R2004 the index, from R2004 a bit short
-            of 0, the number and a byte of 0, no names following; in that form in every version where <paramref name="later"/> is set, as
-            a cell style keeps its colours in a file of R2000.
+            of 0, the number, then a byte of 0 or the names of a colour of a book (<paramref name="bookName"/>, as
+            <c>book$colour</c>); in that form in every version where <paramref name="later"/> is set, as a cell style keeps
+            its colours in a file of R2000.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteOle2Frame">
@@ -50470,6 +50485,18 @@
             The value of the code, a text that is shown, with the caret form of a control character read as the character as a
             DWG holds it; <paramref name="otherwise"/> where the next group is not of the code. A name or a handle is taken by
             <see cref="M:GeometryHelper.Dwg.DwgObjectWriter.Cursor.Text(System.Int32,System.String)"/>, as it stands.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Cursor.TrueColour(System.Int32,System.String@)">
+            <summary>
+            The true colour after a colour's index, where the next groups give one: 0xRRGGBB under
+            <paramref name="code"/>, else -1; <paramref name="name"/> the name of a colour of a book, ten codes on, else null.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Cursor.Raw(System.Int32,System.Int32,System.String@)">
+            <summary>
+            The one number of a colour of a cell style whose index has just been read: its true colour where
+            <see cref="M:GeometryHelper.Dwg.DwgObjectWriter.Cursor.TrueColour(System.Int32,System.String@)"/> finds one, 0xC8 for 257 (none), else that of the index.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Cursor.Count(System.Int32)">
@@ -50634,8 +50661,11 @@
             before R2007, its text), the values its flags name, and from R2007 its value.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteFlagged(System.Char,System.String)">
-            <summary>A value that a flag names, of the kind of the flag: <c>S</c> a bit short, <c>B</c> a bit, <c>C</c> a colour, <c>H</c> a text style, <c>D</c> a bit double.</summary>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteFlagged(System.Char,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32,System.String)">
+            <summary>
+            A value that a flag names, of the group at a place (below nought for none, <paramref name="otherwise"/>) and of the
+            kind of the flag: <c>S</c> a bit short, <c>B</c> a bit, <c>C</c> a colour, <c>H</c> a text style, <c>D</c> a bit double.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteCellValueBefore2010(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32)">
             <summary>
@@ -50694,8 +50724,14 @@
             right.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TableOverride(GeometryHelper.Dwg.DwgTableContent,GeometryHelper.Dwg.DwgCellStyle[],System.Int32,System.String)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TableOverride(GeometryHelper.Dwg.DwgTableContent,GeometryHelper.Dwg.DwgCellStyle[],System.Int32,System.String,System.Int32,System.String)">
             <summary>One override of the table's own, of its slot: 3 and 4 the margins, 5 to 22 the looks of 93, 100 on the lines.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.OwnColourAt(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32,System.String@)">
+            <summary>
+            The one number of the colour whose index stands at a place of a table's groups, with the true colour (358 codes on)
+            and the name of a colour of a book (368 on) AutoCAD 2021 writes after it.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.KindOf(GeometryHelper.Dwg.DwgCellStyle)">
             <summary>The cell style of a kind of row, given data on first use.</summary>
@@ -50703,7 +50739,7 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.BorderOf(GeometryHelper.Dwg.DwgCellStyle,System.Int32)">
             <summary>The border of an edge of a cell style, put in where it has none.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SetBorder(GeometryHelper.Dwg.DwgCellBorder,System.Int32,System.String)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SetBorder(GeometryHelper.Dwg.DwgCellBorder,System.Int32,System.String,System.Int32,System.String)">
             <summary>One property of a border from a group of R2007: its colour (0), lineweight (1) or showing (2, 0 hidden).</summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgObjectWriter.CellOverrideOrValue">
@@ -52203,6 +52239,12 @@
             bottom, left, top) its lineweight, its showing (0 hidden) and its colour's index; null for what they do not give.
             </summary>
         </member>
+        <member name="F:GeometryHelper.Dwg.DwgTableCell.GivenColours">
+            <summary>
+            The colours of <see cref="F:GeometryHelper.Dwg.DwgTableCell.Given"/> that are true ones or of a book, by side, each as its one number and its name; null
+            where the cell gives none, a side of an index alone 0.
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dwg.DwgCellContent">
             <summary>One content of a cell: a value (1), a field (2) or a block (4), with its format overrides.</summary>
         </member>
@@ -52290,6 +52332,9 @@
         <member name="F:GeometryHelper.Dwg.DwgContentFormat.Colour">
             <summary>The colour of the content, as its one number.</summary>
         </member>
+        <member name="F:GeometryHelper.Dwg.DwgContentFormat.ColourName">
+            <summary>The name of the colour in its book, as DXF writes it (<c>book$colour</c>); null for none.</summary>
+        </member>
         <member name="F:GeometryHelper.Dwg.DwgContentFormat.TextStyle">
             <summary>The text style.</summary>
         </member>
@@ -52313,6 +52358,9 @@
         </member>
         <member name="F:GeometryHelper.Dwg.DwgCellStyle.Background">
             <summary>The background colour, as its one number.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgCellStyle.BackgroundName">
+            <summary>The name of the background colour in its book; null for none.</summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgCellStyle.Layout">
             <summary>How the contents are laid out.</summary>
@@ -52343,6 +52391,9 @@
         </member>
         <member name="F:GeometryHelper.Dwg.DwgCellBorder.Colour">
             <summary>The colour, as its one number.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgCellBorder.ColourName">
+            <summary>The name of the colour in its book; null for none.</summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgCellBorder.LineWeight">
             <summary>The lineweight.</summary>
@@ -66636,7 +66687,9 @@
         <member name="P:GeometryHelper.Dxf.DxfMLeaderStyle.ExtendLeaderToText">
             <summary>
             Gets or sets whether a leader runs on along the words to meet them where it lands short of them (group 298), as
-            AutoCAD's <c>ExtendLeaderToText</c>; false where the record gives none. A file older than R2013 has no place for it.
+            AutoCAD's <c>ExtendLeaderToText</c>. A style of a file older than R2013, which has no group for it, is read from the
+            record AutoCAD keeps under it (<c>ACAD_ROUNDTRIP_2012_MLEADER_STYLE</c>), false with none; one of R2013 or later
+            with no 298 is true, as AutoCAD 2021 reads it; one in no file is false until it is set.
             </summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the style is erased, or set in a file older than R2013.</exception>
         </member>
@@ -75188,6 +75241,23 @@
             on no handle is taken. The file is not changed.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ConstraintBlocksFirst">
+            <summary>
+            The file with each block that a dimensional constraint's DIMENSION of an earlier block names written before that
+            block, the order otherwise as it was; null where no DIMENSION does. AutoCAD 2021 discards a drawing ("Invalid Block
+            Name: *D1") where a DIMENSION on the layer <c>*ADSK_CONSTRAINTS</c> names a block not yet read; one on another
+            layer, and any other entity, may name a block written later.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.HasTableColoursOfR2004">
+            <summary>
+            Whether a table, the content of one, a table style or a cell style map holds a true colour or the name of a colour of
+            a book (420 to 437).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.IsOfTable(System.String)">
+            <summary>Whether a record of the type has the colours of a table's cells: the table, its content, a style.</summary>
+        </member>
         <member name="F:GeometryHelper.Dxf.DxfFile.LastSeed">
             <summary>
             The greatest <c>$HANDSEED</c> that is kept: AutoCAD 2021 opens a drawing of FFFFFFFFFFFFFF00 and crashes on
@@ -78429,6 +78499,13 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.HasEmbeddedMTextAttribute">
             <summary>Whether any <c>ATTDEF</c> or <c>ATTRIB</c> in BLOCKS or ENTITIES currently carries an inline embedded MTEXT (group 101).</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ModelersWithoutData">
+            <summary>
+            The handle and the type of each 3DSOLID, BODY and REGION in BLOCKS and ENTITIES that holds no ACIS data: no line of
+            its solid (1) and nothing of the data store (290), as an <c>entmake</c> of the marker alone makes one.
+            AutoCAD 2021 throws away a DXF holding such a record, and leaves off its own of R2000 or R2010 where it comes to one.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.FlushToWrite">
             <summary>
             Puts what was changed into the file before it is written. An R2018 file whose header names maintenance release 0
@@ -80270,6 +80347,13 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfLeaderGroups.Num(System.String,System.Double)">
             <summary>The number of a text, as the reader reads one; the fallback where it is none, or not finite.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLeaderGroups.Extends(GeometryHelper.Dxf.DxfDBObject,System.String,System.Int32,System.String)">
+            <summary>
+            Whether a multileader (295) or a multileader style (298) runs its leaders on to the words: its own group where it has
+            one (<paramref name="value"/>); without it, in a file of R2013 or later it does, as AutoCAD 2021 reads it, in an older
+            one what the round trip record under it keeps as <paramref name="name"/>, and in no file it does not.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfLeaderGroups.Whole(System.String,System.Int32)">
             <summary>The whole number of a text; the fallback where it is none.</summary>
@@ -82804,7 +82888,7 @@
             <summary>
             The ACIS data of a body in another form, its records turned one for one: the SAB of the SAT lines where the form is
             binary, else the SAT lines of the SAB or of the SAT of another version of the modeler. Both are null where the
-            records cannot be placed, and the lines too where they are of the form's version already. A save in another version
+            records cannot be placed, and the lines too where they are of the form's version already or the SAB holds no body. A save in another version
             and a copy into a drawing of another turn a body so.
             </summary>
             <param name="sab">The SAB of the body, or null for one in text.</param>
@@ -82862,6 +82946,13 @@
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.RaiseSeed(GeometryHelper.Dxf.DxfFile,System.UInt64)">
             <summary>
             The drawing with <c>$HANDSEED</c> written as given and nothing else changed; null where the header has none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.WithoutTableColoursOfR2004(GeometryHelper.Dxf.DxfFile)">
+            <summary>
+            A drawing of R2000 without the true colours and names of colours of books its tables, table styles and cell style
+            maps hold, as one opened from a DWG does: AutoCAD 2021 discards a DXF of R2000 with them in the content of a table
+            or a cell style map, and loses the first cell style of a table style. Null where there is none.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.RepairR12(GeometryHelper.Dxf.DxfFile)">
@@ -83219,6 +83310,12 @@
             AutoCAD 2021 writes and reassembles across R2000 (AC1015) through R2013 (AC1027).
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.AttributeLocks">
+            <summary>
+            Gives each attribute the lock of its position that a drawing older than R2007 keeps in the extended data of
+            <c>AcDbAttr</c> as the 280 after its tag, and takes the data out, as AutoCAD 2021 does when it opens one.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.MLeadersVersion">
             <summary>
             Gives each multileader and each multileader style of a drawing saved before R2010 the extended data of the application
@@ -83487,8 +83584,38 @@
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ExtendToText(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>
             Takes the group 295 a multileader of R2013 and later has after the attachment types of its text (273), whether its leader
-            is extended to the text, out; the 295 before it, whether its text is a block, is every version's.
+            is extended to the text, out, and keeps it (<see cref="M:GeometryHelper.Dxf.DxfVersionConverter.KeepExtends(GeometryHelper.Dxf.DxfVersionConverter.Record,System.String,System.Int32,System.Boolean)"/>); the 295 before it, whether its text is a block,
+            is every version's.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.AttachmentTypes(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group})">
+            <summary>Where the attachment types of the text of a multileader end, its 273 after a 271 and a 272; -1 with none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.KeepExtendToText(GeometryHelper.Dxf.DxfVersionConverter.Record)">
+            <summary>
+            Keeps whether a multileader style extends its leaders to the words (298), which no version before R2013 has a group
+            for (<see cref="M:GeometryHelper.Dxf.DxfVersionConverter.KeepExtends(GeometryHelper.Dxf.DxfVersionConverter.Record,System.String,System.Int32,System.Boolean)"/>).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.KeepExtends(GeometryHelper.Dxf.DxfVersionConverter.Record,System.String,System.Int32,System.Boolean)">
+            <summary>
+            Keeps whether a multileader (295) or a style of one (298) extends its leaders to the words before R2013, as AutoCAD 2021
+            does: a 1 in a record of its round trip, without which AutoCAD reads 0. One that holds the record already is given what
+            it says now.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.GiveExtends(GeometryHelper.Dxf.DxfVersionConverter.Record,System.String,System.Int32)">
+            <summary>
+            Gives a multileader (295) or a style of one (298) of a file older than R2013 the group for whether it extends its
+            leaders to the words, after the attachment types of its text (273), or last of its own: the value its round trip record
+            keeps, 0 with none. AutoCAD 2021 reads 1 from one of R2013 or later without the group, whatever that record says.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfVersionConverter.ExtendToTextRoundTripName">
+            <summary>The name in the round trip record of a multileader style of whether it extends its leaders (298).</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfVersionConverter.ExtendLeaderRoundTripName">
+            <summary>The name in the round trip record of a multileader of whether it extends its leaders (295).</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.DataTable(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>
@@ -83587,7 +83714,7 @@
             <summary>
             The extended data R2000 keeps of the background of an MTEXT (<c>ACAD_MTEXT_BBRT</c> to <c>ACAD_MTEXT_BERT</c>), where R2004
             and later have the groups 90 (the flags, 91 here), 45 (the scale, 46), 63 and 421 (the colour, 64 as one number: 0xC3 in the
-            top byte and the index, or 0xC2 and the red, green and blue), an empty colour name (65) and book name (66), and 441 (the
+            top byte and the index, or 0xC2 and the red, green and blue), the colour name (65) and book name (66) of 431, and 441 (the
             transparency, 442). No data where the MTEXT has no background (no 90).
             </summary>
         </member>
@@ -83601,7 +83728,7 @@
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.BackgroundUp(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Int32)">
             <summary>
             Turns the background an MTEXT of R2000 keeps in extended data into its groups (90, 63, 421 where the colour is a true
-            one, 45 and 441, at the end of the MTEXT's own), and takes the data out, the application with it where it holds no more.
+            one, 431 where it is of a book, 45 and 441, at the end of the MTEXT's own), and takes the data out, the application with it where it holds no more.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.AttributeVersion(GeometryHelper.Dxf.DxfVersionConverter.Record)">
@@ -85064,7 +85191,8 @@
         <member name="P:GeometryHelper.Dxf.DxfAttributeDefinition.LockPositionInBlock">
             <summary>
             Gets or sets whether the attribute keeps its place in the block when the block is edited (the group 280 after its tag),
-            as AutoCAD's <c>LockPositionInBlock</c>; false where the record gives none.
+            as AutoCAD's <c>LockPositionInBlock</c>; false where the record gives none, as in a file older than R2007, which keeps
+            it in the extended data of <c>AcDbAttr</c>: saved as a later version, the attribute has its group.
             </summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the definition is erased, or set in a file older than R2007 (AC1021).</exception>
         </member>
@@ -85199,7 +85327,8 @@
         <member name="P:GeometryHelper.Dxf.DxfAttributeReference.LockPositionInBlock">
             <summary>
             Gets or sets whether the attribute keeps its place in the block when the block is edited (the group 280 after its tag),
-            as AutoCAD's <c>LockPositionInBlock</c>; false where the record gives none.
+            as AutoCAD's <c>LockPositionInBlock</c>; false where the record gives none, as in a file older than R2007, which keeps
+            it in the extended data of <c>AcDbAttr</c>: saved as a later version, the attribute has its group.
             </summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the attribute is erased, or set in a file older than R2007 (AC1021).</exception>
         </member>
@@ -87953,6 +88082,13 @@
         <member name="M:GeometryHelper.Dxf.DxfDBText.SetText(System.Collections.Generic.KeyValuePair{System.Int32,System.String}[])">
             <summary>Sets groups of the text's part in one writing of the record, as <see cref="M:GeometryHelper.Dxf.DxfDBText.SetText(System.Collections.Generic.KeyValuePair{System.Int32,System.String}[])"/> does.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBText.MovePointOfSeveral(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue})">
+            <summary>
+            Takes the point the attribute's part of an attribute of several lines holds after its 72 (11, 21, 31, in the world)
+            along to where its MTEXT is: AutoCAD 2021 reads the attribute at that point, and left behind it kept the
+            attribute at (110, 110) where its MTEXT went to (110, -90). Nothing where there is no point.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.Rewrite(System.Collections.Generic.KeyValuePair{System.Int32,System.String}[],System.String,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Nullable{System.Int32},System.Nullable{System.Int32})">
             <summary>
             Writes the own part of an ATTRIB or ATTDEF anew in one writing: the groups given set in the part their code belongs
@@ -88057,6 +88193,15 @@
             has none.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBText.SetWords(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Func{System.String,System.String})">
+            <summary>Gives an embedded MTEXT (its 101 first) the words made of its own, in the place of its first; nothing where it has none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBText.OpenWithWidth(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Boolean)">
+            <summary>
+            Makes the words of an attribute of several lines open with the width factor (41) of its text, <c>\W2.0000;</c>, as
+            AutoCAD 2021 writes and reads them; a text with no factor takes the one the words open with.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.PutEmbedded(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.KeyValuePair{System.Int32,System.String})">
             <summary>Puts a group in an embedded MTEXT: in the place of its first, or where ezdxf writes it; out where its value is null.</summary>
         </member>
@@ -88081,7 +88226,8 @@
         <member name="P:GeometryHelper.Dxf.DxfDBText.Locked">
             <summary>
             Whether the position of an attribute is locked in its block: the group 280 after its tag, as ezdxf writes it from
-            R2007 and AutoCAD from R2010, where AutoCAD's 280 before the tag is the version of the attribute.
+            R2007 and AutoCAD from R2010, where AutoCAD's 280 before the tag is the version of the attribute; in a file older
+            than R2007 the second number (1070) of its extended data of <c>AcDbAttr</c>.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.SetLocked(System.Boolean)">
@@ -95102,7 +95248,9 @@
             <summary>
             Gets or sets whether the leaders run on to the words (group 295, from R2013), as AutoCAD's <c>ExtendLeaderToText</c>:
             true for a multileader made in code and added to a drawing of R2013 or later, of words, a block or none, as AutoCAD
-            2021 makes every new one (check D38).
+            2021 makes every new one (check D38). One of an older file, which has no group for it, is read from the record AutoCAD
+            keeps under it (<c>ACAD_ROUNDTRIP_2012_MLEADER</c>), false with none; one of R2013 or later with no 295 is true, as
+            AutoCAD 2021 reads it.
             </summary>
             <value>Set, bit 30 of the overrides set with it, as AutoCAD 2021 sets it, the value it has too.</value>
             <exception cref="T:System.InvalidOperationException">Thrown when it is changed in a file older than R2013 (AC1027), or the MULTILEADER is erased.</exception>
@@ -98068,6 +98216,15 @@
             </summary>
             <returns>The <see cref="T:GeometryHelper.Dxf.DxfDBText"/> objects, in no file, to be added to a drawing by
             <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AppendEntity(GeometryHelper.Dxf.DxfEntity)"/>.</returns>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfMText.OpeningWidthFactor">
+            <summary>
+            The width factor the words open with, <c>\W2.0000;</c>, as AutoCAD 2021 opens those of an attribute of several lines
+            whose text is wider or narrower than its style; 1 where they open with none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.OpeningWidthOf(System.String,System.Int32@)">
+            <summary>The width factor words open with, and where the words after it begin; 1 and 0 where they open with none.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMText.OfEmbedded(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfTypedValue})">
             <summary>A new MTEXT in no file of the groups an ATTRIB or ATTDEF embeds of one (those after its 101), as AutoCAD's <c>MTextAttribute</c> gives it.</summary>
@@ -106400,6 +106557,15 @@
         <member name="T:GeometryHelper.Dxf.DxfTable.Layout">
             <summary>The table's head and cells, as the list of its own groups places them.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.Layout.ColourOf(System.Int32)">
+            <summary>
+            The code of the colour a group goes with, as AutoCAD 2021 writes a colour of a cell or of a table's own that is a
+            true one (its index in 63 to 69, the colour 358 codes on) or of a book (its name 368 on); nought for any other group.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.Layout.AfterColour(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32)">
+            <summary>The place after the colour at a place and the groups that go with it (<see cref="M:GeometryHelper.Dxf.DxfTable.Layout.ColourOf(System.Int32)"/>).</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.Layout.EndOfLast(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32,System.Int32)">
             <summary>
             Where the last cell ends and the table's own part begins: after its head, its value (301 to 304) and the overrides
@@ -106445,6 +106611,12 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.CellView.Override(System.Int32,System.Int32)">
             <summary>The cell's own override of a code, outside its value; null where its flags say it has none, or it has no such group.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.CellView.WithColour(System.Int32)">
+            <summary>
+            The true colour and the name of the cell's own override of a colour (<see cref="M:GeometryHelper.Dxf.DxfTable.Layout.ColourOf(System.Int32)"/>), outside its
+            value; null where it is an index alone, or not given.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.CellView.Text">
             <summary>The cell's text: the 303s and 302 of its value from R2007 on, else its 3s or 2s and 1 one after another.</summary>
@@ -106502,17 +106674,18 @@
             whose code comes before it in the order AutoCAD writes them.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.CellView.SetOverride(System.Int32,System.String,System.Int32)">
+        <member name="M:GeometryHelper.Dxf.DxfTable.CellView.SetOverride(System.Int32,System.String,System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
             <summary>
             Gives the cell an override of its own and sets its flag; a cell of no flags given the flags of the overrides it
             holds, in a group of the code given (91 from R2007 on, 177 before). From R2007 on its overrides are written in its
             head before its 92, where AutoCAD 2021 writes them, in its order (<see cref="F:GeometryHelper.Dxf.DxfTable.CellView.HeadOverrideOrder"/>), those the cell
             held after its value moved there with it, the first of each code kept, as the library reads it (D33 s30 to s35,
             o7); before R2007, where AutoCAD writes them after the cell's text, the group is written in place, wherever it
-            stands, or put in among the cell's overrides in the order of the DXF reference.
+            stands, or put in among the cell's overrides in the order of the DXF reference. A colour is given with its true
+            colour and name (<paramref name="with"/>, <see cref="M:GeometryHelper.Dxf.DxfTable.CellView.WithColour(System.Int32)"/>), null for an index alone; those it had go.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.CellView.PutInHead(System.Int32,System.String)">
+        <member name="M:GeometryHelper.Dxf.DxfTable.CellView.PutInHead(System.Int32,System.String,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
             <summary>
             Writes the cell's own overrides of R2007, the one given among them, in its head before its 92 in AutoCAD 2021's
             order, each code once, the first the cell held of it outside its value kept where none is given for it.
@@ -107211,6 +107384,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.EdgeOverride(GeometryHelper.Dxf.DxfTable.Layout,System.Int32,System.Int32,System.Int32,System.Int32)">
             <summary>A property of a line of a cell as <see cref="M:GeometryHelper.Dxf.DxfTable.EdgeOverride(System.Int32,System.Int32,System.Int32,System.Int32)"/> reads it, from the layout given.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.EdgeColour(GeometryHelper.Dxf.DxfTable.Layout,System.Int32,System.Int32,System.Int32)">
+            <summary>The true colour and the name of the colour <see cref="M:GeometryHelper.Dxf.DxfTable.EdgeOverride(GeometryHelper.Dxf.DxfTable.Layout,System.Int32,System.Int32,System.Int32,System.Int32)"/> reads; null for none.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.Beside(GeometryHelper.Dxf.DxfTable.ICells,System.Int32,System.Int32,System.Int32)">
             <summary>The cell across an edge of a cell, top (0), right, bottom or left, from the cells given; null at the table's rim.</summary>

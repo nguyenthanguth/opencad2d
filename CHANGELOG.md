@@ -4,6 +4,12 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** True colours and colour book names of table cells and table styles are kept in a DWG of every version; they were lost on saving.
+
+**FIXED.** Drawings with an empty 3D solid, or with a constraint dimension in a block, open in AutoCAD 2021 after being saved here in an older version; AutoCAD refused some of these files. An empty solid an older version cannot hold is left out, and the command line says so.
+
+**FIXED.** A multiline attribute moved, copied, turned or saved in an older version stands where AutoCAD 2021 puts it, and keeps its position lock and width factor. A multileader keeps its setting to extend the leader to the text.
+
 **FIXED.** Dynamic blocks of a drawing saved in AutoCAD 2000 to 2007 are dynamic blocks again, under their own names, in the app, Python and MCP: they were plain blocks named `*U1`. Saved in such a version, the drawing keeps them as AutoCAD 2021 does. A property whose name ends in a space, as `Width `, is listed as AutoCAD lists it and is set by its name with or without the space.
 
 **FIXED.** In a dynamic block, an associative hatch follows its boundary when a stretch or a move reshapes it, an arc of a polyline stretched by one end keeps its height, and a visibility state that a table of sizes chooses changes with the sizes, all as in AutoCAD 2021. What cannot be worked out is refused with a message, not drawn wrong.
