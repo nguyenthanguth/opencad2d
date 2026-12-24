@@ -601,10 +601,8 @@ namespace OpenCAD2D
                 // the edit back as well, where it used to reach the caller with the edit kept.
                 try
                 {
-                    Dictionary<string, GeoTransform3> insertBefore = CadHatchAssociation.CaptureBlockTransforms(
-                        this,
-                        planned
-                    );
+                    Dictionary<string, CadHatchAssociation.BlockBefore> insertBefore =
+                        CadHatchAssociation.CaptureBlocks(this, planned);
                     HashSet<string> closedPolylinesBefore = CadHatchAssociation.CaptureClosedPolylines(this, planned);
                     // Read before the edit: a text it erases is no longer found to read.
                     CadTextBorders.HandlesOf(Database);
@@ -2197,8 +2195,8 @@ namespace OpenCAD2D
         public IReadOnlyList<string> LeftOutOfDxf { get; private set; } = Array.Empty<string>();
 
         /// <summary>
-        /// Gets what the last save as a DWG left out of the file, the types of record the DWG writer does not write yet, each
-        /// with how many, in ordinal order: "IMAGE 1" for a drawing with one picture attached. Empty where nothing was, or the
+        /// Gets what the last save as a DWG left out of the file, the types of record its version cannot hold and those
+        /// the DWG writer does not write yet, each with how many, in ordinal order: "RASTERVARIABLES 1". Empty where nothing was, or the
         /// drawing was last saved as a DXF or not at all.
         /// </summary>
         public string LeftOutOfDwg { get; private set; } = string.Empty;

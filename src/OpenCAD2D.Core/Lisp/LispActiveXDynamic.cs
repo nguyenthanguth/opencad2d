@@ -142,18 +142,14 @@ namespace OpenCAD2D.Lisp
         /// <summary>
         /// Puts a value to a property, as AutoCAD's ActiveX takes it: a distance or an angle as a real or a variant of a double, a
         /// flip's state as a variant of an integer, a state or a label as a string; anything else, and any value of a read only
-        /// property, is <c>Automation Error. Invalid input</c>. A distance is taken to the value set; a state a visibility
+        /// property, is <c>Automation Error. Invalid input</c>, but for a property a block properties table holds (Width of a
+        /// table to match with 200 in two rows), which reads read only and is set. A distance is taken to the value set; a state a visibility
         /// parameter has not is passed over, nothing changed and no error, while a label a lookup has not is refused.
         /// </summary>
         private void PutDynamicValue(LispVlaObject target, object given)
         {
             DxfDynamicBlockReferenceProperty property = PropertyOf(target);
             object value = ValueGiven(property, given) ?? throw Automation("Invalid input");
-
-            if (property.ReadOnly)
-            {
-                throw Automation("Invalid input");
-            }
 
             if (value is string state && IsUnknownVisibilityState(target, property, state))
             {
@@ -167,7 +163,13 @@ namespace OpenCAD2D.Lisp
 
                 try
                 {
+                    // Not asked ReadOnly first: a column of a table to match that holds a value twice reads read only, and
+                    // AutoCAD 2021's ActiveX sets it all the same. The library refuses what is read only altogether.
                     now.Value = value;
+                }
+                catch (InvalidOperationException exception) when (now.ReadOnly)
+                {
+                    throw new InvalidOperationException("Invalid input", exception);
                 }
                 catch (NotSupportedException exception)
                 {

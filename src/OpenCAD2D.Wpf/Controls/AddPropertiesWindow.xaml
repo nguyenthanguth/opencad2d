@@ -28,6 +28,15 @@
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display"
     >
+        <Border.Resources>
+            <DataTemplate x:Key="BlockTableProperty">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding Name}" Width="120" />
+                    <TextBlock Text="{Binding Type}" Width="100" />
+                    <TextBlock Text="{Binding Value}" />
+                </StackPanel>
+            </DataTemplate>
+        </Border.Resources>
         <DockPanel>
             <Border
                 DockPanel.Dock="Top"
@@ -80,11 +89,11 @@
             </Border>
 
             <DockPanel Margin="16,12">
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+                <StackPanel x:Name="ActionLine" DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
                     <TextBlock Text="Lookup action name" Foreground="{StaticResource GhTextMuted}" />
                     <TextBlock Text="{Binding ActionName}" Margin="8,0,0,0" />
                 </StackPanel>
-                <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                <StackPanel x:Name="KindPanel" DockPanel.Dock="Bottom" Margin="0,10,0,0">
                     <TextBlock Text="Property type" FontWeight="SemiBold" Margin="0,0,0,4" />
                     <RadioButton
                         x:Name="InputKind"
@@ -111,7 +120,7 @@
                     <StackPanel Orientation="Horizontal" TextElement.FontWeight="SemiBold">
                         <TextBlock Text="Name" Width="120" />
                         <TextBlock Text="Type" Width="100" />
-                        <TextBlock Text="Parameter name" />
+                        <TextBlock x:Name="ThirdHeading" Text="Parameter name" />
                     </StackPanel>
                 </Border>
                 <ListBox

@@ -471,7 +471,7 @@ command is typed; the console does not clear it between lines as long as the lin
 | layers | -LAYER (?, Make, Set, New, Rename, ON, OFF, Color, Ltype, LWeight, TRansparency, MATerial, Plot, PStyle, Freeze, Thaw, LOck, Unlock, Description, rEconcile, stAte: ?, Save, Restore, Edit, Name, Delete, Import, EXport), LAYERSTATE, LAYOFF, LAYON, LAYFRZ, LAYTHW, LAYLCK, LAYULK, LAYISO (Settings: Off [Vpfreeze/Off], Lock and fade), LAYUNISO, LAYERP, LAYERPMODE, LAYWALK, LAYTRANS, LAYMRG and -LAYMRG (Name, Undo), LAYDEL and -LAYDEL (Name, Undo), LAYCUR, LAYMCUR, LAYMCH and -LAYMCH (Name), COPYTOLAYER and -COPYTOLAYER (?, =, Displacement, eXit), VPLAYER (?, Color, Ltype, LWeight, TRansparency, Freeze, Thaw, Reset, reMoveoverrides, Newfrz, Vpvisdflt), LAYVPI, and the variable LAYLOCKFADECTL |
 | utilities | SELECTALL, SELECTSIMILAR (SEttings), ADDSELECTED, ADCENTER (ADC, DC, DCENTER), ADCCLOSE, SHEETSET, SHEETSETHIDE (see [Sheet sets](sheet-sets.md)), TOOLPALETTES (TP), TOOLPALETTESCLOSE, TEXTSCR, HELP (F1, 'HELP: the guide, see [HELP and F1](#help-and-f1)), CHECKUPDATES (see [Updates](app.md#updates)), UNITS, -UNITS, SCRIPT, RSCRIPT, DELAY, RESUME, UNDEFINE, REDEFINE, REINIT, SAVE, SETVAR (?), SYSVDLG, COLOR, -COLOR (Truecolor, COlorbook), LWEIGHT, -LWEIGHT (?), QUICKCALC, CAL, QUICKPROPERTIES |
 | modify | TRIM, EXTEND, BREAK, BREAKATPOINT, JOIN, LENGTHEN, PEDIT (Close, Open, Join, Width, Edit vertex — with 3D polyline Move and Insert honouring the current construction-plane elevation and snapped Z when `OSNAPZ = 0` — Fit, Spline, Decurve, Ltype gen, Reverse, Undo; Multiple; a 3D polyline's Spline curve too; a spline made a polyline within a precision), REVCLOUDPROPERTIES (Arc length), OFFSET, FILLET, CHAMFER, STRETCH (honours 3D Z displacements for whole objects, `LINE` endpoints, `ARC` centres and `DIMLINEAR` origin points while keeping `DIMLINEAR` dimension-line Z and `LWPOLYLINE` elevation), ARRAY, ARRAYRECT, ARRAYPATH, ARRAYPOLAR, ARRAYEDIT, -ARRAY, OVERKILL, -OVERKILL, ALIGN, CHANGE (Properties: Color, Elev, LAyer, LType, ltScale, LWeight, Thickness, TRansparency, Material, PLotstyle in named-plot-style drawings, Annotative — offering the shared value of selected objects or `<varies>` and preserving values on Enter), CHPROP (the same less Elev), SETBYLAYER and -SETBYLAYER (Settings; `SETBYLAYERMODE` bits: 1 Color, 2 Linetype, 4 Lineweight, 8 Material, 16 PlotStyle, 32 ByBlock, 64 Include blocks, 128 Transparency), REVERSE, CHSPACE, BURST, TXTEXP, and the variable SETBYLAYERMODE |
-| blocks | BLOCK, -BLOCK, INSERT, -INSERT, BLOCKSPALETTE, BLOCKSPALETTECLOSE, MINSERT, WBLOCK, -WBLOCK, ATTDEF, -ATTDEF, EATTEDIT, ATTEDIT, -ATTEDIT, ATTSYNC (?, Name, Select; a name typed may be a wildcard and every attributed block it matches is synced; what is picked that is no block, or a block with no attribute definitions, refused and another asked for, in the words of AutoCAD's own table of strings; an INSERT of a dynamic block naming the dynamic block, not its anonymous *U block; a dynamic block synced bringing in line the INSERTs of its *U blocks too, against its own definitions, each keeping its dynamic properties and the places they give its attributes; an attribute made anew for a tag out of order keeps its extended data and extension dictionary, as one synced in place does), BATTMAN, ATTEXT, -ATTEXT (Cdf, Sdf, Dxf, Objects), BASE, BEDIT, -BEDIT (?), BSAVE, BSAVEAS, BCLOSE (Save, Discard, Cancel), ATTREDEF, BAUTHORPALETTE, BAUTHORPALETTECLOSE, BPARAMETER (Alignment, Base, pOint, Linear, Polar, Xy, Rotation, Flip, Visibility, looKup; Name, Label, Chain, Description, Palette, Value set), BACTION (Array, Lookup, Flip, Move, Rotate, Scale, sTretch, Polar stretch; Multiplier, Offset), BVSTATE, -BVSTATE (New, Set, Delete), BVHIDE, BVSHOW (Current, All), BCONSTRUCTION (Show all, Hide all; Convert, Revert), BATTORDER, BLOOKUPTABLE, BGRIPSET (0, 1, 2, 4, Reposition), BCYCLEORDER, BTESTBLOCK, RESETBLOCK, REFEDIT, -REFEDIT (Ok, Next; All, Nested), REFSET (Add, Remove), REFCLOSE (Save, Discard), and the variables REFEDITNAME and XFADECTL |
+| blocks | BLOCK, -BLOCK, INSERT, -INSERT, BLOCKSPALETTE, BLOCKSPALETTECLOSE, MINSERT, WBLOCK, -WBLOCK, ATTDEF, -ATTDEF, EATTEDIT, ATTEDIT, -ATTEDIT, ATTSYNC (?, Name, Select; a name typed may be a wildcard and every attributed block it matches is synced; what is picked that is no block, or a block with no attribute definitions, refused and another asked for, in the words of AutoCAD's own table of strings; an INSERT of a dynamic block naming the dynamic block, not its anonymous *U block; a dynamic block synced bringing in line the INSERTs of its *U blocks too, against its own definitions, each keeping its dynamic properties and the places they give its attributes; an attribute made anew for a tag out of order keeps its extended data and extension dictionary, as one synced in place does), BATTMAN, ATTEXT, -ATTEXT (Cdf, Sdf, Dxf, Objects), BASE, BEDIT, -BEDIT (?), BSAVE, BSAVEAS, BCLOSE (Save, Discard, Cancel), ATTREDEF, BAUTHORPALETTE, BAUTHORPALETTECLOSE, BPARAMETER (Alignment, Base, pOint, Linear, Polar, Xy, Rotation, Flip, Visibility, looKup; Name, Label, Chain, Description, Palette, Value set), BACTION (Array, Lookup, Flip, Move, Rotate, Scale, sTretch, Polar stretch; Multiplier, Offset), BVSTATE, -BVSTATE (New, Set, Delete), BVHIDE, BVSHOW (Current, All), BCONSTRUCTION (Show all, Hide all; Convert, Revert), BATTORDER, BLOOKUPTABLE, BTABLE (Palette), BGRIPSET (0, 1, 2, 4, Reposition), BCYCLEORDER, BTESTBLOCK, RESETBLOCK, REFEDIT, -REFEDIT (Ok, Next; All, Nested), REFSET (Add, Remove), REFCLOSE (Save, Discard), and the variables REFEDITNAME and XFADECTL |
 | text and clipboard | TEXTEDIT, MLEADERCONTENTEDIT, MTEDIT, COPYCLIP, CUTCLIP, COPYBASE, PASTECLIP, PASTEBLOCK, PASTEORIG, PASTESPEC |
 | annotation | DIMOVERRIDE (Clear overrides), TEXTALIGN (alIgnment, Options, Point), MLEADEREDIT / AIMLEADEREDITADD / AIMLEADEREDITREMOVE (Remove leaders, Add leaders), MLEADERALIGN (Options), MLEADERCOLLECT (Vertical, Horizontal, Wrap), ATTIPEDIT, SPELL (All, Dictionary), SCALETEXT (Existing, Left, Center, Middle, Right, TL to BR; Paper height, Match object, Scale factor, Reference), JUSTIFYTEXT (Left, Align, Fit, Center, Middle, Right, TL to BR), TXT2MTXT (Settings), ATTDISP (Normal, ON, OFF), FIELD (Height, Justify), UPDATEFIELD, ANNORESET, ANNOUPDATE (see [Annotation commands](#annotation-commands)) |
 | plot | PLOT, -PLOT, PREVIEW, PAGESETUP, PNGOUT, JPGOUT, BMPOUT, WMFOUT, PSOUT (what to plot, preview, units, scale, size), STLOUT, SVGOUT, EXPORT, -EXPORT (Dwf, dwfX, Pdf) ([Plotting](plot.md)) |
@@ -3548,6 +3548,26 @@ row fits (`Custom`) and `Allow reverse lookup` or `Read only`. With no window th
 new table, separated by semicolons, and then a line for each row, `values = label`: with the inputs `Width; Height`,
 `900; 2100 = 900 x 2100`.
 
+BTABLE makes the Block Properties Table of the block, as AutoCAD 2021: it asks `Specify parameter location or
+[Palette]:` and `Enter number of grips [0/1] <1>:`, then shows the window. Where the block has a table already, BTABLE,
+a double click on its symbol or Block Table... of the right-click menu opens the window at once; MOVE and ERASE move and
+erase the symbol. Add properties lists the parameter properties and the attribute definitions not yet in the table, and
+each becomes a column, headed by the property's name. A column's header sorts, moves, deletes or clears it; a cell's
+right-click menu inserts, deletes, clears and moves rows, Alt+Up and Alt+Down move them, and text pasted from a
+spreadsheet fills the cells from the one focused. A distance is in the drawing's units and an angle in the units of the
+drawing; a cell not typed over keeps the value of the file to the last digit (33.333333333333336 stays so). `Default
+value when properties do not match table` is what the column under the cursor takes where no row matches, `Last Value`
+to keep what it had. Audit lists the faults, in AutoCAD's words and with the row and the column, such as
+`Row 2, Width: a cell value is blank or invalid.`, and frames those cells; OK saves no table with a fault. A table whose
+values a value set no longer takes opens with its faults listed, and saves once they are cured. With the rows
+`Width, Height` = `100, 50` and `150, 60`, a block reference offers the two rows by its grip and as `Block Table1` in
+Properties. With no window the command asks the properties, separated by semicolons, and then a line for each row, its
+values separated by semicolons; `Palette` `No` keeps `Block Table1` out of Properties.
+
+Not yet: the `fx` button (a new user parameter cannot be written; the user parameter and constraint columns of a drawing
+are kept, the constraint ones read only in the rows the drawing has), an expression in a cell such as `d1*0.5` (the
+window says it is not taken), a table with no grip (answer 1), and a table with no rows.
+
 BGRIPSET asks `Select parameter object:` and `Enter number of grip objects for parameter or reset position
 [0/1/2/Reposition]:`, the numbers being those of the parameter's kind. BCYCLEORDER shows the Insertion Cycling Order
 dialog: the grips Ctrl goes through while INSERT drags the block, each checked or not, in order; with no window, their
@@ -5658,11 +5678,25 @@ a distance to nought or below is refused, the drawing as it was. The end grip of
 the GRIPLOC AutoCAD wrote; so do the end grip of a linear parameter, the end corner of an XY parameter, the other two corners of an XY parameter (`MoveCornerPoint`: one `GRIPLOC` of the corner, the base point along the other axis moved in the same drag), the grip of a point parameter and the end grip of a rotation parameter (`MoveEndPoint`, which the presenter uses for each), and a base grip dragged after an end grip is worked out from the edits one after the other (the end grip to (0, 50), the base grip by 30 and the end grip to (35, 0) leave the first line at (45.43, 25.72), probe GhDb4a); the Origin of each parameter is a hidden property and is not listed in the Custom group. A flip grip clicked
 flips the block ([`CadDynamicBlocks.Click`](xref:OpenCAD2D.CadDynamicBlocks)); a visibility, lookup or
 block table grip lists its values, the one shown ticked (`ValuesOf`), and one chosen is set (`Choose`): a block table
-lists its rows, each its cells parted by commas, "100.0000" and "200.0000" for a table of Width, and the row chosen sets
-Block Table1 to its index and Width with it. The right-click menu of a
+lists its rows, each its cells parted by commas, "100.0000" and "200.0000" for a table of Width, an angle written in the
+drawing's angular units (`90`, `100g`, `1.5708r`), and the row chosen, by its place in the list though another reads
+alike, sets Block Table1 to its index and Width with it. The right-click menu of a
 selection holding a dynamic block offers Reset Block, which runs RESETBLOCK. AutoCAD 2021 read every value the presenter set
 so on the library's dynamic samples as the library reads it (96 values, 61 grip edits and 6 resets), and AUDIT found no
 error.
+
+A flip that carries the block's base point moves the INSERT, as AutoCAD 2021 moves it: its Door at x 0 flipped about the
+middle of an opening 750 wide stands at x 750, its attributes where they were. Of such an INSERT a flip grip works, and a
+drag of another custom grip is refused on the command line ("set the flip back first"), nothing changed. An associative
+hatch of the INSERT is not moved with it: its loops are read anew from what the block now draws, as AutoCAD's are, after a
+flip and after a stretch or another value alike. Of a hatch made by picking a point, each loop is the area its point lies
+in then, or the one nearest it, so a hatch in the smaller of two rooms stays there though it becomes the larger. A
+reference selected that closes nothing for a while, as in a visibility state of one line, leaves that line as an open loop
+where the hatch has other loops, and is filled again once it closes; where it is all the hatch had, the hatch is no longer
+associative.
+
+A block properties table set to match, whose column holds a value twice, shows that property read only in Properties, as
+AutoCAD 2021 does; a row of Block Table1 sets it, and so does ActiveX.
 
 ## Model space through a viewport
 

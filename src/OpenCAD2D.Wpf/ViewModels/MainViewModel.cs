@@ -2464,7 +2464,7 @@ namespace OpenCAD2D.Wpf
 
                 if (left.LeftOutOfDwg.Length > 0)
                 {
-                    told("Left out of the DWG, not written yet: " + left.LeftOutOfDwg + ".");
+                    told("Left out of the DWG: " + left.LeftOutOfDwg + ".");
                 }
 
                 foreach (string sentence in left.LeftOutOfDxf)
@@ -3314,6 +3314,7 @@ namespace OpenCAD2D.Wpf
                 case "BTESTBLOCK":
                 case "BATTORDER":
                 case "BLOOKUPTABLE":
+                case "BTABLE":
                 case "BCYCLEORDER":
                     OnBlockEditorRequested(e);
                     break;

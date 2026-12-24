@@ -3420,7 +3420,7 @@ namespace OpenCAD2D
 
             if (leftOut.Length > 0)
             {
-                c.Write("Left out of the DWG, not written yet: " + leftOut + ".");
+                c.Write("Left out of the DWG: " + leftOut + ".");
             }
 
             if (request.Source != CadWriteBlockSource.Objects || request.ObjectAction == CadBlockObjectAction.Retain)

@@ -47716,6 +47716,9 @@
             (320) and its SAB bytes (94 and 310), the first of a handle given twice.
             </summary>
         </member>
+        <member name="F:GeometryHelper.Dwg.DwgDrawing.LeftByVersion">
+            <summary>What the conversion to the version written left out, counted by type; null where nothing was converted.</summary>
+        </member>
         <member name="P:GeometryHelper.Dwg.DwgDrawing.Thumbnail">
             <summary>
             The picture of the section THUMBNAILIMAGE, a bitmap of Windows without its file header or a PNG file, which the
@@ -49187,7 +49190,11 @@
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadWireframe">
-            <summary>The wireframe and the silhouettes of an ACIS entity from R2013, read past.</summary>
+            <summary>
+            The wireframe and the silhouettes of an ACIS entity from R2007, read past. The bit after them says whether ACIS data
+            of their own follow (clear where they do): the curves drawn on a face of a spline extruded, revolved or swept,
+            edges without a body. The body is in the entity or in the data store as any other.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadTable">
             <summary>
@@ -51288,6 +51295,12 @@
         <member name="F:GeometryHelper.Dwg.DwgSat.Acis4Version">
             <summary>The version of the modeler an ACIS 4.00 SAT gives in its head.</summary>
         </member>
+        <member name="F:GeometryHelper.Dwg.DwgSat.Acis4Sum">
+            <summary>
+            The surface <c>sumsur</c> of ACIS 4.00, the sum of two curves: after the curves and a point, the four bounds of its
+            parameters and its six lists of discontinuities, and no spline of it.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgSat.HasNoHistoryPointer(System.String)">
             <summary>The records that carry a history number but no history pointer: the attributes and the transform.</summary>
         </member>
@@ -51352,7 +51365,8 @@
         <member name="M:GeometryHelper.Dwg.DwgSat.SplineRange(System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token},System.Double[],System.Double[],System.Double@,System.Double@)">
             <summary>
             The first and last knot of the exact spline of a curve of intersection whose ends are the vertices; false for any
-            other form of spline, a closed one, or one whose ends are not the vertices.
+            other form of spline, one whose ends are not the vertices, or a closed one whose knots do not stop at its ends (an
+            end of a multiplicity below the degree).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgSat.Lower(System.Collections.Generic.List{System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token}})">
@@ -51361,6 +51375,19 @@
             history out of each record, the parameters and the convexity out of an edge, the fourth enum out of the name
             attribute, the word <c>full</c> out of the exact splines. False for a record ACIS 4.00 does not have (the tolerant
             ones, a history that is not -1) or a form that is not known.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgSat.SumToCylinder(System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token})">
+            <summary>
+            Turns each sumsur of a curve and a straight line in a record read of ACIS 4.00 into the cylsur it is, with no
+            surface; false for one whose straight line does not start at its point, or whose curve is named by reference.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgSat.CylinderToSum(System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token})">
+            <summary>
+            Turns each cylsur of a record into the sumsur of ACIS 4.00, as AutoCAD 2021 writes it: its curve, the straight line
+            of its direction from the origin, the origin, the bounds (those of the knots of the surface where it has one) and the
+            lists; false where its tail is not one of the two forms.
             </summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgSat.Records">
@@ -51386,6 +51413,9 @@
         </member>
         <member name="F:GeometryHelper.Dwg.DwgSat.Head">
             <summary>The bytes that start every SAB.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgSat.AsmHead">
+            <summary>The head of the SAB of R2018, of the same length.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgSat.Read(GeometryHelper.Dwg.DwgBitReader)">
             <summary>
@@ -52441,7 +52471,7 @@
             <exception cref="T:System.ArgumentNullException">Thrown when the document or the stream is null.</exception>
             <exception cref="T:System.NotSupportedException">Thrown when the version is not written; the message names it.</exception>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgWriter.InVersion(System.String,System.String)">
+        <member name="M:GeometryHelper.Dwg.DwgWriter.InVersion(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Int32})">
             <summary>
             The text of a drawing in the form of <paramref name="named"/>: as it is for AC1032, which is how a drawing made
             in code and every drawing read from a DWG is written, and for a text of the version already; else as
@@ -54066,13 +54096,27 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfBlockTableRecord.Units">
             <summary>
-            Gets or sets the unit the block is drawn in (group 70 of its BLOCK_RECORD), as AutoCAD's <c>Units</c>: an INSERT of a
-            block in millimetres into a drawing in metres scales it by a thousandth; <see cref="F:GeometryHelper.Dxf.DxfUnits.Undefined"/> where it
-            gives none.
+            Gets or sets the unit the block is drawn in, as AutoCAD's <c>Units</c>: an INSERT of a block in millimetres into a
+            drawing in metres scales it by a thousandth; <see cref="F:GeometryHelper.Dxf.DxfUnits.Undefined"/> where it gives none.
             </summary>
+            <remarks>
+            It is group 70 of the BLOCK_RECORD from R2007. R2000 and R2004 have no such group, and AutoCAD keeps the unit in the
+            extended data of the record, <c>ACAD</c> <c>DesignCenter Data { 1070 1, 1070 4 }</c> for millimetres, and nothing for
+            <see cref="F:GeometryHelper.Dxf.DxfUnits.Undefined"/>. R12 holds no unit of a block.
+            </remarks>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the unit set is not one of <see cref="T:GeometryHelper.Dxf.DxfUnits"/>.</exception>
-            <exception cref="T:System.InvalidOperationException">Thrown when set on a block of a file older than R2007 (AC1021), which
-            writes no unit of a block, or on one erased.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when set on a block of a file older than R2000 (AC1015), or on one
+            erased.</exception>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockTableRecord.DesignCenterData">
+            <summary>The name of the data of ACAD a block of R2000 and R2004 keeps its unit under.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.KeepOlderUnits(GeometryHelper.Dxf.DxfUnits)">
+            <summary>
+            Keeps the unit of a block just brought into a file of R2000 or R2004, as <see cref="T:GeometryHelper.Dxf.DxfFile"/>'s AddBlock writes it as
+            a group of the record only from R2007. A drawing another program wrote without a table of block records has no place
+            for the unit, and takes the block without it.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfBlockTableRecord.Explodable">
             <summary>
@@ -71029,6 +71073,24 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Commutes(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction)">
             <summary>Whether a flip and another action give one result in either order, at any values.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Anchor(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]})">
+            <summary>
+            How far the flips that hold the block's base point parameter take the block's origin at the values given, nought
+            where none holds it. AutoCAD 2021 keeps that point at the INSERT: it draws the anonymous block and the saved records
+            that far back, and moves the INSERT by what a flip set takes the point, as it did with its Door sample, whose INSERT
+            of width 750 stands at x 750 once Hinge is flipped, and stays there when its width is set to 900. It is the origin
+            wherever the parameter stands: a door of a Base Point at (100, 50) moved by 750 too. Refused with
+            <see cref="T:System.NotSupportedException"/> where the parameter holds a point of its own (1012) or the block an origin other
+            than nought, for which AutoCAD moved the INSERT otherwise, and where the flip's line moves and the flip leaves an
+            entity: AutoCAD drew what the flip leaves where the INSERT's earlier sets had put it, not from its values (check df4).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Standing(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]})">
+            <summary>The <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Anchor(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]})"/> of values set, the flips as they were before.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Still(GeometryHelper.Geometry.GeoVector3)">
+            <summary>Whether a vector moves nothing, within the point tolerance.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Mirrors(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String)">
             <summary>The mirror the flips at the values given give the parameter or the action of a node they hold; null where none mirrors it.</summary>
         </member>
@@ -71055,7 +71117,7 @@
             it across its baseline.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Transform(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,System.Collections.Generic.Dictionary{System.String,System.Double[]})">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Transform(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,System.Collections.Generic.Dictionary{System.String,System.Double[]})">
             <summary>
             What an action of a kind does to its entities at the parameter's value: a move by the change of the point it follows,
             times its distance multiplier and turned by its angle offset; a scale about the base point by the distance over the
@@ -71143,6 +71205,12 @@
             The parameters and actions of a dynamic block's evaluation graph that the library works out, read from its nodes in
             their order; any other node refused with <see cref="T:System.NotSupportedException"/>, as is an action it does not work out.
             </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.BasePointId">
+            <summary>The node id of the block's base point parameter; null where it has none.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.BaseRefused">
+            <summary>Why the library does not work out a flip that moves the base point, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Anchor(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]})"/> says; null where it does.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.Users">
             <summary>The user parameters a block properties table made.</summary>
@@ -71463,6 +71531,16 @@
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction.Carried">
             <summary>The node ids of the parameters a move carries (the 91s its 70 counts), in their order; none for the others.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction.Independent">
+            <summary>
+            The point a scale or a rotate of an independent base point works about, 1011 and 1012 together, as AutoCAD 2021
+            scaled and turned lines about (9, 4) of 1011 (7, 3) and 1012 (2, 1) (check df4); null for the others, which work
+            about their parameter's base point.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction.Pivot(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param)">
+            <summary>The point a scale or a rotate following a parameter works about.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction.Turned">
             <summary>The handles of the entities a polar stretch turns only (its 331s); none for the others.</summary>
         </member>
@@ -71499,6 +71577,9 @@
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Looked">
             <summary>A lookup parameter: its node's id, its location, the id of its lookup action, and the table of that action.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Looked.KeepsLabel">
+            <summary>Whether its label stays as last set, as <see cref="M:GeometryHelper.Dxf.DxfDynamicProperties.KeepsLabel(GeometryHelper.Dxf.DxfItem,System.String)"/> says.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Looked.Choose(System.String,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.String},System.String@,System.String)">
             <summary>Sets the inputs and the lookups of the table to the row of a label of this lookup's column, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Table.Choose(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Looked,System.String,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.String},System.String@,System.String)"/> says.</summary>
@@ -71578,26 +71659,47 @@
             D26b); another empty cell leaves its column as it is, and so does a cell not of its column's kind.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Sheet.Match(System.String,System.Int32,System.Collections.Generic.Dictionary{System.String,System.Double[]})">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Sheet.Match(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param,System.String,System.Int32,System.Double,System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.String@)">
             <summary>
             Takes the values of a table whose properties must match a row to a row after the property of a column, by its
-            node and part, was set, as AutoCAD 2021 took them (plugin D26b): to the first row that holds the value set and
-            the first row's values in the other columns; else, where the column holds no value twice, to the row that holds
-            the value set; else the value set stays, beside the first row's values in the other columns, and no row matches.
-            Of the rows 100 x 50, 200 x 80 and 150 x 60, Width 200 took the row 1 and Width 120 stood beside Height 50; of the
-            rows 100 x 50, 200 x 80, 200 x 50 and 150 x 60, Width 200 took 200 x 50, and Height 60 stood beside Width 100.
-            Values within <see cref="F:GeometryHelper.Dxf.DxfPropertiesTable.Held"/>; a column of an attribute definition is left as it is, as
-            AutoCAD left the attribute; a property of no column changes nothing here.
+            node and part, was set, as AutoCAD 2021 took them (plugin D26b, check df4): where the column holds no value twice,
+            to the row whose value is nearest the one set, the smaller of two as near, the other columns not counted; an angle
+            of a rotation parameter is measured the shorter way round, a polar parameter's as the number given. Else the value
+            set stands beside the values of the row that holds the block's own, the first row where none does; an XY, a
+            polar or a point parameter both of whose values are columns goes then to the nearest point of the rows, its other
+            value where it stood, the first row of two as near, and a point parameter of one column to that column's nearest
+            value. A visibility state is taken to the row that holds it in the same way. Of the rows 100 x 50, 200 x 80 and
+            150 x 60, Width 200 took the row 1, Width 130 and Width 126 the row of 150, Width 125 the row of 100, and Width 500
+            the row of 200; of the rows 100 x 50, 200 x 80, 200 x 50 and 150 x 60, Width 200 took 200 x 50, Width 190 stood
+            beside Height 50, and Height 60 beside Width 100, in whatever order the rows are. Values are compared within
+            <see cref="F:GeometryHelper.Dxf.DxfPropertiesTable.Held"/>; a column of an attribute definition is left as it is, as AutoCAD left the
+            attribute; a property of no column changes nothing here.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Sheet.Unique(System.Int32)">
-            <summary>Whether no two rows hold the same value in a column.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Sheet.Take(System.Object[],System.String,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String@)">
+            <summary>Takes the values and the visibility state to the cells of a row, but those of a node.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Sheet.Holds(System.Object[],System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String)">
+            <summary>Whether a row holds the values, the columns of attribute definitions not counted.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Sheet.Snap(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param,System.Int32,System.Double[])">
+            <summary>
+            Takes the two values of a parameter, both columns of the table, to the nearest point of its rows, the first of two
+            as near, a distance and an angle as the point they reach; a point parameter's one column to its nearest value.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Sheet.Nearest(System.Int32,System.Double)">
+            <summary>
+            The row whose number in a column is nearest a value, the smaller number of two as near; a rotation parameter's angle
+            the shorter way round, two ways alike within the last bits, so that 3 pi / 2 between pi and 0 takes 0. A polar
+            parameter's is the plain difference: of the rows 0, 1 and 5.5, AutoCAD 2021 took 5.5 for 6.28 and for 7, and 0 for -1.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Sheet.Holds(System.String)">
             <summary>Whether a column of the table is of the node given.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Sheet.HasUsers">
-            <summary>Whether the table has a column of a user parameter or of the visibility state, which a table to match does not work out.</summary>
+            <summary>Whether the table has a column of a user parameter, which a table to match does not work out.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Sheet.Unmatch(System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Object},System.String,System.Boolean,System.String@)">
             <summary>
@@ -72434,7 +72536,7 @@
             </summary>
             <param name="action">The groups of the action's section (<see cref="M:GeometryHelper.Dxf.DxfDynamicProperties.Section(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.String)"/> of <c>AcDbBlockLookupAction</c>).</param>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Lookup(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.String,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.List{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfXrecord},System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockReferenceProperty})">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Lookup(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.String,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.List{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfXrecord},System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockReferenceProperty})">
             <summary>
             A lookup parameter: the value the INSERT saved (1 of its data); its column of the lookup table of the action its 94
             names, the column whose node (94) is the parameter's, gives the values allowed, each once, in the order of the rows.
@@ -72443,7 +72545,16 @@
             allowed too; a table of none its first value. Read only where the column allows no reverse lookup (281 of 0), and
             then of its label of no match allowed last whatever it reads, as AutoCAD 2021 gave Custom last of the values of each
             read-only lookup of its samples, Bore Tolerance, Ball Count and Static Load of Roller Bearing among them (plugin
-            D26b).
+            D26b). A lookup that <see cref="M:GeometryHelper.Dxf.DxfDynamicProperties.KeepsLabel(GeometryHelper.Dxf.DxfItem,System.String)"/> its row shows an empty text until a row of it is set.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.KeepsLabel(GeometryHelper.Dxf.DxfItem,System.String)">
+            <summary>
+            Whether a lookup parameter, by its node's id, keeps the label last set whatever its inputs are set to: where an edge
+            of the graph leads to it from an action that carries it, a scale, a rotate or a move, as AutoCAD 2021 read Size of
+            its Hex Nut (mm) samples, whose scale carries the lookup, empty at Nut Size 5, at 0.5 and at 17.5, and M35 once Size
+            was set to it. An action that lists the lookup with no edge to it, as the scale of Hex Socket Bolt (Side), and a
+            flip leave it reading its rows (check df4).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Matched(System.Collections.Generic.List{System.String},System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicProperties.LookupColumn},System.Int32,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfXrecord})">
@@ -79027,6 +79138,9 @@
             and one of a full turn for two; texts and empty cells alike.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfPropertiesTable.Twice(System.Int32)">
+            <summary>Whether two rows hold the same value in a column.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfPropertiesTable.Same(System.Object,System.Object,System.Boolean)">
             <summary>Whether a cell holds a value: numbers within <see cref="F:GeometryHelper.Dxf.DxfPropertiesTable.Held"/>, texts alike; an empty cell holds nothing.</summary>
         </member>
@@ -80453,7 +80567,7 @@
         <member name="P:GeometryHelper.Dxf.DxfVersionConverter.Record.Rebuilt">
             <summary>Whether the ACIS data of the record was written anew for the target version (a region of flat faces).</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Convert(System.String,System.Int32,System.Collections.Generic.IList{System.String},System.String,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Convert(System.String,System.Int32,System.Collections.Generic.IList{System.String},System.String,System.Boolean,System.Collections.Generic.IDictionary{System.String,System.Int32})">
             <summary>
             Gives the text of a DXF file in another version.
             </summary>
@@ -80462,6 +80576,7 @@
             <param name="said">Where what was left out or replaced is told, a sentence each; null for nowhere.</param>
             <param name="fontSearchPath">The folders of the fonts an MTEXT broken into texts for R12 is laid out in, as <see cref="P:GeometryHelper.Dxf.DxfDatabase.FontSearchPath"/>; null for none.</param>
             <param name="forDwg">Whether the text is made to be written as a DWG, which keeps what the DXF of the version leaves out where the DWG has a place for it.</param>
+            <param name="left">Where what was left out is counted by its type, added to what it holds; null for nowhere.</param>
             <returns>The text, in the line ends and the padding of the codes of the text given.</returns>
             <exception cref="T:System.NotSupportedException">Thrown when the file is older than R2000, or names no version.</exception>
             <exception cref="T:System.FormatException">Thrown when the text is not groups of a code and a value.</exception>
@@ -80469,7 +80584,7 @@
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ConvertToBytes(System.String,System.Int32,System.Collections.Generic.IList{System.String},System.String,System.Int32@,System.String@,System.Boolean@)">
             <summary>
             Gives a DXF file in another version as the bytes <see cref="M:GeometryHelper.Dxf.DxfFile.Parse(System.String)"/> would keep of the text
-            <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.Convert(System.String,System.Int32,System.Collections.Generic.IList{System.String},System.String,System.Boolean)"/> gives, without that text: UTF-8, written straight from the groups, where the text is all ASCII
+            <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.Convert(System.String,System.Int32,System.Collections.Generic.IList{System.String},System.String,System.Boolean,System.Collections.Generic.IDictionary{System.String,System.Int32})"/> gives, without that text: UTF-8, written straight from the groups, where the text is all ASCII
             or the version is R2007 or later, which is every text but one with letters beyond ASCII for a version before R2007,
             whose letters the code page of its header encodes (<see cref="M:GeometryHelper.Dxf.DxfReader.TextDecoding.OfText(System.String,GeometryHelper.Dxf.DxfReader.TextDecoding@)"/>).
             </summary>
@@ -80478,7 +80593,7 @@
             <param name="said">Where what was left out or replaced is told, a sentence each; null for nowhere.</param>
             <param name="fontSearchPath">The folders of the fonts an MTEXT broken into texts for R12 is laid out in; null for none.</param>
             <param name="length">How many bytes of the array given are the file's.</param>
-            <param name="kept">The text where the bytes are not what is kept of it, as <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.Convert(System.String,System.Int32,System.Collections.Generic.IList{System.String},System.String,System.Boolean)"/> gives it; null otherwise.</param>
+            <param name="kept">The text where the bytes are not what is kept of it, as <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.Convert(System.String,System.Int32,System.Collections.Generic.IList{System.String},System.String,System.Boolean,System.Collections.Generic.IDictionary{System.String,System.Int32})"/> gives it; null otherwise.</param>
             <param name="whole">Whether the bytes are the file as it is saved: opening them as a file would change none, as it would one with
             a face of a polyface mesh whose marker AcDbVertex stands before its AcDbFaceRecord, and as it would refuse one with no
             ENTITIES section; false for R12, whose text is broken and read again first.</param>
@@ -80486,7 +80601,7 @@
             <exception cref="T:System.NotSupportedException">Thrown when the file is older than R2000, or names no version.</exception>
             <exception cref="T:System.FormatException">Thrown when the text is not groups of a code and a value.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ConvertGroups(GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Action{System.Int32,System.String})">
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ConvertGroups(GeometryHelper.Dxf.DxfFile,System.Int32,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Action{System.Int32,System.String},System.Collections.Generic.IDictionary{System.String,System.Int32})">
             <summary>
             Converts a <see cref="T:GeometryHelper.Dxf.DxfFile"/> to <paramref name="target"/> for the DWG writer and feeds each resulting
             (code, value) pair directly to <paramref name="take"/>, without building a whole-file DXF string on input or output.
@@ -80626,6 +80741,9 @@
             The classes with how many objects of each the file has, from R2004 on (91), as AutoCAD counts them, which it opens no
             drawing without; none before.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.CountLeft(System.Collections.Generic.IDictionary{System.String,System.Int32})">
+            <summary>Adds what was left out to a count by type; nothing where there is none to add it to.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Say(System.Collections.Generic.IList{System.String})">
             <summary>Tells what was left out and what was replaced, a sentence each, the kinds in order.</summary>
@@ -87469,7 +87587,9 @@
             not allow looking back (its column's reverse lookup off); and for the distance of a horizontal, a vertical, an
             aligned or a radial constraint parameter a column of a block properties table holds whose properties must match a
             row, as AutoCAD 2021 read Width and Height of its Fluorescent sample (plugin D27b), whose value is set all the same,
-            as AutoCAD set Width 1 200 there.
+            as AutoCAD set Width 1 200 there. It is true too for a parameter's or the visibility state's column of such a table
+            that holds one value twice, which can also still be set: of the rows 100 x 50, 200 x 80 and 200 x 50, Width and
+            Height are both read only (check df4).
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockReferenceProperty.Description">

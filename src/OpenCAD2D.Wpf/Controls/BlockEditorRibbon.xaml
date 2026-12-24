@@ -5,7 +5,7 @@
 >
     <!--
     The contextual Block Editor tab, as the design draws it: Open/Save, Geometric, Dimensional, Manage, Action Parameters,
-    Visibility and Close. Its logic is BlockEditorRibbonViewModel. Auto Constrain, Linear, Delete and the Parameter Manager start the constraint commands; Block Table is greyed; the
+    Visibility and Close. Its logic is BlockEditorRibbonViewModel. Auto Constrain, Linear, Delete and the Parameter Manager start the constraint commands; Block Table starts BTABLE; the
     rest is live, as BigButton and SmallButton grey a button by default.
     -->
     <StackPanel Orientation="Horizontal">
@@ -93,8 +93,9 @@
                             Style="{DynamicResource SmallButton}"
                             Tag="{DynamicResource IconBlockTable.Color}"
                             Content="Block Table"
-                            ToolTip="Not built: a block table needs the lookup table, which is not in this version"
-                            ToolTipService.ShowOnDisabled="True"
+                            IsEnabled="True"
+                            Command="{Binding BlockTableCommand}"
+                            ToolTip="BTABLE: the block properties table, rows of values a block reference is set to"
                         />
                         <Button
                             Style="{DynamicResource SmallButton}"

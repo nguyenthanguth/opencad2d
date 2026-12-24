@@ -51,6 +51,10 @@ namespace OpenCAD2D.Mcp
             )]
                 string[] cycling = null,
             [Description(
+                "A block properties table, in the form get_block gives it: {columns: [property names], rows: [[a value each]], mustMatch?, unmatched?: {column: value}, location?: [x, y], name?}; numbers in the block's units, angles in degrees."
+            )]
+                System.Text.Json.Nodes.JsonObject table = null,
+            [Description(
                 "True to take the parameters and actions of a block that is dynamic already out and put these in their place; false refuses such a block."
             )]
                 bool replace = false
@@ -89,6 +93,7 @@ namespace OpenCAD2D.Mcp
                             ? string.Empty
                             : ", \"cycling\": " + System.Text.Json.JsonSerializer.Serialize(cycling)
                     )
+                    + (table == null ? string.Empty : ", \"table\": " + table.ToJsonString())
                     + "}";
                 IReadOnlyList<string> properties = MakeDynamic(
                     drawing,
@@ -373,6 +378,7 @@ namespace OpenCAD2D.Mcp
 
             return new DynamicBlockRow
             {
+                Table = TableRowOf(block),
                 CyclingOrder = CadDynamicBlockInfo.CyclingOrderOf(block),
                 Construction = construction.Count == 0 ? null : construction,
                 Parameters = info
@@ -433,6 +439,46 @@ namespace OpenCAD2D.Mcp
                         AngleOffset = a.AngleOffset == 0.0 ? (double?)null : EntityDescriber.R(Degrees(a.AngleOffset)),
                     })
                     .ToList(),
+            };
+        }
+
+        /// <summary>The block properties table as <c>define_dynamic_block</c> and <c>edit_dynamic_block</c> take it back; null for none.</summary>
+        private static DynamicTableRow TableRowOf(DxfBlockTableRecord block)
+        {
+            // Decimal degrees; a number as the table shows it, which written back keeps the value the file has.
+            CadBlockTableRequest table =
+                block.BlockPropertiesTable == null ? null : CadBlockTableRequest.Of(block, block.Name, default, 0);
+
+            if (table == null)
+            {
+                return null;
+            }
+
+            object Given(int column, string shown) =>
+                shown.Length == 0 ? null
+                : !table.Columns[column].IsText
+                && double.TryParse(shown, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
+                    ? number
+                : (object)shown;
+
+            var unmatched = new Dictionary<string, object>();
+
+            for (int c = 0; c < table.Columns.Count; c++)
+            {
+                if (table.Columns[c].DefaultValue.Length > 0)
+                {
+                    unmatched[table.Columns[c].Name] = Given(c, table.Columns[c].DefaultValue);
+                }
+            }
+
+            return new DynamicTableRow
+            {
+                Name = table.Name,
+                Location = PointOf(table.Location),
+                MustMatch = table.MustMatch ? true : (bool?)null,
+                Columns = table.Columns.Select(c => c.Name).ToList(),
+                Rows = table.Rows.Select(row => row.Select((cell, c) => Given(c, cell)).ToArray()).ToList(),
+                Unmatched = unmatched.Count == 0 ? null : unmatched,
             };
         }
 

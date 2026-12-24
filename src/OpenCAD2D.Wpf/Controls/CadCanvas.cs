@@ -2373,7 +2373,7 @@ namespace OpenCAD2D.Wpf
                 && !IsRunning
                 && DoubleClickEdit
                 && ObjectDoubleClicked != null
-                && ObjectAt(p) is string handle
+                && (ObjectAt(p) ?? BlockTableAt(p)) is string handle
             )
             {
                 CancelGesture();
@@ -3884,6 +3884,30 @@ namespace OpenCAD2D.Wpf
                 .GetPickIndex(WorkSpace)
                 .Pick(x, y, PickboxPixels * scale / view.PixelsPerUnit);
             return found.Count > 0 ? found[0] : null;
+        }
+
+        // The block properties table's symbol under a point of the Block Editor, which a double click edits as it does an object.
+        private string BlockTableAt(Point p)
+        {
+            CadDocument document = Document;
+            CadView view = WorkView;
+
+            if (
+                document?.BlockEditor == null
+                || view == null
+                || !ReferenceEquals(document.BlockEditor.Space, WorkSpace)
+            )
+            {
+                return null;
+            }
+
+            double scale = PixelScale;
+            view.ScreenToDrawing(p.X * scale, p.Y * scale, out double x, out double y);
+            return CadBlockAuthoring
+                .ElementAt(document.BlockEditor, new GeoPoint2(x, y), PickboxPixels * scale / view.PixelsPerUnit, e =>
+                    e.IsBlockTable
+                )
+                ?.Handle;
         }
 
         /// <summary>Starts a drag of the objects selected where the press was on one of them; false, nothing done, where it was not or no place takes them.</summary>

@@ -162,6 +162,10 @@ namespace OpenCAD2D.Wpf
                     ShowLookupTable(new LookupTableViewModel(table));
                     e.Handled = true;
                     break;
+                case CadBlockTableRequest blockTable when ShowBlockTable != null:
+                    ShowBlockTable(new BlockTableViewModel(blockTable));
+                    e.Handled = true;
+                    break;
                 case CadCycleOrderRequest cycle when ShowCycleOrder != null:
                     ShowCycleOrder(new CycleOrderViewModel(cycle));
                     e.Handled = true;
@@ -196,6 +200,12 @@ namespace OpenCAD2D.Wpf
         /// the command line.
         /// </summary>
         public Action<LookupTableViewModel> ShowLookupTable { get; set; }
+
+        /// <summary>
+        /// Gets or sets how the workspace shows the Block Properties Table of BTABLE; with none set, its rows are typed on the
+        /// command line.
+        /// </summary>
+        public Action<BlockTableViewModel> ShowBlockTable { get; set; }
 
         /// <summary>
         /// Gets or sets how the workspace shows the Insertion Cycling Order dialog of BCYCLEORDER; with none set, the command asks
@@ -284,8 +294,8 @@ namespace OpenCAD2D.Wpf
     /// What the Block Editor tab does, as AutoCAD 2021's: Edit Block, Save Block, Save As; Attribute Definition and Block
     /// Properties; the Parameter and Action menus (BPARAMETER and BACTION with their kind answered); the visibility states of
     /// the block, live only where it has some; the Authoring Palettes, Test Block and Close Block Editor; Auto Constrain, Linear,
-    /// Delete and the Parameter Manager, which start the constraint commands on the block's objects. Block Table and Construction
-    /// are greyed, not in this version.
+    /// Delete and the Parameter Manager, which start the constraint commands on the block's objects; Block Table (BTABLE) and
+    /// Construction.
     /// </summary>
     public sealed class BlockEditorRibbonViewModel : ObservableObject
     {
@@ -307,6 +317,7 @@ namespace OpenCAD2D.Wpf
             MakeVisibleCommand = new DelegateCommand(_ => model.StartCommand("BVSHOW"));
             MakeInvisibleCommand = new DelegateCommand(_ => model.StartCommand("BVHIDE"));
             ConstructionCommand = new DelegateCommand(_ => model.StartCommand("BCONSTRUCTION"));
+            BlockTableCommand = new DelegateCommand(_ => model.StartCommand("BTABLE"));
             TestBlockCommand = new DelegateCommand(_ => model.StartCommand("BTESTBLOCK"));
             AutoConstrainCommand = new DelegateCommand(_ => model.StartCommand("AUTOCONSTRAIN"));
             LinearConstraintCommand = new DelegateCommand(_ => model.StartCommand("DCLINEAR"));
@@ -393,6 +404,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the command of Make Visible (BVSHOW).</summary>
         public ICommand MakeVisibleCommand { get; }
+
+        /// <summary>Gets the command of Block Table (BTABLE).</summary>
+        public ICommand BlockTableCommand { get; }
 
         /// <summary>Gets the command of Construction (BCONSTRUCTION).</summary>
         public ICommand ConstructionCommand { get; }

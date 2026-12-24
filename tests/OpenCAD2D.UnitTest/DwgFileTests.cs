@@ -550,7 +550,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "QSAVE");
 
             Assert.Contains("Saved " + dwg + ".", session.History);
-            Assert.Contains("Left out of the DWG, not written yet: REGION 1.", session.History);
+            Assert.Contains("Left out of the DWG: REGION 1.", session.History);
         }
 
         [Fact]
