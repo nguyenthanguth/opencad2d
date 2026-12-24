@@ -56523,7 +56523,7 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Rename(System.String)">
             <summary>Renames the block of a file with every reference to it, as <see cref="P:GeometryHelper.Dxf.DxfBlockTableRecord.Name"/> says.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Rename(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfBlockTableRecord},System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Rename(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfBlockTableRecord},System.Collections.Generic.IReadOnlyDictionary{System.String,System.String},System.Boolean)">
             <summary>
             Renames the blocks given together, each as <see cref="P:GeometryHelper.Dxf.DxfBlockTableRecord.Name"/> renames one, but the file is walked once for them all,
             not once for each (182 blocks in a drawing of 43 MB: 14.7 s one by one, 0.4 s together). The file written is the one
@@ -56534,6 +56534,11 @@
             external reference, and in <paramref name="renamed"/> by its name.</param>
             <param name="renamed">The new name of each block by its old name, letters of either case the same, no new name that
             of a block of the file now.</param>
+            <param name="check">Whether a name AutoCAD's commands do not take is refused; false for the true name of a dynamic
+            block, which AutoCAD gives as it stands, and for an anonymous one.</param>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.SetAnonymous(System.Boolean)">
+            <summary>Flags the block's BLOCK anonymous or not (1 of its 70).</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.RenameReferences(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IDictionary{System.String,System.String})">
             <summary>Writes the new names into every record of the file that names a block by its old, and into the header's arrows.</summary>
@@ -57904,7 +57909,7 @@
             into a drawing of that version reads the objects from where their layout differs.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.Converted(System.String,System.Collections.Generic.IReadOnlyList{System.String}@,System.Byte[]@,System.Int32@,System.Boolean@)">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Converted(System.String,System.Collections.Generic.IReadOnlyList{System.String}@,System.Byte[]@,System.Int32@,System.Boolean@,System.Boolean)">
             <summary>
             The drawing in the version, as a file of its own; null where it is the drawing's own version, which is saved as it
             stands. Where the bytes the converter writes are the file as it is saved (they are, but for a drawing with a polyface
@@ -60437,6 +60442,25 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Minutes(GeometryHelper.Dxf.DxfTimeZone,System.String)">
             <summary>The minutes a time zone is ahead of universal time: its number's thousands are hours, its tens minutes.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.TakeTrueNames">
+            <summary>
+            Gives each dynamic block kept under an anonymous name <c>*U</c> its true name, as AutoCAD 2021 does on opening a
+            drawing of any version: a block with its evaluation graph whose true name is not empty and does not begin with
+            <c>*</c>. A name the drawing has, letters of either case the same, is followed by <c>$0$</c>, <c>$1$</c> and on,
+            in the order of the block table, and written so into the extended data.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.WithAnonymousNames(GeometryHelper.Dxf.DxfFile,System.Int32,System.Boolean)">
+            <summary>
+            The file as AutoCAD 2021 saves it into a version from R2000 to R2007: each dynamic block under an anonymous name,
+            flags 1, its true name in the extended data of its record. Null where the version is another, or the drawing has
+            no dynamic block: the file is then saved as it stands. A copy: the drawing keeps its names.
+            </summary>
+            <param name="file">The file about to be saved.</param>
+            <param name="target">The number of the version it is saved in, as 1015.</param>
+            <param name="dwg">Whether a DWG is written: of R2000 or R2004 it leaves the graph of a block with constraints or
+            parameters of them out, and the block, ordinary there, keeps its name.</param>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.UcsTable">
             <summary>Gets the UCS table of the drawing, as AutoCAD's <c>UcsTableId</c> gives its id: the named user coordinate systems, as <see cref="T:GeometryHelper.Dxf.DxfUcsTable"/> says.</summary>
@@ -72697,6 +72721,24 @@
             Null where the block is not one the library works out.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Chain(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.String,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Looked,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.String},System.String,System.String@,System.String)">
+            <summary>
+            Runs the tables a chained lookup joins, after the values are set, as AutoCAD 2021 ran them: the table an input of
+            which was set or changed gives the label, and each other table of the lookup is set to its row of that label, the
+            visibility state or the distances it holds. A label another table has no row of is refused: AutoCAD 2021 put back the
+            state set, or set the distance alone and kept the label. A lookup set itself has set its own table, and sets the others.
+            What is set of no input of them leaves the label as it is, and so do values that are no row of a table the state.
+            </summary>
+            <param name="block">The block's parameters, lookups and state.</param>
+            <param name="node">The node of the property set; null of a grip or a row.</param>
+            <param name="lookup">The lookup set; null where another property is.</param>
+            <param name="before">The values before the set.</param>
+            <param name="values">The values now, which a table's row sets.</param>
+            <param name="labels">The label of each lookup.</param>
+            <param name="shownBefore">The visibility state before the set.</param>
+            <param name="state">The visibility state now, which a table's row sets.</param>
+            <param name="name">The block's name.</param>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.ReadNow(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Double,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.String},System.Collections.Generic.Dictionary{System.String,System.Object})">
             <summary>
             Reads the values an INSERT has now, by the node of each parameter, into the values of its block's own: lengths and
@@ -72884,6 +72926,59 @@
             the block's own value leaves its entities as they are. Arrays are worked out after them all (<see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Copy(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfDatabase,GeometryHelper.Dxf.DxfBlockTableRecord)"/>).
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.TryBoundaries(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String,GeometryHelper.Dxf.DxfBlockConstraints.Solution)">
+            <summary>
+            Works the constraints and the actions out on loose copies where the block has a HATCH that follows other entities, so
+            that one <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.FollowBoundaries(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.String,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.IReadOnlyDictionary{System.String,GeometryHelper.Dxf.DxfEntity},System.String)"/> refuses is refused before the drawing is touched.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.FollowBoundaries(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.String,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.IReadOnlyDictionary{System.String,GeometryHelper.Dxf.DxfEntity},System.String)">
+            <summary>
+            Makes each associative HATCH follow the objects its loops follow, as AutoCAD 2021 made its loops anew of them whatever
+            the actions did to the HATCH: a SOLID hatch of a rectangle 100 by 50 whose left edge is stretched 50 fills 150 by 50,
+            and one moved without its rectangle, or without its island, stays on it. Each loop by itself: one that moved, turned,
+            mirrored or scaled as one figure with what it follows stays as the actions left it, one whose objects stand still is
+            that of the block, and of any other each point goes where the point of the LINEs and polylines went that it stood on
+            and each arc is the polyline's; a loop with an edge that is none of theirs is refused.
+            </summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure">
+            <summary>What tells the shape and the place of the objects a loop of a HATCH follows, and of the loop.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure._segments">
+            <summary>The segments of the LINEs and polylines: the indices of their two points and their bulge.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure.Add(GeometryHelper.Dxf.DxfHatch,System.Int32)">
+            <summary>Adds a loop of a HATCH, in world coordinates.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure.IsAt(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure)">
+            <summary>Whether another figure of the same objects stands where this one does.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure.MovedTo(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure)">
+            <summary>
+            Whether another figure of the same objects is this one moved, turned, mirrored or scaled: each point as far from
+            three of them, taken far apart, as before, by one factor, which the radii keep too, and the bulges all as they were
+            or all to the other side.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure.Outlines(System.Int32)">
+            <summary>
+            Whether the loop, its points those from <paramref name="loop"/> on, may be the outline of the objects: they are
+            LINEs and polylines lying flat, each of whose points is one of the loop's.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure.Went(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure,System.Int32,GeometryHelper.Geometry.GeoPoint2)">
+            <summary>
+            Where a point of the loop goes: where the point of the objects went that it stands on; null where it stands on
+            none, or on two that part.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure.Bent(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure,GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Double)">
+            <summary>
+            The bulge an edge of the loop takes: that of the segment of the objects it runs along, either way; null where
+            one between its points has another bulge and none its own, or it is an arc and runs along none.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Commutes(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction)">
             <summary>Whether a flip and another action give one result in either order, at any values.</summary>
         </member>
@@ -72949,6 +73044,16 @@
             in x and y, times the stretch's distance multiplier and turned by its angle offset; a point held by several stretches
             moves by them all. A line moves its start or end, a polyline its vertex; an entity of one point moves whole; an arc
             held by both ends moves whole, by one end has that end moved, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Bend(GeometryHelper.Dxf.DxfArc,System.Double[],System.Double[])"/> says.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Chords(GeometryHelper.Dxf.DxfPolyline)">
+            <summary>The length of the chord of each arc of a polyline, by the vertex it leaves; nought for a straight segment.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.KeepHeights(GeometryHelper.Dxf.DxfPolyline,System.Collections.Generic.List{System.Double})">
+            <summary>
+            Gives each arc of a polyline whose chord is another than before the height off it it had, as AutoCAD 2021 kept the
+            25 of the bulge 0.5 over a chord of 100 stretched to 130, 60 and 200: the bulges 0.3846, 0.8333 and 0.25;
+            <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Bend(GeometryHelper.Dxf.DxfArc,System.Double[],System.Double[])"/> keeps an ARC's so too.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.PolarStretch(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Polar,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfEntity})">
@@ -73557,6 +73662,9 @@
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Looked">
             <summary>A lookup parameter: its node's id, its location, the id of its lookup action, and the table of that action.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Looked.Chained">
+            <summary>The tables of the lookup actions no parameter names that look this lookup up too, in the graph's order.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Looked.KeepsLabel">
             <summary>Whether its label stays as last set, as <see cref="M:GeometryHelper.Dxf.DxfDynamicProperties.KeepsLabel(GeometryHelper.Dxf.DxfItem,System.String)"/> says.</summary>
@@ -74598,10 +74706,38 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Flip(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockReferenceProperty})">
             <summary>A flip parameter: 1 where the INSERT saved it flipped (the last 70 of its data after the two of its head), else 0.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Visibility(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockReferenceProperty})">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Visibility(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.String,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockReferenceProperty})">
             <summary>
-            A visibility parameter: the state the INSERT saved (1 of its data), else the first of the parameter's states (each
-            a 303 of its own), as AutoCAD inserts a block in it; every state allowed.
+            A visibility parameter: the state the INSERT saved (1 of its data), else the one its values lead to by chained
+            lookup tables (<see cref="M:GeometryHelper.Dxf.DxfDynamicProperties.Led(System.Collections.Generic.List{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfXrecord})"/>), else the first of the parameter's states (each a 303 of its own), as AutoCAD
+            inserts a block in it; every state allowed.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.LooksUp(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.String)">
+            <summary>Whether the table of a lookup action, of its node's groups, looks the lookup of a node up.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Chained(System.Collections.Generic.List{GeometryHelper.Dxf.DxfItem},System.String)">
+            <summary>
+            The tables of the lookup actions no lookup parameter names (94) that look the lookup of a node up beside its own, in
+            the graph's order: as AutoCAD writes a block where a size and a view choose the visibility state, and runs them.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.ChainedLabel(System.Collections.Generic.List{System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue}},System.String,System.Collections.Generic.List{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfXrecord})">
+            <summary>
+            The label of a chained lookup the values give: of the first of its tables, its own and the chained ones, that reads
+            no visibility state and has a row of them, whichever of them the parameter names; null where none has. AutoCAD 2021
+            showed a new INSERT by its sizes and not by the state the block is drawn in.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.ReadsState(GeometryHelper.Dxf.DxfDynamicProperties.LookupTableRead)">
+            <summary>Whether a column of a lookup table takes the visibility state.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Led(System.Collections.Generic.List{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfXrecord})">
+            <summary>
+            The visibility state of an INSERT that saved none, of a block whose lookup tables are chained: the state of the
+            first row, of a lookup's own table, of the label the chained tables give the values, as AutoCAD 2021 showed a new
+            INSERT in the state its sizes are the row of and not in the block's first; null where the block has no such tables,
+            no row holds the values or the INSERT saved a state.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDynamicProperties.LookupColumn">
@@ -74755,7 +74891,10 @@
             <summary>The value of the first group of a code; null where there is none.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Name(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Int32)">
-            <summary>A label: the first group of a code, its escapes read and its ends trimmed, as a name is.</summary>
+            <summary>
+            A label: the first group of a code, its escapes read, its spaces kept, as AutoCAD 2021 lists a property whose
+            label ends in one.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Words(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Int32)">
             <summary>A description: the first group of a code, its escapes read, its spaces kept.</summary>
@@ -74827,7 +74966,7 @@
             The handles of what the visibility state the INSERT shows lists as shown (each 333 after the state's 303 of
             AcDbBlockVisibilityParameter: parameters, their grips and actions), with the visibility parameter and its grip; null
             where the block has no visibility parameter, every parameter shown then. The state is the one the INSERT saved, else
-            the parameter's first, as <see cref="M:GeometryHelper.Dxf.DxfDynamicProperties.Visibility(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockReferenceProperty})"/> reads it. A state that lists none hides every other property and
+            the parameter's first, as <see cref="M:GeometryHelper.Dxf.DxfDynamicProperties.Visibility(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.String,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockReferenceProperty})"/> reads it. A state that lists none hides every other property and
             grip: AutoCAD 2021 read them so of the library's blocks before it listed them (plugin GhDyn1).
             </summary>
         </member>
@@ -75288,6 +75427,9 @@
             Nothing having been changed, the bytes written are those that were read. Changed, each record not changed, added or
             removed is written with its own bytes.
             </remarks>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.Copy">
+            <summary>A file of its own of what <see cref="M:GeometryHelper.Dxf.DxfFile.Save(System.IO.Stream)"/> writes; the bytes read are shared where nothing was changed.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.ToText">
             <summary>
@@ -78572,10 +78714,12 @@
             the entities is read again. The number of records written anew.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.Rename(System.Collections.Generic.ICollection{System.String},System.Func{System.String,System.Int32,System.Boolean},System.Int32,System.Collections.Generic.IDictionary{System.String,System.String},System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfFile.Rename(System.Collections.Generic.ICollection{System.String},System.Func{System.String,System.Int32,System.Boolean},System.Int32,System.Collections.Generic.IDictionary{System.String,System.String},System.Boolean,System.Func{System.String,System.Boolean})">
             <summary>
             Writes new names in one walk of the file, as the <c>Rename</c> of one name writes one: each group that names one of
             the old names, letters of either case the same, given the new name the map gives it.
+            Where <c>types</c> is given and no code of extended data is, a record of a type it is false of is passed over
+            without being taken apart, but for one with the overrides of a dimension.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfFile.Usage">
@@ -92970,6 +93114,22 @@
             its entities (330) after their count (97), group 71 written 1, and the HATCH put among the reactors of each entity
             (102 <c>{ACAD_REACTORS</c>); for a copy whose boundary objects were copied with it. Nothing where the loops given are
             not one for each loop of the HATCH.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHatch.LoopPoints(System.Int32,System.Collections.Generic.List{System.Double},System.Collections.Generic.List{System.Double})">
+            <summary>
+            The points of one loop in the system of the normal, as the record holds them: a polyline's vertices, and of edges the
+            ends of lines, the centres of arcs and ellipses, the control and fit points of splines; the radii of the arc edges
+            added to <paramref name="radii"/>, the bulges a polyline gives to <paramref name="bulges"/>.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHatch.TakeLoop(System.Int32,GeometryHelper.Dxf.DxfHatch,System.Func{GeometryHelper.Geometry.GeoPoint2,System.Nullable{GeometryHelper.Geometry.GeoPoint2}},System.Func{GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Double,System.Nullable{System.Double}})">
+            <summary>
+            Gives one loop the loop <paramref name="from"/> has at that index, each of its points taken where
+            <paramref name="moved"/> says and each edge, of its two points as they were, given the bulge
+            <paramref name="bent"/> says; the objects the loop follows are kept. The loop as it is, of any edges, where nothing is
+            said to move it (null). False, with nothing written, where a point or a bulge is not told, or the loop is neither a
+            polyline nor made of lines alone.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfHatch.Area">
