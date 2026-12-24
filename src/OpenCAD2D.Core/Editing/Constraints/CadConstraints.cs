@@ -1388,7 +1388,11 @@ namespace OpenCAD2D
         /// <summary>Erases the dimension of a dimensional constraint that is taken away.</summary>
         internal static void EraseDimension(Work work, CadDimConstraint constraint, List<CadEditRecord> records)
         {
-            if (constraint.DimensionHandle != null && work.Entity(constraint.DimensionHandle) is DxfEntity dimension)
+            if (
+                constraint.DimensionHandle != null
+                && work.Entity(constraint.DimensionHandle) is DxfEntity dimension
+                && !dimension.IsErased
+            )
             {
                 string space = work.Space.Name;
                 dimension.Erase();

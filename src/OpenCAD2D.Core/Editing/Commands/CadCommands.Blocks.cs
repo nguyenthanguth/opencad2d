@@ -751,6 +751,8 @@ namespace OpenCAD2D
                 c.Write("No objects selected.");
             }
 
+            LeaveLoneConstraintDimensions(c, handles);
+
             var planned = new List<CadEditRecord>
             {
                 new CadEditRecord(
@@ -806,6 +808,9 @@ namespace OpenCAD2D
                         old.Erase();
                     }
 
+                    // The constraints of the old objects go with them; left behind, they would take those of the new along.
+                    DxfBlockConstraints.Release(record);
+
                     // Those of its DWG that are not read are of the old definition too.
                     s.Database.DropUnreadOf(record);
                     record.Origin = origin;
@@ -852,12 +857,6 @@ namespace OpenCAD2D
 
                     foreach (DxfEntity copy in copies.Concat(brought))
                     {
-                        // A constraint dimension copied without its geometry is in no drawing.
-                        if (copy is DxfDimension && !copy.IsResident)
-                        {
-                            continue;
-                        }
-
                         GiveOwnPicture(s.Document, copy, turns);
 
                         if (into != null)
@@ -925,6 +924,30 @@ namespace OpenCAD2D
             }
 
             return result.Succeeded;
+        }
+
+        /// <summary>
+        /// Takes out of the objects a block is made of each constraint dimension whose geometry is not among them: no copy of it
+        /// goes into the block, and AutoCAD 2021 leaves it in the drawing with its constraint.
+        /// </summary>
+        private static void LeaveLoneConstraintDimensions(CadCommandContext c, List<string> handles)
+        {
+            if (!CadConstraints.HoldsAny(c.Database))
+            {
+                return;
+            }
+
+            c.Database.File.ConstraintDimensions(
+                c.Space.Block,
+                handles.Select(h => c.Document.FindEntity(h).Item).ToList(),
+                out _,
+                out HashSet<DxfItem> left
+            );
+
+            if (left != null && left.Count > 0)
+            {
+                handles.RemoveAll(h => left.Contains(c.Document.FindEntity(h).Item));
+            }
         }
 
         /// <summary>Sets a value of a block where it differs, leaving it out where the drawing's version holds none of it.</summary>
@@ -1879,6 +1902,8 @@ namespace OpenCAD2D
                 CadArrays.ReleaseOf(record.Item.File.Database, old);
                 old.Erase();
             }
+
+            DxfBlockConstraints.Release(record);
 
             List<DxfEntity> source = from == null ? other.ModelSpace.ToList() : from.ToList();
             DxfUnits units = from == null ? other.Insunits : from.Units;

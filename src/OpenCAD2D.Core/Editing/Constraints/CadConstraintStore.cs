@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -9,8 +10,8 @@ namespace OpenCAD2D
     /// <summary>
     /// Reads the constraints of a space from the objects AutoCAD 2021 keeps them in (or this presenter wrote, which are the
     /// same): see <see cref="Write"/>. A space whose group holds a kind of node the presenter does not work out (a spline, an
-    /// ellipse, a smooth or three-point-angle constraint, a layout older than AutoCAD 2018's) is read as far as it goes and
-    /// marked <see cref="CadConstraintSet.Refusal"/>, so that nothing writes it again and loses what it did not read.
+    /// ellipse, a smooth or three-point-angle constraint) is read as far as it goes and marked
+    /// <see cref="CadConstraintSet.Refusal"/>, so that nothing writes it again and loses what it did not read.
     /// </summary>
     internal static partial class CadConstraintStore
     {
@@ -210,7 +211,17 @@ namespace OpenCAD2D
             bool allowUnsupported
         )
         {
-            List<DxfTypedValue> head = DxfDynamicProperties.Section(group.Groups, "AcDbAssocAction");
+            // AutoCAD 2010 lays a group out otherwise than 2013 and later: read as those have it.
+            List<DxfTypedValue> head = DxfDynamicProperties.Section(
+                DxfVersionConverter
+                    .ActionForm(
+                        group.Type,
+                        group.Groups.Select(g => new KeyValuePair<int, string>(g.TypeCode, g.Value)).ToList(),
+                        1027
+                    )
+                    .ConvertAll(g => new DxfTypedValue(g.Key, g.Value)),
+                "AcDbAssocAction"
+            );
             int first = head.FindIndex(g => g.TypeCode == 1);
 
             if (first < 0)

@@ -1128,6 +1128,9 @@ namespace OpenCAD2D
                 closing.RedrawnHandles.Clear();
                 notes = WriteBack(s.Database, header, save, closing.RedrawnHandles);
 
+                // The constraints on the copies erased go; those of the drawing's own objects in the same space stay.
+                CadConstraints.FollowErased(this, closing.RedrawnHandles, notes);
+
                 if (save && inThisDrawing && s.Database.BlockTable.Has(name))
                 {
                     notes = notes ?? new List<string>();
@@ -1211,7 +1214,7 @@ namespace OpenCAD2D
 
             if (levels[levels.Count - 1].IsExternal)
             {
-                return WriteBackXref(database, header, levels, save);
+                return WriteBackXref(database, header, levels, save, erased);
             }
 
             DxfBlockTableRecord block = levels[levels.Count - 1].Block;
@@ -1553,12 +1556,12 @@ namespace OpenCAD2D
                 StringComparer.OrdinalIgnoreCase
             );
             IReadOnlyList<DxfEntity> copies;
-            IReadOnlyList<DxfEntity> brought;
+            taken = WithWhatComesAlong(from, taken, host.Block);
 
             // The definitions of the block go into the space, and back when the edit is saved.
             using (CadDefinitionWords.Measuring(s.Document, hostDatabase, taken))
             {
-                copies = from.CloneWithConstraints(taken, host.Block, placing, out brought);
+                copies = from.CloneWithConstraints(taken, host.Block, placing, out _);
             }
             var kept = new List<DxfEntity>(copies.Count);
 
@@ -1593,16 +1596,6 @@ namespace OpenCAD2D
                 pairs.Add(new RefEditPair(copy.Handle, taken[i].Handle, false));
             }
 
-            // What came along without being taken is in the working set too, as new.
-            foreach (DxfEntity came in brought)
-            {
-                came.TransformBy(placing);
-                (came as DxfDimension)?.TransformDimAssoc(placing);
-                s.Added(host, came);
-                kept.Add(came);
-                pairs.Add(new RefEditPair(came.Handle, RefEditPair.None, false));
-            }
-
             CadArrays.FollowCopies(s.Document, kept);
 
             if (unique)
@@ -1612,11 +1605,43 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The objects taken with those a copy of them brings along, the dimensions of their constraints and the text of a
+        /// leader, so that each copy is known by the object of the file it stands for and goes back in its place; without the
+        /// constraint dimensions whose geometry is not taken, which stay with it in the file.
+        /// </summary>
+        private static List<DxfEntity> WithWhatComesAlong(
+            DxfDatabase from,
+            List<DxfEntity> taken,
+            DxfBlockTableRecord into
+        )
+        {
+            from.File.ConstraintDimensions(
+                into,
+                taken.Select(e => e.Item).ToList(),
+                out List<DxfItem> dimensions,
+                out HashSet<DxfItem> left
+            );
+            List<DxfEntity> all = left == null ? taken : taken.Where(e => !left.Contains(e.Item)).ToList();
+            var texts = new HashSet<string>(
+                taken.OfType<DxfLeader>().Select(l => l.AnnotationHandle).Where(h => h != null),
+                StringComparer.OrdinalIgnoreCase
+            );
+            texts.ExceptWith(taken.Select(e => e.Handle));
+            return all.Concat((dimensions ?? new List<DxfItem>()).Select(DxfEntity.Of))
+                .Concat(
+                    texts.Count == 0
+                        ? Enumerable.Empty<DxfEntity>()
+                        : from.ModelSpace.Where(e => e.Handle != null && texts.Contains(e.Handle))
+                )
+                .ToList();
+        }
+
+        /// <summary>
         /// Puts each layer the copies stand on onto a layer of its own name, <c>$0$WALL</c> for WALL, the number raised past a
         /// name this drawing's layer table has: a copy of the reference's layer, its colour, linetype (where this drawing has it),
         /// lineweight, switches and plotting. Layer 0 and Defpoints stay as they are; so does a layer of a reference nested in the
-        /// drawing (it has a | in it). The layer the copies brought under its own name is erased where no object stands on it now
-        /// and this drawing had none before.
+        /// drawing (it has a | in it), and AutoCAD's own *ADSK_CONSTRAINTS, whose name no other can hold. The layer the copies
+        /// brought under its own name is erased where no object stands on it now and this drawing had none before.
         /// </summary>
         private static void GiveUniqueLayers(
             DxfDatabase host,
@@ -1635,6 +1660,7 @@ namespace OpenCAD2D
                     own == "0"
                     || string.Equals(own, "Defpoints", StringComparison.OrdinalIgnoreCase)
                     || own.IndexOf('|') >= 0
+                    || own.StartsWith("*", StringComparison.Ordinal)
                 )
                 {
                     continue;
@@ -1729,7 +1755,13 @@ namespace OpenCAD2D
         /// for the session that nothing stands on now with them.
         /// </summary>
         /// <returns>The lines AutoCAD says after it: the symbols added to the file, how many references were updated, that it was reloaded.</returns>
-        private List<string> WriteBackXref(DxfDatabase database, RefEditHeader header, List<RefLevel> levels, bool save)
+        private List<string> WriteBackXref(
+            DxfDatabase database,
+            RefEditHeader header,
+            List<RefLevel> levels,
+            bool save,
+            List<string> erased
+        )
         {
             RefLevel last = levels[levels.Count - 1];
             List<RefEditPair> pairs = ReadRefEditPairs(database, out _);
@@ -1800,12 +1832,9 @@ namespace OpenCAD2D
                     }
 
                     GeoTransform3 inverse = BackFrom(placing);
-                    // The originals and their constraints go first: erased after, they would take the constraints of the copies.
-                    var replaced = new HashSet<string>(
-                        pairs.Select(pair => pair.Original).Where(originals.ContainsKey),
-                        StringComparer.OrdinalIgnoreCase
-                    );
-                    ReleaseConstraints(file, replaced);
+
+                    // The constraints of the file come out first: an original erased would take them all along.
+                    CadConstraintSet constraints = CadConstraints.TakeOut(file);
 
                     foreach (RefEditPair pair in pairs)
                     {
@@ -1840,6 +1869,21 @@ namespace OpenCAD2D
                     CadArrays.FollowCopies(file, copies);
                     GiveOwnNames(file, copies.Concat(brought).ToList(), before);
                     notes.AddRange(AddedSymbolLines(file, before));
+
+                    if (constraints != null)
+                    {
+                        // The copies of a drawing older than R2000 held none, and scaled copies no lengths.
+                        bool held = database.File.Supports(1015);
+                        double scale = placing.Transform(new GeoVector3(1.0, 0.0, 0.0)).Length;
+                        CadConstraints.PutBack(
+                            this,
+                            file,
+                            constraints,
+                            CopiesOf(pairs, originals, hostEntities, copies),
+                            held,
+                            held && Math.Abs(scale - 1.0) <= 1E-9
+                        );
+                    }
                 }
 
                 ThrowIfDryRun();
@@ -1849,6 +1893,7 @@ namespace OpenCAD2D
                 {
                     CadArrays.ReleaseOf(database, host);
                     host.Erase();
+                    erased?.Add(host.Handle);
                 }
 
                 string name = header.Name;
@@ -1870,7 +1915,7 @@ namespace OpenCAD2D
             }
             else
             {
-                return DiscardRefEdit(database, header);
+                return DiscardRefEdit(database, header, erased);
             }
 
             ErasePassingLayers(database, header);
@@ -2613,8 +2658,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The layers an edit with unique names made, <c>$0$WALL</c> and the like, that no object stands on once the copies are
-        /// gone, are erased: those the table gave a handle past the first the session gave.
+        /// The layers an edit with unique names made, <c>$0$WALL</c> and the like and that of dynamic constraint dimensions, that no
+        /// object stands on once the copies are gone, are erased: those the table gave a handle past the first the session gave.
         /// </summary>
         private static void ErasePassingLayers(DxfDatabase database, RefEditHeader header)
         {
@@ -2634,7 +2679,7 @@ namespace OpenCAD2D
                         out ulong made
                     )
                     && made >= header.FirstNewHandle
-                    && OwnNameOf(layer.Name) != null
+                    && (OwnNameOf(layer.Name) != null || layer.Name.StartsWith("*", StringComparison.Ordinal))
                 )
                 {
                     try
@@ -2702,48 +2747,32 @@ namespace OpenCAD2D
                 StringComparer.OrdinalIgnoreCase
             );
 
-        /// <summary>
-        /// Takes the 2D constraints out of the model space of the file of a reference where they tie nothing but objects the
-        /// working set replaces, the user's parameters staying: the copies saved back bring their constraints anew, under the
-        /// same names.
-        /// </summary>
-        private static void ReleaseConstraints(DxfDatabase file, HashSet<string> replaced)
+        /// <summary>What stands in the file for each of its objects that was in the working set, by the handle it had; null for one that is gone.</summary>
+        private static Dictionary<string, DxfEntity> CopiesOf(
+            List<RefEditPair> pairs,
+            Dictionary<string, DxfEntity> originals,
+            List<DxfEntity> hosts,
+            IReadOnlyList<DxfEntity> copies
+        )
         {
-            var entities = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+            var made = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (DxfEntity entity in file.ModelSpace)
+            for (int i = 0; i < copies.Count; i++)
             {
-                if (entity.Handle != null)
-                {
-                    entities[entity.Handle] = entity;
-                }
+                made[hosts[i].Handle] = copies[i].IsResident ? copies[i] : null;
             }
 
-            Func<string, DxfEntity> entityOf = h => entities.TryGetValue(h, out DxfEntity found) ? found : null;
-            CadConstraintSet set = CadConstraintStore.Read(file, file.ModelSpace, entityOf);
+            var standing = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
 
-            if (
-                set.Refusal != null
-                || set.Geometric.Count + set.Dimensional.Count == 0
-                || !set.Geometric.All(c => c.Refs.All(r => replaced.Contains(r.Handle)))
-                || !set.Dimensional.All(c => c.Refs.All(r => replaced.Contains(r.Handle)))
-            )
+            foreach (RefEditPair pair in pairs.Where(p => originals.ContainsKey(p.Original)))
             {
-                return;
+                standing[pair.Original] =
+                    !pair.Released && pair.Host != null && made.TryGetValue(pair.Host, out DxfEntity copy)
+                        ? copy
+                        : null;
             }
 
-            var users = new CadConstraintSet();
-            users.Parameters.AddRange(
-                set.Parameters.Where(p =>
-                    set.Dimensional.All(c => !string.Equals(c.Name, p.Name, StringComparison.OrdinalIgnoreCase))
-                )
-            );
-            CadConstraintStore.Clear(file, file.ModelSpace, entityOf);
-
-            if (users.Parameters.Count > 0)
-            {
-                CadConstraintStore.Write(file, file.ModelSpace, users, new Dictionary<string, CadShape>(), entityOf);
-            }
+            return standing;
         }
 
         /// <summary>

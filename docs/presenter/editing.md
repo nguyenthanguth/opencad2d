@@ -4373,9 +4373,22 @@ the others left out; `3 constraint(s) applied to 2 object(s)`. CONSTRAINTSETTING
 COPY and MIRROR (see `PARAMETERCOPYMODE`), BLOCK, PASTECLIP, PASTEBLOCK, PASTEORIG, WBLOCK, INSERT of a file, BSAVEAS, a
 block taken from another drawing, `entmod` to another space and REFEDIT of an external reference. A line with a horizontal
 constraint and a length d1, pasted beside itself, has both, the length named d2. OOPS, NCOPY and a layout made from a
-template bring none, as AutoCAD 2021. REFEDIT of a reference with a dynamic constraint dimension is refused. The
-constraint tools read the groups of a drawing of AutoCAD 2018 form only: saved as AutoCAD 2010, they are refused as of an
-older layout.
+template bring none, as AutoCAD 2021. BLOCK and `-INSERT name=file` over a block there is give it the constraints of the new
+objects under their own names, d1 staying d1. A constraint dimension picked for BLOCK without the geometry it measures stays
+in the drawing with its constraint, as AutoCAD 2021 leaves it.
+
+REFEDIT of an external reference saves the constraints under the names and expressions the file had (d1 = Wide*8), whatever
+names the drawing holds. Of two parallel lines with one taken into the edit, both constraints and lengths stay in the file, and
+the line left there moves to meet them; where no place does, the save is refused. The drawing's own constraints stay as they
+are. A reference inserted scaled shows no lengths while it is edited, and the file keeps them. REFEDIT of a block of the
+drawing itself takes its constraints out when it is saved: change such a block with BEDIT.
+
+Two things differ from AutoCAD 2021. `entmod` of the space of one object (67 and 410) takes its constraint dimensions along and
+drops the constraints it had with objects left behind; AutoCAD leaves the dimension and the constraints in the first space.
+EXPLODE of a block drops its constraints and leaves its constraint dimensions as plain ones; AutoCAD brings the constraints
+into the drawing.
+
+A drawing of AutoCAD 2010 is read and written with the constraint groups of that version.
 
 **What is written.** The constraints of a space live in the associative network of its block record, as AutoCAD 2021 keeps them
 (`ACAD_ASSOCNETWORK` of the block record's extension dictionary): an `ACDBASSOC2DCONSTRAINTGROUP` listing the nodes (the geometry,

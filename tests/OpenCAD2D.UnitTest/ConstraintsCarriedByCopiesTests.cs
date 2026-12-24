@@ -13,7 +13,7 @@ namespace OpenCAD2D.UnitTest
     /// The 2D constraints of objects copied by the commands that copy them into a block or another drawing, as AutoCAD 2021
     /// brings them: the group cut to what is copied, the variables of its dimensions and the constraint dimensions.
     /// </summary>
-    public class ConstraintsCarriedByCopiesTests
+    public partial class ConstraintsCarriedByCopiesTests
     {
         // A line 50 long under a horizontal constraint and a length d1, its dimension below it.
         private static CadDocument Constrained(out string line)
