@@ -117,8 +117,23 @@ namespace OpenCAD2D
         // Number of operations (steps + marks) undone by the last U / UNDO command; 0 once redone or cleared.
         private int _lastUndoBatch;
 
-        /// <summary>Gets the number of active marks placed by UNDO Mark (the UNDOMARKS system variable).</summary>
-        internal int UndoMarkCount => _undoMarks.Count;
+        /// <summary>
+        /// Gets the number of active marks placed by UNDO Mark (the UNDOMARKS system variable). Those set in a group still open are
+        /// not counted: AutoCAD 2021 reads 0 after BEgin and Mark, and 1 where one mark was set before BEgin.
+        /// </summary>
+        internal int UndoMarkCount => _undoGroup == 0 ? _undoMarks.Count : Math.Min(_marksAtBegin, _undoMarks.Count);
+
+        /// <summary>Gets whether a mark set in the group still open is left, which UNDO Back goes to.</summary>
+        internal bool HasGroupUndoMark => _undoGroup != 0 && _undoMarks.Count > _marksAtBegin;
+
+        /// <summary>
+        /// Gets whether UNDO BEgin has opened a group and no step of it is left to take back, nor a mark set in it: U and UNDO stop
+        /// here and say that the group must be ended, as AutoCAD 2021 does, so that nothing from before the group goes.
+        /// </summary>
+        internal bool IsAtUndoGroupStart =>
+            _undoGroup != 0
+            && (_position == 0 || _steps[_position - 1].GroupId != _undoGroup)
+            && !(HasGroupUndoMark && HasUndoMarkAtPosition);
 
         /// <summary>Gets or sets the number of operations undone by the last U or UNDO command, for REDO and MREDO Last.</summary>
         internal int LastUndoBatch
@@ -439,17 +454,41 @@ namespace OpenCAD2D
 
         /// <summary>
         /// UNDO End: closes the group; nothing is said where none is open. The marks set inside it are gone with it, as in
-        /// AutoCAD 2021, where UNDOMARKS reads 0 after BEgin, Mark and End and UNDO Back then undoes everything.
+        /// AutoCAD 2021, where UNDOMARKS reads 0 after BEgin, Mark and End and UNDO Back then undoes everything. The steps of the
+        /// group a U had taken back are forgotten, so that a REDO of the group brings what it kept.
         /// </summary>
-        internal void EndUndoGroup()
+        /// <param name="stepWhereEmpty">
+        /// Whether a group with no step left is still a step, as for UNDO End and <c>vla-EndUndoMark</c>: AutoCAD 2021's U writes
+        /// "GROUP" for a BEgin and End with nothing between them. A program that ends the group it began over the remote server
+        /// leaves none.
+        /// </param>
+        internal void EndUndoGroup(bool stepWhereEmpty = false)
         {
-            if (_undoGroup != 0 && _undoMarks.Count > _marksAtBegin)
+            if (_undoGroup == 0)
+            {
+                return;
+            }
+
+            if (_undoMarks.Count > _marksAtBegin)
             {
                 _undoMarks.RemoveRange(_marksAtBegin, _undoMarks.Count - _marksAtBegin);
             }
 
+            if (_position < _steps.Count && _steps[_position].GroupId == _undoGroup)
+            {
+                ForgetRedo();
+            }
+
+            if (stepWhereEmpty && (_position == 0 || _steps[_position - 1].GroupId != _undoGroup))
+            {
+                CommitEmptyStep(EmptyGroupStep);
+            }
+
             _undoGroup = 0;
         }
+
+        /// <summary>The name of the step a group with nothing in it makes; UNDO itself makes no other, so U writes "GROUP" alone for it.</summary>
+        private const string EmptyGroupStep = "UNDO";
 
         /// <summary>
         /// Ends the group numbered <paramref name="id"/> (<see cref="UndoGroupId"/>) as UNDO End does, and takes back the steps it made
@@ -518,6 +557,12 @@ namespace OpenCAD2D
             {
                 CadUndoStep last = undone[undone.Count - 1];
                 CadUndoStep before = _steps[position - 1];
+
+                // Nothing from before a group still open goes with a step of it.
+                if (_undoGroup != 0 && last.GroupId == _undoGroup && before.GroupId != _undoGroup)
+                {
+                    break;
+                }
 
                 if (
                     !last.JoinsPrevious
@@ -592,6 +637,15 @@ namespace OpenCAD2D
             : redo || step.IsEmpty ? "GROUP " + step.Routine
             : step.Routine + " GROUP";
 
+        /// <summary>Adds a step of a group to the words U and REDO write for it; the step of a group with nothing in it has none.</summary>
+        private static void AddName(List<string> names, CadUndoStep step)
+        {
+            if (!step.IsEmpty || step.Name != EmptyGroupStep)
+            {
+                names.Add(step.Routine ?? step.Name);
+            }
+        }
+
         /// <summary>The label of steps passed in execution order (oldest first): newest first on undo, oldest first on redo.</summary>
         private string LabelOf(List<CadUndoStep> steps, bool redo)
         {
@@ -604,14 +658,14 @@ namespace OpenCAD2D
                 {
                     for (int i = 0; i < steps.Count; i++)
                     {
-                        names.Add(steps[i].Routine ?? steps[i].Name);
+                        AddName(names, steps[i]);
                     }
                 }
                 else
                 {
                     for (int i = steps.Count - 1; i >= 0; i--)
                     {
-                        names.Add(steps[i].Routine ?? steps[i].Name);
+                        AddName(names, steps[i]);
                     }
                 }
 

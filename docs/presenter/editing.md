@@ -3812,7 +3812,16 @@ uses it up, `Mark encountered`, the next Back going to the mark before it; U and
 mark is left (`Yes or No, please.` and asked again to anything other than Yes, No or Enter), as it does for a mark whose step an undo has taken back, which is gone. The names of the steps UNDO, U and Back take back stand
 on one line, `LINE LINE` for `UNDO 2`, and `Everything has been undone` follows where it ran out of steps; it is said once, and
 the next U says `Nothing to undo` until REDO puts a step again, and so does Back (it asks `This will undo everything. OK? <Y>` and says `Nothing to undo`). BEgin makes the
-commands that follow, to End, one group: U takes it whole writing `GROUP` followed by its steps newest-first (`GROUP ARC CIRCLE LINE`), while REDO writes them oldest-first (`GROUP LINE CIRCLE ARC`); U inside an open group takes one step of it, and a second BEgin closes the group open and starts a new
+commands that follow, to End, one group: U takes it whole writing `GROUP` followed by its steps newest-first (`GROUP ARC CIRCLE LINE`), while REDO writes them oldest-first (`GROUP LINE CIRCLE ARC`); U inside an open group takes one step of it, and U, `UNDO <N>` and UNDO Back stop at the group's start: they
+write `Start of Group encountered.` and `Must enter UNDO END to go back further.`, as AutoCAD 2021 does, so nothing made
+before `BEgin` is lost (Ctrl+Z is U and says the same; `UNDO End` lets U go on). A routine that opens a group and ends,
+fails or is cancelled without `End` leaves it open, a save too; the group is not kept in the file. After U took one `LINE`
+of a group of one and then stopped, REDO says `REDO must immediately follow the U or UNDO command.`; in the group UNDO Back
+goes to a mark set in it, or to its start, and asks nothing, and `UNDOMARKS` does not count the marks set in it. `BEgin` and
+`End` with nothing left between them are still a step: U writes `GROUP`, and REDO after that U brings the group back as it
+stood at `End`, without the steps U had taken from it. A program over the remote server, the Python package or the MCP server
+that undoes is not stopped by an open group, and a group it begins and ends with nothing in it makes no step. A second
+BEgin closes the group open and starts a new
 one; End with no group open says nothing. Control asks `Enter an UNDO control option [All/None/One/Combine/Layer] <All>:`:
 None turns U off (`U command disabled.  Use UNDO command to turn it on`), REDO off (`REDO command disabled. Use UNDO C to
 turn it on.`) and MREDO off (`REDO and MREDO commands disabled. Use UNDO C to turn it on.`), and UNDO then asks that option alone, Enter being All; One keeps the last command alone, UNDO asking `Enter an

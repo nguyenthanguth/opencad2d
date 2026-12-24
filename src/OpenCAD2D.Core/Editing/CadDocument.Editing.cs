@@ -363,11 +363,16 @@ namespace OpenCAD2D
         /// Gets whether a step is there to undo once the command running has ended: as <see cref="CanUndo"/>, but true also
         /// while a command's group of edits is open when either a previous step is above the undo floor or the open group
         /// holds edits that will become a step when the command ends. A group taken back holds no edits of its own. The
-        /// window greys Undo by it, so Undo stays on during a command that has drawn an edit or after an earlier step.
+        /// window greys Undo by it, so Undo stays on during a command that has drawn an edit or after an earlier step, and while
+        /// UNDO BEgin has a group open, where U says why it takes nothing.
         /// </summary>
         internal bool HasStepsToUndo =>
             _undoControl != CadUndoControl.None
-            && (_position > UndoFloor || (_groupDepth > 0 && !_groupFailed && _groupRecords.Count > 0));
+            && (
+                _position > UndoFloor
+                || _undoGroup != 0
+                || (_groupDepth > 0 && !_groupFailed && _groupRecords.Count > 0)
+            );
 
         /// <summary>
         /// Gets whether a step is still there to redo once the command running has ended: as <see cref="CanRedo"/>, but true also

@@ -743,7 +743,8 @@ named by itself, `LINE`. `(command "_.U")` writes its names on the line of its e
 for a form typed; forms typed at the Command prompt join the steps of the forms and commands before them, as
 [described below](#undo-of-typed-forms). `UNDO BEgin` and `End`
 run by `command` group what lies between them as when typed, and a change made after `BEgin` is not one step with what was
-made before it. `UNDO Back` takes back what was made after `UNDO Mark` and nothing from before it, inside one evaluation as
+made before it. Where the routine leaves the group open, U stops at its start and says that `UNDO END` must be entered
+([UNDO](editing.md)); a routine that fails should end its group in `*error*`. `UNDO Back` takes back what was made after `UNDO Mark` and nothing from before it, inside one evaluation as
 well: after `entmake` of a line, `(command "_.UNDO" "_M")`, `entmake` of a second and `(command "_.UNDO" "_B")` the first
 line is there. Where forms of AutoLISP change the drawing right after a mark, one U takes that change and the mark
 together and writes `Mark encountered`, and REDO then puts the mark alone back (MREDO All both), as AutoCAD 2021 does; a
@@ -1138,9 +1139,13 @@ the start of a LINE and nothing else. A list of common properties alone (`8`, `6
 `(100 . "AcDbEntity")` recolours a LINE, a CIRCLE or an INSERT, but changes nothing on an LWPOLYLINE, MTEXT, SPLINE,
 ELLIPSE, XLINE, RAY, MLINE, HATCH, WIPEOUT, LEADER, REGION, solid, BODY, MULTILEADER, table, TOLERANCE, image, helix, mesh,
 light or plane surface, where `entmod` still gives the list, as AutoCAD 2021 does:
-`(entmod (list (cons -1 e) '(100 . "AcDbEntity") '(62 . 2)))` changes those (on an MLINE, HATCH, REGION, BODY, mesh, light
-and table AutoCAD 2021 answers `nil` to that list, and on several of them to a whole list with its `100` groups taken out,
-where the list is taken here). On a `HATCH`, as in AutoCAD 2021, header groups (such as `8` and `62`) keep the
+`(entmod (list (cons -1 e) '(100 . "AcDbEntity") '(62 . 2)))` changes those, but answers `nil`, as AutoCAD 2021 does, on an
+MLINE, HATCH, REGION, BODY, mesh, light, table, attribute and attribute definition: a list has to have the entity's own
+`100` markers there, or none. An MLINE, HATCH, REGION, BODY, mesh, light or table also answers `nil` to a group of its
+own with no marker ahead of it, as in a list that `vl-remove-if` took the `100` groups out of, and a DIMENSION to `41`,
+`42`, `44`, `45`, `71`, `72` or `280` so given: give `entmod` what `entget` gave, markers and all. `entmod` of a VIEWPORT is
+`nil` whatever the list. A whole list keeps an attribute's or attribute definition's `50` as given, 90 radians too; a short
+one turns it to 2.0354, as `entmake` does. On a `HATCH`, as in AutoCAD 2021, header groups (such as `8` and `62`) keep the
 last value while `AcDbHatch` body groups (`52`, `41`, `53`, `40`, and the rest) are first-wins (trailing appended
 duplicates are ignored), and a partial list carrying `AcDbHatch` or body groups without groups `2`, `70` and `91`
 returns `nil`. A layer named in group `8` that does not exist is made, white and Continuous. A list whose knots (`40`) of a `SPLINE` of control points fall from one to the next is `nil`; a spline of fit points is fitted to them again. A changed DIMENSION gets
@@ -1417,6 +1422,8 @@ As in AutoCAD 2021, `dictadd` and `dictrename` give a material the key as its na
 | `SCALE` (`AcDbScale`) | `70`, `300`, `140`, `141`, `290`, all five | none; `290` is kept as 0 or 1 |
 | `DICTIONARYVAR` (`DictionaryVariables`) | nothing more | `280` 0; no `1` |
 | `MLINESTYLE` (`AcDbMlineStyle`) | nothing more | `2` and `3` empty, `70` 0, `62` 256, `51` and `52` 90 degrees; `71` elements (`49`), each `62` 0 and `6` Continuous (an unloaded linetype too) |
+| `PLOTSETTINGS` (`AcDbPlotSettings`) | nothing more; a group a page setup does not have (`6`, `90`) makes nothing | every other group of a page setup: `2` `none_device` (AutoCAD puts the system's printer), `142` and `143` 1.0, `70` 688, `74` 5, `75` 16, `147` 1.0, `77` 2, `78` 300, the rest 0 or empty. Values are kept as given, but of `70` the bits of 32511, and a `142` of 0 is 1 |
+| `DBCOLOR` (`AcDbColor`) | nothing more | `62` 256. The list is read in order: a `62` sets the index, a `420` after it the true colour and its nearest index, a `430` with a `$` after that the book's name; a `420` or `430` elsewhere is left out |
 | `GROUP` (`AcDbGroup`) | `340` members that are entities | `70` 0 (its first two bits are kept), `71` 1 (0 or 1); the members get the group as a reactor |
 | `MATERIAL` (`AcDbMaterial`) | `1`, its name | every other group of a new material |
 | `IMAGEDEF` (`AcDbRasterImageDef`) | nothing more | `90` 0, `1` empty, `10` 1 by 1, `11` 0 by 0, `280` and `281` 0. AutoCAD also reads the pixels of a file it finds; here the list's are kept |
@@ -1426,7 +1433,9 @@ As in AutoCAD 2021, `dictadd` and `dictrename` give a material the key as its na
 The angles `51` and `52` of a multiline style are radians in `entget`, `entmake` and `entmod`, from 10 to 170 degrees (`nil`
 outside), and degrees in the file. Its elements are listed from the highest offset down, a later one first among equal
 offsets. A material's map source (`72`, `77`, `171`, `175`, `179`, `273`) is 0 or 1 here (`nil` otherwise; AutoCAD takes 2 in
-memory). VISUALSTYLE, SORTENTSTABLE, PLOTSETTINGS, FIELD and DBCOLOR, which AutoCAD 2021
+memory). `dictadd` puts a page setup in `ACAD_PLOTSETTINGS`, where PAGESETUP and PLOT list it, and a book colour in
+`ACAD_COLOR`; a drawing made here has neither dictionary until something makes it, where AutoCAD's has both, and a DBCOLOR is
+kept but no entity is coloured by it. VISUALSTYLE, SORTENTSTABLE and FIELD, which AutoCAD 2021
 makes too, and ACDBPLACEHOLDER, which it does not, are `nil`. So is a LAYOUT: AutoCAD 2021 takes one, but the layout it
 makes has no paper space block of its own, and its AUDIT finds the drawing at fault; make a layout with the LAYOUT command.
 

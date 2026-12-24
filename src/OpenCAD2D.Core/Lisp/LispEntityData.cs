@@ -3028,7 +3028,8 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         internal static List<KeyValuePair<int, string>> ToGroups(
             string type,
-            IEnumerable<KeyValuePair<int, object>> pairs
+            IEnumerable<KeyValuePair<int, object>> pairs,
+            bool keepsTurns = false
         )
         {
             bool degrees = HasAngles(type);
@@ -3068,7 +3069,7 @@ namespace OpenCAD2D.Lisp
                         groups.Add(
                             new KeyValuePair<int, string>(
                                 code,
-                                Number(degrees && IsAngle(code) ? AngleDegrees(type, code, real) : real)
+                                Number(degrees && IsAngle(code) ? AngleDegrees(type, code, real, keepsTurns) : real)
                             )
                         );
                         break;
@@ -3077,7 +3078,9 @@ namespace OpenCAD2D.Lisp
                             new KeyValuePair<int, string>(
                                 code,
                                 KindOf(code) == Kind.Real
-                                    ? Number(degrees && IsAngle(code) ? AngleDegrees(type, code, whole) : whole)
+                                    ? Number(
+                                        degrees && IsAngle(code) ? AngleDegrees(type, code, whole, keepsTurns) : whole
+                                    )
                                     // Of an LWPOLYLINE's flags AutoCAD 2021 keeps closed (1) and linetype generation (128).
                                     : (type == "LWPOLYLINE" && code == 70 ? whole & 129 : whole).ToString(
                                         CultureInfo.InvariantCulture
@@ -3107,12 +3110,12 @@ namespace OpenCAD2D.Lisp
         /// Converts an angle in radians to DXF degrees, wrapping ARC start/end angles (50/51) and the rotation (50) of TEXT, MTEXT,
         /// ATTDEF, ATTRIB, INSERT and POINT into <c>[0, 360)</c> as AutoCAD 2021 does: 90 radians are listed back as 2.035.
         /// </summary>
-        private static double AngleDegrees(string type, int code, double radians)
+        private static double AngleDegrees(string type, int code, double radians, bool keepsTurns)
         {
             bool wraps =
-                type == "ARC"
-                    ? code == 50 || code == 51
-                    : code == 50 && type is "TEXT" or "MTEXT" or "ATTDEF" or "ATTRIB" or "INSERT" or "POINT";
+                keepsTurns ? false
+                : type == "ARC" ? code == 50 || code == 51
+                : code == 50 && type is "TEXT" or "MTEXT" or "ATTDEF" or "ATTRIB" or "INSERT" or "POINT";
 
             if (wraps)
             {

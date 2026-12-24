@@ -1741,6 +1741,11 @@ namespace OpenCAD2D.Lisp
                 return list;
             }
 
+            if (RefusedByMarkers(item.Type, given))
+            {
+                return null;
+            }
+
             // A multiline attribute's lines are changed apart from the attribute: their groups repeat its codes.
             List<KeyValuePair<int, object>> givenLines = null;
             var head = new List<KeyValuePair<int, object>>(given);
@@ -1933,7 +1938,12 @@ namespace OpenCAD2D.Lisp
                         wasData = new List<DxfTypedValue>(target.Item.File.XDataOf(target.Item));
                     }
 
-                    List<KeyValuePair<int, string>> written = LispEntityData.ToGroups(target.Item.Type, record);
+                    // AutoCAD 2021 keeps an attribute's 50 of more than a turn (90 rad) where the list is the whole one.
+                    List<KeyValuePair<int, string>> written = LispEntityData.ToGroups(
+                        target.Item.Type,
+                        record,
+                        target.Item.Type is "ATTRIB" or "ATTDEF" && HasMarker(given, "AcDbText")
+                    );
 
                     if (target is DxfMText)
                     {
@@ -2121,6 +2131,35 @@ namespace OpenCAD2D.Lisp
                     or "MESH"
                     or "LIGHT"
                     or "PLANESURFACE";
+
+        // Whether AutoCAD 2021 answers nil to a list for its subclass markers (console, 2026-12-25). A VIEWPORT is not changed
+        // by any list. Of an MLINE, a HATCH, a REGION, a BODY, a MESH, a light and a table, and of a block's attribute and its
+        // definition, the marker (100 . "AcDbEntity") alone is no list of the entity; and the first seven are not changed by a
+        // group of their own kind with no marker ahead of it, as of a DIMENSION the groups 41, 42, 44, 45, 71, 72 and 280.
+        private static bool RefusedByMarkers(string type, List<KeyValuePair<int, object>> given)
+        {
+            if (type == "VIEWPORT")
+            {
+                return true;
+            }
+
+            bool body = type is "MLINE" or "HATCH" or "REGION" or "BODY" or "MESH" or "LIGHT" or "ACAD_TABLE";
+
+            if (given.Exists(p => p.Key == 100))
+            {
+                return (body || type is "ATTRIB" or "ATTDEF")
+                    && given.TrueForAll(p =>
+                        p.Key != 100
+                        || string.Equals(p.Value as string, "AcDbEntity", StringComparison.OrdinalIgnoreCase)
+                    );
+            }
+
+            return body
+                ? !given.TrueForAll(p =>
+                    IsCommonGroup(p.Key) || p.Key is -3 or 67 or 102 or 330 or 360 or 380 or 390 or 410
+                )
+                : type == "DIMENSION" && given.Exists(p => p.Key is 41 or 42 or 44 or 45 or 71 or 72 or 280);
+        }
 
         // The name, type and handle of a list and the properties every entity has: no 100 among them.
         private static bool IsCommonGroup(int code) =>
