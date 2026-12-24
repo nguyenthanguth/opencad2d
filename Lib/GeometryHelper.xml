@@ -54111,6 +54111,13 @@
         <member name="F:GeometryHelper.Dxf.DxfBlockTableRecord.DesignCenterData">
             <summary>The name of the data of ACAD a block of R2000 and R2004 keeps its unit under.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.KeepOlderUnits(GeometryHelper.Dxf.DxfUnits)">
+            <summary>
+            Keeps the unit of a block just brought into a file of R2000 or R2004, as <see cref="T:GeometryHelper.Dxf.DxfFile"/>'s AddBlock writes it as
+            a group of the record only from R2007. A drawing another program wrote without a table of block records has no place
+            for the unit, and takes the block without it.
+            </summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfBlockTableRecord.Explodable">
             <summary>
             Gets or sets whether the INSERTs of the block may be exploded (group 280 of its BLOCK_RECORD), as AutoCAD's
