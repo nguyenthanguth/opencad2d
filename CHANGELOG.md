@@ -4,7 +4,8 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** An associative hatch of a dynamic block reference reads its loops anew after a flip, a stretch or another value of the block, as AutoCAD 2021's does. It was moved as the INSERT moved: a Door flipped about a 750 opening took its hatch 750 along, and a stretch left the hatch where it was.
+- **FIXED.** An associative hatch of a dynamic block reference reads its loops anew after a flip, a stretch or another value of the block, as AutoCAD 2021's does. It was moved as the INSERT moved: a Door flipped about a 750 opening took its hatch 750 along, and a stretch left the hatch where it was. A point picked in one of two rooms keeps its room, whichever is the larger, or takes the nearest where it lies in none; an island stays one, and comes back after a visibility state that closes nothing.
+- **FIXED.** A hatch AutoCAD made of a block reference of several closed objects follows it whole, moved or changed: AutoCAD names the INSERT with the first loop alone, and the others stayed behind.
 - **FIXED.** A grip of a dynamic block reference that a flip has moved in place sets its distance on the mirrored side; on a reference a flip has moved off its point, a drag of any grip but the flip grip is refused on the command line.
 - **CHANGED.** A property that a block properties table to match holds, in a column that repeats a value, reads read only and is refused in Properties and by MCP `set_dynamic_property` with the reason, as AutoCAD 2021 greys it; ActiveX `vla-put-Value` sets it, as AutoCAD 2021's does, and MCP `test_block` still lists its value.
 - **FIXED.** The list at a block table grip takes the row chosen by its place, not its text (rows of 200.00001 and 200.00002 both read `200.0000`, and the third chose the second), and writes angles in the drawing's angular units, not in radians.

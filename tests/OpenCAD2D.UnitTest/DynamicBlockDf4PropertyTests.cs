@@ -54,6 +54,28 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AnAttributeColumn_HoldsNoPropertyOfItsTag()
+        {
+            // A lookup of the label MARK would be read only for its own reason, not for the table.
+            CadDocument document = PlateDocument(out string insert);
+            DxfBlockTableRecord block = document.Database.BlockTable["PLATE"];
+            var mark = new DxfAttributeDefinition(At(10, 10), "P1", "MARK", "Mark", null) { Height = 5 };
+            block.AppendEntity(mark);
+            DxfBlockPropertiesTable table = block.BlockPropertiesTable;
+            block.SetBlockPropertiesTable(
+                table.Name,
+                table.Description,
+                true,
+                table.Columns.Concat(new[] { DxfBlockPropertiesTableColumn.Attribute(mark) }),
+                table.Rows.Select(r => new DxfBlockPropertiesTableRow(r.Values.Concat(new object[] { "P" }).ToArray()))
+            );
+            var placed = (DxfBlockReference)document.FindEntity(insert);
+
+            Assert.True(CadDynamicBlocks.HeldByTable(placed, "Width"));
+            Assert.False(CadDynamicBlocks.HeldByTable(placed, "MARK"));
+        }
+
+        [Fact]
         public void ActiveXPutsTheValueOfAPropertyOfATableToMatchHeldTwice_AsAutoCadDid()
         {
             // AutoCAD 2021, full application: ReadOnly :vlax-true, and vla-put-Value sets Width to 200 and Block Table1 to 2.

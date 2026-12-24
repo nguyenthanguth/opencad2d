@@ -1705,7 +1705,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether <paramref name="layerName"/> is frozen in <paramref name="database"/>.</summary>
-        private static bool IsLayerFrozen(DxfDatabase database, string layerName)
+        internal static bool IsLayerFrozen(DxfDatabase database, string layerName)
         {
             if (database == null || string.IsNullOrEmpty(layerName))
             {

@@ -5669,7 +5669,11 @@ A flip that carries the block's base point moves the INSERT, as AutoCAD 2021 mov
 middle of an opening 750 wide stands at x 750, its attributes where they were. Of such an INSERT a flip grip works, and a
 drag of another custom grip is refused on the command line ("set the flip back first"), nothing changed. An associative
 hatch of the INSERT is not moved with it: its loops are read anew from what the block now draws, as AutoCAD's are, after a
-flip and after a stretch or another value alike.
+flip and after a stretch or another value alike. Of a hatch made by picking a point, each loop is the area its point lies
+in then, or the one nearest it, so a hatch in the smaller of two rooms stays there though it becomes the larger. A
+reference selected that closes nothing for a while, as in a visibility state of one line, leaves that line as an open loop
+where the hatch has other loops, and is filled again once it closes; where it is all the hatch had, the hatch is no longer
+associative.
 
 A block properties table set to match, whose column holds a value twice, shows that property read only in Properties, as
 AutoCAD 2021 does; a row of Block Table1 sets it, and so does ActiveX.

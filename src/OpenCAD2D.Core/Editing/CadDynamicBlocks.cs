@@ -199,11 +199,13 @@ namespace OpenCAD2D
                     + " to a row."
                 : "The property " + name + " is read only.";
 
-        /// <summary>Whether a property is a column of a block properties table to match, which its rows set.</summary>
+        /// <summary>Whether a property is a column of a block properties table to match, which its rows set; an attribute of its name is none.</summary>
         internal static bool HeldByTable(DxfBlockReference insert, string name)
         {
             DxfBlockPropertiesTable table = insert.DynamicBlockTableRecord.BlockPropertiesTable;
-            return table != null && table.MustMatch && table.Columns.Any(c => c.Name == name);
+            return table != null
+                && table.MustMatch
+                && table.Columns.Any(c => c.Name == name && c.Kind != DxfBlockPropertiesTableColumnKind.Attribute);
         }
 
         // A block the reference places of its own, made of the dynamic block's entities, has none of those the DWG holds that are

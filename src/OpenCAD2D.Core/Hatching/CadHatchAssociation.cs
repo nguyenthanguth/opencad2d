@@ -125,9 +125,6 @@ namespace OpenCAD2D
 
             /// <summary>What it held, as <see cref="ContentsOf"/> gives it; null for one no hatch is made of or of no dynamic block.</summary>
             internal string Contents;
-
-            /// <summary>The loops its objects made, where <see cref="Contents"/> is given.</summary>
-            internal IReadOnlyList<CadBoundaryLoop> Loops;
         }
 
         /// <summary>
@@ -182,12 +179,6 @@ namespace OpenCAD2D
                             if (CadDynamicBlocks.IsDynamic(blockRef) && HasHatchReactor(document, blockRef))
                             {
                                 before.Contents = ContentsOf(blockRef);
-                                before.Loops = CadBoundaryFinder.FromObjects(
-                                    document,
-                                    new[] { blockRef.Handle },
-                                    document.EditTolerance,
-                                    out _
-                                );
                             }
 
                             captured[blockRef.Handle] = before;
@@ -417,7 +408,7 @@ namespace OpenCAD2D
             }
 
             // The dynamic block references whose properties the edit set: their loops are read out of them anew.
-            var rewritten = new Dictionary<string, BlockBefore>(StringComparer.OrdinalIgnoreCase);
+            var rewritten = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             if (insertBefore != null)
             {
@@ -432,7 +423,7 @@ namespace OpenCAD2D
                     {
                         if (pair.Value.Contents != null && pair.Value.Contents != ContentsOf(afterRef))
                         {
-                            rewritten.Add(pair.Key, pair.Value);
+                            rewritten.Add(pair.Key);
                             continue;
                         }
 
@@ -536,10 +527,11 @@ namespace OpenCAD2D
             HashSet<string> geoPropChanged,
             HashSet<string> closedByRow,
             HashSet<string> closedPolylinesBefore,
-            Dictionary<string, BlockBefore> rewritten
+            HashSet<string> rewritten
         )
         {
             List<List<string>> rawLoopSources = ReadLoopSourceHandles(hatch);
+            GiveBlockLoopsTheirSource(document, hatch, rawLoopSources);
 
             if (rawLoopSources.Count != hatch.NumberOfLoops || !rawLoopSources.Any(l => l.Count > 0))
             {
@@ -615,7 +607,9 @@ namespace OpenCAD2D
             int loopCount = hatch.NumberOfLoops;
             var rebuiltEntries = new List<RebuiltLoop>(loopCount);
             bool anyLoopChanged = false;
-            var reread = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var reread = new Dictionary<string, IReadOnlyList<CadBoundaryLoop>>(StringComparer.OrdinalIgnoreCase);
+            var takenIslands = new HashSet<CadBoundaryLoop>();
+            var takenAreas = new List<CadBoundaryLoop>();
 
             for (int i = 0; i < loopCount; i++)
             {
@@ -693,47 +687,76 @@ namespace OpenCAD2D
 
                 DxfHatchLoopTypes flags = originalType & ~DxfHatchLoopTypes.Polyline;
 
-                // A property of a dynamic block set: AutoCAD 2021 reads the loops of its block reference anew, those of one
-                // selected whole and the one a picked point gave alike (the mirrored leaf of a flipped door, its seed left behind).
-                if (liveEntities.Count == 1 && rewritten.TryGetValue(liveEntities[0].Handle, out BlockBefore before))
+                // A property of a dynamic block set: AutoCAD 2021 reads the loops of its block reference anew.
+                if (liveEntities.Count == 1 && rewritten.Contains(liveEntities[0].Handle))
                 {
-                    string handle = liveEntities[0].Handle;
-                    IReadOnlyList<CadBoundaryLoop> now = CadBoundaryFinder.FromObjects(
-                        document,
-                        new[] { handle },
-                        tolerance,
-                        out _
-                    );
-
-                    if (!isPickedLoop)
+                    // On a frozen layer it is not read, and the hatch stands as it is, associative.
+                    if (CadZoom.IsLayerFrozen(document.Database, liveEntities[0].Layer))
                     {
-                        if (reread.Add(handle))
-                        {
-                            foreach (CadBoundaryLoop loop in ReadAnew(hatch, rawLoopSources, handle, now))
-                            {
-                                rebuiltEntries.Add(
-                                    new RebuiltLoop(null, loop, liveEntities, isExternal, null, oldShape)
-                                );
-                            }
-                        }
-
-                        anyLoopChanged = true;
+                        rebuiltEntries.Add(
+                            new RebuiltLoop(existingLoop, null, liveEntities, isExternal, null, oldShape)
+                        );
                         continue;
                     }
 
-                    int at = 0;
+                    string handle = liveEntities[0].Handle;
+                    bool first = !reread.TryGetValue(handle, out IReadOnlyList<CadBoundaryLoop> now);
 
-                    while (at < before.Loops.Count && !SameCorners(existingLoop, before.Loops[at], tolerance))
+                    if (first)
                     {
-                        at++;
+                        now = CadBoundaryFinder.FromObjects(document, new[] { handle }, tolerance, out _);
+                        reread.Add(handle, now);
                     }
 
-                    if (at < before.Loops.Count && now.Count == before.Loops.Count)
+                    if (!isPickedLoop)
                     {
-                        now[at].Flags = flags;
-                        now[at].Selected = !wasPolyline;
                         anyLoopChanged = true;
-                        rebuiltEntries.Add(new RebuiltLoop(null, now[at], liveEntities, isExternal, null, oldShape));
+
+                        if (first)
+                        {
+                            bool external = loopCount == 1 || HasExternalLoop(hatch, rawLoopSources, handle);
+                            AddReadAnew(document, hatch, liveEntities, now, external, tolerance, rebuiltEntries);
+                        }
+
+                        continue;
+                    }
+
+                    GeoPoint2? seed = SeedOf(hatch, i);
+
+                    if (seed.HasValue && now.Count > 0)
+                    {
+                        // The area round its own point is not always flagged external: AutoCAD writes 6 for one of two picks.
+                        bool isArea =
+                            isExternal
+                            || EntryContainsPoint(
+                                new RebuiltLoop(existingLoop, null, liveEntities, false, null, oldShape),
+                                hatch.GetPlane(),
+                                seed.Value,
+                                tolerance
+                            );
+                        CadBoundaryLoop next = isArea
+                            ? AreaAt(document, space, handle, seed.Value, tolerance)
+                            : Nearest(now, seed.Value, takenIslands);
+                        anyLoopChanged = true;
+
+                        // Two points picked that now lie in one area leave one loop of it, and an island gone is left out.
+                        if (next != null && !(isArea && takenAreas.Exists(l => SameShape(l, next, tolerance))))
+                        {
+                            if (isArea)
+                            {
+                                takenAreas.Add(next);
+                            }
+                            else
+                            {
+                                takenIslands.Add(next);
+                            }
+
+                            next.Flags = flags;
+                            next.Selected = !wasPolyline;
+                            next.Seed = null;
+                            rebuiltEntries.Add(new RebuiltLoop(null, next, liveEntities, isExternal, null, oldShape));
+                        }
+
                         continue;
                     }
                 }
@@ -932,7 +955,10 @@ namespace OpenCAD2D
                 rebuiltEntries.Add(new RebuiltLoop(null, rebuilt, liveEntities, isExternal, commonTransform, oldShape));
             }
 
-            if (rebuiltEntries.Count == 0)
+            if (
+                rebuiltEntries.Count == 0
+                || (reread.Count > 0 && rebuiltEntries.TrueForAll(e => e.Kept != null && IsNotClosed(e.Kept)))
+            )
             {
                 hatch.Associative = false;
                 return FollowResult.Disassociated;
@@ -972,67 +998,174 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Whether a stored loop has the corners of a loop, in any order: a picked point gives a rectangle's corners from
-        /// another of them, and the other way round, than the rectangle itself does.
+        /// Gives the loops of a selected block reference after its first their source: AutoCAD 2021 writes the INSERT with the
+        /// first loop alone (330) and none (97 of 0) with those that follow, a door's leaf after its two jambs.
         /// </summary>
-        private static bool SameCorners(DxfHatchLoop existing, CadBoundaryLoop loop, Tolerance tolerance)
-        {
-            CadGrips.HatchBoundary shape = CadGrips.BoundaryOf(existing, 0);
-            IReadOnlyList<GeoPoint2> corners =
-                loop.Vertices.Count > 0 ? loop.Vertices
-                : loop.Edges != null
-                    ? loop.Edges.OfType<GeoLine3>().Select(l => new GeoPoint2(l.StartPoint.X, l.StartPoint.Y)).ToList()
-                : new List<GeoPoint2>();
-
-            return shape != null
-                && !shape.IsCircle
-                && corners.Count > 0
-                && shape.Points.Count == corners.Count
-                && shape.Points.All(p => corners.Any(c => c.IsEqualTo(p, tolerance)));
-        }
-
-        /// <summary>
-        /// The loops a block reference gives now, in place of those it gave: with the flags those had where it gives as many,
-        /// and none of them external where none of those was, as an island's.
-        /// </summary>
-        private static IReadOnlyList<CadBoundaryLoop> ReadAnew(
+        private static void GiveBlockLoopsTheirSource(
+            CadDocument document,
             DxfHatch hatch,
-            List<List<string>> loopSources,
-            string handle,
-            IReadOnlyList<CadBoundaryLoop> now
+            List<List<string>> loopSources
         )
         {
-            var were = new List<DxfHatchLoopTypes>();
+            if (loopSources.Count != hatch.NumberOfLoops)
+            {
+                return;
+            }
 
+            for (int i = 1; i < loopSources.Count; i++)
+            {
+                if (
+                    loopSources[i].Count == 0
+                    && loopSources[i - 1].Count == 1
+                    && !IsPicked(hatch.LoopTypeAt(i))
+                    && !IsPicked(hatch.LoopTypeAt(i - 1))
+                    && document.FindKept(loopSources[i - 1][0]) is DxfBlockReference
+                )
+                {
+                    loopSources[i].Add(loopSources[i - 1][0]);
+                }
+            }
+        }
+
+        private static bool IsPicked(DxfHatchLoopTypes type) =>
+            (type & (DxfHatchLoopTypes.Polyline | DxfHatchLoopTypes.Derived)) != 0;
+
+        private static bool IsNotClosed(DxfHatchLoop loop) => (loop.LoopType & DxfHatchLoopTypes.NotClosed) != 0;
+
+        /// <summary>Whether a loop of a source is external: none is where the source is an island of the hatch.</summary>
+        private static bool HasExternalLoop(DxfHatch hatch, List<List<string>> loopSources, string handle)
+        {
             for (int i = 0; i < loopSources.Count; i++)
             {
                 if (
                     loopSources[i].Count == 1
                     && string.Equals(loopSources[i][0], handle, StringComparison.OrdinalIgnoreCase)
+                    && (hatch.LoopTypeAt(i) & DxfHatchLoopTypes.External) != 0
                 )
                 {
-                    were.Add(hatch.LoopTypeAt(i));
+                    return true;
                 }
             }
 
-            bool external = were.Exists(t => (t & DxfHatchLoopTypes.External) != 0);
-
-            for (int i = 0; i < now.Count; i++)
-            {
-                if (were.Count == now.Count)
-                {
-                    now[i].Flags =
-                        (were[i] & ~(DxfHatchLoopTypes.Polyline | DxfHatchLoopTypes.NotClosed))
-                        | (now[i].Flags & DxfHatchLoopTypes.NotClosed);
-                }
-                else if (!external)
-                {
-                    now[i].Flags &= ~DxfHatchLoopTypes.External;
-                }
-            }
-
-            return now;
+            return false;
         }
+
+        /// <summary>
+        /// Adds the loops a selected block reference gives now, in place of those it gave: flagged by their depth, one deeper
+        /// where it is an island. One that closes nothing leaves its open edges, as AutoCAD 2021 does, so that the hatch takes
+        /// it up again once it closes; one that shows nothing leaves none.
+        /// </summary>
+        private static void AddReadAnew(
+            CadDocument document,
+            DxfHatch hatch,
+            List<DxfEntity> source,
+            IReadOnlyList<CadBoundaryLoop> now,
+            bool external,
+            Tolerance tolerance,
+            List<RebuiltLoop> into
+        )
+        {
+            if (now.Count == 0)
+            {
+                DxfHatchLoop open = BuildOpenEdgeLoop(
+                    hatch,
+                    CadBoundaryFinder.ObjectsOf(document, (DxfBlockReference)source[0]),
+                    (external ? DxfHatchLoopTypes.External : DxfHatchLoopTypes.Outermost) | DxfHatchLoopTypes.NotClosed,
+                    tolerance
+                );
+
+                if (open != null)
+                {
+                    into.Add(new RebuiltLoop(open, null, source, external, null, null));
+                }
+
+                return;
+            }
+
+            foreach (CadBoundaryLoop loop in now)
+            {
+                if (!external && !loop.IsTextbox)
+                {
+                    loop.Flags = loop.Depth == 0 ? DxfHatchLoopTypes.Outermost : DxfHatchLoopTypes.Default;
+                }
+
+                into.Add(new RebuiltLoop(null, loop, source, external, null, null));
+            }
+        }
+
+        /// <summary>
+        /// The seed point of a picked loop, null for a hatch with none: AutoCAD and HATCH write one for each loop, in the order of
+        /// the loops, and keep them where a loop goes.
+        /// </summary>
+        private static GeoPoint2? SeedOf(DxfHatch hatch, int loop) =>
+            hatch.NumSeedPoints == 0 ? (GeoPoint2?)null : hatch.GetSeedPointAt(Math.Min(loop, hatch.NumSeedPoints - 1));
+
+        /// <summary>
+        /// The area of a block reference a picked point fills after its properties were set, as AutoCAD 2021 takes it: the one
+        /// the point lies in, else the one nearest it. A door's leaf that a flip mirrored away from the point is followed.
+        /// </summary>
+        private static CadBoundaryLoop AreaAt(
+            CadDocument document,
+            CadSpace space,
+            string handle,
+            GeoPoint2 seed,
+            Tolerance tolerance
+        )
+        {
+            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
+                document,
+                space,
+                seed,
+                tolerance,
+                null,
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase) { handle },
+                Math.Max(document.HatchSettings.GapTolerance, 0.0),
+                Math.Max(document.EditGapPixel, 0.0)
+            );
+
+            return found != null && found.Count > 0
+                ? found[0]
+                : Nearest(CadBoundaryFinder.FromObjects(document, new[] { handle }, tolerance, out _), seed, null);
+        }
+
+        /// <summary>The loop nearest a point that lies outside it, of those not taken yet; the last of those equally near.</summary>
+        private static CadBoundaryLoop Nearest(
+            IReadOnlyList<CadBoundaryLoop> loops,
+            GeoPoint2 point,
+            HashSet<CadBoundaryLoop> taken
+        )
+        {
+            CadBoundaryLoop nearest = null;
+            double least = double.PositiveInfinity;
+
+            foreach (CadBoundaryLoop loop in loops)
+            {
+                if (loop.IsOpen || loop.IsTextbox || (taken != null && taken.Contains(loop)) || loop.Contains(point))
+                {
+                    continue;
+                }
+
+                double distance = double.PositiveInfinity;
+
+                for (int i = 0; i < loop.Outline.Count; i++)
+                {
+                    GeoPoint2 a = loop.Outline[i];
+                    GeoPoint2 b = loop.Outline[(i + 1) % loop.Outline.Count];
+                    distance = Math.Min(distance, CadPrimitive.DistanceToSegment(point.X, point.Y, a.X, a.Y, b.X, b.Y));
+                }
+
+                if (distance <= least)
+                {
+                    least = distance;
+                    nearest = loop;
+                }
+            }
+
+            return nearest;
+        }
+
+        private static bool SameShape(CadBoundaryLoop a, CadBoundaryLoop b, Tolerance tolerance) =>
+            a.Outline.Count == b.Outline.Count && a.Outline.All(p => b.Outline.Any(q => q.IsEqualTo(p, tolerance)));
 
         private sealed class RebuiltLoop
         {
