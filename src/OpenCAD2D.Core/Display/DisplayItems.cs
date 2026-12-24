@@ -184,6 +184,7 @@ namespace OpenCAD2D
         public bool IsClipFrame;
         public bool IsNotPlotted;
         public bool IsHatchFill;
+        public bool IsIsoline;
         public DisplaySnapMeta SnapMeta;
 
         /// <summary>Whether the item is drawn as part of an external reference's content, whatever layer it is on.</summary>
@@ -252,6 +253,7 @@ namespace OpenCAD2D
                         IsClipFrame = IsClipFrame,
                         IsNotPlotted = IsNotPlotted,
                         IsHatchFill = IsHatchFill,
+                        IsIsoline = IsIsoline,
                         SnapMeta = SnapMeta,
                         IsXref = IsXref,
                         ReferenceLayers = ReferenceLayers,
@@ -315,6 +317,7 @@ namespace OpenCAD2D
                             IsClipFrame = IsClipFrame,
                             IsNotPlotted = IsNotPlotted,
                             IsHatchFill = IsHatchFill,
+                            IsIsoline = IsIsoline,
                             SnapMeta = SnapMeta,
                             Chain = Chain,
                             IsXref = true,
@@ -403,6 +406,7 @@ namespace OpenCAD2D
                 IsClipFrame = IsClipFrame,
                 IsNotPlotted = IsNotPlotted,
                 IsHatchFill = IsHatchFill,
+                IsIsoline = IsIsoline,
                 SnapMeta = SnapMeta,
                 IsXref = IsXref,
                 Chain = Chain,
@@ -451,6 +455,7 @@ namespace OpenCAD2D
             && !IsClipFrame
             && !IsNotPlotted
             && !IsHatchFill
+            && !IsIsoline
             && SnapMeta == null
             && !IsXref
             && ReferenceLayers == null
@@ -469,6 +474,7 @@ namespace OpenCAD2D
                 IsClipFrame = IsClipFrame,
                 IsNotPlotted = IsNotPlotted,
                 IsHatchFill = IsHatchFill,
+                IsIsoline = IsIsoline,
                 SnapMeta = SnapMeta,
                 IsXref = IsXref,
                 ReferenceLayers = ReferenceLayers,
@@ -486,6 +492,7 @@ namespace OpenCAD2D
                 IsClipFrame = IsClipFrame,
                 IsNotPlotted = IsNotPlotted,
                 IsHatchFill = IsHatchFill,
+                IsIsoline = IsIsoline,
                 SnapMeta = SnapMeta,
                 IsXref = IsXref,
                 ReferenceLayers = ReferenceLayers,
@@ -604,6 +611,7 @@ namespace OpenCAD2D
                     && !_look.IsClipFrame
                     && !_look.IsNotPlotted
                     && !_look.IsHatchFill
+                    && !_look.IsIsoline
                     && _look.SnapMeta == null
                 )
                 {
@@ -711,6 +719,19 @@ namespace OpenCAD2D
                 if (value || _look.IsOwned)
                 {
                     Owned().IsHatchFill = value;
+                }
+            }
+        }
+
+        /// <summary>Gets or sets whether the item is an isoline of a solid or a surface, which object snaps do not take but for the centre of a sphere or a torus (<see cref="SnapMeta"/>).</summary>
+        internal bool IsIsoline
+        {
+            get => _look.IsIsoline;
+            set
+            {
+                if (value || _look.IsOwned)
+                {
+                    Owned().IsIsoline = value;
                 }
             }
         }

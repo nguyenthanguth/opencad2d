@@ -1007,7 +1007,7 @@ namespace OpenCAD2D
 
             try
             {
-                GeoAabb3 box = source.GeometricExtents;
+                GeoAabb3 box = CadSolids.ExtentsOf(source);
 
                 if (!box.IsEmpty)
                 {

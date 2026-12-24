@@ -566,7 +566,11 @@ namespace OpenCAD2D
             {
                 foreach (DisplayItem2 item in whole.List.Items)
                 {
-                    if (!string.Equals(item.Handle, handle, StringComparison.Ordinal) || item.IsClipFrame)
+                    if (
+                        !string.Equals(item.Handle, handle, StringComparison.Ordinal)
+                        || item.IsClipFrame
+                        || item.IsIsoline
+                    )
                     {
                         continue;
                     }
@@ -644,7 +648,11 @@ namespace OpenCAD2D
 
             foreach (DisplayItem2 item in whole.List.Items)
             {
-                if (string.Equals(item.Handle, first.Handle, StringComparison.Ordinal) && !item.IsClipFrame)
+                if (
+                    string.Equals(item.Handle, first.Handle, StringComparison.Ordinal)
+                    && !item.IsClipFrame
+                    && !item.IsIsoline
+                )
                 {
                     firstItems.Add(item);
                 }
@@ -667,7 +675,11 @@ namespace OpenCAD2D
             {
                 foreach (DisplayItem2 item2 in whole.List.Items)
                 {
-                    if (!string.Equals(item2.Handle, handle2, StringComparison.Ordinal) || item2.IsClipFrame)
+                    if (
+                        !string.Equals(item2.Handle, handle2, StringComparison.Ordinal)
+                        || item2.IsClipFrame
+                        || item2.IsIsoline
+                    )
                     {
                         continue;
                     }

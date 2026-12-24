@@ -219,7 +219,7 @@ namespace OpenCAD2D
 
                     if (one.Value == null)
                     {
-                        entity.TransformBy(moved);
+                        CadSolids.Transform(entity, moved);
                     }
                     else
                     {
@@ -377,6 +377,9 @@ namespace OpenCAD2D
                     // The stretch points of a region are the start of each curve of its loops (the centre of a whole circle or
                     // ellipse); AutoCAD moves the whole region where any one lies in a window, as it moves a circle by its centre.
                     return new[] { shape.Loops.SelectMany(l => l.Curves).Any(curve => inside(StretchPoint(curve))) };
+                case DxfUnknownEntity body when CadSolids.Is(body):
+                    // AutoCAD moves the whole body where any of its stretch points lies in a window.
+                    return new[] { CadSolids.PointsOf(body).Any(inside) };
                 default:
                     GeoAabb3 box;
 

@@ -963,7 +963,7 @@ namespace OpenCAD2D
                 AnnotationKey = annotation,
                 ModelSpaceLinetypeScale = msLtFactor,
             };
-            var root = new Frame(_rootMatrix, _defaultWeight);
+            var root = new Frame(_rootMatrix, _defaultWeight) { Transform3D = _projection };
             string previousSpace = _spaceName;
             HashSet<string> previousMaximizedOff = _maximizedOff;
             bool previousPsltscale = _psltscale;
@@ -4040,6 +4040,9 @@ namespace OpenCAD2D
                         Draw(part, frame, list, handle, shown);
                     }
 
+                    return;
+                case DxfUnknownEntity body when CadSolids.Is(body):
+                    DrawSolid(body, frame, list, style, handle, layerName);
                     return;
                 case DxfUnknownEntity mline
                     when mline.DxfName == "MLINE" && TryExplode(mline, out IReadOnlyList<DxfEntity> mlineParts):

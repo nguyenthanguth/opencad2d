@@ -294,7 +294,7 @@ namespace OpenCAD2D
 
                 try
                 {
-                    GeoAabb3 box = entity.GetTransformedCopy(placing).GeometricExtents;
+                    GeoAabb3 box = CadSolids.ExtentsOf(entity, placing);
 
                     if (
                         !box.IsEmpty
@@ -349,8 +349,11 @@ namespace OpenCAD2D
             {
                 try
                 {
-                    DxfEntity placed = entity.GetTransformedCopy(placing);
-                    GeoAabb3 box = placed.GeometricExtents;
+                    // A solid is taken by its box, which any reference places; the library moves none unevenly.
+                    DxfEntity placed = CadSolids.Is(entity) ? entity : entity.GetTransformedCopy(placing);
+                    GeoAabb3 box = CadSolids.Is(entity)
+                        ? CadSolids.ExtentsOf(entity, placing)
+                        : placed.GeometricExtents;
 
                     if (
                         box.IsEmpty
@@ -443,7 +446,7 @@ namespace OpenCAD2D
             {
                 try
                 {
-                    GeoAabb3 box = entity.GetTransformedCopy(placing).GeometricExtents;
+                    GeoAabb3 box = CadSolids.ExtentsOf(entity, placing);
 
                     if (box.IsEmpty)
                     {

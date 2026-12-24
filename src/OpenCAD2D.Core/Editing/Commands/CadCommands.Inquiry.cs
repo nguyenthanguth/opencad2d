@@ -877,6 +877,13 @@ namespace OpenCAD2D
                     }
 
                     yield break;
+                case DxfUnknownEntity body when CadSolids.Is(body):
+                    foreach (string line in ListedSolid(c, body))
+                    {
+                        yield return line;
+                    }
+
+                    yield break;
                 case DxfDBPoint point:
                     yield return "                at point, " + At(c, point.Position);
                     yield break;
@@ -1985,6 +1992,14 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            foreach (string line in ListedBox(c, low, high))
+            {
+                yield return line;
+            }
+        }
+
+        private static IEnumerable<string> ListedBox(CadCommandContext c, double[] low, double[] high)
+        {
             string Bound(double[] v) =>
                 "X = "
                 + c.FormatLength(v[0]).PadRight(9)
@@ -1995,6 +2010,53 @@ namespace OpenCAD2D
 
             yield return "   Bounding Box: Lower Bound " + Bound(low);
             yield return new string(' ', 17) + "Upper Bound " + Bound(high);
+        }
+
+        // Of a 3DSOLID, a BODY or a surface: its history, which AutoCAD writes first, and the box of its faces.
+        private static IEnumerable<string> ListedSolid(CadCommandContext c, DxfUnknownEntity body)
+        {
+            if (body.DxfName == "3DSOLID")
+            {
+                yield return new string(' ', 9) + "History = " + (CadSolids.HasHistory(body) ? "Record" : "None");
+            }
+
+            if (!(CadSolids.BoxOf(body) is GeoAabb3 box))
+            {
+                yield break;
+            }
+
+            CadUcs ucs = c.Session.Ucs;
+
+            // In a turned UCS the box is that of the corners of the world's box.
+            if (!ucs.IsWorld)
+            {
+                GeoAabb3 turned = GeoAabb3.Empty;
+
+                for (int i = 0; i < 8; i++)
+                {
+                    GeoPoint3 corner = ucs.ToUcs(
+                        new GeoPoint3(
+                            (i & 1) == 0 ? box.Min.X : box.Max.X,
+                            (i & 2) == 0 ? box.Min.Y : box.Max.Y,
+                            (i & 4) == 0 ? box.Min.Z : box.Max.Z
+                        )
+                    );
+                    turned = turned.Union(new GeoAabb3(corner, corner));
+                }
+
+                box = turned;
+            }
+
+            foreach (
+                string line in ListedBox(
+                    c,
+                    new[] { box.Min.X, box.Min.Y, box.Min.Z },
+                    new[] { box.Max.X, box.Max.Y, box.Max.Z }
+                )
+            )
+            {
+                yield return line;
+            }
         }
 
         /// <summary>

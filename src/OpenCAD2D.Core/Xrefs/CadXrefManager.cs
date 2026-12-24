@@ -1403,7 +1403,7 @@ namespace OpenCAD2D
 
                         try
                         {
-                            box = entity.GeometricExtents;
+                            box = CadSolids.ExtentsOf(entity);
                         }
                         catch (Exception exception)
                             when (exception is ArgumentException
