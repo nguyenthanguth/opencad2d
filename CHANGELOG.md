@@ -4,6 +4,13 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** An associative array stays one when it goes to another drawing: PASTECLIP, PASTEBLOCK and PASTEORIG, INSERT of a file, XREF Bind, WBLOCK and REFEDIT of a reference bring it as AutoCAD 2021 does, ARRAYEDIT changes it there, and UNDO gives the drawing back as it was. A pasted path array follows its pasted path.
+- **FIXED.** A path array copied together with its path by COPY, ROTATE with Copy, MIRROR or -ARRAY is tied to the copy of the path, as AutoCAD 2021's is.
+- **FIXED.** A path array turned or mirrored with its path stays tied to it, and one moved, turned or scaled without it stays an array without a path; both became plain blocks. An array that AutoCAD 2021 turned or mirrored with its path is edited on the path where it is, not beside it, and starts from the same end.
+- **FIXED.** BLOCK and LAYOUT Copy keep associative arrays, tied to their paths where these go along, as AutoCAD 2021 does, and so does BSAVEAS; a block defined again leaves no record of the arrays it held.
+- **FIXED.** ARRAYEDIT Base point of a path array copied without its path takes the point where the copy stands, and REPlace of a turned one draws the objects as they lie. A path array on an arc or a circle of a DXF of AutoCAD 2010 is read without its path too.
+- **FIXED.** REFCLOSE Save of a block that holds an associative array keeps it an array and leaves no record of the old one behind; a reference edited and saved, or discarded, leaves none either. A path moved during the edit takes the items along, an array moved without its path leaves it, and an array made during the edit goes into the block as one.
+- **FIXED.** COPYCLIP, WBLOCK, REFEDIT and LAYOUT Template say which arrays came as plain blocks.
 - **CHANGED.** What a DWG leaves out is said as "Left out of the DWG: RASTERVARIABLES 1.", without the words "not written yet": the list also names what the version of the file cannot hold.
 - **FIXED.** An associative hatch of a dynamic block reference reads its loops anew after a flip, a stretch or another value of the block, as AutoCAD 2021's does. It was moved as the INSERT moved: a Door flipped about a 750 opening took its hatch 750 along, and a stretch left the hatch where it was. A point picked in one of two rooms keeps its room, whichever is the larger, or takes the nearest where it lies in none; an island stays one, and comes back after a visibility state that closes nothing.
 - **FIXED.** A hatch AutoCAD made of a block reference of several closed objects follows it whole, moved or changed: AutoCAD names the INSERT with the first loop alone, and the others stayed behind.

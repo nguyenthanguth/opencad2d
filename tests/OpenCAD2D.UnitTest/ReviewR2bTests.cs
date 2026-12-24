@@ -89,7 +89,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void APathArrayMovedOnItsOwn_IsMadePlain()
+        public void APathArrayMovedOnItsOwn_StaysAnArrayWithoutItsPath()
         {
             var database = new DxfDatabase("AC1027");
             var source = new DxfCircle(new GeoPoint3(0, 5, 0), new GeoVector3(0, 0, 1), 2);
@@ -102,7 +102,10 @@ namespace OpenCAD2D.UnitTest
 
             Start(document, "MOVE", new[] { insert }, Enter, P(0, 0), P(0, 50));
 
-            Assert.Null(CadArrays.Find(document.Database, TheArray(document)));
+            // As AutoCAD 2021 leaves it.
+            CadArrays.Record record = CadArrays.Find(document.Database, TheArray(document));
+            Assert.NotNull(record);
+            Assert.Null(record.PathHandle);
         }
 
         [Fact]
@@ -175,26 +178,28 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void APathArrayScaledWithItsPath_IsMadePlain_AsItsItemsAreNotTheScaledSource()
+        public void APathArrayScaledWithItsPath_StaysAnArrayWithoutIt_AsItsItemsAreNotTheScaledSource()
         {
             CadDocument document = PathArrayWithItsPath(out string insert, out string path);
 
             Start(document, "SCALE", new[] { insert, path }, Enter, P(0, 0), "2");
 
-            Assert.Null(CadArrays.Find(document.Database, TheArray(document)));
+            CadArrays.Record record = CadArrays.Find(document.Database, TheArray(document));
+            Assert.NotNull(record);
+            Assert.Null(record.PathHandle);
         }
 
         [Fact]
-        public void APathArrayMirroredWithItsPath_IsMadePlain()
+        public void APathArrayMirroredWithItsPath_StaysTiedToIt()
         {
             CadDocument document = PathArrayWithItsPath(out string insert, out string path);
 
             Start(document, "MIRROR", new[] { insert, path }, Enter, P(0, 0), P(0, 10), "Y");
 
-            foreach (DxfBlockReference each in All<DxfBlockReference>(document.ModelSpace))
-            {
-                Assert.Null(CadArrays.Find(document.Database, each));
-            }
+            // As AutoCAD 2021 leaves it.
+            CadArrays.Record record = CadArrays.Find(document.Database, TheArray(document));
+            Assert.NotNull(record);
+            Assert.Equal(Assert.Single(All<DxfLine>(document.ModelSpace)).Handle, record.PathHandle);
         }
 
         [Fact]

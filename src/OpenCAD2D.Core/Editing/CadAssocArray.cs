@@ -160,8 +160,20 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the angle of the direction the user gave for <see cref="CadPathTangent.Vector"/>.</summary>
         internal double TangentAngle { get; set; }
 
-        /// <summary>Gets or sets the path curve of a path array.</summary>
+        /// <summary>Gets or sets the path curve of a path array, in the frame of its INSERT as the matrices of its items are.</summary>
         internal DxfCurve Path { get; set; }
+
+        /// <summary>
+        /// Gets or sets the curve of the drawing a path array is tied to where <see cref="Path"/> is a copy of it in the frame
+        /// of an INSERT that was turned or mirrored with its path; null where <see cref="Path"/> is that curve itself.
+        /// </summary>
+        internal DxfCurve PathEntity { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether <see cref="Path"/> runs the other way than <see cref="PathEntity"/>, which the direction kept
+        /// in the drawing is about: an arc mirrored is counterclockwise again.
+        /// </summary>
+        internal bool PathReversed { get; set; }
 
         /// <summary>Gets or sets the length of the path.</summary>
         internal double PathLength { get; set; }

@@ -153,7 +153,10 @@ namespace OpenCAD2D
                 document.Title,
                 document.WorkingSpace.Name,
                 entities.Count
-            );
+            )
+            {
+                LeftOut = fragment.CopyWarnings,
+            };
         }
 
         private static IEnumerable<CadPrompt> CopyClip(CadCommandContext c) => Copying(c, false, false);
@@ -208,6 +211,7 @@ namespace OpenCAD2D
                 {
                     c.Session.Clipboard.SetData(data);
                     SayNotCopied(c, c.Database, copied.Select(c.Document.FindEntity).Where(e => e != null));
+                    SayLeftOut(c, data.LeftOut);
                 }
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
@@ -589,6 +593,11 @@ namespace OpenCAD2D
 
                     s.Added(c.Space, copy);
                     made?.Add(copy.Handle);
+                }
+
+                if (transform != null)
+                {
+                    CadArrays.FollowCopies(c.Document, copies);
                 }
             });
             c.Session.RaiseDeepCloneEnds(null, pastedObjects.Succeeded ? made : null, pastedObjects.Succeeded);

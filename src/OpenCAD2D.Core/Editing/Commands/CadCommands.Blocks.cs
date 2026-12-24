@@ -792,6 +792,7 @@ namespace OpenCAD2D
 
                     foreach (DxfEntity old in record.ToList())
                     {
+                        CadArrays.ReleaseOf(s.Database, old);
                         old.Erase();
                     }
 
@@ -846,6 +847,8 @@ namespace OpenCAD2D
                             TurnCopy(copy, into);
                         }
                     }
+
+                    CadArrays.ReassociateCopies(s.Database, record, entities, copies);
                 }
 
                 if (request.ObjectAction == CadBlockObjectAction.Retain)
@@ -1853,6 +1856,7 @@ namespace OpenCAD2D
         {
             foreach (DxfEntity old in record.ToList())
             {
+                CadArrays.ReleaseOf(record.Item.File.Database, old);
                 old.Erase();
             }
 
@@ -3297,6 +3301,7 @@ namespace OpenCAD2D
                 try
                 {
                     int writtenCount;
+                    IReadOnlyList<string> notWritten = Array.Empty<string>();
 
                     if (request.Source == CadWriteBlockSource.EntireDrawing)
                     {
@@ -3319,6 +3324,7 @@ namespace OpenCAD2D
                             using (CadDefinitionWords.Measuring(c.Document, target, entities))
                             {
                                 copies = c.Database.WblockCloneObjects(entities, target.ModelSpace);
+                                notWritten = target.CopyWarnings;
                             }
 
                             if (placing != null || shift.X != 0.0 || shift.Y != 0.0 || shift.Z != 0.0)
@@ -3333,6 +3339,8 @@ namespace OpenCAD2D
                                 {
                                     TurnCopy(copy, move);
                                 }
+
+                                CadArrays.FollowCopies(target, copies);
                             }
                         }
 
@@ -3383,6 +3391,8 @@ namespace OpenCAD2D
                     {
                         c.Write(sentence);
                     }
+
+                    SayLeftOut(c, notWritten);
 
                     // A file of the whole drawing keeps them as the drawing does; one of a block or of objects takes copies.
                     if (request.Source != CadWriteBlockSource.EntireDrawing)
