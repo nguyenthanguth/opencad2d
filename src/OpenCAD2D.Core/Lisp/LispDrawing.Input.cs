@@ -251,7 +251,7 @@ namespace OpenCAD2D.Lisp
 
                 try
                 {
-                    box = placing.Transform(candidate.GeometricExtents);
+                    box = placing.Transform(CadSolids.ExtentsOf(candidate));
                 }
                 catch (Exception exception)
                     when (exception is ArgumentException

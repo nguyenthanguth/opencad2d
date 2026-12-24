@@ -144,6 +144,7 @@ namespace OpenCAD2D
                             bool paired = entity is DxfViewport shown && CadViewportClips.IsPaired(shown, together);
                             GeoTransform3 applied = paired ? GeoTransform3.Identity : kept?.Transform ?? transform;
                             CadSpace space = s.Document.FindSpace(handle);
+                            CadSolids.Carried wires = CadSolids.Take(entity);
                             DxfEntity copied = CadCommands.AppendCopy(
                                 s,
                                 entity,
@@ -153,6 +154,7 @@ namespace OpenCAD2D
                                 kept,
                                 redrawDimensions
                             );
+                            CadSolids.Carry(wires, copied, applied);
                             copies[handle] = copied;
                         }
                         else if (entity is DxfViewport clipped && clipped.NonRectClipEntity != null)
@@ -177,7 +179,7 @@ namespace OpenCAD2D
                             {
                                 using (Mirroring(kept))
                                 {
-                                    entity.TransformBy(applied);
+                                    CadSolids.Transform(entity, applied);
                                 }
 
                                 CadCommands.CarryManualBreaks(s.Document, entity, applied);

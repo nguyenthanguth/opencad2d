@@ -2293,6 +2293,11 @@ namespace OpenCAD2D
                 return "multiline";
             }
 
+            if (CadSolids.Is(entity))
+            {
+                return entity.Item.Type.ToLowerInvariant();
+            }
+
             string name = entity.GetType().Name;
             return name.StartsWith("Dxf", StringComparison.Ordinal) ? name.Substring(3).ToLowerInvariant() : name;
         }

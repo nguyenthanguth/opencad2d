@@ -4041,6 +4041,9 @@ namespace OpenCAD2D
                     }
 
                     return;
+                case DxfUnknownEntity body when CadSolids.Is(body):
+                    DrawSolid(body, frame, list, style, handle, layerName);
+                    return;
                 case DxfUnknownEntity mline
                     when mline.DxfName == "MLINE" && TryExplode(mline, out IReadOnlyList<DxfEntity> mlineParts):
                     // A multiline is drawn as AutoCAD draws it: its style fill behind the lines of each element, its caps and joints.

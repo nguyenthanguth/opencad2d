@@ -1547,6 +1547,32 @@ namespace OpenCAD2D
                         Row("Perimeter", () => Length(shape.Perimeter), true)
                     );
                     break;
+                case DxfUnknownEntity body when CadSolids.Is(body):
+                {
+                    if (CadSolids.BoxOf(body) is GeoAabb3 box)
+                    {
+                        Group(
+                            "Geometry",
+                            Row("Minimum X", () => Length(box.Min.X), true),
+                            Row("Minimum Y", () => Length(box.Min.Y), true),
+                            Row("Minimum Z", () => Length(box.Min.Z), true),
+                            Row("Maximum X", () => Length(box.Max.X), true),
+                            Row("Maximum Y", () => Length(box.Max.Y), true),
+                            Row("Maximum Z", () => Length(box.Max.Z), true)
+                        );
+                    }
+
+                    if (body.DxfName == "3DSOLID")
+                    {
+                        Group(
+                            "Solid History",
+                            Row("History", () => CadSolids.HasHistory(body) ? "Record" : "None", true)
+                        );
+                    }
+
+                    break;
+                }
+
                 case DxfPolyline polyline:
                 {
                     int at = VertexIndex(f.Vertex, Read(() => polyline.NumberOfVertices, 0));
@@ -2359,11 +2385,39 @@ namespace OpenCAD2D
                     return "MLine";
                 case DxfUnknownEntity region when region.DxfName == "REGION":
                     return "Region";
+                case DxfUnknownEntity body when CadSolids.Is(body):
+                    return SolidKind(body.DxfName);
                 case DxfOle2Frame _:
                     return "OLE Object";
                 default:
                     string name = entity.GetType().Name;
                     return name.StartsWith("Dxf", StringComparison.Ordinal) ? name.Substring(3) : name;
+            }
+        }
+
+        // The names AutoCAD 2021 gives the kinds of ACIS data in PROPERTIES.
+        private static string SolidKind(string dxfName)
+        {
+            switch (dxfName)
+            {
+                case "3DSOLID":
+                    return "3D Solid";
+                case "BODY":
+                    return "Body";
+                case "PLANESURFACE":
+                    return "Plane Surface";
+                case "NURBSURFACE":
+                    return "NURBS Surface";
+                case "EXTRUDEDSURFACE":
+                    return "Extruded Surface";
+                case "REVOLVEDSURFACE":
+                    return "Revolved Surface";
+                case "LOFTEDSURFACE":
+                    return "Lofted Surface";
+                case "SWEPTSURFACE":
+                    return "Swept Surface";
+                default:
+                    return "Surface";
             }
         }
 

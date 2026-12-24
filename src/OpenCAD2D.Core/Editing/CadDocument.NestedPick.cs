@@ -319,7 +319,7 @@ namespace OpenCAD2D
                             : entity is DxfRay || entity is DxfXline ? (GeoAabb3?)null
                             : entity is DxfDBText || entity is DxfMText
                                 ? _measures.ExtentsOf(entity, GeoTransform3.Identity, owner)
-                            : Widened(entity, entity.GeometricExtents);
+                            : Widened(entity, CadSolids.ExtentsOf(entity));
 
                         if (box is GeoAabb3 found)
                         {
@@ -1064,8 +1064,8 @@ namespace OpenCAD2D
                     return Placed(HeldBox(reference.BlockTableRecord, owner), into.Multiply(reference.BlockTransform));
                 }
 
-                return entity is DxfBlockReference placed
-                    ? placed.GeometryExtentsBestFit(into)
+                return entity is DxfBlockReference placed ? placed.GeometryExtentsBestFit(into)
+                    : CadSolids.Is(entity) ? Placed(CadSolids.ExtentsOf(entity), into)
                     : entity.GetTransformedCopy(into).GeometricExtents;
             }
 
@@ -1102,7 +1102,7 @@ namespace OpenCAD2D
                         && Holds(nested.BlockTableRecord, 0)
                             ? Placed(HeldBox(nested.BlockTableRecord, owner), nested.BlockTransform)
                         : inner is DxfBlockReference other ? other.GeometryExtentsBestFit(GeoTransform3.Identity)
-                        : inner.GeometricExtents;
+                        : CadSolids.ExtentsOf(inner);
 
                     if (!box.IsEmpty)
                     {

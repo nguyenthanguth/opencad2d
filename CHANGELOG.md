@@ -4,6 +4,7 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** 3DSOLIDs, BODYs and plane, NURBS, extruded, revolved, lofted and swept surfaces are drawn, selected, snapped and plotted as AutoCAD 2021 does in 2D Wireframe: edges and `ISOLINES` lines, in model space, blocks, layouts, plots, PDF and pictures. A click or a crossing inside a face takes nothing, and object snap takes edges alone. ZOOM Extents, `EXTMIN` and `EXTMAX`, plot Extents and Properties take them in; they have AutoCAD's grips, and STRETCH moves one whose points are all in the window. `ISOLINES` and `DISPSILH` are variables (silhouettes are not drawn), and LIST and Properties say their box.
 - **NEW.** An associative array stays one when it goes to another drawing: PASTECLIP, PASTEBLOCK and PASTEORIG, INSERT of a file, XREF Bind, WBLOCK and REFEDIT of a reference bring it as AutoCAD 2021 does, ARRAYEDIT changes it there, and UNDO gives the drawing back as it was. A pasted path array follows its pasted path.
 - **FIXED.** A path array copied together with its path by COPY, ROTATE with Copy, MIRROR or -ARRAY is tied to the copy of the path, as AutoCAD 2021's is.
 - **FIXED.** A path array turned or mirrored with its path stays tied to it, and one moved, turned or scaled without it stays an array without a path; both became plain blocks. An array that AutoCAD 2021 turned or mirrored with its path is edited on the path where it is, not beside it, and starts from the same end.

@@ -1434,7 +1434,7 @@ namespace OpenCAD2D
 
             foreach (DisplayItem2 item in items)
             {
-                if (item.IsHiddenBy(HiddenLayers))
+                if (item.IsIsoline || item.IsHiddenBy(HiddenLayers))
                 {
                     continue;
                 }
