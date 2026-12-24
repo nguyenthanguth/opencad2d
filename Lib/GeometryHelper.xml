@@ -49310,6 +49310,9 @@
             lineweights, 2 visibilities. Returns their flags.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.AddInFileOrder(System.Collections.Generic.List{GeometryHelper.Dwg.DwgGroup},System.Collections.Generic.List{GeometryHelper.Dwg.DwgGroup}[])">
+            <summary>Adds the groups of the title, the header and the data in the order DXF has them (<see cref="F:GeometryHelper.Dxf.DxfTable.KindsInFile"/>).</summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadSortEntitiesTable">
             <summary>
             A SORTENTSTABLE, the draw order of a block: its count, then for each entry the sort handle in the data (the handle
@@ -49518,7 +49521,7 @@
             <summary>
             The table's own overrides of R2007, as AutoCAD 2021 writes them from R2010: the flags 93 to 96, then their groups
             in its head, the margins of the table's own cell style (40 horizontal, 41 vertical), then of the first row of each
-            kind (title, header, data) the looks and the lines its cell style overrides, by property: heights, alignments,
+            kind (data, title, header, <see cref="F:GeometryHelper.Dxf.DxfTable.KindsInFile"/>) the looks and the lines its cell style overrides, by property: heights, alignments,
             fills, colours, the lines' colours and showing, whether filled, text styles and the lines' lineweights; each line
             of a kind in the order top, inside horizontal, bottom, left, inside vertical, right.
             </summary>
@@ -49532,11 +49535,8 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.RangeOf(GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32)">
             <summary>The merged range (top row, left column, bottom row, right column) that holds a cell; null for none.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectReader.BordersByBlock(GeometryHelper.Dwg.DwgTableCell)">
-            <summary>
-            Whether a cell overrides borders, and each it overrides is drawn, BYBLOCK of lineweight -2; a line it only says is
-            shown overrides neither its colour nor its lineweight and is none of these.
-            </summary>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.BordersOfNoLooks(GeometryHelper.Dwg.DwgTableCell)">
+            <summary>Whether a cell keeps borders, and overrides the colour, lineweight or showing of none of them.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.AddTableCell(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle},System.Int32,System.Int32)">
             <summary>
@@ -49548,10 +49548,42 @@
             edge is the row's, else, at the top of a row of another style than the cell above, the bottom border of that
             style; written right, bottom, left, top, each a lineweight, whether hidden where that is overridden (1 hidden)
             and a colour. A cell of a
-            merged range gives its own edges as if nothing were merged, as AutoCAD 2021 does; a range whose first cell has
-            borders BYBLOCK of lineweight -2, as a title's, gives them on its last cell alone, the borders of its first
-            cell, without the edges inside the range: a title over three columns, its top and right on its third cell. The
-            last cell of a range that reaches outside the table is the last one the table has.
+            merged range gives its own edges as if nothing were merged, as AutoCAD 2021 does, and the line under a range of one
+            row, or right of one of one column, is its first cell's all along (<see cref="M:GeometryHelper.Dwg.DwgObjectReader.Far(GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32,System.Int32)"/>). The last cell of a range,
+            in a column of another cell style than the range's first cell takes, gives the edges of the range at its corner as
+            that style has them: a title over three columns, the third of a style of its own, its top and right on its third
+            cell. The last cell of a range that reaches outside the table is the last one the table has.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.EdgesOf(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle},System.Int32,System.Int32)">
+            <summary>
+            The borders a cell's edges are written of, right, bottom, left and top, as <see cref="M:GeometryHelper.Dwg.DwgObjectReader.AddTableCell(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle},System.Int32,System.Int32)"/> writes them
+            (see there); null for a side with none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.Far(GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32,System.Int32)">
+            <summary>
+            The border a cell overrides of its bottom (4) or right (0x20) line; for a cell a merged range of one row, or of one
+            column, covers, that of the range's first cell, which AutoCAD 2021 draws along the whole range: the line under a
+            title given red borders is red from side to side. Null for none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.Over(GeometryHelper.Dwg.DwgCellBorder,GeometryHelper.Dwg.DwgCellBorder)">
+            <summary>
+            A border with the colour, lineweight and showing it does not override taken from the one under it, as AutoCAD 2021
+            writes a cell of a table whose data lines are red, given a bottom of 0.50 of its own: red and 0.50.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.Inside(GeometryHelper.Dwg.DwgTableLine)">
+            <summary>
+            The line down inside a row: what its cell style overrides of it that it overrides of its left or right line too, as
+            AutoCAD 2021 draws it and writes it on its cells; alone, it is not drawn. Null for none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.WrittenOf(GeometryHelper.Dwg.DwgCellBorder,GeometryHelper.Dwg.DwgCellBorder)">
+            <summary>
+            The lineweight and the colour an edge of a cell is written with, of a border: its own where it overrides it, else that
+            of the line under it (<see cref="M:GeometryHelper.Dwg.DwgObjectReader.Under(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle},System.Int32,System.Int32,System.Int32)"/>).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.Under(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle},System.Int32,System.Int32,System.Int32)">
@@ -50655,7 +50687,8 @@
             <summary>
             The table's own overrides of R2007 (93 to 96 and their groups) as AutoCAD 2021 keeps them from R2010: the margins
             in the table's own cell style, the looks and lines of a kind of row in the cell style of each row of that kind.
-            The groups are read as AutoCAD writes them, each group of a code taking the next flag of that code: those of 93
+            The groups are read as AutoCAD writes them, each group of a code taking the next flag of that code, the data's, the
+            title's, then the header's (<see cref="F:GeometryHelper.Dxf.DxfTable.KindsInFile"/>): those of 93
             first (64 the colours of the rows, 63 their fills), then the lines' colours (94), lineweights (95) and showing
             (96, 0 hidden), each line of a kind of row in the order top, inside horizontal, bottom, left, inside vertical,
             right.
@@ -50682,13 +50715,15 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.AttributesOf(GeometryHelper.Dwg.DwgObjectWriter.Cursor,System.Collections.Generic.List{System.Object[]})">
             <summary>The words a block cell gives the attributes of its block (179, then a 331 and a 300 each): ATTDEF, words, number from 1.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.OwnOverrides(GeometryHelper.Dwg.DwgObjectWriter.Cursor,GeometryHelper.Dwg.DwgTableCell,GeometryHelper.Dwg.DwgContentFormat)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.OwnOverrides(GeometryHelper.Dwg.DwgObjectWriter.Cursor,GeometryHelper.Dwg.DwgTableCell,GeometryHelper.Dwg.DwgContentFormat,System.Int32)">
             <summary>
             The overrides of a cell's own after its turn (and its block), as AutoCAD 2021 writes them in the order 170, 7, 63,
             64, 283, 140 and its edges right, bottom, left, top, each a lineweight, whether drawn (0 hidden) and a colour:
             its alignment, fill and borders into its cell style, its colour, text style and height into
             <paramref name="looks"/>, whose flags of R2010 it returns. An edge takes an override where its group is not the
-            default: a colour not by block, a lineweight not -2, and whether drawn where it is given at all.
+            default: a colour not by block, a lineweight not -2, and whether drawn where it is given at all. What the groups give
+            of an edge the cell's flags hold (<paramref name="held"/>, its 172), default or not, is kept too
+            (<see cref="F:GeometryHelper.Dwg.DwgTableCell.Given"/>).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteTableContentObject">
@@ -50699,11 +50734,86 @@
             anew from this content, so that a word changed in the groups alone was lost.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Shows(GeometryHelper.Dwg.DwgTableContent,GeometryHelper.Dwg.DwgTableContent)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Shows(GeometryHelper.Dwg.DwgTableContent,GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle})">
             <summary>
-            Whether a content shows a table as its groups have it: its rows and columns and their sizes, its merged cells and
-            the words, number, field, block and own look (turn and block's scale included, its lines not) of each cell. A drawing
+            Whether a content shows a table as its groups have it: the way its rows run, its rows and columns and their sizes, its merged cells
+            and the words, number, field, block and own look (turn and block's scale included) of each cell, and its lines. A drawing
             changed and saved as a DXF is read again with no table marked as changed, its content as it was before the change.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.RunsUp(GeometryHelper.Dwg.DwgTableContent)">
+            <summary>Whether a content runs its rows from bottom to top, as MIRROR over a horizontal line leaves a table.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TakeOwnLines(GeometryHelper.Dwg.DwgTableContent,System.Int32[],System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
+            <summary>
+            The table's own lines of the rows of a kind (<see cref="M:GeometryHelper.Dwg.DwgObjectWriter.TableOverrides(GeometryHelper.Dwg.DwgTableContent,System.Int32[],System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})"/>) over those of the kept rows, which were
+            taken: where the first row of a kind does not have one as the groups give it, set since the content was made, every
+            row of the kind is given it. A showing the kept row has of its own is left: AutoCAD 2021's DXFOUT writes the table's
+            own showing of lines the other way round (1 hidden), so that the groups do not tell one that was changed.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.RowStylesOf(System.UInt64)">
+            <summary>The cell styles of the rows of a table style, by their ids (1 title, 2 header, 3 data).</summary>
+        </member>
+        <member name="T:GeometryHelper.Dwg.DwgObjectWriter.Side">
+            <summary>
+            What one side of a cell reads as from a content: its lineweight, showing (0 hidden) and colour's index, in that order
+            (<see cref="F:GeometryHelper.Dwg.DwgTableCell.Given"/>), whether <see cref="T:GeometryHelper.Dwg.DwgObjectReader"/> writes the side at all, and the lineweight
+            and colour its border holds where neither it overrides them nor a line under it gives them.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Side.Is(System.Int32,System.Int32)">
+            <summary>Whether a value the groups give is the one read here.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SideOf(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle},GeometryHelper.Dwg.DwgCellBorder[],System.Int32,System.Int32,System.Int32)">
+            <summary>
+            A side of a cell as <see cref="T:GeometryHelper.Dwg.DwgObjectReader"/> writes it from a content: of the border it is written of, with what
+            that does not override taken from the line under it; where it is written of none, of the line under it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SidesOf(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle})">
+            <summary>The four sides of every cell of a content, read once.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Gives(GeometryHelper.Dwg.DwgObjectWriter.Side[][][],GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32,System.Int32,System.Int32,System.Boolean)">
+            <summary>
+            Whether what the groups give of one property (0 lineweight, 1 showing, 2 colour) of a side of a cell is what the
+            content reads there. A value given is the side's, or, on a side the reader writes none of, that of the side of the
+            cell beside which is the same line. One not given is the default, or the table style's (AutoCAD 2021 leaves some of
+            those out), or given by the cell beside, or a covered cell's of
+            a merge (<paramref name="covered"/>), which AutoCAD 2021 gives the top of alone.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TakeGivenLines(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle})">
+            <summary>
+            Gives the cells of a content what the groups give of their edges where the content would read otherwise: a line set
+            back to BYBLOCK, lineweight -2 or drawn, over a row's or a table style's that is not, which
+            <see cref="M:GeometryHelper.Dwg.DwgObjectWriter.OwnOverrides(GeometryHelper.Dwg.DwgObjectWriter.Cursor,GeometryHelper.Dwg.DwgTableCell,GeometryHelper.Dwg.DwgContentFormat,System.Int32)"/> does not take for an override, or whose kept cell style was taken.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.JoinRowLines(GeometryHelper.Dwg.DwgTableContent)">
+            <summary>
+            Puts the line between two kinds of row in one border, as AutoCAD 2021 keeps it: where the row above gives its bottom a
+            property that the row below does not give its top, what the top gives goes to that bottom and the top gives none.
+            AutoCAD reads the top alone of the two, so that a title of blue lines over a header of lineweight -2 lost its bottom
+            one.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TakeToMerged(GeometryHelper.Dwg.DwgTableContent)">
+            <summary>
+            Moves the lines under a merged range and right of it from the cells beyond, whose top and left they are, to the
+            cells of the range, whose bottom and right they are too: AutoCAD 2021 opens a DWG with those of the range alone, and
+            a line only the cell beyond has is gone: the red line under a title was red under its first column alone. Only
+            where each cell beyond holds one, as those of the range's first cell are drawn along the whole of it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.CoveredBy(GeometryHelper.Dwg.DwgTableContent)">
+            <summary>The cells a merged range of a content covers, its first left out.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SameLines(GeometryHelper.Dwg.DwgTableContent,GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle})">
+            <summary>
+            Whether the colours, lineweights and hidden lines of a table's groups are those its kept content reads as: the rows'
+            lines are the content's, with the table's own over them (<see cref="M:GeometryHelper.Dwg.DwgObjectWriter.TakeOwnLines(GeometryHelper.Dwg.DwgTableContent,System.Int32[],System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})"/>), and, side by side of its cells,
+            the groups give what the content would give there (<see cref="M:GeometryHelper.Dwg.DwgObjectWriter.Gives(GeometryHelper.Dwg.DwgObjectWriter.Side[][][],GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32,System.Int32,System.Int32,System.Boolean)"/>).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SameValue(GeometryHelper.Dwg.DwgTableCell,GeometryHelper.Dwg.DwgCellValue,GeometryHelper.Dwg.DwgCellValue)">
@@ -52087,6 +52197,12 @@
         <member name="F:GeometryHelper.Dwg.DwgTableCell.StyleId">
             <summary>The cell style it takes, 0 for none.</summary>
         </member>
+        <member name="F:GeometryHelper.Dwg.DwgTableCell.Given">
+            <summary>
+            For a cell made from the groups of R2007: what they give of the edges its flags (172) hold, for each side (right,
+            bottom, left, top) its lineweight, its showing (0 hidden) and its colour's index; null for what they do not give.
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dwg.DwgCellContent">
             <summary>One content of a cell: a value (1), a field (2) or a block (4), with its format overrides.</summary>
         </member>
@@ -52217,7 +52333,7 @@
             <summary>A border of a cell style: its edge, overrides, type, colour, lineweight, linetype and visibility.</summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgCellBorder.Edge">
-            <summary>The edge: 1 top, 2 right, 4 bottom, 8 left, 0x10 inside vertical, 0x20 inside horizontal.</summary>
+            <summary>The edge: 1 top, 2 inside horizontal, 4 bottom, 8 left, 0x10 inside vertical, 0x20 right.</summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgCellBorder.Overrides">
             <summary>The properties overridden.</summary>
@@ -83586,6 +83702,12 @@
             the flags (93) up to the 302, null for any other. False where it is of another shape.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.IsEmpty(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Int32,System.Int32)">
+            <summary>
+            Whether a value says it is empty (the first flag of its 93) and holds none: the number of a cell of an inserted row
+            or column that takes the looks, and so the type, of a cell with a number, as AutoCAD 2021 writes it too.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.DataEnd(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Int32,System.Int32,System.Int32)">
             <summary>
             The index past the data of a value of <paramref name="type"/> that stands at <paramref name="at"/>: a whole number (1: 91),
@@ -103843,6 +103965,12 @@
             in its merging or its link.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfTable.CellBytes.Edged">
+            <summary>The cells of the record found to hold an edge (172), in their order, kept until a cell is written; null until they are looked for. The lines of the rows of a kind change no other cell.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfTable.CellBytes.Edges">
+            <summary>The edges of each cell read so far (<see cref="M:GeometryHelper.Dxf.DxfTable.EdgesOf(GeometryHelper.Dxf.DxfTable.ICells,GeometryHelper.Dxf.DxfTable.CellBytes,System.Int32)"/>), kept until the cell is written; null until one is read.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.CellBytes.Held(GeometryHelper.Dxf.DxfFile.Rec)">
             <summary>Takes the record as the one the places are of.</summary>
         </member>
@@ -106035,7 +106163,9 @@
             <summary>
             Gets the entities the table is drawn with, as AutoCAD's <c>Explode</c>: those of its block
             (<see cref="P:GeometryHelper.Dxf.DxfTable.BlockTableRecord"/>, <c>*T12</c>), the lines of its cells and their words, placed where the table draws
-            them, at its <see cref="P:GeometryHelper.Dxf.DxfTable.Position"/> in the plane of its <see cref="P:GeometryHelper.Dxf.DxfTable.Normal"/>, each a copy of its own look. The block is
+            them, at its <see cref="P:GeometryHelper.Dxf.DxfTable.Position"/> in the plane of its <see cref="P:GeometryHelper.Dxf.DxfTable.Normal"/>, as AutoCAD 2021's EXPLODE gives them: each on
+            the table's layer, the hidden lines of the layer Defpoints too, and a colour, linetype, lineweight or transparency by
+            block the table's own, so that a line by block of a red table is red and one of a table by layer by layer. The block is
             the picture AutoCAD drew last: a cell's text set since is not in it.
             </summary>
             <returns>The entities, in no file, to be added to a drawing by <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AppendEntity(GeometryHelper.Dxf.DxfEntity)"/>.</returns>
@@ -106660,6 +106790,14 @@
         <member name="P:GeometryHelper.Dxf.DxfTable.LinkedRange.Cell">
             <summary>The cell of the TABLECONTENT that names the link; null for a link a cell of the table's own names.</summary>
         </member>
+        <member name="F:GeometryHelper.Dxf.DxfTable.KindsInFile">
+            <summary>
+            The kinds of row (0 the title, 1 the header, 2 the data, as the flags of 93 to 96 number them) in the order the groups
+            of one code stand in for them in the table's own part of a file: the data's, the title's, the header's. AutoCAD 2021
+            wrote a table whose title, header and data have inside lines of colours 2, 12 and 22 as <c>65 22</c>, <c>65 2</c>,
+            <c>65 12</c>, heights, fills and the rest so too, and read them so.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.GetGridColor(System.Int32,System.Int32,GeometryHelper.Dxf.DxfGridLineType)">
             <summary>
             Gets the colour of a line of a cell, as AutoCAD's <c>GetGridColor(row, column, gridLineType)</c>: the own of the edge
@@ -106829,8 +106967,8 @@
             after its last cell, or in its head after its flags and before its heights where AutoCAD 2021 writes the table's own
             overrides, of the index (64, 65, 66, 63, 68, 69 for the lines across top, inside and bottom and down left,
             inside and right), its flag in 94; null where it has none, its table style's then. The groups of one code are read
-            in the order of their flags, the title's, the header's, then the data's, and after the table's colours of its rows
-            (64 and 63 with their flags in 93), as AutoCAD writes them.
+            as AutoCAD 2021 writes and reads them, the data's, the title's, then the header's, and after the table's colours of its
+            rows (64 and 63 with their flags in 93).
             </summary>
             <param name="gridlineType">The line: one of the six.</param>
             <param name="type">The rows: one of <see cref="F:GeometryHelper.Dxf.DxfRowType.TitleRow"/>, <see cref="F:GeometryHelper.Dxf.DxfRowType.HeaderRow"/> and <see cref="F:GeometryHelper.Dxf.DxfRowType.DataRow"/>.</param>
@@ -106865,8 +107003,12 @@
             writes them, its flag set in 94, as AutoCAD 2021 wrote and read them in a drawing of R2018 and of R2000 alike, where
             it read those the library put in after the last cell as none (D28e v27); after the last cell only where the table
             holds its own there already: the title's lines across the top and inside, <c>SetGridColor(color, HorizontalTop |
-            HorizontalInside, TitleRow)</c>, set the flags 1 and 2. The cells' own edges are left as they are. The block AutoCAD
-            drew the table with is not drawn anew.
+            HorizontalInside, TitleRow)</c>, set the flags 1 and 2. A table read from a DWG, or from a DXF of AutoCAD's, gives each
+            cell the lines of its rows as its own, a colour and a lineweight both: such an edge of a cell of the rows that has what
+            the line had is given the new one, as AutoCAD 2021 does, and one that has another is the cell's own and stays. So does
+            an edge a setter of one cell gave one of the two alone, the value of its rows though it has: AutoCAD 2021 kept the
+            blue bottom of a cell set on blue rows when the rows were set yellow. The block AutoCAD drew the table with is not
+            drawn anew.
             </summary>
             <param name="color">The colour: of the index, BYLAYER or BYBLOCK.</param>
             <param name="borders">The lines, one or more of the six.</param>
@@ -106935,6 +107077,17 @@
             edge flags (172), where they do not name it; every cell changed copied apart and the record written once.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.CellsToSet(GeometryHelper.Dxf.DxfTable.CellBytes@,System.Boolean@,GeometryHelper.Dxf.DxfTable.Layout@)">
+            <summary>
+            The cells a setter of their lines reads and changes. A record this table wrote whole is read cell by cell from its own
+            bytes (<paramref name="alone"/>), and the cells that change are written into their places (<see cref="M:GeometryHelper.Dxf.DxfTable.SpliceCell(GeometryHelper.Dxf.DxfTable.CellBytes,System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})"/>)
+            as the setters of one cell write them; a record written otherwise is read as the layout gives it, and written whole
+            (<see cref="M:GeometryHelper.Dxf.DxfTable.SpliceLines(GeometryHelper.Dxf.DxfTable.Layout,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}[])"/>).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.WriteCells(GeometryHelper.Dxf.DxfTable.CellBytes,System.Boolean,GeometryHelper.Dxf.DxfTable.Layout,System.Collections.Generic.Dictionary{System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}})">
+            <summary>Writes the cells changed of those <see cref="M:GeometryHelper.Dxf.DxfTable.CellsToSet(GeometryHelper.Dxf.DxfTable.CellBytes@,System.Boolean@,GeometryHelper.Dxf.DxfTable.Layout@)"/> gave into the record.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.IsWritten(GeometryHelper.Dxf.DxfFile.Rec)">
             <summary>Whether a record is the one <see cref="M:GeometryHelper.Dxf.DxfTable.SetLines(GeometryHelper.Dxf.DxfCellRange,GeometryHelper.Dxf.DxfGridLineType,System.String[],System.String,System.String)"/> wrote last, in its very bytes.</summary>
         </member>
@@ -106996,7 +107149,40 @@
             nothing where each has the value already.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.EditTableLines(GeometryHelper.Dxf.DxfDimGroups,System.Int32@,System.Int32@,System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType)">
+        <member name="T:GeometryHelper.Dxf.DxfTable.LinesSet">
+            <summary>
+            What a setter of the table's own lines set of one property (colour, lineweight or showing): of the six lines of each
+            kind of row, the title's, the header's, then the data's, in the order of <see cref="F:GeometryHelper.Dxf.DxfTable.LineCodes"/>, which were set, and
+            what the table gave each before; whether the table itself leaves its title and header out, and its table style's handle.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.FollowRows(System.Int32,System.String,GeometryHelper.Dxf.DxfTable.LinesSet)">
+            <summary>
+            Gives each edge of a cell that has a line of its rows as its own the text the line was set to (see
+            <see cref="M:GeometryHelper.Dxf.DxfTable.SetGridColor(GeometryHelper.Dxf.DxfColor,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType)"/>). The top of a cell is the top line of its kind of
+            row and the bottom line of the kind of the row above, its left the left line in the first column and the one down
+            inside the rows in the others, as AutoCAD 2021 draws and sets them. An edge follows only where it gives a colour and a
+            lineweight both and what the line had before, and where at least half the cells along that line give one so: a file
+            of AutoCAD's gives each cell of a kind of row its lines, and an edge given to a cell here stands alone.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.Before(GeometryHelper.Dxf.DxfTableStyle,GeometryHelper.Dxf.DxfTable.LinesSet,System.Int32,System.Int32,System.Int32,System.Int32,System.Boolean)">
+            <summary>
+            What the line of an edge of the cells of a kind of row had of one property before it was set: what the table gave of
+            its own for the kind's line and for that of the kind of the row beside (-1 for none), else the table style's. Empty
+            where neither line was set.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.EdgesOf(GeometryHelper.Dxf.DxfTable.ICells,GeometryHelper.Dxf.DxfTable.CellBytes,System.Int32)">
+            <summary>
+            The colour, lineweight and showing each edge of a cell gives, its top, right, bottom and left; <see cref="F:GeometryHelper.Dxf.DxfTable.NoText"/> for
+            each it does not, or of an edge its flags (172) do not name. Kept with the bytes of the cells where those are known.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.StyleLine(GeometryHelper.Dxf.DxfTableStyle,System.Int32,System.Int32,System.Int32)">
+            <summary>What a table style gives one of the six lines of the rows of a kind; the default without a style.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.EditTableLines(GeometryHelper.Dxf.DxfDimGroups,System.Int32@,System.Int32@,System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType,GeometryHelper.Dxf.DxfTable.LinesSet)">
             <summary>
             Gives the table's own groups of the lines and the kinds of rows given their texts, in the list of groups <paramref name="g"/>:
             each in place where it has one, else put in with its flag as <see cref="M:GeometryHelper.Dxf.DxfTable.SetTableLines(System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType)"/> says. The head of the table
@@ -107004,7 +107190,7 @@
             the head.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.SetTableLinesAlone(System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType)">
+        <member name="M:GeometryHelper.Dxf.DxfTable.SetTableLinesAlone(System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType,GeometryHelper.Dxf.DxfTable.LinesSet)">
             <summary>
             Writes the lines of the rows of a kind into a record this table wrote whole, as <see cref="M:GeometryHelper.Dxf.DxfTable.SetTableLines(System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType)"/> does, the
             groups of its head and of its own part after its cells changed in the place of their own bytes and the cells copied as
@@ -107018,15 +107204,20 @@
             <summary>
             Where a new group of the table's own goes after its last cell: after the last of a lower rank in the order AutoCAD
             writes them, else before the first of a higher, else at the end of that part; never before a group of its code of a
-            lower rank, nor after one of a higher, so that the groups of a code stay in the order of their flags.
+            lower rank, nor after one of a higher, so that the groups of a code stay in the order they are read in
+            (<see cref="F:GeometryHelper.Dxf.DxfTable.KindsInFile"/>).
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.InFile(System.Int32)">
+            <summary>A rank (<see cref="M:GeometryHelper.Dxf.DxfTable.TailRanks(GeometryHelper.Dxf.DxfDimGroups,System.Int32,System.Int32,System.Int32@)"/>) with its kind of row in the place it has in a file (<see cref="F:GeometryHelper.Dxf.DxfTable.KindsInFile"/>).</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.TailRanks(GeometryHelper.Dxf.DxfDimGroups,System.Int32,System.Int32,System.Int32@)">
             <summary>
-            The rank of each of the table's own groups after its last cell in the order AutoCAD writes them, -1 for one of no
+            The rank of each of the table's own groups after its last cell, -1 for one of no
             rank: its title and header (280, 281), flow and margins (70, 40, 41) 0 to 4, its looks by row kind 5 to 22 by their
             flags in 93, then the colours, lineweights and showing of its lines 100, 200 and 300 on by their flags in 94, 95 and
-            96, the title's six lines, the header's, the data's; the groups of a code read in that order, one after another.
+            96, the title's six lines, the header's, the data's; the groups of a code read one after another, the data's first
+            (<see cref="F:GeometryHelper.Dxf.DxfTable.KindsInFile"/>).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.HeadRanks(GeometryHelper.Dxf.DxfDimGroups,System.Int32,System.Int32@,System.Int32@)">
@@ -107357,8 +107548,9 @@
             INSERT for each attribute definition of the block that is not constant, with the value the cell gives it or its own words;
             a block whose definitions the drawing's fonts measure is aligned by the box of their words in Arial and fitted by the wider
             of that and the box of the words in the definitions' own fonts), all on the table's layer but the lines on Defpoints,
-            the lines by block in linetype, the texts of the table's lineweight, and last a line of no length on Defpoints, as
-            AutoCAD 2021 draws them. Words of a turned cell are turned and as wide as the cell is high less its margins; a cell
+            the lines by block in linetype, the texts and the blocks of the table's linetype and lineweight, the fills of its
+            linetype, every one transparent by block, and last a line of no length on Defpoints, not visible, as AutoCAD 2021
+            draws them. Words of a turned cell are turned and as wide as the cell is high less its margins; a cell
             with a field and no text of its own shows what the field last showed. A block flat one way is not fitted. Double lines,
             the linetypes and the margins of single cells, which AutoCAD 2021 keeps in the table's TABLECONTENT, are not drawn:
             every grid line is one line by block, and every cell has the table's margins. The line between two cells takes what either says of it, else is hidden where the style of either
@@ -107507,12 +107699,13 @@
             gives the definition (<see cref="M:GeometryHelper.Dxf.DxfTable.GetBlockAttributeValue(System.Int32,System.Int32,GeometryHelper.Dxf.DxfAttributeDefinition)"/>) or the definition's own.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.GridLines(GeometryHelper.Dxf.DxfTable.Layout,System.Int32,System.Int32,System.Double[],System.Double[],System.Int32[],System.Int32[],System.String[][][],System.Func{System.Double,System.Double,GeometryHelper.Geometry.GeoPoint3})">
+        <member name="M:GeometryHelper.Dxf.DxfTable.GridLines(GeometryHelper.Dxf.DxfTable.Layout,System.Int32,System.Int32,System.Double[],System.Double[],System.Int32[],System.Int32[],System.String[][][],System.String[][][],System.Func{System.Double,System.Double,GeometryHelper.Geometry.GeoPoint3})">
             <summary>
             The lines of the grid: along each line across between rows (and down between columns), the run of cells' edges of one
             look drawn as one LINE, an edge inside a block of merged cells not drawn. The edge between two cells takes the lower (or
             right) cell's own top (or left), else the other's own bottom (or right), the top and left of a merged block being its
-            first cell's all along; else the table's own of the lower cell's row kind, else its style's. A line no cell says of is not drawn, and
+            first cell's all along; else the table's own of the lower cell's row kind, or between two kinds its own bottom of the
+            upper (<paramref name="ends"/>, the table's own top and bottom of each kind), else its style's. A line no cell says of is not drawn, and
             lies on Defpoints, where the style of either cell hides it. The line of a style is: a row's top line where it is the first of its kind, its
             bottom where the last, else its line inside; a column's left at the table's left, its right at its right.
             </summary>
