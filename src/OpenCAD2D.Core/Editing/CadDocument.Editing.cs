@@ -1243,6 +1243,7 @@ namespace OpenCAD2D
 
             List<CadUndoStep> undone = StepsToUndo(out int position);
             _position = position;
+            _groupBegunAt = position <= _groupBegunAt ? -1 : _groupBegunAt;
             UndoneCount++;
 
             if (undone.Any(s => !s.IsInMemoryOnly))

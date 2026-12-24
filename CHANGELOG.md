@@ -4,6 +4,18 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** `UNDO Back` inside one AutoLISP routine no longer takes back what the routine made before `UNDO Mark`: after
+`entmake`, `(command "_.UNDO" "_M")`, `entmake` and `(command "_.UNDO" "_B")` the first object stays. `UNDO BEgin` and
+`vla-StartUndoMark` part what follows from what came before. One U takes a change forms made right after a mark together
+with the mark, as AutoCAD 2021 does.
+
+**CHANGED.** `entmod` of a list of common properties alone, without `(100 . "AcDbEntity")`, changes nothing on an
+LWPOLYLINE, MTEXT, SPLINE and the other kinds that came after R12, as in AutoCAD 2021.
+
+**FIXED.** `entmake` and `entmod` wrap the rotation of a TEXT, MTEXT, attribute, INSERT or POINT into one turn and keep
+only flags 1 and 128 of an LWPOLYLINE; `entget` lists a MULTILEADER's leader line settings (and `270` to `295` of one
+read from a drawing older than R2010) and a table's block reference groups, as AutoCAD 2021 does.
+
 **FIXED.** True colours and colour book names of table cells and table styles are kept in a DWG of every version; they were lost on saving.
 
 **FIXED.** Drawings with an empty 3D solid, or with a constraint dimension in a block, open in AutoCAD 2021 after being saved here in an older version; AutoCAD refused some of these files. An empty solid an older version cannot hold is left out, and the command line says so.

@@ -31,6 +31,9 @@ namespace OpenCAD2D
         private int _undoGroup;
         private int _undoGroupCount;
 
+        // The position the last UNDO BEgin was given at, -1 once an undo has gone back to it: the next form typed does not join the step before it.
+        private int _groupBegunAt = -1;
+
         /// <summary>Gets what UNDO Control keeps of the undo list.</summary>
         internal CadUndoControl UndoControl => _undoControl;
 
@@ -124,6 +127,15 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether the top active undo mark stands at the current undo position.</summary>
         internal bool HasUndoMarkAtPosition => _undoMarks.Count > 0 && _undoMarks[_undoMarks.Count - 1] == _position;
+
+        /// <summary>
+        /// Gets whether no step made now may join the step before it: an UNDO Mark stands here, which U and UNDO Back stop at, or
+        /// UNDO BEgin was given here, whose group is taken back apart from what came before it, as AutoCAD 2021 does.
+        /// </summary>
+        internal bool IsUndoBoundary => HasUndoMarkAt(_position) || _position == _groupBegunAt;
+
+        /// <summary>Gets whether the step an undo took back last was made right after a mark (<see cref="CadUndoStep.TakesMark"/>).</summary>
+        internal bool UndoneStepTakesMark => _position < _steps.Count && _steps[_position].TakesMark;
 
         /// <summary>Gets whether the top undone mark waiting for redo stands at the current undo position.</summary>
         internal bool HasRedoMarkAtPosition =>
@@ -405,7 +417,11 @@ namespace OpenCAD2D
         /// UNDO BEgin: the steps made from now to UNDO End are a group, taken back and put again as one. Where a group is open
         /// already it is closed first, as AutoCAD 2021 does, and the new one begins.
         /// </summary>
-        internal void BeginUndoGroup() => _undoGroup = ++_undoGroupCount;
+        internal void BeginUndoGroup()
+        {
+            _undoGroup = ++_undoGroupCount;
+            _groupBegunAt = _position;
+        }
 
         /// <summary>UNDO End: closes the group; nothing is said where none is open.</summary>
         internal void EndUndoGroup() => _undoGroup = 0;

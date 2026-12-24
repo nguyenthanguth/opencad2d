@@ -1733,6 +1733,14 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            // A list of common properties alone, with no (100 . "AcDbEntity"), is answered and changes nothing on the kinds of
+            // entity that came after R12: AutoCAD 2021 gives the list for (entmod (list (cons -1 spline) '(62 . 2))) and leaves the
+            // spline's colour, where it recolours a LINE, a CIRCLE or an INSERT so.
+            if (NeedsEntityMarker(item.Type) && given.TrueForAll(p => IsCommonGroup(p.Key)))
+            {
+                return list;
+            }
+
             // A multiline attribute's lines are changed apart from the attribute: their groups repeat its codes.
             List<KeyValuePair<int, object>> givenLines = null;
             var head = new List<KeyValuePair<int, object>>(given);
@@ -2081,6 +2089,27 @@ namespace OpenCAD2D.Lisp
 
             return null;
         }
+
+        // Measured: LWPOLYLINE, MTEXT, SPLINE, ELLIPSE, XLINE, RAY, MLINE, HATCH, WIPEOUT, LEADER, REGION and 3DSOLID.
+        private static bool NeedsEntityMarker(string type) =>
+            type
+                is "LWPOLYLINE"
+                    or "MTEXT"
+                    or "SPLINE"
+                    or "ELLIPSE"
+                    or "XLINE"
+                    or "RAY"
+                    or "MLINE"
+                    or "HATCH"
+                    or "WIPEOUT"
+                    or "LEADER"
+                    or "REGION"
+                    or "3DSOLID"
+                    or "BODY";
+
+        // The name, type and handle of a list and the properties every entity has: no 100 among them.
+        private static bool IsCommonGroup(int code) =>
+            code is -1 or 0 or 5 or 6 or 8 or 48 or 60 or 62 or 370 or 420 or 430 or 440;
 
         /// <summary>Whether any group 0 in <paramref name="given"/> matches <paramref name="itemType"/> (or none is given).</summary>
         private static bool MatchesItemType(List<KeyValuePair<int, object>> given, string itemType)
@@ -3874,7 +3903,7 @@ namespace OpenCAD2D.Lisp
 
             double Scale(int code) => RealOf(groups, code, 1.0);
 
-            double rotation = RealOf(groups, 50, 0.0);
+            double rotation = CadUnits.NormalizeAngle(RealOf(groups, 50, 0.0));
             return (s, block, space) =>
             {
                 EnsureLayer(s.Document, layer);

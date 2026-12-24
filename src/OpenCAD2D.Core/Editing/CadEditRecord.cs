@@ -322,6 +322,9 @@ namespace OpenCAD2D
         /// </summary>
         internal string Routine { get; set; }
 
+        /// <summary>Gets or sets whether the step is what forms of AutoLISP changed right after an UNDO Mark: the U that takes it takes the mark with it.</summary>
+        internal bool TakesMark { get; set; }
+
         /// <summary>
         /// Gets or sets the group UNDO BEgin opened that the step was made in; the steps of a group that is closed are taken
         /// back and put again together, as AutoCAD's U takes a GROUP. Nought for a step made outside any group.
