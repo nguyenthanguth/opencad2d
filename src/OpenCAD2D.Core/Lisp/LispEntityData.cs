@@ -1155,25 +1155,22 @@ namespace OpenCAD2D.Lisp
                     }
                 }
 
-                listed.Add(pair);
-
-                if (!old)
-                {
-                    continue;
-                }
-
-                if (i == marker)
-                {
-                    listed.Add(Pair(270, 2));
-                }
-                else if (pair.Key == 305)
+                // 271 ends each leader, after its lines; 272 and 273 end the context, after its leaders.
+                if (old && pair.Key == 303 && Same(pair.Value, "}"))
                 {
                     listed.Add(Pair(271, 0));
                 }
-                else if (pair.Key == 303)
+                else if (old && pair.Key == 301 && Same(pair.Value, "}"))
                 {
                     listed.Add(Pair(272, 9));
                     listed.Add(Pair(273, 9));
+                }
+
+                listed.Add(pair);
+
+                if (old && i == marker)
+                {
+                    listed.Add(Pair(270, 2));
                 }
             }
 

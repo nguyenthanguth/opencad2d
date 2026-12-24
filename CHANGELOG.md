@@ -6,11 +6,15 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 **FIXED.** `UNDO Back` inside one AutoLISP routine no longer takes back what the routine made before `UNDO Mark`: after
 `entmake`, `(command "_.UNDO" "_M")`, `entmake` and `(command "_.UNDO" "_B")` the first object stays. `UNDO BEgin` and
-`vla-StartUndoMark` part what follows from what came before. One U takes a change forms made right after a mark together
-with the mark, as AutoCAD 2021 does.
+`vla-StartUndoMark` part what follows from what came before, also after U has gone back to the start of a group still open.
+One U takes a change forms made right after a mark together with the mark, unless `UNDO BEgin` stands between them, and a
+mark set inside a group is gone with `UNDO End`, as AutoCAD 2021 does.
 
 **CHANGED.** `entmod` of a list of common properties alone, without `(100 . "AcDbEntity")`, changes nothing on an
-LWPOLYLINE, MTEXT, SPLINE and the other kinds that came after R12, as in AutoCAD 2021.
+LWPOLYLINE, MTEXT, SPLINE, MULTILEADER, table and the other kinds that came after R12, as in AutoCAD 2021.
+
+**CHANGED.** `entmake` makes an ELLIPSE whose `41` or `42` lies outside 0 to 2 pi, as AutoCAD 2021 does: the start is kept
+and the end brought to within one turn above it, and an arc of no sweep is `nil`.
 
 **FIXED.** `entmake` and `entmod` wrap the rotation of a TEXT, MTEXT, attribute, INSERT or POINT into one turn and keep
 only flags 1 and 128 of an LWPOLYLINE; `entget` lists a MULTILEADER's leader line settings (and `270` to `295` of one

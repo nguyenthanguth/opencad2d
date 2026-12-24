@@ -227,7 +227,7 @@ namespace OpenCAD2D
             if (_lispStep && _grouped)
             {
                 bool typed = _lispStepName == null && _lispStepJoins;
-                bool marked = Document.HasUndoMarkAtPosition;
+                bool marked = Document.NextStepTakesMark;
 
                 // Joined only to the step that is still the last: an edit of the Properties palette or an entmake in between made
                 // another, which this step then follows as a step of its own. Never over an UNDO Mark or an UNDO BEgin.

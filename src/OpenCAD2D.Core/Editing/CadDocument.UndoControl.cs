@@ -31,8 +31,10 @@ namespace OpenCAD2D
         private int _undoGroup;
         private int _undoGroupCount;
 
-        // The position the last UNDO BEgin was given at, -1 once an undo has gone back to it: the next form typed does not join the step before it.
+        // The position the last UNDO BEgin was given at, -1 once an undo has gone back past it (or to it, the group closed): the next
+        // form typed does not join the step before it. With it the marks there were then: those made after are the group's own.
         private int _groupBegunAt = -1;
+        private int _marksAtBegin;
 
         /// <summary>Gets what UNDO Control keeps of the undo list.</summary>
         internal CadUndoControl UndoControl => _undoControl;
@@ -134,6 +136,13 @@ namespace OpenCAD2D
         /// </summary>
         internal bool IsUndoBoundary => HasUndoMarkAt(_position) || _position == _groupBegunAt;
 
+        /// <summary>
+        /// Gets whether what forms of AutoLISP change next is taken back with the mark that stands here: not with one set before
+        /// UNDO BEgin was given here, as the group stands between them.
+        /// </summary>
+        internal bool NextStepTakesMark =>
+            HasUndoMarkAtPosition && (_position != _groupBegunAt || _undoMarks.Count > _marksAtBegin);
+
         /// <summary>Gets whether the step an undo took back last was made right after a mark (<see cref="CadUndoStep.TakesMark"/>).</summary>
         internal bool UndoneStepTakesMark => _position < _steps.Count && _steps[_position].TakesMark;
 
@@ -193,6 +202,9 @@ namespace OpenCAD2D
             ForgetRedo();
             _realTimeStep = null;
             _realTimeViewStep = null;
+
+            // A mark taken since BEgin may have been one from before it: the one set now is the group's still.
+            _marksAtBegin = Math.Min(_marksAtBegin, _undoMarks.Count);
             _undoMarks.Add(_position);
         }
 
@@ -419,12 +431,25 @@ namespace OpenCAD2D
         /// </summary>
         internal void BeginUndoGroup()
         {
+            EndUndoGroup();
             _undoGroup = ++_undoGroupCount;
             _groupBegunAt = _position;
+            _marksAtBegin = _undoMarks.Count;
         }
 
-        /// <summary>UNDO End: closes the group; nothing is said where none is open.</summary>
-        internal void EndUndoGroup() => _undoGroup = 0;
+        /// <summary>
+        /// UNDO End: closes the group; nothing is said where none is open. The marks set inside it are gone with it, as in
+        /// AutoCAD 2021, where UNDOMARKS reads 0 after BEgin, Mark and End and UNDO Back then undoes everything.
+        /// </summary>
+        internal void EndUndoGroup()
+        {
+            if (_undoGroup != 0 && _undoMarks.Count > _marksAtBegin)
+            {
+                _undoMarks.RemoveRange(_marksAtBegin, _undoMarks.Count - _marksAtBegin);
+            }
+
+            _undoGroup = 0;
+        }
 
         /// <summary>
         /// Ends the group numbered <paramref name="id"/> (<see cref="UndoGroupId"/>) as UNDO End does, and takes back the steps it made

@@ -34,6 +34,9 @@ namespace OpenCAD2D.UnitTest
         private const string Words =
             "(entmake '((0 . \"MTEXT\") (100 . \"AcDbEntity\") (100 . \"AcDbMText\") (10 1.0 1.0 0.0) (40 . 2.5) (1 . \"abc\")))";
 
+        private const string Tolerance =
+            "(entmake '((0 . \"TOLERANCE\") (100 . \"AcDbEntity\") (100 . \"AcDbFcf\") (3 . \"Standard\") (10 1.0 1.0 0.0) (1 . \"A\") (11 1.0 0.0 0.0)))";
+
         [Theory]
         [InlineData(Line, "", "(62 . 2)")]
         [InlineData("(entmake '((0 . \"CIRCLE\") (10 0.0 0.0 0.0) (40 . 1.0)))", "", "(62 . 2)")]
@@ -41,6 +44,9 @@ namespace OpenCAD2D.UnitTest
         [InlineData(Polyline, "", "nil")]
         [InlineData(Words, "", "nil")]
         [InlineData("(command \"_.XLINE\" \"0,0\" \"1,1\" \"\")", "", "nil")]
+        [InlineData("(command \"_.MLEADER\" \"0,0\" \"5,5\" \"abc\" \"\")", "", "nil")]
+        [InlineData("(command \"_.-TABLE\" \"3\" \"2\" \"20,20\")", "", "nil")]
+        [InlineData(Tolerance, "", "nil")]
         [InlineData(Polyline, "'(100 . \"AcDbEntity\")", "(62 . 2)")]
         [InlineData(Words, "'(100 . \"AcDbEntity\")", "(62 . 2)")]
         public void AColourAlone(string make, string marker, string listed)

@@ -131,6 +131,45 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(string.Empty, Lines(session));
         }
 
+        // Typed at the Command prompt as the console of AutoCAD 2021 was fed them (2026-12-25): ?, the lines left there.
+        [Theory]
+        // U inside an open group goes back to where BEgin was given: what is made next is still no step with what came before.
+        [InlineData("(ln 1);UNDO;BE;(ln 2);U;(ln 3);?1 3;UNDO;E;U;?1")]
+        [InlineData("(ln 1);UNDO;BE;(ln 2);U;(ln 3);?1 3;U;?1")]
+        [InlineData("(ln 1);UNDO;BE;(ln 2);U;UNDO;E;(ln 3);U;?1")]
+        // A group that is closed and taken back whole leaves the forms typed next with the step before it.
+        [InlineData("(ln 1);UNDO;BE;(ln 2);UNDO;E;U;(ln 3);?1 3;U;?")]
+        // BEgin stands between the mark and the forms: U takes the group and leaves the mark.
+        [InlineData("(ln 1);(m);UNDO;BE;(ln 2);UNDO;E;U;?1;!(getvar \"UNDOMARKS\");?=1")]
+        [InlineData("(ln 1);(m);UNDO;BE;UNDO;E;(ln 2);U;?1;!(getvar \"UNDOMARKS\");?=1")]
+        [InlineData("(ln 1);(m);UNDO;BE;(ln 2);U;!(getvar \"UNDOMARKS\");?=1;?1")]
+        // A mark set inside a group is gone with UNDO End.
+        [InlineData("(ln 1);UNDO;BE;(m);(ln 2);UNDO;E;!(getvar \"UNDOMARKS\");?=0;?1 2;UNDO;B;Y;?")]
+        [InlineData("(ln 1);UNDO;BE;(ln 2);(m);UNDO;E;(ln 3);U;?1")]
+        [InlineData("(ln 1);UNDO;BE;(m);(ln 2);UNDO;BE;!(getvar \"UNDOMARKS\");?=0")]
+        // Inside the group a form made right after its mark is taken with the mark.
+        [InlineData("(ln 1);UNDO;BE;(m);(ln 2);U;?1;!(getvar \"UNDOMARKS\");?=0")]
+        public void TypedFormsAroundAGroupAndAMark(string script)
+        {
+            CadCommandSession session = NewSession();
+
+            foreach (string line in script.Split(';'))
+            {
+                if (line.StartsWith("?=", StringComparison.Ordinal))
+                {
+                    Assert.Equal(line.Substring(2), session.History[session.History.Count - 1]);
+                }
+                else if (line.StartsWith("?", StringComparison.Ordinal))
+                {
+                    Assert.Equal(line.Substring(1), Lines(session));
+                }
+                else
+                {
+                    session.Feed(line);
+                }
+            }
+        }
+
         [Fact]
         public void StartUndoMarkPartsWhatFollowsFromWhatCameBefore()
         {

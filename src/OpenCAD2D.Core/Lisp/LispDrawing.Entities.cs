@@ -2097,7 +2097,7 @@ namespace OpenCAD2D.Lisp
             return null;
         }
 
-        // Measured: LWPOLYLINE, MTEXT, SPLINE, ELLIPSE, XLINE, RAY, MLINE, HATCH, WIPEOUT, LEADER, REGION and 3DSOLID.
+        // The kinds after R12 measured so; a symbol table record or an object, which entmod takes too, is none of them.
         private static bool NeedsEntityMarker(string type) =>
             type
                 is "LWPOLYLINE"
@@ -2112,7 +2112,15 @@ namespace OpenCAD2D.Lisp
                     or "LEADER"
                     or "REGION"
                     or "3DSOLID"
-                    or "BODY";
+                    or "BODY"
+                    or "MULTILEADER"
+                    or "ACAD_TABLE"
+                    or "TOLERANCE"
+                    or "IMAGE"
+                    or "HELIX"
+                    or "MESH"
+                    or "LIGHT"
+                    or "PLANESURFACE";
 
         // The name, type and handle of a list and the properties every entity has: no 100 among them.
         private static bool IsCommonGroup(int code) =>
@@ -2279,7 +2287,7 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// Normalizes ELLIPSE end parameter 42 into [41, 41 + 2π] on <c>entmod</c> as AutoCAD 2021 does
+        /// Normalizes ELLIPSE end parameter 42 into [41, 41 + 2π] on <c>entmake</c> and <c>entmod</c> as AutoCAD 2021 does
         /// (07-edge-cases.txt [ell-after], probe2.txt [r29-*]): rejects zero-span (|42 - 41| &lt; 1e-6),
         /// shifts 42 &lt; 41 upward by whole multiples of 2π, and clamps 42 &gt; 41 + 2π to 41 + 2π.
         /// </summary>
@@ -3071,9 +3079,9 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            // The parameters of an ellipse's arc are angles of one turn: AutoCAD makes none of a list whose 41 or 42 is outside 0 to
-            // 2 pi (l2p pc: (41 5.0, 42 8.0), (41 1.0, 42 20.0) and (41 -1.0, 42 1.0) are all nil).
-            if (type == "ELLIPSE" && !groups.TrueForAll(p => (p.Key != 41 && p.Key != 42) || InOneTurn(p.Value)))
+            // AutoCAD 2021 keeps the start of an ellipse's arc as given, 90 radians as 90, and brings the end to within one turn
+            // above it, as entmod does; an arc of no sweep it does not make.
+            if (type == "ELLIPSE" && !NormalizeEllipseParameters(new List<KeyValuePair<int, object>>(), groups))
             {
                 return null;
             }
@@ -3256,16 +3264,6 @@ namespace OpenCAD2D.Lisp
             }
 
             return cursor == idx98;
-        }
-
-        /// <summary>Whether the parameter of an ellipse's arc is in one turn, 0 to 2 pi.</summary>
-        private static bool InOneTurn(object value)
-        {
-            double angle =
-                value is double real ? real
-                : value is int whole ? whole
-                : double.NaN;
-            return angle >= -1E-9 && angle <= 2.0 * Math.PI + 1E-9;
         }
 
         /// <summary>

@@ -68,6 +68,39 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        // Three leader lines, two of them of one leader: AutoCAD writes 271 once at the end of each leader and 272 and 273 once
+        // at the end of the context, the same for a drawing that holds them and one that does not.
+        [Theory]
+        [InlineData("AC1032")]
+        [InlineData("AC1015")]
+        public void AMultileaderOfSeveralLinesListsItsDirectionsOnce(string version)
+        {
+            CadCommandSession made = NewSession(CadDocument.From(CadTemplate.CreateMetric(), "em2d.dxf"));
+            made.Feed("(command \"_.MLEADER\" \"0,0\" \"5,5\" \"hello\")");
+            made.Feed("(command \"_.AIMLEADEREDITADD\" (entlast) \"-5,8\" \"\")");
+            made.Feed("(command \"_.AIMLEADEREDITADD\" (entlast) \"20,-3\" \"\")");
+            string path = Path.Combine(Path.GetTempPath(), "em2d-" + Guid.NewGuid().ToString("N") + ".dxf");
+
+            try
+            {
+                made.Document.Database.Save(path, version);
+                CadCommandSession session = NewSession(CadDocument.From(CadDrawingFile.Open(path), path));
+                session.Feed("(setq l (entget (entlast)))");
+
+                Assert.Equal(
+                    "(305 305 271 303 305 271 303 272 273 301 271 272 273)",
+                    Ask(
+                        session,
+                        "(vl-remove-if-not '(lambda (c) (member c '(301 303 305 271 272 273))) (mapcar 'car (member '(100 . \"AcDbMLeader\") l)))"
+                    )
+                );
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
         [Fact]
         public void ATableListsWhatEveryBlockReferenceHas()
         {

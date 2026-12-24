@@ -436,25 +436,6 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("6.56902", Value(session, "(cdr (assoc 42 (entget (entlast))))"));
         }
 
-        [Fact]
-        public void EntmakeOfAnEllipse_WithAParameterOutsideNoughtToTwoPi_GivesNil()
-        {
-            // AutoCAD 2021 (l2p pc): (41 5.0, 42 8.0), (41 1.0, 42 20.0) and (41 -1.0, 42 1.0) are all nil and make nothing; the
-            // presenter made all three. The bounds themselves are not measured: this row stays away from them.
-            CadDocument document = Blank();
-            CadCommandSession session = Typed(document);
-            const string head =
-                "(entmake '((0 . \"ELLIPSE\") (100 . \"AcDbEntity\") (100 . \"AcDbEllipse\") (10 0.0 0.0 0.0) (11 10.0 0.0 0.0) (40 . 0.5) ";
-
-            Assert.Equal("nil", Value(session, head + "(41 . 5.0) (42 . 8.0)))"));
-            Assert.Equal("nil", Value(session, head + "(41 . 1.0) (42 . 20.0)))"));
-            Assert.Equal("nil", Value(session, head + "(41 . -1.0) (42 . 1.0)))"));
-            Assert.Empty(All<DxfEllipse>(document.ModelSpace));
-
-            Assert.NotEqual("nil", Value(session, head + "(41 . 1.0) (42 . 2.0)))"));
-            Assert.Single(All<DxfEllipse>(document.ModelSpace));
-        }
-
         #endregion
 
         #region DIMBLK (probe pb)
