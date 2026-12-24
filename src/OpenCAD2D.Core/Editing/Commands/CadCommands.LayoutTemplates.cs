@@ -414,7 +414,11 @@ namespace OpenCAD2D
 
                         if (was.IsColorOverridden)
                         {
-                            now.Color = was.Color;
+                            // The nearest colour of the index in a drawing that takes no true ones.
+                            now.Color =
+                                !was.Color.IsByColor || to.File.TakesTrueColours
+                                    ? was.Color
+                                    : DxfColor.FromColorIndex(DxfColorMethod.ByAci, was.Color.ColorIndex);
                         }
 
                         if (was.IsLinetypeOverridden && to.LinetypeTable.Has(was.Linetype))

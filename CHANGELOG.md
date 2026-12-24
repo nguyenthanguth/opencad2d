@@ -19,7 +19,7 @@ and the end brought to within one turn above it, and an arc of no sweep is `nil`
 **FIXED.** `entmake` and `entmod` wrap the rotation of a TEXT, MTEXT, attribute, INSERT or POINT into one turn and keep
 only flags 1 and 128 of an LWPOLYLINE; `entget` lists a MULTILEADER's leader line settings (and `270` to `295` of one
 read from a drawing older than R2010) and a table's block reference groups, as AutoCAD 2021 does.
-**FIXED.** A DWG of AutoCAD 2000 opens with the true colours, colour book names, gradients and MTEXT background masks AutoCAD 2021 keeps in it as data, and saves them so again; it opened with the nearest index colours and solid fills. Layers of such a drawing take true colours, by hand, from a layer state, a layer translation, DesignCenter or a reference. A layer's colour in one viewport is still of the index there. A drawing opened from a DXF of AutoCAD 2000 still takes index colours only.
+**FIXED.** A DWG of AutoCAD 2000 opens with the true colours, colour book names, gradients and MTEXT background masks AutoCAD 2021 keeps in it as data, and saves them so again; it opened with the nearest index colours and solid fills. Layers of such a drawing take true colours, by hand, from a layer state, a layer translation, DesignCenter or a reference, and for one viewport. A drawing opened from a DXF of AutoCAD 2000 still takes index colours only.
 
 **FIXED.** True colours and colour book names of table cells and table styles are kept in a DWG of every version; they were lost on saving.
 

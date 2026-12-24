@@ -98759,12 +98759,15 @@
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfMText.HasMaskData">
-            <summary>Whether such a drawing's extended data hold a mask of this MTEXT, one that can be changed.</summary>
+            <summary>
+            Whether such a drawing holds a mask of this MTEXT, one that can be changed: in its extended data, or in the groups of
+            R2004, as a DXF of R2000 written from an opened DWG has it. AutoCAD 2021 reads both.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMText.ChangeMask(System.Action)">
             <summary>
-            Makes a change to the mask where the drawing keeps it: where the extended data hold one (<see cref="P:GeometryHelper.Dxf.DxfMText.HasMaskData"/>)
-            they are turned into the groups of R2004 (<see cref="M:GeometryHelper.Dxf.DxfMText.TakeForm(GeometryHelper.Dxf.DxfFile,System.Boolean,System.Int32)"/>), changed, and turned back.
+            Makes a change to the mask where the drawing keeps it: where it holds one already (<see cref="P:GeometryHelper.Dxf.DxfMText.HasMaskData"/>) the
+            extended data are turned into the groups of R2004 (<see cref="M:GeometryHelper.Dxf.DxfMText.TakeForm(GeometryHelper.Dxf.DxfFile,System.Boolean,System.Int32)"/>), changed, and turned back.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMText.Background(System.Int32)">

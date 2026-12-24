@@ -98,24 +98,22 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(Orange, document.Database.LayerTable["PIPE"].Color);
         }
 
-        // AutoCAD 2021 gives a layer a true colour in one viewport of an R2000 DWG too; GeometryHelper does not write one there
-        // yet, so the program says no as it did, and does not fail with the library's words.
+        // AutoCAD 2021's VPLAYER Color True does so in an R2000 DWG.
         [Fact]
-        public void AViewportOfAnR2000DwgTakesNoTrueColourForALayerYet()
+        public void ALayerTakesATrueColourInAViewport_AndASavedDwgOfR2000GivesItBack()
         {
             CadDocument document = WithAViewport(out DxfViewport viewport);
 
             CadEditResult result = CadViewportLayerEditor.SetColor(document, viewport.Handle, "WALL", Orange);
 
-            Assert.True(result.Refused, result.Message);
-            Assert.Equal(
-                "A drawing older than AutoCAD 2004 has no true colours: pick a colour of the index.",
-                result.Message
-            );
+            Assert.True(result.Succeeded, result.Message);
+            CadDocument again = Reopened(document.Database);
+            var there = (DxfViewport)again.FindEntity(viewport.Handle);
+            Assert.Equal(Orange, again.Database.LayerTable["WALL"].GetViewportOverrides(there).Color);
         }
 
         [Fact]
-        public void ALayerStateRestoredIntoAViewportOfAnR2000Dwg_GivesTheRestAndLeavesTheTrueColour()
+        public void ALayerStateRestoredIntoAViewportOfAnR2000Dwg_GivesItsTrueColourToo()
         {
             CadDocument document = WithAViewport(out DxfViewport viewport);
             DxfLayerTableRecord wall = document.Database.LayerTable["WALL"];
@@ -128,7 +126,7 @@ namespace OpenCAD2D.UnitTest
             CadLayerStates.RestoreAsOverrides(document.Database, "Plan", viewport, false);
 
             DxfLayerViewportProperties there = wall.GetViewportOverrides(viewport);
-            Assert.False(there.IsColorOverridden);
+            Assert.Equal(Orange, there.Color);
             Assert.Equal(DxfLineWeight.LineWeight050, there.LineWeight);
         }
 
@@ -146,6 +144,41 @@ namespace OpenCAD2D.UnitTest
             };
             sheet.BlockTableRecord.AppendEntity(viewport);
             return document;
+        }
+
+        // AutoCAD keeps the mask in a DXF of R2000 as data of the MTEXT and sets it off there; GeometryHelper gives no new mask to
+        // a text of such a drawing, and the program says so.
+        [Fact]
+        public void TheMaskOfAnMTextInAnR2000Dxf_IsSetOffInProperties_AndANewOneIsRefusedInWords()
+        {
+            var made = new DxfDatabase("AC1027");
+            var words = new DxfMText { Contents = "Plate", TextHeight = 5 };
+            made.ModelSpace.AppendEntity(words);
+            words.BackgroundFill = true;
+            var plain = new DxfMText { Contents = "Bolt", TextHeight = 5 };
+            made.ModelSpace.AppendEntity(plain);
+            string old;
+
+            using (var stream = new MemoryStream())
+            {
+                DwgWriter.Write(made, stream, "AC1015");
+                stream.Position = 0;
+                old = DwgReader.Open(stream).ToText();
+            }
+
+            CadDocument document = CadDocument.From(DxfDatabase.Parse(old), "old.dxf");
+            Assert.True(((DxfMText)document.FindEntity(words.Handle)).BackgroundFill);
+
+            CadEditResult off = CadPropertyEditor.Set(document, new[] { words.Handle }, "Background mask", "No");
+
+            Assert.True(off.Succeeded, off.Message);
+            Assert.False(((DxfMText)document.FindEntity(words.Handle)).BackgroundFill);
+
+            CadEditResult on = CadPropertyEditor.Set(document, new[] { plain.Handle }, "Background mask", "Yes");
+
+            Assert.False(on.Succeeded);
+            Assert.Equal("A DXF older than R2004 (AC1018) has no background of an MTEXT.", on.Message);
+            Assert.False(((DxfMText)document.FindEntity(plain.Handle)).BackgroundFill);
         }
 
         [Fact]
