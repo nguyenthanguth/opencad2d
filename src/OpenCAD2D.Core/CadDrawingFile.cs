@@ -648,9 +648,7 @@ namespace OpenCAD2D
                 into.Add(lines[i + 1]);
             }
 
-            DxfDatabase copy = CopyOf(database, string.Join("\n", before) + "\n");
-            copy.CarryUnread(database);
-            return copy;
+            return CopyOf(database, string.Join("\n", before) + "\n");
         }
 
         // AutoCAD 2021 takes a record xr|NAME only where its flags say it is a reference's (16), and in a DXF no dimension
