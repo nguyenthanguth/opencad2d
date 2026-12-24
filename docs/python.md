@@ -1711,7 +1711,7 @@ not installed there, as the app brings its own copy of the package. [Python comm
 The wheel carries the stubs of the library, so an editor completes the .NET names and checks a script that uses them. They
 are a PEP 561 stub package per top-level namespace, `GeometryHelper-stubs` and `OpenCAD2D-stubs` (an `__init__.pyi` for each
 of the 19 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
-`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 996 types and 20 105 members (a member is one stub
+`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 999 types and 20 136 members (a member is one stub
 entry, each overload once), and the summary of each type and member as its docstring, so hovering `GeoPoint3(` in Pylance
 shows its overloads and what each does. A class written in several files shows all its summaries joined in the hover.
 The same text is on the docs site as the [Python API](../docfx/python-api/index.md), a page for each type with
@@ -1739,7 +1739,7 @@ What the stubs say, so that the editor and pythonnet agree:
 - an optional parameter whose default is null takes `None` (152 more parameters than before);
 - an enum is made from a number, `DxfEraseFlags(3)`;
 - a `[Flags]` enum has `|`, `&`, `^` and `~`, a plain enum none;
-- the 36 members named as Python keywords are left out, and a parameter named so is `from_`, positional-only;
+- the 37 members named as Python keywords are left out, and a parameter named so is `from_`, positional-only;
 - four .NET types are written `Any`, `System.Collections.ObjectModel.ReadOnlyCollection<T>` (the `Records` of `CadDocument.Changed`), `System.Double[,]`, `System.Threading.Tasks.Task` and `System.Xml.Linq.XDocument`.
 
 pyright and Pylance find the stubs when the editor uses the virtual environment the wheel is installed in. The one setting
