@@ -1071,7 +1071,12 @@ namespace OpenCAD2D
                     CadSpace space = s.Document.FindSpace(pair.Key);
                     DxfEntity entity = s.Document.FindEntity(pair.Key);
 
-                    foreach (DxfEntity piece in pair.Value)
+                    IReadOnlyList<DxfEntity> pieces = pair.Value;
+                    CadConstraints.Exploding held = entity is DxfBlockReference reference
+                        ? CadConstraints.ReadExploded(s.Database, reference, ref pieces)
+                        : null;
+
+                    foreach (DxfEntity piece in pieces)
                     {
                         s.Append(space, piece);
                         CollectExplodedDimension(entity as DxfBlockReference, piece, explodedDimensions);
@@ -1079,6 +1084,7 @@ namespace OpenCAD2D
 
                     CadDimAssociation.ReleaseBeforeErase(entity);
                     entity.Erase();
+                    CadConstraints.WriteExploded(s, space, held);
                 }
 
                 RedrawExplodedDimensions(s.Database, explodedDimensions);

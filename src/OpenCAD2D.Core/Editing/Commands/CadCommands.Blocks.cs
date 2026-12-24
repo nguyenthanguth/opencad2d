@@ -2522,6 +2522,7 @@ namespace OpenCAD2D
                 CadLeaderNotes.PointToNone(pieces);
                 CadTableEditor.ScaleStyledWords(insert, pieces);
                 pieces = CadConstructionGeometry.Exploded(insert, pieces);
+                CadConstraints.Exploding held = CadConstraints.ReadExploded(s.Database, insert, ref pieces);
 
                 foreach (DxfEntity piece in pieces)
                 {
@@ -2530,6 +2531,7 @@ namespace OpenCAD2D
                 }
 
                 insert.Erase();
+                CadConstraints.WriteExploded(s, space, held);
                 RedrawExplodedDimensions(s.Database, explodedDimensions);
             });
 

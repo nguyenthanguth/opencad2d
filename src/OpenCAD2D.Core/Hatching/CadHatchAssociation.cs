@@ -24,7 +24,19 @@ namespace OpenCAD2D
         /// Ties copies of associative hatches made by COPY or MIRROR to the copies of their boundary objects when every
         /// boundary object of the hatch was copied in the same command, matching AutoCAD 2021.
         /// </summary>
-        internal static void TieCopies(CadEditScope s, IReadOnlyDictionary<string, DxfEntity> copies)
+        internal static void TieCopies(CadEditScope s, IReadOnlyDictionary<string, DxfEntity> copies) =>
+            TieCopies(copies, s.Document.FindEntity);
+
+        /// <summary>
+        /// As <see cref="TieCopies(CadEditScope, IReadOnlyDictionary{string, DxfEntity})"/>, for originals that stand in a
+        /// block definition, which the drawing's index of handles does not hold.
+        /// </summary>
+        /// <param name="copies">Each copy by the handle of its original.</param>
+        /// <param name="originalOf">The original of a handle.</param>
+        internal static void TieCopies(
+            IReadOnlyDictionary<string, DxfEntity> copies,
+            Func<string, DxfEntity> originalOf
+        )
         {
             var originals = new List<string>(copies.Keys);
             originals.Sort(StringComparer.Ordinal);
@@ -32,7 +44,7 @@ namespace OpenCAD2D
             foreach (string original in originals)
             {
                 if (
-                    !(s.Document.FindEntity(original) is DxfHatch source)
+                    !(originalOf(original) is DxfHatch source)
                     || !source.Associative
                     || !(copies[original] is DxfHatch copy)
                     || copy.IsErased

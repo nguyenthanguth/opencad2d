@@ -169,6 +169,9 @@ namespace OpenCAD2D
         /// </summary>
         internal DxfCurve PathEntity { get; set; }
 
+        /// <summary>Gets or sets the curve written in the array where the path has been transformed and the array not yet; null else.</summary>
+        internal DxfCurve PathBefore { get; set; }
+
         /// <summary>
         /// Gets or sets whether <see cref="Path"/> runs the other way than <see cref="PathEntity"/>, which the direction kept
         /// in the drawing is about: an arc mirrored is counterclockwise again.

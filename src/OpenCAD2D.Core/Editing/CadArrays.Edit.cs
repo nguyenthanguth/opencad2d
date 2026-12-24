@@ -199,6 +199,50 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Gives the array of an INSERT to another that places the same block of items, in the block given: the way a
+        /// reference edit saves an array of its working set, the blocks of the array as the edit left them.
+        /// </summary>
+        /// <param name="database">The drawing.</param>
+        /// <param name="space">The block the INSERT taking the array is in.</param>
+        /// <param name="from">The INSERT that has the array.</param>
+        /// <param name="to">The INSERT to take it.</param>
+        /// <param name="path">The curve a path array is tied to there; null for none.</param>
+        internal static void MoveInto(
+            DxfDatabase database,
+            DxfBlockTableRecord space,
+            DxfBlockReference from,
+            DxfBlockReference to,
+            DxfCurve path
+        )
+        {
+            Record record = Find(database, from);
+            List<CadArrayItem> items = null;
+            CadAssocArray array = record == null ? null : ReadArray(database, record, out items);
+
+            if (array == null)
+            {
+                return;
+            }
+
+            DxfBlockTableRecord source = SourceBlock(database, record, from);
+
+            if (array.Kind == CadArrayKind.Path)
+            {
+                if (path != null)
+                {
+                    TieTo(array, path, to);
+                }
+                else
+                {
+                    Untie(array, array.Path);
+                }
+            }
+
+            Release(database, record);
+            WriteObjects(database, space, array, to, source, to.BlockTableRecord, items);
+        }
+
         // The copy tied to the path given, or without a path.
         private static void Reassociate(
             DxfDatabase database,
@@ -263,6 +307,24 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Keeps the arrays among entities just transformed as AutoCAD 2021 keeps them
+        /// (<see cref="DxfDatabase.TransformAssociativeArrays"/>). One the library leaves is followed as after any other edit.
+        /// </summary>
+        /// <param name="s">The edit.</param>
+        /// <param name="entities">The entities transformed.</param>
+        /// <param name="transform">What they were transformed by.</param>
+        internal static void Transformed(CadEditScope s, IReadOnlyList<DxfEntity> entities, GeoTransform3 transform)
+        {
+            if (entities.Count > 0 && Holds(s.Database))
+            {
+                foreach (DxfBlockReference insert in s.Database.TransformAssociativeArrays(entities, transform))
+                {
+                    s.ArraysKept.Add(insert.Handle);
+                }
+            }
+        }
+
+        /// <summary>
         /// Ties each path array copied together with its path to the copy of that path, as AutoCAD 2021's COPY, ROTATE with
         /// Copy and MIRROR do (measured: a path array and its path copied 300 up leave the new action depending on the new
         /// line). A copy moved is written again on the copied path with the transformation the original's body keeps; a
@@ -282,9 +344,21 @@ namespace OpenCAD2D
         {
             DxfDatabase database = s.Database;
 
-            // No path is copied where no curve is: a thousand arrays copied alone are not read once more.
-            if (!copies.Values.Any(e => e is DxfCurve) || !Rigid(transform, out bool turned) || !Holds(database))
+            if (!Holds(database))
             {
+                return;
+            }
+
+            bool rigid = Rigid(transform, out bool turned);
+
+            // No path is copied where no curve is: a thousand arrays copied alone are not read once more.
+            if (!copies.Values.Any(e => e is DxfCurve))
+            {
+                if (!rigid)
+                {
+                    Transformed(s, copies.Values.OrderBy(e => e.Handle, StringComparer.Ordinal).ToList(), transform);
+                }
+
                 return;
             }
 
@@ -321,6 +395,16 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                if (!rigid)
+                {
+                    // Tied as it lay before the scaling, which the library then gives the array.
+                    array.PathUnlinked = false;
+                    array.PathEntity = curve;
+                    array.PathBefore = (DxfCurve)s.Document.FindEntity(source.PathHandle);
+                    Rewrite(database, record, array, insert, items);
+                    continue;
+                }
+
                 if (turned)
                 {
                     TieTo(array, curve, insert);
@@ -341,6 +425,11 @@ namespace OpenCAD2D
                 }
 
                 Rebuild(s.Document, record, array, insert, turn);
+            }
+
+            if (!rigid)
+            {
+                Transformed(s, copies.Values.OrderBy(e => e.Handle, StringComparer.Ordinal).ToList(), transform);
             }
         }
 
@@ -1797,7 +1886,8 @@ namespace OpenCAD2D
         internal static List<CadEditRecord> Follow(
             CadDocument document,
             IReadOnlyList<CadEditRecord> planned,
-            IReadOnlyList<CadEditRecord> made
+            IReadOnlyList<CadEditRecord> made,
+            HashSet<string> kept = null
         )
         {
             var followed = new List<CadEditRecord>();
@@ -1883,6 +1973,21 @@ namespace OpenCAD2D
 
                 if (!(document.FindEntity(record.InsertHandle) is DxfBlockReference insert))
                 {
+                    continue;
+                }
+
+                // A path the constraints brought back after the array was kept with it is followed as any other.
+                if (
+                    kept != null
+                    && kept.Contains(insert.Handle)
+                    && (
+                        record.PathHandle == null
+                        || WentWith(record, document.FindEntity(record.PathHandle) as DxfCurve, GeoTransform3.Identity)
+                    )
+                )
+                {
+                    // Its items may have moved in their block, and not the INSERT.
+                    followed.Add(new CadEditRecord(CadEditRecordKind.Reshaped, insert.Handle) { Space = space });
                     continue;
                 }
 

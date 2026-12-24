@@ -1,0 +1,215 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GeometryHelper;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+using Xunit;
+using static OpenCAD2D.UnitTest.EditingDrawings;
+
+namespace OpenCAD2D.UnitTest
+{
+    /// <summary>
+    /// The working set of REFEDIT is tied as the block it was taken from is: an associative array follows its path, and a
+    /// dimension and a hatch their objects, while the reference is edited, and the block is tied so again after REFCLOSE.
+    /// </summary>
+    public class RefEditTiesTests
+    {
+        private static readonly ObjectSnap Snaps = new ObjectSnap(Tight) { Modes = CadSnapModes.Endpoint };
+
+        // A block "HOLDER" placed at (0, 0): a line 10 long arrayed 30 apart along a line (0, 100) to (200, 100), a line
+        // (0, 200) to (50, 200) with an associative dimension, and a circle of radius 10 at (100, 200) with an associative hatch.
+        private static CadDocument Held()
+        {
+            var db = new DxfDatabase("AC1027");
+            var item = new DxfLine(new GeoPoint3(0, 100, 0), new GeoPoint3(10, 100, 0));
+            var path = new DxfLine(new GeoPoint3(0, 100, 0), new GeoPoint3(200, 100, 0));
+            var measured = new DxfLine(new GeoPoint3(0, 200, 0), new GeoPoint3(50, 200, 0));
+            var circle = new DxfCircle(new GeoPoint3(100, 200, 0), GeoVector3.ZAxis, 10);
+            db.ModelSpace.AppendEntity(item);
+            db.ModelSpace.AppendEntity(path);
+            db.ModelSpace.AppendEntity(measured);
+            db.ModelSpace.AppendEntity(circle);
+            CadDocument document = CadDocument.From(db, "held.dxf");
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(
+                session,
+                "ARRAYPATH",
+                new[] { item.Handle },
+                Enter,
+                P(20, 100),
+                "B",
+                P(0, 100),
+                "I",
+                "30",
+                Enter,
+                Enter
+            );
+            Run(session, "DIMLINEAR");
+            Snap(session, P(0, 200));
+            Snap(session, P(50, 200));
+            Run(session, P(25, 220));
+            Run(session, "-HATCH", "P", "ANSI31", "1", "0", P(100, 200), Enter);
+            Assert.NotNull(Assert.Single(db.ModelSpace.OfType<DxfDimension>()).DimAssoc);
+            Assert.True(Assert.Single(db.ModelSpace.OfType<DxfHatch>()).Associative);
+            string[] all = db.ModelSpace.Where(e => !e.IsErased).Select(e => e.Handle).ToArray();
+            Run(session, "-BLOCK", "HOLDER", P(0, 0), all, Enter);
+            Run(session, "-INSERT", "HOLDER", P(0, 0), Enter, Enter, Enter);
+            AssertTied(document, db.BlockTable["HOLDER"], 100, 50);
+            return document;
+        }
+
+        private static void Snap(CadCommandSession session, GeoPoint2 cursor)
+        {
+            CadSnapResult result = Snaps.Snap(session.Document.GetPickIndex(session.Document.ModelSpace), cursor, 2.0);
+            Assert.NotEqual(CadSnapKind.None, result.Kind);
+            Assert.True(session.Feed(result, false));
+        }
+
+        // The array of a block is tied to the line that is its path at a height, its dimension to the line it measures, and its
+        // hatch to its circle.
+        private static void AssertTied(
+            CadDocument document,
+            DxfBlockTableRecord block,
+            double pathHeight,
+            double measure
+        )
+        {
+            // In a space the reference stands there too.
+            DxfBlockReference array = Assert.Single(block.OfType<DxfBlockReference>(), e =>
+                !e.IsErased && e.BlockTableRecord.Name != "HOLDER"
+            );
+            CadArrays.Record record = CadArrays.Find(document.Database, array);
+            Assert.True(record != null, "the array has no record");
+            DxfLine path = Assert.Single(block.OfType<DxfLine>(), l =>
+                !l.IsErased && Math.Abs(l.EndPoint.DistanceTo(l.StartPoint) - 200) < 1E-6
+            );
+            Assert.Equal(path.Handle, record.PathHandle);
+            Assert.All(array.BlockTableRecord.OfType<DxfBlockReference>().Where(i => !i.IsErased), i =>
+            {
+                DxfLine drawn = Assert.Single(i.BlockTableRecord.OfType<DxfLine>(), l => !l.IsErased);
+                Assert.Equal(pathHeight, (array.BlockTransform * i.BlockTransform).Transform(drawn.StartPoint).Y, 6);
+            });
+            DxfDimension dimension = Assert.Single(block.OfType<DxfDimension>(), e => !e.IsErased);
+            Assert.True(dimension.DimAssoc != null, "the dimension is not tied");
+            Assert.All(dimension.DimAssoc.PointReferences, r =>
+                Assert.Contains(block, e => !e.IsErased && e.Handle == r.ObjectHandle)
+            );
+            Assert.Equal(measure, dimension.Measurement, 6);
+            DxfHatch hatch = Assert.Single(block.OfType<DxfHatch>(), e => !e.IsErased);
+            Assert.True(hatch.Associative);
+            DxfEntity boundary = Assert.Single(hatch.GetAssociatedObjectsAt(0));
+            Assert.Contains(block, e => !e.IsErased && e.Handle == boundary.Handle);
+        }
+
+        private static CadDocument Open()
+        {
+            CadDocument document = Held();
+            Run(Session(document), "-REFEDIT", P(100, 100), "O", "A");
+            Assert.NotNull(document.RefEdit);
+            return document;
+        }
+
+        private static DxfLine Line(CadDocument document, double length, double height) =>
+            Assert.Single(document.ModelSpace.Block.OfType<DxfLine>(), l =>
+                !l.IsErased
+                && Math.Abs(l.EndPoint.DistanceTo(l.StartPoint) - length) < 1E-6
+                && Math.Abs(l.StartPoint.Y - height) < 1E-6
+            );
+
+        [Fact]
+        public void TheWorkingSetOfARefEdit_IsTiedAsItsBlockIs()
+        {
+            CadDocument document = Open();
+
+            AssertTied(document, document.ModelSpace.Block, 100, 50);
+
+            Run(Session(document), "MOVE", new[] { Line(document, 200, 100).Handle }, Enter, P(0, 0), P(0, 40));
+            DxfLine measured = Line(document, 50, 200);
+            Run(Session(document), "SCALE", new[] { measured.Handle }, Enter, P(0, 200), "1.2");
+
+            AssertTied(document, document.ModelSpace.Block, 140, 60);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ARefEditClosed_LeavesTheBlockTied(bool moved)
+        {
+            CadDocument document = Open();
+
+            if (moved)
+            {
+                Run(Session(document), "MOVE", new[] { Line(document, 200, 100).Handle }, Enter, P(0, 0), P(0, 40));
+                DxfLine measured = Line(document, 50, 200);
+                Run(Session(document), "SCALE", new[] { measured.Handle }, Enter, P(0, 200), "1.2");
+            }
+
+            Run(Session(document), "REFCLOSE", "S");
+
+            DxfBlockTableRecord holder = document.Database.BlockTable["HOLDER"];
+            AssertTied(document, holder, moved ? 140 : 100, moved ? 60 : 50);
+            Assert.All(document.ModelSpace.Block.Where(e => !e.IsErased), e => Assert.IsType<DxfBlockReference>(e));
+        }
+
+        [Fact]
+        public void AnArrayOfTheWorkingSetEdited_IsSavedAsItWasLeft()
+        {
+            CadDocument document = Open();
+            DxfBlockReference array = Assert.Single(document.ModelSpace.Block.OfType<DxfBlockReference>(), e =>
+                !e.IsErased && CadArrays.Find(document.Database, e) != null
+            );
+
+            Run(Session(document), "ARRAYEDIT", new[] { array.Handle }, "I", "40", "4", "X");
+            Run(Session(document), "REFCLOSE", "S");
+
+            DxfBlockTableRecord holder = document.Database.BlockTable["HOLDER"];
+            AssertTied(document, holder, 100, 50);
+            DxfBlockReference saved = Assert.Single(holder.OfType<DxfBlockReference>(), e => !e.IsErased);
+            Assert.Equal(4, saved.BlockTableRecord.OfType<DxfBlockReference>().Count(e => !e.IsErased));
+        }
+
+        [Fact]
+        public void ARefEditOfAScaledReference_SavesTheArrayOnItsPathStill()
+        {
+            CadDocument document = Held();
+            string placed = Assert.Single(document.ModelSpace.Block.OfType<DxfBlockReference>()).Handle;
+            Run(Session(document), "SCALE", new[] { placed }, Enter, P(0, 0), "2");
+
+            Run(Session(document), "-REFEDIT", P(200, 200), "O", "A");
+            Assert.NotNull(document.RefEdit);
+            Run(Session(document), "REFCLOSE", "S");
+
+            AssertTied(document, document.Database.BlockTable["HOLDER"], 100, 50);
+        }
+
+        [Fact]
+        public void ARefEditDiscarded_LeavesTheBlockAsItWas_AndUndoAndRedoTakeItThrough()
+        {
+            CadDocument document = Held();
+            string before = document.Database.ToText();
+            Run(Session(document), "-REFEDIT", P(100, 100), "O", "A");
+            Run(Session(document), "MOVE", new[] { Line(document, 200, 100).Handle }, Enter, P(0, 0), P(0, 40));
+
+            Run(Session(document), "REFCLOSE", "D");
+
+            AssertTied(document, document.Database.BlockTable["HOLDER"], 100, 50);
+            Assert.All(document.ModelSpace.Block.Where(e => !e.IsErased), e => Assert.IsType<DxfBlockReference>(e));
+
+            while (document.CanUndo && document.Database.ToText() != before)
+            {
+                Assert.True(document.Undo());
+            }
+
+            Assert.Equal(before, document.Database.ToText());
+
+            while (document.CanRedo)
+            {
+                Assert.True(document.Redo());
+            }
+
+            AssertTied(document, document.Database.BlockTable["HOLDER"], 100, 50);
+        }
+    }
+}
