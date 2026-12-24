@@ -501,6 +501,12 @@ namespace OpenCAD2D
         /// <summary>Writes the words an edit ended with, one undo step, where they differ from what was there; false where nothing was written.</summary>
         private static bool WriteEdit(CadCommandContext c, DxfEntity entity, CadInPlaceEdit edit, string words)
         {
+            // Before the box is asked for changes: where a refused mask was all of them, there is no edit and no undo step.
+            if (entity is DxfMText masked)
+            {
+                LeaveOutARefusedMask(c, masked.BackgroundFill, edit);
+            }
+
             bool boxChanged = edit.Kind == CadInPlaceKind.MText && edit.ChangesBox;
 
             if ((string.Equals(words, edit.Value, StringComparison.Ordinal) && !boxChanged) || words.Length == 0)
@@ -816,6 +822,19 @@ namespace OpenCAD2D
                         exception
                     );
                 }
+            }
+        }
+
+        /// <summary>
+        /// Takes out of an edit the mask of an MTEXT with none in a drawing that gives no new one, a DXF of R2000, and says so
+        /// in the words Properties refuses it with: the words and the box are written all the same.
+        /// </summary>
+        internal static void LeaveOutARefusedMask(CadCommandContext c, bool masked, CadInPlaceEdit edit)
+        {
+            if (edit.NewMask?.UseMask == true && !masked && !c.Database.File.TakesTrueColours)
+            {
+                c.Write("A DXF older than R2004 (AC1018) has no background of an MTEXT.");
+                edit.NewMask = null;
             }
         }
 

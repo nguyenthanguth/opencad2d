@@ -30,6 +30,12 @@ read from a drawing older than R2010) and a table's block reference groups, as A
 
 **FIXED.** REFEDIT of a block keeps its associative arrays, dimensions and hatches tied while it is edited and after it is saved: an array in the working set was a plain block reference, and a dimension or hatch of the block was left tied to nothing by a save.
 
+**FIXED.** In a drawing opened from a DXF of AutoCAD 2000, the mask behind an MTEXT is set off in Properties, and MATCHPROP
+changes or takes it off too. That drawing gives a text without a mask no new one: Properties, TEXTEDIT and MTEXT say so.
+A layout of a template or of another drawing, with a layer's colour, transparency or plot style set for a viewport, is now
+copied into a drawing that cannot keep it: the colour as the nearest of the index, the transparency (none in AutoCAD 2000)
+and the plot style (none in a drawing plotted by colour) left out.
+
 **FIXED.** True colours and colour book names of table cells and table styles are kept in a DWG of every version; they were lost on saving.
 
 **FIXED.** Drawings with an empty 3D solid, or with a constraint dimension in a block, open in AutoCAD 2021 after being saved here in an older version; AutoCAD refused some of these files. An empty solid an older version cannot hold is left out, and the command line says so.

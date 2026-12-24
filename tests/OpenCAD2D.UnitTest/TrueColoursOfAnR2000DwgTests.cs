@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using GeometryHelper.Dwg;
@@ -179,6 +180,108 @@ namespace OpenCAD2D.UnitTest
             Assert.False(on.Succeeded);
             Assert.Equal("A DXF older than R2004 (AC1018) has no background of an MTEXT.", on.Message);
             Assert.False(((DxfMText)document.FindEntity(plain.Handle)).BackgroundFill);
+        }
+
+        /// <summary>A DXF of R2000 with an MTEXT "Plate" on a mask and an MTEXT "Bolt" without one.</summary>
+        private static CadDocument MaskedDxf(out string masked, out string plain)
+        {
+            var made = new DxfDatabase("AC1027");
+            var words = new DxfMText { Contents = "Plate", TextHeight = 5 };
+            made.ModelSpace.AppendEntity(words);
+            words.BackgroundFill = true;
+            var bare = new DxfMText { Contents = "Bolt", TextHeight = 5 };
+            made.ModelSpace.AppendEntity(bare);
+            masked = words.Handle;
+            plain = bare.Handle;
+
+            using (var stream = new MemoryStream())
+            {
+                DwgWriter.Write(made, stream, "AC1015");
+                stream.Position = 0;
+                return CadDocument.From(DxfDatabase.Parse(DwgReader.Open(stream).ToText()), "old.dxf");
+            }
+        }
+
+        private static bool Masked(CadDocument document, string handle) =>
+            ((DxfMText)document.FindEntity(handle)).BackgroundFill;
+
+        [Fact]
+        public void TheMaskSetOffInAnR2000Dxf_IsGivenBackByUndo_AndSetOffAgainByRedo()
+        {
+            CadDocument document = MaskedDxf(out string masked, out _);
+
+            Assert.True(CadPropertyEditor.Set(document, new[] { masked }, "Background mask", "No").Succeeded);
+            Assert.True(document.Undo());
+            Assert.True(Masked(document, masked));
+            Assert.True(document.Redo());
+            Assert.False(Masked(document, masked));
+        }
+
+        [Fact]
+        public void ANewMaskOverTwoMTextsOfAnR2000Dxf_IsRefused_WithNoUndoStep()
+        {
+            CadDocument document = MaskedDxf(out string masked, out string plain);
+            string before = document.Database.ToText();
+
+            CadEditResult result = CadPropertyEditor.Set(document, new[] { masked, plain }, "Background mask", "Yes");
+
+            Assert.False(result.Succeeded);
+            Assert.Equal(before, document.Database.ToText());
+            Assert.False(document.Undo());
+        }
+
+        // AutoCAD 2021's MATCHPROP takes the mask off a text of such a drawing, as Properties does.
+        [Fact]
+        public void MatchProp_InAnR2000Dxf_TakesTheMaskOffAsTheSourceHasNone()
+        {
+            CadDocument document = MaskedDxf(out string masked, out string plain);
+
+            Run(Session(document), "MATCHPROP", new[] { plain }, new[] { masked }, Enter);
+
+            Assert.False(Masked(document, masked));
+        }
+
+        [Fact]
+        public void MatchProp_InAnR2000Dxf_GivesNoNewMask_AndKeepsTheRest()
+        {
+            CadDocument document = MaskedDxf(out string masked, out string plain);
+
+            Run(Session(document), "MATCHPROP", new[] { masked }, new[] { plain }, Enter);
+
+            Assert.False(Masked(document, plain));
+        }
+
+        [Fact]
+        public void ANewMaskOfTheMTextEditorInAnR2000Dxf_IsToldInWords_AndRecordsNothing()
+        {
+            CadDocument document = MaskedDxf(out _, out string plain);
+            string before = document.Database.ToText();
+            CadCommandSession session = Run(Session(document), "TEXTEDIT", new[] { plain });
+            CadInPlaceEdit edit = session.Prompt.InPlace;
+            edit.NewMask = new CadMTextMask(true, 1.5, true, null);
+
+            session.Feed(edit.Value);
+            session.Escape();
+
+            Assert.Contains(session.History, line => line.Contains("has no background of an MTEXT"));
+            Assert.Equal(before, document.Database.ToText());
+            // TEXTEDIT keeps a step with nothing in it where nothing was written, mask or none.
+            Assert.Empty(document.NextUndo?.Records ?? Array.Empty<CadEditRecord>());
+        }
+
+        [Fact]
+        public void ANewMTextWithAMaskInAnR2000Dxf_IsWrittenWithoutIt_AndToldInWords()
+        {
+            CadDocument document = MaskedDxf(out _, out _);
+            CadCommandSession session = Run(Session(document), "MTEXT", new GeoPoint2(0, 100), new GeoPoint2(50, 80));
+            CadInPlaceEdit edit = session.Prompt.InPlace;
+            edit.NewMask = new CadMTextMask(true, 1.5, true, null);
+
+            session.Feed("Washer");
+
+            Assert.Contains(session.History, line => line.Contains("has no background of an MTEXT"));
+            DxfMText made = document.Database.ModelSpace.OfType<DxfMText>().Single(t => t.Contents == "Washer");
+            Assert.False(made.BackgroundFill);
         }
 
         [Fact]

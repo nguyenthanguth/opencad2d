@@ -1234,6 +1234,7 @@ namespace OpenCAD2D
                 edit.NewAnnotative ?? (record != null && record.Annotative == DxfAnnotativeStates.True)
                     ? CurrentScale(c.Database, c.Space.IsModel)
                     : null;
+            LeaveOutARefusedMask(c, false, edit);
             c.Apply(null, s =>
             {
                 var text = new DxfMText

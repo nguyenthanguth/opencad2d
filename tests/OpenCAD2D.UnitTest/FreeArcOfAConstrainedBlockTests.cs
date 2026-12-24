@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper.Dxf;
@@ -77,6 +78,81 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Contains(session.History, line => line.Contains(Told));
             Assert.Equal(before, document.Database.ToText());
+            Assert.Null(document.NextUndo);
+        }
+
+        /// <summary>Adds an INSERT of B, a rectangle 100 x 50 with W along its bottom, whose handle sorts before the slot's.</summary>
+        private static CadDocument SlotAndRectangle(out string rectangle, out string slot)
+        {
+            CadDocument made = Slot(out slot);
+            DxfDatabase db = made.Database;
+            var block = new DxfBlockTableRecord { Name = "B" };
+            db.BlockTable.Add(block);
+            var outline = new DxfPolyline { Closed = true };
+            outline.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
+            outline.AddVertexAt(1, new GeoPoint2(100, 0), 0, 0, 0);
+            outline.AddVertexAt(2, new GeoPoint2(100, 50), 0, 0, 0);
+            outline.AddVertexAt(3, new GeoPoint2(0, 50), 0, 0, 0);
+            block.AppendEntity(outline);
+
+            foreach (int side in new[] { 0, 1, 2, 3 })
+            {
+                block.AddGeometricConstraint(
+                    side % 2 == 1 ? DxfGeometricConstraintType.Vertical : DxfGeometricConstraintType.Horizontal,
+                    DxfConstraintReference.Segment(outline, side)
+                );
+            }
+
+            block.AddHorizontalConstraintParameter(
+                "W",
+                string.Empty,
+                DxfConstraintReference.Vertex(outline, 0),
+                DxfConstraintReference.Vertex(outline, 1),
+                -20
+            );
+            db = DxfDatabase.Parse(db.ToText());
+            var placed = new DxfBlockReference(new GeoPoint3(0, 200, 0), db.BlockTable["B"]);
+            db.ModelSpace.AppendEntity(placed);
+            rectangle = placed.Handle;
+            return CadDocument.From(db, "slot.dxf");
+        }
+
+        [Fact]
+        public void OfTwoInsertsInProperties_OneRefused_NeitherIsChanged()
+        {
+            CadDocument document = SlotAndRectangle(out string rectangle, out string slot);
+            Assert.True(CadDynamicBlocks.SetProperty(document, new[] { rectangle }, "W", "150").Succeeded);
+            Assert.True(document.Undo());
+            string before = document.Database.ToText();
+
+            foreach (string[] handles in new[] { new[] { rectangle, slot }, new[] { slot, rectangle } })
+            {
+                CadEditResult result = CadDynamicBlocks.SetProperty(document, handles, "W", "150");
+
+                Assert.False(result.Succeeded);
+                Assert.Contains(Told, result.Message);
+                Assert.Equal(before, document.Database.ToText());
+                Assert.False(document.Undo());
+            }
+        }
+
+        [Fact]
+        public void AValueSetByAnEditOfTheMcpServer_IsRefusedInWords_AndChangesNothing()
+        {
+            CadDocument document = Slot(out string insert);
+            string before = document.Database.ToText();
+
+            Exception refused = Assert.ThrowsAny<Exception>(() =>
+                CadMake.Run(
+                    document,
+                    "set_dynamic_property",
+                    new CadMakeArgs().Set("handles", new[] { insert }).Set("name", "W").Set("value", "150")
+                )
+            );
+
+            Assert.Contains(Told, refused.Message);
+            Assert.Equal(before, document.Database.ToText());
+            Assert.False(document.Undo());
         }
 
         [Fact]
