@@ -148,7 +148,7 @@ namespace OpenCAD2D
                         true,
                         0,
                         2047,
-                        s => ReadDrawingIntVariable(s.Document.Database, "ISOLINES", 4, 4, 0, 2047),
+                        s => CadSolids.IsolinesOf(s.Document.Database),
                         (c, v) => WriteDrawingIntVariable(c.Database, "ISOLINES", v, null),
                         "ISOLINES"
                     )

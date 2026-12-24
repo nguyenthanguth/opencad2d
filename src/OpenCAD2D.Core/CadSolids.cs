@@ -425,11 +425,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Reads the bodies of a drawing just opened, those of every block, and says which of them are not drawn whole. A DXF
-        /// keeps no ISOLINES, and AutoCAD 2021 reads one at 8: a DXF with a 3DSOLID or a BODY and no ISOLINES of its own is
-        /// given that 8.
+        /// Reads the bodies of a drawing just opened, those of every block, and says which of them are not drawn whole.
         /// </summary>
-        internal static IReadOnlyList<string> Opened(DxfDatabase database, bool dxf, CancellationToken stop)
+        internal static IReadOnlyList<string> Opened(DxfDatabase database, CancellationToken stop)
         {
             var bodies = new List<DxfUnknownEntity>();
 
@@ -451,16 +449,6 @@ namespace OpenCAD2D
             if (bodies.Count == 0)
             {
                 return Array.Empty<string>();
-            }
-
-            if (
-                dxf
-                && database.Variable("ISOLINES") == null
-                && CadCommands.CanWriteDictionaryVariable(database)
-                && bodies.Exists(b => b.DxfName == "3DSOLID" || b.DxfName == "BODY")
-            )
-            {
-                database.Isolines = 8;
             }
 
             var lost = new SortedDictionary<string, int>(StringComparer.Ordinal);

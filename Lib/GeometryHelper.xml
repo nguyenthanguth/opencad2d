@@ -47731,6 +47731,9 @@
             null where <c>CECOLOR</c> is an index colour.
             </summary>
         </member>
+        <member name="F:GeometryHelper.Dwg.DwgDrawing.Isolines">
+            <summary>The <c>ISOLINES</c> of the DWG the drawing was opened from, for a header that gives none; null for none.</summary>
+        </member>
         <member name="P:GeometryHelper.Dwg.DwgDrawing.Version">
             <summary>The version the file names, <c>$ACADVER</c>.</summary>
         </member>
@@ -48489,6 +48492,15 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgBookColour.#ctor(System.UInt64,System.Int32)">
             <summary>A colour of the book at <paramref name="book"/>, <paramref name="index"/> where the book is not there.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dwg.DwgStandardMaterial">
+            <summary>The material ByBlock or Global of an entity, which a DWG gives as a flag: the transcoder writes the handle of its object.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgStandardMaterial.Name">
+            <summary>The name of the material.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgStandardMaterial.#ctor(System.String)">
+            <summary>The material of that <paramref name="name"/>.</summary>
         </member>
         <member name="T:GeometryHelper.Dwg.DwgLinetypeIndex">
             <summary>
@@ -51482,11 +51494,14 @@
         <member name="M:GeometryHelper.Dwg.DwgSat.AngleOf(System.Double[],System.Double[],System.Double,System.Double[],System.Double,System.Double[])">
             <summary>The angle of a point on an ellipse from its major axis, in [-pi, pi): a point on the axis behind the centre is -pi.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgSat.Snap(System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token},System.Int32,System.Double@,System.Double@)">
+        <member name="M:GeometryHelper.Dwg.DwgSat.Snap(System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token},System.Int32,System.Double,System.Double@,System.Double@)">
             <summary>
             Sets a parameter that lies at a bound of the curve to the bound itself (the bounds are the pair of an <c>I</c> or an
             <c>F</c> and its value that end the curve's values, from <paramref name="at"/>): the angle of a vertex is a few
-            1E-15 off where the curve starts, and AutoCAD gives the edge the curve's own bound.
+            1E-15 off where the curve starts, and AutoCAD gives the edge the curve's own bound. On a closed curve of a
+            <paramref name="turn"/> both are first moved by whole turns to where its lower bound begins one: the circle of a spline
+            turned by 359 degrees goes from -6.283 to -0.017, and with an edge from 0 to 6.266 on it the solid was cut to a
+            twentieth of its volume.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgSat.Dated(System.Collections.Generic.List{System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token}})">
@@ -51581,12 +51596,13 @@
             where the SAB holds a record, a subtype or a value the grammars do not place.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgSat.ToSat(System.Byte[],GeometryHelper.Dxf.AcisFormat)">
+        <member name="M:GeometryHelper.Dwg.DwgSat.ToSat(System.Byte[],GeometryHelper.Dxf.AcisFormat,System.Boolean)">
             <summary>
             The SAT of the SAB in <paramref name="sab"/> in the form of <paramref name="form"/>: its head's version and flags
             those of the form, and the records given the numbers the form has, a coedge's of the binary form out and a vertex's
             in or out. A form of null leaves the SAB as it is (the SAT AutoCAD writes of a DWG's). Null where the SAB holds a
-            record the grammars do not place or is of a version whose records are not known.
+            record the grammars do not place or is of a version whose records are not known. With <paramref name="cached"/> a
+            sweep or a loft going below R2010 is written as the surface that approximates it, else it is null.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgSat.Print(System.Collections.Generic.List{System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token}},System.Int32,System.Int32,System.Int32,System.Int32,System.Collections.Generic.List{System.String},System.Collections.Generic.List{System.Double},System.Boolean)">
@@ -51701,7 +51717,7 @@
             whose records are not known.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgSat.ToSat(System.Collections.Generic.IReadOnlyList{System.String},GeometryHelper.Dxf.AcisFormat)">
+        <member name="M:GeometryHelper.Dwg.DwgSat.ToSat(System.Collections.Generic.IReadOnlyList{System.String},GeometryHelper.Dxf.AcisFormat,System.Boolean)">
             <summary>
             The SAT in <paramref name="lines"/> in the form of <paramref name="form"/>, another version of the modeler's text:
             the head's version and flags the form's, a vertex's number in or out. Null where the SAT holds what the grammars do
@@ -51760,7 +51776,7 @@
         <member name="M:GeometryHelper.Dwg.DwgSat.FirstValue(System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token})">
             <summary>The index of a record's first value: past the parts of its name.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgSat.Adjust(System.Collections.Generic.List{System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token}},System.Int32,GeometryHelper.Dxf.AcisFormat)">
+        <member name="M:GeometryHelper.Dwg.DwgSat.Adjust(System.Collections.Generic.List{System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token}},System.Int32,GeometryHelper.Dxf.AcisFormat,System.Boolean)">
             <summary>
             Gives the records the numbers the form has and the version they come from has not, or takes out those it has not: a
             coedge's (a whole number after the face, in the SAB of R2013) and a vertex's (a whole number after its edge, from
@@ -51768,15 +51784,42 @@
             end of it, which AutoCAD writes for most; a vertex of a closed edge has 0, where AutoCAD gives 2 to the seam of a swept
             surface. ACIS 4.00 comes in as the records of R2004 (its vertices numbered 2 from R2007) and goes out as them less the
             header, the history and what is left of the edges (<c>Lower</c>). False where the version is one whose records are not
-            known.
+            known, and where the records are not laid out as those of the version are (a file cut short or broken): the body is
+            then left out and named, and the drawing is written.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgSat.Splines(System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token},System.Int32,System.Int32)">
+        <member name="M:GeometryHelper.Dwg.DwgSat.Splines(System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token},System.Int32,System.Int32,System.Boolean)">
             <summary>
             Gives the splines of a record the form of another version of the modeler, one step at a time: R2004 (0), R2007 (1) and
             R2010 and later (2) each name and hold the curves and surfaces of a spline their own way. False where a spline of the
-            record has no form in the other version that is known (a curve of intersection of two surfaces, a cylinder swept along
-            a curve).
+            record has no form in the other version that is known (a loft or a sweep of R2010's own kind turned back).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgSat.Cached(System.Collections.Generic.List{System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token}},GeometryHelper.Dxf.AcisFormat)">
+            <summary>
+            Writes each sweep and loft of the records going below R2010 as the exact spline surface it holds. A record names a
+            subtype before it by its number (<c>ref 4</c>), those within others counted, and a sweep takes the curves of its
+            profile and path with it: the numbers after it are given again, and a curve that is gone is written whole where it
+            is named first (AutoCAD 2021 ends on opening a drawing whose numbers name another subtype). False where a sweep or
+            a loft holds no surface, or a number names nothing before it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgSat.Cached(System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token},System.Collections.Generic.Dictionary{System.Int64,System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token}},System.Double@)">
+            <summary>
+            Writes each sweep and loft of a record going below R2010, which have no such surfaces, as the exact spline
+            surface they hold, as AutoCAD 2021 saves them down: the surface that approximates them, its lists and its own
+            bounds. False where one holds no surface. The subtypes that go with it are put in <paramref name="gone"/> by number, and
+            <paramref name="fit"/> is raised to how far the surface may be from the sweep or loft.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgSat.Loosen(System.Collections.Generic.List{System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token}},System.Double,System.Boolean)">
+            <summary>
+            Makes each edge that lies off the surface of a face, where that only comes near the sweep or loft it was, a tolerant
+            one with its coedges and vertices, as AutoCAD 2021 does: the lower part of a pipe along a helix cut off by a box is
+            else the whole pipe, with nothing said. The tolerance is how far the edge is off, at most the fit of the surface: the
+            circles of a loft of three are 5.0E-4 and 6.3E-4 off (3.7E-4 and 4.6E-4 in AutoCAD's own save). An edge within 1E-6,
+            the tolerance of the data, stays as it is.
+            R2004 gives a tolerant vertex its tolerance (<paramref name="measured"/>), later versions work it out again (-1).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgSat.LoftNumber(System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token},System.Boolean)">
@@ -51797,7 +51840,8 @@
             <summary>
             Between the forms of R2004 and R2007: the names of the exact curve and surface and the parametric curve of intersection
             change (exactcur, exactsur, parcur, exppc to exact_int_cur, exact_spl_sur, par_int_cur, exp_par_cur), the first and the
-            third hold a whole number of nought before what they ended with, the surface the number 22600 at its head and a
+            third hold a whole number of nought before what they ended with, as a curve of intersection of two surfaces (surfintcur,
+            int_int_cur) holds one at its end, the surface the number 22600 at its head and a
             word that says it is unextended at its tail, and a helix (helixintcur, helix_int_cur) the axis it rises along and
             the two surfaces and two parameter curves it has none of. False for the others, whose forms are not known.
             </summary>
@@ -51843,6 +51887,27 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgSat.PutText(System.Collections.Generic.List{System.Byte},System.String)">
             <summary>A text: tag 0x07 (1-byte length), 0x08 (2-byte length), or 0x09 (4-byte length past 65535).</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgSat.Acis4Turn">
+            <summary>The surface <c>rotsur</c> of ACIS 4.00: the curve, a point of the axis and its direction, the four bounds and the six lists.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dwg.DwgSat.Profile">
+            <summary>A curve as a surface takes it along u or v: degree, closure, distinct knots, points and weights (null where all are one).</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgSat.Profile.Fit">
+            <summary>The fit tolerance AutoCAD writes of the exact surface: 1e-6, and 1e-8 of an ellipse.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgSat.TurnToSurface(System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token})">
+            <summary>
+            Gives each <c>rotsur</c> of a record read of ACIS 4.00 the spline surface ASM holds, in place of its bounds; false
+            for one whose curve is neither an exact spline nor an ellipse, or is named by reference.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgSat.SurfaceToBounds(System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token})">
+            <summary>
+            Turns each <c>rotsur</c> and <c>sumsur</c> of a record that holds its spline surface into the form of ACIS 4.00: the
+            bounds of the surface's knots and its lists in place of the surface; false where it is not laid out so.
+            </summary>
         </member>
         <member name="T:GeometryHelper.Dwg.DwgSummaryInfo">
             <summary>
@@ -52245,7 +52310,7 @@
             The bytes from <paramref name="length"/> on are not DXF.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgTranscoder.ToDxfBuffer(System.Byte[],System.Int32@,GeometryHelper.Dxf.DxfColor@,System.Collections.Generic.HashSet{System.UInt64}@,System.Collections.Generic.List{GeometryHelper.Dwg.DwgRawObject}@,System.Collections.Generic.IReadOnlyDictionary{System.String,System.Int32}@,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Threading.CancellationToken)">
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.ToDxfBuffer(System.Byte[],System.Int32@,GeometryHelper.Dxf.DxfColor@,System.Collections.Generic.HashSet{System.UInt64}@,System.Collections.Generic.List{GeometryHelper.Dwg.DwgRawObject}@,System.Collections.Generic.IReadOnlyDictionary{System.String,System.Int32}@,System.Int32@,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Threading.CancellationToken)">
             <summary>
             The DXF of the DWG in <paramref name="file"/> as <see cref="M:GeometryHelper.Dwg.DwgTranscoder.ToDxfBuffer(System.Byte[],System.Int32@,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Threading.CancellationToken)"/>
             makes it, also returning the true-colour <c>CECOLOR</c> and the handles of objects the file held whose types are not
@@ -53136,6 +53201,9 @@
         </member>
         <member name="P:GeometryHelper.Dxf.AcisFrameEdge.Piece">
             <summary>The curve, run as the edge runs; null for an edge of no curve (a vertex alone) and for one not read.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisFrameEdge.Record">
+            <summary>The place of the edge's record in the data.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.AcisFrameFace">
             <summary>A face of a body: its surface and its loops.</summary>
@@ -60459,7 +60527,7 @@
             <exception cref="T:System.InvalidOperationException">Thrown when set in a file with no variables of the OBJECTS section to hold it.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Isolines">
-            <summary>Gets or sets how many lines a curved face of a body is drawn with (ISOLINES), as AutoCAD's <c>Isolines</c>: 0 to 2047; 4 where the drawing gives none.</summary>
+            <summary>Gets or sets how many lines a curved face of a body is drawn with (ISOLINES), as AutoCAD's <c>Isolines</c>: 0 to 2047; 8 where the drawing gives none, as AutoCAD 2021 opens a DXF (no DXF it writes holds the variable; a DWG does).</summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the value set is not from 0 to 2047.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when set in a file with no variables of the OBJECTS section to hold it.</exception>
         </member>
@@ -60653,7 +60721,9 @@
             bound in its turn; one overlaid is left out, as a drawing that references this one does not see it. The drawing
             given is left as it is: it is copied, and the copy renamed. Every entity is checked before anything is written, as
             <c>Insert</c> checks it, and a body this drawing's version cannot be given is left out as there:
-            <see cref="P:GeometryHelper.Dxf.DxfDatabase.CopyWarnings"/> says which.
+            <see cref="P:GeometryHelper.Dxf.DxfDatabase.CopyWarnings"/> says which. The bound block has no <see cref="P:GeometryHelper.Dxf.DxfBlockTableRecord.Units"/>, whatever the
+            reference gave it: a reference in millimetres attached and bound in AutoCAD 2021 leaves a block of no unit, while
+            the blocks it brought keep their own.
             </para>
             </remarks>
             <param name="xrefBlock">The block of the external reference, of this drawing.</param>
@@ -74828,6 +74898,12 @@
             only the nearest index in group 62 as AutoCAD 2021 does. Cleared whenever <c>$CECOLOR</c> is set via header or index.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.DwgIsolines">
+            <summary>
+            The <c>ISOLINES</c> of the header of the DWG the drawing was opened from, which no DXF AutoCAD writes holds: kept
+            beside the text, told where the drawing sets none and written to a DWG again. Null for a drawing not of a DWG.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Open(System.String)">
             <summary>
             Opens a DXF file from a path.
@@ -82295,7 +82371,7 @@
             R2013 and later, which reject a file whose entity holds text.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.TurnBody(System.Byte[],System.Collections.Generic.List{System.String},GeometryHelper.Dxf.AcisFormat,System.Byte[]@,System.Collections.Generic.List{System.String}@)">
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.TurnBody(System.Byte[],System.Collections.Generic.List{System.String},GeometryHelper.Dxf.AcisFormat,System.Byte[]@,System.Collections.Generic.List{System.String}@,System.Boolean)">
             <summary>
             The ACIS data of a body in another form, its records turned one for one: the SAB of the SAT lines where the form is
             binary, else the SAT lines of the SAB or of the SAT of another version of the modeler. Both are null where the
@@ -82307,6 +82383,8 @@
             <param name="to">The form asked for.</param>
             <param name="bytes">The SAB, where the form is binary.</param>
             <param name="made">The SAT lines, where the form is text.</param>
+            <param name="cached">Whether a sweep or a loft the version has no surface for is written as the surface that
+            approximates it: for a DWG, which holds its bodies in the form of its own version.</param>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.IsVersionOf(System.Collections.Generic.List{System.String},System.Int32)">
             <summary>Whether the first line of SAT data names the version of the modeler: its first whole number.</summary>
@@ -82570,6 +82648,15 @@
             Picks the records the version cannot hold, and the tables it holds in another form: the visual styles unless the
             versions both are R2013 or later, whose form is one; the history of a solid before R2007 and the context data of a
             text before R2010; a body in binary before R2013; and a table on the other side of R2007.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.SplineInHistory">
+            <summary>
+            Whether the history of a solid holds a spline (a profile, a path or a section of a loft: group 92 or 93 of 36, the
+            count of its bits and the bits) as the entity itself in the bits of its version, which R2013 wrote another way.
+            AutoCAD 2021 reads one of R2018 in a drawing of R2007 or R2010 without end, or takes all the memory there is, and
+            one of R2010 in a drawing of R2018 as a spline of no points, so it is left out there. The other entities a history
+            holds (a circle, an ellipse, a polyline, an arc, a helix) have the same bits from R2007 to R2018.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Style(System.Int32)">
