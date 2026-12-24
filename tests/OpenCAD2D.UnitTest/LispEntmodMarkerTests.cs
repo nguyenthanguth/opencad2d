@@ -11,9 +11,9 @@ namespace OpenCAD2D.UnitTest
     {
         public void Dispose() => WaitingRoutines.EndAll();
 
-        private static CadCommandSession NewSession()
+        private static CadCommandSession NewSession(CadDocument document = null)
         {
-            var session = new CadCommandSession(CadDocument.From(CadTemplate.CreateMetric(), "em2f.dxf"));
+            var session = new CadCommandSession(document ?? CadDocument.From(CadTemplate.CreateMetric(), "em2f.dxf"));
 
             // The list without any marker, with the marker AcDbEntity alone, and whole, each with the layer changed to X.
             session.Feed("(command \"_.-LAYER\" \"_N\" \"X\" \"\")");
@@ -55,6 +55,87 @@ namespace OpenCAD2D.UnitTest
             session.Feed(make);
 
             Assert.Equal(Refused, Three(session));
+        }
+
+        [Theory]
+        [InlineData("(command \"_.MLINE\" \"0,0\" \"10,0\" \"10,10\" \"\")")]
+        [InlineData(
+            "(progn (command \"_.CIRCLE\" \"0,0\" \"5\") (command \"_.-HATCH\" \"_P\" \"SOLID\" \"_S\" (entlast) \"\" \"\"))"
+        )]
+        [InlineData("(progn (command \"_.CIRCLE\" \"0,0\" \"5\") (command \"_.REGION\" (entlast) \"\"))")]
+        [InlineData("(command \"_.-TABLE\" \"3\" \"2\" \"20,20\")")]
+        public void ABodyOfItsOwnKind_TakesTheGroupsOfEveryEntityAndNoOthers(string make)
+        {
+            CadCommandSession session = NewSession();
+            session.Feed(make);
+
+            AssertOnlyTheGroupsOfEveryEntity(session);
+        }
+
+        // A mesh and a light come from a file here: entmake makes neither.
+        [Theory]
+        [InlineData(
+            "MESH",
+            "100 AcDbSubDMesh 71 2 72 0 91 0 92 3 10 0 20 0 30 0 10 1 20 0 30 0 10 0 20 1 30 0 93 4 90 3 90 0 90 1 90 2 94 0 95 0 90 0"
+        )]
+        [InlineData("LIGHT", "100 AcDbLight 90 1 1 p 70 2 10 1 20 1 30 0")]
+        public void AMeshAndALightOfAFile_TakeThemSo_AndNoListWithoutTheirMarkers(string type, string body)
+        {
+            string[] groups = body.Split(' ');
+            var text = new System.Text.StringBuilder(
+                "0\nSECTION\n2\nENTITIES\n0\n" + type + "\n5\n100\n100\nAcDbEntity\n8\n0\n"
+            );
+
+            foreach (string group in groups)
+            {
+                text.Append(group).Append('\n');
+            }
+
+            text.Append("0\nENDSEC\n0\nEOF\n");
+            string path = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "em2f_" + Guid.NewGuid().ToString("N") + ".dxf"
+            );
+            System.IO.File.WriteAllText(path, text.ToString());
+            CadCommandSession session;
+
+            try
+            {
+                session = NewSession(CadDocument.From(CadDrawingFile.Open(path), "m.dxf"));
+            }
+            finally
+            {
+                System.IO.File.Delete(path);
+            }
+
+            session.Feed("(setq e (entlast))");
+
+            Assert.Equal("\"" + type + "\"", Ask(session, "(cdr (assoc 0 (entget e)))"));
+            Assert.Equal(Refused, Three(session));
+            AssertOnlyTheGroupsOfEveryEntity(session);
+        }
+
+        private static void AssertOnlyTheGroupsOfEveryEntity(CadCommandSession session)
+        {
+            session.Feed("(setq e (entlast))");
+
+            // One group alone behind the name, as AutoCAD 2021's console answered each (2026-12-25).
+            Assert.Equal(
+                "(\"list\" \"list\" \"list\" \"list\" \"list\" \"list\" \"list\")",
+                Ask(
+                    session,
+                    "(mapcar '(lambda (g) (said (list (cons -1 e) g))) "
+                        + "(list '(38 . 0.0) '(39 . 0.0) '(48 . 1.0) '(60 . 0) '(284 . 0) '(380 . 0) (cons 390 e)))"
+                )
+            );
+            Assert.Equal(
+                "(\"nil\" \"nil\" \"nil\" \"nil\" \"nil\" \"nil\")",
+                Ask(
+                    session,
+                    "(mapcar '(lambda (g) (said (list (cons -1 e) g))) "
+                        + "(list '(440 . 33554559) (assoc 330 (entget e)) '(210 0.0 0.0 1.0) '(92 . 0) '(280 . 0) (cons 360 e)))"
+                )
+            );
         }
 
         [Fact]

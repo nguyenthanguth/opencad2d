@@ -73,11 +73,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = NewSession();
             CadDocument document = session.Document;
 
-            // A drawing made here has no ACAD_PLOTSETTINGS until a page setup is kept; AutoCAD's has one from the start.
-            session.Feed(
-                "(progn (dictadd (namedobjdict) \"ACAD_PLOTSETTINGS\" "
-                    + "(entmakex '((0 . \"DICTIONARY\") (100 . \"AcDbDictionary\")))) (princ))"
-            );
+            // As a routine does in AutoCAD, whose drawings all have the dictionary.
             session.Feed(
                 "(progn (setq d (cdr (assoc -1 (dictsearch (namedobjdict) \"ACAD_PLOTSETTINGS\")))) "
                     + "(dictadd d \"Mine\" (entmakex '("
@@ -92,6 +88,56 @@ namespace OpenCAD2D.UnitTest
             Assert.DoesNotContain("Mine", CadPlotSettings.PageSetupNames(document));
             Assert.True(document.Redo());
             Assert.Contains("Mine", CadPlotSettings.PageSetupNames(document));
+
+            // -PLOT in a layout takes it by its name and plots its sheet.
+            var plots = new System.Collections.Generic.List<object>();
+            session.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "-PLOT")
+                {
+                    plots.Add(e.Payload);
+                    e.Handled = true;
+                }
+            };
+            session.Feed("(setvar \"TILEMODE\" 0)");
+
+            foreach (string line in new[] { "-PLOT", "N", "", "Mine", CadPlotSettings.PdfDevice, "N", "N", "Y" })
+            {
+                session.Feed(line);
+            }
+
+            CadPlotJob plot = Assert.IsType<CadPlotJob>(Assert.Single(plots));
+            Assert.Equal("Mine", plot.Settings.PageSetupName);
+            Assert.Equal("ISO_A4_(210.00_x_297.00_MM)", plot.Settings.Paper.CanonicalName);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void ANewDrawing_HasTheDictionariesOfPageSetupsAndBookColours_AsAutoCadsDo(bool metric)
+        {
+            var session = new CadCommandSession(
+                CadDocument.From(metric ? CadTemplate.CreateMetric() : CadTemplate.CreateImperial(), "em2f.dxf")
+            );
+
+            foreach (string name in new[] { "ACAD_PLOTSETTINGS", "ACAD_COLOR" })
+            {
+                Assert.Equal(
+                    "\"DICTIONARY\"",
+                    Ask(session, "(cdr (assoc 0 (dictsearch (namedobjdict) \"" + name + "\")))")
+                );
+            }
+
+            Assert.Equal(
+                "T",
+                Ask(
+                    session,
+                    "(if (dictadd (cdr (assoc -1 (dictsearch (namedobjdict) \"ACAD_COLOR\"))) \"BOOK$NAME\" "
+                        + "(entmakex '("
+                        + Colour
+                        + " (62 . 3)))) T)"
+                )
+            );
         }
 
         [Theory]

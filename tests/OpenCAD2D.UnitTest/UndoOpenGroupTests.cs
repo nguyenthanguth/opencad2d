@@ -199,5 +199,120 @@ namespace OpenCAD2D.UnitTest
             Assert.NotNull(document.FindEntity("A2"));
             Assert.NotNull(document.FindEntity("A3"));
         }
+
+        // Under UNDO Control One or None no group is offered, so none can be ended there: a group vla-StartUndoMark opened under
+        // one does not stop U.
+        [Fact]
+        public void AGroupOpenedByARoutineUnderControlOne_DoesNotStopU()
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Session(document);
+            Run(session, "UNDO", "C", "O");
+            Run(session, "E", new[] { "A1" }, Enter);
+            Run(session, "(progn (vl-load-com) (vla-StartUndoMark (vla-get-ActiveDocument (vlax-get-acad-object))))");
+
+            Run(session, "U");
+
+            Assert.DoesNotContain(Start, session.History);
+            Assert.NotNull(document.FindEntity("A1"));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void TheOneStepABlockEditIn_AnOpenGroupLeaves_IsTheGroups(bool save)
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Session(document);
+            Run(session, "-BLOCK", "B1", "0,0", new[] { "A3" }, Enter);
+            Run(session, "UNDO", "BE");
+            Run(session, "E", new[] { "A2" }, Enter);
+            Run(session, "-BEDIT", "B1");
+            Run(session, "LINE", "0,0", "5,5", Enter);
+            Run(session, "BCLOSE", save ? "S" : "D");
+            Assert.Null(document.BlockEditor);
+
+            Run(session, "U", "U", "U", "U", "U");
+
+            Assert.Equal(new[] { Start, Must }, Tail(session, 2));
+            Assert.NotNull(document.FindEntity("A2"));
+            Assert.Null(document.FindEntity("A3"));
+
+            Run(session, "UNDO", "E", "U");
+
+            Assert.StartsWith("GROUP", session.History.Last());
+            Assert.Null(document.FindEntity("A3"));
+            Run(session, "U");
+            Assert.NotNull(document.FindEntity("A3"));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void AGroupBegunInTheBlockEditor_StopsUAtTheStepTheCloseLeaves(bool save)
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Session(document);
+            Run(session, "-BLOCK", "B1", "0,0", new[] { "A3" }, Enter);
+            Run(session, "-BEDIT", "B1");
+            Run(session, "LINE", "0,0", "5,5", Enter);
+            Run(session, "UNDO", "BE");
+            Run(session, "LINE", "0,0", "7,7", Enter);
+            Run(session, "BCLOSE", save ? "S" : "D");
+            Assert.Null(document.BlockEditor);
+            int steps = document.UndoPosition;
+
+            // The step the close leaves holds work from before BEgin, so U does not take it until the group is ended.
+            Run(session, "U");
+
+            Assert.Equal(new[] { Start, Must }, Tail(session, 2));
+            Assert.Equal(steps, document.UndoPosition);
+
+            Run(session, "UNDO", "E", "U", "U", "U");
+
+            Assert.NotNull(document.FindEntity("A3"));
+        }
+
+        [Fact]
+        public void TheOneStepAReferenceEditInAnOpenGroupLeaves_IsTheGroups()
+        {
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "ref.dxf");
+            var session = new CadCommandSession(document);
+            Run(session, "LINE", "0,0", "1,0", Enter);
+            Run(session, "-BLOCK", "B1", "0,0", "_L", Enter);
+            Run(session, "-INSERT", "B1", "0,0", "1", "1", "0");
+            Run(session, "LINE", "0,5", "1,5", Enter);
+            string insert = document.Database.ModelSpace.OfType<GeometryHelper.Dxf.DxfBlockReference>().Single().Handle;
+            Run(session, "UNDO", "BE");
+            Assert.Null(document.OpenRefEdit(new[] { insert }, null).Message);
+            Run(session, "LINE", "0,0", "5,5", Enter);
+            Assert.Null(document.CloseRefEdit(true).Message);
+            int before = document.Database.ModelSpace.Count();
+
+            // The edit is the group's one step; what stood before BEgin stays.
+            Run(session, "U", "U", "U");
+
+            Assert.Equal(new[] { Start, Must }, Tail(session, 2));
+            Assert.Equal(before, document.Database.ModelSpace.Count());
+            Assert.NotNull(document.FindEntity(insert));
+        }
+
+        [Theory]
+        [InlineData("SAVE")]
+        [InlineData("SAVEAS")]
+        [InlineData("QSAVE")]
+        public void ASaveInAGroup_IsAStepOfIt(string command)
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = InAGroup(document);
+            Run(session, command);
+            session.Escape();
+
+            Run(session, "U", "U", "U", "U");
+
+            Assert.Equal(new[] { Start, Must }, Tail(session, 2));
+            Assert.Null(document.FindEntity("A1"));
+            Assert.NotNull(document.FindEntity("A2"));
+        }
     }
 }

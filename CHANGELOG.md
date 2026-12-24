@@ -8,14 +8,15 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 Group encountered.` and `Must enter UNDO END to go back further.`, as AutoCAD 2021 does; they took back what was made before
 the group. `BEgin` and `End` with nothing between them are a step (`GROUP`), REDO of a group brings it without the steps U
 had taken from it, and `UNDOMARKS` does not count marks set in an open group. Programs that undo over the remote server,
-Python or MCP are not stopped.
+Python or MCP are not stopped, nor is U under `UNDO Control One`, which offers no End.
 
 **NEW.** `entmake` and `entmakex` make a page setup (`PLOTSETTINGS`) and a book colour (`DBCOLOR`), which `dictadd` puts in
-`ACAD_PLOTSETTINGS` and `ACAD_COLOR`; they were `nil`.
+`ACAD_PLOTSETTINGS` and `ACAD_COLOR`; they were `nil`. A new drawing has the two dictionaries, as AutoCAD's has.
 
 **CHANGED.** `entmod` answers `nil` where AutoCAD 2021 does: any list of a VIEWPORT; the marker `(100 . "AcDbEntity")` alone
 on an MLINE, HATCH, REGION, BODY, mesh, light, table, attribute or attribute definition; a group of their own without its
-marker on the first seven, and `41`, `42`, `44`, `45`, `71`, `72` or `280` so on a DIMENSION. A whole list keeps an
+marker on the first seven (only the groups every entity has, but `440`, and xdata are taken), and `41`, `42`, `44`,
+`45`, `71`, `72` or `280` so on a DIMENSION. A whole list keeps an
 attribute's angle of more than a turn.
 
 **FIXED.** `UNDO Back` inside one AutoLISP routine no longer takes back what the routine made before `UNDO Mark`: after

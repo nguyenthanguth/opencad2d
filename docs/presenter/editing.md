@@ -3821,7 +3821,8 @@ on one line, `LINE LINE` for `UNDO 2`, and `Everything has been undone` follows 
 the next U says `Nothing to undo` until REDO puts a step again, and so does Back (it asks `This will undo everything. OK? <Y>` and says `Nothing to undo`). BEgin makes the
 commands that follow, to End, one group: U takes it whole writing `GROUP` followed by its steps newest-first (`GROUP ARC CIRCLE LINE`), while REDO writes them oldest-first (`GROUP LINE CIRCLE ARC`); U inside an open group takes one step of it, and U, `UNDO <N>` and UNDO Back stop at the group's start: they
 write `Start of Group encountered.` and `Must enter UNDO END to go back further.`, as AutoCAD 2021 does, so nothing made
-before `BEgin` is lost (Ctrl+Z is U and says the same; `UNDO End` lets U go on). A routine that opens a group and ends,
+before `BEgin` is lost (Ctrl+Z is U and says the same; `UNDO End` lets U go on). Under UNDO Control One, where UNDO offers
+no End, a group a routine opened does not stop U. A routine that opens a group and ends,
 fails or is cancelled without `End` leaves it open, a save too; the group is not kept in the file. After U took one `LINE`
 of a group of one and then stopped, REDO says `REDO must immediately follow the U or UNDO command.`; in the group UNDO Back
 goes to a mark set in it, or to its start, and asks nothing, and `UNDOMARKS` does not count the marks set in it. `BEgin` and

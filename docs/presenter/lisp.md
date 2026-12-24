@@ -1141,9 +1141,11 @@ ELLIPSE, XLINE, RAY, MLINE, HATCH, WIPEOUT, LEADER, REGION, solid, BODY, MULTILE
 light or plane surface, where `entmod` still gives the list, as AutoCAD 2021 does:
 `(entmod (list (cons -1 e) '(100 . "AcDbEntity") '(62 . 2)))` changes those, but answers `nil`, as AutoCAD 2021 does, on an
 MLINE, HATCH, REGION, BODY, mesh, light, table, attribute and attribute definition: a list has to have the entity's own
-`100` markers there, or none. An MLINE, HATCH, REGION, BODY, mesh, light or table also answers `nil` to a group of its
-own with no marker ahead of it, as in a list that `vl-remove-if` took the `100` groups out of, and a DIMENSION to `41`,
-`42`, `44`, `45`, `71`, `72` or `280` so given: give `entmod` what `entget` gave, markers and all. `entmod` of a VIEWPORT is
+`100` markers there, or none. With no marker an MLINE, HATCH, REGION, BODY, mesh, light or table takes only the groups
+every entity has (`6`, `8`, `38`, `39`, `48`, `60`, `62`, `67`, `284`, `370`, `380`, `390`, `410`, `420`, `430`) and
+xdata, and answers `nil` to any other (`440` too), as to a list that `vl-remove-if` took the `100` groups out of; a
+DIMENSION answers `nil` to `41`, `42`, `44`, `45`, `71`, `72` or `280` so given. Give `entmod` what `entget` gave,
+markers and all. `entmod` of a VIEWPORT is
 `nil` whatever the list. A whole list keeps an attribute's or attribute definition's `50` as given, 90 radians too; a short
 one turns it to 2.0354, as `entmake` does. On a `HATCH`, as in AutoCAD 2021, header groups (such as `8` and `62`) keep the
 last value while `AcDbHatch` body groups (`52`, `41`, `53`, `40`, and the rest) are first-wins (trailing appended
@@ -1434,8 +1436,8 @@ The angles `51` and `52` of a multiline style are radians in `entget`, `entmake`
 outside), and degrees in the file. Its elements are listed from the highest offset down, a later one first among equal
 offsets. A material's map source (`72`, `77`, `171`, `175`, `179`, `273`) is 0 or 1 here (`nil` otherwise; AutoCAD takes 2 in
 memory). `dictadd` puts a page setup in `ACAD_PLOTSETTINGS`, where PAGESETUP and PLOT list it, and a book colour in
-`ACAD_COLOR`; a drawing made here has neither dictionary until something makes it, where AutoCAD's has both, and a DBCOLOR is
-kept but no entity is coloured by it. VISUALSTYLE, SORTENTSTABLE and FIELD, which AutoCAD 2021
+`ACAD_COLOR`; a new drawing has both dictionaries, as AutoCAD's has (one opened from a file without them has none until
+something makes it), and a DBCOLOR is kept but no entity is coloured by it. VISUALSTYLE, SORTENTSTABLE and FIELD, which AutoCAD 2021
 makes too, and ACDBPLACEHOLDER, which it does not, are `nil`. So is a LAYOUT: AutoCAD 2021 takes one, but the layout it
 makes has no paper space block of its own, and its AUDIT finds the drawing at fault; make a layout with the LAYOUT command.
 

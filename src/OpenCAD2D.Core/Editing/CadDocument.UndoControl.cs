@@ -128,10 +128,12 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets whether UNDO BEgin has opened a group and no step of it is left to take back, nor a mark set in it: U and UNDO stop
-        /// here and say that the group must be ended, as AutoCAD 2021 does, so that nothing from before the group goes.
+        /// here and say that the group must be ended, as AutoCAD 2021 does, so that nothing from before the group goes. Not under
+        /// UNDO Control One, whose UNDO offers no End: a group vla-StartUndoMark opened there holds nothing back.
         /// </summary>
         internal bool IsAtUndoGroupStart =>
             _undoGroup != 0
+            && _undoControl == CadUndoControl.All
             && (_position == 0 || _steps[_position - 1].GroupId != _undoGroup)
             && !(HasGroupUndoMark && HasUndoMarkAtPosition);
 

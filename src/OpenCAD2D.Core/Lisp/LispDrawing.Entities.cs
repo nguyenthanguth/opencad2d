@@ -1733,17 +1733,20 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            // A list of common properties alone, with no (100 . "AcDbEntity"), is answered and changes nothing on the kinds of
-            // entity that came after R12: AutoCAD 2021 gives the list for (entmod (list (cons -1 spline) '(62 . 2))) and leaves the
-            // spline's colour, where it recolours a LINE, a CIRCLE or an INSERT so.
-            if (NeedsEntityMarker(item.Type) && given.TrueForAll(p => IsCommonGroup(p.Key)))
-            {
-                return list;
-            }
-
             if (RefusedByMarkers(item.Type, given))
             {
                 return null;
+            }
+
+            // A list of common properties alone, with no (100 . "AcDbEntity"), is answered and changes nothing on the kinds of
+            // entity that came after R12: AutoCAD 2021 gives the list for (entmod (list (cons -1 spline) '(62 . 2))) and leaves the
+            // spline's colour, where it recolours a LINE, a CIRCLE or an INSERT so.
+            if (
+                NeedsEntityMarker(item.Type)
+                && given.TrueForAll(p => IsCommonGroup(p.Key) || (HasBodyOfItsOwn(item.Type) && IsOfEveryEntity(p.Key)))
+            )
+            {
+                return list;
             }
 
             // A multiline attribute's lines are changed apart from the attribute: their groups repeat its codes.
@@ -2133,9 +2136,10 @@ namespace OpenCAD2D.Lisp
                     or "PLANESURFACE";
 
         // Whether AutoCAD 2021 answers nil to a list for its subclass markers (console, 2026-12-25). A VIEWPORT is not changed
-        // by any list. Of an MLINE, a HATCH, a REGION, a BODY, a MESH, a light and a table, and of a block's attribute and its
-        // definition, the marker (100 . "AcDbEntity") alone is no list of the entity; and the first seven are not changed by a
-        // group of their own kind with no marker ahead of it, as of a DIMENSION the groups 41, 42, 44, 45, 71, 72 and 280.
+        // by any list. Of an entity with a body of its own, and of a block's attribute and its definition, the marker
+        // (100 . "AcDbEntity") alone is no list of the entity. With no marker an entity with a body of its own takes the groups
+        // every entity has and xdata, not a transparency (440) nor any other group; a DIMENSION takes none of 41, 42, 44, 45,
+        // 71, 72 and 280.
         private static bool RefusedByMarkers(string type, List<KeyValuePair<int, object>> given)
         {
             if (type == "VIEWPORT")
@@ -2143,7 +2147,7 @@ namespace OpenCAD2D.Lisp
                 return true;
             }
 
-            bool body = type is "MLINE" or "HATCH" or "REGION" or "BODY" or "MESH" or "LIGHT" or "ACAD_TABLE";
+            bool body = HasBodyOfItsOwn(type);
 
             if (given.Exists(p => p.Key == 100))
             {
@@ -2156,10 +2160,16 @@ namespace OpenCAD2D.Lisp
 
             return body
                 ? !given.TrueForAll(p =>
-                    IsCommonGroup(p.Key) || p.Key is -3 or 67 or 102 or 330 or 360 or 380 or 390 or 410
+                    p.Key != 440 && (p.Key == -3 || IsCommonGroup(p.Key) || IsOfEveryEntity(p.Key))
                 )
                 : type == "DIMENSION" && given.Exists(p => p.Key is 41 or 42 or 44 or 45 or 71 or 72 or 280);
         }
+
+        private static bool HasBodyOfItsOwn(string type) =>
+            type is "MLINE" or "HATCH" or "REGION" or "BODY" or "MESH" or "LIGHT" or "ACAD_TABLE";
+
+        // The groups of AcDbEntity beside the common ones: elevation, thickness, paper space, shadow mode, plot style and layout.
+        private static bool IsOfEveryEntity(int code) => code is 38 or 39 or 67 or 284 or 380 or 390 or 410;
 
         // The name, type and handle of a list and the properties every entity has: no 100 among them.
         private static bool IsCommonGroup(int code) =>
