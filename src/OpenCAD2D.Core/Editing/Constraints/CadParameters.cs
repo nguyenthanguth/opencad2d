@@ -479,7 +479,12 @@ namespace OpenCAD2D
 
             if (work.Set.Refusal != null)
             {
-                refusal = CadEditResult.Refuse(work.Set.Refusal);
+                // The block's own parameters are changed through the library before this is asked.
+                refusal = CadEditResult.Refuse(
+                    work.Set.BlockParameters
+                        ? "A dimensional constraint made with DIMCONSTRAINT is not changed while its block has constraint or user parameters."
+                        : work.Set.Refusal
+                );
                 return null;
             }
 

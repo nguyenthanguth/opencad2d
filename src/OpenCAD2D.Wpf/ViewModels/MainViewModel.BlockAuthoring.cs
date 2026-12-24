@@ -289,12 +289,12 @@ namespace OpenCAD2D.Wpf
 
         internal static readonly string[][] Constraints =
         {
-            new[] { "Linear", "LInear" },
+            new[] { "Linear", "Linear" },
             new[] { "Horizontal", "Horizontal" },
             new[] { "Vertical", "Vertical" },
             new[] { "Aligned", "Aligned" },
             new[] { "Angular", "ANgular" },
-            new[] { "Radial", "Radial" },
+            new[] { "Radial", "Radius" },
             new[] { "Diameter", "Diameter" },
             new[] { "Convert", "Convert" },
         };

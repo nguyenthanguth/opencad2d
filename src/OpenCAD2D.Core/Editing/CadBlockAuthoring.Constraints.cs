@@ -49,7 +49,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The library's reference to what a constraint pick names: an object whole, a segment or a vertex of a polyline, an end,
-        /// the middle of a line, the centre of an arc or a circle. Throws, in words, for what cannot be written yet.
+        /// the middle of a line or an arc, the centre of an arc or a circle. Throws, in words, for what cannot be written yet.
         /// </summary>
         internal static DxfConstraintReference ReferenceOf(DxfEntity entity, CadRef reference)
         {
@@ -82,12 +82,9 @@ namespace OpenCAD2D
                 case CadPart.Center:
                     return DxfConstraintReference.CentreOf(entity);
                 case CadPart.Mid:
-                    if (entity is DxfLine line)
-                    {
-                        return DxfConstraintReference.MiddleOf(line);
-                    }
-
-                    throw new ArgumentException("A constraint parameter cannot be put on the middle of an arc yet.");
+                    return entity is DxfArc arc
+                        ? DxfConstraintReference.MiddleOf(arc)
+                        : DxfConstraintReference.MiddleOf(entity as DxfLine);
                 default:
                     return DxfConstraintReference.Object(entity);
             }
@@ -219,7 +216,10 @@ namespace OpenCAD2D
                 }
             }
 
-            return message.Replace(", DxfConstraintReference.Object", string.Empty).Replace("The library", "OpenCAD2D");
+            return message
+                .Replace(", DxfConstraintReference.Object", string.Empty)
+                .Replace("The library", "OpenCAD2D")
+                .Replace("the library", "OpenCAD2D");
         }
 
         /// <summary>The expression of a parameter; its value where the drawing holds none, an angle's in degrees.</summary>

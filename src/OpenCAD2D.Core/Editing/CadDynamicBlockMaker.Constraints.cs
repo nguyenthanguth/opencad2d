@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using OpenCAD2D.Remote;
 
 namespace OpenCAD2D
@@ -96,7 +97,11 @@ namespace OpenCAD2D
                 "offset",
                 "grips",
                 "valueSet",
-                "showProperties"
+                "showProperties",
+                // As get_block tells them: the value is taken where no expression is, the points are where on stands.
+                "value",
+                "basePoint",
+                "endPoint"
             );
             string word = Line(o, "type", where, "the kind of constraint parameter");
             DxfConstraintParameterType type;
@@ -136,7 +141,7 @@ namespace OpenCAD2D
                 Type = type,
                 Name = Line(o, "name", where, "its name, as d1"),
                 Description = o.GetString("description") ?? string.Empty,
-                Expression = Given(o, "expression", where),
+                Expression = Given(o, "expression", where) ?? Given(o, "value", where),
                 On = ReadReferences(o, where),
                 Set = Set(o, "valueSet", where),
             };
@@ -158,6 +163,9 @@ namespace OpenCAD2D
                 );
             }
 
+            // The arc of an angle stands a distance above nought from its vertex.
+            held.Offset = type == DxfConstraintParameterType.Angular ? 10.0 : 0.0;
+
             if (o.ContainsKey("offset"))
             {
                 held.Offset = Number(o, "offset", held.Where, "how far the dimension line stands off");
@@ -165,23 +173,24 @@ namespace OpenCAD2D
 
             if (o.ContainsKey("grips"))
             {
-                double grips = Number(o, "grips", held.Where, "0, 1 or 2");
-
-                if (grips != 0.0 && grips != 1.0 && grips != 2.0)
-                {
-                    throw new ArgumentException(held.Where + ": grips is 0, 1 or 2.");
-                }
-
-                held.Grips = (int)grips;
+                held.Grips = GripsOf(o, held.Where);
             }
 
             held.Show = Flag(o, "showProperties", held.Where);
             return held;
         }
 
+        private static int GripsOf(JsonObject o, string where)
+        {
+            double grips = Number(o, "grips", where, "0, 1 or 2");
+            return grips == 0.0 || grips == 1.0 || grips == 2.0
+                ? (int)grips
+                : throw new ArgumentException(where + ": grips is 0, 1 or 2.");
+        }
+
         private static UserSpec ReadUser(JsonObject o, string where)
         {
-            CheckKeys(o, where, "type", "name", "value", "description", "showProperties");
+            CheckKeys(o, where, "type", "name", "value", "expression", "description", "showProperties");
             string name = Line(o, "name", where, "its name, as Gap");
             where += " (" + name + ")";
             string word = o.GetString("type") ?? "real";
@@ -222,7 +231,8 @@ namespace OpenCAD2D
                 Type = type,
                 Name = name,
                 Description = o.GetString("description") ?? string.Empty,
-                Value = Given(o, "value", where)
+                Value = Given(o, "expression", where)
+                    ?? Given(o, "value", where)
                     ?? (
                         type == DxfUserParameterType.Text
                             ? string.Empty
@@ -331,9 +341,14 @@ namespace OpenCAD2D
                         case "center":
                             return DxfConstraintReference.CentreOf(entity);
                         case "middle":
-                            return entity is DxfLine line
-                                ? DxfConstraintReference.MiddleOf(line)
-                                : throw new ArgumentException(where + ": only the middle of a line can be named yet.");
+                            return entity is DxfLine line ? DxfConstraintReference.MiddleOf(line)
+                                : entity is DxfArc arc ? DxfConstraintReference.MiddleOf(arc)
+                                : throw new ArgumentException(
+                                    where
+                                        + ": the middle is of a line or an arc, and entity "
+                                        + r.Entity
+                                        + " is neither."
+                                );
                         default:
                             throw new ArgumentException(where + ": " + ReferenceForm + ".");
                     }
@@ -349,6 +364,18 @@ namespace OpenCAD2D
         {
             foreach (GeometricSpec g in spec.Constraints)
             {
+                // Two sides of a polyline joined at their vertex, as get_block tells it: the library joins them itself.
+                if (
+                    g.Type == DxfGeometricConstraintType.Coincident
+                    && g.On.Count == 2
+                    && g.On[0].Vertex.HasValue
+                    && g.On[0].Vertex == g.On[1].Vertex
+                    && g.On[0].Entity == g.On[1].Entity
+                )
+                {
+                    continue;
+                }
+
                 Guarded(g.Where, entities, () =>
                     block.AddGeometricConstraint(g.Type, ReferencesOf(g.On, g.Where, entities))
                 );
@@ -520,7 +547,7 @@ namespace OpenCAD2D
                     change.ContainsKey("valueSet")
                         ? Set(change, "valueSet", where)?.ToSet(held.Type == DxfConstraintParameterType.Angular)
                         : held.ValueSet,
-                    change.ContainsKey("grips") ? (int)Number(change, "grips", where, "0, 1 or 2") : held.Grips
+                    change.ContainsKey("grips") ? GripsOf(change, where) : held.Grips
                 );
 
                 if (change.ContainsKey("showProperties"))
@@ -534,12 +561,13 @@ namespace OpenCAD2D
                 return true;
             }
 
-            CheckKeys(change, where, "op", "name", "rename", "value", "description", "showProperties");
+            CheckKeys(change, where, "op", "name", "rename", "value", "expression", "description", "showProperties");
             DxfBlockUserParameter set = block.SetUserParameter(
                 user,
                 change.ContainsKey("rename") ? Line(change, "rename", where, "the new name") : user.Name,
                 change.GetString("description") ?? user.Description,
-                Given(change, "value", where)
+                Given(change, "expression", where)
+                    ?? Given(change, "value", where)
                     ?? (
                         user.Type == DxfUserParameterType.Text
                             ? Convert.ToString(user.Value, CultureInfo.InvariantCulture)
@@ -556,6 +584,89 @@ namespace OpenCAD2D
             }
 
             return true;
+        }
+
+        /// <summary>The names of the parameters of a block whose properties its references do not show.</summary>
+        internal static HashSet<string> HiddenIn(DxfBlockTableRecord block) =>
+            new HashSet<string>(
+                DxfBlockAuthoring.Elements(block).Where(e => !e.ShowProperties).Select(e => e.Name),
+                StringComparer.OrdinalIgnoreCase
+            );
+
+        /// <summary>
+        /// What each constraint parameter of a block is on, by its name, as a spec takes it: the base and the end point, the
+        /// vertex before them of an angle, or the arc or circle. One the constraints cannot be read for is left out.
+        /// </summary>
+        internal static IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyDictionary<string, object>>> MeasuredBy(
+            DxfBlockTableRecord block,
+            IReadOnlyDictionary<string, int> places
+        )
+        {
+            var found = new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, object>>>(
+                StringComparer.OrdinalIgnoreCase
+            );
+            if (block.ConstraintParameters.Count == 0)
+            {
+                return found;
+            }
+
+            Dictionary<string, DxfEntity> own = block
+                .Where(e => !e.IsErased)
+                .ToDictionary(e => e.Handle, StringComparer.OrdinalIgnoreCase);
+            CadConstraintSet set = CadConstraintStore.Read(block.File, block, h =>
+                own.TryGetValue(h, out DxfEntity entity) ? entity : null
+            );
+
+            foreach (DxfBlockConstraintParameter parameter in block.ConstraintParameters)
+            {
+                List<CadRef> refs = set
+                    .Dimensional.Find(d => string.Equals(d.Name, parameter.Name, StringComparison.OrdinalIgnoreCase))
+                    ?.Refs.ToList();
+
+                if (refs == null || refs.Exists(r => !own.ContainsKey(r.Handle)))
+                {
+                    continue;
+                }
+
+                // The file lists the points in an order of its own.
+                if (refs.Count > 1)
+                {
+                    var points = new List<GeoPoint3> { parameter.BasePoint, parameter.EndPoint };
+
+                    if (parameter.Vertex.HasValue)
+                    {
+                        points.Insert(0, parameter.Vertex.Value);
+                    }
+
+                    if (points.Count != refs.Count || refs.Exists(r => !r.IsPoint))
+                    {
+                        continue;
+                    }
+
+                    var ordered = new List<CadRef>();
+
+                    foreach (GeoPoint3 point in points)
+                    {
+                        CadRef nearest = refs.OrderBy(r =>
+                                CadConstraintShapes
+                                    .PointOf(CadConstraintShapes.Of(own[r.Handle]), r)
+                                    .Value.DistanceTo(new GeoPoint2(point.X, point.Y))
+                            )
+                            .First();
+                        refs.Remove(nearest);
+                        ordered.Add(nearest);
+                    }
+
+                    refs = ordered;
+                }
+
+                found[parameter.Name] = refs.Select(r =>
+                        Describe(CadBlockAuthoring.ReferenceOf(own[r.Handle], r), places)
+                    )
+                    .ToList();
+            }
+
+            return found;
         }
 
         /// <summary>

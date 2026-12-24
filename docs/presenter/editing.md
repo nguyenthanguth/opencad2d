@@ -3525,10 +3525,10 @@ one undo step, and says `2 blocks reset.`, counting every block reference select
 
 BCPARAMETER (and -BCPARAMETER, which asks the same) makes a constraint parameter in the Block Editor: a dimensional
 constraint of the block with a name, grips and a value set, which is a property of every block reference. It asks
-`Enter an option [LInear/Horizontal/Vertical/Aligned/ANgular/Radial/Diameter/Convert] <LInear>:`, then the points
+`Enter an option [Linear/Horizontal/Vertical/Aligned/ANgular/Radius/Diameter/Convert] <Linear>:`, then the points
 (`Specify first constraint point or [Object] <Object>:`), the circle or the arc, or the two lines of an angle
 (`[3Point]` takes its vertex and ends), the dimension line location, `Enter number of grips [0/1/2] <1>:` and
-`Enter value or name and value <d1=100>:`. LInear takes horizontal or vertical from where the dimension line stands.
+`Enter value or name and value <d1=100>:`. Linear takes horizontal or vertical from where the dimension line stands.
 A value typed other than the one measured moves the block's geometry, held by its geometric constraints: a plate of
 100 by 50 whose sides are held level and upright, given `Width=150` on its lower side, is 150 wide. The name,
 description, grips, expression and value set are set in Properties; the Parameters Manager lists them, and
@@ -3536,11 +3536,17 @@ description, grips, expression and value set are set in Properties; the Paramete
 geometry. On a block reference each is a property, set in Properties, by the grip of its end, or in the quick
 properties, and Reset Block puts them back. An expression such as `Gap*12` is read only there.
 
-The geometric constraint commands (GCHORIZONTAL and the rest) add their constraint to a block that has parameters
-without moving the geometry, so put the objects in place first; Smooth cannot be added there. Once a block has
-parameters, the dimensional constraint commands (DCLINEAR and the others) are refused in it: use BCPARAMETER.
+Geometry edited after it was constrained takes its constraints with it: one side of the plate moved by 10,5 moves the
+corners it is joined at, the sides stay level and upright, and Width stays 100. An edit the constraints cannot follow is
+taken back and says why. A parameter whose measured object is erased or exploded goes with it: `Constraint parameter Width was erased with the geometry it measured.` The same holds for
+an edit in place (REFEDIT) saved by REFCLOSE. -BLOCK over the name of a dynamic block makes a plain block, as in AutoCAD.
+
+The geometric constraint commands (GCHORIZONTAL and the rest) and DELCONSTRAINT work in a block that has parameters too,
+and move the objects that stand off a new constraint; Smooth cannot be added there. Once a block has parameters, the
+dimensional constraint commands (DCLINEAR and the others) are refused in it: use BCPARAMETER. A dimensional constraint
+made before the first parameter stays, and its value is no longer changed.
 Not yet: Convert (`0 dimensional constraints converted.`), an aligned parameter of a point and a line or of two
-lines, the middle of an arc, the middle or the centre of a polyline segment, a value set of an angle, and a grip at
+lines, the middle of an arc (it cannot be picked; MCP takes it), the middle or the centre of a polyline segment, a value set of an angle, and a grip at
 the base point (two grips are kept in the file).
 
 BCONSTRUCTION makes construction geometry in the Block Editor: it asks `Select objects or [Show all/Hide all]:`, then

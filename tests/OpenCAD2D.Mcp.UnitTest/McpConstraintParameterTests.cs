@@ -157,6 +157,182 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal(7, read["constraints"].AsArray().Count);
         }
 
+        [Fact]
+        public async Task What_get_block_tells_is_taken_back_and_makes_the_same_block()
+        {
+            await using McpHarness harness = await Start();
+            await Define(harness);
+            await harness.CallAsync(
+                "edit_dynamic_block",
+                ("block", "PLATE"),
+                (
+                    "changes",
+                    Json(
+                        "[{'op': 'add', 'userParameter': {'type': 'distance', 'name': 'Half', 'value': 'Width/2', 'showProperties': false}},"
+                            + "{'op': 'add', 'userParameter': {'type': 'string', 'name': 'Mark', 'value': 'P1'}},"
+                            + "{'op': 'add', 'userParameter': {'type': 'angle', 'name': 'Slope', 'value': 30}},"
+                            + "{'op': 'change', 'name': 'Hole', 'showProperties': false}]"
+                    )
+                )
+            );
+            JsonNode read = (await harness.CallAsync("get_block", ("name", "PLATE")))["dynamic"];
+
+            await harness.CallAsync(
+                "define_dynamic_block",
+                ("block", "PLATE"),
+                ("constraints", read["constraints"].DeepClone()),
+                ("constraintParameters", read["constraintParameters"].DeepClone()),
+                ("userParameters", read["userParameters"].DeepClone()),
+                ("replace", true)
+            );
+
+            JsonNode again = (await harness.CallAsync("get_block", ("name", "PLATE")))["dynamic"];
+            Assert.Equal(8, read["constraints"].AsArray().Count);
+            Assert.Equal(
+                read["constraints"].AsArray().Select(c => c.ToJsonString()).OrderBy(c => c, StringComparer.Ordinal),
+                again["constraints"].AsArray().Select(c => c.ToJsonString()).OrderBy(c => c, StringComparer.Ordinal)
+            );
+            Assert.Equal(read["constraintParameters"].ToJsonString(), again["constraintParameters"].ToJsonString());
+            Assert.Equal(read["userParameters"].ToJsonString(), again["userParameters"].ToJsonString());
+            Assert.Contains("Width/2", again["userParameters"].ToJsonString());
+        }
+
+        // A block ARM of two lines from (0, 0), 100 long and at 45 degrees, and an arc about (200, 0).
+        private static string Arm()
+        {
+            var database = new DxfDatabase("AC1032") { Insunits = DxfUnits.Millimeters };
+            var block = new DxfBlockTableRecord { Name = "ARM", Units = DxfUnits.Millimeters };
+            database.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)));
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(70, 70, 0)));
+            block.AppendEntity(new DxfArc(new GeoPoint3(200, 0, 0), 30, 0, Math.PI / 2));
+            string path = System.IO.Path.Combine(TestFolder.Make("mcpheld"), "arm.dxf");
+            CadDocument.From(database, "arm.dxf").SaveAs(path);
+            return path;
+        }
+
+        [Fact]
+        public async Task Each_kind_of_constraint_parameter_tells_what_it_is_on()
+        {
+            await using McpHarness harness = await McpHarness.StartAsync(new McpOptions { File = Arm() });
+            JsonNode held = Json(
+                "[{'type': 'horizontal', 'name': 'Base', 'on': [{'entity': 0, 'at': 'end'}, {'entity': 0, 'at': 'start'}]},"
+                    + "{'type': 'angular', 'name': 'Turn', 'on': [{'entity': 0, 'at': 'start'}, {'entity': 0, 'at': 'end'}, {'entity': 1, 'at': 'end'}]},"
+                    + "{'type': 'aligned', 'name': 'Arm', 'on': [{'entity': 1, 'at': 'start'}, {'entity': 1, 'at': 'end'}]},"
+                    + "{'type': 'vertical', 'name': 'Rise', 'on': [{'entity': 2, 'at': 'centre'}, {'entity': 2, 'at': 'end'}]}]"
+            );
+
+            await harness.CallAsync(
+                "define_dynamic_block",
+                ("block", "ARM"),
+                (
+                    "constraints",
+                    Json(
+                        "[{'type': 'coincident', 'on': [{'entity': 0, 'at': 'start'}, {'entity': 1, 'at': 'start'}]}, {'type': 'fix', 'on': [{'entity': 0, 'at': 'start'}]}, {'type': 'horizontal', 'on': [{'entity': 0}]}]"
+                    )
+                ),
+                ("constraintParameters", held.DeepClone())
+            );
+
+            JsonNode read = (await harness.CallAsync("get_block", ("name", "ARM")))["dynamic"]["constraintParameters"];
+            Assert.Equal(
+                held.AsArray().Select(h => h["on"].ToJsonString()),
+                read.AsArray().Select(h => h["on"]?.ToJsonString())
+            );
+        }
+
+        [Fact]
+        public async Task A_replace_of_a_block_whose_table_reads_a_parameter_keeps_its_sides_joined()
+        {
+            await using McpHarness harness = await Start();
+            await Define(harness);
+            const string Table =
+                "{'op': 'add', 'table': {'columns': ['Gap', 'Hole'], 'rows': [[10, 5], [15, 10]], 'location': [0, -40]}}";
+            await harness.CallAsync("edit_dynamic_block", ("block", "PLATE"), ("changes", Json("[" + Table + "]")));
+            string insert = await Place(harness);
+
+            await harness.CallAsync(
+                "define_dynamic_block",
+                ("block", "PLATE"),
+                (
+                    "constraints",
+                    Json(
+                        "[{'type': 'horizontal', 'on': [{'entity': 0, 'segment': 0}]}, {'type': 'vertical', 'on': [{'entity': 0, 'segment': 1}]}, {'type': 'horizontal', 'on': [{'entity': 0, 'segment': 2}]}, {'type': 'vertical', 'on': [{'entity': 0, 'segment': 3}]}]"
+                    )
+                ),
+                (
+                    "constraintParameters",
+                    Json(
+                        "[{'type': 'horizontal', 'name': 'Wide', 'on': [{'entity': 0, 'vertex': 0}, {'entity': 0, 'vertex': 1}]}]"
+                    )
+                ),
+                ("replace", true)
+            );
+
+            JsonNode read = (await harness.CallAsync("get_block", ("name", "PLATE")))["dynamic"];
+            Assert.Equal(4, read["constraints"].AsArray().Count(c => (string)c["type"] == "coincident"));
+            Assert.Null(read["table"]);
+            await harness.CallAsync(
+                "set_dynamic_property",
+                ("handles", new[] { insert }),
+                ("name", "Wide"),
+                ("value", "150")
+            );
+            Assert.InRange(await Right(harness, insert), 150 - Tol, 150 + Tol);
+        }
+
+        [Fact]
+        public async Task Two_points_are_held_level_and_the_table_of_a_constraint_parameter_is_changed()
+        {
+            await using McpHarness harness = await McpHarness.StartAsync(new McpOptions { File = Arm() });
+            await harness.CallAsync(
+                "define_dynamic_block",
+                ("block", "ARM"),
+                (
+                    "constraints",
+                    Json(
+                        "[{'type': 'fix', 'on': [{'entity': 1, 'at': 'start'}]}, {'type': 'horizontal', 'on': [{'entity': 1, 'at': 'start'}, {'entity': 0, 'at': 'end'}]}]"
+                    )
+                ),
+                (
+                    "constraintParameters",
+                    Json(
+                        "[{'type': 'horizontal', 'name': 'Reach', 'on': [{'entity': 1, 'at': 'start'}, {'entity': 0, 'at': 'end'}]}]"
+                    )
+                ),
+                ("table", Json("{'columns': ['Reach'], 'rows': [[100], [150]], 'location': [0, -40]}"))
+            );
+
+            JsonNode changed = await harness.CallAsync(
+                "edit_dynamic_block",
+                ("block", "ARM"),
+                (
+                    "changes",
+                    Json(
+                        "[{'op': 'change', 'table': {'columns': ['Reach'], 'rows': [[100], [160]], 'location': [0, -40]}}]"
+                    )
+                )
+            );
+
+            Assert.Equal(160.0, (double)changed["dynamic"]["table"]["rows"][1][0], 6);
+            Assert.Equal(2, changed["dynamic"]["constraints"][1]["on"].AsArray().Count);
+        }
+
+        [Fact]
+        public async Task Grips_of_a_change_are_a_whole_number_from_0_to_2()
+        {
+            await using McpHarness harness = await Start();
+            await Define(harness);
+
+            string refused = await harness.FailAsync(
+                "edit_dynamic_block",
+                ("block", "PLATE"),
+                ("changes", Json("[{'op': 'change', 'name': 'Width', 'grips': 1.7}]"))
+            );
+
+            Assert.Contains("grips is 0, 1 or 2", refused);
+        }
+
         [Theory]
         [InlineData("[{'type': 'symmetric', 'on': [{'entity': 0}]}]", "has the type symmetric")]
         [InlineData("[{'type': 'horizontal', 'on': [{'entity': 7}]}]", "names the entity 7")]

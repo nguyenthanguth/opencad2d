@@ -137,34 +137,38 @@ namespace OpenCAD2D
             bool showProperties
         )
         {
-            DxfBlockUserParameter made = null;
-            string refused = null;
-
-            ChangeBlock(c, blockName, "New Parameter", target =>
+            // An edit refused takes all the command did back, so what can be refused is tried on a block of its own first.
+            if (
+                DxfBlockAuthoring
+                    .Elements(c.Space.Block)
+                    .Exists(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase))
+                || CadParameters
+                    .Rows(c.Document)
+                    .Any(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase))
+            )
             {
-                if (
-                    DxfBlockAuthoring
-                        .Elements(target)
-                        .Exists(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase))
-                    || target.UserParameters.Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
-                )
-                {
-                    refused = "Parameter with the new name already exists.";
-                    throw new InvalidOperationException(refused);
-                }
+                throw new ArgumentException("Parameter with the new name already exists.");
+            }
 
-                try
-                {
-                    made = target.AddUserParameter(name, type, value);
-                }
-                catch (Exception e)
-                {
-                    refused =
-                        (e as ArgumentException)?.ParamName == "name"
-                            ? CadBlockAuthoring.Readable(e)
-                            : CadBlockTableRequest.BadValue;
-                    throw new InvalidOperationException(refused);
-                }
+            try
+            {
+                TryUserParameter(c.Document, name, type, value);
+            }
+            catch (Exception e)
+                when (e is ArgumentException || e is InvalidOperationException || e is NotSupportedException)
+            {
+                throw new ArgumentException(
+                    (e as ArgumentException)?.ParamName == "name"
+                        ? CadBlockAuthoring.Readable(e)
+                        : CadBlockTableRequest.BadValue
+                );
+            }
+
+            DxfBlockUserParameter made = null;
+
+            CadEditResult result = ChangeBlock(c, blockName, "New Parameter", target =>
+            {
+                made = target.AddUserParameter(name, type, value);
 
                 if (!showProperties)
                 {
@@ -175,9 +179,25 @@ namespace OpenCAD2D
                 }
             });
 
-            return refused == null && made != null
-                ? made
-                : throw new ArgumentException(refused ?? "The parameter cannot be made.");
+            return result.Succeeded && made != null ? made : throw new ArgumentException(result.Message);
+        }
+
+        // The parameter in an empty block beside the values of the drawing's, which its expression may read.
+        private static void TryUserParameter(CadDocument document, string name, DxfUserParameterType type, string value)
+        {
+            var block = new DxfBlockTableRecord { Name = "TRY" };
+            new DxfDatabase("AC1032").BlockTable.Add(block);
+
+            foreach (CadParameterRow row in CadParameters.Rows(document))
+            {
+                block.AddUserParameter(
+                    row.Name,
+                    row.Text == null ? DxfUserParameterType.Real : DxfUserParameterType.Text,
+                    row.Text ?? CadBlockAuthoring.Plain(row.Value)
+                );
+            }
+
+            block.AddUserParameter(name, type, value);
         }
 
         // With no window: the properties of a new table by name, then a line for each row, the values parted by semicolons.

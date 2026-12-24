@@ -919,7 +919,7 @@ namespace OpenCAD2D
                     ?? throw new InvalidOperationException(
                         "The block reference " + i.Handle + " has no property " + name + "."
                     );
-                property.Value = value;
+                SetValue(property, value);
             };
         }
 
@@ -1136,7 +1136,20 @@ namespace OpenCAD2D
                 ?? throw new InvalidOperationException(
                     "The block reference " + insert.Handle + " has no property " + name + "."
                 );
-            property.Value = value;
+            SetValue(property, value);
+        }
+
+        // A value the library refuses is refused in its words, without the tail .NET puts to them.
+        private static void SetValue(DxfDynamicBlockReferenceProperty property, object value)
+        {
+            try
+            {
+                property.Value = value;
+            }
+            catch (ArgumentException exception)
+            {
+                throw new InvalidOperationException(CadBlockAuthoring.Readable(exception), exception);
+            }
         }
 
         /// <summary>Moves the base point of the parameter a property of a name of an INSERT is of, read anew, as the library works the block out.</summary>

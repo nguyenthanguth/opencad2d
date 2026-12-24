@@ -171,7 +171,7 @@ namespace OpenCAD2D
         /// </summary>
         internal int Side { get; set; }
 
-        /// <summary>The handle of the constraint's own object in the file once it is written; null before.</summary>
+        /// <summary>The id of the constraint's node in the group it was read from; null for one made since.</summary>
         internal string Source { get; set; }
 
         /// <summary>The name AutoCAD gives the kind, as its Constraint Settings list them.</summary>
@@ -311,6 +311,12 @@ namespace OpenCAD2D
         /// work out, which writing the set again would lose; null where it can.
         /// </summary>
         internal string Refusal { get; set; }
+
+        /// <summary>
+        /// What the reading of the network stopped at, for the solver to leave the space alone; null where all of it was read,
+        /// also where <see cref="Refusal"/> is that the space is a block with parameters.
+        /// </summary>
+        internal string Unread { get; set; }
 
         /// <summary>Whether the space is a block with constraint or user parameters, which the library alone writes again.</summary>
         internal bool BlockParameters { get; set; }

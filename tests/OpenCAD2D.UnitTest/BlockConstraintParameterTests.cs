@@ -78,7 +78,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(1, made.Grips);
             Assert.Equal(-20.0, made.LabelOffset, 9);
             Assert.Contains(
-                "Enter an option [LInear/Horizontal/Vertical/Aligned/ANgular/Radial/Diameter/Convert] <LInear>:",
+                "Enter an option [Linear/Horizontal/Vertical/Aligned/ANgular/Radius/Diameter/Convert] <Linear>:",
                 Said(session)
             );
             Assert.Contains("Enter number of grips [0/1/2] <1>:", Said(session));
@@ -145,7 +145,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
-        [InlineData("Radial", DxfConstraintParameterType.Radial, "rad1", 10.0)]
+        [InlineData("Radius", DxfConstraintParameterType.Radial, "rad1", 10.0)]
         [InlineData("Diameter", DxfConstraintParameterType.Diametric, "dia1", 20.0)]
         public void ACircle_IsGivenARadiusOrADiameter(
             string kind,

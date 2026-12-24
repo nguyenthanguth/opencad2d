@@ -12,18 +12,18 @@ namespace OpenCAD2D
     {
         private static readonly string[] ConstraintKinds =
         {
-            "LInear",
+            "Linear",
             "Horizontal",
             "Vertical",
             "Aligned",
             "ANgular",
-            "Radial",
+            "Radius",
             "Diameter",
             "Convert",
         };
 
         /// <summary>
-        /// BCPARAMETER: "Enter an option [LInear/Horizontal/Vertical/Aligned/ANgular/Radial/Diameter/Convert] &lt;Linear&gt;:",
+        /// BCPARAMETER: "Enter an option [Linear/Horizontal/Vertical/Aligned/ANgular/Radius/Diameter/Convert] &lt;Linear&gt;:",
         /// the constraint points or the arc or circle, the dimension line location, "Enter number of grips [0/1/2] &lt;1&gt;:",
         /// and last the value or name and value, d1=100.
         /// </summary>
@@ -71,7 +71,7 @@ namespace OpenCAD2D
 
             switch (kind)
             {
-                case "Radial":
+                case "Radius":
                 case "Diameter":
                     foreach (CadPrompt prompt in RoundParameter(c, editor, work, kind == "Diameter"))
                     {
@@ -175,13 +175,6 @@ namespace OpenCAD2D
 
             GeoPoint2 p = AtOf(work, first);
             GeoPoint2 q = AtOf(work, second);
-
-            if ((q - p).Length <= c.Session.Tolerance.EqualPoint)
-            {
-                c.Write("***Zero distance between aligned constraint parameter points is not allowed.***");
-                yield break;
-            }
-
             yield return CadPrompt.ForPoint("Specify dimension line location");
 
             if (!c.Input.IsPoint)
@@ -200,6 +193,12 @@ namespace OpenCAD2D
                 type == DxfConstraintParameterType.Horizontal ? Math.Abs(q.X - p.X)
                 : type == DxfConstraintParameterType.Vertical ? Math.Abs(q.Y - p.Y)
                 : (q - p).Length;
+
+            if (measured <= c.Session.Tolerance.EqualPoint)
+            {
+                c.Write("***Zero distance between constraint parameter points is not allowed.***");
+                yield break;
+            }
 
             foreach (
                 CadPrompt prompt in FinishParameter(
@@ -245,7 +244,7 @@ namespace OpenCAD2D
                     else
                     {
                         c.Write(
-                            "Invalid selection for " + (diameter ? "Diameter" : "Radial") + ". Select a circle or arc."
+                            "Invalid selection for " + (diameter ? "Diameter" : "Radius") + ". Select a circle or arc."
                         );
                     }
                 }

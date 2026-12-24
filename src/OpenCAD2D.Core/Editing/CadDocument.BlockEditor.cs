@@ -53,7 +53,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The spaces of the tabs and, while it is open, the Block Editor's, which edits find by name as the others.</summary>
-        private List<CadSpace> AllSpaces
+        internal List<CadSpace> AllSpaces
         {
             get
             {

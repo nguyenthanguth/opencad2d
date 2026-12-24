@@ -715,6 +715,13 @@ namespace OpenCAD2D
             }
 
             var handles = new List<string>();
+            var own = new List<string> { name };
+
+            if (exists)
+            {
+                // An INSERT of a dynamic block places a *U block of its own, and the block itself once that is defined again.
+                own.AddRange(c.Database.BlockTable[name].GetAnonymousBlocks().Select(b => b.Name));
+            }
 
             foreach (string handle in request.Objects ?? Array.Empty<string>())
             {
@@ -727,7 +734,9 @@ namespace OpenCAD2D
 
                 if (
                     entity is DxfBlockReference reference
-                    && Places(c.Database, reference.Name, name, new HashSet<string>(StringComparer.OrdinalIgnoreCase))
+                    && own.Exists(n =>
+                        Places(c.Database, reference.Name, n, new HashSet<string>(StringComparer.OrdinalIgnoreCase))
+                    )
                 )
                 {
                     c.Write("Block \"" + name + "\" references itself.");
@@ -789,6 +798,7 @@ namespace OpenCAD2D
                 if (exists)
                 {
                     record = s.Database.BlockTable[name];
+                    CadDynamicBlockMaker.MakePlain(record);
 
                     foreach (DxfEntity old in record.ToList())
                     {
@@ -1854,6 +1864,8 @@ namespace OpenCAD2D
         /// </summary>
         internal static void Redefine(DxfBlockTableRecord record, DxfDatabase other, DxfBlockTableRecord from)
         {
+            CadDynamicBlockMaker.MakePlain(record);
+
             foreach (DxfEntity old in record.ToList())
             {
                 CadArrays.ReleaseOf(record.Item.File.Database, old);

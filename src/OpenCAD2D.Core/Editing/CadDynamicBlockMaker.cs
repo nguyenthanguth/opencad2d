@@ -185,12 +185,25 @@ namespace OpenCAD2D
 
                     if (replace)
                     {
+                        bool constrained =
+                            target.GeometricConstraints.Count
+                                + target.ConstraintParameters.Count
+                                + target.UserParameters.Count
+                            > 0;
                         EraseConstraints(target);
-                    }
 
-                    if (replace && target.IsDynamicBlock)
-                    {
-                        EraseAll(target);
+                        if (target.IsDynamicBlock)
+                        {
+                            EraseAll(target);
+                        }
+
+                        // What is left of the network is known as joined already: the sides of a polyline constrained
+                        // again would not be joined at its corners.
+                        if (constrained)
+                        {
+                            DxfBlockConstraints.Release(target);
+                            DropGraph(target);
+                        }
                     }
 
                     Write(target, spec, EntitiesOf(target));
@@ -1496,6 +1509,42 @@ namespace OpenCAD2D
             throw new InvalidOperationException(
                 "The parameters and actions of the block " + block.Name + " could not all be taken out."
             );
+        }
+
+        /// <summary>
+        /// Makes a dynamic block a plain one, as AutoCAD's -BLOCK does to one it defines again: its parameters, its actions and
+        /// its constraints taken out, and its INSERTs placing the block itself.
+        /// </summary>
+        internal static void MakePlain(DxfBlockTableRecord block)
+        {
+            if (!block.IsDynamicBlock)
+            {
+                return;
+            }
+
+            EraseAll(block);
+            DxfBlockConstraints.Release(block);
+            DropGraph(block);
+            DxfDynamicBlockRepresentation.Release(block);
+        }
+
+        /// <summary>
+        /// Takes the evaluation graph out of a block no parameter or action is left in: that of a constrained block holds a proxy
+        /// node, which AutoCAD's AUDIT reports once the constraints it stands for are gone.
+        /// </summary>
+        internal static void DropGraph(DxfBlockTableRecord block)
+        {
+            if (DxfBlockAuthoring.Elements(block).Count > 0 || !block.IsDynamicBlock)
+            {
+                return;
+            }
+
+            if (DxfDynamicBlockWriter.NodeOf(block, "ACDB_DYNAMICBLOCKPROXYNODE") is DxfItem proxy)
+            {
+                block.File.RemoveRecord(proxy);
+            }
+
+            block.ExtensionDictionary.Remove("ACAD_ENHANCEDBLOCK");
         }
 
         /// <summary>Writes the parameters and actions of a spec into a block; an action or a lookup table may follow and read the parameters in <paramref name="made"/> and <paramref name="inputs"/>, those the block has already, beside those of the spec.</summary>

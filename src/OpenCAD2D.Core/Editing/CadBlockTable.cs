@@ -141,7 +141,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// New Parameter (fx): makes a user parameter in the block and puts its column after the columns. The parameter is made
-        /// at once, one undo step of its own, and stays where the table is not saved. A table takes no column of an angle or of
+        /// at once, in the undo step of BTABLE, and stays where the table is not saved. A table takes no column of an angle or of
         /// a parameter worked out from an expression: Gap = "Width/10" is made and listed by the Parameters Manager alone.
         /// </summary>
         /// <param name="name">The name: a letter, then letters, digits or underscores.</param>
@@ -182,7 +182,7 @@ namespace OpenCAD2D
             var column = new CadBlockTableColumn(
                 DxfBlockPropertiesTableColumn.UserParameter(made),
                 "User",
-                made.Expression
+                ShownOf(made)
             );
             AvailableList.Add(column);
             AddColumn(column);
@@ -191,6 +191,10 @@ namespace OpenCAD2D
 
         internal const string BadValue =
             "The syntax is incorrect or a variable is not defined. Reenter the expression or value.";
+
+        private static string ShownOf(DxfBlockUserParameter parameter) =>
+            parameter.Value as string
+            ?? CadBlockAuthoring.Plain(Convert.ToDouble(parameter.Value, CultureInfo.InvariantCulture));
 
         private static bool TakesColumn(DxfBlockUserParameter parameter) =>
             parameter.NodeHandle != null
@@ -807,7 +811,7 @@ namespace OpenCAD2D
 
             foreach (DxfBlockUserParameter parameter in block.UserParameters.Where(TakesColumn))
             {
-                Add(DxfBlockPropertiesTableColumn.UserParameter(parameter), "User", parameter.Expression);
+                Add(DxfBlockPropertiesTableColumn.UserParameter(parameter), "User", ShownOf(parameter));
             }
 
             foreach (DxfAttributeDefinition definition in block.OfType<DxfAttributeDefinition>())

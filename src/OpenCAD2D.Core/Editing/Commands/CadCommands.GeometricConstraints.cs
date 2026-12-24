@@ -253,7 +253,8 @@ namespace OpenCAD2D
             string anchorOverride = null
         )
         {
-            if (work.Set.BlockParameters)
+            // What the solver does not read it does not move either: the library writes the constraint where the objects meet it.
+            if (work.Set.BlockParameters && (work.Set.Unread != null || constraint.Kind == CadGeoKind.Smooth))
             {
                 return ApplyToBlock(c, constraint);
             }
@@ -297,6 +298,11 @@ namespace OpenCAD2D
             // rather than projecting endpoints), falling back cleanly if another constraint forces a length change.
             result = PreserveLineLengths(work, constraint, held, anchor, pivotVars, result);
 
+            if (work.Set.BlockParameters)
+            {
+                return ApplyToBlock(c, constraint, work, result);
+            }
+
             List<CadEditRecord> planned = CadConstraints.Moves(work, result);
 
             if (planned.Count == 0)
@@ -322,8 +328,13 @@ namespace OpenCAD2D
             return true;
         }
 
-        // In a block with parameters the constraint is written as the objects stand; the library moves nothing to meet it.
-        private static bool ApplyToBlock(CadCommandContext c, CadGeoConstraint constraint)
+        // In a block with parameters the library writes the constraint, once the objects are moved to meet it.
+        private static bool ApplyToBlock(
+            CadCommandContext c,
+            CadGeoConstraint constraint,
+            CadConstraints.Work work = null,
+            CadSolveResult result = null
+        )
         {
             DxfGeometricConstraintType type;
 
@@ -350,6 +361,11 @@ namespace OpenCAD2D
             {
                 try
                 {
+                    if (result != null)
+                    {
+                        CadConstraints.CommitToBlock(work, result);
+                    }
+
                     block.AddGeometricConstraint(
                         type,
                         constraint

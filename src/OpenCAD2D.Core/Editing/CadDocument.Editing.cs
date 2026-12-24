@@ -615,7 +615,8 @@ namespace OpenCAD2D
 
                     // The objects constraints tie to what the edit changed move to keep them (or the edit is taken back); what they
                     // move is what the other associations then follow, as if the edit had moved it.
-                    List<CadEditRecord> solved = CadConstraints.Follow(this, planned, scope.Records);
+                    notices = new List<string>();
+                    List<CadEditRecord> solved = CadConstraints.Follow(this, planned, scope.Records, notices);
                     IReadOnlyList<CadEditRecord> seen = scope.Records;
 
                     if (solved.Count > 0)
@@ -626,7 +627,6 @@ namespace OpenCAD2D
                     }
 
                     // The associative dimensions tied to what the edit changed follow it, in the same step.
-                    notices = new List<string>();
                     List<CadEditRecord> followed = CadDimAssociation.Follow(this, planned, seen, notices);
                     followed.AddRange(solved);
 

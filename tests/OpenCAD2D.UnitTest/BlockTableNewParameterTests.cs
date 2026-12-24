@@ -78,6 +78,7 @@ namespace OpenCAD2D.UnitTest
                 Assert.Null(table.NewParameter("Size", value, type, true));
                 Assert.Equal("Size", table.Columns.Last().Name);
                 Assert.Equal("User", table.Columns.Last().Type);
+                Assert.Equal(value, table.Columns.Last().Value);
                 table.Rows.Add(new List<string> { value });
                 Assert.Empty(table.Audit());
             });
@@ -111,6 +112,38 @@ namespace OpenCAD2D.UnitTest
             );
 
             Assert.Empty(Block(document).UserParameters);
+        }
+
+        [Theory]
+        [InlineData("pi", "5", DxfUserParameterType.Real)]
+        [InlineData("d1", "5", DxfUserParameterType.Real)]
+        [InlineData("Gap", "Nothing+1", DxfUserParameterType.Distance)]
+        [InlineData("Gap", "1e400", DxfUserParameterType.Distance)]
+        public void AfterARefusal_TheWindowGoesOn_AndWhatItMadeIsKept(
+            string name,
+            string value,
+            DxfUserParameterType type
+        )
+        {
+            CadCommandSession session = Plate(out CadDocument document);
+
+            Window(session, table =>
+            {
+                Assert.Null(table.NewParameter("Size", "M12", DxfUserParameterType.Text, true));
+                Assert.Throws<ArgumentException>(() => table.NewParameter(name, value, type, true));
+                Assert.Null(table.NewParameter("Hole", "13", DxfUserParameterType.Distance, true));
+                Assert.NotNull(table.NewParameter("Half", "d1/2+Hole", DxfUserParameterType.Distance, true));
+                table.Rows.Add(new List<string> { "M12", "13" });
+            });
+
+            Assert.Equal(new[] { "Size", "Hole", "Half" }, Block(document).UserParameters.Select(p => p.Name));
+            Assert.Equal(63.0, (double)User(document, "Half").Value, 9);
+            Assert.Equal(2, Assert.Single(Block(document).BlockPropertiesTable.Rows).Values.Count);
+
+            // The window is one step with what it made.
+            Run(session, "UNDO", "1");
+            Assert.Empty(Block(document).UserParameters);
+            Assert.False(CadBlockTableRequest.HasTable(Block(document)));
         }
 
         [Fact]
