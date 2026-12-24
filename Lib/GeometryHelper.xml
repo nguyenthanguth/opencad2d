@@ -48810,8 +48810,13 @@
             and from version 2 (R2013+) the owned action parameters and value action parameters.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocArrayActionBody">
-            <summary>Reads an ACDBASSOCARRAYACTIONBODY (rectangular, polar, or path associative array).</summary>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocArrayActionBody(System.Boolean)">
+            <summary>
+            Reads an ACDBASSOCARRAYACTIONBODY (rectangular, polar, or path associative array), or the
+            ACDBASSOCARRAYMODIFYACTIONBODY of items of one replaced one by one, which names their places after them. What an
+            item holds its flags say: 4 a matrix instead of a point, 2 one more, by which it was moved by itself, 8 the INSERT
+            that draws it (an item erased by itself, 1, has none), 16 the body of its replacement.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocEdgeSpline">
             <summary>
@@ -49831,7 +49836,8 @@
             <summary>
             Writes an ACDBASSOCARRAYACTIONBODY (rectangular, polar, or path associative array): action body version, pre-R2013
             param-based section (taken from its own record or from its owner ACDBASSOCACTION), array parameters class, item
-            transforms and entity handles, and the 4x4 base transform matrix.
+            transforms and entity handles as the flags of each item say, and the 4x4 base transform matrix; and an
+            ACDBASSOCARRAYMODIFYACTIONBODY, which has the places of its items after them.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteAssocVertexActionParam">
@@ -50756,6 +50762,13 @@
             <summary>
             A viewport entity header of R2000: a table record with no name, a bit that is set where the viewport it points to
             (the first group of its data, 340) is on, which AutoCAD goes by; AutoCAD lists one with no viewport first.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.InsertsOf(System.String)">
+            <summary>
+            The INSERTs of a block, in the order of the file. A block an associative array draws by is given them where the
+            file lists none: AutoCAD 2021 rebuilds the list of any other, but draws the block of a replaced item at 0,0 among
+            the array's items once more when it finds the list empty.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.OwnedBy(System.UInt64)">
@@ -54111,6 +54124,13 @@
         <member name="F:GeometryHelper.Dxf.DxfBlockTableRecord.DesignCenterData">
             <summary>The name of the data of ACAD a block of R2000 and R2004 keeps its unit under.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.KeepOlderUnits(GeometryHelper.Dxf.DxfUnits)">
+            <summary>
+            Keeps the unit of a block just brought into a file of R2000 or R2004, as <see cref="T:GeometryHelper.Dxf.DxfFile"/>'s AddBlock writes it as
+            a group of the record only from R2007. A drawing another program wrote without a table of block records has no place
+            for the unit, and takes the block without it.
+            </summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfBlockTableRecord.Explodable">
             <summary>
             Gets or sets whether the INSERTs of the block may be exploded (group 280 of its BLOCK_RECORD), as AutoCAD's
@@ -56326,6 +56346,11 @@
             brought as any other.
             </para>
             <para>
+            An associative array copied into another drawing comes with its association, listed in the network of the block its
+            INSERT is copied into, as AutoCAD 2021 keeps it; a path array copied without its path keeps its items. Within one
+            drawing the copy is a plain INSERT.
+            </para>
+            <para>
             A rectangle of four LINEs with a HATCH that follows them, copied together into another drawing, comes out as four
             LINEs and a HATCH that follows those four, each LINE listing the HATCH among its reactors.
             </para>
@@ -56720,6 +56745,12 @@
             <exception cref="T:System.ArgumentNullException">Thrown when the stream or the version is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the version is none of those seven.</exception>
             <exception cref="T:System.NotSupportedException">Thrown when the drawing is of R12 to R14 and the version is not its own.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.InVersion(System.String)">
+            <summary>
+            The file of this drawing in another version, as a save into it would write it, under the same handles: what a copy
+            into a drawing of that version reads the objects from where their layout differs.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Converted(System.String,System.Collections.Generic.IReadOnlyList{System.String}@,System.Byte[]@,System.Int32@,System.Boolean@)">
             <summary>
@@ -72858,6 +72889,26 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.AcisRecord(System.String,System.Byte[],System.Int32)">
             <summary>The record of an entity's SAB, as AutoCAD writes it: the handle (320) and the bytes in lines of 127 (94 and 310).</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CopyArrays(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem})">
+            <summary>
+            Gives each associative array copied from another drawing its association, as AutoCAD 2021's <c>Insert</c>,
+            <c>WblockCloneObjects</c> and <c>BindXrefs</c> bring it (measured on a rectangular, a polar and a path array): the
+            action (ACDBASSOCACTION) with its body, its parameters and its dependencies, copied with handles of this drawing,
+            listed in the associative network of the block the array's INSERT was copied into (one made where the block has
+            none, and listed by the network of the named object dictionary) under the next index there; the INSERT and the
+            blocks it draws by list the dependencies among their reactors. A dependency on what was not copied, as the path of
+            a path array copied alone, is left out, and the action keeps the curve it holds, so that the array stands where it
+            is and is still edited as an array. <paramref name="from"/> are the entities copied, those of the blocks brought
+            among them, and <paramref name="to"/> their copies. Nothing within one drawing. A drawing that cannot hold the
+            association (R12), or that keeps the network of a DWG unread, takes a static copy and says so
+            (<see cref="P:GeometryHelper.Dxf.DxfDatabase.CopyWarnings"/>).
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.MovesCopies">
+            <summary>
+            Set while <c>DxfDatabase.Insert</c> copies a drawing whose entities of model space it then moves.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.ListsClasses">
             <summary>Whether the file has a CLASSES section, which <see cref="M:GeometryHelper.Dxf.DxfFile.AddClass(System.String,System.String,System.Int32,System.String,System.Int32,System.Boolean)"/> lists a class in.</summary>
         </member>
@@ -72945,6 +72996,15 @@
             <summary>
             Whether a body among the entities given to be copied is left out too, as in <c>Insert</c>, and not refused.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.MovedPathArray">
+            <summary>Counts an associative path array that was moved as it was inserted, and left without its path.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.BesideUnread">
+            <summary>Counts an associative array left without its association for records of a DWG that are not read.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.InVersion(GeometryHelper.Dxf.DxfFile,System.String)">
+            <summary>The other drawing in this one's version, made once in a copy, which does not change it.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.Body(System.String,System.Boolean)">
             <summary>Counts a body left behind.</summary>

@@ -3297,6 +3297,7 @@ namespace OpenCAD2D
                 try
                 {
                     int writtenCount;
+                    IReadOnlyList<string> notWritten = Array.Empty<string>();
 
                     if (request.Source == CadWriteBlockSource.EntireDrawing)
                     {
@@ -3319,6 +3320,7 @@ namespace OpenCAD2D
                             using (CadDefinitionWords.Measuring(c.Document, target, entities))
                             {
                                 copies = c.Database.WblockCloneObjects(entities, target.ModelSpace);
+                                notWritten = target.CopyWarnings;
                             }
 
                             if (placing != null || shift.X != 0.0 || shift.Y != 0.0 || shift.Z != 0.0)
@@ -3333,6 +3335,8 @@ namespace OpenCAD2D
                                 {
                                     TurnCopy(copy, move);
                                 }
+
+                                CadArrays.FollowCopies(target, copies);
                             }
                         }
 
@@ -3383,6 +3387,8 @@ namespace OpenCAD2D
                     {
                         c.Write(sentence);
                     }
+
+                    SayLeftOut(c, notWritten);
 
                     // A file of the whole drawing keeps them as the drawing does; one of a block or of objects takes copies.
                     if (request.Source != CadWriteBlockSource.EntireDrawing)

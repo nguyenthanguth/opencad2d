@@ -161,6 +161,7 @@ namespace OpenCAD2D
                 c.Write("The specified layout(s) were not found in " + file + ".");
             }
 
+            var leftOut = new List<string>();
             CadEditResult imported = c.Apply(
                 new[]
                 {
@@ -175,18 +176,24 @@ namespace OpenCAD2D
                 s =>
                 {
                     var taken = new List<string>(LayoutNames(s.Database));
+                    // The write may run more than once: what is said is that of the last run.
+                    leftOut.Clear();
 
                     foreach (DxfLayout sheet in chosen)
                     {
                         string name = TemplateLayoutName(taken, sheet.LayoutName);
                         taken.Add(name);
+                        s.Database.CopyWarnings = Array.Empty<string>();
                         ImportLayout(s.Database, source, sheet, name);
+                        leftOut.AddRange(s.Database.CopyWarnings.Except(leftOut));
                     }
                 }
             );
 
             if (imported.Succeeded)
             {
+                SayLeftOut(c, leftOut);
+
                 foreach (DxfLayout sheet in chosen)
                 {
                     SayNotCopied(c, source, sheet.BlockTableRecord, sheet.BlockTableRecord);

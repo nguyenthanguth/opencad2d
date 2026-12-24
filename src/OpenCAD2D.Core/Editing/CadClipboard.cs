@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -65,6 +66,9 @@ namespace OpenCAD2D
         public const string Format = "OpenCAD2D.Entities";
 
         private const string Header = "OpenCAD2D clipboard 1";
+
+        /// <summary>What the copy of the objects left out or made plain, as <c>CopyWarnings</c> says it; empty otherwise.</summary>
+        internal IReadOnlyList<string> LeftOut { get; set; } = Array.Empty<string>();
 
         /// <summary>Makes what a clipboard holds.</summary>
         /// <param name="drawing">The DXF of the objects copied; null for text alone.</param>

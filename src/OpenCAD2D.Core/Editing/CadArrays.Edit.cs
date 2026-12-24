@@ -191,6 +191,112 @@ namespace OpenCAD2D
             WriteObjects(database, space, array, copy, source, block, items);
         }
 
+        /// <summary>
+        /// Ties each path array copied together with its path to the copy of that path, as AutoCAD 2021's COPY, ROTATE with
+        /// Copy and MIRROR do (measured: a path array and its path copied 300 up leave the new action depending on the new
+        /// line). A copy turned or moved is written again on the copied path with the transformation the original's body
+        /// keeps; a mirrored one keeps its INSERT mirrored. A scaled copy, and a copy without its path, keep the curve in
+        /// the array and no path.
+        /// </summary>
+        /// <param name="s">The edit that made the copies.</param>
+        /// <param name="handles">The handles of the objects copied, in order.</param>
+        /// <param name="copies">The copy of each, by the handle of the original.</param>
+        /// <param name="transform">What moved the copies.</param>
+        internal static void TieCopies(
+            CadEditScope s,
+            IEnumerable<string> handles,
+            IReadOnlyDictionary<string, DxfEntity> copies,
+            GeoTransform3 transform
+        )
+        {
+            DxfDatabase database = s.Database;
+
+            // No path is copied where no curve is: a thousand arrays copied alone are not read once more.
+            if (!copies.Values.Any(e => e is DxfCurve) || !Rigid(transform, out bool mirrored) || !Holds(database))
+            {
+                return;
+            }
+
+            bool indexed = false;
+
+            foreach (string handle in handles)
+            {
+                if (
+                    !copies.TryGetValue(handle, out DxfEntity made)
+                    || !(made is DxfBlockReference insert)
+                    || !(s.Document.FindEntity(handle) is DxfBlockReference original)
+                    || !(Find(database, original, false) is Record source)
+                    || source.PathHandle == null
+                    || !copies.TryGetValue(source.PathHandle, out DxfEntity path)
+                    || !(path is DxfCurve curve)
+                )
+                {
+                    continue;
+                }
+
+                // The copies are not in the index of handles yet.
+                if (!indexed)
+                {
+                    s.Document.InvalidateHandles();
+                    indexed = true;
+                }
+
+                Record record = Find(database, insert);
+                List<CadArrayItem> items = null;
+                CadAssocArray array = record == null ? null : ReadArray(database, record, out items);
+
+                if (array == null)
+                {
+                    continue;
+                }
+
+                array.Path = curve;
+                array.PathUnlinked = false;
+                array.PathLength = CurveLength(curve);
+
+                if (mirrored)
+                {
+                    DxfBlockTableRecord block = insert.BlockTableRecord;
+                    DxfBlockTableRecord from = SourceBlock(database, record, insert);
+                    Release(database, record);
+                    WriteObjects(
+                        database,
+                        s.Document.FindSpace(insert.Handle) ?? s.Document.ModelSpace,
+                        array,
+                        insert,
+                        from,
+                        block,
+                        items
+                    );
+                    continue;
+                }
+
+                double turn = array.SourceTurn();
+
+                if (!array.Align && array.Tangent == CadPathTangent.Path && items.Count > 0)
+                {
+                    GeoTransform3 m = items[0].Matrix;
+                    turn = -Math.Atan2(m[1, 0], m[0, 0]);
+                }
+
+                insert.BlockTransform = StoredTransform(source);
+                Rebuild(s.Document, record, array, insert, turn);
+            }
+        }
+
+        // Whether a transformation only moves, turns and mirrors, and whether it mirrors.
+        private static bool Rigid(GeoTransform3 transform, out bool mirrored)
+        {
+            GeoPoint3 origin = transform.Transform(GeoPoint3.Origin);
+            GeoVector3 x = transform.Transform(new GeoPoint3(1, 0, 0)) - origin;
+            GeoVector3 y = transform.Transform(new GeoPoint3(0, 1, 0)) - origin;
+            double tolerance = Tolerance.Default.EqualVector;
+            mirrored = x.X * y.Y - x.Y * y.X < 0.0;
+            return Math.Abs(x.Length - 1.0) <= tolerance
+                && Math.Abs(y.Length - 1.0) <= tolerance
+                && Math.Abs(x.X * y.X + x.Y * y.Y + x.Z * y.Z) <= tolerance;
+        }
+
         private static DxfBlockTableRecord CloneBlock(DxfDatabase database, DxfBlockTableRecord from)
         {
             var made = new DxfBlockTableRecord { Name = "*U", MadeFlags = 1 };
@@ -1021,9 +1127,12 @@ namespace OpenCAD2D
         /// chains on those objects, the action taken out of its network and its objects erased, and the network and the
         /// dictionaries round it where it was the last. The INSERT and the blocks stay.
         /// </summary>
-        internal static void Release(CadDocument document, Record record)
+        internal static void Release(CadDocument document, Record record) => Release(document.Database, record);
+
+        /// <summary>Releases an array of a drawing, as <see cref="Release(CadDocument, Record)"/> does.</summary>
+        internal static void Release(DxfDatabase database, Record record)
         {
-            DxfFile file = document.Database.File;
+            DxfFile file = database.File;
             DxfItem network = file.ObjectItem(file.OwnerOf(record.Action) ?? string.Empty);
 
             foreach (DxfItem modAction in record.ModifyActions)
@@ -1060,7 +1169,7 @@ namespace OpenCAD2D
 
             if (network != null && !network.IsRemoved && CadCenterMarks.ActionsOf(network).Count == 0)
             {
-                CadCenterMarks.ReleaseNetwork(document, file, network);
+                CadCenterMarks.ReleaseNetwork(database, file, network);
             }
         }
 
@@ -1150,6 +1259,56 @@ namespace OpenCAD2D
             {
                 file.SetReactor(on, dependency.Handle, false);
             }
+        }
+
+        /// <summary>
+        /// Releases the array an INSERT is, before an edit that records no erase takes the INSERT out, so that no action is
+        /// left behind in the network; nothing for any other entity.
+        /// </summary>
+        /// <param name="database">The drawing.</param>
+        /// <param name="entity">The entity about to be erased.</param>
+        internal static void ReleaseOf(DxfDatabase database, DxfEntity entity)
+        {
+            if (entity != null && !entity.IsErased && Find(database, entity) is Record record)
+            {
+                Release(database, record);
+            }
+        }
+
+        /// <summary>
+        /// Gives the association of an array to the INSERT that takes the place of its own, as REFEDIT saves an object back
+        /// into its block as a new one: the dependency on the INSERT names the new one, that on the path the new path, and the
+        /// body keeps the new INSERT's transformation. The array is released where it cannot keep its path.
+        /// </summary>
+        /// <param name="database">The drawing.</param>
+        /// <param name="record">The array, read from the old INSERT before it was erased.</param>
+        /// <param name="insert">The INSERT that takes its place.</param>
+        /// <param name="path">The entity that takes the place of the path; null where the array has none or it has none.</param>
+        internal static void Retie(DxfDatabase database, Record record, DxfBlockReference insert, DxfEntity path)
+        {
+            if (record.PathHandle != null && path == null)
+            {
+                Release(database, record);
+                return;
+            }
+
+            DxfFile file = database.File;
+            Name(file, record.InsertDependency, insert);
+
+            if (record.PathHandle != null)
+            {
+                Name(file, record.PathDependency, path);
+            }
+
+            KeepTransform(file, record, insert);
+        }
+
+        // Points a dependency at an entity, which lists it among its reactors.
+        private static void Name(DxfFile file, DxfItem dependency, DxfEntity entity)
+        {
+            int at = CadCenterMarks.Start(dependency.Groups, "AcDbAssocDependency");
+            file.SetValueAt(dependency, at + 7, entity.Handle);
+            file.SetReactor(entity.Item, dependency.Handle, true);
         }
 
         /// <summary>
@@ -1569,6 +1728,65 @@ namespace OpenCAD2D
             }
 
             return followed;
+        }
+
+        /// <summary>
+        /// Follows copies brought from another drawing and then transformed where they were put, as <see cref="Follow"/>
+        /// follows what MOVE moves: each array keeps the new transformation of its INSERT in its body, and a path array
+        /// pasted with its path is written again on the pasted path (released where the paste turned or scaled both). A paste
+        /// of a path array and its path 500 up so ends with the INSERT where the original's stood and the items on the path.
+        /// Nothing where no copy is an array.
+        /// </summary>
+        /// <param name="document">The drawing copied into, inside the edit that made the copies.</param>
+        /// <param name="copies">The copies, already transformed.</param>
+        internal static void FollowCopies(CadDocument document, IReadOnlyList<DxfEntity> copies)
+        {
+            if (
+                !copies.Any(e => e is DxfBlockReference && e.GetPersistentReactorIds().Count > 0)
+                || !Holds(document.Database)
+            )
+            {
+                return;
+            }
+
+            // The copies are not in the index of handles yet, which the edit brings up to date once it is written.
+            document.InvalidateHandles();
+            var moved = copies
+                .Where(e => !e.IsErased && !string.IsNullOrEmpty(e.Handle))
+                .Select(e => new CadEditRecord(CadEditRecordKind.Transformed, e.Handle))
+                .ToList();
+            Follow(document, moved, Array.Empty<CadEditRecord>());
+        }
+
+        /// <summary>
+        /// Follows copies written into a drawing no document shows, as WBLOCK's, after they were moved by the base point: as
+        /// <see cref="FollowCopies(CadDocument, IReadOnlyList{DxfEntity})"/> does. The drawing is opened as a document only
+        /// where a path array was copied with its path, which is then written again on it.
+        /// </summary>
+        /// <param name="database">The drawing copied into.</param>
+        /// <param name="copies">The copies, already transformed.</param>
+        internal static void FollowCopies(DxfDatabase database, IReadOnlyList<DxfEntity> copies)
+        {
+            var records = new List<KeyValuePair<DxfBlockReference, Record>>();
+
+            foreach (DxfBlockReference insert in copies.OfType<DxfBlockReference>())
+            {
+                if (!insert.IsErased && Find(database, insert) is Record record)
+                {
+                    records.Add(new KeyValuePair<DxfBlockReference, Record>(insert, record));
+                }
+            }
+
+            if (records.Exists(r => r.Value.PathHandle != null))
+            {
+                FollowCopies(CadDocument.From(database), copies);
+                return;
+            }
+
+            foreach (KeyValuePair<DxfBlockReference, Record> array in records)
+            {
+                KeepTransform(database.File, array.Value, array.Key);
+            }
         }
 
         /// <summary>

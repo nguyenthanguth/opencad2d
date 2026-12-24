@@ -4,6 +4,10 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** An associative array stays one when it goes to another drawing: PASTECLIP, PASTEBLOCK and PASTEORIG, INSERT of a file, XREF Bind, WBLOCK and REFEDIT of a reference bring it as AutoCAD 2021 does, ARRAYEDIT changes it there, and UNDO gives the drawing back as it was. A pasted path array follows its pasted path.
+- **FIXED.** A path array copied together with its path by COPY, ROTATE with Copy, MIRROR or -ARRAY is tied to the copy of the path, as AutoCAD 2021's is.
+- **FIXED.** REFCLOSE Save of a block that holds an associative array keeps it an array and leaves no record of the old one behind; a reference edited and saved, or discarded, leaves none either.
+- **FIXED.** COPYCLIP, WBLOCK, REFEDIT and LAYOUT Template say which arrays came as plain blocks.
 - **CHANGED.** What a DWG leaves out is said as "Left out of the DWG: RASTERVARIABLES 1.", without the words "not written yet": the list also names what the version of the file cannot hold.
 - **FIXED.** An associative hatch of a dynamic block reference reads its loops anew after a flip, a stretch or another value of the block, as AutoCAD 2021's does. It was moved as the INSERT moved: a Door flipped about a 750 opening took its hatch 750 along, and a stretch left the hatch where it was. A point picked in one of two rooms keeps its room, whichever is the larger, or takes the nearest where it lies in none; an island stays one, and comes back after a visibility state that closes nothing.
 - **FIXED.** A hatch AutoCAD made of a block reference of several closed objects follows it whole, moved or changed: AutoCAD names the INSERT with the first loop alone, and the others stayed behind.
