@@ -4,6 +4,28 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** True colours and colour book names of table cells and table styles are kept in a DWG of every version; they were lost on saving.
+
+**FIXED.** Drawings with an empty 3D solid, or with a constraint dimension in a block, open in AutoCAD 2021 after being saved here in an older version; AutoCAD refused some of these files. An empty solid an older version cannot hold is left out, and the command line says so.
+
+**FIXED.** A multiline attribute moved, copied, turned or saved in an older version stands where AutoCAD 2021 puts it, and keeps its position lock and width factor. A multileader keeps its setting to extend the leader to the text.
+
+**FIXED.** Dynamic blocks of a drawing saved in AutoCAD 2000 to 2007 are dynamic blocks again, under their own names, in the app, Python and MCP: they were plain blocks named `*U1`. Saved in such a version, the drawing keeps them as AutoCAD 2021 does. A property whose name ends in a space, as `Width `, is listed as AutoCAD lists it and is set by its name with or without the space.
+
+**FIXED.** In a dynamic block, an associative hatch follows its boundary when a stretch or a move reshapes it, an arc of a polyline stretched by one end keeps its height, and a visibility state that a table of sizes chooses changes with the sizes, all as in AutoCAD 2021. What cannot be worked out is refused with a message, not drawn wrong.
+
+- **NEW.** BCPARAMETER and -BCPARAMETER make constraint parameters in the Block Editor, as AutoCAD 2021: horizontal, vertical, aligned, angular, radial and diameter, or Linear, which takes horizontal or vertical from where the line stands. A plate of 100 by 50 whose sides are held level and upright, given `Width=150`, is 150 wide, and each block reference has the property `Width` in Properties, with its grip and value set. The Block Editor tab has a Parameter Constraint menu and the Authoring Palettes a Constraints tab. Geometry moved, stretched, trimmed, exploded or erased afterwards takes its constraints and parameters with it, in the Block Editor and by REFEDIT. Convert answers that nothing can be converted yet.
+- **NEW.** The `fx` button of the Block Properties Table makes a user parameter (name, value or expression, type, Display in Properties palette) and its column; constraint parameters and user parameters are columns that Add properties offers, and their cells are typed over. A name or value refused leaves the window and what was made in it as they were.
+- **FIXED.** Redefining a dynamic block with -BLOCK left its parameters and constraints on objects that were gone; the block is a plain one now, as AutoCAD 2021 makes it.
+- **FIXED.** Moving one line of a rectangle held by a dimensional constraint could answer that the constraints cannot be satisfied.
+- **NEW.** MCP `define_dynamic_block` takes `constraints`, `constraintParameters` and `userParameters`, `edit_dynamic_block` adds, changes and removes them, and `get_block` gives them back as they are taken.
+- **CHANGED.** In the Block Editor a block that has constraint or user parameters takes the geometric constraint commands one constraint at a time and refuses the dimensional ones; a parameter made by New in the Parameters Manager is a user parameter of the block.
+- **NEW.** `entmake` makes attributes and attribute definitions of several lines (the `101` "Embedded Object" part of their list), and `entmod` changes their lines as AutoCAD 2021 does: a new point, height, style, angle, plane or justification of the attribute goes into them.
+- **NEW.** `entmake` makes a `BODY` and a `3DSOLID` from the list `entget` gives, and `entget` lists the lines of their solid in drawings of R2013 and later.
+- **FIXED.** `entmake` and `entmod` of a `REGION`, `BODY` or `3DSOLID` whose lines are cut short or damaged answer `nil`: AutoCAD 2021 did not open a DWG with such a solid. `entmod` gives a solid other lines in drawings of R2013 and later too, where it answered as if it had and changed nothing.
+- **FIXED.** `entdel` of an object put in a dictionary under two names takes it out of both.
+- **FIXED.** `entget` of a multiline attribute made by the commands lists the `71`, `72` and `11` of its lines after the lock of the position and the whole embedded object, with the measured `42` and `43`.
+- **NEW.** `entmake` and `entmakex` make multileader styles and table styles, so a routine can copy one with `dictsearch`, change it and put it in its dictionary with `dictadd`; groups left out get the values AutoCAD 2021 gives them.
 - **FIXED.** A dimension on a point inside a block reference, nested ones too, is tied to it as AutoCAD 2021 ties it and follows the reference, a change of a dynamic block and an edit of the block; it had no tie. DIMLINEAR, DIMALIGNED, DIMRADIUS, DIMDIAMETER, DIMANGULAR and DIMREASSOCIATE do, in DXF and DWG.
 - **FIXED.** REFEDIT of a dynamic block reference whose values are changed opens the block's definition; it said `** Cannot REFEDIT anonymous block **`. Saving works the references out again, each with its values.
 - **CHANGED.** HATCH of a block reference selected keeps the block's open lines, each a loop flagged not closed, and joins none into a closed loop, as AutoCAD 2021 stores it. SOLID and a gradient fill the closed loops alone and are refused where there is none; a pattern is cut at the loose lines as AutoCAD cuts it (a title block of 400 by 200 with three lines, ANSI31 with 5 between its lines: 13,104 of lines in all, both) and is refused for one open line or arc by itself; a hatch with an open loop has no area; `recreate Boundary` and HATCHGENERATEBOUNDARY make an open polyline of an open loop.

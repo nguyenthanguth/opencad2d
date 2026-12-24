@@ -120,6 +120,19 @@
                     </Button>
                     <Button
                         Style="{StaticResource TableTool}"
+                        Click="OnNewParameter"
+                        ToolTip="Create a new user parameter and add it to the table"
+                        AutomationProperties.Name="New parameter"
+                    >
+                        <Viewbox Width="16" Height="16">
+                            <Path
+                                Style="{StaticResource TableToolIcon}"
+                                Data="M4 19c4 0 4-14 8-14M5 11h8M15 14v6M12 17h6"
+                            />
+                        </Viewbox>
+                    </Button>
+                    <Button
+                        Style="{StaticResource TableTool}"
                         Click="OnAudit"
                         ToolTip="Audit the block properties table for errors"
                         AutomationProperties.Name="Audit"

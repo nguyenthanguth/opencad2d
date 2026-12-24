@@ -1,12 +1,13 @@
 using System;
 using System.Windows;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 
 namespace OpenCAD2D.Wpf
 {
     /// <summary>
     /// The Block Authoring Palettes of BAUTHORPALETTE, as a small window that floats over the drawing while the Block Editor
-    /// works: a Parameters tab and an Actions tab, each a column of tools that start BPARAMETER or BACTION with the kind
+    /// works: Parameters, Constraints and Actions tabs, each a column of tools that start BPARAMETER, BCPARAMETER or BACTION with the kind
     /// answered. Its logic is <see cref="AuthoringPaletteViewModel"/>. It stays open while the commands it starts run.
     /// </summary>
     public partial class AuthoringPaletteWindow : Window
@@ -76,15 +77,18 @@ namespace OpenCAD2D.Wpf
 
         private void OnTab(object sender, RoutedEventArgs e)
         {
-            if (ParametersList == null || ActionsList == null)
+            if (ParametersList == null || ConstraintsList == null || ActionsList == null)
             {
                 return;
             }
 
-            bool parameters = ParametersTab.IsChecked == true;
-            ParametersList.Visibility = parameters ? Visibility.Visible : Visibility.Collapsed;
-            ActionsList.Visibility = parameters ? Visibility.Collapsed : Visibility.Visible;
+            ParametersList.Visibility = Shown(ParametersTab);
+            ConstraintsList.Visibility = Shown(ConstraintsTab);
+            ActionsList.Visibility = Shown(ActionsTab);
         }
+
+        private static Visibility Shown(ToggleButton tab) =>
+            tab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
 
         private void OnClose(object sender, RoutedEventArgs e) => Close();
     }

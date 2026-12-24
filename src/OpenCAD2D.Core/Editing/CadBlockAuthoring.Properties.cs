@@ -84,6 +84,18 @@ namespace OpenCAD2D
 
         private static List<RowSpec> RowsOf(DxfBlockElement element)
         {
+            if (element.Item.Type.EndsWith("CONSTRAINTPARAMETER", StringComparison.Ordinal))
+            {
+                DxfBlockConstraintParameter constraint = element.Block.ConstraintParameters.FirstOrDefault(p =>
+                    string.Equals(p.Handle, element.Handle, StringComparison.OrdinalIgnoreCase)
+                );
+
+                if (constraint != null)
+                {
+                    return ConstraintRows(element, constraint);
+                }
+            }
+
             var rows = new List<RowSpec>();
 
             void Add(
@@ -168,7 +180,14 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    ValueSetRows(rows, element, which);
+                    ValueSetRows(
+                        rows,
+                        SetWord(element.Kind, which),
+                        IsAngle(element.Kind, which),
+                        element.ValueSets[which],
+                        Distance(element, which),
+                        (e, set) => DxfBlockAuthoring.SetValueSet(e, which, set)
+                    );
                 }
             }
             else
@@ -292,11 +311,15 @@ namespace OpenCAD2D
         }
 
         /// <summary>The Value set rows of a property: its type, and for increments the minimum, maximum and increment, for a list the values.</summary>
-        private static void ValueSetRows(List<RowSpec> rows, DxfBlockElement element, int which)
+        private static void ValueSetRows(
+            List<RowSpec> rows,
+            string word,
+            bool angle,
+            DxfBlockParameterValueSet set,
+            double own,
+            Action<DxfBlockElement, DxfBlockParameterValueSet> write
+        )
         {
-            string word = SetWord(element.Kind, which);
-            bool angle = IsAngle(element.Kind, which);
-            DxfBlockParameterValueSet set = element.ValueSets[which];
             string type =
                 set == null ? "None"
                 : set.IsList ? "List"
@@ -346,22 +369,15 @@ namespace OpenCAD2D
                         throw new ArgumentException("The type of a value set is None, List or Increment.");
                     }
 
-                    DxfBlockParameterValueSet now = e.ValueSets[which];
-                    double own = Distance(e, which);
-
                     if (chosen == "None")
                     {
-                        DxfBlockAuthoring.SetValueSet(e, which, null);
+                        write(e, null);
                     }
                     else if (chosen == "List")
                     {
-                        DxfBlockAuthoring.SetValueSet(
-                            e,
-                            which,
-                            DxfBlockParameterValueSet.List(new[] { Math.Max(own, 0.0) })
-                        );
+                        write(e, DxfBlockParameterValueSet.List(new[] { Math.Max(own, 0.0) }));
                     }
-                    else if (now == null || now.IsList)
+                    else if (set == null || set.IsList)
                     {
                         // A first set of increments runs from nought to twice the parameter's own value, by a tenth of it; an angle's
                         // to a whole turn by 15 degrees.
@@ -373,7 +389,7 @@ namespace OpenCAD2D
                             angle ? Math.PI / 12.0
                             : own > 0.0 ? own / 10.0
                             : 0.1;
-                        DxfBlockAuthoring.SetValueSet(e, which, DxfBlockParameterValueSet.Increments(0.0, top, step));
+                        write(e, DxfBlockParameterValueSet.Increments(0.0, top, step));
                     }
                 },
                 SetTypes
@@ -383,30 +399,15 @@ namespace OpenCAD2D
             {
                 Spec(word + " minimum", Show(set.Minimum), (e, text) =>
                 {
-                    DxfBlockParameterValueSet now = e.ValueSets[which];
-                    DxfBlockAuthoring.SetValueSet(
-                        e,
-                        which,
-                        DxfBlockParameterValueSet.Increments(Read(text, "minimum"), now.Maximum, now.Increment)
-                    );
+                    write(e, DxfBlockParameterValueSet.Increments(Read(text, "minimum"), set.Maximum, set.Increment));
                 });
                 Spec(word + " maximum", Show(set.Maximum), (e, text) =>
                 {
-                    DxfBlockParameterValueSet now = e.ValueSets[which];
-                    DxfBlockAuthoring.SetValueSet(
-                        e,
-                        which,
-                        DxfBlockParameterValueSet.Increments(now.Minimum, Read(text, "maximum"), now.Increment)
-                    );
+                    write(e, DxfBlockParameterValueSet.Increments(set.Minimum, Read(text, "maximum"), set.Increment));
                 });
                 Spec(word + " increment", Show(set.Increment), (e, text) =>
                 {
-                    DxfBlockParameterValueSet now = e.ValueSets[which];
-                    DxfBlockAuthoring.SetValueSet(
-                        e,
-                        which,
-                        DxfBlockParameterValueSet.Increments(now.Minimum, now.Maximum, Read(text, "increment"))
-                    );
+                    write(e, DxfBlockParameterValueSet.Increments(set.Minimum, set.Maximum, Read(text, "increment")));
                 });
             }
             else if (set != null)
@@ -425,7 +426,7 @@ namespace OpenCAD2D
                         values.Add(Read(part, "value"));
                     }
 
-                    DxfBlockAuthoring.SetValueSet(e, which, DxfBlockParameterValueSet.List(values));
+                    write(e, DxfBlockParameterValueSet.List(values));
                 });
             }
         }

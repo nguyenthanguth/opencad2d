@@ -135,6 +135,11 @@ namespace OpenCAD2D
 
             /// <summary>The block properties table, null where not given.</summary>
             public TableSpec Table;
+
+            /// <summary>The geometric constraints, the constraint parameters and the user parameters.</summary>
+            public List<GeometricSpec> Constraints = new List<GeometricSpec>();
+            public List<HeldSpec> Held = new List<HeldSpec>();
+            public List<UserSpec> Users = new List<UserSpec>();
         }
 
         /// <summary>
@@ -178,9 +183,27 @@ namespace OpenCAD2D
                 {
                     DxfBlockTableRecord target = s.Database.BlockTable[name];
 
-                    if (replace && target.IsDynamicBlock)
+                    if (replace)
                     {
-                        EraseAll(target);
+                        bool constrained =
+                            target.GeometricConstraints.Count
+                                + target.ConstraintParameters.Count
+                                + target.UserParameters.Count
+                            > 0;
+                        EraseConstraints(target);
+
+                        if (target.IsDynamicBlock)
+                        {
+                            EraseAll(target);
+                        }
+
+                        // What is left of the network is known as joined already: the sides of a polyline constrained
+                        // again would not be joined at its corners.
+                        if (constrained)
+                        {
+                            DxfBlockConstraints.Release(target);
+                            DropGraph(target);
+                        }
                     }
 
                     Write(target, spec, EntitiesOf(target));
@@ -200,6 +223,10 @@ namespace OpenCAD2D
         /// <summary>The labels of the properties the INSERTs of a block show, in the order of its parameters.</summary>
         private static IReadOnlyList<string> PropertiesShown(DxfBlockTableRecord block)
         {
+            var shown = new HashSet<string>(
+                DxfBlockAuthoring.Elements(block).Where(e => e.ShowProperties).Select(e => e.Handle),
+                StringComparer.OrdinalIgnoreCase
+            );
             CadDynamicBlockInfo info = CadDynamicBlocks.Describe(block);
             var labels = new List<string>();
 
@@ -219,6 +246,8 @@ namespace OpenCAD2D
                 }
             }
 
+            labels.AddRange(block.ConstraintParameters.Where(p => shown.Contains(p.Handle)).Select(p => p.Name));
+            labels.AddRange(block.UserParameters.Where(p => shown.Contains(p.NodeHandle)).Select(p => p.Name));
             return labels;
         }
 
@@ -324,11 +353,42 @@ namespace OpenCAD2D
             }
 
             var spec = new Spec();
-            CheckKeys(top, "The spec", "parameters", "actions", "construction", "cycling", "table");
+            CheckKeys(
+                top,
+                "The spec",
+                "parameters",
+                "actions",
+                "construction",
+                "cycling",
+                "table",
+                "constraints",
+                "constraintParameters",
+                "userParameters"
+            );
             JsonArray parameters = ListOf(top, "parameters", "The spec", "objects {kind, label, ...}");
             JsonArray actions = ListOf(top, "actions", "The spec", "objects {kind, parameter, entities, ...}");
 
-            if (parameters.Count == 0)
+            void Objects<T>(string key, string what, Func<JsonObject, string, T> read, List<T> into)
+            {
+                JsonArray list = ListOf(top, key, "The spec", "objects");
+
+                for (int i = 0; i < list.Count; i++)
+                {
+                    string where = what + " " + (i + 1).ToString(CultureInfo.InvariantCulture);
+                    into.Add(
+                        read(
+                            list[i] as JsonObject ?? throw new ArgumentException(where + " is not a JSON object."),
+                            where
+                        )
+                    );
+                }
+            }
+
+            Objects("constraints", "Constraint", ReadGeometric, spec.Constraints);
+            Objects("constraintParameters", "Constraint parameter", ReadHeld, spec.Held);
+            Objects("userParameters", "User parameter", ReadUser, spec.Users);
+
+            if (parameters.Count + spec.Constraints.Count + spec.Held.Count + spec.Users.Count == 0)
             {
                 throw new ArgumentException("A dynamic block needs at least one parameter in the spec.");
             }
@@ -1451,6 +1511,42 @@ namespace OpenCAD2D
             );
         }
 
+        /// <summary>
+        /// Makes a dynamic block a plain one, as AutoCAD's -BLOCK does to one it defines again: its parameters, its actions and
+        /// its constraints taken out, and its INSERTs placing the block itself.
+        /// </summary>
+        internal static void MakePlain(DxfBlockTableRecord block)
+        {
+            if (!block.IsDynamicBlock)
+            {
+                return;
+            }
+
+            EraseAll(block);
+            DxfBlockConstraints.Release(block);
+            DropGraph(block);
+            DxfDynamicBlockRepresentation.Release(block);
+        }
+
+        /// <summary>
+        /// Takes the evaluation graph out of a block no parameter or action is left in: that of a constrained block holds a proxy
+        /// node, which AutoCAD's AUDIT reports once the constraints it stands for are gone.
+        /// </summary>
+        internal static void DropGraph(DxfBlockTableRecord block)
+        {
+            if (DxfBlockAuthoring.Elements(block).Count > 0 || !block.IsDynamicBlock)
+            {
+                return;
+            }
+
+            if (DxfDynamicBlockWriter.NodeOf(block, "ACDB_DYNAMICBLOCKPROXYNODE") is DxfItem proxy)
+            {
+                block.File.RemoveRecord(proxy);
+            }
+
+            block.ExtensionDictionary.Remove("ACAD_ENHANCEDBLOCK");
+        }
+
         /// <summary>Writes the parameters and actions of a spec into a block; an action or a lookup table may follow and read the parameters in <paramref name="made"/> and <paramref name="inputs"/>, those the block has already, beside those of the spec.</summary>
         private static void Write(
             DxfBlockTableRecord block,
@@ -1466,6 +1562,7 @@ namespace OpenCAD2D
             inputs = inputs ?? new Dictionary<string, DxfBlockLookupInput>(StringComparer.OrdinalIgnoreCase);
             Func<List<int>, List<DxfEntity>> pick = indexes =>
                 indexes == null ? entities : indexes.Select(i => entities[i]).ToList();
+            WriteConstraints(block, spec, entities);
 
             foreach (ParameterSpec p in spec.Parameters.Where(p => p.Kind != ParameterKind.Lookup))
             {

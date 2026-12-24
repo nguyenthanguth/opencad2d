@@ -53,5 +53,38 @@ namespace OpenCAD2D.Mcp.UnitTest
                 System.IO.Directory.Delete(folder, true);
             }
         }
+
+        [Fact]
+        public async Task set_dynamic_property_takes_a_name_as_it_is_listed_with_the_space_at_its_end()
+        {
+            string folder = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "slat-" + System.Guid.NewGuid().ToString("N")
+            );
+            System.IO.Directory.CreateDirectory(folder);
+            string path = System.IO.Path.Combine(folder, "slat.dxf");
+
+            try
+            {
+                OpenCAD2D.UnitTest.SpacedPropertyDrawing.Slat(true, out string insert).Save(path);
+                await using McpHarness h = await McpHarness.StartAsync(new McpOptions { File = path });
+
+                await h.CallAsync(
+                    "set_dynamic_property",
+                    ("handles", new[] { insert }),
+                    ("name", "Width "),
+                    ("value", "150")
+                );
+
+                string listed = (await h.CallAsync("get_dynamic_properties", ("handle", insert))).ToJsonString();
+                JsonNode[] properties = JsonNode.Parse(listed)["properties"].AsArray().ToArray();
+                Assert.Equal(150.0, (double)properties.Single(p => (string)p["name"] == "Width ")["value"]);
+                Assert.Equal(50.0, (double)properties.Single(p => (string)p["name"] == "Width")["value"]);
+            }
+            finally
+            {
+                System.IO.Directory.Delete(folder, true);
+            }
+        }
     }
 }

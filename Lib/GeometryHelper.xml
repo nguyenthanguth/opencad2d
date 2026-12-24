@@ -47809,6 +47809,14 @@
             those of a dynamic block's definition need what R2007 and later alone hold.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgDrawing.MergeKeptNetworks(System.Collections.Generic.List{GeometryHelper.Dwg.DwgRawObject},System.Int32)">
+            <summary>
+            Merges each network a DWG read kept without reading it with the one made since under its name in the same
+            dictionary: one network under the handle of the kept one, which its actions point at from their bytes, listing
+            them and then the new ones, numbered on from its last index. <paramref name="version"/> is the DWG written; a kept
+            network it cannot hold is not merged. Call before <see cref="M:GeometryHelper.Dwg.DwgDrawing.AddRawObjects(System.Collections.Generic.List{GeometryHelper.Dwg.DwgRawObject})"/>.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgDrawing.AddRawObjects(System.Collections.Generic.List{GeometryHelper.Dwg.DwgRawObject})">
             <summary>
             Adds to the objects those a DWG read kept without reading them, each under its handle; one whose handle a record of
@@ -48966,10 +48974,11 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadColour(System.Boolean)">
             <summary>A CMC colour, of the form of R2004 where <paramref name="later"/> is set, as a type newer than R2004 keeps it in an older file.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectReader.AddColour(System.Collections.Generic.List{GeometryHelper.Dwg.DwgGroup},GeometryHelper.Dwg.DwgColour,System.Boolean,System.Int32,System.Int32)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.AddColour(System.Collections.Generic.List{GeometryHelper.Dwg.DwgGroup},GeometryHelper.Dwg.DwgColour,System.Boolean,System.Int32,System.Int32,System.Int32)">
             <summary>
             Adds the groups of a colour: <paramref name="indexCode"/> the index (of an entity only where it is not by layer),
-            <paramref name="rgbCode"/> a true colour, 430 the name of a colour of a book, 440 a transparency.
+            <paramref name="rgbCode"/> a true colour, <paramref name="nameCode"/> the name of a colour of a book, 440 a
+            transparency.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.Join(System.Byte[],System.Byte[])">
@@ -49290,7 +49299,7 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadFlagged(System.Collections.Generic.List{GeometryHelper.Dwg.DwgGroup},System.Int32,System.Int32,System.Int32,System.Char)">
             <summary>
             A value present where <paramref name="bit"/> is set in <paramref name="flags"/>, under <paramref name="code"/>:
-            <c>S</c> a bit short, <c>B</c> a bit, <c>C</c> a CMC colour (its index), <c>H</c> a handle, <c>D</c> a bit double.
+            <c>S</c> a bit short, <c>B</c> a bit, <c>C</c> a CMC colour (its index, true colour and name), <c>H</c> a handle, <c>D</c> a bit double.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadTableOverrides(System.Collections.Generic.List{GeometryHelper.Dwg.DwgGroup})">
@@ -49301,6 +49310,9 @@
             The border overrides of a whole table before R2007, 18 borders by flag: <paramref name="kind"/> 0 colours, 1
             lineweights, 2 visibilities. Returns their flags.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.AddInFileOrder(System.Collections.Generic.List{GeometryHelper.Dwg.DwgGroup},System.Collections.Generic.List{GeometryHelper.Dwg.DwgGroup}[])">
+            <summary>Adds the groups of the title, the header and the data in the order DXF has them (<see cref="F:GeometryHelper.Dxf.DxfTable.KindsInFile"/>).</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadSortEntitiesTable">
             <summary>
@@ -49492,7 +49504,7 @@
         <member name="T:GeometryHelper.Dwg.DwgObjectReader.Looks">
             <summary>The properties of a cell's looks, in the order AutoCAD 2021 writes a cell's own: 170, 7, 63, 64, 283, 140.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectReader.Looks.Take(System.Int32,GeometryHelper.Dwg.DwgContentFormat,System.Int32)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.Looks.Take(System.Int32,GeometryHelper.Dwg.DwgContentFormat,System.Int32,System.String)">
             <summary>Takes from a cell style or a content format the properties its flags override that are not taken yet.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.Looks.TakeDiffering(GeometryHelper.Dwg.DwgCellStyle,GeometryHelper.Dwg.DwgCellStyle)">
@@ -49510,7 +49522,7 @@
             <summary>
             The table's own overrides of R2007, as AutoCAD 2021 writes them from R2010: the flags 93 to 96, then their groups
             in its head, the margins of the table's own cell style (40 horizontal, 41 vertical), then of the first row of each
-            kind (title, header, data) the looks and the lines its cell style overrides, by property: heights, alignments,
+            kind (data, title, header, <see cref="F:GeometryHelper.Dxf.DxfTable.KindsInFile"/>) the looks and the lines its cell style overrides, by property: heights, alignments,
             fills, colours, the lines' colours and showing, whether filled, text styles and the lines' lineweights; each line
             of a kind in the order top, inside horizontal, bottom, left, inside vertical, right.
             </summary>
@@ -49524,11 +49536,8 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.RangeOf(GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32)">
             <summary>The merged range (top row, left column, bottom row, right column) that holds a cell; null for none.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectReader.BordersByBlock(GeometryHelper.Dwg.DwgTableCell)">
-            <summary>
-            Whether a cell overrides borders, and each it overrides is drawn, BYBLOCK of lineweight -2; a line it only says is
-            shown overrides neither its colour nor its lineweight and is none of these.
-            </summary>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.BordersOfNoLooks(GeometryHelper.Dwg.DwgTableCell)">
+            <summary>Whether a cell keeps borders, and overrides the colour, lineweight or showing of none of them.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.AddTableCell(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle},System.Int32,System.Int32)">
             <summary>
@@ -49540,10 +49549,42 @@
             edge is the row's, else, at the top of a row of another style than the cell above, the bottom border of that
             style; written right, bottom, left, top, each a lineweight, whether hidden where that is overridden (1 hidden)
             and a colour. A cell of a
-            merged range gives its own edges as if nothing were merged, as AutoCAD 2021 does; a range whose first cell has
-            borders BYBLOCK of lineweight -2, as a title's, gives them on its last cell alone, the borders of its first
-            cell, without the edges inside the range: a title over three columns, its top and right on its third cell. The
-            last cell of a range that reaches outside the table is the last one the table has.
+            merged range gives its own edges as if nothing were merged, as AutoCAD 2021 does, and the line under a range of one
+            row, or right of one of one column, is its first cell's all along (<see cref="M:GeometryHelper.Dwg.DwgObjectReader.Far(GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32,System.Int32)"/>). The last cell of a range,
+            in a column of another cell style than the range's first cell takes, gives the edges of the range at its corner as
+            that style has them: a title over three columns, the third of a style of its own, its top and right on its third
+            cell. The last cell of a range that reaches outside the table is the last one the table has.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.EdgesOf(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle},System.Int32,System.Int32)">
+            <summary>
+            The borders a cell's edges are written of, right, bottom, left and top, as <see cref="M:GeometryHelper.Dwg.DwgObjectReader.AddTableCell(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle},System.Int32,System.Int32)"/> writes them
+            (see there); null for a side with none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.Far(GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32,System.Int32)">
+            <summary>
+            The border a cell overrides of its bottom (4) or right (0x20) line; for a cell a merged range of one row, or of one
+            column, covers, that of the range's first cell, which AutoCAD 2021 draws along the whole range: the line under a
+            title given red borders is red from side to side. Null for none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.Over(GeometryHelper.Dwg.DwgCellBorder,GeometryHelper.Dwg.DwgCellBorder)">
+            <summary>
+            A border with the colour, lineweight and showing it does not override taken from the one under it, as AutoCAD 2021
+            writes a cell of a table whose data lines are red, given a bottom of 0.50 of its own: red and 0.50.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.Inside(GeometryHelper.Dwg.DwgTableLine)">
+            <summary>
+            The line down inside a row: what its cell style overrides of it that it overrides of its left or right line too, as
+            AutoCAD 2021 draws it and writes it on its cells; alone, it is not drawn. Null for none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.WrittenOf(GeometryHelper.Dwg.DwgCellBorder,GeometryHelper.Dwg.DwgCellBorder)">
+            <summary>
+            The lineweight, the colour and the name of the colour an edge of a cell is written with, of a border: its own where it
+            overrides it, else that of the line under it (<see cref="M:GeometryHelper.Dwg.DwgObjectReader.Under(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle},System.Int32,System.Int32,System.Int32)"/>).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.Under(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle},System.Int32,System.Int32,System.Int32)">
@@ -49587,6 +49628,12 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.AddRowStyle(GeometryHelper.Dwg.DwgCellStyle)">
             <summary>A row style of R2007 from a cell style: its text, colours, format and borders.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.AddOwnColour(System.Collections.Generic.List{GeometryHelper.Dwg.DwgGroup},System.Int32,System.Int32,System.String)">
+            <summary>
+            Adds the groups of a colour a table or a cell overrides, as AutoCAD 2021 writes them: its index, the true colour 358
+            codes on and the name of a colour of a book 368 on.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.IndexOf(System.Int32)">
             <summary>The colour index of a CMC colour given as its one number: 256 by layer, 0 by block, else its index.</summary>
@@ -50376,11 +50423,19 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteLeaderLine(GeometryHelper.Dwg.DwgObjectWriter.Cursor)">
             <summary>One line of a leader of a multileader: its points, breaks, index and, from R2010, what it overrides.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteRawColour(System.Int32,System.Boolean)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Extends(GeometryHelper.Dwg.DwgObjectWriter.Cursor,System.Int32,System.String)">
+            <summary>
+            Whether the multileader (295) or multileader style (298) written extends its leaders to the words: its own group, or in
+            a drawing older than R2013 the one its round trip record keeps under <paramref name="name"/>; without the group in a
+            drawing of R2013 or later it does, as AutoCAD 2021 reads it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteRawColour(System.Int32,System.Boolean,System.String)">
             <summary>
             A CMC colour given as its one number (<see cref="F:GeometryHelper.Dwg.DwgColour.Raw"/>): before R2004 the index, from R2004 a bit short
-            of 0, the number and a byte of 0, no names following; in that form in every version where <paramref name="later"/> is set, as
-            a cell style keeps its colours in a file of R2000.
+            of 0, the number, then a byte of 0 or the names of a colour of a book (<paramref name="bookName"/>, as
+            <c>book$colour</c>); in that form in every version where <paramref name="later"/> is set, as a cell style keeps
+            its colours in a file of R2000.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteOle2Frame">
@@ -50430,6 +50485,18 @@
             The value of the code, a text that is shown, with the caret form of a control character read as the character as a
             DWG holds it; <paramref name="otherwise"/> where the next group is not of the code. A name or a handle is taken by
             <see cref="M:GeometryHelper.Dwg.DwgObjectWriter.Cursor.Text(System.Int32,System.String)"/>, as it stands.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Cursor.TrueColour(System.Int32,System.String@)">
+            <summary>
+            The true colour after a colour's index, where the next groups give one: 0xRRGGBB under
+            <paramref name="code"/>, else -1; <paramref name="name"/> the name of a colour of a book, ten codes on, else null.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Cursor.Raw(System.Int32,System.Int32,System.String@)">
+            <summary>
+            The one number of a colour of a cell style whose index has just been read: its true colour where
+            <see cref="M:GeometryHelper.Dwg.DwgObjectWriter.Cursor.TrueColour(System.Int32,System.String@)"/> finds one, 0xC8 for 257 (none), else that of the index.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Cursor.Count(System.Int32)">
@@ -50594,8 +50661,11 @@
             before R2007, its text), the values its flags name, and from R2007 its value.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteFlagged(System.Char,System.String)">
-            <summary>A value that a flag names, of the kind of the flag: <c>S</c> a bit short, <c>B</c> a bit, <c>C</c> a colour, <c>H</c> a text style, <c>D</c> a bit double.</summary>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteFlagged(System.Char,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32,System.String)">
+            <summary>
+            A value that a flag names, of the group at a place (below nought for none, <paramref name="otherwise"/>) and of the
+            kind of the flag: <c>S</c> a bit short, <c>B</c> a bit, <c>C</c> a colour, <c>H</c> a text style, <c>D</c> a bit double.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteCellValueBefore2010(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32)">
             <summary>
@@ -50647,14 +50717,21 @@
             <summary>
             The table's own overrides of R2007 (93 to 96 and their groups) as AutoCAD 2021 keeps them from R2010: the margins
             in the table's own cell style, the looks and lines of a kind of row in the cell style of each row of that kind.
-            The groups are read as AutoCAD writes them, each group of a code taking the next flag of that code: those of 93
+            The groups are read as AutoCAD writes them, each group of a code taking the next flag of that code, the data's, the
+            title's, then the header's (<see cref="F:GeometryHelper.Dxf.DxfTable.KindsInFile"/>): those of 93
             first (64 the colours of the rows, 63 their fills), then the lines' colours (94), lineweights (95) and showing
             (96, 0 hidden), each line of a kind of row in the order top, inside horizontal, bottom, left, inside vertical,
             right.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TableOverride(GeometryHelper.Dwg.DwgTableContent,GeometryHelper.Dwg.DwgCellStyle[],System.Int32,System.String)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TableOverride(GeometryHelper.Dwg.DwgTableContent,GeometryHelper.Dwg.DwgCellStyle[],System.Int32,System.String,System.Int32,System.String)">
             <summary>One override of the table's own, of its slot: 3 and 4 the margins, 5 to 22 the looks of 93, 100 on the lines.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.OwnColourAt(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32,System.String@)">
+            <summary>
+            The one number of the colour whose index stands at a place of a table's groups, with the true colour (358 codes on)
+            and the name of a colour of a book (368 on) AutoCAD 2021 writes after it.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.KindOf(GeometryHelper.Dwg.DwgCellStyle)">
             <summary>The cell style of a kind of row, given data on first use.</summary>
@@ -50662,7 +50739,7 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.BorderOf(GeometryHelper.Dwg.DwgCellStyle,System.Int32)">
             <summary>The border of an edge of a cell style, put in where it has none.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SetBorder(GeometryHelper.Dwg.DwgCellBorder,System.Int32,System.String)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SetBorder(GeometryHelper.Dwg.DwgCellBorder,System.Int32,System.String,System.Int32,System.String)">
             <summary>One property of a border from a group of R2007: its colour (0), lineweight (1) or showing (2, 0 hidden).</summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgObjectWriter.CellOverrideOrValue">
@@ -50674,13 +50751,15 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.AttributesOf(GeometryHelper.Dwg.DwgObjectWriter.Cursor,System.Collections.Generic.List{System.Object[]})">
             <summary>The words a block cell gives the attributes of its block (179, then a 331 and a 300 each): ATTDEF, words, number from 1.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.OwnOverrides(GeometryHelper.Dwg.DwgObjectWriter.Cursor,GeometryHelper.Dwg.DwgTableCell,GeometryHelper.Dwg.DwgContentFormat)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.OwnOverrides(GeometryHelper.Dwg.DwgObjectWriter.Cursor,GeometryHelper.Dwg.DwgTableCell,GeometryHelper.Dwg.DwgContentFormat,System.Int32)">
             <summary>
             The overrides of a cell's own after its turn (and its block), as AutoCAD 2021 writes them in the order 170, 7, 63,
             64, 283, 140 and its edges right, bottom, left, top, each a lineweight, whether drawn (0 hidden) and a colour:
             its alignment, fill and borders into its cell style, its colour, text style and height into
             <paramref name="looks"/>, whose flags of R2010 it returns. An edge takes an override where its group is not the
-            default: a colour not by block, a lineweight not -2, and whether drawn where it is given at all.
+            default: a colour not by block, a lineweight not -2, and whether drawn where it is given at all. What the groups give
+            of an edge the cell's flags hold (<paramref name="held"/>, its 172), default or not, is kept too
+            (<see cref="F:GeometryHelper.Dwg.DwgTableCell.Given"/>).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteTableContentObject">
@@ -50691,11 +50770,86 @@
             anew from this content, so that a word changed in the groups alone was lost.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Shows(GeometryHelper.Dwg.DwgTableContent,GeometryHelper.Dwg.DwgTableContent)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Shows(GeometryHelper.Dwg.DwgTableContent,GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle})">
             <summary>
-            Whether a content shows a table as its groups have it: its rows and columns and their sizes, its merged cells and
-            the words, number, field, block and own look (turn and block's scale included, its lines not) of each cell. A drawing
+            Whether a content shows a table as its groups have it: the way its rows run, its rows and columns and their sizes, its merged cells
+            and the words, number, field, block and own look (turn and block's scale included) of each cell, and its lines. A drawing
             changed and saved as a DXF is read again with no table marked as changed, its content as it was before the change.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.RunsUp(GeometryHelper.Dwg.DwgTableContent)">
+            <summary>Whether a content runs its rows from bottom to top, as MIRROR over a horizontal line leaves a table.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TakeOwnLines(GeometryHelper.Dwg.DwgTableContent,System.Int32[],System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
+            <summary>
+            The table's own lines of the rows of a kind (<see cref="M:GeometryHelper.Dwg.DwgObjectWriter.TableOverrides(GeometryHelper.Dwg.DwgTableContent,System.Int32[],System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})"/>) over those of the kept rows, which were
+            taken: where the first row of a kind does not have one as the groups give it, set since the content was made, every
+            row of the kind is given it. A showing the kept row has of its own is left: AutoCAD 2021's DXFOUT writes the table's
+            own showing of lines the other way round (1 hidden), so that the groups do not tell one that was changed.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.RowStylesOf(System.UInt64)">
+            <summary>The cell styles of the rows of a table style, by their ids (1 title, 2 header, 3 data).</summary>
+        </member>
+        <member name="T:GeometryHelper.Dwg.DwgObjectWriter.Side">
+            <summary>
+            What one side of a cell reads as from a content: its lineweight, showing (0 hidden) and colour's index, in that order
+            (<see cref="F:GeometryHelper.Dwg.DwgTableCell.Given"/>), whether <see cref="T:GeometryHelper.Dwg.DwgObjectReader"/> writes the side at all, and the lineweight
+            and colour its border holds where neither it overrides them nor a line under it gives them.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Side.Is(System.Int32,System.Int32)">
+            <summary>Whether a value the groups give is the one read here.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SideOf(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle},GeometryHelper.Dwg.DwgCellBorder[],System.Int32,System.Int32,System.Int32)">
+            <summary>
+            A side of a cell as <see cref="T:GeometryHelper.Dwg.DwgObjectReader"/> writes it from a content: of the border it is written of, with what
+            that does not override taken from the line under it; where it is written of none, of the line under it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SidesOf(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle})">
+            <summary>The four sides of every cell of a content, read once.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Gives(GeometryHelper.Dwg.DwgObjectWriter.Side[][][],GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32,System.Int32,System.Int32,System.Boolean)">
+            <summary>
+            Whether what the groups give of one property (0 lineweight, 1 showing, 2 colour) of a side of a cell is what the
+            content reads there. A value given is the side's, or, on a side the reader writes none of, that of the side of the
+            cell beside which is the same line. One not given is the default, or the table style's (AutoCAD 2021 leaves some of
+            those out), or given by the cell beside, or a covered cell's of
+            a merge (<paramref name="covered"/>), which AutoCAD 2021 gives the top of alone.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TakeGivenLines(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle})">
+            <summary>
+            Gives the cells of a content what the groups give of their edges where the content would read otherwise: a line set
+            back to BYBLOCK, lineweight -2 or drawn, over a row's or a table style's that is not, which
+            <see cref="M:GeometryHelper.Dwg.DwgObjectWriter.OwnOverrides(GeometryHelper.Dwg.DwgObjectWriter.Cursor,GeometryHelper.Dwg.DwgTableCell,GeometryHelper.Dwg.DwgContentFormat,System.Int32)"/> does not take for an override, or whose kept cell style was taken.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.JoinRowLines(GeometryHelper.Dwg.DwgTableContent)">
+            <summary>
+            Puts the line between two kinds of row in one border, as AutoCAD 2021 keeps it: where the row above gives its bottom a
+            property that the row below does not give its top, what the top gives goes to that bottom and the top gives none.
+            AutoCAD reads the top alone of the two, so that a title of blue lines over a header of lineweight -2 lost its bottom
+            one.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TakeToMerged(GeometryHelper.Dwg.DwgTableContent)">
+            <summary>
+            Moves the lines under a merged range and right of it from the cells beyond, whose top and left they are, to the
+            cells of the range, whose bottom and right they are too: AutoCAD 2021 opens a DWG with those of the range alone, and
+            a line only the cell beyond has is gone: the red line under a title was red under its first column alone. Only
+            where each cell beyond holds one, as those of the range's first cell are drawn along the whole of it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.CoveredBy(GeometryHelper.Dwg.DwgTableContent)">
+            <summary>The cells a merged range of a content covers, its first left out.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SameLines(GeometryHelper.Dwg.DwgTableContent,GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle})">
+            <summary>
+            Whether the colours, lineweights and hidden lines of a table's groups are those its kept content reads as: the rows'
+            lines are the content's, with the table's own over them (<see cref="M:GeometryHelper.Dwg.DwgObjectWriter.TakeOwnLines(GeometryHelper.Dwg.DwgTableContent,System.Int32[],System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})"/>), and, side by side of its cells,
+            the groups give what the content would give there (<see cref="M:GeometryHelper.Dwg.DwgObjectWriter.Gives(GeometryHelper.Dwg.DwgObjectWriter.Side[][][],GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32,System.Int32,System.Int32,System.Boolean)"/>).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SameValue(GeometryHelper.Dwg.DwgTableCell,GeometryHelper.Dwg.DwgCellValue,GeometryHelper.Dwg.DwgCellValue)">
@@ -51037,6 +51191,18 @@
             What an entity carries that an object does not; null for an object. An entity that cannot be kept has this and
             no <see cref="F:GeometryHelper.Dwg.DwgRawObject.Bytes"/>: it is only named where a drawing is saved.
             </summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Actions">
+            <summary>
+            For an ACDBASSOCNETWORK: the actions it lists, each with its group code (360 where it owns it), and the last index
+            it gave one; a network made since under its name is merged with it. Null for every other object.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.LastIndex">
+            <summary>The last index a network gave an action.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Variable">
+            <summary>For an ACDBASSOCVARIABLE: its name, which no other of its network is to be given. Null for every other object.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgRawObject.OwnedBy(System.UInt64)">
             <summary>The same object owned by another record, as an entity that goes to another block.</summary>
@@ -52067,6 +52233,18 @@
         <member name="F:GeometryHelper.Dwg.DwgTableCell.StyleId">
             <summary>The cell style it takes, 0 for none.</summary>
         </member>
+        <member name="F:GeometryHelper.Dwg.DwgTableCell.Given">
+            <summary>
+            For a cell made from the groups of R2007: what they give of the edges its flags (172) hold, for each side (right,
+            bottom, left, top) its lineweight, its showing (0 hidden) and its colour's index; null for what they do not give.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgTableCell.GivenColours">
+            <summary>
+            The colours of <see cref="F:GeometryHelper.Dwg.DwgTableCell.Given"/> that are true ones or of a book, by side, each as its one number and its name; null
+            where the cell gives none, a side of an index alone 0.
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dwg.DwgCellContent">
             <summary>One content of a cell: a value (1), a field (2) or a block (4), with its format overrides.</summary>
         </member>
@@ -52154,6 +52332,9 @@
         <member name="F:GeometryHelper.Dwg.DwgContentFormat.Colour">
             <summary>The colour of the content, as its one number.</summary>
         </member>
+        <member name="F:GeometryHelper.Dwg.DwgContentFormat.ColourName">
+            <summary>The name of the colour in its book, as DXF writes it (<c>book$colour</c>); null for none.</summary>
+        </member>
         <member name="F:GeometryHelper.Dwg.DwgContentFormat.TextStyle">
             <summary>The text style.</summary>
         </member>
@@ -52178,6 +52359,9 @@
         <member name="F:GeometryHelper.Dwg.DwgCellStyle.Background">
             <summary>The background colour, as its one number.</summary>
         </member>
+        <member name="F:GeometryHelper.Dwg.DwgCellStyle.BackgroundName">
+            <summary>The name of the background colour in its book; null for none.</summary>
+        </member>
         <member name="F:GeometryHelper.Dwg.DwgCellStyle.Layout">
             <summary>How the contents are laid out.</summary>
         </member>
@@ -52197,7 +52381,7 @@
             <summary>A border of a cell style: its edge, overrides, type, colour, lineweight, linetype and visibility.</summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgCellBorder.Edge">
-            <summary>The edge: 1 top, 2 right, 4 bottom, 8 left, 0x10 inside vertical, 0x20 inside horizontal.</summary>
+            <summary>The edge: 1 top, 2 inside horizontal, 4 bottom, 8 left, 0x10 inside vertical, 0x20 right.</summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgCellBorder.Overrides">
             <summary>The properties overridden.</summary>
@@ -52207,6 +52391,9 @@
         </member>
         <member name="F:GeometryHelper.Dwg.DwgCellBorder.Colour">
             <summary>The colour, as its one number.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgCellBorder.ColourName">
+            <summary>The name of the colour in its book; null for none.</summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgCellBorder.LineWeight">
             <summary>The lineweight.</summary>
@@ -56387,7 +56574,7 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Rename(System.String)">
             <summary>Renames the block of a file with every reference to it, as <see cref="P:GeometryHelper.Dxf.DxfBlockTableRecord.Name"/> says.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Rename(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfBlockTableRecord},System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Rename(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfBlockTableRecord},System.Collections.Generic.IReadOnlyDictionary{System.String,System.String},System.Boolean)">
             <summary>
             Renames the blocks given together, each as <see cref="P:GeometryHelper.Dxf.DxfBlockTableRecord.Name"/> renames one, but the file is walked once for them all,
             not once for each (182 blocks in a drawing of 43 MB: 14.7 s one by one, 0.4 s together). The file written is the one
@@ -56398,6 +56585,11 @@
             external reference, and in <paramref name="renamed"/> by its name.</param>
             <param name="renamed">The new name of each block by its old name, letters of either case the same, no new name that
             of a block of the file now.</param>
+            <param name="check">Whether a name AutoCAD's commands do not take is refused; false for the true name of a dynamic
+            block, which AutoCAD gives as it stands, and for an anonymous one.</param>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.SetAnonymous(System.Boolean)">
+            <summary>Flags the block's BLOCK anonymous or not (1 of its 70).</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.RenameReferences(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IDictionary{System.String,System.String})">
             <summary>Writes the new names into every record of the file that names a block by its old, and into the header's arrows.</summary>
@@ -57327,6 +57519,11 @@
             given by itself that cannot be turned is refused; one in a block brought along is left out and said
             (<see cref="P:GeometryHelper.Dxf.DxfDatabase.CopyWarnings"/> of the drawing copied into).
             </para>
+            <para>
+            The 2D constraints of the entities given stay behind, and a constraint dimension given is copied as a plain one:
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.CloneWithConstraints(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Geometry.GeoTransform3,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity}@)"/> brings them, and is told where the copies are to go. The constraints in the blocks
+            the copies bring come with their blocks by either.
+            </para>
             </remarks>
             <param name="source">The entities, of this drawing and not erased, each once.</param>
             <param name="owner">The block of model space, paper space or a block of a drawing the copies are added to.</param>
@@ -57338,9 +57535,48 @@
             or make the block insert itself, at any depth, which AutoCAD's AUDIT takes out. Nothing is added then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block is in no drawing.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.CloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CloneWithConstraints(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Geometry.GeoTransform3,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity}@)">
             <summary>
-            Copies entities together as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> does; with <paramref name="groups"/>, as
+            Copies entities together as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> does, with their 2D constraints, as AutoCAD 2021's
+            <c>WblockCloneObjects</c> and <c>DeepCloneObjects</c> bring them: a group cut to what was copied, the variables of
+            its dimensions under free names, and the constraint dimensions of the geometry copied. What joined the block without
+            being given is told (<paramref name="brought"/>), for the caller to move, list or erase with the copies.
+            </summary>
+            <remarks>
+            <para>
+            A line under a horizontal constraint and a length d1, given alone and copied beside itself, gains both: the length is
+            named d2, and its dimension is the one entity brought. A constraint dimension given without the geometry it measures
+            is not copied, as in AutoCAD: its place in the list given back holds a copy that is in no drawing (its handle is
+            null).
+            </para>
+            <para>
+            A group of constraints keeps the places of its geometry, a fixed point among them. Where the copies are to be
+            moved, give the transformation (<paramref name="move"/>) and then move the copies and what was brought by it: the
+            group is put where they will be. Moved without it, a line fixed at (100, 125) and pasted at (1000, 525) is drawn
+            back to (100, 125) by the first edit that solves the constraints. One that scales leaves every dimensional
+            constraint and its dimension out, as an <c>Insert</c> scaled does.
+            </para>
+            </remarks>
+            <param name="source">The entities, of this drawing and not erased, each once.</param>
+            <param name="owner">The block of model space, paper space or a block of a drawing the copies are added to.</param>
+            <param name="move">What the caller moves the copies by afterwards; null where they stay.</param>
+            <param name="brought">The entities added to the block beside the copies given back: constraint dimensions, the
+            annotation of a LEADER, the boundary of a clipped viewport; empty for none. They are not moved.</param>
+            <returns>The copies, in the order of the entities given.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the entities or the block are null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown as by <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/>; nothing is added then.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the block is in no drawing.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CloneDrawing(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>
+            Copies the entities of a drawing together, their 2D constraints with them, as
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> copies a drawing.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,System.Boolean,System.Boolean,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity}@)">
+            <summary>
+            Copies entities together as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> does, with their 2D constraints where
+            <paramref name="constraints"/> is set; with <paramref name="groups"/>, as
             <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> copies a drawing, every GROUP of this drawing all of whose
             entities are copied comes too, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.CopyGroups(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.Dictionary{GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.HashSet{GeometryHelper.Dxf.DxfItem},System.Boolean)"/> says.
             </summary>
@@ -57594,8 +57830,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.UnreadEntities">
             <summary>
-            The entities of a source DWG that are not read, counted by class, as a sentence for one who saves a DXF, which
-            holds none of them; null where there is none. Those of a block erased since are gone with it.
+            The entities of a source DWG that are not read, counted by class, and the groups of 2D constraints that are not, as
+            where the drawing has associative surfaces: as sentences for one who saves a DXF, which holds none of them; null
+            where there is none. The entities of a block erased since are gone with it.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.UnreadEntitiesNotCopied(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockTableRecord})">
@@ -57723,7 +57960,7 @@
             into a drawing of that version reads the objects from where their layout differs.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.Converted(System.String,System.Collections.Generic.IReadOnlyList{System.String}@,System.Byte[]@,System.Int32@,System.Boolean@)">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Converted(System.String,System.Collections.Generic.IReadOnlyList{System.String}@,System.Byte[]@,System.Int32@,System.Boolean@,System.Boolean)">
             <summary>
             The drawing in the version, as a file of its own; null where it is the drawing's own version, which is saved as it
             stands. Where the bytes the converter writes are the file as it is saved (they are, but for a drawing with a polyface
@@ -60256,6 +60493,25 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Minutes(GeometryHelper.Dxf.DxfTimeZone,System.String)">
             <summary>The minutes a time zone is ahead of universal time: its number's thousands are hours, its tens minutes.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.TakeTrueNames">
+            <summary>
+            Gives each dynamic block kept under an anonymous name <c>*U</c> its true name, as AutoCAD 2021 does on opening a
+            drawing of any version: a block with its evaluation graph whose true name is not empty and does not begin with
+            <c>*</c>. A name the drawing has, letters of either case the same, is followed by <c>$0$</c>, <c>$1$</c> and on,
+            in the order of the block table, and written so into the extended data.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.WithAnonymousNames(GeometryHelper.Dxf.DxfFile,System.Int32,System.Boolean)">
+            <summary>
+            The file as AutoCAD 2021 saves it into a version from R2000 to R2007: each dynamic block under an anonymous name,
+            flags 1, its true name in the extended data of its record. Null where the version is another, or the drawing has
+            no dynamic block: the file is then saved as it stands. A copy: the drawing keeps its names.
+            </summary>
+            <param name="file">The file about to be saved.</param>
+            <param name="target">The number of the version it is saved in, as 1015.</param>
+            <param name="dwg">Whether a DWG is written: of R2000 or R2004 it leaves the graph of a block with constraints or
+            parameters of them out, and the block, ordinary there, keeps its name.</param>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.UcsTable">
             <summary>Gets the UCS table of the drawing, as AutoCAD's <c>UcsTableId</c> gives its id: the named user coordinate systems, as <see cref="T:GeometryHelper.Dxf.DxfUcsTable"/> says.</summary>
@@ -66431,7 +66687,9 @@
         <member name="P:GeometryHelper.Dxf.DxfMLeaderStyle.ExtendLeaderToText">
             <summary>
             Gets or sets whether a leader runs on along the words to meet them where it lands short of them (group 298), as
-            AutoCAD's <c>ExtendLeaderToText</c>; false where the record gives none. A file older than R2013 has no place for it.
+            AutoCAD's <c>ExtendLeaderToText</c>. A style of a file older than R2013, which has no group for it, is read from the
+            record AutoCAD keeps under it (<c>ACAD_ROUNDTRIP_2012_MLEADER_STYLE</c>), false with none; one of R2013 or later
+            with no 298 is true, as AutoCAD 2021 reads it; one in no file is false until it is set.
             </summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the style is erased, or set in a file older than R2013.</exception>
         </member>
@@ -71492,6 +71750,73 @@
         <member name="M:GeometryHelper.Dxf.DxfConstraintExpression.InRange(System.Double)">
             <summary>Whether a value is within a whole number of 32 bits, as AutoCAD 2021 keeps a whole value.</summary>
         </member>
+        <member name="T:GeometryHelper.Dxf.DxfConstraintGraph">
+            <summary>
+            The nodes and dependencies of a group of 2D constraints (ACDBASSOC2DCONSTRAINTGROUP), taken apart to be cut to what is
+            kept and put together again, as AutoCAD 2021 cuts a group when its entities are copied without the rest or erased:
+            a geometry that no constraint is left on goes with its points, a constraint goes with whatever it ties that went,
+            the node ids and the indices of the dependencies stay as they were. Both layouts are read and written: that of R2018,
+            which lists the classes and ids first, and that of R2010, which writes each node after its class.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfConstraintGraph.Node.Flags">
+            <summary>The group 70 of the node.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfConstraintGraph.Node.Fields">
+            <summary>The groups of the node's class.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.Node.Owner">
+            <summary>The curve an implicit point is a point of: the last group 90 of its class.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.Node.Datum">
+            <summary>The datum line a horizontal or vertical constraint takes its direction from; -1 where none.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.Node.Dependency">
+            <summary>The dependency of a geometry on its entity; null for none.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.Node.Values">
+            <summary>The dependencies a dimensional constraint takes its value and its dimension from (340).</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfConstraintGraph.Listed">
+            <summary>Whether the classes and ids of the nodes are listed first, as R2018 writes them.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.Index">
+            <summary>The index of the group among the actions of its network.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.Network">
+            <summary>The network the group is listed by.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.LastDependency">
+            <summary>The greatest index a dependency of the group has been given.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.LastNode">
+            <summary>The greatest id a node of the group has been given.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintGraph.Read(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue})">
+            <summary>
+            Takes apart the groups of a constraint group's record, as <see cref="M:GeometryHelper.Dxf.DxfFile.TailOf(GeometryHelper.Dxf.DxfItem,System.Int32)"/> reads them; null where they
+            are not as either layout writes them.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintGraph.Groups(System.String)">
+            <summary>The groups of the group's record as they are now, for <see cref="M:GeometryHelper.Dxf.DxfFile.ReplaceTail(GeometryHelper.Dxf.DxfItem,System.Int32,System.Collections.Generic.IList{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})"/>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintGraph.Cut(System.Func{System.String,System.Boolean},System.Boolean)">
+            <summary>
+            Cuts the group to the geometry whose dependency stays, as AutoCAD 2021 does; without its dimensional constraints
+            where <paramref name="dimensional"/> is false, as it inserts a drawing scaled. A constraint goes with whatever it
+            ties that went, a geometry with no constraint left goes with its points, and a helper line with the constraints
+            that take their direction from it. Gives the dependencies that stay: those of the geometry kept and those the
+            dimensional constraints kept take their values and dimensions from.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintGraph.Place(System.Func{GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3},System.Func{GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoVector3},System.Double)">
+            <summary>
+            Takes every point and direction of the nodes by the maps given, and every radius by the factor: a line its base,
+            direction, start and end, a circle and an arc its centre, normal, reference direction and ends, an ellipse its
+            centre, major axis and ends, a helper line and a distance its direction.
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfConstraintNodes">
             <summary>
             The classes of the nodes of a constraint group (ACDBASSOC2DCONSTRAINTGROUP) that are known, and the groups each holds
@@ -72449,6 +72774,24 @@
             Null where the block is not one the library works out.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Chain(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.String,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Looked,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.String},System.String,System.String@,System.String)">
+            <summary>
+            Runs the tables a chained lookup joins, after the values are set, as AutoCAD 2021 ran them: the table an input of
+            which was set or changed gives the label, and each other table of the lookup is set to its row of that label, the
+            visibility state or the distances it holds. A label another table has no row of is refused: AutoCAD 2021 put back the
+            state set, or set the distance alone and kept the label. A lookup set itself has set its own table, and sets the others.
+            What is set of no input of them leaves the label as it is, and so do values that are no row of a table the state.
+            </summary>
+            <param name="block">The block's parameters, lookups and state.</param>
+            <param name="node">The node of the property set; null of a grip or a row.</param>
+            <param name="lookup">The lookup set; null where another property is.</param>
+            <param name="before">The values before the set.</param>
+            <param name="values">The values now, which a table's row sets.</param>
+            <param name="labels">The label of each lookup.</param>
+            <param name="shownBefore">The visibility state before the set.</param>
+            <param name="state">The visibility state now, which a table's row sets.</param>
+            <param name="name">The block's name.</param>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.ReadNow(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Double,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.String},System.Collections.Generic.Dictionary{System.String,System.Object})">
             <summary>
             Reads the values an INSERT has now, by the node of each parameter, into the values of its block's own: lengths and
@@ -72636,6 +72979,59 @@
             the block's own value leaves its entities as they are. Arrays are worked out after them all (<see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Copy(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfDatabase,GeometryHelper.Dxf.DxfBlockTableRecord)"/>).
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.TryBoundaries(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String,GeometryHelper.Dxf.DxfBlockConstraints.Solution)">
+            <summary>
+            Works the constraints and the actions out on loose copies where the block has a HATCH that follows other entities, so
+            that one <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.FollowBoundaries(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.String,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.IReadOnlyDictionary{System.String,GeometryHelper.Dxf.DxfEntity},System.String)"/> refuses is refused before the drawing is touched.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.FollowBoundaries(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.String,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.IReadOnlyDictionary{System.String,GeometryHelper.Dxf.DxfEntity},System.String)">
+            <summary>
+            Makes each associative HATCH follow the objects its loops follow, as AutoCAD 2021 made its loops anew of them whatever
+            the actions did to the HATCH: a SOLID hatch of a rectangle 100 by 50 whose left edge is stretched 50 fills 150 by 50,
+            and one moved without its rectangle, or without its island, stays on it. Each loop by itself: one that moved, turned,
+            mirrored or scaled as one figure with what it follows stays as the actions left it, one whose objects stand still is
+            that of the block, and of any other each point goes where the point of the LINEs and polylines went that it stood on
+            and each arc is the polyline's; a loop with an edge that is none of theirs is refused.
+            </summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure">
+            <summary>What tells the shape and the place of the objects a loop of a HATCH follows, and of the loop.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure._segments">
+            <summary>The segments of the LINEs and polylines: the indices of their two points and their bulge.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure.Add(GeometryHelper.Dxf.DxfHatch,System.Int32)">
+            <summary>Adds a loop of a HATCH, in world coordinates.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure.IsAt(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure)">
+            <summary>Whether another figure of the same objects stands where this one does.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure.MovedTo(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure)">
+            <summary>
+            Whether another figure of the same objects is this one moved, turned, mirrored or scaled: each point as far from
+            three of them, taken far apart, as before, by one factor, which the radii keep too, and the bulges all as they were
+            or all to the other side.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure.Outlines(System.Int32)">
+            <summary>
+            Whether the loop, its points those from <paramref name="loop"/> on, may be the outline of the objects: they are
+            LINEs and polylines lying flat, each of whose points is one of the loop's.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure.Went(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure,System.Int32,GeometryHelper.Geometry.GeoPoint2)">
+            <summary>
+            Where a point of the loop goes: where the point of the objects went that it stands on; null where it stands on
+            none, or on two that part.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure.Bent(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Figure,GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Double)">
+            <summary>
+            The bulge an edge of the loop takes: that of the segment of the objects it runs along, either way; null where
+            one between its points has another bulge and none its own, or it is an arc and runs along none.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Commutes(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction)">
             <summary>Whether a flip and another action give one result in either order, at any values.</summary>
         </member>
@@ -72701,6 +73097,16 @@
             in x and y, times the stretch's distance multiplier and turned by its angle offset; a point held by several stretches
             moves by them all. A line moves its start or end, a polyline its vertex; an entity of one point moves whole; an arc
             held by both ends moves whole, by one end has that end moved, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Bend(GeometryHelper.Dxf.DxfArc,System.Double[],System.Double[])"/> says.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Chords(GeometryHelper.Dxf.DxfPolyline)">
+            <summary>The length of the chord of each arc of a polyline, by the vertex it leaves; nought for a straight segment.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.KeepHeights(GeometryHelper.Dxf.DxfPolyline,System.Collections.Generic.List{System.Double})">
+            <summary>
+            Gives each arc of a polyline whose chord is another than before the height off it it had, as AutoCAD 2021 kept the
+            25 of the bulge 0.5 over a chord of 100 stretched to 130, 60 and 200: the bulges 0.3846, 0.8333 and 0.25;
+            <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Bend(GeometryHelper.Dxf.DxfArc,System.Double[],System.Double[])"/> keeps an ARC's so too.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.PolarStretch(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Polar,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfEntity})">
@@ -73309,6 +73715,9 @@
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Looked">
             <summary>A lookup parameter: its node's id, its location, the id of its lookup action, and the table of that action.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Looked.Chained">
+            <summary>The tables of the lookup actions no parameter names that look this lookup up too, in the graph's order.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Looked.KeepsLabel">
             <summary>Whether its label stays as last set, as <see cref="M:GeometryHelper.Dxf.DxfDynamicProperties.KeepsLabel(GeometryHelper.Dxf.DxfItem,System.String)"/> says.</summary>
@@ -74350,10 +74759,38 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Flip(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockReferenceProperty})">
             <summary>A flip parameter: 1 where the INSERT saved it flipped (the last 70 of its data after the two of its head), else 0.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Visibility(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockReferenceProperty})">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Visibility(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.String,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockReferenceProperty})">
             <summary>
-            A visibility parameter: the state the INSERT saved (1 of its data), else the first of the parameter's states (each
-            a 303 of its own), as AutoCAD inserts a block in it; every state allowed.
+            A visibility parameter: the state the INSERT saved (1 of its data), else the one its values lead to by chained
+            lookup tables (<see cref="M:GeometryHelper.Dxf.DxfDynamicProperties.Led(System.Collections.Generic.List{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfXrecord})"/>), else the first of the parameter's states (each a 303 of its own), as AutoCAD
+            inserts a block in it; every state allowed.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.LooksUp(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.String)">
+            <summary>Whether the table of a lookup action, of its node's groups, looks the lookup of a node up.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Chained(System.Collections.Generic.List{GeometryHelper.Dxf.DxfItem},System.String)">
+            <summary>
+            The tables of the lookup actions no lookup parameter names (94) that look the lookup of a node up beside its own, in
+            the graph's order: as AutoCAD writes a block where a size and a view choose the visibility state, and runs them.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.ChainedLabel(System.Collections.Generic.List{System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue}},System.String,System.Collections.Generic.List{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfXrecord})">
+            <summary>
+            The label of a chained lookup the values give: of the first of its tables, its own and the chained ones, that reads
+            no visibility state and has a row of them, whichever of them the parameter names; null where none has. AutoCAD 2021
+            showed a new INSERT by its sizes and not by the state the block is drawn in.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.ReadsState(GeometryHelper.Dxf.DxfDynamicProperties.LookupTableRead)">
+            <summary>Whether a column of a lookup table takes the visibility state.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Led(System.Collections.Generic.List{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfXrecord})">
+            <summary>
+            The visibility state of an INSERT that saved none, of a block whose lookup tables are chained: the state of the
+            first row, of a lookup's own table, of the label the chained tables give the values, as AutoCAD 2021 showed a new
+            INSERT in the state its sizes are the row of and not in the block's first; null where the block has no such tables,
+            no row holds the values or the INSERT saved a state.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDynamicProperties.LookupColumn">
@@ -74507,7 +74944,10 @@
             <summary>The value of the first group of a code; null where there is none.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Name(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Int32)">
-            <summary>A label: the first group of a code, its escapes read and its ends trimmed, as a name is.</summary>
+            <summary>
+            A label: the first group of a code, its escapes read, its spaces kept, as AutoCAD 2021 lists a property whose
+            label ends in one.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Words(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Int32)">
             <summary>A description: the first group of a code, its escapes read, its spaces kept.</summary>
@@ -74579,7 +75019,7 @@
             The handles of what the visibility state the INSERT shows lists as shown (each 333 after the state's 303 of
             AcDbBlockVisibilityParameter: parameters, their grips and actions), with the visibility parameter and its grip; null
             where the block has no visibility parameter, every parameter shown then. The state is the one the INSERT saved, else
-            the parameter's first, as <see cref="M:GeometryHelper.Dxf.DxfDynamicProperties.Visibility(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockReferenceProperty})"/> reads it. A state that lists none hides every other property and
+            the parameter's first, as <see cref="M:GeometryHelper.Dxf.DxfDynamicProperties.Visibility(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.String,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockReferenceProperty})"/> reads it. A state that lists none hides every other property and
             grip: AutoCAD 2021 read them so of the library's blocks before it listed them (plugin GhDyn1).
             </summary>
         </member>
@@ -74801,6 +75241,23 @@
             on no handle is taken. The file is not changed.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ConstraintBlocksFirst">
+            <summary>
+            The file with each block that a dimensional constraint's DIMENSION of an earlier block names written before that
+            block, the order otherwise as it was; null where no DIMENSION does. AutoCAD 2021 discards a drawing ("Invalid Block
+            Name: *D1") where a DIMENSION on the layer <c>*ADSK_CONSTRAINTS</c> names a block not yet read; one on another
+            layer, and any other entity, may name a block written later.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.HasTableColoursOfR2004">
+            <summary>
+            Whether a table, the content of one, a table style or a cell style map holds a true colour or the name of a colour of
+            a book (420 to 437).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.IsOfTable(System.String)">
+            <summary>Whether a record of the type has the colours of a table's cells: the table, its content, a style.</summary>
+        </member>
         <member name="F:GeometryHelper.Dxf.DxfFile.LastSeed">
             <summary>
             The greatest <c>$HANDSEED</c> that is kept: AutoCAD 2021 opens a drawing of FFFFFFFFFFFFFF00 and crashes on
@@ -74830,6 +75287,40 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.FirstFreeHandle">
             <summary>The first handle no record of the file has and no group points to, at least <c>$HANDSEED</c>.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.CopyTransform">
+            <summary>Set while entities are copied that are then moved so: by <c>Insert</c>, or by the caller of <c>CloneWithConstraints</c>.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.MovedBlock">
+            <summary>The handle of the block whose copies <see cref="P:GeometryHelper.Dxf.DxfFile.CopyTransform"/> moves: those of the blocks brought stay.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.HoldsConstraints">
+            <summary>Whether this drawing can be given a group of 2D constraints.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ConstraintDimensions(GeometryHelper.Dxf.DxfBlockTableRecord,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.List{GeometryHelper.Dxf.DxfItem}@,System.Collections.Generic.HashSet{GeometryHelper.Dxf.DxfItem}@)">
+            <summary>
+            The dimensions of the constraints that stay when the entities given are copied into the file of the owner, as
+            AutoCAD 2021 brings each with its geometry (<paramref name="brought"/>, those not among the entities), and the
+            dimensions of constraints among them that do not stay, which it leaves behind: a constraint dimension copied
+            without what it measures, and every one of a drawing inserted scaled. Nothing into a drawing that holds no
+            constraint, and a dimension of a group that cannot be read is an entity like any other.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CopyConstraints(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem},System.Int32,System.Boolean)">
+            <summary>
+            Gives the copies of entities their 2D constraints, those of the blocks brought alone where <paramref name="own"/> is
+            not set, as AutoCAD 2021's <c>Insert</c>, <c>WblockCloneObjects</c>,
+            <c>BindXrefs</c> and copies within a drawing carry them: the constraints among what was copied, the group cut to them,
+            with the variables and dimensions of the dimensional ones. A group of the block copied into on the same plane takes
+            them, its new nodes and dependencies numbered after its own; else a group of their own is listed by the block's
+            network. A variable whose name the drawing has is named after it with the first number free (<c>d1</c> becomes
+            <c>d4</c> beside d1, d2 and d3), and expressions follow. A reference to a variable not copied is kept within a
+            drawing; in another, its value stands in its place (d2 = d1*2 - 7 of d1*2 - Wide), the expression left empty where
+            nothing but numbers remains, but for a drawing inserted whole, which brings its user variables, one of the name the
+            drawing has standing for it. <paramref name="from"/> are the
+            entities copied, the first <paramref name="given"/> those given and the rest those of the blocks brought, and
+            <paramref name="to"/> their copies.
+            </summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.Losses">
             <summary>
             What the copy going into this drawing leaves behind, gathered to be said as one once it ends; null between copies.
@@ -74852,6 +75343,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.BesideUnread">
             <summary>Counts an associative array left without its association for records of a DWG that are not read.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.Constraints(System.Int32)">
+            <summary>Counts groups of 2D constraints left out of the copy.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.InVersion(GeometryHelper.Dxf.DxfFile,System.String)">
             <summary>The other drawing in this one's version, made once in a copy, which does not change it.</summary>
@@ -75003,6 +75497,9 @@
             Nothing having been changed, the bytes written are those that were read. Changed, each record not changed, added or
             removed is written with its own bytes.
             </remarks>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.Copy">
+            <summary>A file of its own of what <see cref="M:GeometryHelper.Dxf.DxfFile.Save(System.IO.Stream)"/> writes; the bytes read are shared where nothing was changed.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.ToText">
             <summary>
@@ -78002,6 +78499,13 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.HasEmbeddedMTextAttribute">
             <summary>Whether any <c>ATTDEF</c> or <c>ATTRIB</c> in BLOCKS or ENTITIES currently carries an inline embedded MTEXT (group 101).</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ModelersWithoutData">
+            <summary>
+            The handle and the type of each 3DSOLID, BODY and REGION in BLOCKS and ENTITIES that holds no ACIS data: no line of
+            its solid (1) and nothing of the data store (290), as an <c>entmake</c> of the marker alone makes one.
+            AutoCAD 2021 throws away a DXF holding such a record, and leaves off its own of R2000 or R2010 where it comes to one.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.FlushToWrite">
             <summary>
             Puts what was changed into the file before it is written. An R2018 file whose header names maintenance release 0
@@ -78287,10 +78791,12 @@
             the entities is read again. The number of records written anew.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.Rename(System.Collections.Generic.ICollection{System.String},System.Func{System.String,System.Int32,System.Boolean},System.Int32,System.Collections.Generic.IDictionary{System.String,System.String},System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfFile.Rename(System.Collections.Generic.ICollection{System.String},System.Func{System.String,System.Int32,System.Boolean},System.Int32,System.Collections.Generic.IDictionary{System.String,System.String},System.Boolean,System.Func{System.String,System.Boolean})">
             <summary>
             Writes new names in one walk of the file, as the <c>Rename</c> of one name writes one: each group that names one of
             the old names, letters of either case the same, given the new name the map gives it.
+            Where <c>types</c> is given and no code of extended data is, a record of a type it is false of is passed over
+            without being taken apart, but for one with the overrides of a dimension.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfFile.Usage">
@@ -79841,6 +80347,13 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfLeaderGroups.Num(System.String,System.Double)">
             <summary>The number of a text, as the reader reads one; the fallback where it is none, or not finite.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLeaderGroups.Extends(GeometryHelper.Dxf.DxfDBObject,System.String,System.Int32,System.String)">
+            <summary>
+            Whether a multileader (295) or a multileader style (298) runs its leaders on to the words: its own group where it has
+            one (<paramref name="value"/>); without it, in a file of R2013 or later it does, as AutoCAD 2021 reads it, in an older
+            one what the round trip record under it keeps as <paramref name="name"/>, and in no file it does not.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfLeaderGroups.Whole(System.String,System.Int32)">
             <summary>The whole number of a text; the fallback where it is none.</summary>
@@ -82375,7 +82888,7 @@
             <summary>
             The ACIS data of a body in another form, its records turned one for one: the SAB of the SAT lines where the form is
             binary, else the SAT lines of the SAB or of the SAT of another version of the modeler. Both are null where the
-            records cannot be placed, and the lines too where they are of the form's version already. A save in another version
+            records cannot be placed, and the lines too where they are of the form's version already or the SAB holds no body. A save in another version
             and a copy into a drawing of another turn a body so.
             </summary>
             <param name="sab">The SAB of the body, or null for one in text.</param>
@@ -82433,6 +82946,13 @@
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.RaiseSeed(GeometryHelper.Dxf.DxfFile,System.UInt64)">
             <summary>
             The drawing with <c>$HANDSEED</c> written as given and nothing else changed; null where the header has none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.WithoutTableColoursOfR2004(GeometryHelper.Dxf.DxfFile)">
+            <summary>
+            A drawing of R2000 without the true colours and names of colours of books its tables, table styles and cell style
+            maps hold, as one opened from a DWG does: AutoCAD 2021 discards a DXF of R2000 with them in the content of a table
+            or a cell style map, and loses the first cell style of a table style. Null where there is none.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.RepairR12(GeometryHelper.Dxf.DxfFile)">
@@ -82790,6 +83310,12 @@
             AutoCAD 2021 writes and reassembles across R2000 (AC1015) through R2013 (AC1027).
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.AttributeLocks">
+            <summary>
+            Gives each attribute the lock of its position that a drawing older than R2007 keeps in the extended data of
+            <c>AcDbAttr</c> as the 280 after its tag, and takes the data out, as AutoCAD 2021 does when it opens one.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.MLeadersVersion">
             <summary>
             Gives each multileader and each multileader style of a drawing saved before R2010 the extended data of the application
@@ -83058,8 +83584,38 @@
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ExtendToText(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>
             Takes the group 295 a multileader of R2013 and later has after the attachment types of its text (273), whether its leader
-            is extended to the text, out; the 295 before it, whether its text is a block, is every version's.
+            is extended to the text, out, and keeps it (<see cref="M:GeometryHelper.Dxf.DxfVersionConverter.KeepExtends(GeometryHelper.Dxf.DxfVersionConverter.Record,System.String,System.Int32,System.Boolean)"/>); the 295 before it, whether its text is a block,
+            is every version's.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.AttachmentTypes(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group})">
+            <summary>Where the attachment types of the text of a multileader end, its 273 after a 271 and a 272; -1 with none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.KeepExtendToText(GeometryHelper.Dxf.DxfVersionConverter.Record)">
+            <summary>
+            Keeps whether a multileader style extends its leaders to the words (298), which no version before R2013 has a group
+            for (<see cref="M:GeometryHelper.Dxf.DxfVersionConverter.KeepExtends(GeometryHelper.Dxf.DxfVersionConverter.Record,System.String,System.Int32,System.Boolean)"/>).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.KeepExtends(GeometryHelper.Dxf.DxfVersionConverter.Record,System.String,System.Int32,System.Boolean)">
+            <summary>
+            Keeps whether a multileader (295) or a style of one (298) extends its leaders to the words before R2013, as AutoCAD 2021
+            does: a 1 in a record of its round trip, without which AutoCAD reads 0. One that holds the record already is given what
+            it says now.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.GiveExtends(GeometryHelper.Dxf.DxfVersionConverter.Record,System.String,System.Int32)">
+            <summary>
+            Gives a multileader (295) or a style of one (298) of a file older than R2013 the group for whether it extends its
+            leaders to the words, after the attachment types of its text (273), or last of its own: the value its round trip record
+            keeps, 0 with none. AutoCAD 2021 reads 1 from one of R2013 or later without the group, whatever that record says.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfVersionConverter.ExtendToTextRoundTripName">
+            <summary>The name in the round trip record of a multileader style of whether it extends its leaders (298).</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfVersionConverter.ExtendLeaderRoundTripName">
+            <summary>The name in the round trip record of a multileader of whether it extends its leaders (295).</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.DataTable(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>
@@ -83158,7 +83714,7 @@
             <summary>
             The extended data R2000 keeps of the background of an MTEXT (<c>ACAD_MTEXT_BBRT</c> to <c>ACAD_MTEXT_BERT</c>), where R2004
             and later have the groups 90 (the flags, 91 here), 45 (the scale, 46), 63 and 421 (the colour, 64 as one number: 0xC3 in the
-            top byte and the index, or 0xC2 and the red, green and blue), an empty colour name (65) and book name (66), and 441 (the
+            top byte and the index, or 0xC2 and the red, green and blue), the colour name (65) and book name (66) of 431, and 441 (the
             transparency, 442). No data where the MTEXT has no background (no 90).
             </summary>
         </member>
@@ -83172,7 +83728,7 @@
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.BackgroundUp(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Int32)">
             <summary>
             Turns the background an MTEXT of R2000 keeps in extended data into its groups (90, 63, 421 where the colour is a true
-            one, 45 and 441, at the end of the MTEXT's own), and takes the data out, the application with it where it holds no more.
+            one, 431 where it is of a book, 45 and 441, at the end of the MTEXT's own), and takes the data out, the application with it where it holds no more.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.AttributeVersion(GeometryHelper.Dxf.DxfVersionConverter.Record)">
@@ -83415,6 +83971,12 @@
             bytes in 310), a point (type 16, 10 and 20; type 32, 11, 21 and 31) and a general value (type 512, nothing)
             hold no text: <paramref name="whole"/> is the text they show (the 302) and <paramref name="kept"/> their groups from
             the flags (93) up to the 302, null for any other. False where it is of another shape.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.IsEmpty(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Int32,System.Int32)">
+            <summary>
+            Whether a value says it is empty (the first flag of its 93) and holds none: the number of a cell of an inserted row
+            or column that takes the looks, and so the type, of a cell with a number, as AutoCAD 2021 writes it too.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.DataEnd(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Int32,System.Int32,System.Int32)">
@@ -84629,7 +85191,8 @@
         <member name="P:GeometryHelper.Dxf.DxfAttributeDefinition.LockPositionInBlock">
             <summary>
             Gets or sets whether the attribute keeps its place in the block when the block is edited (the group 280 after its tag),
-            as AutoCAD's <c>LockPositionInBlock</c>; false where the record gives none.
+            as AutoCAD's <c>LockPositionInBlock</c>; false where the record gives none, as in a file older than R2007, which keeps
+            it in the extended data of <c>AcDbAttr</c>: saved as a later version, the attribute has its group.
             </summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the definition is erased, or set in a file older than R2007 (AC1021).</exception>
         </member>
@@ -84764,7 +85327,8 @@
         <member name="P:GeometryHelper.Dxf.DxfAttributeReference.LockPositionInBlock">
             <summary>
             Gets or sets whether the attribute keeps its place in the block when the block is edited (the group 280 after its tag),
-            as AutoCAD's <c>LockPositionInBlock</c>; false where the record gives none.
+            as AutoCAD's <c>LockPositionInBlock</c>; false where the record gives none, as in a file older than R2007, which keeps
+            it in the extended data of <c>AcDbAttr</c>: saved as a later version, the attribute has its group.
             </summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the attribute is erased, or set in a file older than R2007 (AC1021).</exception>
         </member>
@@ -87518,6 +88082,13 @@
         <member name="M:GeometryHelper.Dxf.DxfDBText.SetText(System.Collections.Generic.KeyValuePair{System.Int32,System.String}[])">
             <summary>Sets groups of the text's part in one writing of the record, as <see cref="M:GeometryHelper.Dxf.DxfDBText.SetText(System.Collections.Generic.KeyValuePair{System.Int32,System.String}[])"/> does.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBText.MovePointOfSeveral(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue})">
+            <summary>
+            Takes the point the attribute's part of an attribute of several lines holds after its 72 (11, 21, 31, in the world)
+            along to where its MTEXT is: AutoCAD 2021 reads the attribute at that point, and left behind it kept the
+            attribute at (110, 110) where its MTEXT went to (110, -90). Nothing where there is no point.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.Rewrite(System.Collections.Generic.KeyValuePair{System.Int32,System.String}[],System.String,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Nullable{System.Int32},System.Nullable{System.Int32})">
             <summary>
             Writes the own part of an ATTRIB or ATTDEF anew in one writing: the groups given set in the part their code belongs
@@ -87622,6 +88193,15 @@
             has none.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBText.SetWords(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Func{System.String,System.String})">
+            <summary>Gives an embedded MTEXT (its 101 first) the words made of its own, in the place of its first; nothing where it has none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBText.OpenWithWidth(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Boolean)">
+            <summary>
+            Makes the words of an attribute of several lines open with the width factor (41) of its text, <c>\W2.0000;</c>, as
+            AutoCAD 2021 writes and reads them; a text with no factor takes the one the words open with.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.PutEmbedded(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.KeyValuePair{System.Int32,System.String})">
             <summary>Puts a group in an embedded MTEXT: in the place of its first, or where ezdxf writes it; out where its value is null.</summary>
         </member>
@@ -87646,7 +88226,8 @@
         <member name="P:GeometryHelper.Dxf.DxfDBText.Locked">
             <summary>
             Whether the position of an attribute is locked in its block: the group 280 after its tag, as ezdxf writes it from
-            R2007 and AutoCAD from R2010, where AutoCAD's 280 before the tag is the version of the attribute.
+            R2007 and AutoCAD from R2010, where AutoCAD's 280 before the tag is the version of the attribute; in a file older
+            than R2007 the second number (1070) of its extended data of <c>AcDbAttr</c>.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.SetLocked(System.Boolean)">
@@ -92681,6 +93262,22 @@
             not one for each loop of the HATCH.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfHatch.LoopPoints(System.Int32,System.Collections.Generic.List{System.Double},System.Collections.Generic.List{System.Double})">
+            <summary>
+            The points of one loop in the system of the normal, as the record holds them: a polyline's vertices, and of edges the
+            ends of lines, the centres of arcs and ellipses, the control and fit points of splines; the radii of the arc edges
+            added to <paramref name="radii"/>, the bulges a polyline gives to <paramref name="bulges"/>.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHatch.TakeLoop(System.Int32,GeometryHelper.Dxf.DxfHatch,System.Func{GeometryHelper.Geometry.GeoPoint2,System.Nullable{GeometryHelper.Geometry.GeoPoint2}},System.Func{GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Double,System.Nullable{System.Double}})">
+            <summary>
+            Gives one loop the loop <paramref name="from"/> has at that index, each of its points taken where
+            <paramref name="moved"/> says and each edge, of its two points as they were, given the bulge
+            <paramref name="bent"/> says; the objects the loop follows are kept. The loop as it is, of any edges, where nothing is
+            said to move it (null). False, with nothing written, where a point or a bulge is not told, or the loop is neither a
+            polyline nor made of lines alone.
+            </summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfHatch.Area">
             <summary>
             Gets the area the HATCH fills, as AutoCAD's <c>Area</c>: that of each loop, worked out exactly on its lines, arcs,
@@ -94651,7 +95248,9 @@
             <summary>
             Gets or sets whether the leaders run on to the words (group 295, from R2013), as AutoCAD's <c>ExtendLeaderToText</c>:
             true for a multileader made in code and added to a drawing of R2013 or later, of words, a block or none, as AutoCAD
-            2021 makes every new one (check D38).
+            2021 makes every new one (check D38). One of an older file, which has no group for it, is read from the record AutoCAD
+            keeps under it (<c>ACAD_ROUNDTRIP_2012_MLEADER</c>), false with none; one of R2013 or later with no 295 is true, as
+            AutoCAD 2021 reads it.
             </summary>
             <value>Set, bit 30 of the overrides set with it, as AutoCAD 2021 sets it, the value it has too.</value>
             <exception cref="T:System.InvalidOperationException">Thrown when it is changed in a file older than R2013 (AC1027), or the MULTILEADER is erased.</exception>
@@ -97617,6 +98216,15 @@
             </summary>
             <returns>The <see cref="T:GeometryHelper.Dxf.DxfDBText"/> objects, in no file, to be added to a drawing by
             <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AppendEntity(GeometryHelper.Dxf.DxfEntity)"/>.</returns>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfMText.OpeningWidthFactor">
+            <summary>
+            The width factor the words open with, <c>\W2.0000;</c>, as AutoCAD 2021 opens those of an attribute of several lines
+            whose text is wider or narrower than its style; 1 where they open with none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.OpeningWidthOf(System.String,System.Int32@)">
+            <summary>The width factor words open with, and where the words after it begin; 1 and 0 where they open with none.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMText.OfEmbedded(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfTypedValue})">
             <summary>A new MTEXT in no file of the groups an ATTRIB or ATTDEF embeds of one (those after its 101), as AutoCAD's <c>MTextAttribute</c> gives it.</summary>
@@ -103674,6 +104282,12 @@
             in its merging or its link.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfTable.CellBytes.Edged">
+            <summary>The cells of the record found to hold an edge (172), in their order, kept until a cell is written; null until they are looked for. The lines of the rows of a kind change no other cell.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfTable.CellBytes.Edges">
+            <summary>The edges of each cell read so far (<see cref="M:GeometryHelper.Dxf.DxfTable.EdgesOf(GeometryHelper.Dxf.DxfTable.ICells,GeometryHelper.Dxf.DxfTable.CellBytes,System.Int32)"/>), kept until the cell is written; null until one is read.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.CellBytes.Held(GeometryHelper.Dxf.DxfFile.Rec)">
             <summary>Takes the record as the one the places are of.</summary>
         </member>
@@ -105866,7 +106480,9 @@
             <summary>
             Gets the entities the table is drawn with, as AutoCAD's <c>Explode</c>: those of its block
             (<see cref="P:GeometryHelper.Dxf.DxfTable.BlockTableRecord"/>, <c>*T12</c>), the lines of its cells and their words, placed where the table draws
-            them, at its <see cref="P:GeometryHelper.Dxf.DxfTable.Position"/> in the plane of its <see cref="P:GeometryHelper.Dxf.DxfTable.Normal"/>, each a copy of its own look. The block is
+            them, at its <see cref="P:GeometryHelper.Dxf.DxfTable.Position"/> in the plane of its <see cref="P:GeometryHelper.Dxf.DxfTable.Normal"/>, as AutoCAD 2021's EXPLODE gives them: each on
+            the table's layer, the hidden lines of the layer Defpoints too, and a colour, linetype, lineweight or transparency by
+            block the table's own, so that a line by block of a red table is red and one of a table by layer by layer. The block is
             the picture AutoCAD drew last: a cell's text set since is not in it.
             </summary>
             <returns>The entities, in no file, to be added to a drawing by <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AppendEntity(GeometryHelper.Dxf.DxfEntity)"/>.</returns>
@@ -105941,6 +106557,15 @@
         <member name="T:GeometryHelper.Dxf.DxfTable.Layout">
             <summary>The table's head and cells, as the list of its own groups places them.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.Layout.ColourOf(System.Int32)">
+            <summary>
+            The code of the colour a group goes with, as AutoCAD 2021 writes a colour of a cell or of a table's own that is a
+            true one (its index in 63 to 69, the colour 358 codes on) or of a book (its name 368 on); nought for any other group.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.Layout.AfterColour(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32)">
+            <summary>The place after the colour at a place and the groups that go with it (<see cref="M:GeometryHelper.Dxf.DxfTable.Layout.ColourOf(System.Int32)"/>).</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.Layout.EndOfLast(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32,System.Int32)">
             <summary>
             Where the last cell ends and the table's own part begins: after its head, its value (301 to 304) and the overrides
@@ -105986,6 +106611,12 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.CellView.Override(System.Int32,System.Int32)">
             <summary>The cell's own override of a code, outside its value; null where its flags say it has none, or it has no such group.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.CellView.WithColour(System.Int32)">
+            <summary>
+            The true colour and the name of the cell's own override of a colour (<see cref="M:GeometryHelper.Dxf.DxfTable.Layout.ColourOf(System.Int32)"/>), outside its
+            value; null where it is an index alone, or not given.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.CellView.Text">
             <summary>The cell's text: the 303s and 302 of its value from R2007 on, else its 3s or 2s and 1 one after another.</summary>
@@ -106043,17 +106674,18 @@
             whose code comes before it in the order AutoCAD writes them.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.CellView.SetOverride(System.Int32,System.String,System.Int32)">
+        <member name="M:GeometryHelper.Dxf.DxfTable.CellView.SetOverride(System.Int32,System.String,System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
             <summary>
             Gives the cell an override of its own and sets its flag; a cell of no flags given the flags of the overrides it
             holds, in a group of the code given (91 from R2007 on, 177 before). From R2007 on its overrides are written in its
             head before its 92, where AutoCAD 2021 writes them, in its order (<see cref="F:GeometryHelper.Dxf.DxfTable.CellView.HeadOverrideOrder"/>), those the cell
             held after its value moved there with it, the first of each code kept, as the library reads it (D33 s30 to s35,
             o7); before R2007, where AutoCAD writes them after the cell's text, the group is written in place, wherever it
-            stands, or put in among the cell's overrides in the order of the DXF reference.
+            stands, or put in among the cell's overrides in the order of the DXF reference. A colour is given with its true
+            colour and name (<paramref name="with"/>, <see cref="M:GeometryHelper.Dxf.DxfTable.CellView.WithColour(System.Int32)"/>), null for an index alone; those it had go.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.CellView.PutInHead(System.Int32,System.String)">
+        <member name="M:GeometryHelper.Dxf.DxfTable.CellView.PutInHead(System.Int32,System.String,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
             <summary>
             Writes the cell's own overrides of R2007, the one given among them, in its head before its 92 in AutoCAD 2021's
             order, each code once, the first the cell held of it outside its value kept where none is given for it.
@@ -106491,6 +107123,14 @@
         <member name="P:GeometryHelper.Dxf.DxfTable.LinkedRange.Cell">
             <summary>The cell of the TABLECONTENT that names the link; null for a link a cell of the table's own names.</summary>
         </member>
+        <member name="F:GeometryHelper.Dxf.DxfTable.KindsInFile">
+            <summary>
+            The kinds of row (0 the title, 1 the header, 2 the data, as the flags of 93 to 96 number them) in the order the groups
+            of one code stand in for them in the table's own part of a file: the data's, the title's, the header's. AutoCAD 2021
+            wrote a table whose title, header and data have inside lines of colours 2, 12 and 22 as <c>65 22</c>, <c>65 2</c>,
+            <c>65 12</c>, heights, fills and the rest so too, and read them so.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.GetGridColor(System.Int32,System.Int32,GeometryHelper.Dxf.DxfGridLineType)">
             <summary>
             Gets the colour of a line of a cell, as AutoCAD's <c>GetGridColor(row, column, gridLineType)</c>: the own of the edge
@@ -106660,8 +107300,8 @@
             after its last cell, or in its head after its flags and before its heights where AutoCAD 2021 writes the table's own
             overrides, of the index (64, 65, 66, 63, 68, 69 for the lines across top, inside and bottom and down left,
             inside and right), its flag in 94; null where it has none, its table style's then. The groups of one code are read
-            in the order of their flags, the title's, the header's, then the data's, and after the table's colours of its rows
-            (64 and 63 with their flags in 93), as AutoCAD writes them.
+            as AutoCAD 2021 writes and reads them, the data's, the title's, then the header's, and after the table's colours of its
+            rows (64 and 63 with their flags in 93).
             </summary>
             <param name="gridlineType">The line: one of the six.</param>
             <param name="type">The rows: one of <see cref="F:GeometryHelper.Dxf.DxfRowType.TitleRow"/>, <see cref="F:GeometryHelper.Dxf.DxfRowType.HeaderRow"/> and <see cref="F:GeometryHelper.Dxf.DxfRowType.DataRow"/>.</param>
@@ -106696,8 +107336,12 @@
             writes them, its flag set in 94, as AutoCAD 2021 wrote and read them in a drawing of R2018 and of R2000 alike, where
             it read those the library put in after the last cell as none (D28e v27); after the last cell only where the table
             holds its own there already: the title's lines across the top and inside, <c>SetGridColor(color, HorizontalTop |
-            HorizontalInside, TitleRow)</c>, set the flags 1 and 2. The cells' own edges are left as they are. The block AutoCAD
-            drew the table with is not drawn anew.
+            HorizontalInside, TitleRow)</c>, set the flags 1 and 2. A table read from a DWG, or from a DXF of AutoCAD's, gives each
+            cell the lines of its rows as its own, a colour and a lineweight both: such an edge of a cell of the rows that has what
+            the line had is given the new one, as AutoCAD 2021 does, and one that has another is the cell's own and stays. So does
+            an edge a setter of one cell gave one of the two alone, the value of its rows though it has: AutoCAD 2021 kept the
+            blue bottom of a cell set on blue rows when the rows were set yellow. The block AutoCAD drew the table with is not
+            drawn anew.
             </summary>
             <param name="color">The colour: of the index, BYLAYER or BYBLOCK.</param>
             <param name="borders">The lines, one or more of the six.</param>
@@ -106741,6 +107385,9 @@
         <member name="M:GeometryHelper.Dxf.DxfTable.EdgeOverride(GeometryHelper.Dxf.DxfTable.Layout,System.Int32,System.Int32,System.Int32,System.Int32)">
             <summary>A property of a line of a cell as <see cref="M:GeometryHelper.Dxf.DxfTable.EdgeOverride(System.Int32,System.Int32,System.Int32,System.Int32)"/> reads it, from the layout given.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.EdgeColour(GeometryHelper.Dxf.DxfTable.Layout,System.Int32,System.Int32,System.Int32)">
+            <summary>The true colour and the name of the colour <see cref="M:GeometryHelper.Dxf.DxfTable.EdgeOverride(GeometryHelper.Dxf.DxfTable.Layout,System.Int32,System.Int32,System.Int32,System.Int32)"/> reads; null for none.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.Beside(GeometryHelper.Dxf.DxfTable.ICells,System.Int32,System.Int32,System.Int32)">
             <summary>The cell across an edge of a cell, top (0), right, bottom or left, from the cells given; null at the table's rim.</summary>
         </member>
@@ -106765,6 +107412,17 @@
             (its colour, lineweight, showing; null for one not given) with its flag, where it differs, and the edge in the cell's
             edge flags (172), where they do not name it; every cell changed copied apart and the record written once.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.CellsToSet(GeometryHelper.Dxf.DxfTable.CellBytes@,System.Boolean@,GeometryHelper.Dxf.DxfTable.Layout@)">
+            <summary>
+            The cells a setter of their lines reads and changes. A record this table wrote whole is read cell by cell from its own
+            bytes (<paramref name="alone"/>), and the cells that change are written into their places (<see cref="M:GeometryHelper.Dxf.DxfTable.SpliceCell(GeometryHelper.Dxf.DxfTable.CellBytes,System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})"/>)
+            as the setters of one cell write them; a record written otherwise is read as the layout gives it, and written whole
+            (<see cref="M:GeometryHelper.Dxf.DxfTable.SpliceLines(GeometryHelper.Dxf.DxfTable.Layout,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}[])"/>).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.WriteCells(GeometryHelper.Dxf.DxfTable.CellBytes,System.Boolean,GeometryHelper.Dxf.DxfTable.Layout,System.Collections.Generic.Dictionary{System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}})">
+            <summary>Writes the cells changed of those <see cref="M:GeometryHelper.Dxf.DxfTable.CellsToSet(GeometryHelper.Dxf.DxfTable.CellBytes@,System.Boolean@,GeometryHelper.Dxf.DxfTable.Layout@)"/> gave into the record.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.IsWritten(GeometryHelper.Dxf.DxfFile.Rec)">
             <summary>Whether a record is the one <see cref="M:GeometryHelper.Dxf.DxfTable.SetLines(GeometryHelper.Dxf.DxfCellRange,GeometryHelper.Dxf.DxfGridLineType,System.String[],System.String,System.String)"/> wrote last, in its very bytes.</summary>
@@ -106827,7 +107485,40 @@
             nothing where each has the value already.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.EditTableLines(GeometryHelper.Dxf.DxfDimGroups,System.Int32@,System.Int32@,System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType)">
+        <member name="T:GeometryHelper.Dxf.DxfTable.LinesSet">
+            <summary>
+            What a setter of the table's own lines set of one property (colour, lineweight or showing): of the six lines of each
+            kind of row, the title's, the header's, then the data's, in the order of <see cref="F:GeometryHelper.Dxf.DxfTable.LineCodes"/>, which were set, and
+            what the table gave each before; whether the table itself leaves its title and header out, and its table style's handle.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.FollowRows(System.Int32,System.String,GeometryHelper.Dxf.DxfTable.LinesSet)">
+            <summary>
+            Gives each edge of a cell that has a line of its rows as its own the text the line was set to (see
+            <see cref="M:GeometryHelper.Dxf.DxfTable.SetGridColor(GeometryHelper.Dxf.DxfColor,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType)"/>). The top of a cell is the top line of its kind of
+            row and the bottom line of the kind of the row above, its left the left line in the first column and the one down
+            inside the rows in the others, as AutoCAD 2021 draws and sets them. An edge follows only where it gives a colour and a
+            lineweight both and what the line had before, and where at least half the cells along that line give one so: a file
+            of AutoCAD's gives each cell of a kind of row its lines, and an edge given to a cell here stands alone.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.Before(GeometryHelper.Dxf.DxfTableStyle,GeometryHelper.Dxf.DxfTable.LinesSet,System.Int32,System.Int32,System.Int32,System.Int32,System.Boolean)">
+            <summary>
+            What the line of an edge of the cells of a kind of row had of one property before it was set: what the table gave of
+            its own for the kind's line and for that of the kind of the row beside (-1 for none), else the table style's. Empty
+            where neither line was set.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.EdgesOf(GeometryHelper.Dxf.DxfTable.ICells,GeometryHelper.Dxf.DxfTable.CellBytes,System.Int32)">
+            <summary>
+            The colour, lineweight and showing each edge of a cell gives, its top, right, bottom and left; <see cref="F:GeometryHelper.Dxf.DxfTable.NoText"/> for
+            each it does not, or of an edge its flags (172) do not name. Kept with the bytes of the cells where those are known.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.StyleLine(GeometryHelper.Dxf.DxfTableStyle,System.Int32,System.Int32,System.Int32)">
+            <summary>What a table style gives one of the six lines of the rows of a kind; the default without a style.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.EditTableLines(GeometryHelper.Dxf.DxfDimGroups,System.Int32@,System.Int32@,System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType,GeometryHelper.Dxf.DxfTable.LinesSet)">
             <summary>
             Gives the table's own groups of the lines and the kinds of rows given their texts, in the list of groups <paramref name="g"/>:
             each in place where it has one, else put in with its flag as <see cref="M:GeometryHelper.Dxf.DxfTable.SetTableLines(System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType)"/> says. The head of the table
@@ -106835,7 +107526,7 @@
             the head.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.SetTableLinesAlone(System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType)">
+        <member name="M:GeometryHelper.Dxf.DxfTable.SetTableLinesAlone(System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType,GeometryHelper.Dxf.DxfTable.LinesSet)">
             <summary>
             Writes the lines of the rows of a kind into a record this table wrote whole, as <see cref="M:GeometryHelper.Dxf.DxfTable.SetTableLines(System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType)"/> does, the
             groups of its head and of its own part after its cells changed in the place of their own bytes and the cells copied as
@@ -106849,15 +107540,20 @@
             <summary>
             Where a new group of the table's own goes after its last cell: after the last of a lower rank in the order AutoCAD
             writes them, else before the first of a higher, else at the end of that part; never before a group of its code of a
-            lower rank, nor after one of a higher, so that the groups of a code stay in the order of their flags.
+            lower rank, nor after one of a higher, so that the groups of a code stay in the order they are read in
+            (<see cref="F:GeometryHelper.Dxf.DxfTable.KindsInFile"/>).
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.InFile(System.Int32)">
+            <summary>A rank (<see cref="M:GeometryHelper.Dxf.DxfTable.TailRanks(GeometryHelper.Dxf.DxfDimGroups,System.Int32,System.Int32,System.Int32@)"/>) with its kind of row in the place it has in a file (<see cref="F:GeometryHelper.Dxf.DxfTable.KindsInFile"/>).</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.TailRanks(GeometryHelper.Dxf.DxfDimGroups,System.Int32,System.Int32,System.Int32@)">
             <summary>
-            The rank of each of the table's own groups after its last cell in the order AutoCAD writes them, -1 for one of no
+            The rank of each of the table's own groups after its last cell, -1 for one of no
             rank: its title and header (280, 281), flow and margins (70, 40, 41) 0 to 4, its looks by row kind 5 to 22 by their
             flags in 93, then the colours, lineweights and showing of its lines 100, 200 and 300 on by their flags in 94, 95 and
-            96, the title's six lines, the header's, the data's; the groups of a code read in that order, one after another.
+            96, the title's six lines, the header's, the data's; the groups of a code read one after another, the data's first
+            (<see cref="F:GeometryHelper.Dxf.DxfTable.KindsInFile"/>).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.HeadRanks(GeometryHelper.Dxf.DxfDimGroups,System.Int32,System.Int32@,System.Int32@)">
@@ -107188,8 +107884,9 @@
             INSERT for each attribute definition of the block that is not constant, with the value the cell gives it or its own words;
             a block whose definitions the drawing's fonts measure is aligned by the box of their words in Arial and fitted by the wider
             of that and the box of the words in the definitions' own fonts), all on the table's layer but the lines on Defpoints,
-            the lines by block in linetype, the texts of the table's lineweight, and last a line of no length on Defpoints, as
-            AutoCAD 2021 draws them. Words of a turned cell are turned and as wide as the cell is high less its margins; a cell
+            the lines by block in linetype, the texts and the blocks of the table's linetype and lineweight, the fills of its
+            linetype, every one transparent by block, and last a line of no length on Defpoints, not visible, as AutoCAD 2021
+            draws them. Words of a turned cell are turned and as wide as the cell is high less its margins; a cell
             with a field and no text of its own shows what the field last showed. A block flat one way is not fitted. Double lines,
             the linetypes and the margins of single cells, which AutoCAD 2021 keeps in the table's TABLECONTENT, are not drawn:
             every grid line is one line by block, and every cell has the table's margins. The line between two cells takes what either says of it, else is hidden where the style of either
@@ -107338,12 +108035,13 @@
             gives the definition (<see cref="M:GeometryHelper.Dxf.DxfTable.GetBlockAttributeValue(System.Int32,System.Int32,GeometryHelper.Dxf.DxfAttributeDefinition)"/>) or the definition's own.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.GridLines(GeometryHelper.Dxf.DxfTable.Layout,System.Int32,System.Int32,System.Double[],System.Double[],System.Int32[],System.Int32[],System.String[][][],System.Func{System.Double,System.Double,GeometryHelper.Geometry.GeoPoint3})">
+        <member name="M:GeometryHelper.Dxf.DxfTable.GridLines(GeometryHelper.Dxf.DxfTable.Layout,System.Int32,System.Int32,System.Double[],System.Double[],System.Int32[],System.Int32[],System.String[][][],System.String[][][],System.Func{System.Double,System.Double,GeometryHelper.Geometry.GeoPoint3})">
             <summary>
             The lines of the grid: along each line across between rows (and down between columns), the run of cells' edges of one
             look drawn as one LINE, an edge inside a block of merged cells not drawn. The edge between two cells takes the lower (or
             right) cell's own top (or left), else the other's own bottom (or right), the top and left of a merged block being its
-            first cell's all along; else the table's own of the lower cell's row kind, else its style's. A line no cell says of is not drawn, and
+            first cell's all along; else the table's own of the lower cell's row kind, or between two kinds its own bottom of the
+            upper (<paramref name="ends"/>, the table's own top and bottom of each kind), else its style's. A line no cell says of is not drawn, and
             lies on Defpoints, where the style of either cell hides it. The line of a style is: a row's top line where it is the first of its kind, its
             bottom where the last, else its line inside; a column's left at the table's left, its right at its right.
             </summary>

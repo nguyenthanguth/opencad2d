@@ -875,7 +875,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            CadConstraints.Work work = ConstraintWork(c);
+            CadConstraints.Work work = ConstraintWork(c, geometric: true);
 
             if (work == null)
             {
@@ -883,6 +883,7 @@ namespace OpenCAD2D
             }
 
             int removed = 0;
+            var geometric = new List<CadGeoConstraint>();
             var dimsToErase = new List<CadDimConstraint>();
 
             foreach (string handle in c.Selected)
@@ -895,6 +896,7 @@ namespace OpenCAD2D
                             .Refs.Exists(r => string.Equals(r.Handle, handle, StringComparison.OrdinalIgnoreCase))
                     )
                     {
+                        geometric.Add(work.Set.Geometric[i]);
                         work.Set.Geometric.RemoveAt(i);
                         removed++;
                     }
@@ -937,6 +939,12 @@ namespace OpenCAD2D
 
                 CadEditResult applied = c.Apply(planned, s =>
                 {
+                    if (work.Set.BlockParameters)
+                    {
+                        CadConstraints.RemoveFromBlock(work, geometric, dimsToErase);
+                        return;
+                    }
+
                     foreach (CadDimConstraint dim in dimsToErase)
                     {
                         if (dim.DimensionHandle != null && !s.IsHandled(dim.DimensionHandle))

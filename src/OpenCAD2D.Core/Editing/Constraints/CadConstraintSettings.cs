@@ -245,5 +245,8 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether the value is an angle in degrees.</summary>
         public bool IsAngle { get; }
+
+        /// <summary>The value of a text user parameter of a block; null of a number.</summary>
+        internal string Text { get; set; }
     }
 }

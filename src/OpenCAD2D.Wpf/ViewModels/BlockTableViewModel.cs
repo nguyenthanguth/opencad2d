@@ -137,6 +137,39 @@ namespace OpenCAD2D.Wpf
             Reshaped();
         }
 
+        /// <summary>
+        /// New Parameter (fx): makes a user parameter and its column (<see cref="CadBlockTableRequest.NewParameter"/>); why it
+        /// has no column is said under the table.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <param name="value">The value or expression.</param>
+        /// <param name="type">The type.</param>
+        /// <param name="showProperties">Display in Properties palette.</param>
+        /// <returns>Null where the parameter was made, else the words of the refusal.</returns>
+        public string NewParameter(
+            string name,
+            string value,
+            GeometryHelper.Dxf.DxfUserParameterType type,
+            bool showProperties
+        )
+        {
+            string note;
+
+            try
+            {
+                note = _request.NewParameter(name, value, type, showProperties);
+            }
+            catch (ArgumentException e)
+            {
+                return e.Message;
+            }
+
+            KeepBlankRow();
+            Reshaped();
+            Status = note ?? string.Empty;
+            return null;
+        }
+
         /// <summary>Delete property column.</summary>
         /// <param name="column">The column.</param>
         public void DeleteColumn(int column)

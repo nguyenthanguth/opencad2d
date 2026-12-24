@@ -25,6 +25,7 @@
         <Compile Include="..\Shared\PlainBlockDrawings.cs" Link="PlainBlockDrawings.cs" />
         <Compile Include="..\Shared\FlipDoorDrawing.cs" Link="FlipDoorDrawing.cs" />
         <Compile Include="..\Shared\PlateTableDrawing.cs" Link="PlateTableDrawing.cs" />
+        <Compile Include="..\Shared\SpacedPropertyDrawing.cs" Link="SpacedPropertyDrawing.cs" />
         <Compile Include="..\Shared\DxfDimensionDrawings.cs" Link="DxfDimensionDrawings.cs" />
         <Compile Include="..\Shared\FakeShareServer.cs" Link="FakeShareServer.cs" />
         <Compile Include="..\Shared\FakeUpdateServer.cs" Link="FakeUpdateServer.cs" />
