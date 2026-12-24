@@ -838,18 +838,26 @@ namespace OpenCAD2D
                 if (entities.Count > 0)
                 {
                     IReadOnlyList<DxfEntity> copies;
-
-                    using (CadDefinitionWords.Measuring(s.Document, s.Database, entities))
-                    {
-                        copies = s.Database.WblockCloneObjects(entities, record);
-                    }
+                    IReadOnlyList<DxfEntity> brought;
 
                     // The block is defined from the base point, in the axes of the UCS: its objects moved and turned back.
                     GeoTransform3 into = placing?.Inverse(c.Session.Tolerance);
+
+                    using (CadDefinitionWords.Measuring(s.Document, s.Database, entities))
+                    {
+                        copies = s.Database.CloneWithConstraints(entities, record, into, out brought);
+                    }
+
                     bool turns = Turns(into, c.Session.Tolerance);
 
-                    foreach (DxfEntity copy in copies)
+                    foreach (DxfEntity copy in copies.Concat(brought))
                     {
+                        // A constraint dimension copied without its geometry is in no drawing.
+                        if (copy is DxfDimension && !copy.IsResident)
+                        {
+                            continue;
+                        }
+
                         GiveOwnPicture(s.Document, copy, turns);
 
                         if (into != null)
@@ -1879,7 +1887,7 @@ namespace OpenCAD2D
 
             if (source.Count > 0)
             {
-                CadBodies.CloneLeavingOut(other, source, record);
+                CadBodies.CloneLeavingOut(other, source, record, null, out _);
             }
         }
 
@@ -3331,23 +3339,30 @@ namespace OpenCAD2D
                         if (entities.Count > 0)
                         {
                             IReadOnlyList<DxfEntity> copies;
+                            IReadOnlyList<DxfEntity> brought;
+
+                            // In the axes of the UCS, as a block made of them is, the base point at the origin.
+                            GeoTransform3 move =
+                                placing != null ? placing.Inverse(c.Session.Tolerance)
+                                : shift.X != 0.0 || shift.Y != 0.0 || shift.Z != 0.0 ? GeoTransform3.Translation(shift)
+                                : null;
 
                             // The definitions of a block written go into model space.
                             using (CadDefinitionWords.Measuring(c.Document, target, entities))
                             {
-                                copies = CadBodies.CloneLeavingOut(c.Database, entities, target.ModelSpace);
+                                copies = CadBodies.CloneLeavingOut(
+                                    c.Database,
+                                    entities,
+                                    target.ModelSpace,
+                                    move,
+                                    out brought
+                                );
                                 notWritten = target.CopyWarnings;
                             }
 
-                            if (placing != null || shift.X != 0.0 || shift.Y != 0.0 || shift.Z != 0.0)
+                            if (move != null)
                             {
-                                // In the axes of the UCS, as a block made of them is, the base point at the origin.
-                                GeoTransform3 move =
-                                    placing != null
-                                        ? placing.Inverse(c.Session.Tolerance)
-                                        : GeoTransform3.Translation(shift);
-
-                                foreach (DxfEntity copy in copies)
+                                foreach (DxfEntity copy in copies.Concat(brought))
                                 {
                                     TurnCopy(copy, move);
                                 }

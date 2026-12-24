@@ -1553,11 +1553,12 @@ namespace OpenCAD2D
                 StringComparer.OrdinalIgnoreCase
             );
             IReadOnlyList<DxfEntity> copies;
+            IReadOnlyList<DxfEntity> brought;
 
             // The definitions of the block go into the space, and back when the edit is saved.
             using (CadDefinitionWords.Measuring(s.Document, hostDatabase, taken))
             {
-                copies = from.WblockCloneObjects(taken, host.Block);
+                copies = from.CloneWithConstraints(taken, host.Block, placing, out brought);
             }
             var kept = new List<DxfEntity>(copies.Count);
 
@@ -1590,6 +1591,16 @@ namespace OpenCAD2D
                 s.Added(host, copy);
                 kept.Add(copy);
                 pairs.Add(new RefEditPair(copy.Handle, taken[i].Handle, false));
+            }
+
+            // What came along without being taken is in the working set too, as new.
+            foreach (DxfEntity came in brought)
+            {
+                came.TransformBy(placing);
+                (came as DxfDimension)?.TransformDimAssoc(placing);
+                s.Added(host, came);
+                kept.Add(came);
+                pairs.Add(new RefEditPair(came.Handle, RefEditPair.None, false));
             }
 
             CadArrays.FollowCopies(s.Document, kept);
@@ -1789,24 +1800,12 @@ namespace OpenCAD2D
                     }
 
                     GeoTransform3 inverse = BackFrom(placing);
-                    IReadOnlyList<DxfEntity> copies =
-                        hostEntities.Count == 0
-                            ? Array.Empty<DxfEntity>()
-                            : database.WblockCloneObjects(hostEntities, file.ModelSpace);
-
-                    foreach (DxfEntity copy in copies)
-                    {
-                        if (copy.IsResident)
-                        {
-                            copy.TransformBy(inverse);
-                            (copy as DxfDimension)?.TransformDimAssoc(inverse);
-                        }
-                    }
-
-                    notes.AddRange(hostEntities.Count == 0 ? Array.Empty<string>() : file.CopyWarnings);
-                    CadArrays.FollowCopies(file, copies);
-                    GiveOwnNames(file, copies, before);
-                    notes.AddRange(AddedSymbolLines(file, before));
+                    // The originals and their constraints go first: erased after, they would take the constraints of the copies.
+                    var replaced = new HashSet<string>(
+                        pairs.Select(pair => pair.Original).Where(originals.ContainsKey),
+                        StringComparer.OrdinalIgnoreCase
+                    );
+                    ReleaseConstraints(file, replaced);
 
                     foreach (RefEditPair pair in pairs)
                     {
@@ -1821,6 +1820,26 @@ namespace OpenCAD2D
                             original.Erase();
                         }
                     }
+
+                    IReadOnlyList<DxfEntity> brought = Array.Empty<DxfEntity>();
+                    IReadOnlyList<DxfEntity> copies =
+                        hostEntities.Count == 0
+                            ? Array.Empty<DxfEntity>()
+                            : database.CloneWithConstraints(hostEntities, file.ModelSpace, inverse, out brought);
+
+                    foreach (DxfEntity copy in copies.Concat(brought))
+                    {
+                        if (copy.IsResident)
+                        {
+                            copy.TransformBy(inverse);
+                            (copy as DxfDimension)?.TransformDimAssoc(inverse);
+                        }
+                    }
+
+                    notes.AddRange(hostEntities.Count == 0 ? Array.Empty<string>() : file.CopyWarnings);
+                    CadArrays.FollowCopies(file, copies);
+                    GiveOwnNames(file, copies.Concat(brought).ToList(), before);
+                    notes.AddRange(AddedSymbolLines(file, before));
                 }
 
                 ThrowIfDryRun();
@@ -2682,6 +2701,50 @@ namespace OpenCAD2D
                 records.Cast<DxfSymbolTableRecord>().Select(r => r.Name),
                 StringComparer.OrdinalIgnoreCase
             );
+
+        /// <summary>
+        /// Takes the 2D constraints out of the model space of the file of a reference where they tie nothing but objects the
+        /// working set replaces, the user's parameters staying: the copies saved back bring their constraints anew, under the
+        /// same names.
+        /// </summary>
+        private static void ReleaseConstraints(DxfDatabase file, HashSet<string> replaced)
+        {
+            var entities = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfEntity entity in file.ModelSpace)
+            {
+                if (entity.Handle != null)
+                {
+                    entities[entity.Handle] = entity;
+                }
+            }
+
+            Func<string, DxfEntity> entityOf = h => entities.TryGetValue(h, out DxfEntity found) ? found : null;
+            CadConstraintSet set = CadConstraintStore.Read(file, file.ModelSpace, entityOf);
+
+            if (
+                set.Refusal != null
+                || set.Geometric.Count + set.Dimensional.Count == 0
+                || !set.Geometric.All(c => c.Refs.All(r => replaced.Contains(r.Handle)))
+                || !set.Dimensional.All(c => c.Refs.All(r => replaced.Contains(r.Handle)))
+            )
+            {
+                return;
+            }
+
+            var users = new CadConstraintSet();
+            users.Parameters.AddRange(
+                set.Parameters.Where(p =>
+                    set.Dimensional.All(c => !string.Equals(c.Name, p.Name, StringComparison.OrdinalIgnoreCase))
+                )
+            );
+            CadConstraintStore.Clear(file, file.ModelSpace, entityOf);
+
+            if (users.Parameters.Count > 0)
+            {
+                CadConstraintStore.Write(file, file.ModelSpace, users, new Dictionary<string, CadShape>(), entityOf);
+            }
+        }
 
         /// <summary>
         /// Turns the names the copies stand on in the file into the file's own: the layer, linetype, text style, dimension style

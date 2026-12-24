@@ -4,6 +4,10 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A SOLID or gradient hatch whose loops are all open draws and plots nothing, as AutoCAD 2021; it was filled as if the lines closed.
+
+**FIXED.** 2D constraints go with the objects copied, as in AutoCAD 2021: BLOCK, PASTECLIP, PASTEBLOCK, PASTEORIG, WBLOCK, INSERT of a file, BSAVEAS, a block taken from another drawing, `entmod` to another space and REFEDIT of an external reference bring them with their constraint dimensions, and UNDO takes them back. A line with a horizontal constraint and a length d1, pasted beside itself, has both, the length named d2; they were left behind, and REFEDIT saved took them out of the referenced file.
+
 **FIXED.** Dynamic blocks of a drawing saved in AutoCAD 2000 to 2007 are dynamic blocks again, under their own names, in the app, Python and MCP: they were plain blocks named `*U1`. Saved in such a version, the drawing keeps them as AutoCAD 2021 does. A property whose name ends in a space, as `Width `, is listed as AutoCAD lists it and is set by its name with or without the space.
 
 **FIXED.** In a dynamic block, an associative hatch follows its boundary when a stretch or a move reshapes it, an arc of a polyline stretched by one end keeps its height, and a visibility state that a table of sizes chooses changes with the sizes, all as in AutoCAD 2021. What cannot be worked out is refused with a message, not drawn wrong.

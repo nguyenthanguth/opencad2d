@@ -2003,9 +2003,11 @@ namespace OpenCAD2D.Lisp
                             file.SetExtensionDictionary(target.Item, null);
                         }
 
-                        IReadOnlyList<DxfEntity> copies = s.Database.WblockCloneObjects(
+                        IReadOnlyList<DxfEntity> copies = s.Database.CloneWithConstraints(
                             new[] { target },
-                            targetSpace.Block
+                            targetSpace.Block,
+                            null,
+                            out IReadOnlyList<DxfEntity> brought
                         );
 
                         if (copies.Count == 0 || string.IsNullOrEmpty(copies[0].Handle) || copies[0].IsErased)
@@ -2021,6 +2023,11 @@ namespace OpenCAD2D.Lisp
 
                         DxfEntity copy = copies[0];
                         s.Added(targetSpace, copy);
+
+                        foreach (DxfEntity came in brought)
+                        {
+                            s.Added(targetSpace, came);
+                        }
 
                         if (keptExtension != null)
                         {

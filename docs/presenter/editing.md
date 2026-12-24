@@ -1119,7 +1119,7 @@ A block reference selected gives a loop for each of its objects, as AutoCAD 2021
 open one (a line, an arc, an open polyline) a loop flagged not closed (group 92 = 33, 48 inside a closed one), lines that
 meet ends not being joined into one. Point picking still follows what closes an area. SOLID and a gradient keep the open
 loops beside a closed one and fill the closed ones alone; where nothing is closed they say `Unable to fill the boundary with
-solid.` A pattern takes open loops alone, but one line or one arc by itself says `Unable to hatch the boundary.` A hatch
+solid.` A drawing that holds a colour hatch of open loops alone draws and plots nothing for it. A pattern takes open loops alone, but one line or one arc by itself says `Unable to hatch the boundary.` A hatch
 with an open loop has no area. `recreate Boundary` and HATCHGENERATEBOUNDARY make an open polyline of each open loop.
 HATCHSETBOUNDARY joins the lines of a block that meet ends, as before.
 
@@ -4368,6 +4368,14 @@ Perpendicular, Parallel, Tangent (honouring `TangentAtIntersection`), Coincident
 the boxes there allow (Fix is listed unchecked in the AutoConstrain tab but is not applied by AUTOCONSTRAIN), within a distance of 0.01 and an angle of 1 degree (the tolerances of the tab), the ones that conflict with
 the others left out; `3 constraint(s) applied to 2 object(s)`. CONSTRAINTSETTINGS shows the dialog (Geometric, Dimensional, AutoConstrain tabs).
 `CONSTRAINTINFER` is kept as AutoCAD keeps it (typed command-line points leave no constraints); `DYNCONSTRAINTMODE` is kept without hiding shown dynamic constraints (`DCDISPLAY` hides them, and `*ADSK_CONSTRAINTS` never plots); `PARAMETERCOPYMODE` controls whether `COPY`/`MIRROR` skips (`0`) or copies (`1`–`4`) dimensional constraints with AutoCAD's fresh parameter naming and remapped references; `CONSTRAINTNAMEFORMAT` (`0` name, `1` value, `2` name and expression) updates all existing dimensional constraints in one undo step when changed; `CONSTRAINTSOLVEMODE` is kept as AutoCAD keeps it; `PARAMETERSSTATUS` is read-only; and `CONSTRAINTRELAX` is read-only at `SETVAR` while writable (`0` or `1`) via AutoLISP `(setvar)`. **Left:** interactive viewport constraint inference under `CONSTRAINTINFER` and selection-time display of hidden dynamic constraints under `DYNCONSTRAINTMODE` are not implemented yet, and constraints refuse the arc segments of polylines (`GCSMOOTH` included).
+
+**Copies.** The constraints of the objects copied go with them, cut to what is copied, with their constraint dimensions: by
+COPY and MIRROR (see `PARAMETERCOPYMODE`), BLOCK, PASTECLIP, PASTEBLOCK, PASTEORIG, WBLOCK, INSERT of a file, BSAVEAS, a
+block taken from another drawing, `entmod` to another space and REFEDIT of an external reference. A line with a horizontal
+constraint and a length d1, pasted beside itself, has both, the length named d2. OOPS, NCOPY and a layout made from a
+template bring none, as AutoCAD 2021. REFEDIT of a reference with a dynamic constraint dimension is refused. The
+constraint tools read the groups of a drawing of AutoCAD 2018 form only: saved as AutoCAD 2010, they are refused as of an
+older layout.
 
 **What is written.** The constraints of a space live in the associative network of its block record, as AutoCAD 2021 keeps them
 (`ACAD_ASSOCNETWORK` of the block record's extension dictionary): an `ACDBASSOC2DCONSTRAINTGROUP` listing the nodes (the geometry,
