@@ -742,7 +742,14 @@ named by itself, `LINE`. `(command "_.U")` writes its names on the line of its e
 `entdel` and `setvar` of a drawing variable, are one step of their own, named after the `c:` command or `(Lisp Expression)`
 for a form typed; forms typed at the Command prompt join the steps of the forms and commands before them, as
 [described below](#undo-of-typed-forms). `UNDO BEgin` and `End`
-run by `command` group what lies between them as when typed. Esc at a routine's wait ends the routine's step; what `*error*`
+run by `command` group what lies between them as when typed, and a change made after `BEgin` is not one step with what was
+made before it. `UNDO Back` takes back what was made after `UNDO Mark` and nothing from before it, inside one evaluation as
+well: after `entmake` of a line, `(command "_.UNDO" "_M")`, `entmake` of a second and `(command "_.UNDO" "_B")` the first
+line is there. Where forms of AutoLISP change the drawing right after a mark, one U takes that change and the mark
+together and writes `Mark encountered`, and REDO then puts the mark alone back (MREDO All both), as AutoCAD 2021 does; a
+command run after a mark is taken back by itself, and the next U meets the mark. Where `UNDO BEgin` stands between the mark
+and the change, U takes the change alone and leaves the mark, and a mark set inside a group is gone with `UNDO End`, as in
+AutoCAD 2021. Esc at a routine's wait ends the routine's step; what `*error*`
 then changes is a step of its own, and U undoes it first.
 A `c:` routine that changes the drawing only through `entmod` (no `command`) is one step of its own here; AutoCAD 2021's
 console made no step for it and one U took back the forms typed before it and the command before them too (L9 row u4, a
@@ -1127,7 +1134,13 @@ circle's centre included, leaves it tied and fits it back to the circle, as Auto
 makes the colour 6 and leaves one group `62`, which is also how `(entmod (append (entget e) '((62 . 6))))` changes the colour of an entity that
 has one; a code the entity has several of, the vertices of a polyline or the knots of a spline, is not collapsed, and a colour
 256 or a linetype ByLayer takes the entity's own group out. A partial list changes only the groups it has: `(entmod (list (cons -1 e) '(10 1.0 1.0 0.0)))` moves
-the start of a LINE and nothing else. On a `HATCH`, as in AutoCAD 2021, header groups (such as `8` and `62`) keep the
+the start of a LINE and nothing else. A list of common properties alone (`8`, `62`, `6`, `48`, `370`, `420`) with no
+`(100 . "AcDbEntity")` recolours a LINE, a CIRCLE or an INSERT, but changes nothing on an LWPOLYLINE, MTEXT, SPLINE,
+ELLIPSE, XLINE, RAY, MLINE, HATCH, WIPEOUT, LEADER, REGION, solid, BODY, MULTILEADER, table, TOLERANCE, image, helix, mesh,
+light or plane surface, where `entmod` still gives the list, as AutoCAD 2021 does:
+`(entmod (list (cons -1 e) '(100 . "AcDbEntity") '(62 . 2)))` changes those (on an MLINE, HATCH, REGION, BODY, mesh, light
+and table AutoCAD 2021 answers `nil` to that list, and on several of them to a whole list with its `100` groups taken out,
+where the list is taken here). On a `HATCH`, as in AutoCAD 2021, header groups (such as `8` and `62`) keep the
 last value while `AcDbHatch` body groups (`52`, `41`, `53`, `40`, and the rest) are first-wins (trailing appended
 duplicates are ignored), and a partial list carrying `AcDbHatch` or body groups without groups `2`, `70` and `91`
 returns `nil`. A layer named in group `8` that does not exist is made, white and Continuous. A list whose knots (`40`) of a `SPLINE` of control points fall from one to the next is `nil`; a spline of fit points is fitted to them again. A changed DIMENSION gets
@@ -1169,8 +1182,15 @@ clear) and INSERT in one call, and by several calls what AutoCAD 2021 makes by s
 (`MTEXT`, `LWPOLYLINE`, `ELLIPSE`, `SPLINE`, `RAY`, `XLINE`, `LEADER` and `HATCH`) require `(100 . "AcDbEntity")`
 followed by their subclass marker in exact case, a `DIMENSION` supplying any `100` marker requires its base and subtype
 markers, and `SOLID`, `TRACE` and `3DFACE` require all four corner points (`10`–`13`). On an `ARC`, `entmake` and `entmod` wrap
-start and end angles (`50` and `51`) into `[0, 2π)` (`[0, 360)` degrees in DXF), as AutoCAD 2021 does. An ELLIPSE whose `41` or `42` is
-outside 0 to 2 pi is `nil`, as AutoCAD gives it (`41 5.0`, `42 8.0` and `41 -1.0`, `42 1.0` are both `nil`).
+start and end angles (`50` and `51`) into `[0, 2π)` (`[0, 360)` degrees in DXF), as AutoCAD 2021 does, and so they wrap
+the rotation (`50`) of a TEXT, MTEXT, attribute, INSERT or POINT: a rotation of 90 radians is listed as 2.035 (AutoCAD 2021
+keeps the number of an attribute changed by its whole list; here it is wrapped too). Of the
+flags (`70`) of an LWPOLYLINE 1 (closed) and 128 (linetype generation) are kept, so 130 is listed as 128.
+`entget` of a MULTILEADER lists what each leader line keeps of its own (`170`, `92`, `340`, `171`, `40`, `341`, `93`) and,
+for a drawing older than R2010, `270` to `273` and `295`; that of a table lists `41` to `45`, `50`, `70`, `71` and `210`
+after its point, as of any block reference. The start (`41`) of an ELLIPSE's arc is kept as given, 90 radians as 90, and
+its end (`42`) is brought to within one turn above it, as AutoCAD 2021 does: `41` 3 with `42` 2 is listed as 3 and 8.2832,
+`41` 1 with `42` 20 as 1 and 7.2832, and an end equal to the start is `nil`.
 
 The space of an entity `entmake` and `entmakex` make follows groups `410` and `67` of the list, as AutoCAD 2021 does (probes a3 and a4
 of the fp3 package), whichever tab is shown: `(entmakex '((0 . "LINE") (67 . 1) (410 . "Layout1") (10 0.0 0.0 0.0) (11 100.0 0.0

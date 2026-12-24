@@ -224,23 +224,32 @@ namespace OpenCAD2D
         /// </summary>
         internal void CloseLispStep()
         {
-            if (_lispStep && _grouped && _lispStepName == null && _lispStepJoins)
+            if (_lispStep && _grouped)
             {
+                bool typed = _lispStepName == null && _lispStepJoins;
+                bool marked = Document.NextStepTakesMark;
+
                 // Joined only to the step that is still the last: an edit of the Properties palette or an entmake in between made
-                // another, which this step then follows as a step of its own.
-                bool joins = _lispTypedStep != null && ReferenceEquals(Document.LastStep, _lispTypedStep);
+                // another, which this step then follows as a step of its own. Never over an UNDO Mark or an UNDO BEgin.
+                bool joins =
+                    typed
+                    && _lispTypedStep != null
+                    && ReferenceEquals(Document.LastStep, _lispTypedStep)
+                    && !Document.IsUndoBoundary;
 
                 if (Document.EndGroup(joins))
                 {
-                    _lispTypedStep = Document.LastStep;
+                    // What forms change right after a mark is taken back with the mark (AutoCAD 2021: one U, "Mark encountered").
+                    Document.LastStep.TakesMark = marked;
+
+                    if (typed)
+                    {
+                        _lispTypedStep = Document.LastStep;
+                    }
                 }
 
                 _grouped = false;
                 ClearSuspendedGrouped();
-            }
-            else if (_lispStep && _grouped)
-            {
-                CloseGroup();
             }
 
             _lispStep = false;

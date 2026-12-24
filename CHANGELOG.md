@@ -4,6 +4,21 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** `UNDO Back` inside one AutoLISP routine no longer takes back what the routine made before `UNDO Mark`: after
+`entmake`, `(command "_.UNDO" "_M")`, `entmake` and `(command "_.UNDO" "_B")` the first object stays. `UNDO BEgin` and
+`vla-StartUndoMark` part what follows from what came before, also after U has gone back to the start of a group still open.
+One U takes a change forms made right after a mark together with the mark, unless `UNDO BEgin` stands between them, and a
+mark set inside a group is gone with `UNDO End`, as AutoCAD 2021 does.
+
+**CHANGED.** `entmod` of a list of common properties alone, without `(100 . "AcDbEntity")`, changes nothing on an
+LWPOLYLINE, MTEXT, SPLINE, MULTILEADER, table and the other kinds that came after R12, as in AutoCAD 2021.
+
+**CHANGED.** `entmake` makes an ELLIPSE whose `41` or `42` lies outside 0 to 2 pi, as AutoCAD 2021 does: the start is kept
+and the end brought to within one turn above it, and an arc of no sweep is `nil`.
+
+**FIXED.** `entmake` and `entmod` wrap the rotation of a TEXT, MTEXT, attribute, INSERT or POINT into one turn and keep
+only flags 1 and 128 of an LWPOLYLINE; `entget` lists a MULTILEADER's leader line settings (and `270` to `295` of one
+read from a drawing older than R2010) and a table's block reference groups, as AutoCAD 2021 does.
 **FIXED.** A DWG of AutoCAD 2000 opens with the true colours, colour book names, gradients and MTEXT background masks AutoCAD 2021 keeps in it as data, and saves them so again; it opened with the nearest index colours and solid fills. Layers of such a drawing take true colours, by hand, from a layer state, a layer translation, DesignCenter or a reference. A layer's colour in one viewport is still of the index there. A drawing opened from a DXF of AutoCAD 2000 still takes index colours only.
 
 **FIXED.** True colours and colour book names of table cells and table styles are kept in a DWG of every version; they were lost on saving.

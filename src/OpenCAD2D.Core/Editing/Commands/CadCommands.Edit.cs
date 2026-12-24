@@ -2803,8 +2803,12 @@ namespace OpenCAD2D
                     break;
                 }
 
-                names.Add(name);
-                ops++;
+                // A step made right after a mark is one with it: not named, and REDO puts the mark alone back.
+                if (!c.Document.UndoneStepTakesMark)
+                {
+                    names.Add(name);
+                    ops++;
+                }
             }
 
             if (marked && c.Document.UndoMarkAtPosition())
@@ -2894,6 +2898,14 @@ namespace OpenCAD2D
                     break;
                 }
 
+                // A step made right after a mark is one with it: U takes both at once, writing "Mark encountered" and no name.
+                if (c.Document.UndoneStepTakesMark && c.Document.UndoMarkAtPosition())
+                {
+                    ops++;
+                    hitMark = true;
+                    break;
+                }
+
                 names.Add(name);
                 ops++;
             }
@@ -2976,6 +2988,8 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                // The step that went with the mark is put again as an operation of its own: REDO after that U brings back the mark
+                // alone, MREDO All both (AutoCAD 2021).
                 string name = c.Document.NextRedoLabel;
 
                 if (name == null || !c.Document.Redo())

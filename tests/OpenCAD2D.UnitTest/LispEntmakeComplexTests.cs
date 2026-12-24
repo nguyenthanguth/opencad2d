@@ -590,26 +590,42 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("\"D\"", Value(session, "(cdr (assoc 1 (entget (entlast))))"));
         }
 
+        // AutoCAD 2021 (console, 2026-12-25) keeps 41 as given and brings 42 to within one turn above it; a sweep of nothing is nil.
         [Theory]
-        [InlineData("(41 . 5.0) (42 . 8.0)")]
-        [InlineData("(41 . 1.0) (42 . 20.0)")]
-        [InlineData("(41 . -1.0) (42 . 1.0)")]
-        public void AnEllipseWhoseParametersAreOutsideZeroToTwoPi_IsNil(string range)
+        [InlineData("(41 . 5.0) (42 . 8.0)", "5 8")]
+        [InlineData("(41 . 1.0) (42 . 20.0)", "1 7.2832")]
+        [InlineData("(41 . -1.0) (42 . 1.0)", "-1 1")]
+        [InlineData("(41 . 90.0) (42 . 91.0)", "90 91")]
+        [InlineData("(41 . 3) (42 . 2)", "3 8.2832")]
+        [InlineData("(41 . 7.0)", "7 12.5664")]
+        [InlineData("(41 . 0.0) (42 . -1.0)", "0 5.2832")]
+        [InlineData("(41 . 100.0) (42 . -100.0)", "100 101.0619")]
+        [InlineData("(41 . 1.0) (42 . 1.0)", null)]
+        public void AnEllipseKeepsItsStartAndBringsItsEndWithinATurn(string range, string listed)
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
 
-            // AutoCAD 2021 (console, l2p pc): all three are nil (the presenter made them before)
-            Assert.Equal(
-                "nil",
-                Value(
-                    session,
-                    "(entmake '((0 . \"ELLIPSE\") (100 . \"AcDbEntity\") (100 . \"AcDbEllipse\") (10 0.0 0.0 0.0) (11 5.0 0.0 0.0) (40 . 0.5) "
-                        + range
-                        + "))"
-                )
+            string made = Value(
+                session,
+                "(entmake '((0 . \"ELLIPSE\") (100 . \"AcDbEntity\") (100 . \"AcDbEllipse\") (10 0.0 0.0 0.0) (11 5.0 0.0 0.0) (40 . 0.5) "
+                    + range
+                    + " (-3 (\"ACAD\" (1000 . \"x\")))))"
             );
-            Assert.Equal(0, document.EntityCount);
+
+            Assert.Equal(listed == null, made == "nil");
+            Assert.Equal(listed == null ? 0 : 1, document.EntityCount);
+
+            if (listed != null)
+            {
+                Assert.Equal(
+                    "\"" + listed + "\"",
+                    Value(
+                        session,
+                        "(strcat (rtos (cdr (assoc 41 (entget (entlast)))) 2 4) \" \" (rtos (cdr (assoc 42 (entget (entlast)))) 2 4))"
+                    )
+                );
+            }
         }
 
         #endregion
