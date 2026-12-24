@@ -3136,7 +3136,7 @@ Highlight < hides both dialogs and steps through the members on the canvas one a
 [Next/Previous/eXit]:`, Next and Previous going round; eXit or Enter brings Object Grouping back.
 LAYERSTATE shows the Layer States Manager and -LAYER State asks the same on the command line: a state is an XRECORD of
 ACAD_LAYERSTATES, written group for group as AutoCAD 2021 writes it (mask 2047 for every property, group 290 `0` in model space and `1` in paper space, the layers last first
-by handle), restored in the properties its mask holds (creating layers present in the state that are missing from the drawing and applying the properties in the state's mask, such as after `-LAYER stAte Import`, while on an R2000 DXF, which has no true colours (an R2000 DWG has them), a state entry's true colour leaves the layer's existing colour untouched; restored as viewport overrides, it sets no override in an R2000 drawing of either kind), and exported to a .las file AutoCAD 2021 writes to the byte; each
+by handle), restored in the properties its mask holds (creating layers present in the state that are missing from the drawing and applying the properties in the state's mask, such as after `-LAYER stAte Import`, while on an R2000 DXF, which has no true colours (an R2000 DWG has them), a state entry's true colour leaves the layer's existing colour untouched), and exported to a .las file AutoCAD 2021 writes to the byte; each
 run is one undo step. `-LAYER stAte Save` rejects an existing state name (`Layer state "ST1" already exists.`) and asks again for a new name. Saving, renaming, editing or deleting a layer state changes no layer, so the model space is not drawn again (a layout still is); the same holds for a view or its layer snapshot saved, renamed or deleted. With "Apply properties as viewport overrides" ticked while a viewport of a layout is worked
 through, or is the one selected on the paper, Restore leaves the layers alone and writes the state into that viewport:
 a colour, linetype, lineweight, transparency or (in named-plot-style drawings) plot style of the state that is not the layer's own becomes its override there (one
@@ -3745,6 +3745,13 @@ which REFEDIT is made on, returns no transaction), so the prompts and messages a
 AutoCAD 2021's own resource file for it, and the order they come in is the presenter's guess; XFADECTL and REFEDITNAME were probed
 in the console.
 
+The working set is tied as the block is. An associative array of the block is one in the working set: ARRAYEDIT edits it,
+and moving its path writes its items along the path again. A dimension, hatch or leader follows the object of the set it
+is tied to. REFCLOSE Save ties the block's objects the same way, with what was changed; Discard leaves the block as it
+was. A reference inserted scaled has its path arrays without their paths while it is edited, and the block keeps them tied
+when it is saved; what ARRAYEDIT changed of one is saved too, its items along the path, and the same where the path was
+left out of the working set. REFEDIT cannot run in AutoCAD 2021's console, so how AutoCAD ties its working set was not measured.
+
 **An external reference edited in place.** REFEDIT on an INSERT of an external reference works as it does on a block, on
 the objects of the model space of the drawing the reference names (the drawing is only read, and its file is not touched while
 the edit lasts): they are copied into the drawing where the reference draws them, the references of that file draw it without
@@ -4262,13 +4269,14 @@ from its end, Divide, Align items off, the Vector and Normal tangents, and circl
 items made again from the parameters were equal to AutoCAD's to a millionth). `LIST` and `DBLIST` report associative arrays as `ARRAY` with AutoCAD 2021's Rectangular, Polar and Path property tables rather than `BLOCK REFERENCE`. EXPLODE of an array breaks it into the source (or per-item replacement) objects
 of each non-erased item, put where the item stands, and takes the objects (including any `ACDBASSOCARRAYMODIFYACTIONBODY` actions) out of the network; ERASE does the same; MOVE, ROTATE and SCALE of
 the INSERT keep the array (the matrix of the INSERT that the body keeps follows it). A path array and its path stay tied when both are moved
-(the items are written again on the path where it is), turned or mirrored (the INSERT keeps the turn, and a later change of the path or an
-ARRAYEDIT writes the items on the path where it is); one moved, turned or scaled without its path, or scaled with it, stays an array that
-keeps the curve it had and no path, editable with ARRAYEDIT. AutoCAD 2021 does the same, but for a path array scaled with its path, which it
-keeps tied with its distances scaled. The path curve moved or stretched writes the array again along it (updating `Divide` `ItemSpacing` and growing or shrinking `FillPath` Measure item counts as the curve length changes); COPY and MIRROR make an associative array
+(the items move with it and the INSERT stays), scaled, turned or mirrored (the INSERT keeps the turn, and a later change of the path or an
+ARRAYEDIT writes the items on the path where it is); one moved, turned or scaled without its path stays an array that
+keeps the curve it had and no path, editable with ARRAYEDIT. SCALE of an array scales its spacings, radius and source objects, and its INSERT
+keeps a scale of 1, as AutoCAD 2021 leaves it: items 30 apart scaled by 2 are 60 apart. An array whose items another INSERT draws too, or scaled
+unevenly, is not scaled so. The path curve moved or stretched writes the array again along it (updating `Divide` `ItemSpacing` and growing or shrinking `FillPath` Measure item counts as the curve length changes); COPY and MIRROR make an associative array
 of their own, with blocks of their own, so that a change of the one leaves the other (a copy of a path array alone stores its curve inline in `RowProfile` without a path dependency, staying associative and editable with `ARRAYEDIT`). A path array copied together with its path by COPY, ROTATE with Copy, MIRROR or -ARRAY,
 taken with it into a block by BLOCK, or copied with it by LAYOUT Copy, is
-tied to the copy of the path, as AutoCAD 2021 ties it; BSAVEAS does the same, and a scaled copy keeps no path.
+tied to the copy of the path, as AutoCAD 2021 ties it, a copy made by SCALE with Copy too; BSAVEAS does the same.
 
 Arrays stay associative arrays between drawings: PASTECLIP, PASTEBLOCK and PASTEORIG, INSERT of a file, XREF Bind, WBLOCK and REFEDIT of an external reference bring the array with its parameters, and UNDO and REDO give the
 drawing back as it was. A pasted or written array keeps its new place as a moved one does, and a path array pasted with its path is written again on the pasted path; pasted into a drawing of other units both are scaled, and it keeps the curve and no path. REFEDIT of a block saves an array of the block back tied to
@@ -4392,10 +4400,21 @@ the line left there moves to meet them; where no place does, the save is refused
 are. A reference inserted scaled shows no lengths while it is edited, and the file keeps them. REFEDIT of a block of the
 drawing itself takes its constraints out when it is saved: change such a block with BEDIT.
 
-Two things differ from AutoCAD 2021. `entmod` of the space of one object (67 and 410) takes its constraint dimensions along and
+EXPLODE of a block, and INSERT with `*`, bring the block's constraints into the drawing, as AutoCAD 2021. A block holding a
+length d1 = wide*8, exploded twice beside a parameter wide of 100, gives d1 = wide1*8 and d2 = wide2*8. Fix constraints are
+left out. A reference scaled evenly keeps the geometric constraints; its lengths and their dimensions go, and the names stay
+as user parameters. A reference scaled unevenly brings none. Turned by 90 degrees, Horizontal becomes Vertical. Turned by any
+other angle that is not a multiple of 90, horizontal and vertical constraints and lengths are not brought (AutoCAD keeps them
+along the turned axis, which the presenter cannot hold), and their dimensions stay plain. A block with constraint parameters
+(a dynamic block) brings its geometric constraints only. Several references exploded at once are named in the order they
+stand in the drawing.
+
+AutoCAD keeps a constraint in the axes of the work plane of its group: one made under a turned UCS, or brought by exploding a
+turned block. The presenter reads those into the drawing's axes: a line made horizontal under a UCS turned 90 degrees is a
+Vertical. A drawing where one of them slants in the drawing's axes has its constraints kept and not worked out.
+
+One thing differs from AutoCAD 2021. `entmod` of the space of one object (67 and 410) takes its constraint dimensions along and
 drops the constraints it had with objects left behind; AutoCAD leaves the dimension and the constraints in the first space.
-EXPLODE of a block drops its constraints and leaves its constraint dimensions as plain ones; AutoCAD brings the constraints
-into the drawing.
 
 A drawing of AutoCAD 2010 is read and written with the constraint groups of that version.
 

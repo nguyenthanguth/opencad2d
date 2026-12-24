@@ -639,7 +639,7 @@ namespace OpenCAD2D
                     followed.AddRange(CadCenterMarks.Follow(this, planned, seen));
 
                     // An associative array follows what the edit did to its INSERT or its path curve.
-                    followed.AddRange(CadArrays.Follow(this, planned, seen));
+                    followed.AddRange(CadArrays.Follow(this, planned, seen, scope.ArraysKept));
 
                     // A viewport clipped by an entity follows the entity: its frame is the box of the entity again.
                     followed.AddRange(CadViewportClips.Follow(this, planned, seen));
@@ -4766,6 +4766,9 @@ namespace OpenCAD2D
         public DxfDatabase Database => Document.Database;
 
         internal IReadOnlyList<CadEditRecord> Records => _records;
+
+        /// <summary>The handles of the INSERTs of the arrays the library transformed with their records: nothing of them is left to follow.</summary>
+        internal HashSet<string> ArraysKept { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// Gets whether the owner of an entity took its planned edit and made the change itself (a mark moved by the drawing

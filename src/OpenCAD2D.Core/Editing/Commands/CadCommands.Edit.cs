@@ -1060,6 +1060,7 @@ namespace OpenCAD2D
                 CadMTextEdit.AddExplodedStyles(s.Database, styles);
 
                 var explodedDimensions = new List<DxfDimension>();
+                var constrained = new List<KeyValuePair<CadSpace, CadConstraints.Exploding>>();
 
                 foreach (KeyValuePair<string, IReadOnlyList<DxfEntity>> pair in parts)
                 {
@@ -1071,7 +1072,12 @@ namespace OpenCAD2D
                     CadSpace space = s.Document.FindSpace(pair.Key);
                     DxfEntity entity = s.Document.FindEntity(pair.Key);
 
-                    foreach (DxfEntity piece in pair.Value)
+                    IReadOnlyList<DxfEntity> pieces = pair.Value;
+                    CadConstraints.Exploding held = entity is DxfBlockReference reference
+                        ? CadConstraints.ReadExploded(s.Database, reference, ref pieces)
+                        : null;
+
+                    foreach (DxfEntity piece in pieces)
                     {
                         s.Append(space, piece);
                         CollectExplodedDimension(entity as DxfBlockReference, piece, explodedDimensions);
@@ -1079,6 +1085,20 @@ namespace OpenCAD2D
 
                     CadDimAssociation.ReleaseBeforeErase(entity);
                     entity.Erase();
+
+                    if (held != null)
+                    {
+                        constrained.Add(new KeyValuePair<CadSpace, CadConstraints.Exploding>(space, held));
+                    }
+                }
+
+                foreach (CadSpace space in constrained.Select(p => p.Key).Distinct().ToList())
+                {
+                    CadConstraints.WriteExploded(
+                        s,
+                        space,
+                        constrained.Where(p => p.Key == space).Select(p => p.Value).ToList()
+                    );
                 }
 
                 RedrawExplodedDimensions(s.Database, explodedDimensions);
