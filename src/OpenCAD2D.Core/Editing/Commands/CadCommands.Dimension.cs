@@ -4527,7 +4527,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Updates an angular or arc length dimension's default arc point (group 10) between one third and two thirds of
-        /// its sweep when <see cref="Redraw(DxfDimension, DxfDatabase, HashSet{string})"/> changes whether the words fit
+        /// its sweep when <see cref="Redraw(DxfDimension, DxfDatabase, HashSet{string}, Action)"/> changes whether the words fit
         /// between the extension lines, matching AutoCAD 2021 on <c>-DIMSTYLE Apply</c>, <c>DIMOVERRIDE</c>, and
         /// <c>DIMTEDIT</c> justification.
         /// </summary>

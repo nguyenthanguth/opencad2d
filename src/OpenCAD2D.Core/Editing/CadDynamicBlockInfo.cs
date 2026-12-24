@@ -76,9 +76,11 @@ namespace OpenCAD2D
                         ? block.GetVisibilityStates()
                         : Array.Empty<DxfBlockVisibilityState>();
                 var columns = new List<string>();
+                var connections = new List<string>();
+                DxfDynamicProperties.LookupColumn looked = null;
                 IReadOnlyList<CadDynamicLookupRow> rows =
                     element.Kind == DxfBlockElementKind.Lookup
-                        ? LookupRows(elements, element, columns)
+                        ? LookupRows(elements, element, columns, connections, out looked)
                         : Array.Empty<CadDynamicLookupRow>();
                 parameters.Add(
                     new CadDynamicParameterInfo(
@@ -98,12 +100,23 @@ namespace OpenCAD2D
                         ShowProperties = element.ShowProperties,
                         ChainActions = element.ChainActions,
                         LabelAt = element.At,
+                        LookupConnections = connections,
+                        ReverseLookup = looked?.ReverseLookup ?? true,
+                        Unmatched = looked?.Unmatched,
                     }
                 );
             }
 
             return new CadDynamicBlockInfo(block.Name, parameters, actions);
         }
+
+        /// <summary>The names of the grips of a block that Ctrl goes through while INSERT drags it, in order, as BCYCLEORDER lists them.</summary>
+        internal static IReadOnlyList<string> CyclingOrderOf(DxfBlockTableRecord block) =>
+            CadCycleOrderRequest
+                .Of(block.Name, DxfBlockAuthoring.Elements(block))
+                .Rows.Where(r => r.Cycling)
+                .Select(r => r.Name)
+                .ToList();
 
         /// <summary>The handles of the entities a polar stretch turns and does not stretch (its 331s); none for another action.</summary>
         private static IReadOnlyList<string> TurnedOnlyBy(DxfBlockElement action) =>
@@ -191,9 +204,12 @@ namespace OpenCAD2D
         private static IReadOnlyList<CadDynamicLookupRow> LookupRows(
             List<DxfBlockElement> elements,
             DxfBlockElement parameter,
-            List<string> inputs
+            List<string> inputs,
+            List<string> connections,
+            out DxfDynamicProperties.LookupColumn looked
         )
         {
+            looked = null;
             var none = new List<CadDynamicLookupRow>();
             string action = DxfDynamicProperties
                 .Text(DxfDynamicProperties.Section(parameter.Item.Groups, "AcDbBlockLookUpParameter"), 94)
@@ -222,11 +238,14 @@ namespace OpenCAD2D
                 return none;
             }
 
+            looked = table.Columns[own];
+
             for (int column = 0; column < table.Width; column++)
             {
                 if (column != own)
                 {
                     inputs.Add(LabelOfColumn(elements, table.Columns[column]));
+                    connections.Add(table.Columns[column].Connection);
                 }
             }
 
@@ -268,6 +287,12 @@ namespace OpenCAD2D
             if (element == null)
             {
                 return string.Empty;
+            }
+
+            // A point's two properties are its one label with X and Y after it.
+            if (element.Kind == DxfBlockElementKind.Point && element.Labels.Count > 0)
+            {
+                return element.Labels[0] + (column.Connection == "UpdatedY" ? " Y" : " X");
             }
 
             int which;
@@ -365,6 +390,32 @@ namespace OpenCAD2D
 
         /// <summary>Where the label stands, in the block's coordinates; null for a parameter with none.</summary>
         internal GeoPoint3? LabelAt { get; set; }
+
+        /// <summary>What each of <see cref="LookupColumns"/> reads on its parameter: UpdatedDistance, UpdatedAngle, VisibilityState.</summary>
+        internal IReadOnlyList<string> LookupConnections { get; set; }
+
+        /// <summary>
+        /// A cell of a column of <see cref="LookupColumns"/> as BLOOKUPTABLE shows it with angles in degrees, which the spec of a
+        /// lookup table takes back: 89.00000000000000 is 89, a list 150, 200, a flip's 1 Flipped.
+        /// </summary>
+        internal string CellShown(int column, string cell)
+        {
+            string connection = LookupConnections[column];
+
+            // A state's name and a lookup's label are text, a number among them.
+            return connection == "VisibilityState" || connection == "lookupString"
+                ? cell
+                : CadLookupTableRequest.Show(connection, cell, 0);
+        }
+
+        /// <summary>Whether BGRIPSET offers the parameter a number of grips.</summary>
+        internal bool TakesGrips => DxfDynamicBlockWriter.GripCounts(ElementKind).Length > 0;
+
+        /// <summary>Whether the lookup property can be chosen from on an INSERT.</summary>
+        internal bool ReverseLookup { get; set; }
+
+        /// <summary>What the lookup property shows where no row holds the inputs; null with no table.</summary>
+        internal string Unmatched { get; set; }
     }
 
     /// <summary>One row of a lookup parameter's table: the cells it reads and the text it gives.</summary>

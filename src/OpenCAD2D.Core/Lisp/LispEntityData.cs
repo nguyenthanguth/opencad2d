@@ -161,9 +161,9 @@ namespace OpenCAD2D.Lisp
         /// Whether a group of a record holds the words of a text, which a file writes in caret form (<c>a^Jb</c> for a line break, a
         /// tab <c>^I</c>, a caret as <c>^</c> and a space) and AutoCAD's list gives back as the characters: group 1 of a TEXT and a
         /// TOLERANCE, groups 1 and 2 of an ATTRIB, groups 1, 2 and 3 of an ATTDEF, groups 1 and 3 of an MTEXT, group 304 of a
-        /// MULTILEADER, groups 1, 3 and 300 to 309 of an XRECORD, and the strings of extended data (<paramref name="type"/> empty,
-        /// group 1000). Groups 1 and 3 of the other records hold names and paths (an IMAGEDEF's file, a DIMENSION's style, a font
-        /// file), which are kept as they are.
+        /// MULTILEADER, groups 1, 3 and 300 to 309 of an XRECORD, the lines of a REGION's solid (1 and 3), and the strings of
+        /// extended data (<paramref name="type"/> empty, group 1000). Groups 1 and 3 of the other records hold names and paths
+        /// (an IMAGEDEF's file, a DIMENSION's style, a font file), which are kept as they are.
         /// </summary>
         private static bool IsText(string type, int code)
         {
@@ -184,6 +184,8 @@ namespace OpenCAD2D.Lisp
                 case "TEXT":
                 case "TOLERANCE":
                     return code == 1;
+                case "REGION":
+                    return code == 1 || code == 3;
                 default:
                     return false;
             }
@@ -268,6 +270,45 @@ namespace OpenCAD2D.Lisp
         /// <summary>Whether a point group of a table record is stored as 2D in DXF and <c>tblsearch</c>/<c>tblnext</c>, and returned as 3D by <c>entget</c>.</summary>
         internal static bool IsTable2DPoint(string type, int code) =>
             (type == "VIEW" && code == 10) || (type == "VPORT" && code >= 10 && code <= 15);
+
+        // The clip boundary and the pixels of an IMAGE or a WIPEOUT, and the sizes of an IMAGEDEF, are points of two coordinates
+        // in DXF that entget gives with three.
+        private static bool IsPlanePoint(string type, int code) =>
+            type == "IMAGEDEF"
+                ? code == 10 || code == 11
+                : (type == "IMAGE" || type == "WIPEOUT") && (code == 13 || code == 14);
+
+        /// <summary>
+        /// Gives a listing what AutoCAD 2021's <c>entget</c> has and the record may not: the third coordinate of the points an
+        /// IMAGE, a WIPEOUT and an IMAGEDEF store with two, and the normal (210) and the direction (11) of a TOLERANCE.
+        /// </summary>
+        /// <param name="type">The type of the entity or object.</param>
+        /// <param name="pairs">The listing, which is changed.</param>
+        internal static void ListAsAutoCad(string type, List<KeyValuePair<int, object>> pairs)
+        {
+            for (int i = 0; i < pairs.Count; i++)
+            {
+                if (pairs[i].Value is double[] point && point.Length == 2 && IsPlanePoint(type, pairs[i].Key))
+                {
+                    pairs[i] = Pair(pairs[i].Key, new[] { point[0], point[1], 0.0 });
+                }
+            }
+
+            if (type == "TOLERANCE")
+            {
+                int direction = pairs.FindIndex(p => p.Key == 11);
+
+                if (!pairs.Exists(p => p.Key == 210))
+                {
+                    pairs.Insert(direction < 0 ? pairs.Count : direction, Pair(210, new[] { 0.0, 0.0, 1.0 }));
+                }
+
+                if (direction < 0)
+                {
+                    pairs.Add(Pair(11, new[] { 1.0, 0.0, 0.0 }));
+                }
+            }
+        }
 
         private static bool IsAngle(int code) => code >= 50 && code <= 58;
 
@@ -933,6 +974,7 @@ namespace OpenCAD2D.Lisp
             string layer
         )
         {
+            pairs = WithoutProxyGraphics(pairs);
             int bodyStart = BodyStart(pairs);
             var result = new List<KeyValuePair<int, object>>(pairs.Count + 8);
             object handle = null;
@@ -1053,6 +1095,28 @@ namespace OpenCAD2D.Lisp
 
             result.AddRange(type == "LWPOLYLINE" ? Polyline(body) : Merge(type, body, true, true));
             return result;
+        }
+
+        // AutoCAD 2021 lists no proxy graphics, the picture (92 or 160, and 310) an entity keeps for programs without its
+        // class. It stands before the entity's own subclass; the same codes after it are the class's.
+        private static IReadOnlyList<KeyValuePair<int, object>> WithoutProxyGraphics(
+            IReadOnlyList<KeyValuePair<int, object>> pairs
+        )
+        {
+            var kept = new List<KeyValuePair<int, object>>(pairs.Count);
+            bool head = true;
+
+            foreach (KeyValuePair<int, object> pair in pairs)
+            {
+                head = head && !(pair.Key == 100 && !Same(pair.Value, "AcDbEntity"));
+
+                if (!head || (pair.Key != 92 && pair.Key != 160 && pair.Key != 310))
+                {
+                    kept.Add(pair);
+                }
+            }
+
+            return kept;
         }
 
         /// <summary>Where the body of a record starts: after the groups before its first subclass marker that is not AcDbEntity's, the lists of reactors (102) among them.</summary>
@@ -1383,6 +1447,11 @@ namespace OpenCAD2D.Lisp
                 return MarkDimension(groups);
             }
 
+            if (type == "ARC_DIMENSION" || type == "LARGE_RADIAL_DIMENSION")
+            {
+                return MarkArcOrJoggedDimension(type, groups);
+            }
+
             return Merge(type, groups, false);
         }
 
@@ -1431,11 +1500,36 @@ namespace OpenCAD2D.Lisp
             return result;
         }
 
-        private static List<KeyValuePair<int, object>> MarkDimension(List<KeyValuePair<int, object>> groups)
+        // An arc length or a jogged radius dimension has codes of its own class that the base one has too (70, 41, 71): what
+        // stands before the first of the class's points (13 to 17), as entget lists them, is the base dimension's, the rest the
+        // class's. AutoCAD 2021 refuses a DXF with one of those points (17) among the base dimension's groups.
+        private static List<KeyValuePair<int, object>> MarkArcOrJoggedDimension(
+            string type,
+            List<KeyValuePair<int, object>> groups
+        )
+        {
+            int at = groups.FindIndex(p => p.Key >= 13 && p.Key <= 17);
+            at = at < 0 ? groups.Count : at;
+            List<KeyValuePair<int, object>> own = groups.GetRange(at, groups.Count - at);
+
+            // The style's name (3) entmake adds at the end of a list that has none is the base dimension's.
+            List<KeyValuePair<int, object>> head = groups.GetRange(0, at);
+            head.AddRange(own.FindAll(p => p.Key == 3));
+            own.RemoveAll(p => p.Key == 3);
+            List<KeyValuePair<int, object>> result = MarkDimension(head, ofKind: false);
+            result.Add(Pair(100, type == "ARC_DIMENSION" ? "AcDbArcDimension" : "AcDbRadialDimensionLarge"));
+            result.AddRange(own);
+            return result;
+        }
+
+        private static List<KeyValuePair<int, object>> MarkDimension(
+            List<KeyValuePair<int, object>> groups,
+            bool ofKind = true
+        )
         {
             int flagsAt = groups.FindLastIndex(p => p.Key == 70);
             int flags = flagsAt >= 0 && groups[flagsAt].Value is int whole ? whole : 0;
-            int kind = flags & 15;
+            int kind = ofKind ? flags & 15 : -1;
             var rest = new List<KeyValuePair<int, object>>(groups);
             var result = new List<KeyValuePair<int, object>>(groups.Count + 6) { Pair(100, "AcDbDimension") };
 
@@ -1576,6 +1670,12 @@ namespace OpenCAD2D.Lisp
             if (type == "DIMENSION")
             {
                 changes.RemoveAll(p => IsOfAnotherDimension(record, p.Key) && !record.Exists(r => r.Key == p.Key));
+            }
+
+            // The solid of a region of AC1027 or later is in the data store: what entget lists of it is not the record's.
+            if (type == "REGION" && !record.Exists(p => p.Key == 1))
+            {
+                changes.RemoveAll(p => p.Key == 1 || p.Key == 3 || p.Key == 70);
             }
 
             var read = new List<KeyValuePair<int, object>>(changes);
@@ -2651,7 +2751,13 @@ namespace OpenCAD2D.Lisp
                 else
                 {
                     // A string handed to the drawing holds the characters of its \U+XXXX escapes, names and texts alike.
-                    pair = Pair(code, value is string text ? LispPrinter.Store(text) : value);
+                    object taken =
+                        value is string text ? LispPrinter.Store(text)
+                        : value is double number && IsLongInteger(code) ? CutToInteger(number)
+                        : value;
+
+                    // Of a colour (420 to 429) AutoCAD 2021 keeps the low 24 bits: (420 . -5) is 16777211.
+                    pair = Pair(code, code >= 420 && code <= 429 && taken is int colour ? colour & 0xFFFFFF : taken);
                 }
 
                 if (throwOnBadGroup && !ValidEntityGroup(pair))
@@ -2665,6 +2771,15 @@ namespace OpenCAD2D.Lisp
 
             return cell == null && pairs.Count > 0 && (throwOnBadGroup || pairs.TrueForAll(p => Valid(p)));
         }
+
+        /// <summary>Whether a code holds a 32-bit integer.</summary>
+        private static bool IsLongInteger(int code) =>
+            (code >= 90 && code <= 99) || (code >= 420 && code <= 429) || (code >= 440 && code <= 459);
+
+        // AutoCAD 2021 takes a real where a code holds a 32-bit integer (not a 16-bit one), cut towards nought: (420 . 100.7)
+        // is 100, and a number no 32-bit integer holds is 0.
+        private static int CutToInteger(double number) =>
+            number > int.MinValue - 1.0 && number < int.MaxValue + 1.0 ? (int)number : 0;
 
         /// <summary>
         /// Whether a group's value has the LISP type AutoCAD 2021 requires for its code in <c>entmod</c>/<c>entmake</c>/<c>entmakex</c>.
@@ -2821,6 +2936,7 @@ namespace OpenCAD2D.Lisp
                             (type == "HATCH" && (code == 11 || (code == 10 && elevated)))
                             || (type == "LWPOLYLINE" && code == 10)
                             || IsTable2DPoint(type, code)
+                            || IsPlanePoint(type, code)
                                 ? Math.Min(2, point.Length)
                                 : point.Length;
                         elevated |= code == 10;

@@ -873,7 +873,7 @@ namespace OpenCAD2D
             return name;
         }
 
-        private static void AddContinuous(DxfDatabase database)
+        internal static void AddContinuous(DxfDatabase database)
         {
             if (!database.LinetypeTable.Has("Continuous"))
             {

@@ -159,6 +159,12 @@ namespace OpenCAD2D
                     return null;
                 }
 
+                // What the library cannot move cannot be put where the copy is to go.
+                if (!CadBodies.Goes(found.Entity, GeoTransform3.Translation(GeoVector3.XAxis)))
+                {
+                    return null;
+                }
+
                 try
                 {
                     return found.Xref.Length == 0 ? Own(found) : FromXref(found, bind);

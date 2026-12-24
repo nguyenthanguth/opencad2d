@@ -146,6 +146,22 @@ namespace OpenCAD2D
                 case "movestate":
                     MoveState(block, change, where);
                     break;
+                case "convert":
+                case "revert":
+                    SetConstruction(block, change, where, entities, op == "convert");
+                    break;
+                case "cycleorder":
+                    CheckKeys(change, where, "op", "grips");
+
+                    if (change.Get("grips") == null)
+                    {
+                        throw new ArgumentException(
+                            "cycleOrder needs grips, the names of the grips in order; [] leaves none to cycle."
+                        );
+                    }
+
+                    Cycle(block, GripNames(change, "grips", where));
+                    break;
                 case "show":
                 case "hide":
                     CheckKeys(change, where, "op", "entities", "state");
@@ -162,8 +178,45 @@ namespace OpenCAD2D
                     break;
                 default:
                     throw new ArgumentException(
-                        "op is add, change, remove, addState, renameState, deleteState, moveState, show or hide."
+                        "op is add, change, remove, addState, renameState, deleteState, moveState, show, hide, convert, revert or cycleOrder."
                     );
+            }
+        }
+
+        /// <summary>BCONSTRUCTION's Convert and Revert of some entities of the block.</summary>
+        private static void SetConstruction(
+            DxfBlockTableRecord block,
+            JsonObject change,
+            string where,
+            List<DxfEntity> entities,
+            bool convert
+        )
+        {
+            CheckKeys(change, where, "op", "entities");
+            List<int> chosen = Entities(change, "entities", where);
+            CheckEntities(chosen, where, entities.Count);
+
+            foreach (DxfEntity entity in chosen == null ? entities : chosen.Select(n => entities[n]))
+            {
+                // Revert leaves an ordinary object as it is, one a visibility state hides among them.
+                if (CadConstructionGeometry.Is(entity) == convert)
+                {
+                    continue;
+                }
+
+                if (convert)
+                {
+                    CadConstructionGeometry.Convert(entity);
+                }
+                else
+                {
+                    CadConstructionGeometry.Revert(entity);
+                }
+            }
+
+            if (!convert)
+            {
+                DxfBlockVisibility.KeepFirstState(block);
             }
         }
 
@@ -390,17 +443,30 @@ namespace OpenCAD2D
             List<DxfEntity> entities
         )
         {
-            foreach (string key in new[] { "from", "to", "at", "radius", "angle", "grips", "states", "inputs", "rows" })
+            foreach (string key in new[] { "from", "to", "at", "radius", "angle", "states" })
             {
                 if (change.ContainsKey(key))
                 {
                     throw new NotSupportedException(
-                        "The points, grips, states (op addState and the rest) and lookup table of a parameter are not changed in place: remove it and add it again, which gives its block references its value anew."
+                        "The points and states (op addState and the rest) of a parameter are not changed in place: remove it and add it again, which gives its block references its value anew."
                     );
                 }
             }
 
+            // A parameter by its label: what is refused is read by whoever named it.
+            where = element.Labels.Count > 0 ? element.Labels[0] : element.Name;
             var keys = new List<string> { "op", "name", "rename", "showProperties", "chainActions", "labelAt" };
+
+            if (DxfDynamicBlockWriter.GripCounts(element.Kind).Length > 0)
+            {
+                keys.AddRange(new[] { "grips", "resetGrips" });
+            }
+
+            if (element.Kind == DxfBlockElementKind.Lookup)
+            {
+                keys.AddRange(new[] { "inputs", "rows", "reverseLookup", "unmatched" });
+            }
+
             string second = element.Kind == DxfBlockElementKind.Polar ? "angle" : "y";
 
             if (element.Labels.Count > 0)
@@ -455,6 +521,40 @@ namespace OpenCAD2D
             }
 
             Place(block, element, change, where);
+            string handle = element.Handle;
+
+            if (change.ContainsKey("grips"))
+            {
+                int count = ReadGrips(change, where, element.Kind);
+                DxfDynamicBlockWriter.SetGripCount(CadBlockAuthoring.Find(block, handle), count);
+            }
+
+            if (YesNo(change, "resetGrips", where) == true)
+            {
+                DxfDynamicBlockWriter.ResetGrips(CadBlockAuthoring.Find(block, handle));
+            }
+
+            if (new[] { "inputs", "rows", "reverseLookup", "unmatched" }.Any(change.ContainsKey))
+            {
+                List<RowSpec> rows = change.ContainsKey("rows") ? ReadRows(change, where) : null;
+
+                if (rows != null && rows.Count == 0)
+                {
+                    throw new ArgumentException(
+                        where + ": rows replaces every row of the table, and needs one at least."
+                    );
+                }
+
+                SetTable(
+                    block,
+                    CadBlockAuthoring.Find(block, handle),
+                    change.ContainsKey("inputs") ? ReadInputs(change, where) : null,
+                    rows,
+                    YesNo(change, "reverseLookup", where),
+                    Text(change, "unmatched", where),
+                    where
+                );
+            }
 
             // Against every name a property has, a point parameter's two among them: the library's own check reads labels.
             if (change.ContainsKey("label") || change.ContainsKey(second + "Label"))
@@ -468,6 +568,225 @@ namespace OpenCAD2D
                     entities.Count
                 );
             }
+        }
+
+        /// <summary>A lookup parameter with a table the spec cannot give the library's one call: BPARAMETER looKup, BACTION Lookup and BLOOKUPTABLE in turn.</summary>
+        private static void AddTabled(DxfBlockTableRecord block, ParameterSpec p, GeoPoint3 location)
+        {
+            DxfDynamicBlockWriter.AddLookupAlone(block, p.Label, p.Description ?? string.Empty, location);
+            DxfBlockElement parameter = DxfBlockAuthoring
+                .Elements(block)
+                .Last(e => e.Kind == DxfBlockElementKind.Lookup);
+            SetTable(block, parameter, p.Inputs, p.Rows, p.ReverseLookup ?? true, p.Unmatched, p.Where);
+        }
+
+        /// <summary>
+        /// Writes the Property Lookup Table of a lookup parameter as BLOOKUPTABLE's OK does, refused where its Audit finds a fault.
+        /// What is null stays as it is. A parameter with no lookup action gets one.
+        /// </summary>
+        private static void SetTable(
+            DxfBlockTableRecord block,
+            DxfBlockElement parameter,
+            List<string> inputs,
+            List<RowSpec> rows,
+            bool? reverse,
+            string unmatched,
+            string where
+        )
+        {
+            string handle = parameter.Handle;
+            int node = parameter.Node;
+
+            DxfBlockElement ActionOf() =>
+                DxfBlockAuthoring
+                    .Elements(block)
+                    .FirstOrDefault(e =>
+                        e.Kind == DxfBlockElementKind.LookupAction
+                        && DxfDynamicBlockWriter.LookupGridOf(e).Columns.Any(c => c.LookedUp && c.Node == node)
+                    );
+
+            DxfBlockElement action = ActionOf();
+
+            if (action == null)
+            {
+                GeoPoint3 at = parameter.At ?? block.Origin;
+                double step = CadBlockAuthoring.ExtentOf(block) * 0.1;
+                DxfDynamicBlockWriter.AddLookupAction(
+                    CadBlockAuthoring.Find(block, handle),
+                    new GeoPoint3(at.X + step, at.Y - step, at.Z)
+                );
+                action = ActionOf();
+            }
+
+            // Read, changed and written as BLOOKUPTABLE does it: a cell shown is the cell the file holds, to the letter.
+            CadLookupTableRequest table = CadLookupTableRequest.Of(block.Name, 0, action);
+            CadLookupColumn own = table.ColumnList.First(c => c.IsLookup && c.Node == node);
+            List<CadLookupColumn> given = table.ColumnList.FindAll(c => c != own);
+
+            if (inputs != null)
+            {
+                if (rows == null)
+                {
+                    throw new ArgumentException(where + ": give rows with inputs, a value in each row for each input.");
+                }
+
+                // The table's other lookup properties stand among the inputs by name, their texts in the rows.
+                List<CadLookupColumn> offered = given.Concat(table.AvailableList.Where(c => !c.IsLookup)).ToList();
+                var named = new List<CadLookupColumn>();
+
+                foreach (string name in inputs)
+                {
+                    CadLookupColumn column = offered.Find(c =>
+                        string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)
+                    )
+                        ?? throw new ArgumentException(
+                            where
+                                + " reads the property "
+                                + name
+                                + ", which no parameter of the block gives: "
+                                + string.Join(", ", offered.Select(c => c.Name))
+                                + "."
+                        );
+
+                    if (named.Contains(column))
+                    {
+                        throw new ArgumentException(where + " reads a property twice: each input is listed once.");
+                    }
+
+                    named.Add(column);
+                }
+
+                CadLookupColumn missing = given.Find(c => c.IsLookup && !named.Contains(c));
+
+                if (missing != null)
+                {
+                    throw new ArgumentException(
+                        where
+                            + ": the table looks up "
+                            + missing.Name
+                            + " too: name it in inputs, with its text in each row."
+                    );
+                }
+
+                List<CadLookupColumn> lookups = table.ColumnList.FindAll(c => c.IsLookup);
+                table.ColumnList.Clear();
+                table.ColumnList.AddRange(named.Where(c => !c.IsLookup));
+                table.ColumnList.AddRange(lookups);
+                given = named;
+            }
+
+            if (rows != null)
+            {
+                List<string> names = given.ConvertAll(c => c.Name);
+                table.Rows.Clear();
+
+                foreach (RowSpec row in rows)
+                {
+                    CheckCells(row, names, where);
+                    table.Rows.Add(
+                        table
+                            .ColumnList.Select(c =>
+                                c == own ? row.Label : CellText(c, row.Values[given.IndexOf(c)], where)
+                            )
+                            .ToList()
+                    );
+                }
+            }
+
+            own.ReverseLookup = reverse ?? own.ReverseLookup;
+
+            if (unmatched != null)
+            {
+                own.Unmatched = unmatched;
+            }
+
+            string audit = table.Audit(out int at0, out int col);
+
+            if (audit != "No errors found.")
+            {
+                throw new ArgumentException(
+                    audit == "Invalid data for cell."
+                        ? where
+                            + ": row "
+                            + (at0 + 1)
+                            + ": "
+                            + table.ColumnList[col].Name
+                            + " does not take "
+                            + table.Rows[at0][col]
+                            + "."
+                        : where + ": row " + (at0 + 1) + " of the table: " + audit
+                );
+            }
+
+            DxfDynamicBlockWriter.SetLookupGrid(action, table.ToGrid());
+        }
+
+        /// <summary>
+        /// A value of a row as the text of its cell in the table, which the table's Audit then reads: a list's values parted by
+        /// commas, a flip by its state's words, a visibility state by its name either case. A cell the table had keeps the text
+        /// it was shown with, 89 for 89.0 and Flipped for 1, so that what the file holds for it is written back.
+        /// </summary>
+        private static string CellText(CadLookupColumn column, object value, string where)
+        {
+            string Refused() => where + ": " + column.Name + " does not take " + RemoteJson.Write(value) + ".";
+
+            if (column.IsText)
+            {
+                string text =
+                    value as string
+                    ?? throw new ArgumentException(
+                        where + ": " + column.Name + " takes a text, as \"7\", not " + RemoteJson.Write(value) + "."
+                    );
+                return column.Choices?.FirstOrDefault(n =>
+                    string.Equals(n, text.Trim(), StringComparison.OrdinalIgnoreCase)
+                )
+                    ?? text.Trim();
+            }
+
+            var shown = new List<string>();
+            var exact = new List<string>();
+
+            foreach (object item in ItemsOf(value))
+            {
+                foreach (object part in item is string text ? text.Split(',') : new[] { item })
+                {
+                    string word = (part as string)?.Trim();
+                    double number = 0.0;
+
+                    if (
+                        word != null
+                        && !double.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out number)
+                    )
+                    {
+                        // Left as it is for the Audit to tell, but for a flip's words in either case.
+                        string state = column.Choices?.FirstOrDefault(n =>
+                            string.Equals(n, word, StringComparison.OrdinalIgnoreCase)
+                        );
+                        shown.Add(state ?? word);
+                        exact.Add(state ?? word);
+                        continue;
+                    }
+
+                    if (word == null)
+                    {
+                        number = AsNumber(part, Refused());
+                    }
+
+                    if (column.IsFlip && (number == 0.0 || number == 1.0))
+                    {
+                        shown.Add(column.Choices[(int)number]);
+                        exact.Add(column.Choices[(int)number]);
+                    }
+                    else
+                    {
+                        shown.Add(number.ToString("0.########", CultureInfo.InvariantCulture));
+                        exact.Add(number.ToString("R", CultureInfo.InvariantCulture));
+                    }
+                }
+            }
+
+            string kept = string.Join(", ", shown);
+            return column.Read.ContainsKey(kept) ? kept : string.Join(", ", exact);
         }
 
         /// <summary>Refuses a value set that leaves out the block's own value of a property, as the library refuses one given to a new parameter: the edit in place takes any.</summary>

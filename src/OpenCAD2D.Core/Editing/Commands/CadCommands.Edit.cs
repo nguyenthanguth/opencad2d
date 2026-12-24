@@ -3277,6 +3277,13 @@ namespace OpenCAD2D
             Func<DxfEntity, ReadableMirror> readable = null
         )
         {
+            handles = CadBodies.Going(c, handles, transform, copy ? "copied" : Done(how));
+
+            if (handles.Count == 0)
+            {
+                return new List<string>();
+            }
+
             CadEditPlan plan = CadEdits.Transform(handles, transform, copy, how, value, readable);
             bool told = copy && c.Session.HearsDeepClone;
 
@@ -3294,6 +3301,14 @@ namespace OpenCAD2D
 
             return result.Succeeded ? plan.Made : new List<string>();
         }
+
+        /// <summary>The kind of change the owner of an entity is told, as what was done to it: <c>Move</c> is moved.</summary>
+        private static string Done(string how) =>
+            how.StartsWith("Mirror", StringComparison.Ordinal) ? "mirrored"
+            : how == "Rotate" ? "rotated"
+            : how == "Scale" ? "scaled"
+            : how == "Align" ? "aligned"
+            : "moved";
 
         private static bool EraseAll(CadCommandContext c, IReadOnlyList<string> handles)
         {

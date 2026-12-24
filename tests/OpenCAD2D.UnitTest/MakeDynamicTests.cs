@@ -560,7 +560,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ALookupThatReadsAVisibilityParameter_IsRefusedInWords()
+        public void ALookupThatReadsALookup_IsRefusedInWords()
         {
             CadDocument document = CadDocument.From(PlainBlockDrawings.Door(out _), "door.dxf");
 
@@ -568,13 +568,14 @@ namespace OpenCAD2D.UnitTest
                 Make(
                     document,
                     "DOOR",
-                    "{'parameters': [{'kind': 'visibility', 'label': 'Vis', 'at': [0, 0], 'states': [{'name': 'A', 'entities': [0]}]},"
-                        + " {'kind': 'lookup', 'label': 'Size', 'at': [0, 0], 'inputs': ['Vis'], 'rows': [{'label': 'A', 'values': [1]}]}]}"
+                    "{'parameters': [{'kind': 'linear', 'label': 'W', 'from': [0, 0], 'to': [900, 0]},"
+                        + " {'kind': 'lookup', 'label': 'One', 'at': [0, 0], 'inputs': ['W'], 'rows': [{'label': 'A', 'values': [900]}]},"
+                        + " {'kind': 'lookup', 'label': 'Two', 'at': [0, 0], 'inputs': ['One'], 'rows': [{'label': 'B', 'values': [1]}]}]}"
                 )
             );
 
             Assert.Equal(
-                "Parameter 2 (Size) reads Vis, a visibility parameter: a lookup reads distances, angles and positions.",
+                "Parameter 3 (Two) reads One, a lookup parameter: a table of two lookup properties is made in the Block Editor.",
                 refused.Message
             );
             AssertNothingChanged(document, "DOOR");

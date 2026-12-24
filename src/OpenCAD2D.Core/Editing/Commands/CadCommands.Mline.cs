@@ -339,7 +339,7 @@ namespace OpenCAD2D
         private static bool HasStandardMlineStyle(DxfDatabase database) =>
             database.MLStyleDictionary != null && database.MLStyleDictionary.Contains("Standard");
 
-        private static void EnsureStandardMlineStyle(DxfDatabase database)
+        internal static void EnsureStandardMlineStyle(DxfDatabase database)
         {
             if (!HasStandardMlineStyle(database))
             {

@@ -410,7 +410,11 @@ namespace OpenCAD2D
                 }
             }
 
-            to.HiddenLinesRemoved = from.HiddenLinesRemoved;
+            // From R2004 on the shade plot sets the flag with it, and AutoCAD goes by the shade plot where the two disagree.
+            if (!to.Item.File.Supports(1018))
+            {
+                to.HiddenLinesRemoved = from.HiddenLinesRemoved;
+            }
         }
 
         /// <summary>

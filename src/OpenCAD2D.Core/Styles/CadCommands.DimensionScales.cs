@@ -264,7 +264,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Draws every picture of an annotative dimension anew, each block at the scale of its context, as <see cref="Redraw(DxfDimension, DxfDatabase, HashSet{string})"/>
+        /// Draws every picture of an annotative dimension anew, each block at the scale of its context, as <see cref="Redraw(DxfDimension, DxfDatabase, HashSet{string}, Action)"/>
         /// draws a dimension of one: the middle of the words of each context written, and the record's words and measurement
         /// those of the default.
         /// </summary>
@@ -357,7 +357,7 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>The picture of a dimension at a scale of the drawing's list, its variables read as <see cref="Redraw(DxfDimension, DxfDatabase, HashSet{string})"/> reads them, DIMSCALE one over the scale.</summary>
+        /// <summary>The picture of a dimension at a scale of the drawing's list, its variables read as <see cref="Redraw(DxfDimension, DxfDatabase, HashSet{string}, Action)"/> reads them, DIMSCALE one over the scale.</summary>
         private static List<DxfEntity> PictureAtScale(DxfDimension dimension, DxfAnnotationScale scale)
         {
             if (!TryScaleRatio(scale, out double ratio))

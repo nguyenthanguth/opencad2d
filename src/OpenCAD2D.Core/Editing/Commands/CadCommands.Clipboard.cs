@@ -227,7 +227,13 @@ namespace OpenCAD2D
 
             if (cut && data != null)
             {
-                EraseAll(c, c.Selected);
+                // What no paste can put at another point stays in the drawing, said: cut, it would be lost.
+                IReadOnlyList<string> gone = CadBodies.Going(c, c.Selected, AnyMove, "cut");
+
+                if (gone.Count > 0)
+                {
+                    EraseAll(c, gone);
+                }
             }
         }
 
@@ -473,6 +479,7 @@ namespace OpenCAD2D
             if (mode == PasteMode.Block)
             {
                 string pasted = null;
+                IReadOnlyList<string> leftOut = Array.Empty<string>();
                 CadEditResult placed = c.Apply(null, s =>
                 {
                     string name = FreeBlockName(s.Database, data.Drawing);
@@ -482,6 +489,7 @@ namespace OpenCAD2D
                     using (CadDefinitionWords.Measuring(c.Document, s.Database, fragment.ModelSpace))
                     {
                         block = s.Database.Insert(name, fragment, true);
+                        leftOut = s.Database.CopyWarnings;
                     }
                     var insert = new DxfBlockReference(P3(at, elevation), block);
                     Current(c, insert);
@@ -495,6 +503,12 @@ namespace OpenCAD2D
                 });
                 c.Session.RaiseDeepCloneEnds(null, null, placed.Succeeded);
                 c.Session.RaiseInsertEnds(pasted, null, placed.Succeeded);
+
+                if (placed.Succeeded)
+                {
+                    SayLeftOut(c, leftOut);
+                }
+
                 yield break;
             }
 
@@ -504,6 +518,8 @@ namespace OpenCAD2D
                     : new GeoVector3(at.X - basePoint.X * unitScale, at.Y - basePoint.Y * unitScale, 0.0);
             bool told = c.Session.HearsDeepClone;
             var made = told ? new List<string>() : null;
+            IReadOnlyList<string> notPasted = Array.Empty<string>();
+            var left = new List<DxfEntity>();
             CadEditResult pastedObjects = c.Apply(null, s =>
             {
                 // The write may run more than once: what it made is that of the last run.
@@ -524,11 +540,14 @@ namespace OpenCAD2D
 
                 IReadOnlyList<DxfEntity> copies;
 
-                // Into the block editor they go into a block.
+                // Into the block editor they go into a block. A solid the drawing's version cannot be given is left out and
+                // said, the rest pasted.
                 using (CadDefinitionWords.Measuring(c.Document, c.Database, held))
                 {
-                    copies = fragment.WblockCloneObjects(held, c.Space.Block);
+                    copies = CadBodies.CloneLeavingOut(fragment, held, c.Space.Block);
+                    notPasted = s.Database.CopyWarnings;
                 }
+
                 bool moved = Math.Abs(move.X) > 1E-12 || Math.Abs(move.Y) > 1E-12;
                 GeoTransform3 transform = null;
 
@@ -545,11 +564,20 @@ namespace OpenCAD2D
                     transform = GeoTransform3.Translation(move);
                 }
 
+                left.Clear();
+
                 foreach (DxfEntity copy in copies)
                 {
                     // An MTEXT copied into a drawing of R12 is written as TEXTs and is in no space itself.
                     if (string.IsNullOrEmpty(copy.Handle) || copy.IsErased)
                     {
+                        continue;
+                    }
+
+                    if (transform != null && !CadBodies.Goes(copy, transform))
+                    {
+                        left.Add(copy);
+                        copy.Erase();
                         continue;
                     }
 
@@ -565,6 +593,12 @@ namespace OpenCAD2D
             });
             c.Session.RaiseDeepCloneEnds(null, pastedObjects.Succeeded ? made : null, pastedObjects.Succeeded);
             c.Session.RaiseInsertEnds(null, null, pastedObjects.Succeeded);
+
+            if (pastedObjects.Succeeded)
+            {
+                SayLeftOut(c, notPasted);
+                CadBodies.Say(c, left, "pasted", true);
+            }
         }
 
         /// <summary>

@@ -76,6 +76,14 @@ namespace OpenCAD2D
                 return false;
             }
 
+            // Every item stands where a move puts its source: what cannot be moved stays out of the array, said.
+            handles = CadBodies.Going(c, handles, GeoTransform3.Translation(GeoVector3.XAxis), "arrayed");
+
+            if (handles.Count == 0)
+            {
+                return true;
+            }
+
             CadAssocArray array = build();
             var planned = new List<CadEditRecord>();
 
@@ -148,6 +156,11 @@ namespace OpenCAD2D
             {
                 WriteLines(c, result.Message);
                 yield break;
+            }
+
+            foreach (string note in c.Document.RefEditNotes)
+            {
+                c.Write(note);
             }
 
             c.Write("Regenerating model.");

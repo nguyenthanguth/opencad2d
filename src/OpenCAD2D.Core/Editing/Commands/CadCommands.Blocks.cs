@@ -517,15 +517,18 @@ namespace OpenCAD2D
                 * GeoTransform3.Translation(GeoPoint3.Origin - basePoint);
         }
 
+        /// <summary>A move to ask with whether an object can be moved at all, whichever way it is to be.</summary>
+        private static readonly GeoTransform3 AnyMove = GeoTransform3.Translation(GeoVector3.XAxis);
+
         /// <summary>
         /// How a block of the objects stands in the world, as AutoCAD stores it: the transformation that takes the block's
         /// coordinates to the world, the base point at the block's (0, 0, 0) and the axes of the UCS (<see cref="UcsPlacing"/>) as
         /// the block's. A block made at the base point 105,50 of a line from (105, 50) to (115, 50) holds the line from (0, 0) to
         /// (10, 0), and an INSERT at (105, 50) puts it back. Null where nothing is moved (a base point at the world's origin in
-        /// axes that are the world's), and null, said where the UCS is turned, where an object cannot be moved: the library keeps
-        /// a 3DSOLID, a BODY, a surface, a mesh or a proxy as the file has it and cannot move it (only a REGION whose ACIS data it
-        /// reads, and an MLINE whose style the drawing has, of the unknown entities it can), so a block holding one is made as it
-        /// always was, the objects as they stand and the base point as the block's own, rather than refused.
+        /// axes that are the world's), and null, said where the UCS is turned, where an object cannot be moved
+        /// (<see cref="CadBodies.Goes"/>: an extruded, revolved, lofted or swept surface, a mesh, a proxy): a block holding one is
+        /// made with the objects as they stand and the base point as the block's own, rather than refused. A 3DSOLID, a BODY, a
+        /// REGION and a plane surface are moved into the block's coordinates with the rest.
         /// </summary>
         private static GeoTransform3 PlacingFor(
             CadCommandContext c,
@@ -542,7 +545,9 @@ namespace OpenCAD2D
                 return null;
             }
 
-            DxfUnknownEntity fixedOne = objects.OfType<DxfUnknownEntity>().FirstOrDefault(e => !CanBeTurned(e));
+            DxfUnknownEntity fixedOne = objects
+                .OfType<DxfUnknownEntity>()
+                .FirstOrDefault(e => !CadBodies.Goes(e, AnyMove));
 
             if (fixedOne == null)
             {
@@ -553,7 +558,7 @@ namespace OpenCAD2D
             if (turned != null)
             {
                 c.Write(
-                    (fixedOne.DxfName == "MLINE" ? "An " : "A ")
+                    (fixedOne.DxfName == "MLINE" || fixedOne.DxfName == "EXTRUDEDSURFACE" ? "An " : "A ")
                         + fixedOne.DxfName
                         + " cannot be turned to the axes of the UCS: the block is defined in the world axes."
                 );
@@ -641,34 +646,6 @@ namespace OpenCAD2D
                         : 0.0;
                     dimension.HorizontalRotation = WholeTurnRadians(horizontal - turnAngle);
                 }
-            }
-        }
-
-        /// <summary>
-        /// Whether the library can move an unknown entity: a REGION whose ACIS data it reads as flat faces, an MLINE drawn by a
-        /// style its drawing has.
-        /// </summary>
-        private static bool CanBeTurned(DxfUnknownEntity entity)
-        {
-            if (entity.DxfName == "REGION")
-            {
-                return entity.GetRegionShape() != null;
-            }
-
-            if (entity.DxfName != "MLINE")
-            {
-                return false;
-            }
-
-            try
-            {
-                // The builder reads the style the multiline is drawn by, as moving it does.
-                _ = new DxfMlineBuilder(entity);
-                return true;
-            }
-            catch (InvalidOperationException)
-            {
-                return false;
             }
         }
 
@@ -1645,6 +1622,7 @@ namespace OpenCAD2D
             List<string> duplicateBlocks = ofFile ? DuplicateNamedBlocks(other, c.Database) : new List<string>();
 
             CadSpace space = c.Space;
+            IReadOnlyList<string> leftOut = Array.Empty<string>();
             c.Session.RaiseInsertBegins(whole, file);
             c.Session.RaiseDeepCloneBegins(null);
             c.Session.RaiseInsertOther();
@@ -1673,12 +1651,15 @@ namespace OpenCAD2D
 
                     if (redefine)
                     {
-                        Redefine(s.Database.BlockTable[whole], other, ofFile ? null : other.BlockTable[block]);
+                        DxfBlockTableRecord from = ofFile ? null : other.BlockTable[block];
+                        Redefine(s.Database.BlockTable[whole], other, from);
+                        leftOut = (from ?? other.ModelSpace).Any() ? s.Database.CopyWarnings : Array.Empty<string>();
                         s.Database.DropUnreadOf(s.Database.BlockTable[whole]);
                     }
                     else if (ofFile)
                     {
                         s.Database.Insert(whole, other, true);
+                        leftOut = s.Database.CopyWarnings;
                     }
                     else
                     {
@@ -1687,6 +1668,7 @@ namespace OpenCAD2D
                         var carrier = new DxfBlockReference(GeoPoint3.Origin, other.BlockTable[block]);
                         other.ModelSpace.AppendEntity(carrier);
                         IReadOnlyList<DxfEntity> copies = other.WblockCloneObjects(new[] { carrier }, space.Block);
+                        leftOut = s.Database.CopyWarnings;
 
                         foreach (DxfEntity copy in copies)
                         {
@@ -1713,15 +1695,7 @@ namespace OpenCAD2D
                     c.Write("Block \"" + c.Database.BlockTable[whole].Name + "\" redefined");
                 }
 
-                // A block the drawing had already and keeps was not copied at all.
-                if (ofFile)
-                {
-                    SayNotCopied(c, other, other.ModelSpace, other.ModelSpace);
-                }
-                else
-                {
-                    SayNotCopied(c, other, Array.Empty<DxfEntity>(), other.BlockTable[block]);
-                }
+                SayLeftOut(c, leftOut);
             }
 
             brought(result.Succeeded && c.Database.BlockTable.Has(whole) ? c.Database.BlockTable[whole].Name : null);
@@ -1816,6 +1790,18 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Says what a copy from another drawing left behind (<see cref="DxfDatabase.CopyWarnings"/>): a solid the drawing's
+        /// version cannot hold, an entity of a DWG that was not read.
+        /// </summary>
+        internal static void SayLeftOut(CadCommandContext c, IEnumerable<string> leftOut)
+        {
+            foreach (string said in leftOut)
+            {
+                c.Write(said);
+            }
+        }
+
+        /// <summary>
         /// Says which entities of a DWG the library does not read were left behind by a copy to another drawing: those of the
         /// block given, of the blocks the copied entities place and of the blocks placed in these. Says nothing where there
         /// are none.
@@ -1877,7 +1863,7 @@ namespace OpenCAD2D
 
             if (source.Count > 0)
             {
-                other.WblockCloneObjects(source, record);
+                CadBodies.CloneLeavingOut(other, source, record);
             }
         }
 
@@ -3281,12 +3267,12 @@ namespace OpenCAD2D
                     break;
             }
 
-            // An object the library cannot move (a 3DSOLID, a REGION it cannot read, an MLINE without its style) stays where it
+            // An object the library cannot move (an extruded surface, a mesh, an MLINE without its style) stays where it
             // stands: the file keeps every object as it is, and the base point as its own INSBASE instead of moving the objects
             // to the origin, so that inserted at that base point it shows them where they were.
             if (
                 request.Source != CadWriteBlockSource.EntireDrawing
-                && entities.OfType<DxfUnknownEntity>().Any(e => !CanBeTurned(e))
+                && entities.OfType<DxfUnknownEntity>().Any(e => !CadBodies.Goes(e, AnyMove))
             )
             {
                 shift = new GeoVector3(0.0, 0.0, 0.0);
@@ -3468,13 +3454,52 @@ namespace OpenCAD2D
                 return;
             }
 
-            List<string> written = entities.Select(e => e.Handle).ToList();
+            // What the DWG does not hold stays in the drawing, said, a reference of a block that holds such an object too.
+            List<DxfEntity> kept = entities.Where(e => Holds(e, leftOut, new HashSet<string>())).ToList();
+            List<string> written = entities.Except(kept).Select(e => e.Handle).ToList();
+
+            if (kept.Count > 0)
+            {
+                c.Write(
+                    kept.Count == 1
+                        ? "1 object is kept in the drawing: the file does not hold it whole."
+                        : kept.Count.ToString(CultureInfo.InvariantCulture)
+                            + " objects are kept in the drawing: the file does not hold them whole."
+                );
+            }
+
+            if (written.Count == 0)
+            {
+                return;
+            }
+
             ErasedSet snapshot = CaptureErased(c, written);
 
             if (EraseAll(c, written))
             {
                 CommitErased(c, snapshot);
             }
+        }
+
+        /// <summary>
+        /// Whether an object is of a kind a DWG was written without (<c>3DSOLID 1, EXTRUDEDSURFACE 2</c>, as
+        /// <see cref="CadDrawingFile.Save(DxfDatabase, string, string, IList{string}, IProgress{double})"/> names them), or
+        /// places a block that holds one, at any depth.
+        /// </summary>
+        private static bool Holds(DxfEntity entity, string leftOut, HashSet<string> seen)
+        {
+            if (leftOut.Length == 0)
+            {
+                return false;
+            }
+
+            if (entity is DxfUnknownEntity unknown)
+            {
+                return (", " + leftOut).Contains(", " + unknown.DxfName + " ");
+            }
+
+            DxfBlockTableRecord block = (entity as DxfBlockReference)?.BlockTableRecord;
+            return block != null && seen.Add(block.Name) && block.Any(inner => Holds(inner, leftOut, seen));
         }
 
         /// <summary>

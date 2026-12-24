@@ -571,6 +571,13 @@ namespace OpenCAD2D
             _hasPath = hasPath;
             _fromR12 = CadR12.IsConverted(database);
             Selection = new CadSelection();
+
+            // Before anything reads or watches the drawing, so that it is opened with them, and unchanged.
+            // A drawing of R12 opened as it is stored has no subclass markers, and its empty blocks are pictures as well.
+            CadCommands.DrawMissingPictures(
+                database,
+                !_fromR12 && database.File.HasMarkers && !CadDrawingFile.IsDwgName(fileName)
+            );
             _builder = new DisplayBuilder(database, this);
             ShowDatabase(database);
             var model = new CadSpace(this, "Model", true, database.ModelSpace, null);
@@ -796,9 +803,10 @@ namespace OpenCAD2D
         /// <summary>
         /// Shows a database already in memory. One that writes no handles, as a drawing of R12 written by hand, is shown as a
         /// copy read anew with a handle for each entity, as AutoCAD gives them on opening it; <see cref="Database"/> is then
-        /// that copy.
+        /// that copy. The dimensions of the database shown that carry no picture are drawn into it, as they are into a file
+        /// opened: each gets its <c>*D</c> block, and no undo step is made.
         /// </summary>
-        /// <param name="database">The database.</param>
+        /// <param name="database">The database; it is drawn into where a dimension has no picture.</param>
         /// <param name="name">A name to show for it; null for none.</param>
         /// <returns>The document.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the database is null.</exception>
