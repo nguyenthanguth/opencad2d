@@ -47905,6 +47905,9 @@
         <member name="M:GeometryHelper.Dwg.DwgDxfWriter.WriteHandle(System.Int32,System.UInt64)">
             <summary>A group whose value is a handle, in hex.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgDxfWriter.WriteHex(System.Int32,System.Byte[],System.Int32,System.Int32)">
+            <summary>A group whose value is a run of bytes, two hex digits each.</summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgDxfWriter.Write(System.Int32,System.Byte[])">
             <summary>A group whose value is a text of the DWG, as its bytes.</summary>
         </member>
@@ -48857,6 +48860,12 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.LineWeight(System.Int32)">
             <summary>The lineweight in hundredths of a millimetre for the index a DWG stores: -1 by layer, -2 by block, -3 the default.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.NameAt(System.Int64)">
+            <summary>
+            The name of the type of the object at <paramref name="offset"/>, read from its head alone, which a broken object
+            may still say though the rest of it cannot be read or its check sum is wrong; "UNKNOWN" where not even that is.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.Read(System.UInt64,System.Int64)">
             <summary>
             Decodes the object that the object map places at <paramref name="offset"/> under <paramref name="handle"/>.
@@ -49175,7 +49184,7 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadMLineParameters(System.Collections.Generic.List{GeometryHelper.Dwg.DwgGroup},System.Int32,System.Int32)">
             <summary>A count of parameters (a bit short) under <paramref name="countCode"/> and the parameters under <paramref name="code"/>.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadModelerGeometry(System.Boolean)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadModelerGeometry(System.Boolean,System.Boolean)">
             <summary>
             A REGION, a 3DSOLID or a BODY (<paramref name="solid"/> for a 3DSOLID): its ACIS data as DXF carries it. Before
             R2013 the data is SAT text in blocks, each character but a line end kept as 0x9F less it, and DXF writes it so,
@@ -49390,6 +49399,19 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadFcfObjectContextData">
             <summary>The place of a feature control frame at a scale: its point (10) and the way its text runs (11).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadSurface(System.String)">
+            <summary>
+            Reads a surface into the groups of its DXF; false where its data are not of the layout met, or its ACIS data
+            have no form in DXF, and the surface is then kept as the file holds it.
+            </summary>
+        </member>
+        <member name="T:GeometryHelper.Dwg.DwgObjectReader.SweepOptions">
+            <summary>
+            The options of a sweep, which an extrusion and a swept surface share: in DWG the draft angle and distances, the
+            twist, the scale and the align angle, then the flags and the alignment, and six bits that AutoCAD gives as
+            0, 1, 0, 1, 0, 1, where DXF has the reference vector (0, 0, 0), before the last flag.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.StylesOf(System.UInt64)">
             <summary>
@@ -49681,6 +49703,10 @@
             </content>
             <content>The entities whose DXF groups come in runs that repeat: viewports, hatches, leaders, multilines; and tolerances.</content>
             <content>The objects that are neither entities nor tables: dictionaries, records of free data, layouts and the like.</content>
+            <content>
+            The seven surfaces of AutoCAD, as <see cref="T:GeometryHelper.Dwg.DwgObjectReader"/> reads them: the ACIS data of a body, the isolines of
+            AcDbSurface, then the parameters of the class.
+            </content>
             <content>
             The ACAD_TABLE of R2000, R2004 and R2007, the mirror of <c>DwgObjectReader.ReadTable</c>: DXF keeps it as its block
             reference, its flags, rows and columns, the overrides of the whole table, the sizes and then each cell with its flags
@@ -50449,6 +50475,24 @@
             <summary>
             Writes a DIMASSOC object (AcDbDimAssoc): dimension handle, associativity bitmask (90), trans-space flag (70),
             rotated dimension type (71), and one AcDbOsnapPointRef per set bit in bits 0..3.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.IsSurface(System.String)">
+            <summary>Whether <paramref name="type"/> is the DXF name of one of the seven surfaces.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dwg.DwgObjectWriter.SurfaceEntity">
+            <summary>The entities a surface was made of (their type, the count of their bits and the bits) by the code DXF names each under.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SurfaceEntities(GeometryHelper.Dwg.DwgGroups)">
+            <summary>
+            The entities of the groups of a class of surface: the code (90, 91 or 92) with the type, 90 with the count of the
+            bits, then the bits under 310. Null where one holds fewer bytes than its bits, or lacks the count.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SurfaceDataIsWritable(GeometryHelper.Dwg.DwgRecord)">
+            <summary>
+            Whether the data of a surface's class can be written: every entity it was made of whole, and the reference vector
+            of a sweep nought, the one DWG has a form for.
             </summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgObjectWriter.CellOverrides">
@@ -51579,7 +51623,7 @@
         <member name="T:GeometryHelper.Dwg.DwgSat.SatBody">
             <summary>The head and the records of a SAT, the records as the values of SAB.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgSat.ParseSat(System.Collections.Generic.IReadOnlyList{System.String})">
+        <member name="M:GeometryHelper.Dwg.DwgSat.ParseSat(System.Collections.Generic.IReadOnlyList{System.String},System.Int32)">
             <summary>Reads the SAT of a body into its head and records; null where it holds a record, a subtype or a value the grammars do not place.</summary>
         </member>
         <member name="T:GeometryHelper.Dwg.DwgSat.RawToken">
@@ -51673,6 +51717,12 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgSat.Old(System.String)">
             <summary>The name of a subtype of R2007 and later in R2004; the name itself where it has no other.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgSat.BeforeBounds(System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token},System.Int32)">
+            <summary>
+            The place before the four bounds that end a surface whose closing brace is at <paramref name="end"/>, past the word
+            that says it is unextended: each bound is a flag, with its real where it has one. Negative where they are not there.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgSat.Numbers(System.Collections.Generic.List{GeometryHelper.Dwg.DwgSat.Token},System.Boolean)">
             <summary>
@@ -52105,7 +52155,7 @@
             The bytes from <paramref name="length"/> on are not DXF.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgTranscoder.ToDxfBuffer(System.Byte[],System.Int32@,GeometryHelper.Dxf.DxfColor@,System.Collections.Generic.HashSet{System.UInt64}@,System.Collections.Generic.List{GeometryHelper.Dwg.DwgRawObject}@,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Threading.CancellationToken)">
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.ToDxfBuffer(System.Byte[],System.Int32@,GeometryHelper.Dxf.DxfColor@,System.Collections.Generic.HashSet{System.UInt64}@,System.Collections.Generic.List{GeometryHelper.Dwg.DwgRawObject}@,System.Collections.Generic.IReadOnlyDictionary{System.String,System.Int32}@,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Threading.CancellationToken)">
             <summary>
             The DXF of the DWG in <paramref name="file"/> as <see cref="M:GeometryHelper.Dwg.DwgTranscoder.ToDxfBuffer(System.Byte[],System.Int32@,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Threading.CancellationToken)"/>
             makes it, also returning the true-colour <c>CECOLOR</c> and the handles of objects the file held whose types are not
@@ -54459,6 +54509,14 @@
         </member>
         <member name="F:GeometryHelper.Dxf.DxfBlockTableRecord.DesignCenterData">
             <summary>The name of the data of ACAD a block of R2000 and R2004 keeps its unit under.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.FindDesignCenterData``1(System.Collections.Generic.IReadOnlyList{``0},System.Int32,System.Int32,System.Func{``0,System.Int32},System.Func{``0,System.String},System.Int32@,System.Int32@,System.Nullable{System.Int32}@)">
+            <summary>
+            Finds <c>DesignCenter Data { 1070 1, 1070 units }</c> among the groups of the extended data of ACAD, from
+            <paramref name="first"/> up to <paramref name="stop"/>: <paramref name="from"/> is its name and
+            <paramref name="to"/> one past the brace that closes it. The unit is the second 1070 between those braces, one in
+            braces within them not counted; null where there is none or it is no whole number.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.KeepOlderUnits(GeometryHelper.Dxf.DxfUnits)">
             <summary>
@@ -57274,6 +57332,22 @@
             <param name="stream">The stream; it is written to and left open.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the stream is null.</exception>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.BrokenObjects">
+            <summary>
+            The objects of the source DWG that were broken and are not in the drawing, how many of each type, by the DXF name of
+            the type ("LINE" 1; "UNKNOWN" where the object does not even say its type), in ordinal order; empty for a drawing of
+            a whole DWG, of a DXF, or made in code. A DXF or a DWG saved of the drawing holds none of them:
+            <see cref="M:GeometryHelper.Dwg.DwgWriter.Write(GeometryHelper.Dxf.DxfDatabase,System.String,System.String)"/> names them with what it left out, and a save in a version
+            says them in what it returns.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.UnreadEntityCounts">
+            <summary>
+            The entities of the source DWG that are not read, how many of each class, in ordinal order; empty where there is
+            none. A DXF saved of the drawing holds none of them; a DWG writes again those it can keep as the file holds them.
+            Those of a block erased since are gone with it.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.UnreadEntities">
             <summary>
             The entities of a source DWG that are not read, counted by class, as a sentence for one who saves a DXF, which
@@ -57448,7 +57522,8 @@
             blocks with it.
             A 3DSOLID, REGION, BODY or surface this drawing's version cannot be given is left out so, as a save in that version
             leaves it out, and said with its count: "Left out of the copy, which AC1024 cannot hold as it is: NURBSURFACE 1.";
-            so are the entities a DWG holds that were not read. Empty where nothing was left.
+            so are the entities a DWG holds that were not read, and the surfaces an <c>Insert</c> cannot move. Empty where nothing
+            was left.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.ModelSpace">
@@ -58830,9 +58905,11 @@
             Every entity is checked before anything is written, its copy and its copy moved, so that a drawing this one cannot
             hold, a SPLINE into one of R12 or an INSERT the transformation would shear, changes nothing; nor does a drawing whose
             model space holds an entity of a type the library has no class for and does not move
-            (<see cref="T:GeometryHelper.Dxf.DxfUnknownEntity"/>, as a SHAPE or a SWEPTSURFACE), by any transformation but the identity, nor one
-            holding a 3DSOLID, a REGION, a BODY or a surface by one that scales unlike along its axes or shears, nor one
-            holding an OLE2FRAME by one that would turn it. A 3DSOLID moved by a move, a turn, a mirror and a scale alike keeps
+            (<see cref="T:GeometryHelper.Dxf.DxfUnknownEntity"/>, as a SHAPE), by any transformation but the identity, nor one
+            holding a 3DSOLID, a REGION or a BODY by one that scales unlike along its axes or shears, nor one
+            holding an OLE2FRAME by one that would turn it. A surface the transformation cannot be given, an EXTRUDEDSURFACE, a
+            LOFTEDSURFACE, a REVOLVEDSURFACE or a SWEPTSURFACE by any but the identity, is left out and the rest inserted, and
+            <see cref="P:GeometryHelper.Dxf.DxfDatabase.CopyWarnings"/> says which: "Left out of the copy, which the library cannot move so: SWEPTSURFACE 2.". A 3DSOLID moved by a move, a turn, a mirror and a scale alike keeps
             its body where the rest is put. The
             extents of the header grow by the entities where they are moved to. The other drawing is left as it is. A 3DSOLID,
             REGION, BODY or surface this drawing's version cannot be given is left out and the rest inserted, as a save in that
@@ -58852,7 +58929,7 @@
             before anything is written: this drawing's P holding an INSERT of M, the other's A a line and M an INSERT of P,
             neither A nor M is merged.</exception>
             <exception cref="T:System.NotSupportedException">Thrown when the transformation is not the identity and model space holds an
-            entity of a type the library does not move, or a body of ACIS data the transformation cannot be given (see
+            entity of a type the library does not move, or a 3DSOLID, REGION or BODY the transformation cannot be given (see
             <see cref="M:GeometryHelper.Dxf.DxfEntity.TransformBy(GeometryHelper.Geometry.GeoTransform3)"/>); nothing is written then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Insert(System.String,GeometryHelper.Dxf.DxfDatabase,System.Boolean)">
@@ -71046,10 +71123,6 @@
             nodes, in the layout of R2010 (the version 1) or of R2018 (the version 2), added to or taken from, and written anew in
             the same layout, every object and group as AutoCAD 2021 wrote a block it was given constraint parameters in.
             </summary>
-            <summary>
-            The variables of a block's network and the constraints of its group, read and changed: what AutoCAD 2021's Parameters
-            Manager works on.
-            </summary>
         </member>
         <member name="F:GeometryHelper.Dxf.DxfConstraintSheet.Entry">
             <summary>The entry that holds a network, in the extension dictionary of a block and the drawing's named object dictionary, and in the dictionary there.</summary>
@@ -72752,21 +72825,11 @@
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDynamicBlockWriter">
             <summary>
-            Writes the constraint parameters and geometric constraints of a dynamic block, as AutoCAD 2021's BCPARAMETER and
-            GEOMCONSTRAINT wrote them: the block's associative network and constraint group (<see cref="T:GeometryHelper.Dxf.DxfConstraintSheet"/>), a
-            parameter's node in the evaluation graph with its grips, and the node that stands for the network there.
-            </summary>
-            <summary>
             Writes the parameters and actions of a dynamic block made in code, in the form AutoCAD writes them and AutoCAD 2021 read
             back as dynamic (plugin v17): the BLOCK_RECORD's extended data (AcDbDynamicBlockTrueName, AcDbDynamicBlockGUID,
             AcDbBlockRepETag) and extension dictionary (ACAD_ENHANCEDBLOCK naming the ACAD_EVALUATION_GRAPH,
             AcDbDynamicBlockRoundTripPurgePreventer), a tag of AcDbBlockRepETag on each entity of the block, the nodes of the graph
             with their edges, and the classes in the CLASSES section.
-            </summary>
-            <summary>
-            Lists, changes and takes out what a dynamic block's parameters manager holds: its constraint parameters, its geometric
-            constraints and its user parameters. A change of a value moves the block's own geometry as its constraints say, as the
-            Block Editor does.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDynamicBlockWriter.Spot">
@@ -74101,7 +74164,8 @@
         <member name="T:GeometryHelper.Dxf.DxfFile.CopyLosses">
             <summary>
             What a copy into a drawing leaves behind: the bodies that drawing's version cannot be given, those with no data to
-            give it, and the blocks copied whose entities not read stay in their DWG.
+            give it, the surfaces it cannot be given where they are to stand, and the blocks copied whose entities not read stay in
+            their DWG.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.CopyLosses.LeavesGiven">
@@ -74120,6 +74184,15 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.Body(System.String,System.Boolean)">
             <summary>Counts a body left behind.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.StaysBehind(GeometryHelper.Dxf.DxfItem)">
+            <summary>Notes a surface that cannot be given the transformation of the copy, which is left out so.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.HasBehind(GeometryHelper.Dxf.DxfItem)">
+            <summary>Whether <see cref="M:GeometryHelper.Dxf.DxfFile.CopyLosses.StaysBehind(GeometryHelper.Dxf.DxfItem)"/> noted the entity.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.NotMoved(System.String)">
+            <summary>Counts a surface left behind because it cannot be moved.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.Copied(GeometryHelper.Dxf.DxfDatabase,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfBlockTableRecord})">
             <summary>Notes blocks of a drawing that were copied, for the entities of a DWG they keep and have not read.</summary>
@@ -77243,6 +77316,9 @@
             The bytes of the file as read with the HEADER, TABLES and BLOCKS sections and the tables of a drawing of R12 it is
             without put in, every other byte as it was; null where it has them all. For a file not yet changed.
             </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.BrokenObjects">
+            <summary>The objects of a source DWG that were broken and left out, how many of each type; null for none.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.RawObjects">
             <summary>
