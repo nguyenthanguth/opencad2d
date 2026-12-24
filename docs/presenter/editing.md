@@ -3136,7 +3136,7 @@ Highlight < hides both dialogs and steps through the members on the canvas one a
 [Next/Previous/eXit]:`, Next and Previous going round; eXit or Enter brings Object Grouping back.
 LAYERSTATE shows the Layer States Manager and -LAYER State asks the same on the command line: a state is an XRECORD of
 ACAD_LAYERSTATES, written group for group as AutoCAD 2021 writes it (mask 2047 for every property, group 290 `0` in model space and `1` in paper space, the layers last first
-by handle), restored in the properties its mask holds (creating layers present in the state that are missing from the drawing and applying the properties in the state's mask, such as after `-LAYER stAte Import`, while on an R2000 drawing without true colours or transparency a state entry's true colour leaves the layer's existing colour untouched, matching viewport-override restore), and exported to a .las file AutoCAD 2021 writes to the byte; each
+by handle), restored in the properties its mask holds (creating layers present in the state that are missing from the drawing and applying the properties in the state's mask, such as after `-LAYER stAte Import`, while on an R2000 DXF, which has no true colours (an R2000 DWG has them), a state entry's true colour leaves the layer's existing colour untouched, matching viewport-override restore), and exported to a .las file AutoCAD 2021 writes to the byte; each
 run is one undo step. `-LAYER stAte Save` rejects an existing state name (`Layer state "ST1" already exists.`) and asks again for a new name. Saving, renaming, editing or deleting a layer state changes no layer, so the model space is not drawn again (a layout still is); the same holds for a view or its layer snapshot saved, renamed or deleted. With "Apply properties as viewport overrides" ticked while a viewport of a layout is worked
 through, or is the one selected on the paper, Restore leaves the layers alone and writes the state into that viewport:
 a colour, linetype, lineweight, transparency or (in named-plot-style drawings) plot style of the state that is not the layer's own becomes its override there (one
@@ -5758,7 +5758,7 @@ error.
 
 A flip that carries the block's base point moves the INSERT, as AutoCAD 2021 moves it: its Door at x 0 flipped about the
 middle of an opening 750 wide stands at x 750, its attributes where they were. Of such an INSERT a flip grip works, and a
-drag of another custom grip is refused on the command line ("set the flip back first"), nothing changed. An associative
+drag of another custom grip is refused on the command line ("set it back first"), nothing changed. An associative
 hatch of the INSERT is not moved with it: its loops are read anew from what the block now draws, as AutoCAD's are, after a
 flip and after a stretch or another value alike. Of a hatch made by picking a point, each loop is the area its point lies
 in then, or the one nearest it, so a hatch in the smaller of two rooms stays there though it becomes the larger. A
@@ -6788,7 +6788,7 @@ Defpoints and any layer another mapping goes to; the current layer translated aw
 drawing with 40 lines on OLD-WALL and 12 on OLD-DOOR, mapped to WALL (colour 3) and DOOR of a standards file, has the 52 lines
 on WALL and DOOR, WALL green, and neither old layer (with any layout viewport freeze on deleted layers thawed together), in one undo step named LAYTRANS. The log, `plan.log` beside `plan.dxf`,
 says `Layer OLD-WALL translated to layer WALL: 40 objects.`, `Layer WALL created.` and `Layer OLD-WALL deleted.`. A drawing of
-R2000 or older has no true colours or transparency, and those of a mapping are left out. The Manage tab's CAD Standards panel
+R2000 or older has no transparency, and no true colours unless it is an R2000 DWG; those of a mapping are left out. The Manage tab's CAD Standards panel
 has Layer Translator (Configure and Check stay parked). Without a window LAYTRANS says it is the window's dialog.
 [`CadLayerTranslatorRequest`](xref:OpenCAD2D.CadLayerTranslatorRequest) (`Load`, `Map`, `MapSame`,
 `NewLayer`, `Edit`, `Remove`, `Save`, `Translate`, `Settings`) and

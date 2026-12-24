@@ -97,7 +97,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            DxfDatabase copy = DxfDatabase.Parse(c.Database.ToText());
+            DxfDatabase copy = CadDrawingFile.StateOf(c.Database);
             DxfBlockTableRecord block = copy.BlockTable[editor.Name];
 
             foreach (DxfEntity entity in copy.ModelSpace.ToList())

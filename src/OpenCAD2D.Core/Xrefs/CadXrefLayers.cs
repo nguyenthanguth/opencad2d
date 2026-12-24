@@ -829,7 +829,7 @@ namespace OpenCAD2D
                 record.ColorIndex = layer.ColorIndex
             );
 
-            if (r2004)
+            if (host.File.TakesTrueColours)
             {
                 Change(ref differs, write, record.TrueColor != layer.TrueColor, () =>
                     record.TrueColor = layer.TrueColor

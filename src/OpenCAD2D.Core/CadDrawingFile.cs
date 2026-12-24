@@ -517,7 +517,12 @@ namespace OpenCAD2D
         }
 
         // The drawing read from a text of it, with what the program holds of it beside its text.
-        private static DxfDatabase CopyOf(DxfDatabase database, string text) => Held(DxfDatabase.Parse(text), database);
+        private static DxfDatabase CopyOf(DxfDatabase database, string text)
+        {
+            DxfDatabase copy = DxfDatabase.Parse(text);
+            copy.CarryUnread(database);
+            return Held(copy, database);
+        }
 
         private static DxfDatabase Held(DxfDatabase copy, DxfDatabase database)
         {

@@ -4,6 +4,8 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A DWG of AutoCAD 2000 opens with the true colours, colour book names, gradients and MTEXT background masks AutoCAD 2021 keeps in it as data, and saves them so again; it opened with the nearest index colours and solid fills. Layers of such a drawing take true colours, by hand, from a layer state, a layer translation, DesignCenter or a reference. A DXF of AutoCAD 2000 still takes index colours only.
+
 **FIXED.** True colours and colour book names of table cells and table styles are kept in a DWG of every version; they were lost on saving.
 
 **FIXED.** Drawings with an empty 3D solid, or with a constraint dimension in a block, open in AutoCAD 2021 after being saved here in an older version; AutoCAD refused some of these files. An empty solid an older version cannot hold is left out, and the command line says so.

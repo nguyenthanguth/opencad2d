@@ -981,7 +981,7 @@ namespace OpenCAD2D
                 name = database.DimStyleTable.Has(candidate) ? null : candidate;
             }
 
-            DxfDatabase renamed = DxfDatabase.Parse(source.ToText());
+            DxfDatabase renamed = CadDrawingFile.StateOf(source);
             renamed.DimStyleTable[from.Name].Name = name;
             database.File.CopyTableRecords(renamed.File, "DIMSTYLE", new List<string> { name });
             DxfTextStyleTableRecord used = from.Dimtxsty;

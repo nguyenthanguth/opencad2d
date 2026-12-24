@@ -360,10 +360,14 @@ namespace OpenCAD2D
 
             DxfLayerTableRecord layer = database.LayerTable[name];
 
-            // A drawing older than AutoCAD 2004 has no true colours and no transparency: those of the mapping are left out.
+            // A drawing older than AutoCAD 2004 has no transparency, and no true colours but in a DWG of AutoCAD 2000, which keeps
+            // them as data: those of the mapping are left out.
             bool modern = database.Version == null || string.CompareOrdinal(database.Version, "AC1018") >= 0;
 
-            if (layer.Color.ToString() != spec.Color.ToString() && (modern || !spec.Color.IsByColor))
+            if (
+                layer.Color.ToString() != spec.Color.ToString()
+                && (database.File.TakesTrueColours || !spec.Color.IsByColor)
+            )
             {
                 layer.Color = spec.Color;
             }

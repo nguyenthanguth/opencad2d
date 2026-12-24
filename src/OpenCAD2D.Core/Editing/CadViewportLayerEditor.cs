@@ -517,7 +517,7 @@ namespace OpenCAD2D
                 );
             }
 
-            if (color.IsByColor && string.CompareOrdinal(document.Database.Version, "AC1018") < 0)
+            if (color.IsByColor && !document.Database.File.TakesTrueColours)
             {
                 return CadEditResult.Refuse(
                     "A drawing older than AutoCAD 2004 has no true colours: pick a colour of the index."
