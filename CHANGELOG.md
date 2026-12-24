@@ -4,6 +4,10 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** `entmake` makes attributes and attribute definitions of several lines (the `101` "Embedded Object" part of their list), and `entmod` changes their lines.
+- **NEW.** `entmake` makes a `BODY` and a `3DSOLID` from the list `entget` gives, and `entget` lists the lines of their solid in drawings of R2013 and later.
+- **FIXED.** `entget` of a multiline attribute made by the commands lists the `71`, `72` and `11` of its lines after the lock of the position and the whole embedded object, with the measured `42` and `43`.
+- **NEW.** `entmake` and `entmakex` make multileader styles and table styles, so a routine can copy one with `dictsearch`, change it and put it in its dictionary with `dictadd`; groups left out get the values AutoCAD 2021 gives them.
 - **FIXED.** A dimension on a point inside a block reference, nested ones too, is tied to it as AutoCAD 2021 ties it and follows the reference, a change of a dynamic block and an edit of the block; it had no tie. DIMLINEAR, DIMALIGNED, DIMRADIUS, DIMDIAMETER, DIMANGULAR and DIMREASSOCIATE do, in DXF and DWG.
 - **FIXED.** REFEDIT of a dynamic block reference whose values are changed opens the block's definition; it said `** Cannot REFEDIT anonymous block **`. Saving works the references out again, each with its values.
 - **CHANGED.** HATCH of a block reference selected keeps the block's open lines, each a loop flagged not closed, and joins none into a closed loop, as AutoCAD 2021 stores it. SOLID and a gradient fill the closed loops alone and are refused where there is none; a pattern is cut at the loose lines as AutoCAD cuts it (a title block of 400 by 200 with three lines, ANSI31 with 5 between its lines: 13,104 of lines in all, both) and is refused for one open line or arc by itself; a hatch with an open loop has no area; `recreate Boundary` and HATCHGENERATEBOUNDARY make an open polyline of an open loop.

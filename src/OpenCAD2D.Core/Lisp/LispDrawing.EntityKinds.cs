@@ -97,9 +97,37 @@ namespace OpenCAD2D.Lisp
                 Marker = "AcDbModelerGeometry",
                 Body = Array.Empty<KeyValuePair<int, object>>(),
                 // Without the lines of its solid (1) AutoCAD 2021 answers as if it had made one and lists nothing.
-                Enough = body => body.Exists(p => p.Key == 70) && body.Exists(p => p.Key == 1),
+                Enough = HasSolidLines,
+            },
+            new EntityKind
+            {
+                Type = "BODY",
+                Marker = "AcDbModelerGeometry",
+                Body = Array.Empty<KeyValuePair<int, object>>(),
+                Enough = HasSolidLines,
+            },
+            new EntityKind
+            {
+                Type = "3DSOLID",
+                Marker = "AcDbModelerGeometry",
+                Body = Array.Empty<KeyValuePair<int, object>>(),
+                // With its AcDb3dSolid marker AutoCAD 2021 also wants the 2 and the 350 of its own list, whatever they hold.
+                // Our list of a solid of a drawing before R2007 has none of the three.
+                Enough = body =>
+                    HasSolidLines(body)
+                    && (
+                        !body.Exists(p => p.Key == 100 && "AcDb3dSolid".Equals(p.Value))
+                        || (body.Exists(p => p.Key == 2) && body.Exists(p => p.Key == 350))
+                    ),
             },
         };
+
+        // A region, body or solid is its modeler's version (70) and the lines of its solid (1, with 3 for a long one).
+        private static bool HasSolidLines(List<KeyValuePair<int, object>> body) =>
+            body.Exists(p => p.Key == 70) && body.Exists(p => p.Key == 1);
+
+        /// <summary>Whether a type is one whose list carries a solid of the modeler.</summary>
+        internal static bool IsSolidType(string type) => type == "REGION" || type == "BODY" || type == "3DSOLID";
 
         /// <summary>The body of a WIPEOUT and of an IMAGE, which differ in the pixels (13) a list that gives none makes.</summary>
         private static KeyValuePair<int, object>[] RasterBody(double[] pixels) =>
@@ -174,9 +202,11 @@ namespace OpenCAD2D.Lisp
             }
 
             // The solid is made from the lines; a 290 and its GUID (2) say it is in the data store of the drawing it was in.
-            if (kind.Type == "REGION")
+            // The solid's history (350) names an object of the drawing it was in; AutoCAD 2021's copy has none.
+            if (IsSolidType(kind.Type))
             {
                 body.RemoveAll(p => p.Key == 290 || p.Key == 2);
+                body = body.ConvertAll(p => p.Key == 350 ? LispEntityData.Pair(350, "0") : p);
             }
 
             if (kind.Type == "MULTILEADER")
@@ -641,7 +671,7 @@ namespace OpenCAD2D.Lisp
             {
                 // The solid of a region is lines, which a DXF of R2010 has and the copy turns into what the drawing's version
                 // holds: from one of R2013, a drawing of R2013 would keep the lines, and AutoCAD 2021 refuse the file.
-                fragment = DxfDatabase.Parse(Wrap(text.ToString(), kind.Type == "REGION" ? "AC1024" : "AC1027"));
+                fragment = DxfDatabase.Parse(Wrap(text.ToString(), IsSolidType(kind.Type) ? "AC1024" : "AC1027"));
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
@@ -692,8 +722,8 @@ namespace OpenCAD2D.Lisp
                     );
                 }
 
-                // A REGION keeps the groups of the copy, which has its solid as this drawing's version writes it.
-                if (kind.Type == "REGION")
+                // A solid keeps the groups of the copy, which has it as this drawing's version writes it.
+                if (IsSolidType(kind.Type))
                 {
                     return made;
                 }

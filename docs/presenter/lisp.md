@@ -1203,6 +1203,15 @@ as any entity does where its list gives no `6` or `62`, and the SEQEND takes the
 not the INSERT's or the ATTRIB's (with CELTYPE GHDASH, an INSERT given Continuous has an ATTRIB and a SEQEND of GHDASH); the
 SEQEND of a block reference the -INSERT command makes takes them too, its attributes the look of their definitions.
 
+An ATTRIB or ATTDEF of several lines is its own list, then `71` (2 for an ATTRIB, 4 for an ATTDEF), `72` and `11` of its
+lines after the lock of the position (the second `280`), then `(101 . "Embedded Object")` and the groups of the MTEXT it is
+made of: `10` point, `40` height, `41` width, `46`, `71`, `72`, `3` and `1` words, `7` style, `210` normal, `11` direction,
+`42` and `43` measured width and height (0 for an ATTDEF), `50`, `73`, `44`. `entmake` takes the `101` and what follows it
+(the markers must be there): the MTEXT stands at the alignment point with the attribute's height, so
+`(101 . "Embedded Object") (1 . "first\\Psecond")` is enough. `entmod` changes a group of the lines given otherwise than
+`entget` listed it, except their `10` and `40`; a new height of the attribute goes into them, a new text `1` of the attribute
+only where the list has no `101`, so `(entmod (list (cons -1 e) '(1 . "PART")))` changes both. Columns are not made.
+
 A `BLOCK` (a name in `2`, a base point in `10`, the flags in `70`) gives its list at once and makes nothing; the entities
 made after it, ATTDEFs and polylines among them, go into the definition, not the space, and `(entlast)` does not change. Then
 `(entmake '((0 . "ENDBLK")))` makes the block as -BLOCK does and gives its name, `"GHE1"`; a block named `*U` with `(70 . 1)`
@@ -1384,12 +1393,19 @@ As in AutoCAD 2021, `dictadd` and `dictrename` give a material the key as its na
 | `GROUP` (`AcDbGroup`) | `340` members that are entities | `70` 0 (its first two bits are kept), `71` 1 (0 or 1); the members get the group as a reactor |
 | `MATERIAL` (`AcDbMaterial`) | `1`, its name | every other group of a new material |
 | `IMAGEDEF` (`AcDbRasterImageDef`) | nothing more | `90` 0, `1` empty, `10` 1 by 1, `11` 0 by 0, `280` and `281` 0. AutoCAD also reads the pixels of a file it finds; here the list's are kept |
+| `MLEADERSTYLE` (`AcDbMLeaderStyle`) | nothing more | every other group of a new style (`42` 0.4, `43` 2.0, `44` 0.18, no text style `342` or linetype `340`). A description (`3`) sets `295` to 1; a colour (`91`, `93`, `94`) that is no raw colour is left out |
+| `TABLESTYLE` (`AcDbTableStyle`) | nothing more; a first `280`, the version, is 0 | the style's groups and three cells (data, title, header), each begun by its text style (`7`): a cell group before the first `7`, or of a fourth cell, is left out. A fill colour (`63`) turns the fill on (`283`), and a true colour (`420` to `427`) gives its colour the nearest index |
 
 The angles `51` and `52` of a multiline style are radians in `entget`, `entmake` and `entmod`, from 10 to 170 degrees (`nil`
 outside), and degrees in the file. Its elements are listed from the highest offset down, a later one first among equal
 offsets. A material's map source (`72`, `77`, `171`, `175`, `179`, `273`) is 0 or 1 here (`nil` otherwise; AutoCAD takes 2 in
-memory). VISUALSTYLE, LAYOUT, SORTENTSTABLE, PLOTSETTINGS, MLEADERSTYLE, TABLESTYLE, FIELD and DBCOLOR, which AutoCAD 2021
-makes too, and ACDBPLACEHOLDER, which it does not, are `nil`.
+memory). VISUALSTYLE, SORTENTSTABLE, PLOTSETTINGS, FIELD and DBCOLOR, which AutoCAD 2021
+makes too, and ACDBPLACEHOLDER, which it does not, are `nil`. So is a LAYOUT: AutoCAD 2021 takes one, but the layout it
+makes has no paper space block of its own, and its AUDIT finds the drawing at fault; make a layout with the LAYOUT command.
+
+A routine copies a style as in AutoCAD: `(setq s (dictsearch styles "Standard"))`, the groups `-1`, `5`, `102` and `330` taken
+out or left in, some of them changed, `(dictadd styles "Mine" (entmakex s))`, where `styles` is the name of
+`ACAD_MLEADERSTYLE` or `ACAD_TABLESTYLE`.
 
 `entmake` and `entmakex` make these entities too, from the list `entget` gives, so the usual copy, `(entmake (entget x))`,
 works for them. Each needs `(100 . "AcDbEntity")` and its own marker, and the answer is `nil`, with the drawing as it was,
@@ -1404,6 +1420,7 @@ where the list lacks what is in the second column.
 | `MULTILEADER` (`AcDbMLeader`) | the content, `(300 . "CONTEXT_DATA{")`, with every bracket (`300` to `305`) closed, and the words (`304`) or the block (`296`) it says it has | the groups of the content, the leaders and the entity, the current MLEADERSTYLE (`340`) among them |
 | `ACAD_TABLE` (`AcDbBlockReference`) | `10`, `(100 . "AcDbTable")`, and as many `141`, `142` and `171` as the rows (`91`), the columns (`92`) and the cells | the table's groups, the current table style (`342`) among them; a list that names no block of its own gets the groups of the block reference too, and is drawn. A copy gets a table block of its own |
 | `REGION` (`AcDbModelerGeometry`) | `70` and the lines of its solid (`1`), complete | none; `290` and `2`, which say the solid is in the data store of the drawing it was in, are left out. `entget` lists the lines of a region of a drawing of AC1027 or later too |
+| `BODY`, `3DSOLID` (`AcDbModelerGeometry`) | as `REGION`; a `3DSOLID` list with the marker `AcDb3dSolid` needs a `2` and a `350` too, whatever they hold | none; the `290`, `2` and `350` of the drawing it was in are left out (the copy lists `350 . <Entity name: 0>`). `entget` lists the lines in a drawing of AC1027 or later |
 
 `entmake` and `entmakex` make an `ARC_DIMENSION` and a `LARGE_RADIAL_DIMENSION` too, and draw their pictures, from the list
 `entget` gives or from the points alone: `(100 . "AcDbEntity")`, `(100 . "AcDbDimension")`, `10`, `70`, then

@@ -7,7 +7,7 @@ namespace OpenCAD2D.Lisp
 {
     /// <summary>
     /// The other objects <c>entmake</c> and <c>entmakex</c> make (see <see cref="TryMakeObject"/>): a SCALE, a DICTIONARYVAR, a
-    /// MLINESTYLE, a GROUP, a MATERIAL and an IMAGEDEF, each from the list AutoCAD 2021's console took (2026-12-22), with the defaults it
+    /// MLINESTYLE, a GROUP, a MATERIAL, an IMAGEDEF, a MLEADERSTYLE and a TABLESTYLE, each from the list AutoCAD 2021's console took (2026-12-22), with the defaults it
     /// gave what the list left out. Like an XRECORD each is made with no owner, and <c>dictadd</c> puts it in its dictionary.
     /// </summary>
     internal static partial class LispDrawing
@@ -23,6 +23,8 @@ namespace OpenCAD2D.Lisp
             new[] { "GROUP", "AcDbGroup" },
             new[] { "MATERIAL", "AcDbMaterial" },
             new[] { "IMAGEDEF", "AcDbRasterImageDef" },
+            new[] { "MLEADERSTYLE", "AcDbMLeaderStyle" },
+            new[] { "TABLESTYLE", "AcDbTableStyle" },
         };
 
         /// <summary>The groups of an object made of the body of a list, its marker apart; null for a list that makes nothing.</summary>
@@ -44,7 +46,13 @@ namespace OpenCAD2D.Lisp
                     return null;
                 }
 
-                object value = ValueOfData(group, kind);
+                // A style takes a real for a 32-bit integer as an entity does.
+                object value =
+                    kind == DataKind.Long
+                    && group.Cdr is double real
+                    && type.EndsWith("STYLE", StringComparison.Ordinal)
+                        ? LispEntityData.CutToInteger(real)
+                        : ValueOfData(group, kind);
 
                 if (!LispEntityData.IsStorable(type, code, value))
                 {
@@ -60,6 +68,8 @@ namespace OpenCAD2D.Lisp
                 : type == "MLINESTYLE" ? MlineStyleGroups(document, given)
                 : type == "GROUP" ? GroupGroups(document, state, given)
                 : type == "IMAGEDEF" ? ImageDefinitionGroups(given)
+                : type == "MLEADERSTYLE" ? MultileaderStyleGroups(given)
+                : type == "TABLESTYLE" ? TableStyleGroups(document, given)
                 : MaterialGroups(given);
             return made == null ? null : LispEntityData.ToGroups(type, made);
         }
@@ -367,6 +377,12 @@ namespace OpenCAD2D.Lisp
                     break;
                 case "MATERIAL":
                     file.AddClass("MATERIAL", "AcDbMaterial", 1153);
+                    break;
+                case "MLEADERSTYLE":
+                    file.AddClass("MLEADERSTYLE", "AcDbMLeaderStyle", 4095);
+                    break;
+                case "TABLESTYLE":
+                    file.AddClass("TABLESTYLE", "AcDbTableStyle", 4095);
                     break;
                 case "GROUP":
                     foreach (DxfTypedValue group in item.Groups.Where(g => g.TypeCode == 340))

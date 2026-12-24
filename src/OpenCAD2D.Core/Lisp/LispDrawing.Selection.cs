@@ -995,6 +995,9 @@ namespace OpenCAD2D.Lisp
                 pairs.Add(LispEntityData.Pair(70, 32));
             }
 
+            // The lines of an attribute of several lines repeat codes of its own, and are listed apart from them.
+            List<KeyValuePair<int, object>> lines = TakeLines(item.Type, pairs);
+
             pairs = LispEntityData.Complete(
                 item.Type,
                 pairs,
@@ -1007,6 +1010,11 @@ namespace OpenCAD2D.Lisp
             LispEntityData.ListAsAutoCad(item.Type, pairs);
             ListSolid(item, pairs);
 
+            if (lines != null)
+            {
+                pairs.AddRange(ListedLines(document, item, lines, pairs.Find(p => p.Key == 11).Value));
+            }
+
             if (item.Type == "SEQEND" && item.Parent != null)
             {
                 pairs.Add(LispEntityData.Pair(-2, new LispEntityName(item.Parent.Handle)));
@@ -1015,11 +1023,11 @@ namespace OpenCAD2D.Lisp
             return pairs;
         }
 
-        // A REGION of AC1027 or later has its solid in the data store of its file; AutoCAD 2021's entget lists it as the lines
+        // A REGION, BODY or 3DSOLID of AC1027 or later has its solid in the data store of its file; AutoCAD 2021's entget lists it as the lines
         // of a drawing before that (70, then 1 with 3 for a long line), ahead of the 290.
         private static void ListSolid(DxfItem item, List<KeyValuePair<int, object>> pairs)
         {
-            if (item.Type != "REGION" || pairs.Exists(p => p.Key == 1))
+            if (!IsSolidType(item.Type) || pairs.Exists(p => p.Key == 1))
             {
                 return;
             }
