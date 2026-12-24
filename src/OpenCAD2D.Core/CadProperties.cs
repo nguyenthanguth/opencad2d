@@ -1723,7 +1723,7 @@ namespace OpenCAD2D
 
                     // A dynamic block's properties, as AutoCAD's Custom group lists them; its anonymous copy named by the block.
                     List<CadPropertyRow> custom = Read(
-                        () => CadDynamicBlocks.CustomRows(insert, f.Angle),
+                        () => CadDynamicBlocks.CustomRows(insert, f.Turned),
                         new List<CadPropertyRow>()
                     );
 
@@ -3070,6 +3070,30 @@ namespace OpenCAD2D
                         Read(() => Database.Angdir, false)
                     )
                 );
+
+            /// <summary>
+            /// The angle of a dynamic block's property: as <see cref="Angle"/> in decimal degrees, else in the drawing's units
+            /// (AUNITS), a full turn as a full turn.
+            /// </summary>
+            public string Turned(double radians)
+            {
+                int aunits = Read(() => Database.Aunits, (short)0);
+
+                if (aunits == 0)
+                {
+                    return Angle(radians);
+                }
+
+                double counted =
+                    Math.Abs(radians) >= 2.0 * Math.PI - 1E-9
+                        ? radians
+                        : CadUnits.FromDirection(
+                            Ucs == null ? radians : Ucs.AngleToUcs(radians),
+                            Read(() => Database.Angbase, 0.0),
+                            Read(() => Database.Angdir, false)
+                        );
+                return CadUnits.Turned(counted, aunits, Read(() => Database.Auprec, (short)0));
+            }
 
             /// <summary>An angle that is no direction, in radians, written in degrees to the places of AUPREC with its sign: -15 for a text leaning 15 degrees the other way.</summary>
             public string Degrees(double radians)

@@ -153,6 +153,17 @@ namespace OpenCAD2D
         }
 
         /// <summary>The column of a name: the one spelt so, else one that differs in case alone; null for none.</summary>
+        /// <summary>
+        /// The key of a column's default in <c>unmatched</c>: its name, and for a column whose name an earlier one has too,
+        /// the name with its count, <c>Width (2)</c>.
+        /// </summary>
+        internal static string KeyOf(IReadOnlyList<CadBlockTableColumn> columns, int column)
+        {
+            string name = columns[column].Name;
+            int count = 1 + columns.Take(column).Count(c => c.Name == name);
+            return count == 1 ? name : name + " (" + count.ToString(CultureInfo.InvariantCulture) + ")";
+        }
+
         internal static CadBlockTableColumn Named(IEnumerable<CadBlockTableColumn> columns, string name) =>
             columns.FirstOrDefault(c => c.Name == name)
             ?? columns.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));

@@ -156,6 +156,11 @@ namespace OpenCAD2D
                     return CadEditResult.Refuse(error);
                 }
 
+                if (value is short whole && NotAChoice(insert, property, whole) is string refusal)
+                {
+                    return CadEditResult.Refuse(refusal);
+                }
+
                 values.Add(handle, value);
                 planned.Add(
                     new CadEditRecord(CadEditRecordKind.Reshaped, handle, name, TextOf(property, Degrees), text.Trim())
@@ -196,8 +201,39 @@ namespace OpenCAD2D
                     + name
                     + " is read only, as AutoCAD keeps it: the block properties table holds it. Set "
                     + insert.DynamicBlockTableRecord.BlockPropertiesTable.Name
-                    + " to a row."
+                    + " to a row. A row is given by its place from 0."
                 : "The property " + name + " is read only.";
+
+        // A state other than the two of a flip, or a row the block properties table has not: said in words of the app, not
+        // in those of the exception the library would throw.
+        private static string NotAChoice(
+            DxfBlockReference insert,
+            DxfDynamicBlockReferenceProperty property,
+            short chosen
+        )
+        {
+            if (property.StateNames.Count == 2)
+            {
+                return chosen == 0 || chosen == 1
+                    ? null
+                    : "The value of "
+                        + property.PropertyName
+                        + " must be "
+                        + property.StateNames[0]
+                        + " or "
+                        + property.StateNames[1]
+                        + ".";
+            }
+
+            DxfBlockPropertiesTable table = insert.DynamicBlockTableRecord?.BlockPropertiesTable;
+            return table == null || table.Name != property.PropertyName || chosen >= 0 && chosen < table.Rows.Count
+                ? null
+                : "The value of "
+                    + property.PropertyName
+                    + " must be a row of the table, by its place from 0 to "
+                    + (table.Rows.Count - 1).ToString(CultureInfo.InvariantCulture)
+                    + ".";
+        }
 
         /// <summary>Whether a property is a column of a block properties table to match, which its rows set; an attribute of its name is none.</summary>
         internal static bool HeldByTable(DxfBlockReference insert, string name)
@@ -569,8 +605,8 @@ namespace OpenCAD2D
                     cells.Add(
                         row.Values[i] is double number
                             ? table.Columns[i].Kind == DxfBlockPropertiesTableColumnKind.Angle
-                                ? CadUnits.Angle(number, database.Aunits, database.Auprec)
-                                : number.ToString("0.0000", CultureInfo.InvariantCulture)
+                                ? CadUnits.Turned(number, database.Aunits, database.Auprec)
+                                : CadUnits.Length(number, database.Lunits, database.Luprec)
                             : Convert.ToString(row.Values[i], CultureInfo.InvariantCulture)
                     );
                 }
@@ -891,6 +927,34 @@ namespace OpenCAD2D
             {
                 return false;
             }
+        }
+
+        /// <summary>
+        /// <see cref="SetProperty"/> of a value typed into Properties, which shows an angle in the drawing's units (AUNITS):
+        /// 100 typed where AUNITS is 2 is 100 grads. <see cref="SetProperty"/> itself takes an angle in degrees.
+        /// </summary>
+        internal static CadEditResult SetTypedProperty(
+            CadDocument document,
+            IReadOnlyCollection<string> handles,
+            string name,
+            string typed
+        )
+        {
+            int aunits = document.Database.Aunits;
+
+            if (
+                aunits != 0
+                && handles.Any(h =>
+                    document.FindEntity(h) is DxfBlockReference insert
+                    && Find(insert, name)?.UnitsType == DxfDynamicBlockReferencePropertyUnitsType.Angular
+                )
+                && CadUnits.TryAngle(typed, aunits, out double radians)
+            )
+            {
+                typed = (radians * 180.0 / Math.PI).ToString("R", CultureInfo.InvariantCulture);
+            }
+
+            return SetProperty(document, handles, name, typed);
         }
 
         /// <summary>One edit of one INSERT, its record a reshape of the grip or the property named.</summary>

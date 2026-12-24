@@ -4673,11 +4673,11 @@ namespace OpenCAD2D
 
             if (kept.Count == 0)
             {
-                dimension.ReleaseDimAssoc();
+                CadDimAssociation.ReleaseAssoc(dimension);
                 return CadDimAssociation.DisassociatedNotice(beforeCount, 0);
             }
 
-            dimension.SetDimAssoc(kept);
+            CadDimAssociation.SetAssoc(dimension, kept);
             return CadDimAssociation.DisassociatedNotice(beforeCount - kept.Count, kept.Count);
         }
 

@@ -639,6 +639,30 @@ namespace OpenCAD2D
             HatchRun run
         )
         {
+            // A fill of colour takes no loose object of a block reference that lies in no closed loop, as AutoCAD 2021: a
+            // closed triangle beside the four lines of a square is filled alone, a line inside a closed square is kept, and four
+            // lines or two arcs alone are refused.
+            if (settings.Type == CadHatchType.Solid || settings.Type == CadHatchType.Gradient)
+            {
+                bool Loose(CadBoundaryLoop loop) =>
+                    loop.Selected
+                    && loop.IsOpen
+                    && loop.Depth == 0
+                    && loop.Sources.Count > 0
+                    && c.Document.FindEntity(loop.Sources[0]) is DxfBlockReference;
+
+                picks = picks
+                    .Select(pick => (IReadOnlyList<CadBoundaryLoop>)pick.Where(l => !Loose(l)).ToList())
+                    .Where(pick => pick.Count > 0)
+                    .ToList();
+
+                if (picks.Count == 0)
+                {
+                    c.Write("Unable to fill the boundary with solid.");
+                    return;
+                }
+            }
+
             var groups = new List<List<IReadOnlyList<CadBoundaryLoop>>>();
 
             if (separate)

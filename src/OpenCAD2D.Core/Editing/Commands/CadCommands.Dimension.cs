@@ -167,6 +167,7 @@ namespace OpenCAD2D
             var tied = new DxfOsnapPointRef[2];
             DxfCircle pickedCircle = null;
             DxfViewport selectedViewport = null;
+            var inside = new List<CadDimAssociation.Leaf>();
 
             if (fromDim)
             {
@@ -214,11 +215,11 @@ namespace OpenCAD2D
                             yield break;
                         }
 
-                        DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
                         DxfViewport vp =
                             c.Input.ViewportHandle != null
                                 ? c.Document.FindEntity(c.Input.ViewportHandle) as DxfViewport
                                 : null;
+                        DxfEntity picked = Dimensioned(c, vp, inside, out _);
                         GeoPoint2? pickedAt = c.Input.IsPickedAt
                             ? (vp != null ? CadViewports.ToModel(vp, c.Input.Point) : c.Input.Point)
                             : (GeoPoint2?)null;
@@ -446,6 +447,8 @@ namespace OpenCAD2D
                 }
             }
 
+            tied = CadDimAssociation.Nest(tied, inside);
+
             if (IsExplodedDim(c) && !fromDim && !textGiven)
             {
                 LinearDimensionAngle(c, aligned, p1, p2, placedAt, fixedAngle, rotated, out double measured);
@@ -543,6 +546,36 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The object picked to dimension: the entity, or for an INSERT the line, arc, circle or polyline it draws nearest the
+        /// pick, as AutoCAD 2021 takes it, kept in <paramref name="inside"/> to name it in the dimension's ties. An INSERT scaled
+        /// differently in X, Y and Z is returned itself, with <paramref name="scaled"/>.
+        /// </summary>
+        private static DxfEntity Dimensioned(
+            CadCommandContext c,
+            DxfViewport through,
+            List<CadDimAssociation.Leaf> inside,
+            out bool scaled
+        )
+        {
+            DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
+            scaled = false;
+
+            if (picked is DxfBlockReference insert && !(insert is DxfMInsertBlock) && c.Input.IsPickedAt)
+            {
+                GeoPoint2 at = through != null ? CadViewports.ToModel(through, c.Input.Point) : c.Input.Point;
+                CadDimAssociation.Leaf leaf = CadDimAssociation.PickInside(c.Document, insert, at, out scaled);
+
+                if (leaf != null)
+                {
+                    inside.Add(leaf);
+                    return leaf.World;
+                }
+            }
+
+            return picked;
+        }
+
+        /// <summary>
         /// Two opposite ends of a circle's diameter: the first brought onto the circle towards <paramref name="towards"/>
         /// (<see cref="OnCircle"/>), the second mirrored through the centre.
         /// </summary>
@@ -581,12 +614,7 @@ namespace OpenCAD2D
             DxfCircle circle,
             GeoPoint2 p1,
             GeoPoint2 p2
-        ) =>
-            new[]
-            {
-                CadDimAssociation.FromSnap(c.Document, 0, new CadSnapResult(CadSnapKind.Quadrant, p1, circle.Handle)),
-                CadDimAssociation.FromSnap(c.Document, 1, new CadSnapResult(CadSnapKind.Quadrant, p2, circle.Handle)),
-            };
+        ) => new[] { CadDimAssociation.QuadrantOf(circle, 0, p1), CadDimAssociation.QuadrantOf(circle, 1, p2) };
 
         /// <summary>
         /// Makes a linear (or an aligned) dimension of two origins, its line through a point, as DIMLINEAR and DIMALIGNED make
@@ -844,7 +872,8 @@ namespace OpenCAD2D
             CadCommandContext c,
             string missText,
             Action<DxfEntity, GeoPoint3, double, GeoPoint2?> found,
-            Action<DxfViewport> onViewport = null
+            Action<DxfViewport> onViewport = null,
+            List<CadDimAssociation.Leaf> inside = null
         )
         {
             while (true)
@@ -872,12 +901,21 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
                 GeoPoint2? pickedAt = c.Input.IsPickedAt ? c.Input.Point : (GeoPoint2?)null;
                 DxfViewport vp =
                     onViewport != null && c.Input.ViewportHandle != null
                         ? c.Document.FindEntity(c.Input.ViewportHandle) as DxfViewport
                         : null;
+                bool scaled = false;
+                DxfEntity picked =
+                    inside == null ? c.Document.FindEntity(c.Input.Handles[0]) : Dimensioned(c, vp, inside, out scaled);
+
+                if (scaled && picked is DxfBlockReference)
+                {
+                    c.Write(CadDimAssociation.NotPermitted);
+                    continue;
+                }
+
                 double scale = CadDimAssociation.ViewportScale(vp);
 
                 if (picked is DxfCircle circle && circle.Radius > c.Session.Tolerance.EqualPoint)
@@ -918,6 +956,7 @@ namespace OpenCAD2D
             GeoPoint2? pickedAt = null;
             GeoPoint2 center = default;
             double radius = 0.0;
+            var inside = new List<CadDimAssociation.Leaf>();
 
             foreach (
                 CadPrompt prompt in PickArcOrCircle(
@@ -930,7 +969,8 @@ namespace OpenCAD2D
                         radius = r;
                         pickedAt = at;
                     },
-                    vp => throughVp = vp
+                    vp => throughVp = vp,
+                    inside
                 )
             )
             {
@@ -1006,7 +1046,10 @@ namespace OpenCAD2D
             CadDimAssociation.Tie(
                 c,
                 MakeRadial(c, style, center, radius, diameter, c.Input.Point, text, textAngle, pickedAt),
-                CadDimAssociation.WithViewport(CadDimAssociation.CenterOf(picked), throughVp)
+                CadDimAssociation.WithViewport(
+                    CadDimAssociation.Nest(CadDimAssociation.CenterOf(picked), inside),
+                    throughVp
+                )
             );
         }
 
@@ -1219,6 +1262,7 @@ namespace OpenCAD2D
             var far = new double[2];
             var points = new GeoPoint2[2];
             var snapped = new DxfOsnapPointRef[3];
+            var inside = new List<CadDimAssociation.Leaf>();
 
             bool IsAngularObject(DxfEntity entity) =>
                 (entity is DxfArc a && a.Normal.Z > 0.0 && a.Radius > c.Session.Tolerance.EqualPoint)
@@ -1235,15 +1279,16 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind == CadInputKind.Selection)
                 {
-                    DxfEntity candidate = c.Document.FindEntity(c.Input.Handles[0]);
+                    DxfViewport at =
+                        c.Input.ViewportHandle != null
+                            ? c.Document.FindEntity(c.Input.ViewportHandle) as DxfViewport
+                            : null;
+                    DxfEntity candidate = Dimensioned(c, at, inside, out _);
 
                     if (IsAngularObject(candidate))
                     {
                         picked = candidate;
-                        throughVp =
-                            c.Input.ViewportHandle != null
-                                ? c.Document.FindEntity(c.Input.ViewportHandle) as DxfViewport
-                                : null;
+                        throughVp = at;
                         break;
                     }
 
@@ -1332,7 +1377,11 @@ namespace OpenCAD2D
                             yield break;
                         }
 
-                        DxfEntity secondPicked = c.Document.FindEntity(c.Input.Handles[0]);
+                        DxfViewport at =
+                            c.Input.ViewportHandle != null
+                                ? c.Document.FindEntity(c.Input.ViewportHandle) as DxfViewport
+                                : null;
+                        DxfEntity secondPicked = Dimensioned(c, at, inside, out _);
                         other = secondPicked as DxfLine;
 
                         // AutoCAD 2021 (03-m10-m9-qdim:124-129, 05b-nits:92-100): picking a POINT re-prompts silently,
@@ -1343,10 +1392,7 @@ namespace OpenCAD2D
                         }
                         else if (other != null)
                         {
-                            secondVp =
-                                c.Input.ViewportHandle != null
-                                    ? c.Document.FindEntity(c.Input.ViewportHandle) as DxfViewport
-                                    : null;
+                            secondVp = at;
                         }
                     }
 
@@ -1734,23 +1780,26 @@ namespace OpenCAD2D
             CadDimAssociation.Tie(
                 c,
                 handle,
-                tiedArc != null
-                    ? givenSide != null
-                        ? CadDimAssociation.PolylineArcAngleEnds(givenSide.Polyline, givenSide.Marker)
-                        : CadDimAssociation.WithViewport(CadDimAssociation.ArcEnds(tiedArc), throughVp)
-                    : first != null
-                        ? CadDimAssociation.WithViewport(
-                            CadDimAssociation.TwoLines(
-                                first,
-                                second,
-                                secondSide?.Polyline,
-                                secondSide?.Marker ?? 0,
-                                givenSide?.Polyline,
-                                givenSide?.Marker ?? 0
-                            ),
-                            throughVp
-                        )
-                        : snapped
+                CadDimAssociation.Nest(
+                    tiedArc != null
+                        ? givenSide != null
+                            ? CadDimAssociation.PolylineArcAngleEnds(givenSide.Polyline, givenSide.Marker)
+                            : CadDimAssociation.WithViewport(CadDimAssociation.ArcEnds(tiedArc), throughVp)
+                        : first != null
+                            ? CadDimAssociation.WithViewport(
+                                CadDimAssociation.TwoLines(
+                                    first,
+                                    second,
+                                    secondSide?.Polyline,
+                                    secondSide?.Marker ?? 0,
+                                    givenSide?.Polyline,
+                                    givenSide?.Marker ?? 0
+                                ),
+                                throughVp
+                            )
+                            : snapped,
+                    inside
+                )
             );
         }
 

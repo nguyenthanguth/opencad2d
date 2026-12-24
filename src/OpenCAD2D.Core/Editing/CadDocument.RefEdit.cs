@@ -161,7 +161,7 @@ namespace OpenCAD2D
         /// an external reference the drawing it names as well, which draws with its base point (<c>$INSBASE</c>) at the
         /// block's origin, so that a point of it moves by the block's origin less that base point first.
         /// </summary>
-        private static GeoTransform3 PlacingOf(DxfBlockReference insert, CadXrefContent xref)
+        internal static GeoTransform3 PlacingOf(DxfBlockReference insert, CadXrefContent xref)
         {
             if (xref == null)
             {
@@ -345,7 +345,7 @@ namespace OpenCAD2D
             double smallest = double.MaxValue;
             double within = Tolerance.Default.EqualPoint;
 
-            foreach (DxfEntity entity in Candidates(levels[levels.Count - 1].Content, RefEditAttributeDefinitions))
+            foreach (DxfEntity entity in Candidates(levels[levels.Count - 1].Drawn, RefEditAttributeDefinitions))
             {
                 try
                 {
@@ -388,7 +388,7 @@ namespace OpenCAD2D
                     {
                         least = distance;
                         smallest = area;
-                        found = entity.Handle;
+                        found = DefinitionHandle(levels[levels.Count - 1].Insert, entity.Handle);
                     }
                 }
                 catch (Exception exception)
@@ -442,7 +442,7 @@ namespace OpenCAD2D
             double minY = Math.Min(first.Y, opposite.Y);
             double maxY = Math.Max(first.Y, opposite.Y);
 
-            foreach (DxfEntity entity in Candidates(levels[levels.Count - 1].Content, RefEditAttributeDefinitions))
+            foreach (DxfEntity entity in Candidates(levels[levels.Count - 1].Drawn, RefEditAttributeDefinitions))
             {
                 try
                 {
@@ -458,7 +458,7 @@ namespace OpenCAD2D
 
                     if (window ? inside : meets)
                     {
-                        found.Add(entity.Handle);
+                        found.Add(DefinitionHandle(levels[levels.Count - 1].Insert, entity.Handle));
                     }
                 }
                 catch (Exception exception)
@@ -541,7 +541,7 @@ namespace OpenCAD2D
 
             CadSpace host = FindSpace(levels[0].Insert.Handle);
             RefLevel last = levels[levels.Count - 1];
-            DxfBlockTableRecord block = last.Insert.BlockTableRecord;
+            DxfBlockTableRecord block = last.Block;
 
             if (host == null || host.IsBlockEditor)
             {
@@ -565,7 +565,7 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse(notEditable);
             }
 
-            if (!arraySource && levels.Exists(l => l.Insert.BlockTableRecord.IsAnonymous))
+            if (!arraySource && levels.Exists(l => l.Block.IsAnonymous))
             {
                 return CadEditResult.Refuse(
                     block.Name.StartsWith("*D", StringComparison.OrdinalIgnoreCase)
@@ -596,7 +596,10 @@ namespace OpenCAD2D
 
             if (objects != null)
             {
-                var wanted = new HashSet<string>(objects, StringComparer.OrdinalIgnoreCase);
+                var wanted = new HashSet<string>(
+                    objects.Select(h => DefinitionHandle(last.Insert, h)),
+                    StringComparer.OrdinalIgnoreCase
+                );
                 taken = taken.Where(e => wanted.Contains(e.Handle)).ToList();
             }
 
@@ -616,6 +619,9 @@ namespace OpenCAD2D
             // A block of this drawing is drawn without its originals by the references that place it and nothing else changes in what
             // is drawn; the objects of an external reference are hidden in the drawing read from its file, which is drawn whole.
             bool inThisDrawing = !levels.Exists(l => l.IsExternal);
+
+            // The *U blocks of a dynamic block draw without the originals too, so every space is drawn again.
+            bool usersOnly = inThisDrawing && !block.IsDynamicBlock;
             var header = new RefEditHeader(
                 block.Name,
                 first,
@@ -632,7 +638,7 @@ namespace OpenCAD2D
             IReadOnlyList<string> leftOut = Array.Empty<string>();
             CadEditResult result = ApplyEdit(
                 arraySource ? "ARRAYEDIT" : "REFEDIT",
-                new[] { OpenedRecord(block.Name, inThisDrawing) },
+                new[] { OpenedRecord(block.Name, usersOnly) },
                 s =>
                 {
                     pairs.Clear();
@@ -991,7 +997,7 @@ namespace OpenCAD2D
             }
 
             RefLevel last = levels[levels.Count - 1];
-            DxfBlockTableRecord block = last.Insert.BlockTableRecord;
+            DxfBlockTableRecord block = last.Block;
             var originals = new HashSet<string>(
                 (last.Content ?? block).Where(e => !e.IsErased && e.Handle != null).Select(e => e.Handle),
                 StringComparer.OrdinalIgnoreCase
@@ -1121,6 +1127,11 @@ namespace OpenCAD2D
             {
                 closing.RedrawnHandles.Clear();
                 notes = WriteBack(s.Database, header, save, closing.RedrawnHandles);
+
+                if (save && s.Database.BlockTable.Has(name) && s.Database.BlockTable[name].IsDynamicBlock)
+                {
+                    UpdateAnonymousBlocksOf(s.Database, name);
+                }
             });
 
             if (!result.Succeeded)
@@ -1161,6 +1172,15 @@ namespace OpenCAD2D
             }
         }
 
+        // An object of the working set put in the place of its original in the block, its handle kept.
+        private void HandOver(DxfDatabase database, DxfEntity original, DxfEntity back)
+        {
+            using (CadDefinitionWords.Measuring(this, database, new[] { back }))
+            {
+                original.HandOverTo(back, false, false);
+            }
+        }
+
         /// <summary>
         /// Writes the working set back into the block, or erases its copies, and takes the XRECORD out; run inside the closing edit.
         /// The handles of the copies and objects erased are added to <paramref name="erased"/>, where it is given.
@@ -1188,7 +1208,7 @@ namespace OpenCAD2D
                 return WriteBackXref(database, header, levels, save);
             }
 
-            DxfBlockTableRecord block = levels[levels.Count - 1].Insert.BlockTableRecord;
+            DxfBlockTableRecord block = levels[levels.Count - 1].Block;
             GeoTransform3 inverse = save ? BackFrom(ChainTransform(levels)) : null;
             var originals = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
 
@@ -1205,6 +1225,15 @@ namespace OpenCAD2D
             var saved = new List<KeyValuePair<DxfEntity, DxfEntity>>();
             var arrays = new List<KeyValuePair<string, CadArrays.Record>>();
             var backs = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+
+            // The array the block held is tied to what takes its place once every object is back.
+            void Array(DxfEntity original)
+            {
+                if (CadArrays.Find(database, original) is CadArrays.Record record)
+                {
+                    arrays.Add(new KeyValuePair<string, CadArrays.Record>(original.Handle, record));
+                }
+            }
 
             foreach (RefEditPair pair in ReadRefEditPairs(database, out _))
             {
@@ -1223,6 +1252,8 @@ namespace OpenCAD2D
 
                 if (save)
                 {
+                    bool replaced = false;
+
                     if (!pair.Released && host != null && !CadBodies.Goes(host, inverse))
                     {
                         stay.Add(host);
@@ -1230,25 +1261,38 @@ namespace OpenCAD2D
                     else if (!pair.Released && host != null)
                     {
                         DxfEntity back = CadDefinitionWords.MovedBack(this, host, inverse);
-                        AppendBack(database, block, back);
+
+                        // The actions and parameters of a dynamic block name its objects by handle: the object written back
+                        // takes the place of its original, handle and all.
+                        replaced =
+                            block.IsDynamicBlock
+                            && original != null
+                            && !original.IsErased
+                            && original.GetType() == back.GetType();
+
+                        if (replaced)
+                        {
+                            Array(original);
+                            HandOver(database, original, back);
+                        }
+                        else
+                        {
+                            AppendBack(database, block, back);
+                        }
+
                         saved.Add(new KeyValuePair<DxfEntity, DxfEntity>(host, back));
                         host.Erase();
                         erased?.Add(host.Handle);
 
                         if (original != null)
                         {
-                            backs[original.Handle] = back;
+                            backs[replaced ? back.Handle : original.Handle] = back;
                         }
                     }
 
-                    if (original != null && !original.IsErased)
+                    if (!replaced && original != null && !original.IsErased)
                     {
-                        // The array the block held is tied to what takes its place once every object is back.
-                        if (CadArrays.Find(database, original) is CadArrays.Record record)
-                        {
-                            arrays.Add(new KeyValuePair<string, CadArrays.Record>(original.Handle, record));
-                        }
-
+                        Array(original);
                         original.Erase();
                     }
                 }
@@ -1259,6 +1303,9 @@ namespace OpenCAD2D
                     erased?.Add(host.Handle);
                 }
             }
+
+            // The dimensions tied into the INSERTs of the block are tied to what took the places of their objects.
+            CadDimAssociation.Rehandle(database, backs);
 
             foreach (KeyValuePair<string, CadArrays.Record> array in arrays)
             {
@@ -1385,16 +1432,14 @@ namespace OpenCAD2D
 
         /// <summary>The name of the block, or of the external reference's block, the edit is on; null where the chain no longer resolves.</summary>
         private string EditedBlockName(RefEditHeader header) =>
-            ResolveChain(header.Chain, out List<RefLevel> levels, out _)
-                ? levels[levels.Count - 1].Insert.BlockTableRecord.Name
-                : null;
+            ResolveChain(header.Chain, out List<RefLevel> levels, out _) ? levels[levels.Count - 1].Block.Name : null;
 
         /// <summary>Whether an INSERT is of the edited block or of a block that places it.</summary>
         private bool PlacesEdited(DxfBlockReference reference, string edited) =>
             edited != null
             && CadCommands.Places(
                 Database,
-                reference.Name,
+                CadDynamicBlocks.NameOf(reference),
                 edited,
                 new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             );
@@ -2850,6 +2895,12 @@ namespace OpenCAD2D
             /// <summary>The INSERT.</summary>
             internal DxfBlockReference Insert { get; }
 
+            /// <summary>The block an edit of this reference edits (<see cref="EditedBlockOf"/>).</summary>
+            internal DxfBlockTableRecord Block => EditedBlockOf(Insert);
+
+            /// <summary>The objects the reference shows: those of the block it places, where it places one of this drawing.</summary>
+            internal DxfBlockTableRecord Drawn => IsExternal ? Content : Insert.BlockTableRecord;
+
             /// <summary>The drawing the INSERT stands in: this one, or the drawing of an external reference above it.</summary>
             internal DxfDatabase Owner { get; }
 
@@ -2887,7 +2938,7 @@ namespace OpenCAD2D
 
             for (int i = 0; ; i++)
             {
-                DxfBlockTableRecord block = insert.BlockTableRecord;
+                DxfBlockTableRecord block = EditedBlockOf(insert);
                 CadXrefContent xref = null;
                 DxfBlockTableRecord content = block;
 
@@ -2914,6 +2965,15 @@ namespace OpenCAD2D
 
                 if (next == null)
                 {
+                    // Picked in the *U block a changed dynamic block reference draws: the same object of the definition.
+                    string same = DefinitionHandle(insert, handle);
+                    next = content
+                        ?.OfType<DxfBlockReference>()
+                        .FirstOrDefault(r => !r.IsErased && DxfDatabase.SameHandle(r.Handle, same));
+                }
+
+                if (next == null)
+                {
                     return false;
                 }
 
@@ -2925,6 +2985,45 @@ namespace OpenCAD2D
 
                 insert = next;
             }
+        }
+
+        /// <summary>
+        /// The names of the blocks redefined since the drawing was opened: the hatches of their references read their loops
+        /// anew when a reference is next modified.
+        /// </summary>
+        internal HashSet<string> RedefinedBlocks { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The block a reference in place edits: the one the INSERT places, or for one that places a *U block of a dynamic
+        /// block (its values changed), the dynamic block, whose edit the *U blocks are then worked out from anew.
+        /// </summary>
+        private static DxfBlockTableRecord EditedBlockOf(DxfBlockReference insert)
+        {
+            DxfBlockTableRecord block = insert.BlockTableRecord;
+            return block != null && block.IsAnonymous && CadDynamicBlocks.IsDynamic(insert)
+                ? insert.DynamicBlockTableRecord ?? block
+                : block;
+        }
+
+        /// <summary>
+        /// The handle of the object of the edited block that an object of the block an INSERT draws stands for, by their
+        /// representation tags; the handle itself where the two blocks are one or no object answers to it.
+        /// </summary>
+        private static string DefinitionHandle(DxfBlockReference insert, string handle)
+        {
+            DxfBlockTableRecord drawn = insert.BlockTableRecord;
+            DxfBlockTableRecord edited = EditedBlockOf(insert);
+
+            if (handle == null || ReferenceEquals(drawn, edited))
+            {
+                return handle;
+            }
+
+            DxfEntity picked = drawn.FirstOrDefault(e => !e.IsErased && DxfDatabase.SameHandle(e.Handle, handle));
+            string tag = picked == null ? null : CadDimAssociation.TagOf(picked);
+            return tag != null && CadDimAssociation.Tagged(edited).TryGetValue(tag, out DxfEntity same)
+                ? same.Handle
+                : handle;
         }
 
         /// <summary>The transformation from the coordinates of the last block of a chain to the drawing: each reference's placing, the outer one applied last.</summary>
@@ -3079,7 +3178,31 @@ namespace OpenCAD2D
                 return null;
             }
 
-            return RefEditOriginals();
+            HashSet<string> hidden = RefEditOriginals();
+
+            // The *U blocks of a dynamic block draw without their copies of the originals.
+            string name = EditedBlockName(_refEdit.Header);
+
+            if (name != null && Database.BlockTable.Has(name) && Database.BlockTable[name].IsDynamicBlock)
+            {
+                DxfBlockTableRecord definition = Database.BlockTable[name];
+                var tags = new HashSet<string>(
+                    definition.Where(e => hidden.Contains(e.Handle)).Select(CadDimAssociation.TagOf),
+                    StringComparer.Ordinal
+                );
+                tags.Remove(null);
+
+                foreach (DxfBlockTableRecord anonymous in definition.GetAnonymousBlocks())
+                {
+                    hidden.UnionWith(
+                        anonymous
+                            .Where(e => CadDimAssociation.TagOf(e) is string tag && tags.Contains(tag))
+                            .Select(e => e.Handle)
+                    );
+                }
+            }
+
+            return hidden;
         }
 
         /// <summary>

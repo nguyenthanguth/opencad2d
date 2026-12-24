@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -29,7 +30,7 @@ namespace OpenCAD2D
     /// another kind of object stays where it is.
     /// </para>
     /// </remarks>
-    internal static class CadDimAssociation
+    internal static partial class CadDimAssociation
     {
         /// <summary>Whether a dimension is fully, partially or not associative.</summary>
         internal enum AssociativityState
@@ -85,7 +86,7 @@ namespace OpenCAD2D
         {
             if (entity is DxfDimension dimension && dimension.DimAssoc != null)
             {
-                dimension.ReleaseDimAssoc();
+                ReleaseAssoc(dimension);
             }
         }
 
@@ -148,7 +149,7 @@ namespace OpenCAD2D
 
             if (snap.Kind == CadSnapKind.Intersection)
             {
-                return Crossing(document, pointIndex, entity, at);
+                return Crossing(document, pointIndex, entity, at) ?? NestedCrossing(document, pointIndex, entity, at);
             }
 
             if (snap.Kind == CadSnapKind.ApparentIntersection)
@@ -172,6 +173,25 @@ namespace OpenCAD2D
                     : null;
             }
 
+            if (entity is DxfBlockReference insert && snap.Kind != CadSnapKind.Insertion)
+            {
+                return FromBlock(document, pointIndex, snap, insert, from, fromTied);
+            }
+
+            return OnEntity(pointIndex, snap, entity, from, fromTied);
+        }
+
+        /// <summary>The reference a snap gives on a line, an arc, a circle, a light polyline or a point, as <see cref="FromSnap"/>.</summary>
+        private static DxfOsnapPointRef OnEntity(
+            int pointIndex,
+            CadSnapResult snap,
+            DxfEntity entity,
+            GeoPoint2? from,
+            DxfOsnapPointRef fromTied
+        )
+        {
+            GeoPoint3 at = new GeoPoint3(snap.Point.X, snap.Point.Y, 0.0);
+
             if (snap.Kind == CadSnapKind.Perpendicular || snap.Kind == CadSnapKind.Tangent)
             {
                 return Drawn(pointIndex, snap.Kind == CadSnapKind.Tangent, entity, at, from, fromTied);
@@ -187,7 +207,7 @@ namespace OpenCAD2D
                             return new DxfOsnapPointRef(
                                 pointIndex,
                                 start ? DxfOsnapType.StartPoint : DxfOsnapType.Endpoint,
-                                line.Handle,
+                                HandleOf(line),
                                 0,
                                 start ? 0.0 : 1.0,
                                 start ? line.StartPoint : line.EndPoint,
@@ -197,7 +217,7 @@ namespace OpenCAD2D
                             return new DxfOsnapPointRef(
                                 pointIndex,
                                 DxfOsnapType.Midpoint,
-                                line.Handle,
+                                HandleOf(line),
                                 0,
                                 0.5,
                                 at,
@@ -207,7 +227,7 @@ namespace OpenCAD2D
                             return new DxfOsnapPointRef(
                                 pointIndex,
                                 DxfOsnapType.Nearest,
-                                line.Handle,
+                                HandleOf(line),
                                 0,
                                 Along(line, snap.Point),
                                 at,
@@ -225,7 +245,7 @@ namespace OpenCAD2D
                             return new DxfOsnapPointRef(
                                 pointIndex,
                                 start ? DxfOsnapType.StartPoint : DxfOsnapType.Endpoint,
-                                arc.Handle,
+                                HandleOf(arc),
                                 0,
                                 start ? arc.StartAngle : arc.EndAngle,
                                 start ? arc.StartPoint : arc.EndPoint,
@@ -235,7 +255,7 @@ namespace OpenCAD2D
                             return new DxfOsnapPointRef(
                                 pointIndex,
                                 DxfOsnapType.Midpoint,
-                                arc.Handle,
+                                HandleOf(arc),
                                 0,
                                 (arc.StartParam + arc.EndParam) / 2.0,
                                 at,
@@ -253,7 +273,7 @@ namespace OpenCAD2D
                     return new DxfOsnapPointRef(
                         pointIndex,
                         DxfOsnapType.Node,
-                        node.Handle,
+                        HandleOf(node),
                         0,
                         0.0,
                         node.Position,
@@ -629,7 +649,7 @@ namespace OpenCAD2D
             var reference = new DxfOsnapPointRef(
                 pointIndex,
                 tangent ? DxfOsnapType.Tangent : DxfOsnapType.Perpendicular,
-                entity.Handle,
+                HandleOf(entity),
                 marker,
                 ParameterOn(piece, p),
                 at,
@@ -669,7 +689,7 @@ namespace OpenCAD2D
             }
 
             DxfOsnapPointRef last = reference.LastPointReference;
-            DxfEntity lastObject = last?.ObjectHandle == null ? null : LiveEntity(document, last.ObjectHandle);
+            DxfEntity lastObject = last?.ObjectHandle == null ? null : Target(document, last, null, out _);
             GeoPoint3? from =
                 lastObject == null ? null
                 : last.OsnapType == DxfOsnapType.Intersection || last.OsnapType == DxfOsnapType.ApparentIntersection
@@ -1037,7 +1057,9 @@ namespace OpenCAD2D
                 null,
                 reference.ViewportHandle,
                 reference.XrefHandles,
-                reference.IntersectionXrefHandles
+                reference.IntersectionXrefHandles,
+                reference.PathHandles,
+                reference.IntersectionPathHandles
             );
 
         /// <summary>
@@ -1066,19 +1088,75 @@ namespace OpenCAD2D
                 return reference.WithLastPoint(last);
             }
 
-            return
-                objects.TryGetValue(last.ObjectHandle, out DxfEntity to)
-                && (last.IntersectionObjectHandle == null || objects.ContainsKey(last.IntersectionObjectHandle))
-                ? reference.WithLastPoint(
-                    Copy(
-                        last,
-                        last.PointIndex,
-                        to.Handle,
-                        last.Point,
-                        last.IntersectionObjectHandle == null ? null : objects[last.IntersectionObjectHandle].Handle
-                    )
-                )
-                : reference.WithLastPoint(last.Point);
+            DxfOsnapPointRef onto = Onto(last, last.PointIndex, last.Point, objects);
+            return reference.WithLastPoint(onto ?? last.WithLastPoint(last.Point).LastPointReference);
+        }
+
+        /// <summary>
+        /// A reference, without its last point, tied to the copies of its objects: of the objects of the space, and for one
+        /// into a block of the INSERT it goes through. Null where one of them is not among <paramref name="copies"/>.
+        /// </summary>
+        private static DxfOsnapPointRef Onto(
+            DxfOsnapPointRef reference,
+            int pointIndex,
+            GeoPoint3 point,
+            IReadOnlyDictionary<string, DxfEntity> copies
+        )
+        {
+            string handle = reference.ObjectHandle;
+            string other = reference.IntersectionObjectHandle;
+            IReadOnlyList<string> path = reference.PathHandles;
+            IReadOnlyList<string> otherPath = reference.IntersectionPathHandles;
+
+            if (handle == null || !copies.TryGetValue(TopOf(reference), out DxfEntity to))
+            {
+                return null;
+            }
+
+            if (path.Count > 0)
+            {
+                path = new[] { to.Handle }.Concat(path.Skip(1)).ToArray();
+            }
+            else
+            {
+                handle = to.Handle;
+            }
+
+            if (other != null)
+            {
+                if (!copies.TryGetValue(SecondTopOf(reference), out DxfEntity second))
+                {
+                    return null;
+                }
+
+                if (otherPath.Count > 0)
+                {
+                    otherPath = new[] { second.Handle }.Concat(otherPath.Skip(1)).ToArray();
+                }
+                else
+                {
+                    other = second.Handle;
+                }
+            }
+
+            return new DxfOsnapPointRef(
+                pointIndex,
+                reference.OsnapType,
+                handle,
+                reference.SubentType,
+                reference.GsMarker,
+                reference.NearParameter,
+                point,
+                other,
+                reference.IntersectionSubentType,
+                reference.IntersectionGsMarker,
+                null,
+                reference.ViewportHandle,
+                reference.XrefHandles,
+                reference.IntersectionXrefHandles,
+                path,
+                otherPath
+            );
         }
 
         /// <summary>
@@ -1136,8 +1214,8 @@ namespace OpenCAD2D
             int secondMarker = 0
         )
         {
-            string firstHandle = firstOf != null ? firstOf.Handle : first.Handle;
-            string secondHandle = secondOf != null ? secondOf.Handle : second.Handle;
+            string firstHandle = HandleOf((DxfEntity)firstOf ?? first);
+            string secondHandle = HandleOf((DxfEntity)secondOf ?? second);
             return new[]
             {
                 new DxfOsnapPointRef(0, DxfOsnapType.StartPoint, firstHandle, firstMarker, 0.0, first.StartPoint, null),
@@ -1159,8 +1237,8 @@ namespace OpenCAD2D
         internal static DxfOsnapPointRef[] LineEnds(DxfLine line) =>
             new[]
             {
-                new DxfOsnapPointRef(0, DxfOsnapType.StartPoint, line.Handle, 0, 0.0, line.StartPoint, null),
-                new DxfOsnapPointRef(1, DxfOsnapType.Endpoint, line.Handle, 0, 1.0, line.EndPoint, null),
+                new DxfOsnapPointRef(0, DxfOsnapType.StartPoint, HandleOf(line), 0, 0.0, line.StartPoint, null),
+                new DxfOsnapPointRef(1, DxfOsnapType.Endpoint, HandleOf(line), 0, 1.0, line.EndPoint, null),
             };
 
         /// <summary>
@@ -1171,8 +1249,16 @@ namespace OpenCAD2D
         internal static DxfOsnapPointRef[] SideEnds(DxfPolyline polyline, DxfLine side, int marker) =>
             new[]
             {
-                new DxfOsnapPointRef(0, DxfOsnapType.StartPoint, polyline.Handle, marker, 0.0, side.StartPoint, null),
-                new DxfOsnapPointRef(1, DxfOsnapType.Endpoint, polyline.Handle, marker, 1.0, side.EndPoint, null),
+                new DxfOsnapPointRef(
+                    0,
+                    DxfOsnapType.StartPoint,
+                    HandleOf(polyline),
+                    marker,
+                    0.0,
+                    side.StartPoint,
+                    null
+                ),
+                new DxfOsnapPointRef(1, DxfOsnapType.Endpoint, HandleOf(polyline), marker, 1.0, side.EndPoint, null),
             };
 
         /// <summary>The reference of an arc or a circle selected for DIMRADIUS or DIMDIAMETER: its center, the second point, as AutoCAD 2021 writes it.</summary>
@@ -1182,7 +1268,7 @@ namespace OpenCAD2D
                 new DxfOsnapPointRef(
                     1,
                     DxfOsnapType.Center,
-                    curve.Handle,
+                    HandleOf(curve),
                     0,
                     0.0,
                     curve is DxfArc arc ? arc.Center : ((DxfCircle)curve).Center,
@@ -1194,9 +1280,17 @@ namespace OpenCAD2D
         internal static DxfOsnapPointRef[] ArcEnds(DxfArc arc) =>
             new[]
             {
-                new DxfOsnapPointRef(0, DxfOsnapType.StartPoint, arc.Handle, 0, arc.StartAngle, arc.StartPoint, null),
-                new DxfOsnapPointRef(1, DxfOsnapType.Endpoint, arc.Handle, 0, arc.EndAngle, arc.EndPoint, null),
-                new DxfOsnapPointRef(2, DxfOsnapType.Center, arc.Handle, 0, 0.0, arc.Center, null),
+                new DxfOsnapPointRef(
+                    0,
+                    DxfOsnapType.StartPoint,
+                    HandleOf(arc),
+                    0,
+                    arc.StartAngle,
+                    arc.StartPoint,
+                    null
+                ),
+                new DxfOsnapPointRef(1, DxfOsnapType.Endpoint, HandleOf(arc), 0, arc.EndAngle, arc.EndPoint, null),
+                new DxfOsnapPointRef(2, DxfOsnapType.Center, HandleOf(arc), 0, 0.0, arc.Center, null),
             };
 
         /// <summary>
@@ -1307,8 +1401,8 @@ namespace OpenCAD2D
             );
             return new[]
             {
-                new DxfOsnapPointRef(0, startType, polyline.Handle, marker, piece.Start, startPoint, null),
-                new DxfOsnapPointRef(1, endType, polyline.Handle, marker, piece.Start + piece.Sweep, endPoint, null),
+                new DxfOsnapPointRef(0, startType, HandleOf(polyline), marker, piece.Start, startPoint, null),
+                new DxfOsnapPointRef(1, endType, HandleOf(polyline), marker, piece.Start + piece.Sweep, endPoint, null),
             };
         }
 
@@ -1331,7 +1425,7 @@ namespace OpenCAD2D
                 new DxfOsnapPointRef(
                     1,
                     DxfOsnapType.Center,
-                    polyline.Handle,
+                    HandleOf(polyline),
                     marker,
                     piece.Start,
                     new GeoPoint3(piece.Center.X, piece.Center.Y, z),
@@ -1393,8 +1487,16 @@ namespace OpenCAD2D
 
             if (dimension == null)
             {
-                references[0] = new DxfOsnapPointRef(0, startType, source.Handle, marker, start, startPoint, null);
-                references[1] = new DxfOsnapPointRef(1, endType, source.Handle, marker, start + sweep, endPoint, null);
+                references[0] = new DxfOsnapPointRef(0, startType, HandleOf(source), marker, start, startPoint, null);
+                references[1] = new DxfOsnapPointRef(
+                    1,
+                    endType,
+                    HandleOf(source),
+                    marker,
+                    start + sweep,
+                    endPoint,
+                    null
+                );
             }
             else
             {
@@ -1407,13 +1509,13 @@ namespace OpenCAD2D
                     var at = new GeoPoint2(end.X, end.Y);
                     references[i] =
                         !dimension.IsPartial && Distance(at, startPoint) <= least
-                            ? new DxfOsnapPointRef(i, startType, source.Handle, marker, start, startPoint, null)
+                            ? new DxfOsnapPointRef(i, startType, HandleOf(source), marker, start, startPoint, null)
                         : !dimension.IsPartial && Distance(at, endPoint) <= least
-                            ? new DxfOsnapPointRef(i, endType, source.Handle, marker, start + sweep, endPoint, null)
+                            ? new DxfOsnapPointRef(i, endType, HandleOf(source), marker, start + sweep, endPoint, null)
                         : new DxfOsnapPointRef(
                             i,
                             DxfOsnapType.Nearest,
-                            source.Handle,
+                            HandleOf(source),
                             marker,
                             start + Normal(AngleOf(at, center) - start),
                             end,
@@ -1425,7 +1527,7 @@ namespace OpenCAD2D
             references[2] = new DxfOsnapPointRef(
                 2,
                 DxfOsnapType.Center,
-                source.Handle,
+                HandleOf(source),
                 marker,
                 start,
                 centerPoint,
@@ -1463,7 +1565,15 @@ namespace OpenCAD2D
             switch (snapped)
             {
                 case DxfLine line:
-                    end = new DxfOsnapPointRef(1, DxfOsnapType.Nearest, line.Handle, 0, Along(line, second), at, null);
+                    end = new DxfOsnapPointRef(
+                        1,
+                        DxfOsnapType.Nearest,
+                        HandleOf(line),
+                        0,
+                        Along(line, second),
+                        at,
+                        null
+                    );
                     break;
                 case DxfPolyline polyline:
                     int marker = MarkerAt(polyline, secondSnap.Point);
@@ -1473,7 +1583,7 @@ namespace OpenCAD2D
                         end = new DxfOsnapPointRef(
                             1,
                             DxfOsnapType.Nearest,
-                            polyline.Handle,
+                            HandleOf(polyline),
                             marker,
                             piece.IsRound ? 0.0 : ParameterOn(piece, second),
                             at,
@@ -1485,7 +1595,7 @@ namespace OpenCAD2D
                 case DxfArc _:
                 case DxfCircle other when !ReferenceEquals(other, circle):
                 case DxfDBPoint _:
-                    end = new DxfOsnapPointRef(1, DxfOsnapType.Nearest, snapped.Handle, 0, 0.0, at, null);
+                    end = new DxfOsnapPointRef(1, DxfOsnapType.Nearest, HandleOf(snapped), 0, 0.0, at, null);
                     break;
             }
 
@@ -1494,7 +1604,7 @@ namespace OpenCAD2D
                 new DxfOsnapPointRef(
                     0,
                     DxfOsnapType.Nearest,
-                    circle.Handle,
+                    HandleOf(circle),
                     0,
                     Normal(AngleOf(first, center)),
                     new GeoPoint3(first.X, first.Y, circle.Center.Z),
@@ -1504,13 +1614,13 @@ namespace OpenCAD2D
                     ?? new DxfOsnapPointRef(
                         1,
                         DxfOsnapType.Nearest,
-                        circle.Handle,
+                        HandleOf(circle),
                         0,
                         Normal(AngleOf(second, center)),
                         at,
                         null
                     ),
-                new DxfOsnapPointRef(2, DxfOsnapType.Center, circle.Handle, 0, 0.0, circle.Center, null),
+                new DxfOsnapPointRef(2, DxfOsnapType.Center, HandleOf(circle), 0, 0.0, circle.Center, null),
             };
         }
 
@@ -1554,7 +1664,7 @@ namespace OpenCAD2D
                 s =>
                 {
                     var dimension = (DxfDimension)s.Document.FindEntity(handle);
-                    dimension.SetDimAssoc(list);
+                    SetAssoc(dimension, list);
 
                     if (through != null && ScaleThrough(dimension, through))
                     {
@@ -1838,21 +1948,19 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    foreach (string reactor in entity.GetPersistentReactorIds())
-                    {
-                        if (
-                            document.Database.TryGetObject(reactor, out DxfDBObject found)
-                            && found is DxfDimAssoc assoc
-                            && assoc.DimensionHandle != null
-                        )
-                        {
-                            dimensions.Add(assoc.DimensionHandle.ToUpperInvariant());
-                        }
-                    }
+                    dimensions.UnionWith(Tied(document, entity));
                 }
             }
 
+            // A block redefined or edited changes what every INSERT of it draws, and what dimensions tied into them measure.
+            foreach (DxfBlockReference insert in InsertsOfRedefined(document, planned, made))
+            {
+                edited.Add(insert.Handle);
+                dimensions.UnionWith(Tied(document, insert));
+            }
+
             var shares = new CadPictureShares(document.Database);
+            var cache = new NestedCache();
 
             foreach (string handle in dimensions)
             {
@@ -1862,7 +1970,7 @@ namespace OpenCAD2D
                 }
 
                 string space = document.FindSpace(handle)?.Name;
-                string said = FollowOne(document, dimension, edited, notices, mirrored, shares: shares);
+                string said = FollowOne(document, dimension, edited, notices, mirrored, shares: shares, cache: cache);
 
                 if (said != null)
                 {
@@ -1882,6 +1990,80 @@ namespace OpenCAD2D
             }
 
             return followed;
+        }
+
+        /// <summary>The handles of the dimensions whose DIMASSOC is among the reactors of an object.</summary>
+        private static IEnumerable<string> Tied(CadDocument document, DxfEntity entity)
+        {
+            foreach (string reactor in entity.GetPersistentReactorIds())
+            {
+                if (
+                    document.Database.TryGetObject(reactor, out DxfDBObject found)
+                    && found is DxfDimAssoc assoc
+                    && assoc.DimensionHandle != null
+                )
+                {
+                    yield return assoc.DimensionHandle.ToUpperInvariant();
+                }
+            }
+        }
+
+        /// <summary>
+        /// The INSERTs that draw a block the records say was redefined or edited: its own, those of the *U blocks of a dynamic
+        /// block, and those of every block that holds one of them.
+        /// </summary>
+        private static IEnumerable<DxfBlockReference> InsertsOfRedefined(
+            CadDocument document,
+            IReadOnlyList<CadEditRecord> planned,
+            IReadOnlyList<CadEditRecord> made
+        )
+        {
+            var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (CadEditRecord record in planned.Concat(made))
+            {
+                if (
+                    record.Kind == CadEditRecordKind.TableChanged
+                    && (
+                        record.RedefinesBlock
+                        || record.Property == "Redefine block"
+                        || record.Property == "Reference edit"
+                        || record.Property == "Update anonymous blocks"
+                    )
+                )
+                {
+                    string name = record.NewValue ?? record.OldValue;
+
+                    if (name != null)
+                    {
+                        names.Add(name);
+                    }
+                }
+            }
+
+            foreach (string name in names)
+            {
+                if (!document.Database.BlockTable.Has(name))
+                {
+                    continue;
+                }
+
+                DxfBlockTableRecord block = document.Database.BlockTable[name];
+                IEnumerable<DxfBlockTableRecord> blocks = new[] { block };
+
+                if (block.IsDynamicBlock)
+                {
+                    blocks = blocks.Concat(block.GetAnonymousBlocks());
+                }
+
+                foreach (DxfBlockTableRecord drawn in blocks)
+                {
+                    foreach (DxfBlockReference insert in drawn.GetBlockReferences(false))
+                    {
+                        yield return insert;
+                    }
+                }
+            }
         }
 
         /// <summary>The property of the records DIMREGEN plans for the dimensions it moves itself, which <see cref="Follow"/> leaves alone.</summary>
@@ -1960,38 +2142,22 @@ namespace OpenCAD2D
 
                 foreach (DxfOsnapPointRef reference in dimension.DimAssoc.PointReferences)
                 {
-                    DxfEntity other = null;
-
-                    if (
-                        reference.ObjectHandle == null
-                        || !copies.TryGetValue(reference.ObjectHandle, out DxfEntity to)
-                        || (
-                            reference.IntersectionObjectHandle != null
-                            && !copies.TryGetValue(reference.IntersectionObjectHandle, out other)
-                        )
-                    )
-                    {
-                        continue;
-                    }
-
-                    references.Add(
-                        WithLast(
-                            Copy(
-                                reference,
-                                reference.PointIndex,
-                                to.Handle,
-                                PointOf(copy, reference.PointIndex) ?? reference.Point,
-                                other?.Handle
-                            ),
-                            reference.LastPointReference,
-                            copies
-                        )
+                    DxfOsnapPointRef onto = Onto(
+                        reference,
+                        reference.PointIndex,
+                        PointOf(copy, reference.PointIndex) ?? reference.Point,
+                        copies
                     );
+
+                    if (onto != null)
+                    {
+                        references.Add(WithLast(onto, reference.LastPointReference, copies));
+                    }
                 }
 
                 if (references.Count > 0)
                 {
-                    copy.SetDimAssoc(references);
+                    SetAssoc(copy, references);
                 }
             }
         }
@@ -2121,7 +2287,7 @@ namespace OpenCAD2D
 
                 if (changed)
                 {
-                    dimension.SetDimAssoc(updated);
+                    SetAssoc(dimension, updated);
                 }
             }
         }
@@ -2148,7 +2314,7 @@ namespace OpenCAD2D
                             replacement = new DxfOsnapPointRef(
                                 original.PointIndex,
                                 DxfOsnapType.StartPoint,
-                                line.Handle,
+                                HandleOf(line),
                                 0,
                                 0.0,
                                 line.StartPoint,
@@ -2160,7 +2326,7 @@ namespace OpenCAD2D
                             replacement = new DxfOsnapPointRef(
                                 original.PointIndex,
                                 DxfOsnapType.Endpoint,
-                                line.Handle,
+                                HandleOf(line),
                                 0,
                                 1.0,
                                 line.EndPoint,
@@ -2175,7 +2341,7 @@ namespace OpenCAD2D
                             replacement = new DxfOsnapPointRef(
                                 original.PointIndex,
                                 DxfOsnapType.StartPoint,
-                                arc.Handle,
+                                HandleOf(arc),
                                 0,
                                 arc.StartAngle,
                                 arc.StartPoint,
@@ -2187,7 +2353,7 @@ namespace OpenCAD2D
                             replacement = new DxfOsnapPointRef(
                                 original.PointIndex,
                                 DxfOsnapType.Endpoint,
-                                arc.Handle,
+                                HandleOf(arc),
                                 0,
                                 arc.EndAngle,
                                 arc.EndPoint,
@@ -2232,14 +2398,16 @@ namespace OpenCAD2D
             IReadOnlyList<DxfOsnapPointRef> references
         )
         {
-            dimension.SetDimAssoc(references);
+            SetAssoc(dimension, references);
+            var cache = new NestedCache();
             var points = new Dictionary<int, GeoPoint3>();
             var objects = new Dictionary<int, DxfEntity>();
 
             foreach (DxfOsnapPointRef reference in references)
             {
-                DxfEntity entity = document.FindEntity(reference.ObjectHandle);
-                GeoPoint3? point = entity == null ? null : Locate(document, dimension, reference, entity, true);
+                DxfEntity entity = Target(document, reference, cache, out _);
+                GeoPoint3? point =
+                    entity == null ? null : Locate(document, dimension, reference, entity, true, null, cache);
 
                 if (point.HasValue)
                 {
@@ -2276,7 +2444,8 @@ namespace OpenCAD2D
             List<string> notices = null,
             ISet<string> mirrored = null,
             double? previousDimlfac = null,
-            CadPictureShares shares = null
+            CadPictureShares shares = null,
+            NestedCache cache = null
         )
         {
             IReadOnlyList<DxfOsnapPointRef> references = dimension.DimAssoc.PointReferences;
@@ -2285,32 +2454,14 @@ namespace OpenCAD2D
 
             foreach (DxfOsnapPointRef reference in references)
             {
-                objectsEdited |=
-                    LiveEntity(document, reference.ObjectHandle) == null
-                    || edited.Contains(reference.ObjectHandle)
-                    || (
-                        reference.IntersectionObjectHandle != null
-                        && (
-                            LiveEntity(document, reference.IntersectionObjectHandle) == null
-                            || edited.Contains(reference.IntersectionObjectHandle)
-                        )
-                    )
-                    || (
-                        reference.LastPointReference?.ObjectHandle != null
-                        && (
-                            LiveEntity(document, reference.LastPointReference.ObjectHandle) == null
-                            || edited.Contains(reference.LastPointReference.ObjectHandle)
-                        )
-                    )
-                    || (
-                        reference.LastPointReference?.IntersectionObjectHandle != null
-                        && (
-                            LiveEntity(document, reference.LastPointReference.IntersectionObjectHandle) == null
-                            || edited.Contains(reference.LastPointReference.IntersectionObjectHandle)
-                        )
-                    );
+                // An object in a block changes with the INSERT in the space it is reached through.
+                foreach (string top in TopsOf(reference))
+                {
+                    objectsEdited |= LiveEntity(document, top) == null || edited.Contains(top);
+                }
             }
 
+            cache = cache ?? new NestedCache();
             bool circleAngle = IsCircleAngle(dimension);
             var kept = new List<DxfOsnapPointRef>();
             var points = new Dictionary<int, GeoPoint3>();
@@ -2323,29 +2474,37 @@ namespace OpenCAD2D
             {
                 DxfOsnapPointRef reference = SwapMirroredArcEnd(document, rawReference, mirrored, out bool swapped);
                 refsChanged |= swapped;
-                DxfEntity entity = LiveEntity(document, reference.ObjectHandle);
+                DxfEntity entity = Target(document, reference, cache, out bool unknown);
                 DxfViewport viewport =
                     reference.ViewportHandle == null
                         ? null
                         : LiveEntity(document, reference.ViewportHandle) as DxfViewport;
+                DxfOsnapPointRef last = reference.LastPointReference;
+                bool otherUnknown = false;
+                bool lastUnknown = false;
+                bool gone =
+                    (entity == null && !unknown)
+                    || (
+                        reference.IntersectionObjectHandle != null
+                        && Target(document, reference, cache, out otherUnknown, true) == null
+                        && !otherUnknown
+                    )
+                    || (
+                        last?.ObjectHandle != null
+                        && Target(document, last, cache, out lastUnknown) == null
+                        && !lastUnknown
+                    )
+                    || (
+                        last?.IntersectionObjectHandle != null
+                        && Target(document, last, cache, out lastUnknown, true) == null
+                        && !lastUnknown
+                    );
 
                 // The viewport, second intersection object, or last-point object erased unties the point, as the object erased does.
                 if (
-                    entity == null
-                    || (
-                        reference.IntersectionObjectHandle != null
-                        && LiveEntity(document, reference.IntersectionObjectHandle) == null
-                    )
-                    || (
-                        reference.LastPointReference?.ObjectHandle != null
-                        && LiveEntity(document, reference.LastPointReference.ObjectHandle) == null
-                    )
-                    || (
-                        reference.LastPointReference?.IntersectionObjectHandle != null
-                        && LiveEntity(document, reference.LastPointReference.IntersectionObjectHandle) == null
-                    )
+                    gone
                     || (reference.ViewportHandle != null && viewport == null)
-                    || (objectsEdited && Lost(reference, entity))
+                    || (objectsEdited && entity != null && Lost(reference, entity))
                 )
                 {
                     continue;
@@ -2353,7 +2512,11 @@ namespace OpenCAD2D
 
                 kept.Add(reference);
 
-                if (!objectsEdited && (Lost(reference, entity) || (circleAngle && reference.PointIndex == 1)))
+                // Where it cannot be told now where the object is, the tie is kept and the point stays.
+                if (
+                    entity == null
+                    || (!objectsEdited && (Lost(reference, entity) || (circleAngle && reference.PointIndex == 1)))
+                )
                 {
                     continue;
                 }
@@ -2384,7 +2547,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                GeoPoint3? point = Locate(document, dimension, reference, entity, !objectsEdited, viewport);
+                GeoPoint3? point = Locate(document, dimension, reference, entity, !objectsEdited, viewport, cache);
 
                 if (point.HasValue)
                 {
@@ -2428,7 +2591,7 @@ namespace OpenCAD2D
 
             if (kept.Count == 0)
             {
-                dimension.ReleaseDimAssoc();
+                ReleaseAssoc(dimension);
 
                 if (dropped > 0)
                 {
@@ -2442,7 +2605,7 @@ namespace OpenCAD2D
 
             if (dropped > 0 || refsChanged)
             {
-                dimension.SetDimAssoc(kept);
+                SetAssoc(dimension, kept);
 
                 if (dropped > 0)
                 {
@@ -2501,7 +2664,8 @@ namespace OpenCAD2D
             DxfOsnapPointRef reference,
             DxfEntity entity,
             bool unchanged,
-            DxfViewport viewport = null
+            DxfViewport viewport = null,
+            NestedCache cache = null
         )
         {
             if (reference.OsnapType == DxfOsnapType.Perpendicular || reference.OsnapType == DxfOsnapType.Tangent)
@@ -2517,10 +2681,7 @@ namespace OpenCAD2D
                 return Evaluate(reference, entity);
             }
 
-            DxfEntity other =
-                reference.IntersectionObjectHandle == null
-                    ? null
-                    : LiveEntity(document, reference.IntersectionObjectHandle);
+            DxfEntity other = Target(document, reference, cache, out _, true);
 
             if (
                 !PieceOf(entity, reference.GsMarker, out Piece a)
@@ -3180,7 +3341,7 @@ namespace OpenCAD2D
                                 return new DxfOsnapPointRef(
                                     pointIndex,
                                     type,
-                                    polyline.Handle,
+                                    HandleOf(polyline),
                                     i + 1,
                                     parameter,
                                     point,
@@ -3229,7 +3390,7 @@ namespace OpenCAD2D
                     return new DxfOsnapPointRef(
                         pointIndex,
                         snap.Kind == CadSnapKind.Quadrant ? DxfOsnapType.Quadrant : DxfOsnapType.Nearest,
-                        polyline.Handle,
+                        HandleOf(polyline),
                         marker,
                         ParameterOn(piece, p),
                         at,
@@ -3241,6 +3402,10 @@ namespace OpenCAD2D
                     return null;
             }
         }
+
+        /// <summary>The reference of a quadrant of a circle at a point, as DIMLINEAR and DIMALIGNED of a selected circle tie it.</summary>
+        internal static DxfOsnapPointRef QuadrantOf(DxfCircle circle, int pointIndex, GeoPoint2 point) =>
+            OnEntity(pointIndex, new CadSnapResult(CadSnapKind.Quadrant, point, HandleOf(circle)), circle, null, null);
 
         private static DxfOsnapPointRef Round(
             int pointIndex,
@@ -3256,11 +3421,11 @@ namespace OpenCAD2D
             switch (snap.Kind)
             {
                 case CadSnapKind.Center:
-                    return new DxfOsnapPointRef(pointIndex, DxfOsnapType.Center, curve.Handle, 0, 0.0, center, null);
+                    return new DxfOsnapPointRef(pointIndex, DxfOsnapType.Center, HandleOf(curve), 0, 0.0, center, null);
                 case CadSnapKind.Quadrant:
-                    return new DxfOsnapPointRef(pointIndex, DxfOsnapType.Quadrant, curve.Handle, 0, angle, at, null);
+                    return new DxfOsnapPointRef(pointIndex, DxfOsnapType.Quadrant, HandleOf(curve), 0, angle, at, null);
                 case CadSnapKind.Nearest:
-                    return new DxfOsnapPointRef(pointIndex, DxfOsnapType.Nearest, curve.Handle, 0, angle, at, null);
+                    return new DxfOsnapPointRef(pointIndex, DxfOsnapType.Nearest, HandleOf(curve), 0, angle, at, null);
                 default:
                     return null;
             }
@@ -3403,8 +3568,8 @@ namespace OpenCAD2D
 
             if (
                 reference.ObjectHandle != null
-                && mirrored.Contains(reference.ObjectHandle)
-                && document.FindEntity(reference.ObjectHandle) is DxfArc
+                && mirrored.Contains(TopOf(reference))
+                && Target(document, reference, null, out _) is DxfArc
                 && (type == DxfOsnapType.StartPoint || type == DxfOsnapType.Endpoint)
             )
             {
@@ -3439,7 +3604,9 @@ namespace OpenCAD2D
                 last,
                 reference.ViewportHandle,
                 reference.XrefHandles,
-                reference.IntersectionXrefHandles
+                reference.IntersectionXrefHandles,
+                reference.PathHandles,
+                reference.IntersectionPathHandles
             );
         }
 

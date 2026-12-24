@@ -541,6 +541,18 @@ namespace OpenCAD2D
             IEnumerable<string> handles,
             Tolerance tolerance,
             out int passed
+        ) => LoopsOfObjects(document, handles, tolerance, false, out passed);
+
+        /// <summary>
+        /// The same with the open objects of each block reference joined end to end where <paramref name="chain"/> is true, as a
+        /// picked loop that lies outside its area after a change takes the nearest one.
+        /// </summary>
+        internal static IReadOnlyList<CadBoundaryLoop> LoopsOfObjects(
+            CadDocument document,
+            IEnumerable<string> handles,
+            Tolerance tolerance,
+            bool chain,
+            out int passed
         )
         {
             if (document == null)
@@ -630,9 +642,15 @@ namespace OpenCAD2D
                         {
                             OpenPiece childPiece = OpenPieceOf(child, tolerance, insert.Handle);
 
-                            if (childPiece != null)
+                            // An open object of a block is a loop of its own, flagged NotClosed, as AutoCAD 2021 writes it:
+                            // the loose lines of a block are not chained, and the hatch is filled by all its edges together.
+                            if (childPiece != null && chain)
                             {
                                 blockOpen.Add(childPiece);
+                            }
+                            else if (childPiece != null)
+                            {
+                                loops.Add(OpenLoop(childPiece, tolerance));
                             }
                         }
                         catch (Exception e) when (e is InvalidOperationException || e is ArgumentException) { }
@@ -2426,6 +2444,34 @@ namespace OpenCAD2D
             )
             {
                 Edges = edges.AsReadOnly(),
+            };
+        }
+
+        /// <summary>The loop of one open object of a selected block reference: its edges as they are, closing no area.</summary>
+        private static CadBoundaryLoop OpenLoop(OpenPiece piece, Tolerance tolerance)
+        {
+            var edges = new List<object>();
+            var outline = new List<GeoPoint2>();
+            AppendPieceEdges(piece, edges, outline, 0.0, tolerance);
+
+            if (piece.EllipticArc == null && piece.Spline == null)
+            {
+                outline.Add(piece.Points[piece.Points.Length - 1]);
+            }
+
+            // Of no area, so that it holds no loop, however its ends lie.
+            return new CadBoundaryLoop(
+                Array.Empty<GeoPoint2>(),
+                Array.Empty<double>(),
+                null,
+                outline.AsReadOnly(),
+                new[] { piece.Handle },
+                0.0
+            )
+            {
+                Edges = edges.AsReadOnly(),
+                Selected = true,
+                IsOpen = true,
             };
         }
 

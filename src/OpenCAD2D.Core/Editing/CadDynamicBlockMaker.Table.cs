@@ -167,18 +167,29 @@ namespace OpenCAD2D
 
             foreach (string name in table.Unmatched.Keys.OrderBy(k => k, StringComparer.Ordinal))
             {
-                CadBlockTableColumn column = CadBlockTableRequest.Named(columns, name)
-                    ?? throw new ArgumentException(where + ": unmatched names " + name + ", which is not a column.");
-                defaults[column.Name] = table.Unmatched[name];
+                // A column spelt as an earlier one is named with its count, as `unmatched` of the MCP server writes it.
+                int place = 0;
+
+                while (place < columns.Count && CadBlockTableRequest.KeyOf(columns, place) != name)
+                {
+                    place++;
+                }
+
+                CadBlockTableColumn column = (
+                    place < columns.Count ? columns[place] : CadBlockTableRequest.Named(columns, name)
+                ) ?? throw new ArgumentException(where + ": unmatched names " + name + ", which is not a column.");
+                defaults[CadBlockTableRequest.KeyOf(columns, columns.IndexOf(column))] = table.Unmatched[name];
             }
 
             request.Replace(columns, table.Rows);
             request.MustMatch = table.MustMatch;
             request.Name = table.Name ?? request.Name;
 
-            foreach (CadBlockTableColumn column in columns)
+            for (int i = 0; i < columns.Count; i++)
             {
-                column.DefaultValue = defaults.TryGetValue(column.Name, out string given) ? given : string.Empty;
+                columns[i].DefaultValue = defaults.TryGetValue(CadBlockTableRequest.KeyOf(columns, i), out string given)
+                    ? given
+                    : string.Empty;
             }
 
             IReadOnlyList<CadBlockTableFault> faults = request.Audit();

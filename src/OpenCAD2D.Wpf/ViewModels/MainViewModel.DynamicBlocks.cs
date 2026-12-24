@@ -157,7 +157,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            CadEditResult result = CadDynamicBlocks.SetProperty(_current.Document, handles, name, text);
+            CadEditResult result = CadDynamicBlocks.SetTypedProperty(_current.Document, handles, name, text);
 
             if (!result.Succeeded)
             {
