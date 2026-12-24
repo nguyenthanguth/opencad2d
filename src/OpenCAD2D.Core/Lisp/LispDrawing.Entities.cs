@@ -1804,6 +1804,12 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            // AutoCAD 2021 never finishes opening the file of an LWPOLYLINE with a negative number of vertices.
+            if (item.Type == "LWPOLYLINE" && given.Exists(IsNegativeVertexCount))
+            {
+                return null;
+            }
+
             if (
                 item.Type == "MLINE"
                 && ((given.Exists(p => p.Key == 11) && !MlineElementsFit(given)) || !MlineElementsFit(record))
@@ -2535,6 +2541,10 @@ namespace OpenCAD2D.Lisp
             "LARGE_RADIAL_DIMENSION",
         };
 
+        /// <summary>Whether a group is a negative number of vertices (90) of an LWPOLYLINE.</summary>
+        private static bool IsNegativeVertexCount(KeyValuePair<int, object> pair) =>
+            pair.Key == 90 && pair.Value is int count && count < 0;
+
         /// <summary>Whether a type is one of the three records a dimension is, the arc length and jogged radius ones their own.</summary>
         private static bool IsDimensionType(string type) =>
             type == "DIMENSION" || type == "ARC_DIMENSION" || type == "LARGE_RADIAL_DIMENSION";
@@ -2834,6 +2844,11 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            if (type == "LWPOLYLINE" && given.Exists(IsNegativeVertexCount))
+            {
+                return null;
+            }
+
             foreach (int required in RequiredOf(type))
             {
                 if (!groups.Exists(p => p.Key == required))
@@ -2866,6 +2881,15 @@ namespace OpenCAD2D.Lisp
                 if (type == "DIMENSION" && (kind < 0 || kind > 6))
                 {
                     return null;
+                }
+
+                // Of the 70 given for a jogged radius AutoCAD 2021 keeps the bit of words put by hand (128): its type is 9.
+                if (type == "LARGE_RADIAL_DIMENSION")
+                {
+                    int put = LastOf(groups, 70) is int given70 ? given70 & 128 : 0;
+                    int at = groups.FindIndex(p => p.Key == 70);
+                    groups.RemoveAll(p => p.Key == 70);
+                    groups.Insert(Math.Max(at, 0), new KeyValuePair<int, object>(70, put | 9));
                 }
 
                 string currentDimStyle = string.IsNullOrEmpty(session.Document.Database.Dimstyle)

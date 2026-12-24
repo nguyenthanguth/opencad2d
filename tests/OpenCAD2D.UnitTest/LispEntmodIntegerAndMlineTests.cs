@@ -35,6 +35,10 @@ namespace OpenCAD2D.UnitTest
         [InlineData("255.0", "(420 . 255)")]
         [InlineData("-0.7", "(420 . 0)")]
         [InlineData("3.0e10", "(420 . 0)")]
+        [InlineData("-5.9", "(420 . 16777211)")]
+        [InlineData("-5", "(420 . 16777211)")]
+        [InlineData("-2147483648.0", "(420 . 0)")]
+        [InlineData("16777216", "(420 . 0)")]
         public void ARealForA32BitInteger_IsCutTowardsNought(string given, string listed)
         {
             CadCommandSession session = NewSession();
@@ -54,6 +58,30 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal("(90 . 2)", Ask(session, "(assoc 90 (entget (entlast)))"));
             Assert.Equal("(-3 (\"GH\" (1071 . -5)))", Ask(session, "(assoc -3 (entget (entlast) '(\"GH\")))"));
+        }
+
+        // AutoCAD 2021 never finishes opening the file saved with such a count.
+        [Theory]
+        [InlineData("-3.0")]
+        [InlineData("-3")]
+        public void ANegativeNumberOfVerticesOfAnLwpolyline_GivesNil(string count)
+        {
+            CadCommandSession session = NewSession();
+            const string Points = "(10 0.0 0.0) (10 1.0 1.0)";
+            string list =
+                "'((0 . \"LWPOLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbPolyline\") (90 . "
+                + count
+                + ") (70 . 0) "
+                + Points
+                + ")";
+
+            Assert.Equal("nil", Ask(session, "(entmake " + list + ")"));
+
+            session.Feed("(entmake " + list.Replace("(90 . " + count + ")", "(90 . 2)") + ")");
+            session.Feed("(setq l (entget (entlast)))");
+
+            Assert.Equal("nil", Ask(session, "(entmod (subst '(90 . " + count + ") (assoc 90 l) l))"));
+            Assert.Equal("T", Ask(session, "(equal l (entget (entlast)) 1e-9)"));
         }
 
         [Fact]

@@ -28,7 +28,8 @@ namespace OpenCAD2D
         internal static bool Redraw(
             DxfDimension dimension,
             DxfDatabase database = null,
-            HashSet<string> sharedPictures = null
+            HashSet<string> sharedPictures = null,
+            Action give = null
         )
         {
             DxfBlockTableRecord block = dimension.DimBlock;
@@ -36,13 +37,22 @@ namespace OpenCAD2D
             // A record that names no block at all, or a picture that is not there: the empty block it is given now stays
             // where nothing can be drawn into it, and AutoCAD opens a file with such a block where it refuses one with none.
             // The name of a block of the user's that is not there yet is left as it is.
-            if (block == null && database != null && NamesNoPicture(dimension))
+            // A block is made only once there is a picture for it, or first for an annotative dimension, whose contexts
+            // name it. DrawMissingPictures passes how, for a block of the name that lacks the flag of an anonymous one too.
+            bool lacks =
+                database != null
+                && (block == null || (give != null && !block.IsAnonymous))
+                && NamesNoPicture(dimension);
+            give = give ?? (() => GiveNewPicture(database, dimension));
+
+            if (lacks && dimension.Annotative == DxfAnnotativeStates.True)
             {
-                GiveNewPicture(database, dimension);
+                give();
                 block = dimension.DimBlock;
+                lacks = false;
             }
 
-            if (block == null || !block.IsAnonymous)
+            if (!lacks && (block == null || !block.IsAnonymous))
             {
                 return false;
             }
@@ -62,10 +72,20 @@ namespace OpenCAD2D
 
             if (picture == null)
             {
+                if (lacks)
+                {
+                    give();
+                }
+
                 return false;
             }
 
-            if (database != null)
+            if (lacks)
+            {
+                give();
+                block = dimension.DimBlock;
+            }
+            else if (database != null)
             {
                 OwnEmptyPicture(database, dimension, sharedPictures);
                 block = dimension.DimBlock;
@@ -108,27 +128,208 @@ namespace OpenCAD2D
         /// 2021 draws them when it opens the file: the dimensions of R2018 written by another program with no group 2, say, or
         /// with an empty block and no dimension style (group 3). One inside a block definition or an external reference is left
         /// as it is, and so is any other empty block, which AutoCAD takes for the picture. A 3-point angular one with an empty
-        /// block is drawn from a DXF. Nothing is marked changed and no undo step is made.
+        /// block is drawn from a DXF. A picture of the file that is one dimension's alone is marked its own (flag 32 of group
+        /// 70), so that a move takes it along. Nothing is marked changed and no undo step is made. A picture that cannot be
+        /// drawn is logged, and the drawing opens without it.
         /// </summary>
         /// <param name="database">The drawing.</param>
         /// <param name="dxf">Whether it was read from a DXF of R13 or later, where an empty block can be no picture.</param>
         internal static void DrawMissingPictures(DxfDatabase database, bool dxf)
         {
             var missing = new List<DxfDimension>();
-            CollectMissingPictures(database.ModelSpace, dxf, missing);
+            var unmarked = new List<DxfDimension>();
+            CollectMissingPictures(database.ModelSpace, dxf, missing, unmarked);
 
             foreach (DxfLayout layout in database.Layouts)
             {
                 if (layout.BlockTableRecord != null && layout.BlockTableRecord != database.ModelSpace)
                 {
-                    CollectMissingPictures(layout.BlockTableRecord, dxf, missing);
+                    CollectMissingPictures(layout.BlockTableRecord, dxf, missing, unmarked);
                 }
             }
 
-            RedrawDimensions(database, missing);
+            if (missing.Count == 0 && unmarked.Count == 0)
+            {
+                return;
+            }
+
+            HashSet<string> sharedPictures = CadPropertyEditor.SharedPictures(database);
+
+            // A drawing of R12 opened as it is stored has no subclass markers, and is left as it is.
+            if (database.File.HasMarkers)
+            {
+                foreach (DxfDimension dimension in unmarked)
+                {
+                    if (!sharedPictures.Contains(dimension.DimBlock.Name))
+                    {
+                        dimension.DimBlock = dimension.DimBlock;
+                    }
+                }
+            }
+
+            int last = -1;
+
+            foreach (DxfDimension dimension in missing)
+            {
+                // The mark of an arc length dimension is of the linetype Continuous, which AutoCAD adds to a drawing without it.
+                bool added =
+                    dimension is DxfArcDimension
+                    && database.File.TableItem("LTYPE") != null
+                    && !database.LinetypeTable.Has("Continuous");
+
+                try
+                {
+                    if (added)
+                    {
+                        CadDrawingFile.AddContinuous(database);
+                    }
+
+                    void Give()
+                    {
+                        last = last < 0 ? LastPictureNumber(database) : last;
+                        GiveMissingBlock(database, dimension, ++last);
+                    }
+
+                    // The block drawn is the dimension's own (flag 32 of group 70), as AutoCAD writes it: a move takes it along.
+                    if (Redraw(dimension, database, sharedPictures, Give))
+                    {
+                        dimension.DimBlock = dimension.DimBlock;
+                    }
+                }
+                catch (Exception exception)
+                    when (!(exception is OperationCanceledException || exception is OutOfMemoryException))
+                {
+                    // A record with a value no picture can be drawn with, DIMDSEP a line feed say, is left without one: the
+                    // drawing opens, as it does in AutoCAD 2021.
+                    GeometryHelperLog.Warn(
+                        "CadDocument: the picture of dimension " + dimension.Handle + " could not be drawn.",
+                        exception
+                    );
+
+                    foreach (DxfEntity part in dimension.DimBlock?.ToList() ?? new List<DxfEntity>())
+                    {
+                        part.Erase();
+                    }
+
+                    if (added)
+                    {
+                        database.LinetypeTable["Continuous"].Erase();
+                    }
+                }
+            }
         }
 
-        private static void CollectMissingPictures(DxfBlockTableRecord space, bool dxf, List<DxfDimension> missing)
+        /// <summary>
+        /// The highest number of a <c>*D</c> the drawing has a block of, or a dimension or one of its annotation scale
+        /// contexts names. The table's own naming reads the whole file for each block while the file names blocks it has not:
+        /// 41 s for 5 000 dimensions.
+        /// </summary>
+        private static int LastPictureNumber(DxfDatabase database)
+        {
+            int last = 0;
+
+            foreach (DxfBlockTableRecord block in database.BlockTable)
+            {
+                last = Math.Max(last, PictureNumber(block.Name));
+            }
+
+            foreach (DxfDimension dimension in CadPropertyEditor.ActiveDimensions(database))
+            {
+                last = Math.Max(last, PictureNumber(dimension.Item.File.ValueOf(dimension.Item, 2)?.Trim()));
+
+                foreach ((string Key, string Block, bool Default) context in ContextPictureNames(dimension))
+                {
+                    last = Math.Max(last, PictureNumber(context.Block));
+                }
+            }
+
+            return last;
+        }
+
+        /// <summary>
+        /// Gives a dimension an empty <c>*D</c> block of its own, named by the default one of its annotation scale contexts
+        /// too.
+        /// </summary>
+        private static void GiveMissingBlock(DxfDatabase database, DxfDimension dimension, int number)
+        {
+            var own = new DxfBlockTableRecord
+            {
+                Name = "*D" + number.ToString(CultureInfo.InvariantCulture),
+                MadeFlags = 1,
+            };
+            database.BlockTable.AddAnonymous(own);
+            dimension.DimBlock = own;
+
+            foreach ((string Key, string Block, bool Default) context in ContextPictureNames(dimension).ToList())
+            {
+                if (context.Default)
+                {
+                    dimension.SetContextBlock(context.Key, own);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Each annotation scale context of a dimension: its key, the picture block it names (group 2) and whether it is the
+        /// default (290).
+        /// </summary>
+        private static IEnumerable<(string Key, string Block, bool Default)> ContextPictureNames(DxfDimension dimension)
+        {
+            DxfDBDictionary contexts = DisplayBuilder.ScaleContextsOf(dimension);
+
+            if (contexts == null)
+            {
+                yield break;
+            }
+
+            foreach (DxfDBDictionaryEntry entry in contexts)
+            {
+                DxfItem item = entry.Value?.Item;
+
+                if (item == null)
+                {
+                    continue;
+                }
+
+                string marker = null;
+                string block = null;
+                bool isDefault = false;
+
+                foreach (DxfTypedValue group in item.File.ObjectGroupsOf(item))
+                {
+                    if (group.TypeCode == 100)
+                    {
+                        marker = group.Value.Trim();
+                    }
+                    else if (group.TypeCode == 2 && marker == "AcDbDimensionObjectContextData")
+                    {
+                        block = group.Value.Trim();
+                    }
+                    else if (group.TypeCode == 290 && marker == "AcDbObjectContextData")
+                    {
+                        isDefault = group.Value.Trim() == "1";
+                    }
+                }
+
+                yield return (entry.Key, block, isDefault);
+            }
+        }
+
+        /// <summary>The number of an anonymous picture block's name, 7 for <c>*D7</c>; 0 for any other name.</summary>
+        private static int PictureNumber(string name) =>
+            name != null
+            && name.StartsWith("*D", StringComparison.OrdinalIgnoreCase)
+            && int.TryParse(name.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out int number)
+            && number < 1000000000
+                ? number
+                : 0;
+
+        private static void CollectMissingPictures(
+            DxfBlockTableRecord space,
+            bool dxf,
+            List<DxfDimension> missing,
+            List<DxfDimension> unmarked
+        )
         {
             foreach (DxfEntity entity in space)
             {
@@ -152,6 +353,14 @@ namespace OpenCAD2D
                 )
                 {
                     missing.Add(dimension);
+                }
+                else if (
+                    block.IsAnonymous
+                    && int.TryParse(dimension.Item.File.ValueOf(dimension.Item, 70), out int kind)
+                    && (kind & 32) == 0
+                )
+                {
+                    unmarked.Add(dimension);
                 }
             }
         }
@@ -517,6 +726,17 @@ namespace OpenCAD2D
             if (!IsFinitePoint(dimension.TextPosition) || !IsFiniteNumber(dimension.TextRotation))
             {
                 return null;
+            }
+
+            // A DIMLWD or DIMLWE that is no lineweight, which a file can hold, draws by layer, as AutoCAD 2021 draws it.
+            if (!dimension.Item.File.Database.IsValidLineWeight((int)style.Dimlwd))
+            {
+                style.Dimlwd = DxfLineWeight.ByLayer;
+            }
+
+            if (!dimension.Item.File.Database.IsValidLineWeight((int)style.Dimlwe))
+            {
+                style.Dimlwe = DxfLineWeight.ByLayer;
             }
 
             List<DxfEntity> picture = KindPicture(dimension, style, textHeight);
@@ -923,11 +1143,20 @@ namespace OpenCAD2D
         /// <summary>
         /// The start of the level landing a radius or a diameter shows in the picture drawn before: a level line from the
         /// radius's line, the words' point (group 11) level with it. Null where the picture is of another rim (the circle grown
-        /// or shrunk since) or shows no such landing, or group 11 was moved off its height.
+        /// or shrunk since) or shows no such landing, or group 11 was moved off its height. Of a dimension with no picture yet,
+        /// the point of the radius's line at the height of the words' point.
         /// </summary>
         private static GeoPoint2? LandingDrawn(DxfDimension dimension)
         {
-            if (!RimDrawn(dimension))
+            if (!(dimension is DxfRadialDimension || dimension is DxfDiametricDimension))
+            {
+                return null;
+            }
+
+            // With no picture yet (DrawMissingPictures) the record alone tells it: AutoCAD 2021 draws the words at their point.
+            bool drawn = dimension.DimBlock != null && dimension.DimBlock.Any(e => !e.IsErased);
+
+            if (drawn && !RimDrawn(dimension))
             {
                 return null;
             }
@@ -947,6 +1176,13 @@ namespace OpenCAD2D
 
             GeoVector2 outward = (chord - center) / (chord - center).Length;
             double height = dimension.TextPosition.Y;
+
+            if (!drawn)
+            {
+                return !dimension.UsingDefaultTextPosition && Math.Abs(outward.Y) > Tolerance.Default.EqualVector
+                    ? center + outward * ((height - center.Y) / outward.Y)
+                    : (GeoPoint2?)null;
+            }
 
             foreach (DxfLine line in dimension.DimBlock.OfType<DxfLine>())
             {

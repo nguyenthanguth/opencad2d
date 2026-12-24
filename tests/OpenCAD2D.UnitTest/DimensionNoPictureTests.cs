@@ -284,5 +284,242 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { 10, 10 }, dimensions.Select(Count).ToArray());
             Assert.NotEqual(dimensions[0].DimBlock.Name, dimensions[1].DimBlock.Name);
         }
+
+        // A DXF with no BLOCKS section has no place for a picture: the drawing opens, its dimensions as they were.
+        [Fact]
+        public void A_dimension_whose_picture_cannot_be_made_does_not_keep_the_drawing_from_opening()
+        {
+            string text = Encoding.UTF8.GetString(Dxf(Drawing(), Without.Name));
+            int start = text.IndexOf("\n0\nSECTION\n2\nBLOCKS\n", StringComparison.Ordinal);
+            int end = text.IndexOf("\n0\nENDSEC\n", start + 1, StringComparison.Ordinal) + "\n0\nENDSEC".Length;
+            text = text.Remove(start, end - start);
+
+            DxfDatabase opened = Open(Encoding.UTF8.GetBytes(text)).Database;
+
+            Assert.Equal(9, In(opened.ModelSpace).Count);
+            Assert.All(In(opened.ModelSpace), d => Assert.Null(d.DimBlock));
+            Assert.DoesNotContain(opened.BlockTable, b => b.Name.StartsWith("*D", StringComparison.Ordinal));
+        }
+
+        // The records of annotative dimensions name no block and their contexts name blocks that are not there: a picture
+        // numbered as one of those was drawn over another dimension's.
+        [Fact]
+        public void Annotative_dimensions_with_no_picture_are_each_drawn_in_a_block_of_their_own()
+        {
+            CadDocument made = CadDocument.From(new DxfDatabase("AC1032"), "annotative.dxf");
+
+            // So that the contexts name other numbers than the pictures drawn would be given unasked.
+            made.Database.BlockTable.Add(new DxfBlockTableRecord { Name = "*D" });
+
+            foreach (double x in new[] { 0.0, 200.0, 400.0 })
+            {
+                DxfDimension dimension = WithBlock(
+                    made.Database,
+                    new DxfRotatedDimension(
+                        0.0,
+                        P(x, 200),
+                        P(x + 100, 200),
+                        P(x + 100, 260),
+                        "",
+                        made.Database.DimStyleTable["Standard"]
+                    ),
+                    made.Database.ModelSpace
+                );
+                Assert.Null(CadCommands.MakeDimensionAnnotative(made.Database, dimension, true));
+            }
+
+            DxfDatabase opened = Open(Dxf(made.Database, Without.Name)).Database;
+            List<DxfDimension> dimensions = In(opened.ModelSpace);
+
+            Assert.Equal(3, dimensions.Select(d => d.DimBlock.Name).Distinct().Count());
+            // The blocks the contexts name (group 2 of AcDbDimensionObjectContextData) are those of the records.
+            string[] lines = opened.ToText().Replace("\r", string.Empty).Split('\n');
+            string[] named = Enumerable
+                .Range(0, lines.Length - 2)
+                .Where(i => lines[i] == "AcDbDimensionObjectContextData")
+                .Select(i => lines[i + 2])
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToArray();
+            Assert.Equal(dimensions.Select(d => d.DimBlock.Name).OrderBy(n => n, StringComparer.Ordinal), named);
+
+            foreach (DxfDimension dimension in dimensions)
+            {
+                DxfMText words = Assert.Single(dimension.DimBlock.OfType<DxfMText>(), w => !w.IsErased);
+                Assert.Equal(dimension.TextPosition.X, words.Location.X, 6);
+                Assert.Equal(dimension.TextPosition.Y, words.Location.Y, 6);
+            }
+        }
+
+        // AutoCAD 2021 moves the picture of a file that leaves flag 32 out of group 70 with its dimension.
+        [Fact]
+        public void A_picture_of_the_file_without_flag_32_moves_with_its_dimension()
+        {
+            DxfDatabase drawing = Drawing(database =>
+            {
+                DxfDimension dimension = WithBlock(
+                    database,
+                    Dimensions(database.DimStyleTable["Standard"])[0],
+                    database.ModelSpace
+                );
+                CadDimensionPicture.Redraw(dimension);
+            });
+            string text = drawing.ToText().Replace("\r\n", "\n");
+            string plain = System.Text.RegularExpressions.Regex.Replace(text, "(\n *70\n *)32\n", "${1}0\n");
+            Assert.NotEqual(text, plain);
+            CadDocument document = Open(Encoding.UTF8.GetBytes(plain));
+            Assert.False(document.IsModified);
+            var session = new CadCommandSession(document);
+
+            session.Feed("MOVE");
+            session.Feed("ALL");
+            session.Feed("");
+            session.Feed("0,0");
+            session.Feed("0,500");
+
+            DxfDimension moved = Assert.Single(In(document.Database.ModelSpace));
+            DxfMText words = Assert.Single(moved.DimBlock.OfType<DxfMText>(), w => !w.IsErased);
+            Assert.Equal(760.0, words.Location.Y, 6);
+        }
+
+        // AutoCAD 2021 opens such a drawing, adds the linetype and draws the mark of the arc length in it.
+        [Fact]
+        public void A_drawing_with_no_linetype_Continuous_opens_and_is_drawn()
+        {
+            string text = Encoding.UTF8.GetString(Dxf(Drawing(), Without.EntitiesAndStyle));
+            int name = text.IndexOf("\n2\nContinuous\n", StringComparison.OrdinalIgnoreCase);
+            int start = text.LastIndexOf("\n0\nLTYPE\n", name, StringComparison.Ordinal);
+            int end = new[] { "\n0\nLTYPE\n", "\n0\nENDTAB\n" }
+                .Select(next => text.IndexOf(next, name, StringComparison.Ordinal))
+                .Where(at => at >= 0)
+                .Min();
+            text = text.Remove(start, end - start);
+
+            CadDocument document = Open(Encoding.UTF8.GetBytes(text));
+
+            Assert.Equal(Parts, In(document.Database.ModelSpace).Select(Count).ToArray());
+            Assert.True(document.Database.LinetypeTable.Has("Continuous"));
+            Assert.False(document.IsModified);
+        }
+
+        // AutoCAD 2021 draws a dimension whose DIMLWD (371) is no lineweight by layer.
+        [Theory]
+        [InlineData("371\n10\n", 9)]
+        [InlineData("372\n99\n", 9)]
+        [InlineData("278\n10\n", 0)]
+        public void A_style_with_a_value_nothing_can_be_drawn_with_does_not_keep_the_drawing_from_opening(
+            string group,
+            int drawn
+        )
+        {
+            string text = Encoding.UTF8.GetString(Dxf(Drawing(), Without.EntitiesAndStyle));
+            const string Marker = "AcDbDimStyleTableRecord\n";
+            text = text.Insert(text.IndexOf(Marker, StringComparison.Ordinal) + Marker.Length, group);
+
+            List<DxfDimension> dimensions = In(Open(Encoding.UTF8.GetBytes(text)).Database.ModelSpace);
+
+            Assert.Equal(9, dimensions.Count);
+            Assert.True(dimensions.Count(d => Count(d) > 0) >= drawn);
+        }
+
+        // Each name of a block that is not there had the whole file read for the name of the block drawn: 41 s for 5 000.
+        [Fact]
+        public void The_pictures_are_numbered_past_the_names_of_blocks_that_are_not_there()
+        {
+            DxfDatabase drawing = Drawing(database =>
+            {
+                DxfDimStyleTableRecord style = database.DimStyleTable["Standard"];
+                WithBlock(database, Dimensions(style)[0], database.ModelSpace);
+                WithBlock(database, Dimensions(style)[1], database.ModelSpace);
+                var block = new DxfBlockTableRecord { Name = "DB" };
+                database.BlockTable.Add(block);
+                WithBlock(database, Dimensions(style)[0], block);
+            });
+
+            DxfDatabase opened = Open(Dxf(drawing, Without.Block)).Database;
+
+            Assert.Equal(new[] { "*D4", "*D5" }, In(opened.ModelSpace).Select(d => d.DimBlock.Name).ToArray());
+            Assert.Null(Assert.Single(In(opened.BlockTable["DB"])).DimBlock);
+        }
+
+        // AutoCAD 2021 gives the dimension flag 32 with the picture it draws; without it a move left the picture behind.
+        [Fact]
+        public void A_picture_drawn_as_the_drawing_opens_moves_with_a_dimension_that_had_no_flag_32()
+        {
+            DxfDatabase drawing = Drawing(database =>
+                WithBlock(database, Dimensions(database.DimStyleTable["Standard"])[0], database.ModelSpace)
+            );
+            string text = Encoding.UTF8.GetString(Dxf(drawing, Without.EntitiesAndStyle));
+            Assert.Contains("\n70\n32\n", text);
+            CadDocument document = Open(Encoding.UTF8.GetBytes(text.Replace("\n70\n32\n", "\n70\n0\n")));
+            var session = new CadCommandSession(document);
+
+            session.Feed("MOVE");
+            session.Feed("ALL");
+            session.Feed("");
+            session.Feed("0,0");
+            session.Feed("0,500");
+
+            DxfDimension moved = Assert.Single(In(document.Database.ModelSpace));
+            DxfMText words = Assert.Single(moved.DimBlock.OfType<DxfMText>());
+            Assert.Equal(760.0, moved.TextPosition.Y, 6);
+            Assert.Equal(760.0, words.Location.Y, 6);
+        }
+
+        // AutoCAD 2021 draws it whether the empty BLOCK *D1 has flag 1 of an anonymous block or not.
+        [Fact]
+        public void An_empty_block_without_the_flag_of_an_anonymous_one_is_no_picture_either()
+        {
+            string text = Encoding.UTF8.GetString(Dxf(Drawing(), Without.EntitiesAndStyle));
+            string plain = System.Text.RegularExpressions.Regex.Replace(text, "(\n2\n\\*D\\d+\n70\n)1\n", "${1}0\n");
+            Assert.NotEqual(text, plain);
+
+            CadDocument document = Open(Encoding.UTF8.GetBytes(plain));
+
+            Assert.Equal(Parts, In(document.Database.ModelSpace).Select(Count).ToArray());
+        }
+
+        // AutoCAD 2021 draws the words of a radius and a diameter put by hand at their point (group 11): they were drawn
+        // (0.61, 0.33) from it, and (15, 8.2) with words 5 high.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void The_words_of_a_radius_or_a_diameter_put_by_hand_are_drawn_at_their_point(bool diameter)
+        {
+            DxfDatabase drawing = Drawing(database =>
+            {
+                DxfDimension dimension = Dimensions(database.DimStyleTable["Standard"])[diameter ? 5 : 4];
+                WithBlock(database, dimension, database.ModelSpace);
+                dimension.TextPosition = diameter ? P(319.13, -40.0) : P(480.825, 40.0);
+                dimension.UsingDefaultTextPosition = false;
+            });
+
+            DxfDimension opened = Assert.Single(In(Open(Dxf(drawing, Without.Name)).Database.ModelSpace));
+
+            DxfMText words = Assert.Single(opened.DimBlock.OfType<DxfMText>());
+            Assert.Equal(diameter ? 319.13 : 480.825, words.Location.X, 2);
+            Assert.Equal(diameter ? -40.0 : 40.0, words.Location.Y, 6);
+        }
+
+        // AutoCAD 2021 takes an empty block of an R12 file for the picture; eTransmit opens such a file as it is stored.
+        [Fact]
+        public void An_R12_drawing_opened_as_it_is_stored_keeps_its_empty_blocks()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "dm2-" + Guid.NewGuid().ToString("N") + ".dxf");
+
+            try
+            {
+                Drawing(database =>
+                        WithBlock(database, Dimensions(database.DimStyleTable["Standard"])[3], database.ModelSpace)
+                    )
+                    .Save(path, "AC1009");
+
+                Assert.Equal(0, Count(Assert.Single(In(CadDocument.OpenAsStored(path).Database.ModelSpace))));
+                Assert.Equal(0, Count(Assert.Single(In(CadDocument.Open(path).Database.ModelSpace))));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
     }
 }

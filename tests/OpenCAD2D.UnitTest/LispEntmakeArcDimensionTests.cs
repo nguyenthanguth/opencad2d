@@ -108,5 +108,39 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(2, CadDocument.Open(stream).Database.ModelSpace.OfType<DxfDimension>().Count());
             }
         }
+
+        // AutoCAD 2021 keeps of the group 70 given only the bit of words put by hand (128): type 9 and its own block (32).
+        [Theory]
+        [InlineData(0, 41)]
+        [InlineData(1, 41)]
+        [InlineData(32, 41)]
+        [InlineData(129, 169)]
+        public void EntmakeOfAJoggedDimension_WritesItsOwnType(int given, int listed)
+        {
+            CadCommandSession session = NewSession("LARGE_RADIAL_DIMENSION");
+
+            session.Feed("(entmake (subst '(70 . " + given + ") (assoc 70 l) (bare l)))");
+
+            Assert.Equal("(70 . " + listed + ")", Ask(session, "(assoc 70 (entget (entlast)))"));
+        }
+
+        // AutoCAD 2021 makes the dimension too, and refused the DXF saved of ours ("Unexpected DXF group code: 17").
+        [Fact]
+        public void EntmakeOfAnArcDimensionWithoutItsFirstPoint_KeepsTheOthersOfItsClass()
+        {
+            CadCommandSession session = NewSession("ARC_DIMENSION");
+
+            Assert.Equal("T", Ask(session, "(and (entmake (vl-remove-if '(lambda (p) (= (car p) 13)) (bare l))) t)"));
+
+            string[] lines = session.Document.Database.ToText().Replace("\r", string.Empty).Split('\n');
+            string[] record = lines
+                .Skip(Array.LastIndexOf(lines, "ARC_DIMENSION"))
+                .TakeWhile((line, i) => i % 2 == 0 || line.Trim() != "0")
+                .ToArray();
+            int marker = Array.IndexOf(record, "AcDbArcDimension");
+            string[] codes = record.Where((line, i) => i % 2 == 1 && i > marker).Select(code => code.Trim()).ToArray();
+            Assert.Contains("14", codes);
+            Assert.Contains("15", codes);
+        }
     }
 }

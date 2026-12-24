@@ -1501,13 +1501,14 @@ namespace OpenCAD2D.Lisp
         }
 
         // An arc length or a jogged radius dimension has codes of its own class that the base one has too (70, 41, 71): what
-        // stands before the first extension point (13), as entget lists them, is the base dimension's, the rest the class's.
+        // stands before the first of the class's points (13 to 17), as entget lists them, is the base dimension's, the rest the
+        // class's. AutoCAD 2021 refuses a DXF with one of those points (17) among the base dimension's groups.
         private static List<KeyValuePair<int, object>> MarkArcOrJoggedDimension(
             string type,
             List<KeyValuePair<int, object>> groups
         )
         {
-            int at = groups.FindIndex(p => p.Key == 13);
+            int at = groups.FindIndex(p => p.Key >= 13 && p.Key <= 17);
             at = at < 0 ? groups.Count : at;
             List<KeyValuePair<int, object>> own = groups.GetRange(at, groups.Count - at);
 
@@ -2750,12 +2751,13 @@ namespace OpenCAD2D.Lisp
                 else
                 {
                     // A string handed to the drawing holds the characters of its \U+XXXX escapes, names and texts alike.
-                    pair = Pair(
-                        code,
+                    object taken =
                         value is string text ? LispPrinter.Store(text)
-                            : value is double number && IsLongInteger(code) ? CutToInteger(number)
-                            : value
-                    );
+                        : value is double number && IsLongInteger(code) ? CutToInteger(number)
+                        : value;
+
+                    // Of a colour (420 to 429) AutoCAD 2021 keeps the low 24 bits: (420 . -5) is 16777211.
+                    pair = Pair(code, code >= 420 && code <= 429 && taken is int colour ? colour & 0xFFFFFF : taken);
                 }
 
                 if (throwOnBadGroup && !ValidEntityGroup(pair))

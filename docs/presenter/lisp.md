@@ -1413,6 +1413,10 @@ is `nil`.
 Where a group holds a 32-bit integer (`90` to `99`, `420` to `429`, `440` to `459`), `entmake` and `entmod` take a real and cut it
 towards nought, as AutoCAD 2021 does: `(420 . 100.7)` is 100, and a number no 32-bit integer holds is 0. A real for a 16-bit
 integer, `(62 . 2.0)`, is `bad DXF group`.
+Of a colour (`420` to `429`) the low 24 bits are kept: `(420 . -5)` is `16777211` and `(420 . 16777216)` is `0`. An
+LWPOLYLINE given a negative number of vertices (`90`) gives `nil`, to `entmake` and to `entmod`: AutoCAD never finishes
+opening such a file. Of the `70` given to `entmake` for a jogged radius dimension only the bit of words put by hand (128)
+is taken.
 
 `entmod` of an MLINE answers `nil`, and leaves it as it was, where the elements do not fit the counts of vertices (`72`) and
 elements (`73`, `74`, `75`). AutoCAD 2021 reads past such a list, or crashes. `entmod` of a table whose list lacks its style
