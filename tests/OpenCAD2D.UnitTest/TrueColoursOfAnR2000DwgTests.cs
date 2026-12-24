@@ -98,6 +98,56 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(Orange, document.Database.LayerTable["PIPE"].Color);
         }
 
+        // AutoCAD 2021 gives a layer a true colour in one viewport of an R2000 DWG too; GeometryHelper does not write one there
+        // yet, so the program says no as it did, and does not fail with the library's words.
+        [Fact]
+        public void AViewportOfAnR2000DwgTakesNoTrueColourForALayerYet()
+        {
+            CadDocument document = WithAViewport(out DxfViewport viewport);
+
+            CadEditResult result = CadViewportLayerEditor.SetColor(document, viewport.Handle, "WALL", Orange);
+
+            Assert.True(result.Refused, result.Message);
+            Assert.Equal(
+                "A drawing older than AutoCAD 2004 has no true colours: pick a colour of the index.",
+                result.Message
+            );
+        }
+
+        [Fact]
+        public void ALayerStateRestoredIntoAViewportOfAnR2000Dwg_GivesTheRestAndLeavesTheTrueColour()
+        {
+            CadDocument document = WithAViewport(out DxfViewport viewport);
+            DxfLayerTableRecord wall = document.Database.LayerTable["WALL"];
+            CadLayerEditor.SetColor(document, "WALL", Orange);
+            wall.LineWeight = DxfLineWeight.LineWeight050;
+            Run(Session(document), "-LAYER", "stAte", "Save", "Plan", Enter, Enter, Enter, Enter);
+            CadLayerEditor.SetColor(document, "WALL", 5);
+            wall.LineWeight = DxfLineWeight.LineWeight025;
+
+            CadLayerStates.RestoreAsOverrides(document.Database, "Plan", viewport, false);
+
+            DxfLayerViewportProperties there = wall.GetViewportOverrides(viewport);
+            Assert.False(there.IsColorOverridden);
+            Assert.Equal(DxfLineWeight.LineWeight050, there.LineWeight);
+        }
+
+        /// <summary>The drawing of <see cref="Opened"/> with a viewport on its first layout.</summary>
+        private static CadDocument WithAViewport(out DxfViewport viewport)
+        {
+            CadDocument document = Opened();
+            DxfLayout sheet = document.Database.Layouts.Single(l => l.LayoutName == "Layout1");
+            sheet.Initialize();
+            viewport = new DxfViewport
+            {
+                CenterPoint = new GeoPoint3(100, 100, 0),
+                Width = 100,
+                Height = 100,
+            };
+            sheet.BlockTableRecord.AppendEntity(viewport);
+            return document;
+        }
+
         [Fact]
         public void TheCopyDesignCenterReadsFrom_AndTheOneOfTheTestBlockWindow_TakeTrueColoursToo()
         {

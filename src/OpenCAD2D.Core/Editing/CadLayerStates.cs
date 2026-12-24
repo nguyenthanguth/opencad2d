@@ -611,7 +611,8 @@ namespace OpenCAD2D
             IReadOnlyList<DxfTypedValue> data = record.Data;
             int mask = MaskOf(data);
             mask = (mask & Hidden) != 0 ? All : mask;
-            bool trueColors = database.File.TakesTrueColours;
+            // Not File.TakesTrueColours: GeometryHelper writes no true colour over a layer in a viewport of an R2000 drawing.
+            bool trueColors = string.CompareOrdinal(database.Version, "AC1018") >= 0;
             var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var freeze = new List<DxfLayerTableRecord>();
             var thaw = new List<DxfLayerTableRecord>();
