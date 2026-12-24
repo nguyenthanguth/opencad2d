@@ -142,7 +142,7 @@ namespace OpenCAD2D
                 }
             }
 
-            document.Database.WblockCloneObjects(entities, into);
+            document.Database.CloneWithConstraints(entities, into, null, out _);
             GeoPoint2 corner = basePoint ?? (box.IsEmpty ? GeoPoint2.Origin : new GeoPoint2(box.Min.X, box.Min.Y));
             fragment.Insbase = new GeoPoint3(corner.X, corner.Y, 0.0);
             string plain = words.Count == 0 ? null : string.Join("\r\n", words);
@@ -542,16 +542,6 @@ namespace OpenCAD2D
                     }
                 }
 
-                IReadOnlyList<DxfEntity> copies;
-
-                // Into the block editor they go into a block. A solid the drawing's version cannot be given is left out and
-                // said, the rest pasted.
-                using (CadDefinitionWords.Measuring(c.Document, c.Database, held))
-                {
-                    copies = CadBodies.CloneLeavingOut(fragment, held, c.Space.Block);
-                    notPasted = s.Database.CopyWarnings;
-                }
-
                 bool moved = Math.Abs(move.X) > 1E-12 || Math.Abs(move.Y) > 1E-12;
                 GeoTransform3 transform = null;
 
@@ -568,9 +558,20 @@ namespace OpenCAD2D
                     transform = GeoTransform3.Translation(move);
                 }
 
+                IReadOnlyList<DxfEntity> copies;
+                IReadOnlyList<DxfEntity> brought;
+
+                // Into the block editor they go into a block. A solid the drawing's version cannot be given is left out and
+                // said, the rest pasted.
+                using (CadDefinitionWords.Measuring(c.Document, c.Database, held))
+                {
+                    copies = CadBodies.CloneLeavingOut(fragment, held, c.Space.Block, transform, out brought);
+                    notPasted = s.Database.CopyWarnings;
+                }
+
                 left.Clear();
 
-                foreach (DxfEntity copy in copies)
+                foreach (DxfEntity copy in copies.Concat(brought))
                 {
                     // An MTEXT copied into a drawing of R12 is written as TEXTs and is in no space itself.
                     if (string.IsNullOrEmpty(copy.Handle) || copy.IsErased)

@@ -1226,7 +1226,7 @@ namespace OpenCAD2D
                 g.G(90, 0);
                 g.G(330, _network.Handle);
                 g.G(360, "0");
-                g.G(90, CadCenterMarks.ActionsOf(_network).Count + _set.Parameters.Count + 1);
+                g.G(90, CadCenterMarks.HighestIndex(_network) + _set.Parameters.Count + 1);
                 g.G(90, _dependencies.Count);
 
                 for (int i = 0; i < 5; i++)
@@ -1274,12 +1274,19 @@ namespace OpenCAD2D
                     g.AddRange(node.Body);
                 }
 
-                _file.ReplaceTail(_group, 0, g);
+                _file.ReplaceTail(_group, 0, InVersion(_group, g));
             }
+
+            // The groups of an action as the drawing's version lays them out: AutoCAD 2021 cannot open a file of R2010 that
+            // holds a constraint group as R2013 has it.
+            private List<KeyValuePair<int, string>> InVersion(DxfItem action, List<KeyValuePair<int, string>> groups) =>
+                CadCenterMarks.IsR2010(_file.Database)
+                    ? DxfVersionConverter.ActionForm(action.Type, groups, 1024)
+                    : groups;
 
             private void WriteVariables()
             {
-                int index = CadCenterMarks.ActionsOf(_network).Count;
+                int index = CadCenterMarks.HighestIndex(_network);
                 var made = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
                 // A parameter made of others: a value dependency of its own on each name its expression reads, made for all
@@ -1352,7 +1359,7 @@ namespace OpenCAD2D
                         g.G(90, i);
                     }
 
-                    _file.ReplaceTail(item, 0, g);
+                    _file.ReplaceTail(item, 0, InVersion(item, g));
                 }
 
                 // The reactors of each variable, the dependencies on it: written after the tails, which replace them.

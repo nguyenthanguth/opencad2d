@@ -11,6 +11,17 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 **FIXED.** Drawings with an empty 3D solid, or with a constraint dimension in a block, open in AutoCAD 2021 after being saved here in an older version; AutoCAD refused some of these files. An empty solid an older version cannot hold is left out, and the command line says so.
 
 **FIXED.** A multiline attribute moved, copied, turned or saved in an older version stands where AutoCAD 2021 puts it, and keeps its position lock and width factor. A multileader keeps its setting to extend the leader to the text.
+**FIXED.** A SOLID or gradient hatch whose loops are all open draws and plots nothing, as AutoCAD 2021; it was filled as if the lines closed.
+
+**FIXED.** 2D constraints go with the objects copied: BLOCK, PASTECLIP, PASTEBLOCK, PASTEORIG, WBLOCK and INSERT of a file, as in AutoCAD 2021, and BSAVEAS, a block taken from another drawing and `entmod` to another space bring them with their constraint dimensions, and UNDO takes them back. A line with a horizontal constraint and a length d1, pasted beside itself, has both, the length named d2; they were left behind. A block defined again, by BLOCK or `-INSERT name=file`, holds those of its new objects.
+
+**FIXED.** REFEDIT of an external reference keeps the 2D constraints of the file, also where only some of the constrained objects are edited, under the names and expressions they had; a save took them all out. A reference whose lengths are dynamic, as they are made, can be edited: it was refused.
+
+**FIXED.** AutoCAD 2021 opens the DXF of a drawing with a dynamic constraint dimension in a block; it discarded the file with `Invalid Block Name:*D2`.
+
+**FIXED.** 2D constraints of a drawing of AutoCAD 2010 are read, and written as that version holds them: they were refused as of an older layout, and AutoCAD 2021 discarded a DXF of that version the app had put constraints in.
+
+**FIXED.** Changing a constraint of a drawing in which AutoCAD had erased one no longer loses them all.
 
 **FIXED.** Dynamic blocks of a drawing saved in AutoCAD 2000 to 2007 are dynamic blocks again, under their own names, in the app, Python and MCP: they were plain blocks named `*U1`. Saved in such a version, the drawing keeps them as AutoCAD 2021 does. A property whose name ends in a space, as `Width `, is listed as AutoCAD lists it and is set by its name with or without the space.
 

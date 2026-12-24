@@ -7361,13 +7361,13 @@ namespace OpenCAD2D
                 }
             }
 
-            // A colour fills the closed loops alone, as AutoCAD 2021 plots it: an open polyline beside one is not filled, and
-            // one inside it cuts nothing out. Open loops alone are filled as their edges lie.
+            // A colour fills the closed loops alone, as AutoCAD 2021 plots it: an open polyline beside one is not filled, one
+            // inside it cuts nothing out, and open loops alone are filled with nothing.
             bool IsOpen(DxfHatchLoopTypes type) => (type & DxfHatchLoopTypes.NotClosed) != 0;
             List<double[]> filled = rings;
             List<DxfHatchLoopTypes> filledTypes = ringTypes;
 
-            if (ringTypes.Exists(IsOpen) && !ringTypes.TrueForAll(IsOpen))
+            if (ringTypes.Exists(IsOpen))
             {
                 filled = rings.Where((ring, i) => !IsOpen(ringTypes[i])).ToList();
                 filledTypes = ringTypes.Where(type => !IsOpen(type)).ToList();
@@ -7395,6 +7395,12 @@ namespace OpenCAD2D
                 // When FILLMODE is 0, AutoCAD 2021 draws nothing for any hatch (solid, gradient or patterned). Its
                 // extents are not consistent there (left out when made at FILLMODE 0, kept when switched from 1); the
                 // boundary box is kept here for ZOOM Extents and ZOOM Object.
+                AddHiddenRingBounds(list, handle, rings);
+                return;
+            }
+
+            if (filled.Count == 0 && (hatch.IsGradient || hatch.IsSolidFill))
+            {
                 AddHiddenRingBounds(list, handle, rings);
                 return;
             }
@@ -7503,7 +7509,7 @@ namespace OpenCAD2D
             // A pattern hatch with a background colour fills behind its lines on screen and in plots, taking the same colour
             // resolution (ACI, TrueColor, ByLayer, ByBlock) and plot-style mapping as any other fill.
             DxfColor background = hatch.BackgroundColor;
-            bool hasBackground = background != null && !background.IsNone;
+            bool hasBackground = background != null && !background.IsNone && filled.Count > 0;
 
             if (hasBackground)
             {
