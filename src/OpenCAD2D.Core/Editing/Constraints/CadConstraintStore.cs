@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -9,8 +11,8 @@ namespace OpenCAD2D
     /// <summary>
     /// Reads the constraints of a space from the objects AutoCAD 2021 keeps them in (or this presenter wrote, which are the
     /// same): see <see cref="Write"/>. A space whose group holds a kind of node the presenter does not work out (a spline, an
-    /// ellipse, a smooth or three-point-angle constraint, a layout older than AutoCAD 2018's) is read as far as it goes and
-    /// marked <see cref="CadConstraintSet.Refusal"/>, so that nothing writes it again and loses what it did not read.
+    /// ellipse, a smooth or three-point-angle constraint) is read as far as it goes and marked
+    /// <see cref="CadConstraintSet.Refusal"/>, so that nothing writes it again and loses what it did not read.
     /// </summary>
     internal static partial class CadConstraintStore
     {
@@ -201,6 +203,36 @@ namespace OpenCAD2D
             return new CadParameter(texts[0], texts[1], value, false) { Source = item.Handle };
         }
 
+        /// <summary>
+        /// The work plane of a group: AutoCAD 2021 keeps every point and direction of its nodes in these axes, which a turned
+        /// UCS, or the explode of a turned block, leaves other than the drawing's.
+        /// </summary>
+        private sealed class WorkPlane
+        {
+            private readonly double[] _origin = { 0.0, 0.0 };
+            private readonly double[] _x = { 1.0, 0.0 };
+            private readonly double[] _y = { 0.0, 1.0 };
+
+            // The origin and the two axes are the last three points before the nodes of the group.
+            internal WorkPlane(List<double[]> head)
+            {
+                if (head.Count >= 3)
+                {
+                    _origin = head[head.Count - 3];
+                    _x = head[head.Count - 2];
+                    _y = head[head.Count - 1];
+                }
+            }
+
+            internal double[] Vector(double[] v) => new[] { v[0] * _x[0] + v[1] * _y[0], v[0] * _x[1] + v[1] * _y[1] };
+
+            internal double[] Point(double[] p)
+            {
+                double[] to = Vector(p);
+                return new[] { to[0] + _origin[0], to[1] + _origin[1] };
+            }
+        }
+
         private static void ReadGroup(
             DxfFile file,
             DxfItem group,
@@ -210,7 +242,17 @@ namespace OpenCAD2D
             bool allowUnsupported
         )
         {
-            List<DxfTypedValue> head = DxfDynamicProperties.Section(group.Groups, "AcDbAssocAction");
+            // AutoCAD 2010 lays a group out otherwise than 2013 and later: read as those have it.
+            List<DxfTypedValue> head = DxfDynamicProperties.Section(
+                DxfVersionConverter
+                    .ActionForm(
+                        group.Type,
+                        group.Groups.Select(g => new KeyValuePair<int, string>(g.TypeCode, g.Value)).ToList(),
+                        1027
+                    )
+                    .ConvertAll(g => new DxfTypedValue(g.Key, g.Value)),
+                "AcDbAssocAction"
+            );
             int first = head.FindIndex(g => g.TypeCode == 1);
 
             if (first < 0)
@@ -253,6 +295,7 @@ namespace OpenCAD2D
                 at += 2;
             }
 
+            var plane = new WorkPlane(Points(head.GetRange(0, first)));
             var nodes = new List<Raw>();
             var byId = new Dictionary<int, Raw>();
 
@@ -307,7 +350,7 @@ namespace OpenCAD2D
             // Geometry first: the objects, then their implicit points.
             foreach (Raw node in nodes)
             {
-                if (!ReadGeometry(file, node, set, entityOf, allowUnsupported))
+                if (!ReadGeometry(file, node, plane, set, entityOf, allowUnsupported))
                 {
                     return;
                 }
@@ -326,7 +369,7 @@ namespace OpenCAD2D
                 if (!node.Class.StartsWith("AcConstrained", StringComparison.Ordinal))
                 {
                     int known = set.Geometric.Count;
-                    ReadConstraint(file, node, byId, set, variables, entityOf);
+                    ReadConstraint(file, node, plane, byId, set, variables, entityOf);
 
                     for (int i = known; i < set.Geometric.Count; i++)
                     {
@@ -396,6 +439,7 @@ namespace OpenCAD2D
         private static bool ReadGeometry(
             DxfFile file,
             Raw node,
+            WorkPlane plane,
             CadConstraintSet set,
             Func<string, DxfEntity> entityOf,
             bool allowUnsupported
@@ -416,8 +460,12 @@ namespace OpenCAD2D
                 case "AcConstrainedSpline":
                 case "AcConstrainedPoint":
                     break;
-                case "AcConstrainedImplicitPoint":
                 case "AcConstrainedDatumLine":
+                    // What a horizontal or vertical constraint of the group is measured along, in the drawing.
+                    List<double[]> datum = Points(node.Body);
+                    node.Cached = datum.Count >= 2 ? plane.Vector(datum[1]) : null;
+                    return true;
+                case "AcConstrainedImplicitPoint":
                 case "AcConstrained2PointsConstructionLine":
                 case "AcHelpParameter":
                     return true;
@@ -507,6 +555,13 @@ namespace OpenCAD2D
 
             node.Ref = new CadRef(handle, segment, CadPart.Whole);
             List<double[]> p = Points(node.Body);
+            bool ellipse = node.Class == "AcConstrainedEllipse" || node.Class == "AcConstrainedBoundedEllipse";
+
+            for (int i = 0; i < p.Count; i++)
+            {
+                // The second point of an ellipse is its major axis, a vector from its centre.
+                p[i] = ellipse && i == 1 ? plane.Vector(p[i]) : plane.Point(p[i]);
+            }
 
             if (node.Class == "AcConstrainedBoundedLine" && p.Count >= 4)
             {
@@ -520,10 +575,7 @@ namespace OpenCAD2D
             {
                 node.Cached = new[] { p[0][0], p[0][1], Radius(node.Body), p[3][0], p[3][1], p[4][0], p[4][1] };
             }
-            else if (
-                (node.Class == "AcConstrainedEllipse" || node.Class == "AcConstrainedBoundedEllipse")
-                && p.Count >= 2
-            )
+            else if (ellipse && p.Count >= 2)
             {
                 node.Cached = new[] { p[0][0], p[0][1], p[0][0] + p[1][0], p[0][1] + p[1][1], Radius(node.Body) };
             }
@@ -704,6 +756,7 @@ namespace OpenCAD2D
         private static void ReadConstraint(
             DxfFile file,
             Raw node,
+            WorkPlane plane,
             Dictionary<int, Raw> byId,
             CadConstraintSet set,
             Dictionary<string, CadParameter> variables,
@@ -781,10 +834,16 @@ namespace OpenCAD2D
                     Add(set, CadGeoKind.EqualRadius, linked, 2);
                     return;
                 case "AcHorizontalConstraint":
-                    Add(set, CadGeoKind.Horizontal, linked, linked.Count);
-                    return;
                 case "AcVerticalConstraint":
-                    Add(set, CadGeoKind.Vertical, linked, linked.Count);
+                    if (AlongAxis(node, plane, byId) is CadGeoKind along)
+                    {
+                        Add(set, along, linked, linked.Count);
+                    }
+                    else
+                    {
+                        Refuse(set, "a horizontal or vertical constraint along a slanting direction");
+                    }
+
                     return;
                 case "AcSymmetricConstraint":
                     Add(set, CadGeoKind.Symmetric, linked, 3);
@@ -878,12 +937,42 @@ namespace OpenCAD2D
                 case "AcAngleConstraint":
                 case "Ac3PointAngleConstraint":
                 case "AcRadiusDiameterConstraint":
-                    ReadDimension(file, node, linked, set, variables, entityOf);
+                    ReadDimension(file, node, plane, linked, set, variables, entityOf);
                     return;
                 default:
                     Refuse(set, "an " + node.Class);
                     return;
             }
+        }
+
+        // Which of the drawing's kinds a horizontal or vertical constraint of a group is: the axis its datum line runs along,
+        // the plane's own x or y axis where it names none; null where that slants in the drawing.
+        private static CadGeoKind? AlongAxis(Raw node, WorkPlane plane, Dictionary<int, Raw> byId)
+        {
+            double[] way = null;
+
+            foreach (DxfTypedValue group in node.Body)
+            {
+                if (
+                    group.TypeCode == 90
+                    && Whole(group, out int id)
+                    && byId.TryGetValue(id, out Raw datum)
+                    && datum.Class == "AcConstrainedDatumLine"
+                )
+                {
+                    way = datum.Cached;
+                }
+            }
+
+            way = way ?? plane.Vector(node.Class == "AcHorizontalConstraint" ? new[] { 1.0, 0.0 } : new[] { 0.0, 1.0 });
+            double slant = Tolerance.Default.EqualVector * Math.Sqrt(way[0] * way[0] + way[1] * way[1]);
+
+            if (Math.Abs(way[1]) <= slant)
+            {
+                return CadGeoKind.Horizontal;
+            }
+
+            return Math.Abs(way[0]) <= slant ? CadGeoKind.Vertical : (CadGeoKind?)null;
         }
 
         private static void Add(CadConstraintSet set, CadGeoKind kind, List<Raw> linked, int count)
@@ -986,6 +1075,7 @@ namespace OpenCAD2D
         private static void ReadDimension(
             DxfFile file,
             Raw node,
+            WorkPlane plane,
             List<Raw> linked,
             CadConstraintSet set,
             Dictionary<string, CadParameter> variables,
@@ -1014,7 +1104,7 @@ namespace OpenCAD2D
 
             if (points.Count > 0)
             {
-                vector = points[0];
+                vector = plane.Vector(points[0]);
             }
 
             if (handles.Count < 2 || !seenKind)
@@ -1120,15 +1210,17 @@ namespace OpenCAD2D
                         return;
                     }
 
-                    // The library writes the direction of a block's parameter either way along the axis: its points say which it is.
-                    if (set.BlockParameters && (dimKind == CadDimKind.Horizontal || dimKind == CadDimKind.Vertical))
+                    // The library writes the direction of a block's parameter either way along the axis, and AutoCAD 2021 that of
+                    // a distance made under a turned UCS: the points say which it is, the vector where they stand level.
+                    if (dimKind == CadDimKind.Horizontal || dimKind == CadDimKind.Vertical)
                     {
                         double[] p = CachedPlace(linked[0]);
                         double[] q = CachedPlace(linked[1]);
+                        int axis = dimKind == CadDimKind.Horizontal ? 0 : 1;
 
-                        if (p != null && q != null)
+                        if (p != null && q != null && Math.Abs(q[axis] - p[axis]) > Tolerance.Default.EqualPoint)
                         {
-                            direction = (dimKind == CadDimKind.Horizontal ? q[0] - p[0] : q[1] - p[1]) < 0.0 ? -1 : 1;
+                            direction = q[axis] < p[axis] ? -1 : 1;
                         }
                     }
 

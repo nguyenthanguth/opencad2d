@@ -1119,7 +1119,7 @@ A block reference selected gives a loop for each of its objects, as AutoCAD 2021
 open one (a line, an arc, an open polyline) a loop flagged not closed (group 92 = 33, 48 inside a closed one), lines that
 meet ends not being joined into one. Point picking still follows what closes an area. SOLID and a gradient keep the open
 loops beside a closed one and fill the closed ones alone; where nothing is closed they say `Unable to fill the boundary with
-solid.` A pattern takes open loops alone, but one line or one arc by itself says `Unable to hatch the boundary.` A hatch
+solid.` A drawing that holds a colour hatch of open loops alone draws and plots nothing for it. A pattern takes open loops alone, but one line or one arc by itself says `Unable to hatch the boundary.` A hatch
 with an open loop has no area. `recreate Boundary` and HATCHGENERATEBOUNDARY make an open polyline of each open loop.
 HATCHSETBOUNDARY joins the lines of a block that meet ends, as before.
 
@@ -1436,7 +1436,9 @@ found as typed, and `"nofile.dwt": Can't find file.` says it is not there) and `
 the file has no sheet of is passed over, and where none is found `The specified layout(s) were not found in <file>.` is said and the
 question asked again; Enter ends it. The file may be a DWT or DWG (read as a DWG) or a DXF. Each sheet comes as the last tabs, with
 its page settings and everything in it, its own viewport 1 made again, and its layers, linetypes and styles; the layout shown does not change,
-nothing is said, and the whole is one undo step. A sheet takes its own name where the drawing has no layout of that name, else
+nothing is said, and the whole is one undo step. A layer's colour, linetype, lineweight, transparency and plot style for a
+viewport come with the sheet; a drawing with no true colours takes the nearest colour of the index, one of AutoCAD 2000 no
+transparency, and one plotted by colour no plot style. A sheet takes its own name where the drawing has no layout of that name, else
 `Layout3-Plan`: the first N that no layout of the drawing starts with (the numbers AutoCAD 2021 gave: with Layout1, Layout2 and Plan
 there, a second Plan was Layout3-Plan and Layout1 then Layout4-Layout1). SAveas asks `Enter layout to save to template <Layout1>:`
 and `Enter name of output file:` and writes the drawing as a template of that one layout: the other layouts out, model space empty,
@@ -3136,7 +3138,7 @@ Highlight < hides both dialogs and steps through the members on the canvas one a
 [Next/Previous/eXit]:`, Next and Previous going round; eXit or Enter brings Object Grouping back.
 LAYERSTATE shows the Layer States Manager and -LAYER State asks the same on the command line: a state is an XRECORD of
 ACAD_LAYERSTATES, written group for group as AutoCAD 2021 writes it (mask 2047 for every property, group 290 `0` in model space and `1` in paper space, the layers last first
-by handle), restored in the properties its mask holds (creating layers present in the state that are missing from the drawing and applying the properties in the state's mask, such as after `-LAYER stAte Import`, while on an R2000 drawing without true colours or transparency a state entry's true colour leaves the layer's existing colour untouched, matching viewport-override restore), and exported to a .las file AutoCAD 2021 writes to the byte; each
+by handle), restored in the properties its mask holds (creating layers present in the state that are missing from the drawing and applying the properties in the state's mask, such as after `-LAYER stAte Import`, while on an R2000 DXF, which has no true colours (an R2000 DWG has them), a state entry's true colour leaves the layer's existing colour untouched), and exported to a .las file AutoCAD 2021 writes to the byte; each
 run is one undo step. `-LAYER stAte Save` rejects an existing state name (`Layer state "ST1" already exists.`) and asks again for a new name. Saving, renaming, editing or deleting a layer state changes no layer, so the model space is not drawn again (a layout still is); the same holds for a view or its layer snapshot saved, renamed or deleted. With "Apply properties as viewport overrides" ticked while a viewport of a layout is worked
 through, or is the one selected on the paper, Restore leaves the layers alone and writes the state into that viewport:
 a colour, linetype, lineweight, transparency or (in named-plot-style drawings) plot style of the state that is not the layer's own becomes its override there (one
@@ -3745,6 +3747,13 @@ which REFEDIT is made on, returns no transaction), so the prompts and messages a
 AutoCAD 2021's own resource file for it, and the order they come in is the presenter's guess; XFADECTL and REFEDITNAME were probed
 in the console.
 
+The working set is tied as the block is. An associative array of the block is one in the working set: ARRAYEDIT edits it,
+and moving its path writes its items along the path again. A dimension, hatch or leader follows the object of the set it
+is tied to. REFCLOSE Save ties the block's objects the same way, with what was changed; Discard leaves the block as it
+was. A reference inserted scaled has its path arrays without their paths while it is edited, and the block keeps them tied
+when it is saved; what ARRAYEDIT changed of one is saved too, its items along the path, and the same where the path was
+left out of the working set. REFEDIT cannot run in AutoCAD 2021's console, so how AutoCAD ties its working set was not measured.
+
 **An external reference edited in place.** REFEDIT on an INSERT of an external reference works as it does on a block, on
 the objects of the model space of the drawing the reference names (the drawing is only read, and its file is not touched while
 the edit lasts): they are copied into the drawing where the reference draws them, the references of that file draw it without
@@ -3808,7 +3817,7 @@ positive.` below it, its outside diameter `Value must be positive and nonzero.` 
 Layer = No` (Yes once Combine and Layer were answered Yes; AutoCAD 2021 on the machine measured says No and No, UNDOCTL 5, and 13 inside a group) and asks `Enter the number of operations to undo or [Auto/Control/BEgin/End/Mark/Back] <1>:`, saying
 `Requires an integer between 1 and 32767, or option keyword.` to text, 1.5, nought, a negative number and 32768 or more, and
 asking again; Mark puts a mark in the history of steps (clearing pending redo), marks stacking (counted by `UNDOMARKS`), and Back takes the steps back down to the latest mark and
-uses it up, `Mark encountered`, the next Back going to the mark before it; U and `UNDO <N>` also stop at a mark with `Mark encountered` (consuming one mark without undoing earlier steps, and REDO/MREDO restores marks taken back); Back asks `This will undo everything. OK? <Y>` where no
+uses it up, `Mark encountered`, the next Back going to the mark before it; U and `UNDO <N>` also stop at a mark with `Mark encountered` (consuming one mark without undoing earlier steps, and REDO/MREDO restores marks taken back); a mark set between BEgin and End is gone with End; Back asks `This will undo everything. OK? <Y>` where no
 mark is left (`Yes or No, please.` and asked again to anything other than Yes, No or Enter), as it does for a mark whose step an undo has taken back, which is gone. The names of the steps UNDO, U and Back take back stand
 on one line, `LINE LINE` for `UNDO 2`, and `Everything has been undone` follows where it ran out of steps; it is said once, and
 the next U says `Nothing to undo` until REDO puts a step again, and so does Back (it asks `This will undo everything. OK? <Y>` and says `Nothing to undo`). BEgin makes the
@@ -4253,13 +4262,14 @@ from its end, Divide, Align items off, the Vector and Normal tangents, and circl
 items made again from the parameters were equal to AutoCAD's to a millionth). `LIST` and `DBLIST` report associative arrays as `ARRAY` with AutoCAD 2021's Rectangular, Polar and Path property tables rather than `BLOCK REFERENCE`. EXPLODE of an array breaks it into the source (or per-item replacement) objects
 of each non-erased item, put where the item stands, and takes the objects (including any `ACDBASSOCARRAYMODIFYACTIONBODY` actions) out of the network; ERASE does the same; MOVE, ROTATE and SCALE of
 the INSERT keep the array (the matrix of the INSERT that the body keeps follows it). A path array and its path stay tied when both are moved
-(the items are written again on the path where it is), turned or mirrored (the INSERT keeps the turn, and a later change of the path or an
-ARRAYEDIT writes the items on the path where it is); one moved, turned or scaled without its path, or scaled with it, stays an array that
-keeps the curve it had and no path, editable with ARRAYEDIT. AutoCAD 2021 does the same, but for a path array scaled with its path, which it
-keeps tied with its distances scaled. The path curve moved or stretched writes the array again along it (updating `Divide` `ItemSpacing` and growing or shrinking `FillPath` Measure item counts as the curve length changes); COPY and MIRROR make an associative array
+(the items move with it and the INSERT stays), scaled, turned or mirrored (the INSERT keeps the turn, and a later change of the path or an
+ARRAYEDIT writes the items on the path where it is); one moved, turned or scaled without its path stays an array that
+keeps the curve it had and no path, editable with ARRAYEDIT. SCALE of an array scales its spacings, radius and source objects, and its INSERT
+keeps a scale of 1, as AutoCAD 2021 leaves it: items 30 apart scaled by 2 are 60 apart. An array whose items another INSERT draws too, or scaled
+unevenly, is not scaled so. The path curve moved or stretched writes the array again along it (updating `Divide` `ItemSpacing` and growing or shrinking `FillPath` Measure item counts as the curve length changes); COPY and MIRROR make an associative array
 of their own, with blocks of their own, so that a change of the one leaves the other (a copy of a path array alone stores its curve inline in `RowProfile` without a path dependency, staying associative and editable with `ARRAYEDIT`). A path array copied together with its path by COPY, ROTATE with Copy, MIRROR or -ARRAY,
 taken with it into a block by BLOCK, or copied with it by LAYOUT Copy, is
-tied to the copy of the path, as AutoCAD 2021 ties it; BSAVEAS does the same, and a scaled copy keeps no path.
+tied to the copy of the path, as AutoCAD 2021 ties it, a copy made by SCALE with Copy too; BSAVEAS does the same.
 
 Arrays stay associative arrays between drawings: PASTECLIP, PASTEBLOCK and PASTEORIG, INSERT of a file, XREF Bind, WBLOCK and REFEDIT of an external reference bring the array with its parameters, and UNDO and REDO give the
 drawing back as it was. A pasted or written array keeps its new place as a moved one does, and a path array pasted with its path is written again on the pasted path; pasted into a drawing of other units both are scaled, and it keeps the curve and no path. REFEDIT of a block saves an array of the block back tied to
@@ -4368,6 +4378,38 @@ Perpendicular, Parallel, Tangent (honouring `TangentAtIntersection`), Coincident
 the boxes there allow (Fix is listed unchecked in the AutoConstrain tab but is not applied by AUTOCONSTRAIN), within a distance of 0.01 and an angle of 1 degree (the tolerances of the tab), the ones that conflict with
 the others left out; `3 constraint(s) applied to 2 object(s)`. CONSTRAINTSETTINGS shows the dialog (Geometric, Dimensional, AutoConstrain tabs).
 `CONSTRAINTINFER` is kept as AutoCAD keeps it (typed command-line points leave no constraints); `DYNCONSTRAINTMODE` is kept without hiding shown dynamic constraints (`DCDISPLAY` hides them, and `*ADSK_CONSTRAINTS` never plots); `PARAMETERCOPYMODE` controls whether `COPY`/`MIRROR` skips (`0`) or copies (`1`–`4`) dimensional constraints with AutoCAD's fresh parameter naming and remapped references; `CONSTRAINTNAMEFORMAT` (`0` name, `1` value, `2` name and expression) updates all existing dimensional constraints in one undo step when changed; `CONSTRAINTSOLVEMODE` is kept as AutoCAD keeps it; `PARAMETERSSTATUS` is read-only; and `CONSTRAINTRELAX` is read-only at `SETVAR` while writable (`0` or `1`) via AutoLISP `(setvar)`. **Left:** interactive viewport constraint inference under `CONSTRAINTINFER` and selection-time display of hidden dynamic constraints under `DYNCONSTRAINTMODE` are not implemented yet, and constraints refuse the arc segments of polylines (`GCSMOOTH` included).
+
+**Copies.** The constraints of the objects copied go with them, cut to what is copied, with their constraint dimensions: by
+COPY and MIRROR (see `PARAMETERCOPYMODE`), BLOCK, PASTECLIP, PASTEBLOCK, PASTEORIG, WBLOCK, INSERT of a file, BSAVEAS, a
+block taken from another drawing, `entmod` to another space and REFEDIT of an external reference. A line with a horizontal
+constraint and a length d1, pasted beside itself, has both, the length named d2. OOPS, NCOPY and a layout made from a
+template bring none, as AutoCAD 2021. BLOCK and `-INSERT name=file` over a block there is give it the constraints of the new
+objects under their own names, d1 staying d1. A constraint dimension picked for BLOCK without the geometry it measures stays
+in the drawing with its constraint, as AutoCAD 2021 leaves it.
+
+REFEDIT of an external reference saves the constraints under the names and expressions the file had (d1 = Wide*8), whatever
+names the drawing holds. Of two parallel lines with one taken into the edit, both constraints and lengths stay in the file, and
+the line left there moves to meet them; where no place does, the save is refused. The drawing's own constraints stay as they
+are. A reference inserted scaled shows no lengths while it is edited, and the file keeps them. REFEDIT of a block of the
+drawing itself takes its constraints out when it is saved: change such a block with BEDIT.
+
+EXPLODE of a block, and INSERT with `*`, bring the block's constraints into the drawing, as AutoCAD 2021. A block holding a
+length d1 = wide*8, exploded twice beside a parameter wide of 100, gives d1 = wide1*8 and d2 = wide2*8. Fix constraints are
+left out. A reference scaled evenly keeps the geometric constraints; its lengths and their dimensions go, and the names stay
+as user parameters. A reference scaled unevenly brings none. Turned by 90 degrees, Horizontal becomes Vertical. Turned by any
+other angle that is not a multiple of 90, horizontal and vertical constraints and lengths are not brought (AutoCAD keeps them
+along the turned axis, which the presenter cannot hold), and their dimensions stay plain. A block with constraint parameters
+(a dynamic block) brings its geometric constraints only. Several references exploded at once are named in the order they
+stand in the drawing.
+
+AutoCAD keeps a constraint in the axes of the work plane of its group: one made under a turned UCS, or brought by exploding a
+turned block. The presenter reads those into the drawing's axes: a line made horizontal under a UCS turned 90 degrees is a
+Vertical. A drawing where one of them slants in the drawing's axes has its constraints kept and not worked out.
+
+One thing differs from AutoCAD 2021. `entmod` of the space of one object (67 and 410) takes its constraint dimensions along and
+drops the constraints it had with objects left behind; AutoCAD leaves the dimension and the constraints in the first space.
+
+A drawing of AutoCAD 2010 is read and written with the constraint groups of that version.
 
 **What is written.** The constraints of a space live in the associative network of its block record, as AutoCAD 2021 keeps them
 (`ACAD_ASSOCNETWORK` of the block record's extension dictionary): an `ACDBASSOC2DCONSTRAINTGROUP` listing the nodes (the geometry,
@@ -5758,7 +5800,7 @@ error.
 
 A flip that carries the block's base point moves the INSERT, as AutoCAD 2021 moves it: its Door at x 0 flipped about the
 middle of an opening 750 wide stands at x 750, its attributes where they were. Of such an INSERT a flip grip works, and a
-drag of another custom grip is refused on the command line ("set the flip back first"), nothing changed. An associative
+drag of another custom grip is refused on the command line ("set it back first"), nothing changed. An associative
 hatch of the INSERT is not moved with it: its loops are read anew from what the block now draws, as AutoCAD's are, after a
 flip and after a stretch or another value alike. Of a hatch made by picking a point, each loop is the area its point lies
 in then, or the one nearest it, so a hatch in the smaller of two rooms stays there though it becomes the larger. A
@@ -6645,7 +6687,7 @@ the dynamic block's name, not that of the anonymous block the INSERT places.
 MATCHPROP (MA, PAINTER) takes a single pre-selected object as its source object (or writes `Only one entity can be selected as source object.` when two or more objects are pre-selected and asks `Select source object:`), prints the active settings from the `MATCHMODE` system variable (default `262143`, `0x3FFFF`, kept in app settings) with two spaces after the colon (`Current active settings:  Color Layer Ltype Ltscale Lineweight Transparency Thickness PlotStyle Dim Text Hatch Polyline Viewport Table Material Multileader Center object`, listing `PlotStyle` on CTB drawings too as AutoCAD 2021 does), and asks `Select destination object(s) or [Settings]:`, applying each pick immediately so `Settings` can be changed between destination picks while keeping the whole run as one undo step. Each destination object on a locked layer is skipped with `Destination object on a locked layer. Cannot be updated.`. Settings shows the Property Settings dialog, whose check boxes stay synchronised with `MATCHMODE` and
 [`CadCommandSession.MatchProperties`](xref:OpenCAD2D.CadCommandSession.MatchProperties), every one until
 changed: with Layer alone checked (`MATCHMODE = 2`), a red line matched to a line on Steel goes to Steel and stays red. The special
-properties are copied between compatible kinds: a dimension's, leader's or feature control frame's (`TOLERANCE`) dimension style and `DSTYLE` overrides (clearing old overrides and redrawing dimension targets), a `TEXT`'s, `ATTDEF`'s or `MTEXT`'s text style, height and rotation (plus oblique angle, width factor and group `71` backwards/upside-down mirror flags between `TEXT`/`ATTDEF`, and width, attachment, line spacing style/factor and background mask between `MTEXT` objects), a hatch's pattern, angle and scale
+properties are copied between compatible kinds: a dimension's, leader's or feature control frame's (`TOLERANCE`) dimension style and `DSTYLE` overrides (clearing old overrides and redrawing dimension targets), a `TEXT`'s, `ATTDEF`'s or `MTEXT`'s text style, height and rotation (plus oblique angle, width factor and group `71` backwards/upside-down mirror flags between `TEXT`/`ATTDEF`, and width, attachment, line spacing style/factor and background mask between `MTEXT` objects; in a drawing opened from a DXF of AutoCAD 2000 the mask goes only to a text that has one), a hatch's pattern, angle and scale
 or spacing and double, or its gradient (name, angle, shift, tint and colours), the destination keeping its origin, a lightweight or heavy 2D polyline's linetype generation, thickness and constant width (written to the header and every `VERTEX` on heavy 2D polylines, leaving target widths unchanged when the source has varying widths), a
 viewport's scale, display on/off state, shade plot mode and frozen layers (without copying display lock), a table's table style and a multileader's style. Material, Shadow display
 and Center object are greyed in the dialog; Plot style is copied (groups 380 and 390, including `ByLayer`, `ByBlock` and named entries) in a drawing of named plot styles and greyed where plot styles follow
@@ -6788,7 +6830,7 @@ Defpoints and any layer another mapping goes to; the current layer translated aw
 drawing with 40 lines on OLD-WALL and 12 on OLD-DOOR, mapped to WALL (colour 3) and DOOR of a standards file, has the 52 lines
 on WALL and DOOR, WALL green, and neither old layer (with any layout viewport freeze on deleted layers thawed together), in one undo step named LAYTRANS. The log, `plan.log` beside `plan.dxf`,
 says `Layer OLD-WALL translated to layer WALL: 40 objects.`, `Layer WALL created.` and `Layer OLD-WALL deleted.`. A drawing of
-R2000 or older has no true colours or transparency, and those of a mapping are left out. The Manage tab's CAD Standards panel
+R2000 or older has no transparency, and no true colours unless it is an R2000 DWG; those of a mapping are left out. The Manage tab's CAD Standards panel
 has Layer Translator (Configure and Check stay parked). Without a window LAYTRANS says it is the window's dialog.
 [`CadLayerTranslatorRequest`](xref:OpenCAD2D.CadLayerTranslatorRequest) (`Load`, `Map`, `MapSame`,
 `NewLayer`, `Edit`, `Remove`, `Save`, `Translate`, `Settings`) and

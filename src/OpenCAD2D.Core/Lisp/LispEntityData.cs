@@ -1096,7 +1096,122 @@ namespace OpenCAD2D.Lisp
             }
 
             result.AddRange(type == "LWPOLYLINE" ? Polyline(body) : Merge(type, body, true, true));
+
+            if (type == "MULTILEADER")
+            {
+                CompleteMultileader(result);
+            }
+            else if (type == "ACAD_TABLE")
+            {
+                CompleteTable(result);
+            }
+
             return result;
+        }
+
+        // AutoCAD 2021 lists what a leader line keeps of its own after its vertices, whether it keeps anything or not: the type,
+        // colour, linetype, weight, arrowhead size, arrowhead and the flags of which are set. A file older than R2010 holds no
+        // group 270 to 273 and 295, which AutoCAD lists all the same, the MULTILEADER being the same object in every version.
+        private static void CompleteMultileader(List<KeyValuePair<int, object>> groups)
+        {
+            int marker = groups.FindIndex(p => p.Key == 100 && Same(p.Value, "AcDbMLeader"));
+
+            if (marker < 0)
+            {
+                return;
+            }
+
+            bool old = marker + 1 >= groups.Count || groups[marker + 1].Key != 270;
+            var listed = new List<KeyValuePair<int, object>>(groups.Count + 16);
+            bool inLine = false;
+            bool own = false;
+
+            for (int i = 0; i < groups.Count; i++)
+            {
+                KeyValuePair<int, object> pair = groups[i];
+
+                if (pair.Key == 304 && Same(pair.Value, "LEADER_LINE{"))
+                {
+                    inLine = true;
+                    own = false;
+                }
+                else if (inLine && pair.Key == 170)
+                {
+                    own = true;
+                }
+                else if (inLine && pair.Key == 305)
+                {
+                    inLine = false;
+
+                    if (!own)
+                    {
+                        listed.Add(Pair(170, 1));
+                        listed.Add(Pair(92, -1056964608));
+                        listed.Add(Pair(340, new LispEntityName("0")));
+                        listed.Add(Pair(171, -2));
+                        listed.Add(Pair(40, 0.0));
+                        listed.Add(Pair(341, new LispEntityName("0")));
+                        listed.Add(Pair(93, 0));
+                    }
+                }
+
+                // 271 ends each leader, after its lines; 272 and 273 end the context, after its leaders.
+                if (old && pair.Key == 303 && Same(pair.Value, "}"))
+                {
+                    listed.Add(Pair(271, 0));
+                }
+                else if (old && pair.Key == 301 && Same(pair.Value, "}"))
+                {
+                    listed.Add(Pair(272, 9));
+                    listed.Add(Pair(273, 9));
+                }
+
+                listed.Add(pair);
+
+                if (old && i == marker)
+                {
+                    listed.Add(Pair(270, 2));
+                }
+            }
+
+            if (old)
+            {
+                listed.Add(Pair(271, 0));
+                listed.Add(Pair(272, 9));
+                listed.Add(Pair(273, 9));
+                listed.Add(Pair(295, 1));
+            }
+
+            groups.Clear();
+            groups.AddRange(listed);
+        }
+
+        // A table is a block reference, and AutoCAD 2021 lists what every one of them has after its point, with these values
+        // for a table turned, scaled or mirrored as well: its direction is in the table's own group 11.
+        private static void CompleteTable(List<KeyValuePair<int, object>> groups)
+        {
+            int table = groups.FindIndex(p => p.Key == 100 && Same(p.Value, "AcDbTable"));
+
+            if (table < 0 || groups.FindIndex(0, table, p => p.Key == 41) >= 0)
+            {
+                return;
+            }
+
+            groups.InsertRange(
+                table,
+                new[]
+                {
+                    Pair(41, 1.0),
+                    Pair(42, 1.0),
+                    Pair(43, 1.0),
+                    Pair(50, 0.0),
+                    Pair(70, 0),
+                    Pair(71, 0),
+                    Pair(44, 0.0),
+                    Pair(45, 0.0),
+                    Pair(210, new[] { 0.0, 0.0, 1.0 }),
+                }
+            );
         }
 
         // AutoCAD 2021 lists no proxy graphics, the picture (92 or 160, and 310) an entity keeps for programs without its
@@ -2963,7 +3078,10 @@ namespace OpenCAD2D.Lisp
                                 code,
                                 KindOf(code) == Kind.Real
                                     ? Number(degrees && IsAngle(code) ? AngleDegrees(type, code, whole) : whole)
-                                    : whole.ToString(CultureInfo.InvariantCulture)
+                                    // Of an LWPOLYLINE's flags AutoCAD 2021 keeps closed (1) and linetype generation (128).
+                                    : (type == "LWPOLYLINE" && code == 70 ? whole & 129 : whole).ToString(
+                                        CultureInfo.InvariantCulture
+                                    )
                             )
                         );
                         break;
@@ -2985,10 +3103,18 @@ namespace OpenCAD2D.Lisp
             return groups;
         }
 
-        /// <summary>Converts an angle in radians to DXF degrees, wrapping ARC start/end angles (50/51) into <c>[0, 360)</c> as AutoCAD 2021 does.</summary>
+        /// <summary>
+        /// Converts an angle in radians to DXF degrees, wrapping ARC start/end angles (50/51) and the rotation (50) of TEXT, MTEXT,
+        /// ATTDEF, ATTRIB, INSERT and POINT into <c>[0, 360)</c> as AutoCAD 2021 does: 90 radians are listed back as 2.035.
+        /// </summary>
         private static double AngleDegrees(string type, int code, double radians)
         {
-            if (type == "ARC" && (code == 50 || code == 51))
+            bool wraps =
+                type == "ARC"
+                    ? code == 50 || code == 51
+                    : code == 50 && type is "TEXT" or "MTEXT" or "ATTDEF" or "ATTRIB" or "INSERT" or "POINT";
+
+            if (wraps)
             {
                 double wrapped = CadUnits.NormalizeAngle(radians) * 180.0 / Math.PI;
                 return wrapped >= 360.0 ? 0.0 : wrapped;

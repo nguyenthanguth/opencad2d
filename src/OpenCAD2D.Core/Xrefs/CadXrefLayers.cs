@@ -805,7 +805,7 @@ namespace OpenCAD2D
         /// Gives the record of a layer of a reference the properties of the layer of the drawing referenced, those that differ
         /// alone, or says whether any differs (<paramref name="write"/> false). What a drawing of its version holds, as AutoCAD
         /// and GeometryHelper write it: lineweights and plotting from R2000 (including a DXF without <c>$ACADVER</c>), true
-        /// colours and transparency from R2004, and description on every version.
+        /// colours from R2004 and in a DWG of R2000, transparency from R2004, and description on every version.
         /// </summary>
         private static bool Copy(
             DxfDatabase host,
@@ -829,7 +829,7 @@ namespace OpenCAD2D
                 record.ColorIndex = layer.ColorIndex
             );
 
-            if (r2004)
+            if (host.File.TakesTrueColours)
             {
                 Change(ref differs, write, record.TrueColor != layer.TrueColor, () =>
                     record.TrueColor = layer.TrueColor

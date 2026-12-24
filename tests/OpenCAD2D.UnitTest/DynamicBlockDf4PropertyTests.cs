@@ -115,7 +115,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.False(result.Succeeded);
             Assert.Equal(
-                "A flip of the block HINGED has moved its base point, and a grip or an Origin of such an INSERT is not worked out: set the flip back first.",
+                "A flip or a stretch of the block HINGED has moved its base point, and a grip or an Origin of such an INSERT is not worked out: set it back first.",
                 result.Message
             );
             Assert.Equal(before, document.Database.ToText());
@@ -138,7 +138,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(session.StartGripEdit(new[] { new KeyValuePair<string, int>(insert, linear.Index) }));
             session.Feed(new GeoPoint2(linear.Point.X - 100, linear.Point.Y));
 
-            Assert.Contains(session.History, line => line.Contains("set the flip back first."));
+            Assert.Contains(session.History, line => line.Contains("set it back first."));
             Assert.Equal(before, document.Database.ToText());
         }
 

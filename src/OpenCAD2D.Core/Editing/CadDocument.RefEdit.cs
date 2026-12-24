@@ -676,7 +676,7 @@ namespace OpenCAD2D
                             pairs.Add(new RefEditPair(copy.Handle, source.Handle, false));
                         }
 
-                        CadLeaderNotes.TieCopies(copied);
+                        TieAsCopied(s, host.Block, copied);
                     }
 
                     if (pairs.Count == 0)
@@ -1126,7 +1126,10 @@ namespace OpenCAD2D
             CadEditResult result = ApplyEdit(closeName, new[] { closing }, s =>
             {
                 closing.RedrawnHandles.Clear();
-                notes = WriteBack(s.Database, header, save, closing.RedrawnHandles);
+                notes = WriteBack(s, header, save, closing.RedrawnHandles);
+
+                // The constraints on the copies erased go; those of the drawing's own objects in the same space stay.
+                CadConstraints.FollowErased(this, closing.RedrawnHandles, notes);
 
                 if (save && inThisDrawing && s.Database.BlockTable.Has(name))
                 {
@@ -1169,6 +1172,135 @@ namespace OpenCAD2D
             return result;
         }
 
+        // The arrays of the block are tied to what took the places of their INSERTs and paths. One the working set holds as an
+        // array is written as it stands there, so that what the edit changed of it stays. Where the set could not tie it to its
+        // path (a reference scaled, or the path left in the block) and the array was not moved, it is tied there again and its
+        // items follow the path. An array the set does not hold as one keeps the record and the items it had.
+        private void RetieArrays(
+            DxfDatabase database,
+            DxfBlockTableRecord block,
+            List<(string Handle, CadArrays.Record Record, DxfBlockTableRecord Items, GeoTransform3 Placed)> arrays,
+            Dictionary<string, DxfEntity> backs,
+            Dictionary<string, DxfEntity> originals,
+            List<KeyValuePair<DxfEntity, DxfEntity>> saved,
+            HashSet<string> taken
+        )
+        {
+            var copies = saved.ToDictionary(p => p.Key.Handle, p => p.Value, StringComparer.OrdinalIgnoreCase);
+            var held = arrays.ToDictionary(a => a.Handle, a => a, StringComparer.OrdinalIgnoreCase);
+            var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (KeyValuePair<DxfEntity, DxfEntity> pair in saved)
+            {
+                if (
+                    !(pair.Key is DxfBlockReference host && pair.Value is DxfBlockReference insert)
+                    || !(CadArrays.Find(database, host) is CadArrays.Record record)
+                )
+                {
+                    continue;
+                }
+
+                var was = held.Values.FirstOrDefault(a =>
+                    backs.TryGetValue(a.Handle, out DxfEntity back) && back == insert
+                );
+                DxfEntity path = null;
+                bool again = false;
+
+                if (record.PathHandle != null)
+                {
+                    copies.TryGetValue(record.PathHandle, out path);
+                }
+                else if (
+                    was.Record?.PathHandle != null
+                    && !taken.Contains(was.Record.PathHandle)
+                    && insert
+                        .BlockTransform.Multiply(was.Placed.Inverse(Tolerance.Default))
+                        .IsIdentity(Tolerance.Default)
+                )
+                {
+                    // A path taken into the edit has a new object in its place; one left in the block is still there.
+                    if (
+                        !backs.TryGetValue(was.Record.PathHandle, out path)
+                        && originals.TryGetValue(was.Record.PathHandle, out DxfEntity left)
+                        && !left.IsErased
+                    )
+                    {
+                        path = left;
+                    }
+
+                    again = path != null;
+                }
+
+                CadArrays.MoveInto(database, block, host, insert, path as DxfCurve);
+
+                if (again && CadArrays.Find(database, insert) is CadArrays.Record tied)
+                {
+                    CadArrays.FollowPath(this, tied, insert);
+                }
+
+                if (was.Record != null)
+                {
+                    CadArrays.Release(database, was.Record);
+                    written.Add(was.Handle);
+                }
+            }
+
+            foreach ((string handle, CadArrays.Record record, DxfBlockTableRecord items, _) in arrays)
+            {
+                if (written.Contains(handle))
+                {
+                    continue;
+                }
+
+                if (backs.TryGetValue(handle, out DxfEntity back) && back is DxfBlockReference insert)
+                {
+                    DxfEntity path = null;
+
+                    if (record.PathHandle != null)
+                    {
+                        // A path taken into the edit has a new object in its place; one left in the block is still there.
+                        if (
+                            !backs.TryGetValue(record.PathHandle, out path)
+                            && originals.TryGetValue(record.PathHandle, out DxfEntity left)
+                            && !left.IsErased
+                        )
+                        {
+                            path = left;
+                        }
+                    }
+
+                    insert.BlockTableRecord = items;
+                    CadArrays.Retie(this, record, insert, path);
+                }
+                else
+                {
+                    CadArrays.Release(database, record);
+                }
+            }
+        }
+
+        // The ties among objects copied into the working set, or saved back out of it, are made among the copies, as a COPY's
+        // are: an associative dimension and hatch to their objects, a leader to its note, an array to its path.
+        private static void TieAsCopied(
+            CadEditScope s,
+            DxfBlockTableRecord into,
+            IReadOnlyList<KeyValuePair<DxfEntity, DxfEntity>> set
+        )
+        {
+            var copies = set.ToDictionary(p => p.Key.Handle, p => p.Value, StringComparer.OrdinalIgnoreCase);
+            var originals = set.ToDictionary(p => p.Key.Handle, p => p.Key, StringComparer.OrdinalIgnoreCase);
+            DxfEntity Original(string handle) => originals.TryGetValue(handle, out DxfEntity found) ? found : null;
+            CadDimAssociation.TieCopies(copies, Original);
+            CadHatchAssociation.TieCopies(copies, Original);
+            CadLeaderNotes.TieCopies(set);
+            CadArrays.ReassociateCopies(
+                s.Database,
+                into,
+                set.Select(p => p.Key).ToList(),
+                set.Select(p => p.Value).ToList()
+            );
+        }
+
         // An object of the working set put back into the block: a definition goes from the space into it.
         private void AppendBack(DxfDatabase database, DxfBlockTableRecord block, DxfEntity back)
         {
@@ -1191,13 +1323,10 @@ namespace OpenCAD2D
         /// Writes the working set back into the block, or erases its copies, and takes the XRECORD out; run inside the closing edit.
         /// The handles of the copies and objects erased are added to <paramref name="erased"/>, where it is given.
         /// </summary>
-        private List<string> WriteBack(
-            DxfDatabase database,
-            RefEditHeader header,
-            bool save,
-            List<string> erased = null
-        )
+        private List<string> WriteBack(CadEditScope s, RefEditHeader header, bool save, List<string> erased = null)
         {
+            DxfDatabase database = s.Database;
+
             if (!ResolveChain(header.Chain, out List<RefLevel> levels, out string refusal))
             {
                 // Discarding only erases the working-set copies and removes the XRECORD, needing neither the reference nor its file.
@@ -1211,7 +1340,7 @@ namespace OpenCAD2D
 
             if (levels[levels.Count - 1].IsExternal)
             {
-                return WriteBackXref(database, header, levels, save);
+                return WriteBackXref(database, header, levels, save, erased);
             }
 
             DxfBlockTableRecord block = levels[levels.Count - 1].Block;
@@ -1229,7 +1358,11 @@ namespace OpenCAD2D
             var seenHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var stay = new List<DxfEntity>();
             var saved = new List<KeyValuePair<DxfEntity, DxfEntity>>();
-            var arrays = new List<KeyValuePair<string, CadArrays.Record>>();
+            // The arrays the block held, with the block of items and the placing of each, and the copies of the working set
+            // saved back.
+            var arrays =
+                new List<(string Handle, CadArrays.Record Record, DxfBlockTableRecord Items, GeoTransform3 Placed)>();
+            var finished = new List<DxfEntity>();
             var backs = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
 
             // The array the block held is tied to what takes its place once every object is back.
@@ -1237,7 +1370,8 @@ namespace OpenCAD2D
             {
                 if (CadArrays.Find(database, original) is CadArrays.Record record)
                 {
-                    arrays.Add(new KeyValuePair<string, CadArrays.Record>(original.Handle, record));
+                    var insert = (DxfBlockReference)original;
+                    arrays.Add((original.Handle, record, insert.BlockTableRecord, insert.BlockTransform));
                 }
             }
 
@@ -1287,8 +1421,7 @@ namespace OpenCAD2D
                         }
 
                         saved.Add(new KeyValuePair<DxfEntity, DxfEntity>(host, back));
-                        host.Erase();
-                        erased?.Add(host.Handle);
+                        finished.Add(host);
 
                         if (original != null)
                         {
@@ -1313,33 +1446,6 @@ namespace OpenCAD2D
             // The dimensions tied into the INSERTs of the block are tied to what took the places of their objects.
             CadDimAssociation.Rehandle(database, backs);
 
-            foreach (KeyValuePair<string, CadArrays.Record> array in arrays)
-            {
-                if (backs.TryGetValue(array.Key, out DxfEntity back) && back is DxfBlockReference insert)
-                {
-                    DxfEntity path = null;
-
-                    if (array.Value.PathHandle != null)
-                    {
-                        // A path taken into the edit has a new object in its place; one left in the block is still there.
-                        if (
-                            !backs.TryGetValue(array.Value.PathHandle, out path)
-                            && originals.TryGetValue(array.Value.PathHandle, out DxfEntity left)
-                            && !left.IsErased
-                        )
-                        {
-                            path = left;
-                        }
-                    }
-
-                    CadArrays.Retie(this, array.Value, insert, path);
-                }
-                else
-                {
-                    CadArrays.Release(database, array.Value);
-                }
-            }
-
             var made = new List<DxfEntity>();
 
             foreach (DxfEntity added in ObjectsMadeDuringEdit(header, seenHosts))
@@ -1361,22 +1467,34 @@ namespace OpenCAD2D
                 made.Add(added);
             }
 
-            // An array made while the edit was open goes into the block as one, on its path where that went there too.
-            CadArrays.ReassociateCopies(
-                database,
-                block,
-                saved.Select(p => p.Key).ToList(),
-                saved.Select(p => p.Value).ToList()
-            );
+            // What the working set ties is tied among what was saved, before it is erased; an array made while the edit was
+            // open goes into the block as one, on its path where that went there too.
+            var working = new HashSet<DxfEntity>(finished);
+            TieAsCopied(s, block, saved.Where(p => !(p.Key is DxfBlockReference && working.Contains(p.Key))).ToList());
+            if (save)
+            {
+                // The working set could tie an array to its path where the path was taken into it and nothing was scaled.
+                var taken = new HashSet<string>(
+                    ReadRefEditPairs(database, out _).Select(p => p.Original),
+                    StringComparer.OrdinalIgnoreCase
+                );
 
-            foreach (DxfEntity added in made)
+                if (!CadArrays.Rigid(inverse, out _))
+                {
+                    taken.Clear();
+                }
+
+                List<KeyValuePair<DxfEntity, DxfEntity>> set = saved.Where(p => working.Contains(p.Key)).ToList();
+                RetieArrays(database, block, arrays, backs, originals, set, taken);
+            }
+
+            foreach (DxfEntity added in finished.Concat(made))
             {
                 CadArrays.ReleaseOf(database, added);
                 added.Erase();
                 erased?.Add(added.Handle);
             }
 
-            CadLeaderNotes.TieCopies(saved);
             database.NamedObjectsDictionary.Remove(RefEditKey);
             return stay.Count == 0 ? null : new List<string> { CadBodies.Sentence(stay, "saved back") };
         }
@@ -1553,11 +1671,12 @@ namespace OpenCAD2D
                 StringComparer.OrdinalIgnoreCase
             );
             IReadOnlyList<DxfEntity> copies;
+            taken = WithWhatComesAlong(from, taken, host.Block);
 
             // The definitions of the block go into the space, and back when the edit is saved.
             using (CadDefinitionWords.Measuring(s.Document, hostDatabase, taken))
             {
-                copies = from.WblockCloneObjects(taken, host.Block);
+                copies = from.CloneWithConstraints(taken, host.Block, placing, out _);
             }
             var kept = new List<DxfEntity>(copies.Count);
 
@@ -1601,11 +1720,43 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The objects taken with those a copy of them brings along, the dimensions of their constraints and the text of a
+        /// leader, so that each copy is known by the object of the file it stands for and goes back in its place; without the
+        /// constraint dimensions whose geometry is not taken, which stay with it in the file.
+        /// </summary>
+        private static List<DxfEntity> WithWhatComesAlong(
+            DxfDatabase from,
+            List<DxfEntity> taken,
+            DxfBlockTableRecord into
+        )
+        {
+            from.File.ConstraintDimensions(
+                into,
+                taken.Select(e => e.Item).ToList(),
+                out List<DxfItem> dimensions,
+                out HashSet<DxfItem> left
+            );
+            List<DxfEntity> all = left == null ? taken : taken.Where(e => !left.Contains(e.Item)).ToList();
+            var texts = new HashSet<string>(
+                taken.OfType<DxfLeader>().Select(l => l.AnnotationHandle).Where(h => h != null),
+                StringComparer.OrdinalIgnoreCase
+            );
+            texts.ExceptWith(taken.Select(e => e.Handle));
+            return all.Concat((dimensions ?? new List<DxfItem>()).Select(DxfEntity.Of))
+                .Concat(
+                    texts.Count == 0
+                        ? Enumerable.Empty<DxfEntity>()
+                        : from.ModelSpace.Where(e => e.Handle != null && texts.Contains(e.Handle))
+                )
+                .ToList();
+        }
+
+        /// <summary>
         /// Puts each layer the copies stand on onto a layer of its own name, <c>$0$WALL</c> for WALL, the number raised past a
         /// name this drawing's layer table has: a copy of the reference's layer, its colour, linetype (where this drawing has it),
         /// lineweight, switches and plotting. Layer 0 and Defpoints stay as they are; so does a layer of a reference nested in the
-        /// drawing (it has a | in it). The layer the copies brought under its own name is erased where no object stands on it now
-        /// and this drawing had none before.
+        /// drawing (it has a | in it), and AutoCAD's own *ADSK_CONSTRAINTS, whose name no other can hold. The layer the copies
+        /// brought under its own name is erased where no object stands on it now and this drawing had none before.
         /// </summary>
         private static void GiveUniqueLayers(
             DxfDatabase host,
@@ -1624,6 +1775,7 @@ namespace OpenCAD2D
                     own == "0"
                     || string.Equals(own, "Defpoints", StringComparison.OrdinalIgnoreCase)
                     || own.IndexOf('|') >= 0
+                    || own.StartsWith("*", StringComparison.Ordinal)
                 )
                 {
                     continue;
@@ -1718,7 +1870,13 @@ namespace OpenCAD2D
         /// for the session that nothing stands on now with them.
         /// </summary>
         /// <returns>The lines AutoCAD says after it: the symbols added to the file, how many references were updated, that it was reloaded.</returns>
-        private List<string> WriteBackXref(DxfDatabase database, RefEditHeader header, List<RefLevel> levels, bool save)
+        private List<string> WriteBackXref(
+            DxfDatabase database,
+            RefEditHeader header,
+            List<RefLevel> levels,
+            bool save,
+            List<string> erased
+        )
         {
             RefLevel last = levels[levels.Count - 1];
             List<RefEditPair> pairs = ReadRefEditPairs(database, out _);
@@ -1789,24 +1947,9 @@ namespace OpenCAD2D
                     }
 
                     GeoTransform3 inverse = BackFrom(placing);
-                    IReadOnlyList<DxfEntity> copies =
-                        hostEntities.Count == 0
-                            ? Array.Empty<DxfEntity>()
-                            : database.WblockCloneObjects(hostEntities, file.ModelSpace);
 
-                    foreach (DxfEntity copy in copies)
-                    {
-                        if (copy.IsResident)
-                        {
-                            copy.TransformBy(inverse);
-                            (copy as DxfDimension)?.TransformDimAssoc(inverse);
-                        }
-                    }
-
-                    notes.AddRange(hostEntities.Count == 0 ? Array.Empty<string>() : file.CopyWarnings);
-                    CadArrays.FollowCopies(file, copies);
-                    GiveOwnNames(file, copies, before);
-                    notes.AddRange(AddedSymbolLines(file, before));
+                    // The constraints of the file come out first: an original erased would take them all along.
+                    CadConstraintSet constraints = CadConstraints.TakeOut(file);
 
                     foreach (RefEditPair pair in pairs)
                     {
@@ -1821,6 +1964,41 @@ namespace OpenCAD2D
                             original.Erase();
                         }
                     }
+
+                    IReadOnlyList<DxfEntity> brought = Array.Empty<DxfEntity>();
+                    IReadOnlyList<DxfEntity> copies =
+                        hostEntities.Count == 0
+                            ? Array.Empty<DxfEntity>()
+                            : database.CloneWithConstraints(hostEntities, file.ModelSpace, inverse, out brought);
+
+                    foreach (DxfEntity copy in copies.Concat(brought))
+                    {
+                        if (copy.IsResident)
+                        {
+                            copy.TransformBy(inverse);
+                            (copy as DxfDimension)?.TransformDimAssoc(inverse);
+                        }
+                    }
+
+                    notes.AddRange(hostEntities.Count == 0 ? Array.Empty<string>() : file.CopyWarnings);
+                    CadArrays.FollowCopies(file, copies);
+                    GiveOwnNames(file, copies.Concat(brought).ToList(), before);
+                    notes.AddRange(AddedSymbolLines(file, before));
+
+                    if (constraints != null)
+                    {
+                        // The copies of a drawing older than R2000 held none, and scaled copies no lengths.
+                        bool held = database.File.Supports(1015);
+                        double scale = placing.Transform(new GeoVector3(1.0, 0.0, 0.0)).Length;
+                        CadConstraints.PutBack(
+                            this,
+                            file,
+                            constraints,
+                            CopiesOf(pairs, originals, hostEntities, copies),
+                            held,
+                            held && Math.Abs(scale - 1.0) <= 1E-9
+                        );
+                    }
                 }
 
                 ThrowIfDryRun();
@@ -1830,6 +2008,7 @@ namespace OpenCAD2D
                 {
                     CadArrays.ReleaseOf(database, host);
                     host.Erase();
+                    erased?.Add(host.Handle);
                 }
 
                 string name = header.Name;
@@ -1851,7 +2030,7 @@ namespace OpenCAD2D
             }
             else
             {
-                return DiscardRefEdit(database, header);
+                return DiscardRefEdit(database, header, erased);
             }
 
             ErasePassingLayers(database, header);
@@ -2594,8 +2773,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The layers an edit with unique names made, <c>$0$WALL</c> and the like, that no object stands on once the copies are
-        /// gone, are erased: those the table gave a handle past the first the session gave.
+        /// The layers an edit with unique names made, <c>$0$WALL</c> and the like and that of dynamic constraint dimensions, that no
+        /// object stands on once the copies are gone, are erased: those the table gave a handle past the first the session gave.
         /// </summary>
         private static void ErasePassingLayers(DxfDatabase database, RefEditHeader header)
         {
@@ -2615,7 +2794,7 @@ namespace OpenCAD2D
                         out ulong made
                     )
                     && made >= header.FirstNewHandle
-                    && OwnNameOf(layer.Name) != null
+                    && (OwnNameOf(layer.Name) != null || layer.Name.StartsWith("*", StringComparison.Ordinal))
                 )
                 {
                     try
@@ -2682,6 +2861,34 @@ namespace OpenCAD2D
                 records.Cast<DxfSymbolTableRecord>().Select(r => r.Name),
                 StringComparer.OrdinalIgnoreCase
             );
+
+        /// <summary>What stands in the file for each of its objects that was in the working set, by the handle it had; null for one that is gone.</summary>
+        private static Dictionary<string, DxfEntity> CopiesOf(
+            List<RefEditPair> pairs,
+            Dictionary<string, DxfEntity> originals,
+            List<DxfEntity> hosts,
+            IReadOnlyList<DxfEntity> copies
+        )
+        {
+            var made = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < copies.Count; i++)
+            {
+                made[hosts[i].Handle] = copies[i].IsResident ? copies[i] : null;
+            }
+
+            var standing = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (RefEditPair pair in pairs.Where(p => originals.ContainsKey(p.Original)))
+            {
+                standing[pair.Original] =
+                    !pair.Released && pair.Host != null && made.TryGetValue(pair.Host, out DxfEntity copy)
+                        ? copy
+                        : null;
+            }
+
+            return standing;
+        }
 
         /// <summary>
         /// Turns the names the copies stand on in the file into the file's own: the layer, linetype, text style, dimension style

@@ -375,8 +375,9 @@ namespace OpenCAD2D
         /// Gives each viewport cloned the overrides of layers its original has: the colour, linetype, lineweight, transparency and
         /// plot style a layer keeps for a viewport by the viewport's handle, which the clone, given a handle of its own, would
         /// otherwise show without. A layer of the same name in the drawing the copy is in is given them; a linetype or plot style
-        /// that drawing has not is left out. Where the viewports are moved and not copied (<paramref name="moved"/>), the
-        /// overrides of the originals, which are taken out of the drawing, are taken out too.
+        /// that drawing has not is left out, as are a transparency in one of R2000 and a plot style in one plotted by colour.
+        /// Where the viewports are moved and not copied (<paramref name="moved"/>), the overrides of the originals, which are
+        /// taken out of the drawing, are taken out too.
         /// </summary>
         /// <param name="from">The drawing the originals are in.</param>
         /// <param name="to">The drawing the copies are in.</param>
@@ -414,7 +415,11 @@ namespace OpenCAD2D
 
                         if (was.IsColorOverridden)
                         {
-                            now.Color = was.Color;
+                            // The nearest colour of the index in a drawing that takes no true ones.
+                            now.Color =
+                                !was.Color.IsByColor || to.File.TakesTrueColours
+                                    ? was.Color
+                                    : DxfColor.FromColorIndex(DxfColorMethod.ByAci, was.Color.ColorIndex);
                         }
 
                         if (was.IsLinetypeOverridden && to.LinetypeTable.Has(was.Linetype))
@@ -427,13 +432,15 @@ namespace OpenCAD2D
                             now.LineWeight = was.LineWeight;
                         }
 
-                        if (was.IsTransparencyOverridden)
+                        // A drawing of R2000 has no transparency, one plotted by colour no plot style.
+                        if (was.IsTransparencyOverridden && to.File.Supports(1018))
                         {
                             now.Transparency = was.Transparency;
                         }
 
                         if (
                             was.IsPlotStyleOverridden
+                            && !to.PlotStyleMode
                             && to.PlotStyleNameDictionary != null
                             && to.PlotStyleNameDictionary.Contains(was.PlotStyleName)
                         )

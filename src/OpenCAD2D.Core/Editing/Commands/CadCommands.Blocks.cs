@@ -751,6 +751,8 @@ namespace OpenCAD2D
                 c.Write("No objects selected.");
             }
 
+            LeaveLoneConstraintDimensions(c, handles);
+
             var planned = new List<CadEditRecord>
             {
                 new CadEditRecord(
@@ -806,6 +808,9 @@ namespace OpenCAD2D
                         old.Erase();
                     }
 
+                    // The constraints of the old objects go with them; left behind, they would take those of the new along.
+                    DxfBlockConstraints.Release(record);
+
                     // Those of its DWG that are not read are of the old definition too.
                     s.Database.DropUnreadOf(record);
                     record.Origin = origin;
@@ -838,17 +843,19 @@ namespace OpenCAD2D
                 if (entities.Count > 0)
                 {
                     IReadOnlyList<DxfEntity> copies;
-
-                    using (CadDefinitionWords.Measuring(s.Document, s.Database, entities))
-                    {
-                        copies = s.Database.WblockCloneObjects(entities, record);
-                    }
+                    IReadOnlyList<DxfEntity> brought;
 
                     // The block is defined from the base point, in the axes of the UCS: its objects moved and turned back.
                     GeoTransform3 into = placing?.Inverse(c.Session.Tolerance);
+
+                    using (CadDefinitionWords.Measuring(s.Document, s.Database, entities))
+                    {
+                        copies = s.Database.CloneWithConstraints(entities, record, into, out brought);
+                    }
+
                     bool turns = Turns(into, c.Session.Tolerance);
 
-                    foreach (DxfEntity copy in copies)
+                    foreach (DxfEntity copy in copies.Concat(brought))
                     {
                         GiveOwnPicture(s.Document, copy, turns);
 
@@ -917,6 +924,30 @@ namespace OpenCAD2D
             }
 
             return result.Succeeded;
+        }
+
+        /// <summary>
+        /// Takes out of the objects a block is made of each constraint dimension whose geometry is not among them: no copy of it
+        /// goes into the block, and AutoCAD 2021 leaves it in the drawing with its constraint.
+        /// </summary>
+        private static void LeaveLoneConstraintDimensions(CadCommandContext c, List<string> handles)
+        {
+            if (!CadConstraints.HoldsAny(c.Database))
+            {
+                return;
+            }
+
+            c.Database.File.ConstraintDimensions(
+                c.Space.Block,
+                handles.Select(h => c.Document.FindEntity(h).Item).ToList(),
+                out _,
+                out HashSet<DxfItem> left
+            );
+
+            if (left != null && left.Count > 0)
+            {
+                handles.RemoveAll(h => left.Contains(c.Document.FindEntity(h).Item));
+            }
         }
 
         /// <summary>Sets a value of a block where it differs, leaving it out where the drawing's version holds none of it.</summary>
@@ -1872,6 +1903,8 @@ namespace OpenCAD2D
                 old.Erase();
             }
 
+            DxfBlockConstraints.Release(record);
+
             List<DxfEntity> source = from == null ? other.ModelSpace.ToList() : from.ToList();
             DxfUnits units = from == null ? other.Insunits : from.Units;
             record.Origin = from == null ? other.Insbase : from.Origin;
@@ -1879,7 +1912,7 @@ namespace OpenCAD2D
 
             if (source.Count > 0)
             {
-                CadBodies.CloneLeavingOut(other, source, record);
+                CadBodies.CloneLeavingOut(other, source, record, null, out _);
             }
         }
 
@@ -2489,6 +2522,7 @@ namespace OpenCAD2D
                 CadLeaderNotes.PointToNone(pieces);
                 CadTableEditor.ScaleStyledWords(insert, pieces);
                 pieces = CadConstructionGeometry.Exploded(insert, pieces);
+                CadConstraints.Exploding held = CadConstraints.ReadExploded(s.Database, insert, ref pieces);
 
                 foreach (DxfEntity piece in pieces)
                 {
@@ -2497,6 +2531,11 @@ namespace OpenCAD2D
                 }
 
                 insert.Erase();
+                if (held != null)
+                {
+                    CadConstraints.WriteExploded(s, space, new[] { held });
+                }
+
                 RedrawExplodedDimensions(s.Database, explodedDimensions);
             });
 
@@ -3331,23 +3370,30 @@ namespace OpenCAD2D
                         if (entities.Count > 0)
                         {
                             IReadOnlyList<DxfEntity> copies;
+                            IReadOnlyList<DxfEntity> brought;
+
+                            // In the axes of the UCS, as a block made of them is, the base point at the origin.
+                            GeoTransform3 move =
+                                placing != null ? placing.Inverse(c.Session.Tolerance)
+                                : shift.X != 0.0 || shift.Y != 0.0 || shift.Z != 0.0 ? GeoTransform3.Translation(shift)
+                                : null;
 
                             // The definitions of a block written go into model space.
                             using (CadDefinitionWords.Measuring(c.Document, target, entities))
                             {
-                                copies = CadBodies.CloneLeavingOut(c.Database, entities, target.ModelSpace);
+                                copies = CadBodies.CloneLeavingOut(
+                                    c.Database,
+                                    entities,
+                                    target.ModelSpace,
+                                    move,
+                                    out brought
+                                );
                                 notWritten = target.CopyWarnings;
                             }
 
-                            if (placing != null || shift.X != 0.0 || shift.Y != 0.0 || shift.Z != 0.0)
+                            if (move != null)
                             {
-                                // In the axes of the UCS, as a block made of them is, the base point at the origin.
-                                GeoTransform3 move =
-                                    placing != null
-                                        ? placing.Inverse(c.Session.Tolerance)
-                                        : GeoTransform3.Translation(shift);
-
-                                foreach (DxfEntity copy in copies)
+                                foreach (DxfEntity copy in copies.Concat(brought))
                                 {
                                     TurnCopy(copy, move);
                                 }

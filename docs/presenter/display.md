@@ -646,7 +646,9 @@ reaches past the words) and the Fill Color, Use drawing background color or a co
 and the colour are greyed while the mask is off, the colour while the drawing's background is used; a factor outside 1.0 to
 5.0 is refused and its box marked. OK shows the mask in the editor at once and writes it with the words when the editor
 closes (group 90 flags 1 and 2, 45 the factor, 63 and 421 the colour), one undo step of the drawing; a mask left off takes
-the flags out and keeps the rest of the record. The mask is public as
+the flags out and keeps the rest of the record. A drawing opened from a DXF of AutoCAD 2000 changes and takes off the mask
+a text has, and gives a text without one none: TEXTEDIT and MTEXT say `A DXF older than R2004 (AC1018) has no background of
+an MTEXT.` and write the words. The mask is public as
 [`CadMTextMask`](xref:OpenCAD2D.CadMTextMask).
 
 The Symbol menu of the Insert panel has AutoCAD 2021's twenty-one items in its order: Degrees `%%d`, Plus/Minus `%%p`,

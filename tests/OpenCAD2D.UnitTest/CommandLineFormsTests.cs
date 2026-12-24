@@ -683,6 +683,117 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void MinusLayout_Template_IntoAnR2000Dxf_GivesALayersTrueColourInAViewportAsTheNearestOfTheIndex()
+        {
+            DxfDatabase template = CadTemplate.CreateMetric();
+            template.LayerTable.Add(new DxfLayerTableRecord { Name = "WALL", ColorIndex = 3 });
+            var layout = new DxfLayout { LayoutName = "Title" };
+            layout.AddToLayoutDictionary(template, null);
+            layout.Initialize();
+            var viewport = new DxfViewport
+            {
+                CenterPoint = new GeoPoint3(100, 100, 0),
+                Width = 80,
+                Height = 80,
+            };
+            layout.BlockTableRecord.AppendEntity(viewport);
+            template.LayerTable["WALL"].GetViewportOverrides(viewport).Color = DxfColor.FromRgb(255, 0, 0);
+            string file = Path.Combine(_folder, "override.dxf");
+            template.Save(file);
+            CadDocument document = CadDocument.From(new DxfDatabase("AC1015"), "old.dxf");
+            document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "WALL", ColorIndex = 5 });
+
+            Run(Start(document, "-LAYOUT", "T", file, "Title"), "-LAYOUT");
+
+            DxfViewport made = document
+                .Spaces.Single(sp => sp.Name == "Title")
+                .Block.OfType<DxfViewport>()
+                .Single(v => Math.Abs(v.Width - 80) < 1E-9);
+            DxfColor there = document.Database.LayerTable["WALL"].GetViewportOverrides(made).Color;
+            Assert.True(there.IsByAci);
+            Assert.Equal(1, there.ColorIndex);
+        }
+
+        [Fact]
+        public void MinusLayout_Template_IntoAnR2000Drawing_LeavesOutALayersTransparencyInAViewport()
+        {
+            DxfDatabase template = WithAnOverride(
+                "seethrough.dxf",
+                _ => { },
+                o =>
+                {
+                    o.Transparency = new DxfTransparency(127);
+                    o.LineWeight = DxfLineWeight.LineWeight050;
+                }
+            );
+            CadDocument document = CadDocument.From(new DxfDatabase("AC1015"), "old.dxf");
+            document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "WALL", ColorIndex = 5 });
+
+            Run(Start(document, "-LAYOUT", "T", Path.Combine(_folder, "seethrough.dxf"), "Title"), "-LAYOUT");
+
+            DxfLayerViewportProperties there = OverrideOfTitle(document);
+            Assert.False(there.IsTransparencyOverridden);
+            Assert.Equal(DxfLineWeight.LineWeight050, there.LineWeight);
+        }
+
+        [Fact]
+        public void MinusLayout_Template_IntoADrawingPlottedByColour_LeavesOutALayersPlotStyleInAViewport()
+        {
+            WithAnOverride(
+                "named.dxf",
+                db => db.SetHeader("$PSTYLEMODE", new DxfTypedValue(290, "0")),
+                o =>
+                {
+                    o.PlotStyleName = "Normal";
+                    o.LineWeight = DxfLineWeight.LineWeight050;
+                }
+            );
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "colour.dxf");
+            Assert.True(document.Database.PlotStyleMode);
+            document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "WALL", ColorIndex = 5 });
+
+            Run(Start(document, "-LAYOUT", "T", Path.Combine(_folder, "named.dxf"), "Title"), "-LAYOUT");
+
+            DxfLayerViewportProperties there = OverrideOfTitle(document);
+            Assert.False(there.IsPlotStyleOverridden);
+            Assert.Equal(DxfLineWeight.LineWeight050, there.LineWeight);
+        }
+
+        /// <summary>A template saved in the folder: a layout "Title" with a viewport 80 x 80 that overrides properties of the layer WALL.</summary>
+        private DxfDatabase WithAnOverride(
+            string name,
+            Action<DxfDatabase> header,
+            Action<DxfLayerViewportProperties> set
+        )
+        {
+            DxfDatabase template = CadTemplate.CreateMetric();
+            header(template);
+            template.LayerTable.Add(new DxfLayerTableRecord { Name = "WALL", ColorIndex = 3 });
+            var layout = new DxfLayout { LayoutName = "Title" };
+            layout.AddToLayoutDictionary(template, null);
+            layout.Initialize();
+            var viewport = new DxfViewport
+            {
+                CenterPoint = new GeoPoint3(100, 100, 0),
+                Width = 80,
+                Height = 80,
+            };
+            layout.BlockTableRecord.AppendEntity(viewport);
+            set(template.LayerTable["WALL"].GetViewportOverrides(viewport));
+            template.Save(Path.Combine(_folder, name));
+            return template;
+        }
+
+        private static DxfLayerViewportProperties OverrideOfTitle(CadDocument document)
+        {
+            DxfViewport made = document
+                .Spaces.Single(sp => sp.Name == "Title")
+                .Block.OfType<DxfViewport>()
+                .Single(v => Math.Abs(v.Width - 80) < 1E-9);
+            return document.Database.LayerTable["WALL"].GetViewportOverrides(made);
+        }
+
+        [Fact]
         public void MinusLayout_Template_NamesALayoutTheDrawingHasLayoutNDashName_AndTakesWildCardsAndCommas()
         {
             string file = TemplateFile("tpl1.dxf");

@@ -91,7 +91,10 @@ namespace OpenCAD2D.UnitTest
         [InlineData("MIRROR")]
         [InlineData("ROTATE")]
         [InlineData("ROTATE COPY")]
-        public void APathArrayTurnedOrMirroredWithItsPath_IsEditedOnThePathWhereItIs(string command)
+        [InlineData("SCALE")]
+        [InlineData("SCALE COPY")]
+        [InlineData("ALIGN")]
+        public void APathArrayTurnedScaledOrMirroredWithItsPath_IsEditedOnThePathWhereItIs(string command)
         {
             CadDocument document = OnPath();
             CadCommandSession session = Session(document);
@@ -103,6 +106,18 @@ namespace OpenCAD2D.UnitTest
             else if (command == "ROTATE")
             {
                 Run(session, "ROTATE", Every(document), Enter, P(300, 0), "35");
+            }
+            else if (command == "SCALE")
+            {
+                Run(session, "SCALE", Every(document), Enter, P(300, 0), "2");
+            }
+            else if (command == "SCALE COPY")
+            {
+                Run(session, "SCALE", Every(document), Enter, P(300, 0), "C", "2");
+            }
+            else if (command == "ALIGN")
+            {
+                Run(session, "ALIGN", Every(document), Enter, P(0, 0), P(50, 60), P(100, 0), P(50, 360), Enter, "Y");
             }
             else
             {
@@ -173,12 +188,11 @@ namespace OpenCAD2D.UnitTest
         [InlineData("MOVE")]
         [InlineData("ROTATE")]
         [InlineData("SCALE")]
-        [InlineData("SCALE BOTH")]
-        public void APathArrayMovedAlone_OrScaled_StaysAnArrayWithoutItsPath(string command)
+        public void APathArrayTransformedAlone_StaysAnArrayWithoutItsPath(string command)
         {
             CadDocument document = OnPath();
             string array = LastArray(document.ModelSpace.Block).Handle;
-            string[] what = command == "SCALE BOTH" ? Every(document) : new[] { array };
+            string[] what = { array };
             List<GeoPoint3> before = Starts(LastArray(document.ModelSpace.Block));
             GeoTransform3 by;
 
@@ -203,6 +217,7 @@ namespace OpenCAD2D.UnitTest
             Assert.NotNull(record);
             Assert.Null(record.PathHandle);
             Assert.Equal(Said(before.Select(p => by.Transform(p))), Said(Starts(insert)));
+            Assert.Equal(1.0, insert.ScaleFactors.X, 9);
 
             // Written again it draws the same, and the path moved leaves it.
             Run(
@@ -213,8 +228,115 @@ namespace OpenCAD2D.UnitTest
                 P(0, 0),
                 P(9, 9)
             );
-            Run(Session(document), "ARRAYEDIT", new[] { insert.Handle }, "I", "30", "8", "X");
+            string spacing = command == "SCALE" ? "60" : "30";
+            Run(Session(document), "ARRAYEDIT", new[] { insert.Handle }, "I", spacing, "8", "X");
             Assert.Equal(Said(before.Select(p => by.Transform(p))), Said(Starts(insert)));
+        }
+
+        [Fact]
+        public void APathArrayScaledWithAPathAConstraintHolds_LiesOnThePathAsTheConstraintLeavesIt()
+        {
+            var db = new DxfDatabase("AC1027");
+            var item = new DxfLine(new GeoPoint3(0, 50, 0), new GeoPoint3(10, 50, 0));
+            var path = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(200, 0, 0));
+            db.ModelSpace.AppendEntity(item);
+            db.ModelSpace.AppendEntity(path);
+            CadDocument document = CadDocument.From(db, "held.dxf");
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "DCHORIZONTAL", P(0, 0), P(200, 0), P(100, -20), Enter);
+            Run(session, "ARRAYPATH", new[] { item.Handle }, Enter, P(20, 0), "B", P(0, 50), "I", "30", Enter, Enter);
+
+            Assert.Single(document.ModelSpace.Block.OfType<DxfDimension>(), d => !d.IsErased);
+
+            Run(session, "SCALE", Every(document), Enter, P(100, -100), "0.5");
+
+            DxfBlockReference array = LastArray(document.ModelSpace.Block);
+            DxfLine held = document.ModelSpace.Block.OfType<DxfLine>().Single(l => !l.IsErased);
+            Assert.Equal(200.0, held.StartPoint.DistanceTo(held.EndPoint), 6);
+            Assert.All(Starts(array), p => Assert.InRange(held.GetClosestPointTo(p, false).DistanceTo(p), 0.0, 1E-6));
+            // The first item starts where the path does.
+            Assert.Equal(
+                0.0,
+                Starts(array).Min(p => p.DistanceTo(new GeoPoint3(held.StartPoint.X, held.StartPoint.Y, 0))),
+                6
+            );
+            CadAssocArray read = CadArrays.TryRead(document, array.Handle);
+            Assert.Equal(15.0, read.Spacing, 6);
+            Assert.Equal(200.0, Assert.IsType<DxfLine>(read.Path).Length, 6);
+        }
+
+        [Theory]
+        [InlineData("MOVE")]
+        [InlineData("COPY")]
+        [InlineData("ROTATE")]
+        [InlineData("MIRROR")]
+        [InlineData("SCALE")]
+        [InlineData("SCALE COPY")]
+        [InlineData("SCALE ALONE")]
+        public void AnArrayTransformed_IsUndoneToTheRecordsOfBefore_AndRedone(string command)
+        {
+            CadDocument document = OnPath();
+            string before = document.Database.ToText();
+            string[] every = Every(document);
+
+            switch (command)
+            {
+                case "MOVE":
+                    Run(Session(document), "MOVE", every, Enter, P(0, 0), P(70, 30));
+                    break;
+                case "COPY":
+                    Run(Session(document), "COPY", every, Enter, P(0, 0), P(70, 30), Enter);
+                    break;
+                case "ROTATE":
+                    Run(Session(document), "ROTATE", every, Enter, P(0, 0), "35");
+                    break;
+                case "MIRROR":
+                    Run(Session(document), "MIRROR", every, Enter, P(0, -100), P(100, -90), "Y");
+                    break;
+                case "SCALE":
+                    Run(Session(document), "SCALE", every, Enter, P(0, 0), "2");
+                    break;
+                case "SCALE COPY":
+                    Run(Session(document), "SCALE", every, Enter, P(0, 0), "C", "2");
+                    break;
+                default:
+                    Run(
+                        Session(document),
+                        "SCALE",
+                        new[] { LastArray(document.ModelSpace.Block).Handle },
+                        Enter,
+                        P(0, 0),
+                        "2"
+                    );
+                    break;
+            }
+
+            string after = document.Database.ToText();
+            Assert.NotEqual(before, after);
+
+            Assert.True(document.Undo());
+            Assert.Equal(before, document.Database.ToText());
+            Assert.True(document.Redo());
+            Assert.Equal(after, document.Database.ToText());
+        }
+
+        [Fact]
+        public void APathArrayScaledAsACopy_LeavesTheFirstWithItsOwnPathAndSpacing()
+        {
+            CadDocument document = OnPath();
+            DxfBlockTableRecord model = document.ModelSpace.Block;
+            string first = LastArray(model).Handle;
+            string path = LastPath(model).Handle;
+            string stood = Said(Starts(LastArray(model)));
+
+            Run(Session(document), "SCALE", Every(document), Enter, P(0, 0), "C", "2");
+
+            var insert = (DxfBlockReference)document.FindEntity(first);
+            Assert.Equal(path, CadArrays.Find(document.Database, insert).PathHandle);
+            Assert.Equal(stood, Said(Starts(insert)));
+            Assert.Equal(30.0, CadArrays.TryRead(document, first).Spacing, 9);
+            Assert.Equal(60.0, CadArrays.TryRead(document, LastArray(model).Handle).Spacing, 9);
         }
 
         [Fact]

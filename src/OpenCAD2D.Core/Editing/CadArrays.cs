@@ -315,7 +315,7 @@ namespace OpenCAD2D
 
             bool r2010 = CadCenterMarks.IsR2010(database);
             DxfItem network = CadCenterMarks.EnsureNetwork(database, space, out _);
-            int index = CadCenterMarks.ActionsOf(network).Count + 1;
+            int index = CadCenterMarks.HighestIndex(network) + 1;
 
             // The action and body first and empty, so that what they own can name them; written whole at the end.
             DxfItem action = file.AddObject("ACDBASSOCACTION", null, b =>
@@ -792,7 +792,7 @@ namespace OpenCAD2D
             {
                 // As AutoCAD 2021 keeps it: the curve of the drawing where it is while the array is tied to it, else in the
                 // frame of the INSERT.
-                Edge(g, dependency == null ? array.Path : array.PathEntity ?? array.Path);
+                Edge(g, dependency == null ? array.Path : array.PathBefore ?? array.PathEntity ?? array.Path);
             }
             else
             {

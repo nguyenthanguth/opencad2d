@@ -493,7 +493,8 @@ namespace OpenCAD2D
                             mtext.LineSpacingFactor = spacing;
                         }
 
-                        if (mtext.Item.File.Supports(1018))
+                        // A DXF of R2000 changes and sets off a mask the text has, and gives no new one.
+                        if (mtext.BackgroundFill || mtext.Item.File.TakesTrueColours)
                         {
                             CadMTextMask mask = CadMTextMask.Of(sourceMText);
 

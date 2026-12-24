@@ -1733,6 +1733,14 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            // A list of common properties alone, with no (100 . "AcDbEntity"), is answered and changes nothing on the kinds of
+            // entity that came after R12: AutoCAD 2021 gives the list for (entmod (list (cons -1 spline) '(62 . 2))) and leaves the
+            // spline's colour, where it recolours a LINE, a CIRCLE or an INSERT so.
+            if (NeedsEntityMarker(item.Type) && given.TrueForAll(p => IsCommonGroup(p.Key)))
+            {
+                return list;
+            }
+
             // A multiline attribute's lines are changed apart from the attribute: their groups repeat its codes.
             List<KeyValuePair<int, object>> givenLines = null;
             var head = new List<KeyValuePair<int, object>>(given);
@@ -2003,9 +2011,11 @@ namespace OpenCAD2D.Lisp
                             file.SetExtensionDictionary(target.Item, null);
                         }
 
-                        IReadOnlyList<DxfEntity> copies = s.Database.WblockCloneObjects(
+                        IReadOnlyList<DxfEntity> copies = s.Database.CloneWithConstraints(
                             new[] { target },
-                            targetSpace.Block
+                            targetSpace.Block,
+                            null,
+                            out IReadOnlyList<DxfEntity> brought
                         );
 
                         if (copies.Count == 0 || string.IsNullOrEmpty(copies[0].Handle) || copies[0].IsErased)
@@ -2021,6 +2031,11 @@ namespace OpenCAD2D.Lisp
 
                         DxfEntity copy = copies[0];
                         s.Added(targetSpace, copy);
+
+                        foreach (DxfEntity came in brought)
+                        {
+                            s.Added(targetSpace, came);
+                        }
 
                         if (keptExtension != null)
                         {
@@ -2081,6 +2096,35 @@ namespace OpenCAD2D.Lisp
 
             return null;
         }
+
+        // The kinds after R12 measured so; a symbol table record or an object, which entmod takes too, is none of them.
+        private static bool NeedsEntityMarker(string type) =>
+            type
+                is "LWPOLYLINE"
+                    or "MTEXT"
+                    or "SPLINE"
+                    or "ELLIPSE"
+                    or "XLINE"
+                    or "RAY"
+                    or "MLINE"
+                    or "HATCH"
+                    or "WIPEOUT"
+                    or "LEADER"
+                    or "REGION"
+                    or "3DSOLID"
+                    or "BODY"
+                    or "MULTILEADER"
+                    or "ACAD_TABLE"
+                    or "TOLERANCE"
+                    or "IMAGE"
+                    or "HELIX"
+                    or "MESH"
+                    or "LIGHT"
+                    or "PLANESURFACE";
+
+        // The name, type and handle of a list and the properties every entity has: no 100 among them.
+        private static bool IsCommonGroup(int code) =>
+            code is -1 or 0 or 5 or 6 or 8 or 48 or 60 or 62 or 370 or 420 or 430 or 440;
 
         /// <summary>Whether any group 0 in <paramref name="given"/> matches <paramref name="itemType"/> (or none is given).</summary>
         private static bool MatchesItemType(List<KeyValuePair<int, object>> given, string itemType)
@@ -2243,7 +2287,7 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// Normalizes ELLIPSE end parameter 42 into [41, 41 + 2π] on <c>entmod</c> as AutoCAD 2021 does
+        /// Normalizes ELLIPSE end parameter 42 into [41, 41 + 2π] on <c>entmake</c> and <c>entmod</c> as AutoCAD 2021 does
         /// (07-edge-cases.txt [ell-after], probe2.txt [r29-*]): rejects zero-span (|42 - 41| &lt; 1e-6),
         /// shifts 42 &lt; 41 upward by whole multiples of 2π, and clamps 42 &gt; 41 + 2π to 41 + 2π.
         /// </summary>
@@ -3035,9 +3079,9 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            // The parameters of an ellipse's arc are angles of one turn: AutoCAD makes none of a list whose 41 or 42 is outside 0 to
-            // 2 pi (l2p pc: (41 5.0, 42 8.0), (41 1.0, 42 20.0) and (41 -1.0, 42 1.0) are all nil).
-            if (type == "ELLIPSE" && !groups.TrueForAll(p => (p.Key != 41 && p.Key != 42) || InOneTurn(p.Value)))
+            // AutoCAD 2021 keeps the start of an ellipse's arc as given, 90 radians as 90, and brings the end to within one turn
+            // above it, as entmod does; an arc of no sweep it does not make.
+            if (type == "ELLIPSE" && !NormalizeEllipseParameters(new List<KeyValuePair<int, object>>(), groups))
             {
                 return null;
             }
@@ -3220,16 +3264,6 @@ namespace OpenCAD2D.Lisp
             }
 
             return cursor == idx98;
-        }
-
-        /// <summary>Whether the parameter of an ellipse's arc is in one turn, 0 to 2 pi.</summary>
-        private static bool InOneTurn(object value)
-        {
-            double angle =
-                value is double real ? real
-                : value is int whole ? whole
-                : double.NaN;
-            return angle >= -1E-9 && angle <= 2.0 * Math.PI + 1E-9;
         }
 
         /// <summary>
@@ -3874,7 +3908,7 @@ namespace OpenCAD2D.Lisp
 
             double Scale(int code) => RealOf(groups, code, 1.0);
 
-            double rotation = RealOf(groups, 50, 0.0);
+            double rotation = CadUnits.NormalizeAngle(RealOf(groups, 50, 0.0));
             return (s, block, space) =>
             {
                 EnsureLayer(s.Document, layer);

@@ -4,11 +4,55 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** `UNDO Back` inside one AutoLISP routine no longer takes back what the routine made before `UNDO Mark`: after
+`entmake`, `(command "_.UNDO" "_M")`, `entmake` and `(command "_.UNDO" "_B")` the first object stays. `UNDO BEgin` and
+`vla-StartUndoMark` part what follows from what came before, also after U has gone back to the start of a group still open.
+One U takes a change forms made right after a mark together with the mark, unless `UNDO BEgin` stands between them, and a
+mark set inside a group is gone with `UNDO End`, as AutoCAD 2021 does.
+
+**CHANGED.** `entmod` of a list of common properties alone, without `(100 . "AcDbEntity")`, changes nothing on an
+LWPOLYLINE, MTEXT, SPLINE, MULTILEADER, table and the other kinds that came after R12, as in AutoCAD 2021.
+
+**CHANGED.** `entmake` makes an ELLIPSE whose `41` or `42` lies outside 0 to 2 pi, as AutoCAD 2021 does: the start is kept
+and the end brought to within one turn above it, and an arc of no sweep is `nil`.
+
+**FIXED.** `entmake` and `entmod` wrap the rotation of a TEXT, MTEXT, attribute, INSERT or POINT into one turn and keep
+only flags 1 and 128 of an LWPOLYLINE; `entget` lists a MULTILEADER's leader line settings (and `270` to `295` of one
+read from a drawing older than R2010) and a table's block reference groups, as AutoCAD 2021 does.
+
+**FIXED.** A DWG of AutoCAD 2000 opens with the true colours, colour book names, gradients and MTEXT background masks AutoCAD 2021 keeps in it as data, and saves them so again; it opened with the nearest index colours and solid fills. Layers of such a drawing take true colours, by hand, from a layer state, a layer translation, DesignCenter or a reference, and for one viewport. A drawing opened from a DXF of AutoCAD 2000 still takes index colours only.
+
+**FIXED.** EXPLODE of a block, and INSERT with `*`, bring the block's 2D constraints into the drawing as AutoCAD 2021 does; they were dropped. A reference turned by other than a multiple of 90 degrees still leaves out its horizontal and vertical ones. A dynamic block with constraint parameters brings its geometric ones.
+
+**FIXED.** 2D constraints made in AutoCAD under a turned UCS, or by exploding a turned block, are read in the drawing's axes: a vertical line read as Horizontal, which the next edit would have turned flat, distances were refused as slanting, and a horizontal or vertical distance could be measured to the far side, moving the line it measured. Those that slant in the drawing's axes are kept and not worked out.
+
+**FIXED.** SCALE and ALIGN of an associative array scale its spacings, radius and source objects as AutoCAD 2021 does, and leave its INSERT unscaled; a path array scaled with its path, or copied by SCALE with Copy, stays tied to it, where it lost it.
+
+**FIXED.** REFEDIT of a block keeps its associative arrays, dimensions and hatches tied while it is edited and after it is saved: an array in the working set was a plain block reference, and a dimension or hatch of the block was left tied to nothing by a save.
+
+**FIXED.** In a drawing opened from a DXF of AutoCAD 2000, the mask behind an MTEXT is set off in Properties, and MATCHPROP
+changes or takes it off too. That drawing gives a text without a mask no new one: Properties, TEXTEDIT and MTEXT say so.
+A layout of a template or of another drawing, with a layer's colour, transparency or plot style set for a viewport, is now
+copied into a drawing that cannot keep it: the colour as the nearest of the index, the transparency (none in AutoCAD 2000)
+and the plot style (none in a drawing plotted by colour) left out.
+
 **FIXED.** True colours and colour book names of table cells and table styles are kept in a DWG of every version; they were lost on saving.
 
 **FIXED.** Drawings with an empty 3D solid, or with a constraint dimension in a block, open in AutoCAD 2021 after being saved here in an older version; AutoCAD refused some of these files. An empty solid an older version cannot hold is left out, and the command line says so.
 
 **FIXED.** A multiline attribute moved, copied, turned or saved in an older version stands where AutoCAD 2021 puts it, and keeps its position lock and width factor. A multileader keeps its setting to extend the leader to the text.
+
+**FIXED.** A SOLID or gradient hatch whose loops are all open draws and plots nothing, as AutoCAD 2021; it was filled as if the lines closed.
+
+**FIXED.** 2D constraints go with the objects copied: BLOCK, PASTECLIP, PASTEBLOCK, PASTEORIG, WBLOCK and INSERT of a file, as in AutoCAD 2021, and BSAVEAS, a block taken from another drawing and `entmod` to another space bring them with their constraint dimensions, and UNDO takes them back. A line with a horizontal constraint and a length d1, pasted beside itself, has both, the length named d2; they were left behind. A block defined again, by BLOCK or `-INSERT name=file`, holds those of its new objects.
+
+**FIXED.** REFEDIT of an external reference keeps the 2D constraints of the file, also where only some of the constrained objects are edited, under the names and expressions they had; a save took them all out. A reference whose lengths are dynamic, as they are made, can be edited: it was refused.
+
+**FIXED.** AutoCAD 2021 opens the DXF of a drawing with a dynamic constraint dimension in a block; it discarded the file with `Invalid Block Name:*D2`.
+
+**FIXED.** 2D constraints of a drawing of AutoCAD 2010 are read, and written as that version holds them: they were refused as of an older layout, and AutoCAD 2021 discarded a DXF of that version the app had put constraints in.
+
+**FIXED.** Changing a constraint of a drawing in which AutoCAD had erased one no longer loses them all.
 
 **FIXED.** Dynamic blocks of a drawing saved in AutoCAD 2000 to 2007 are dynamic blocks again, under their own names, in the app, Python and MCP: they were plain blocks named `*U1`. Saved in such a version, the drawing keeps them as AutoCAD 2021 does. A property whose name ends in a space, as `Width `, is listed as AutoCAD lists it and is set by its name with or without the space.
 
@@ -75,6 +119,7 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **NEW.** BATTORDER in the Block Editor: the order of the attribute definitions, which INSERT asks the values in.
 - **NEW.** Ctrl tapped while INSERT drags a dynamic block takes the insertion point to the block's next cycling grip.
 - **CHANGED.** BACTION writes `Specify selection set for action` before `Select objects:`, and the value sets of an XY parameter ask for the horizontal and the vertical set type, as AutoCAD 2021's.
+
 **FIXED.** An MTEXT with a frame width or in columns breaks its lines beside a `~.` stack (DIMTALN) as AutoCAD 2021 does, as if the halves had not moved to their separators. At height 2.5 and width 11.25, `AA BB \S111.1~.1.111; CC DD \S2~.111.1; EE` stands in four lines 20.2 high, as with `^` stacks, where it stood 21.2 high.
 
 - **FIXED.** A DXF that AutoCAD 2021 refuses for what it lacks, such as a table, a handle, or a layer or style that is named and not there, opens there once saved here: of 142 such files 136 open after a save, 3 before. A save that puts something in says so (SAVE, QSAVE, SAVEAS, and the MCP `save`, in `leftOut`); opening a drawing, and copying it to read back, put nothing in.
@@ -178,7 +223,6 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **NEW.** The Properties of a TEXT and an attribute definition have Text alignment X, Y and Z, Upside down and Backward. For a justified text Position is read only and Text alignment moves it; for one justified Left it is the other way round; Aligned and Fit have both.
 - **CHANGED.** `CadPropertyEditor.Set` (and what drives it, MCP's and Python's property calls) refuses `Position X`, `Y` and `Z` of a justified text, where it moved it: set `Text alignment X`, `Y` or `Z`.
 - **FIXED.** Arrow size of a leader in Properties moves the vertex at the end of the hook line, and Type set to Spline takes the hook line out (Straight puts it back), as AutoCAD 2021 does (measured): only the override was written, and group 72.
-- **NEW.** The ribbon has an **Express Tools** tab between Plugins and Settings, as AutoCAD 2021's: Explode Attributes, Replace Block, Copy Nested Objects, Count Blocks, Modify Text (Explode, Rotate, Justify), Convert to Mtext, Auto Number, Copy Multiple, Flatten Objects, List Viewport Scale, Command Aliases and System Variables. ALIASEDIT now runs with no drawing open too.
 - **FIXED.** Properties on annotative objects, as AutoCAD 2021 (measured). An annotative multileader's Justify and attachment rows change the current annotation scale, and Text height, Arrowhead Size, Landing distance and Landing gap every scale at its own size (a Text height of 5 is 5 at 1:1 and 10 at 1:2); all of them changed the default scale alone. An annotative hatch's Type, Pattern name, Angle, Scale, Spacing, Double and Origin are written at every scale, so the canvas shows them; they changed nothing drawn. Position of an annotative TEXT and Text position and Text rotation of an annotative dimension change the current scale alone. A TEXT, MTEXT or dimension given a style that is not annotative, and a TEXT, MTEXT or multileader given Annotative No, stops being annotative and is left as the current scale shows it; a multileader given such a style is left as its default scale shows it. Words placed on a dimension at a scale stay there when it stops being annotative. The overall scale rows of annotative multileaders and dimensions are read only.
 - **FIXED.** Justify, Text alignment X and Y, Rotation and JUSTIFYTEXT of an annotative TEXT of several scales change the current annotation scale alone, as AutoCAD 2021 does (measured): at 1:2, "Plate 10" of paper height 2.5 from (30, 100) justified Right is held by (30, 100) there, and stays at (10, 100) at 1:1. Its Contents, text height, Upside down, Backward, Width factor, Obliquing and Style (by Properties, CHANGE or `edit_text`) hold the words of the current scale by their point again. It is not made Aligned or Fit, as in AutoCAD.
 - **FIXED.** Justify of a multileader leaves its words where they are and moves the point they are held by, as AutoCAD 2021 (measured); the words moved over their leader.
