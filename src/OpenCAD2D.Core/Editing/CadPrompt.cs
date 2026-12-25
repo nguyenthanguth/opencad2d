@@ -115,6 +115,19 @@ namespace OpenCAD2D
         /// <summary>Whether a deferred TAN takes a line too, as a circle touches one (CIRCLE 2P and 3P, not LINE).</summary>
         internal bool DeferredTangentTakesLines { get; private set; }
 
+        /// <summary>
+        /// Whether the point asked only says which object is touched, after <c>_tan</c> or at Ttr's prompts, so that no running
+        /// object snap moves it: AutoCAD 2021 takes none there.
+        /// </summary>
+        internal bool TouchesOnly { get; private set; }
+
+        /// <summary>Marks this point prompt as taking an object to touch (<see cref="TouchesOnly"/>).</summary>
+        internal CadPrompt Touching()
+        {
+            TouchesOnly = true;
+            return this;
+        }
+
         /// <summary>Marks this point prompt as supporting deferred Perpendicular/Tangent snap.</summary>
         internal CadPrompt WithDeferredSnap(bool tangentTakesLines = false)
         {

@@ -75,13 +75,14 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The objects of a drawing copied as the clipboard holds them: a DXF of the drawing's version with copies of them and
-        /// what they need, its base point the point given or the lower left corner of their extents, and the words of the
-        /// TEXTs and MTEXTs among them as plain text, one a line.
+        /// what they need, its base point the point given or the lower left corner of their extents, at the height given, and the
+        /// words of the TEXTs and MTEXTs among them as plain text, one a line.
         /// </summary>
         internal static CadClipboardData CopyToClipboard(
             CadDocument document,
             IReadOnlyList<string> handles,
-            GeoPoint2? basePoint
+            GeoPoint3? basePoint,
+            double baseElevation = 0.0
         )
         {
             var entities = new List<DxfEntity>();
@@ -143,8 +144,9 @@ namespace OpenCAD2D
             }
 
             document.Database.CloneWithConstraints(entities, into, null, out _);
-            GeoPoint2 corner = basePoint ?? (box.IsEmpty ? GeoPoint2.Origin : new GeoPoint2(box.Min.X, box.Min.Y));
-            fragment.Insbase = new GeoPoint3(corner.X, corner.Y, 0.0);
+            // COPYCLIP's base point is on the plane of the UCS, which a paste at no height takes to that of its own.
+            fragment.Insbase = basePoint
+                ?? (box.IsEmpty ? GeoPoint3.Origin : new GeoPoint3(box.Min.X, box.Min.Y, baseElevation));
             string plain = words.Count == 0 ? null : string.Join("\r\n", words);
             return new CadClipboardData(
                 fragment.ToText(),
@@ -168,7 +170,7 @@ namespace OpenCAD2D
         /// <summary>COPYCLIP, CUTCLIP and COPYBASE: the base point first for COPYBASE, then the objects, as AutoCAD asks them.</summary>
         private static IEnumerable<CadPrompt> Copying(CadCommandContext c, bool cut, bool askBase)
         {
-            GeoPoint2? basePoint = null;
+            GeoPoint3? basePoint = null;
 
             if (askBase)
             {
@@ -179,7 +181,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                basePoint = c.Input.Point;
+                basePoint = InputPoint3(c);
             }
 
             foreach (CadPrompt prompt in c.SelectObjects())
@@ -196,16 +198,15 @@ namespace OpenCAD2D
 
             // The objects are written to the Clipboard as a drawing of their own: a wblock of the selection, which deep clones it.
             IReadOnlyList<string> copied = c.Selected;
-            GeoPoint3 corner = basePoint.HasValue
-                ? new GeoPoint3(basePoint.Value.X, basePoint.Value.Y, 0.0)
-                : GeoPoint3.Origin;
+            GeoPoint3 corner = basePoint ?? GeoPoint3.Origin;
             c.Session.RaiseWblockNotice();
             c.Session.RaiseDeepCloneBegins(copied, true);
             c.Session.RaiseWblockBegins(CadWriteBlockSource.Objects, null, null, copied, corner);
 
             try
             {
-                data = CopyToClipboard(c.Document, copied, basePoint);
+                // The base point is on the plane of the UCS, which a paste takes to that of its own.
+                data = CopyToClipboard(c.Document, copied, basePoint, c.Session.Ucs.Origin.Z);
 
                 if (data != null)
                 {
@@ -416,6 +417,7 @@ namespace OpenCAD2D
             bool scaled = Math.Abs(unitScale - 1.0) > 1E-9;
             GeoPoint2 at = new GeoPoint2(basePoint.X * unitScale, basePoint.Y * unitScale);
             double elevation = DrawingElevation(c);
+            bool heightGiven = false;
 
             if (mode == PasteMode.Original)
             {
@@ -453,6 +455,7 @@ namespace OpenCAD2D
 
                 at = c.Input.Point;
                 elevation = PointElevation(c);
+                heightGiven = c.Input.TypedZ != null || c.Input.Snap != null;
             }
 
             List<DxfEntity> held = Held(fragment);
@@ -482,44 +485,21 @@ namespace OpenCAD2D
 
             if (mode == PasteMode.Block)
             {
-                string pasted = null;
-                IReadOnlyList<string> leftOut = Array.Empty<string>();
-                CadEditResult placed = c.Apply(null, s =>
-                {
-                    string name = FreeBlockName(s.Database, data.Drawing);
-                    pasted = name;
-                    DxfBlockTableRecord block;
-
-                    using (CadDefinitionWords.Measuring(c.Document, s.Database, fragment.ModelSpace))
-                    {
-                        block = s.Database.Insert(name, fragment, true);
-                        leftOut = s.Database.CopyWarnings;
-                    }
-                    var insert = new DxfBlockReference(P3(at, elevation), block);
-                    Current(c, insert);
-
-                    if (scaled)
-                    {
-                        insert.ScaleFactors = new GeoVector3(unitScale, unitScale, unitScale);
-                    }
-
-                    s.Append(c.Space, insert);
-                });
-                c.Session.RaiseDeepCloneEnds(null, null, placed.Succeeded);
-                c.Session.RaiseInsertEnds(pasted, null, placed.Succeeded);
-
-                if (placed.Succeeded)
-                {
-                    SayLeftOut(c, leftOut);
-                }
-
+                PlaceAsBlock(c, data.Drawing, fragment, at, elevation, unitScale);
                 yield break;
             }
 
+            // A base point with a height (COPYBASE, AutoCAD's clipboard) is put at the insertion point, at the elevation if that
+            // has no height. One at Z 0 is put on the plane of the UCS there, so that the objects stay at their heights above it.
+            double height = heightGiven || Math.Abs(basePoint.Z) > 1E-12 ? elevation : c.Session.Ucs.Origin.Z;
             var move =
                 mode == PasteMode.Original
                     ? new GeoVector3(0.0, 0.0, 0.0)
-                    : new GeoVector3(at.X - basePoint.X * unitScale, at.Y - basePoint.Y * unitScale, 0.0);
+                    : new GeoVector3(
+                        at.X - basePoint.X * unitScale,
+                        at.Y - basePoint.Y * unitScale,
+                        height - basePoint.Z * unitScale
+                    );
             bool told = c.Session.HearsDeepClone;
             var made = told ? new List<string>() : null;
             IReadOnlyList<string> notPasted = Array.Empty<string>();
@@ -542,7 +522,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                bool moved = Math.Abs(move.X) > 1E-12 || Math.Abs(move.Y) > 1E-12;
+                bool moved = Math.Abs(move.X) > 1E-12 || Math.Abs(move.Y) > 1E-12 || Math.Abs(move.Z) > 1E-12;
                 GeoTransform3 transform = null;
 
                 if (scaled && moved)
@@ -609,6 +589,82 @@ namespace OpenCAD2D
                 SayLeftOut(c, notPasted);
                 CadBodies.Say(c, left, "pasted", true);
             }
+        }
+
+        /// <summary>A block of the objects of a clipboard's drawing, named after them, put into the drawing with its base point at a point, as PASTEBLOCK puts one.</summary>
+        private static void PlaceAsBlock(
+            CadCommandContext c,
+            string drawing,
+            DxfDatabase fragment,
+            GeoPoint2 at,
+            double elevation,
+            double unitScale
+        )
+        {
+            string pasted = null;
+            IReadOnlyList<string> leftOut = Array.Empty<string>();
+            CadEditResult placed = c.Apply(null, s =>
+            {
+                string name = FreeBlockName(s.Database, drawing);
+                pasted = name;
+                DxfBlockTableRecord block;
+
+                using (CadDefinitionWords.Measuring(c.Document, s.Database, fragment.ModelSpace))
+                {
+                    block = s.Database.Insert(name, fragment, true);
+                    leftOut = s.Database.CopyWarnings;
+                }
+                var insert = new DxfBlockReference(P3(at, elevation), block);
+                Current(c, insert);
+
+                if (Math.Abs(unitScale - 1.0) > 1E-9)
+                {
+                    insert.ScaleFactors = new GeoVector3(unitScale, unitScale, unitScale);
+                }
+
+                s.Append(c.Space, insert);
+            });
+            c.Session.RaiseDeepCloneEnds(null, null, placed.Succeeded);
+            c.Session.RaiseInsertEnds(pasted, null, placed.Succeeded);
+
+            if (placed.Succeeded)
+            {
+                SayLeftOut(c, leftOut);
+            }
+        }
+
+        /// <summary>
+        /// Paste as Block of a drag's menu: the objects selected, those on locked layers too as COPYCLIP takes them, copied
+        /// with the point pressed as their base and put as a block at the point the button was let go at; the Clipboard is
+        /// left alone.
+        /// </summary>
+        internal static IEnumerable<CadPrompt> DragAsBlock(CadCommandContext c, GeoPoint2 from, GeoPoint2 to)
+        {
+            foreach (CadPrompt prompt in c.SelectObjectsIncludingLocked())
+            {
+                yield return prompt;
+            }
+
+            double elevation = DrawingElevation(c);
+            CadClipboardData data = CopyToClipboard(c.Document, c.Selected, P3(from, elevation));
+
+            if (data == null)
+            {
+                yield break;
+            }
+
+            DxfDatabase fragment = DxfDatabase.Parse(data.Drawing);
+
+            if (Held(fragment).Exists(e => e is DxfViewport))
+            {
+                c.Write("Viewports cannot be pasted as a block: PASTECLIP pastes them in a layout.");
+                yield break;
+            }
+
+            c.Session.RaiseInsertBegins(null, null);
+            c.Session.RaiseDeepCloneBegins(null);
+            c.Session.RaiseInsertOther();
+            PlaceAsBlock(c, data.Drawing, fragment, to, elevation, 1.0);
         }
 
         /// <summary>

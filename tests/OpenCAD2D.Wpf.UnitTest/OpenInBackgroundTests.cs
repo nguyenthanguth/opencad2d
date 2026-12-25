@@ -176,7 +176,9 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     Assert.Equal(new[] { "a.dxf", "c.dxf" }, Opened(model));
                     Assert.Equal("c.dxf", model.Title);
-                    Assert.Contains(model.History, l => l.StartsWith("Cannot open b.dwg", StringComparison.Ordinal));
+                    Assert.Contains(model.HistorySince(0), l =>
+                        l.StartsWith("Cannot open b.dwg", StringComparison.Ordinal)
+                    );
                 }
             });
         }
@@ -249,9 +251,11 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         /// <summary>The titles of the drawings opened, in the order they were opened.</summary>
+        // Each drawing keeps its own lines: these are read from all that were written.
         private static string[] Opened(MainViewModel model) =>
             model
-                .History.Where(l => l.StartsWith("Opened ", StringComparison.Ordinal))
+                .HistorySince(0)
+                .Where(l => l.StartsWith("Opened ", StringComparison.Ordinal))
                 .Select(l => l.Substring("Opened ".Length, l.IndexOf(':') - "Opened ".Length))
                 .ToArray();
 

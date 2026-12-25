@@ -665,7 +665,7 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            IReadOnlyList<DxfTypedValue> groups = item.Groups;
+            IReadOnlyList<DxfTypedValue> groups = ListedGroups(session.Document, item);
             List<KeyValuePair<int, object>> pairs = LispEntityData.Read(groups, item.Type);
 
             if (item.Type == "BLOCK")
@@ -1502,7 +1502,6 @@ namespace OpenCAD2D.Lisp
             }
 
             session.OpenLispStep();
-            session.HoldLispStep();
             CadEditResult result = session.Apply(
                 "ERASE",
                 new[] { new CadEditRecord(CadEditRecordKind.Erased, handle) },
@@ -1616,7 +1615,6 @@ namespace OpenCAD2D.Lisp
 
             string made = null;
             session.OpenLispStep();
-            session.HoldLispStep();
             CadEditResult result = session.Apply("ERASE", null, s =>
             {
                 foreach (DxfEntity copy in fragment.WblockCloneObjects(held, space.Block))
@@ -1796,6 +1794,16 @@ namespace OpenCAD2D.Lisp
                 return list;
             }
 
+            // With xdata and no marker, the xdata alone is taken: (-1 . spline) (62 . 1) (-3 ...) leaves the spline's colour.
+            if (
+                NeedsEntityMarker(item.Type)
+                && given.Exists(p => p.Key == -3)
+                && given.TrueForAll(p => p.Key == -3 || IsCommonGroup(p.Key))
+            )
+            {
+                given = given.FindAll(p => p.Key is -3 or -1 or 0 or 5);
+            }
+
             // A multiline attribute's lines are changed apart from the attribute: their groups repeat its codes.
             List<KeyValuePair<int, object>> givenLines = null;
             var head = new List<KeyValuePair<int, object>>(given);
@@ -1810,7 +1818,7 @@ namespace OpenCAD2D.Lisp
                 givenLines = TakeLines(item.Type, head);
             }
 
-            List<KeyValuePair<int, object>> record = LispEntityData.Read(item.Groups, item.Type);
+            List<KeyValuePair<int, object>> record = LispEntityData.Read(ListedGroups(document, item), item.Type);
             List<KeyValuePair<int, object>> heldLines = TakeLines(item.Type, record);
 
             if (heldLines != null && givenLines == null)
@@ -1870,7 +1878,7 @@ namespace OpenCAD2D.Lisp
                 List<KeyValuePair<int, object>> whole = Listed(
                     document,
                     item,
-                    LispEntityData.Read(item.Groups, item.Type)
+                    LispEntityData.Read(ListedGroups(document, item), item.Type)
                 );
                 listedLines = TakeLines(item.Type, whole);
 
@@ -1940,7 +1948,6 @@ namespace OpenCAD2D.Lisp
             CadSpace targetSpace = owner == null && !inBlock ? TargetSpaceOf(document, handle, given) : null;
             string failure = null;
             session.OpenLispStep();
-            session.HoldLispStep();
             // An entity of a block definition draws through the references to the block: only they are drawn again, as REFCLOSE
             // draws them, and no space is drawn whole. A block named by no space of the file is drawn again whole, as before.
             string blockName = inBlock ? (owner ?? item).Space?.Block?.Name : null;
@@ -2008,6 +2015,19 @@ namespace OpenCAD2D.Lisp
                     if (lines != null)
                     {
                         written.AddRange(lines);
+                    }
+
+                    written = WrittenGroups(
+                        s.Document,
+                        target.Item,
+                        LispEntityData.ToGroups(target.Item.Type, recordBefore),
+                        written
+                    );
+
+                    if (written == null)
+                    {
+                        failure = "The table's cells cannot be written in this version.";
+                        return;
                     }
 
                     target.Item.File.ReplaceTail(target.Item, 0, written);
@@ -2149,7 +2169,9 @@ namespace OpenCAD2D.Lisp
         // (100 . "AcDbEntity") alone is no list of the entity. With no marker an entity with a body of its own takes the groups
         // every entity has and xdata, not a transparency (440) nor any other group; a DIMENSION takes none of 41, 42, 44, 45,
         // 71, 72 and 280, and none with a marker given twice. With no marker an entity of a kind that came after R12 takes no
-        // xdata beside groups of its own, and one of the older kinds no plot style (390) (console, 2026-12-25).
+        // xdata beside groups of its own, and one of the older kinds no plot style (390) (console, 2026-12-25). With markers, a
+        // SPLINE, LWPOLYLINE, MTEXT, ELLIPSE, RAY, XLINE or ATTDEF takes none of them twice, and no xdata where fewer than two
+        // different ones are given (console, 2026-12-26).
         private static bool RefusedByMarkers(string type, List<KeyValuePair<int, object>> given)
         {
             if (type == "VIEWPORT")
@@ -2162,6 +2184,11 @@ namespace OpenCAD2D.Lisp
             if (given.Exists(p => p.Key == 100))
             {
                 if (type == "DIMENSION" && HasRepeatedMarker(given))
+                {
+                    return true;
+                }
+
+                if (TakesMarkersOnce(type) && RefusedByMarkersGiven(given))
                 {
                     return true;
                 }
@@ -2188,6 +2215,20 @@ namespace OpenCAD2D.Lisp
 
             return given.Exists(p => p.Key == 390)
                 || (type == "DIMENSION" && given.Exists(p => p.Key is 41 or 42 or 44 or 45 or 71 or 72 or 280));
+        }
+
+        private static bool TakesMarkersOnce(string type) =>
+            type is "SPLINE" or "LWPOLYLINE" or "MTEXT" or "ELLIPSE" or "RAY" or "XLINE" or "ATTDEF";
+
+        // A marker given twice, or xdata beside fewer than two different markers. The lines of a multiline attribute, from
+        // 101 on, have markers of their own.
+        private static bool RefusedByMarkersGiven(List<KeyValuePair<int, object>> given)
+        {
+            int lines = given.FindIndex(p => p.Key == 101);
+            List<KeyValuePair<int, object>> own = lines < 0 ? given : given.GetRange(0, lines);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool twice = own.Exists(p => p.Key == 100 && p.Value is string marker && !seen.Add(marker));
+            return twice || (seen.Count < 2 && given.Exists(p => p.Key == -3));
         }
 
         private static bool HasRepeatedMarker(List<KeyValuePair<int, object>> given)
@@ -3259,7 +3300,6 @@ namespace OpenCAD2D.Lisp
 
             CadSpace space = target;
             session.OpenLispStep();
-            session.HoldLispStep();
             Placement place = prepare();
 
             if (place == null || !Put(session, space, place, out DxfEntity created))
@@ -3709,10 +3749,19 @@ namespace OpenCAD2D.Lisp
                 groups.Insert(0, new KeyValuePair<int, object>(6, celtype));
             }
 
-            short cecolor = database.Cecolor.ColorIndex;
+            DxfColor current = database.CurrentColor;
+            short cecolor = current.ColorIndex;
 
             if (!trueColorGiven && !colourGiven && cecolor >= 0 && cecolor <= 255)
             {
+                if (current.IsByColor)
+                {
+                    groups.Insert(
+                        0,
+                        new KeyValuePair<int, object>(420, (current.Red << 16) | (current.Green << 8) | current.Blue)
+                    );
+                }
+
                 groups.Insert(0, new KeyValuePair<int, object>(62, (int)cecolor));
             }
         }

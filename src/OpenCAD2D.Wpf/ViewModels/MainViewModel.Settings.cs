@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Windows.Input;
 using GeometryHelper;
+using GeometryHelper.Dxf;
 using OpenCAD2D.Plugins;
 
 namespace OpenCAD2D.Wpf
@@ -846,6 +847,12 @@ namespace OpenCAD2D.Wpf
                 lastAutosave = now;
             }
 
+            // As AutoCAD 2021 writes it for its own timed save.
+            foreach (string copy in written)
+            {
+                Say("Automatic save to " + copy + " ...");
+            }
+
             return written;
         }
 
@@ -862,7 +869,8 @@ namespace OpenCAD2D.Wpf
         /// A drawing with a command running, with a reference edited in place (its file would hold the working set's copies, as
         /// <see cref="SaveAs(string)"/> refuses), with the Block Editor open (its copy would hold uncommitted block edits, as
         /// <see cref="Save()"/> refuses; logged when skipped), or with nothing changed since its last copy, is left for the next
-        /// time; so are all of them while a sheet set publish runs. When any due drawing is skipped, the window's autosave clock
+        /// time, but that of a command waiting in a drawing not shown is written as it stood before the command, the command left
+        /// as it is; so are all of them while a sheet set publish runs. When any due drawing is skipped, the window's autosave clock
         /// is not restarted so the next 1-minute check writes it once the reason ends. A copy this run wrote is removed when the
         /// drawing is saved or closed, as AutoCAD removes its .sv$ file.
         /// </summary>
@@ -881,6 +889,24 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         /// <returns>The copies written.</returns>
         public IReadOnlyList<string> AutosaveBeforeEnd() => RunAutosave(out _, true);
+
+        /// <summary>
+        /// Writes an autosave copy: of <paramref name="before"/> where given, else of the drawing as it stands, a viewport VPMAX
+        /// has maximized written as it was before.
+        /// </summary>
+        private static void WriteAutosave(CadDocument document, DxfDatabase before, string copy, string version)
+        {
+            if (before != null)
+            {
+                CadDrawingFile.Save(before, copy, version, null, null);
+                return;
+            }
+
+            using (document.MinimizedForOutput())
+            {
+                CadDrawingFile.Save(document.Database, copy, version, null, null);
+            }
+        }
 
         /// <summary>
         /// Runs <see cref="Autosave()"/> and reports in <paramref name="skipped"/> whether any modified drawing due for
@@ -926,8 +952,11 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
+                // A command waiting in a drawing not shown may wait for hours: the drawing is written as it stood before it.
+                bool waiting = !beforeEnd && file != _current && (file.Session.IsRunning || file.Session.IsLispWaiting);
+
                 if (
-                    (!beforeEnd && (file.Session.IsRunning || file.Document.IsInGroup))
+                    (!beforeEnd && !waiting && (file.Session.IsRunning || file.Document.IsInGroup))
                     || file.Document.RefEdit != null
                     || (beforeEnd && file.Document.IsDryRun)
                 )
@@ -954,12 +983,12 @@ namespace OpenCAD2D.Wpf
                             ? file.Document.SaveVersion
                             : null;
 
+                    // Null where the waiting command has written nothing: the drawing as it stands is the one before it.
+                    DxfDatabase before = waiting ? file.Document.StateBeforeGroup() : null;
+
                     try
                     {
-                        using (file.Document.MinimizedForOutput())
-                        {
-                            CadDrawingFile.Save(file.Document.Database, copy, version, null, null);
-                        }
+                        WriteAutosave(file.Document, before, copy, version);
                     }
                     catch (Exception ex) when (hasFile && (ex is IOException || ex is UnauthorizedAccessException))
                     {
@@ -974,13 +1003,11 @@ namespace OpenCAD2D.Wpf
                         storedInAutosaveFolder = true;
                         CadSettingsFile.EnsureDirectory(CadSettingsFile.DirectoryOf(copy));
 
-                        using (file.Document.MinimizedForOutput())
-                        {
-                            CadDrawingFile.Save(file.Document.Database, copy, version, null, null);
-                        }
+                        WriteAutosave(file.Document, before, copy, version);
                     }
 
-                    file.AutosaveDue = false;
+                    // What the command has changed is not in a copy of the drawing before it: the drawing stays due.
+                    file.AutosaveDue = before != null;
                     file.AutosaveFailed = false;
 
                     if (!storedInAutosaveFolder)

@@ -374,26 +374,16 @@ namespace OpenCAD2D
             // Two-object deferred PER/TAN pair (e.g. LINE _TAN -> _TAN, _TAN -> _PER).
             if (Prompt?.DeferredFrom != null && (kind == CadSnapKind.Perpendicular || kind == CadSnapKind.Tangent))
             {
-                if (
-                    CadCalcSnap.ResolveDeferredPair(
-                        this,
-                        Prompt.DeferredFrom,
-                        kind,
-                        near,
-                        point,
-                        out GeoPoint2 resolvedStart,
-                        out GeoPoint2 resolvedEnd,
-                        out string pairHandle
-                    )
-                )
+                snapped = CadCalcSnap.DeferredAt(this, kind, Prompt.DeferredFrom, near, point, SnapAperture);
+
+                if (snapped == null)
                 {
-                    point = resolvedEnd;
-                    snapped = new CadSnapResult(kind, resolvedEnd, pairHandle) { DeferredStart = resolvedStart };
-                    missing = null;
-                    return TypedSnapResult.Point;
+                    return TypedSnapResult.Missing;
                 }
 
-                return TypedSnapResult.Missing;
+                point = snapped.Point;
+                missing = null;
+                return TypedSnapResult.Point;
             }
 
             GeoPoint2? from = null;
@@ -404,30 +394,22 @@ namespace OpenCAD2D
                 // layout's viewports are looked through: CIRCLE 2P's second point on a line of the model.
                 from = Prompt?.BasePoint ?? Prompt?.SnapFrom;
 
-                if (Prompt != null && Prompt.SupportsDeferredSnap && (near.Count > 0 || !from.HasValue))
+                if (Prompt != null && Prompt.SupportsDeferredSnap)
                 {
-                    if (
-                        CadCalcSnap.FindDeferredTarget(
-                            this,
-                            kind,
-                            near,
-                            point,
-                            out string deferredHandle,
-                            out GeoPoint2 onTarget
-                        )
-                    )
+                    CadSnapResult taken = CadCalcSnap.DeferredAt(this, kind, null, near, point, SnapAperture);
+
+                    if (taken != null)
                     {
-                        GeoPoint2 pickAt = point;
-                        point = onTarget;
-                        snapped = new CadSnapResult(kind, onTarget, deferredHandle)
-                        {
-                            DeferredSnap = new CadDeferredSnap(kind, deferredHandle, pickAt),
-                        };
+                        snapped = taken;
+                        point = taken.Point;
                         missing = null;
                         return TypedSnapResult.Point;
                     }
 
-                    return TypedSnapResult.Missing;
+                    if (near.Count > 0 || !from.HasValue)
+                    {
+                        return TypedSnapResult.Missing;
+                    }
                 }
 
                 if (!from.HasValue)
@@ -449,6 +431,16 @@ namespace OpenCAD2D
 
                 for (int i = 0; i < objects.Length; i++)
                 {
+                    // One object meets itself where it crosses itself, or at a vertex between two of its sides: taken only
+                    // within the aperture, a point of one side asking for the second object as before.
+                    GeoPoint2? own = CadCalcSnap.Itself(this, kind, objects[i], point, SnapAperture);
+
+                    if (Consider(own, point, ref best, ref nearest))
+                    {
+                        bestHandle = objects[i];
+                        bestSecondHandle = objects[i];
+                    }
+
                     for (int j = i + 1; j < objects.Length; j++)
                     {
                         if (
@@ -549,32 +541,12 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (prompt.DeferredFrom != null)
+                CadSnapResult taken = CadCalcSnap.DeferredAt(this, kind, prompt.DeferredFrom, near, point, aperture);
+
+                // An ellipse or a spline after a base point is measured from it, which is the last point.
+                if (taken != null && !(taken.FromLastPoint && prompt.DeferredFrom == null && measured))
                 {
-                    if (
-                        CadCalcSnap.ResolveDeferredPair(
-                            this,
-                            prompt.DeferredFrom,
-                            kind,
-                            near,
-                            point,
-                            out GeoPoint2 start,
-                            out GeoPoint2 end,
-                            out string paired
-                        )
-                    )
-                    {
-                        return new CadSnapResult(kind, end, paired) { DeferredStart = start };
-                    }
-                }
-                else if (
-                    CadCalcSnap.FindDeferredTarget(this, kind, near, point, out string handle, out GeoPoint2 onTarget)
-                )
-                {
-                    return new CadSnapResult(kind, onTarget, handle)
-                    {
-                        DeferredSnap = new CadDeferredSnap(kind, handle, point),
-                    };
+                    return taken;
                 }
             }
 
@@ -594,7 +566,7 @@ namespace OpenCAD2D
             int osnapcoord = coordVals != null && coordVals.Length > 0 ? (int)coordVals[0] : 2;
             bool apply = osnapcoord == 0 || (osnapcoord == 2 && (_lispFeeding || _scriptFeeding));
 
-            if (!apply)
+            if (!apply || Prompt?.TouchesOnly == true)
             {
                 return;
             }

@@ -305,6 +305,63 @@ namespace OpenCAD2D
         private double _paperUnits = 1.0;
         private double _drawingUnits = 1.0;
 
+        // The paper image origin of the page setup (148, 149), in millimetres, and the plotter and sheet it belongs to.
+        private GeoPoint2 _imageOrigin;
+        private string _imageOriginDevice;
+        private double _imageOriginWidth;
+        private double _imageOriginHeight;
+
+        /// <summary>
+        /// Where a layout plot puts the paper's origin beside the printable area's corner, as the page setup read has it in groups
+        /// 148 and 149; (0, 0) once another plotter or sheet is chosen.
+        /// </summary>
+        internal GeoPoint2 PaperImageOrigin =>
+            string.Equals(DeviceName, _imageOriginDevice, StringComparison.OrdinalIgnoreCase)
+            && Math.Abs(Paper.Width - _imageOriginWidth) <= Tolerance.Default.EqualPoint
+            && Math.Abs(Paper.Height - _imageOriginHeight) <= Tolerance.Default.EqualPoint
+                ? _imageOrigin
+                : default;
+
+        private void ReadImageOrigin(DxfPlotSettings layout)
+        {
+            _imageOrigin = StoredImageOrigin(layout);
+            _imageOriginDevice = DeviceName;
+            _imageOriginWidth = Paper.Width;
+            _imageOriginHeight = Paper.Height;
+        }
+
+        private static GeoPoint2 StoredImageOrigin(DxfPlotSettings layout)
+        {
+            DxfItem item = layout.Item;
+            double x = 0.0;
+            double y = 0.0;
+
+            if (item?.File != null)
+            {
+                IReadOnlyList<DxfTypedValue> groups = item.File.GroupsOf(item);
+
+                foreach (int i in CadLayouts.SubclassGroups(groups, "AcDbPlotSettings", out _))
+                {
+                    if (
+                        (groups[i].TypeCode == 148 || groups[i].TypeCode == 149)
+                        && double.TryParse(
+                            groups[i].Value,
+                            NumberStyles.Float,
+                            CultureInfo.InvariantCulture,
+                            out double v
+                        )
+                        && Guard.IsFinite(v)
+                    )
+                    {
+                        x = groups[i].TypeCode == 148 ? v : x;
+                        y = groups[i].TypeCode == 149 ? v : y;
+                    }
+                }
+            }
+
+            return new GeoPoint2(x, y);
+        }
+
         /// <summary>Gets or sets the name of the plotter; <see cref="PdfDevice"/> by default, the one the presenter plots with.</summary>
         public string DeviceName { get; set; } = PdfDevice;
 
@@ -1396,6 +1453,7 @@ namespace OpenCAD2D
                 settings.ShadePlotResLevel = layout.ShadePlotResLevel;
                 settings.ShadePlotCustomDpi = layout.ShadePlotCustomDpi > 0 ? layout.ShadePlotCustomDpi : (short)300;
                 settings.ShadePlotVisualStyle = ReadShadePlotVisualStyle(database, layout);
+                settings.ReadImageOrigin(layout);
             }
             catch (Exception exception)
             {
@@ -1627,6 +1685,27 @@ namespace OpenCAD2D
 
             layout.PlotRotation = (DxfPlotRotation)((turned ? 1 : 0) + (UpsideDown ? 2 : 0));
             layout.PlotOrigin = new GeoPoint2(OffsetX, OffsetY);
+            GeoPoint2 image = PaperImageOrigin;
+            GeoPoint2 stored = StoredImageOrigin(layout);
+
+            // Another plotter or sheet has no use for the origin of the one before.
+            if (
+                Math.Abs(image.X - stored.X) > Tolerance.Default.EqualPoint
+                || Math.Abs(image.Y - stored.Y) > Tolerance.Default.EqualPoint
+            )
+            {
+                CadLayouts.SetSubclassGroups(
+                    layout,
+                    "AcDbPlotSettings",
+                    new[]
+                    {
+                        new KeyValuePair<int, string>(148, image.X.ToString("R", CultureInfo.InvariantCulture)),
+                        new KeyValuePair<int, string>(149, image.Y.ToString("R", CultureInfo.InvariantCulture)),
+                    },
+                    147,
+                    142
+                );
+            }
 
             switch (Area)
             {

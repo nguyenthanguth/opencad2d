@@ -547,8 +547,16 @@ namespace OpenCAD2D.Wpf
         /// <returns>The document.</returns>
         public CadDocument NewDrawing()
         {
-            string template = FindQnewTemplate();
-            return (template == null ? null : NewDrawingFrom(template)) ?? NewDrawingWithNoTemplate(true);
+            string template = FindQnewTemplate(out string missing);
+            CadDocument made = (template == null ? null : NewDrawingFrom(template)) ?? NewDrawingWithNoTemplate(true);
+
+            // Said once the drawing is shown, on whose command line it belongs.
+            if (missing != null)
+            {
+                Say(missing);
+            }
+
+            return made;
         }
 
         /// <summary>
@@ -805,6 +813,34 @@ namespace OpenCAD2D.Wpf
             Action after = _afterCommand;
             _afterCommand = null;
             after?.Invoke();
+        }
+
+        /// <summary>
+        /// What a command of a script left to be done is done before the next line is read, as AutoCAD 2021's SCRIPT goes on in
+        /// the drawing that OPEN, NEW or CLOSE shows: gives the session of the drawing then shown, null where none is left. A
+        /// drawing the script opens is read before its next line, not in the background.
+        /// </summary>
+        private CadCommandSession ShownAfterScriptStep(CadCommandSession session)
+        {
+            if (_afterCommand == null)
+            {
+                return session;
+            }
+
+            SyncHistory();
+            bool inBackground = OpensInBackground;
+            OpensInBackground = false;
+
+            try
+            {
+                RunAfterCommand();
+            }
+            finally
+            {
+                OpensInBackground = inBackground;
+            }
+
+            return _current?.Session;
         }
 
         /// <summary>Shows the tabs of the spaces again where the document's spaces changed, as LAYOUT New or its undo changes them.</summary>

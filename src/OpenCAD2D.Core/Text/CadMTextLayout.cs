@@ -49,11 +49,10 @@ namespace OpenCAD2D
     /// </remarks>
     internal sealed class CadMTextLayout
     {
-        // How far past its ink a stack moves the pen, over its height. A tenth in the built-in font, as AutoCAD 2021 sets
-        // opencad2d.shx (\SH/H;H 10 high is 12.0 wide). A seventh in any other SHX font: the gap is one number a font, and the
-        // seventh is what AutoCAD gave the presenter's first font, the only other one measured; a font of the user's has not been
-        // measured. A fifteenth in a TrueType one, as AutoCAD sets Arial.
-        private const double StackGapBuiltIn = 1.0 / 10.0;
+        // How far past its ink a stack moves the pen. In an SHX font, AutoCAD 2021 takes the right bearing of the font's 0, one
+        // number a font: 2/6 of the height in txt and monotxt, 6/21 in simplex and italic, 3/21 in romans, romand and gdt,
+        // 2/21 in gothice, 1.49 of 10 in isocp, a tenth in opencad2d.shx (\SH/H;H 10 high is 12.0 wide); it follows the width
+        // factor. A seventh of the height where the font has no 0. A fifteenth in a TrueType one, as AutoCAD sets Arial.
         private const double StackGapShx = 1.0 / 7.0;
         private const double StackGapTrueType = 1.0 / 15.0;
 
@@ -980,6 +979,23 @@ namespace OpenCAD2D
                 }
             }
 
+            // What the pen moves past a stack's ink.
+            private static double StackGap(Atom atom)
+            {
+                if (!atom.Ink.IsShx)
+                {
+                    return atom.H * StackGapTrueType;
+                }
+
+                int i = 0;
+                CadTextInk.Letter zero = atom.Ink.Next("0", ref i);
+                // Tracked wider, a stack is followed by the 0's added room too: "A\T2;\S1/2;B" in simplex.shx 9 high puts B
+                // 8.57, the 0's advance, further than the stack alone would. Tracked narrower is not measured.
+                return zero.HasInk
+                    ? ((zero.Advance * Math.Max(atom.Track, 1.0)) - zero.Right) * atom.H * atom.Wf
+                    : atom.H * StackGapShx;
+            }
+
             /// <summary>A stack measured and set in itself, as the class says.</summary>
             private Atom Stack(CadMTextLook look, string value)
             {
@@ -1089,16 +1105,7 @@ namespace OpenCAD2D
                 atom.Left = 0.0;
                 atom.Right = end - atom.Overhang;
                 atom.HasInk = uInked || lInked;
-                atom.Advance =
-                    end
-                    + (
-                        h
-                        * (
-                            atom.Ink.IsBuiltIn ? StackGapBuiltIn
-                            : atom.Ink.IsShx ? StackGapShx
-                            : StackGapTrueType
-                        )
-                    );
+                atom.Advance = end + StackGap(atom);
                 atom.Top = atom.StackHigh;
                 atom.Bottom = 0.0;
                 return atom;

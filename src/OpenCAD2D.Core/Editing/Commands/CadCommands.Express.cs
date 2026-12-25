@@ -32,6 +32,7 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("-BLOCKREPLACE", BlockReplace));
             registry.Add(new CadCommand("COPYM", CopyMultiple, true));
             registry.Add(new CadCommand("BCOUNT", BCount, true));
+            AddMoreExpressTo(registry);
         }
 
         /// <summary>

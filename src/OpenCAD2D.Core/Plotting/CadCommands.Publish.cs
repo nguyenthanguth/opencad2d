@@ -38,6 +38,23 @@ namespace OpenCAD2D
             return list;
         }
 
+        /// <summary>
+        /// The sheets the Publish dialog opens on: those of the drawing, and with PUBLISHALLSHEETS 1, as AutoCAD starts, those of
+        /// every other open drawing after them.
+        /// </summary>
+        internal static void AddPublishSheets(CadCommandSession session, CadPublishList list)
+        {
+            list.AddCurrentDrawing();
+
+            if (Kept(session, "publishallsheets", 1.0) != 0.0)
+            {
+                foreach (CadDocument open in session.Documents)
+                {
+                    list.AddOpenDrawing(open);
+                }
+            }
+        }
+
         private static void WithOutputOptions(CadCommandContext c, CadPublishList list)
         {
             list.PlotStamp = c.Session.PlotStamp.On ? c.Session.PlotStamp.Clone() : null;
@@ -52,7 +69,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> PublishDialog(CadCommandContext c)
         {
             CadPublishList list = NewPublishList(c);
-            list.AddCurrentDrawing();
+            AddPublishSheets(c.Session, list);
 
             if (Kept(c.Session, "cmddia", 1.0) != 0.0 && c.Session.Request("PUBLISH", c.Document, list))
             {

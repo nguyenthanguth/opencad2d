@@ -12,7 +12,13 @@ namespace OpenCAD2D.UnitTest
     /// </summary>
     public class DimensionMovedLevelWordsAcadTests
     {
-        private static CadDocument Moved(string tih, string toh, string tad)
+        private static CadDocument Moved(
+            string tih,
+            string toh,
+            string tad,
+            string move = "1",
+            string to = "18.990381,28.428203"
+        )
         {
             CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "moved.dxf");
             document.Database.TextStyleTable["Standard"].FileName = "arial.ttf";
@@ -29,7 +35,7 @@ namespace OpenCAD2D.UnitTest
                     ("DIMGAP", "0.625"),
                     ("DIMDEC", "2"),
                     ("DIMZIN", "8"),
-                    ("DIMTMOVE", "1"),
+                    ("DIMTMOVE", move),
                     ("DIMTIH", tih),
                     ("DIMTOH", toh),
                     ("DIMTAD", tad),
@@ -41,7 +47,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "DIMALIGNED", "0,0", "25.980762,15", "8.990381,14.428203");
             DxfDimension dimension = document.ModelSpace.Block.OfType<DxfDimension>().Single();
-            Run(session, "DIMTEDIT", new[] { dimension.Handle }, "18.990381,28.428203");
+            Run(session, "DIMTEDIT", new[] { dimension.Handle }, to);
             dimension = document.ModelSpace.Block.OfType<DxfDimension>().Single();
             Run(session, "EXPLODE", new[] { dimension.Handle }, Enter);
             return document;
@@ -65,6 +71,22 @@ namespace OpenCAD2D.UnitTest
                 && Math.Abs(Math.Min(l.StartPoint.X, l.EndPoint.X) - 17.115) < 0.01
                 && Math.Abs(Math.Max(l.StartPoint.X, l.EndPoint.X) - 18.365) < 0.01
             );
+        }
+
+        // DIMTAD 2 and 3 keep level words off a slanting line after DIMTEDIT: out from the point given, away from the points
+        // measured, by half the reach of their box across the line, which is left whole.
+        [Theory]
+        [InlineData("2")]
+        [InlineData("3")]
+        public void WordsMovedWithTheLineStandHalfTheirBoxsReachOffIt(string tad)
+        {
+            CadDocument document = Moved("1", "1", tad, "0", "11.990381,15.428203");
+            DxfEntity[] parts = document.ModelSpace.Block.Where(e => !e.IsErased).ToArray();
+
+            DxfMText words = parts.OfType<DxfMText>().Single();
+            Assert.Equal(10.564, words.Location.X, 2);
+            Assert.Equal(17.899, words.Location.Y, 2);
+            Assert.Contains(parts.OfType<DxfLine>(), l => Math.Abs((l.EndPoint - l.StartPoint).Length - 25.0) < 0.01);
         }
 
         [Fact]

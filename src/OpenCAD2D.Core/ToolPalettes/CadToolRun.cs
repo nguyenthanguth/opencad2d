@@ -102,7 +102,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> Overridden(CadCommandContext c, CadCommand inner, CadTool tool)
         {
             string layer = c.Database.Clayer;
-            DxfColor color = c.Database.Cecolor;
+            DxfColor color = c.Database.CurrentColor;
             string linetype = c.Database.Celtype;
             DxfLineWeight weight = c.Database.Celweight;
             CadHatchSettings hatch = c.Document.HatchSettings;
@@ -153,9 +153,9 @@ namespace OpenCAD2D
                     database.Clayer = layer;
                 }
 
-                if (tool.Color != null && !database.Cecolor.Equals(color))
+                if (tool.Color != null && !database.CurrentColor.Equals(color))
                 {
-                    database.Cecolor = color;
+                    database.CurrentColor = color;
                 }
 
                 if (
@@ -213,7 +213,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    database.Cecolor = color;
+                    database.CurrentColor = color;
                 }
             }
 

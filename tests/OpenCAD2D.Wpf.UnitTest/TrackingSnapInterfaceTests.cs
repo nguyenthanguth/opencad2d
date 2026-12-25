@@ -39,6 +39,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void TheFourSnapsAreOnTheMenus_AndDraftingSettingsTicksThemAndTracking()
         {
             var model = new MainViewModel();
+            model.SnapModes &= ~CadSnapModes.Extension;
             OpenRoom(model);
 
             IReadOnlyList<CadMenuItemViewModel> menu = model.OsnapMenu();

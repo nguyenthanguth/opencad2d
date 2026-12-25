@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using Xunit;
@@ -80,6 +81,32 @@ namespace OpenCAD2D.Viewer.UnitTest
                 Assert.InRange(first, 0.0, 20000.0);
                 Assert.InRange(zoomed, 0.0, 20000.0);
             });
+        }
+
+        // A contour that weaves in and out of the window of a deep zoom is cut into as many parts as it has teeth.
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void ALineThatWeavesInAndOutOfTheWindowIsCutInTime()
+        {
+            var xy = new double[200000];
+
+            for (int i = 0; i < 100000; i++)
+            {
+                xy[2 * i] = i;
+                xy[2 * i + 1] = i % 2 == 0 ? 0.0 : 2000.0;
+            }
+
+            var window = new ViewerWindow(new DisplayBox(-1.0, -1000.0, 1e9, 1000.0), 1.0);
+            var watch = Stopwatch.StartNew();
+            int parts = window.Pieces(xy, false, 0.0).Count();
+            _output.WriteLine(
+                "100 000 vertices cut into {0} parts in {1:0} ms",
+                parts,
+                watch.Elapsed.TotalMilliseconds
+            );
+
+            Assert.Equal(50000, parts);
+            Assert.InRange(watch.Elapsed.TotalMilliseconds, 0.0, 1000.0);
         }
     }
 }

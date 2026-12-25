@@ -184,11 +184,13 @@ namespace OpenCAD2D
 
             if (layout && !settings.FitToPaper)
             {
-                // The paper's origin at the printable area's corner, moved by the offset, as AutoCAD plots a layout.
+                // The paper's origin at the printable area's corner, moved by the offset and by the page setup's paper image origin,
+                // as AutoCAD plots a layout: an origin of (10, 15) on A4 puts (10, 20) at (20, 35), turned with the plot. No other
+                // plot area moves by it.
                 offsetX = settings.OffsetX;
                 offsetY = settings.OffsetY;
-                e = printable.MinX + offsetX;
-                f = printable.MinY + offsetY;
+                e = printable.MinX + offsetX + settings.PaperImageOrigin.X;
+                f = printable.MinY + offsetY + settings.PaperImageOrigin.Y;
             }
             else
             {

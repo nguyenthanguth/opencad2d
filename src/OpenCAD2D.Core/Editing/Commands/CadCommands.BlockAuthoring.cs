@@ -52,6 +52,16 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("-BVSTATE", BlockVisibilityStatesTyped));
             registry.Add(new CadCommand("BVHIDE", c => BlockVisibilityObjects(c, false)));
             registry.Add(new CadCommand("BVSHOW", c => BlockVisibilityObjects(c, true)));
+            registry.AddVariable(
+                CadSystemVariable.Whole(
+                    "BVMODE",
+                    false,
+                    0,
+                    1,
+                    s => s.Document.ShowHiddenObjects ? 1 : 0,
+                    (c, v) => c.Document.ShowHiddenObjects = v == 1
+                )
+            );
             registry.Add(new CadCommand("BCONSTRUCTION", BlockConstruction));
             registry.Add(new CadCommand("BATTORDER", BlockAttributeOrder));
             registry.Add(new CadCommand("BLOOKUPTABLE", BlockLookupTable));

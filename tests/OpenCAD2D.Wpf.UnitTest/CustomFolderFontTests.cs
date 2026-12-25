@@ -1,0 +1,114 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Media;
+using GeometryHelper.Dxf;
+using Xunit;
+
+namespace OpenCAD2D.Wpf.UnitTest
+{
+    /// <summary>
+    /// A TrueType font kept in a folder of the user's own and not installed in Windows: the text editors write in the file
+    /// the canvas draws from, not in a fallback of its file name. The font is Consolas with its family renamed, so that no
+    /// font of the machine answers to it.
+    /// </summary>
+    public sealed class CustomFolderFontTests : IDisposable
+    {
+        private readonly TestFolder _folder = new TestFolder();
+
+        public void Dispose() => _folder.Dispose();
+
+        private static readonly string Consolas = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Fonts),
+            "consola.ttf"
+        );
+
+        /// <summary>Consolas with "Consolas" of its names turned to "Ghonsola", written into the test's folder as ghonsola.ttf.</summary>
+        private string OwnFont()
+        {
+            byte[] bytes = File.ReadAllBytes(Consolas);
+            Rename(bytes, Encoding.BigEndianUnicode, "Consolas", "Ghonsola");
+            Rename(bytes, Encoding.ASCII, "Consolas", "Ghonsola");
+            string path = Path.Combine(_folder.FullPath, "ghonsola.ttf");
+            File.WriteAllBytes(path, bytes);
+            return path;
+        }
+
+        private static void Rename(byte[] bytes, Encoding encoding, string from, string to)
+        {
+            byte[] old = encoding.GetBytes(from);
+            byte[] replacement = encoding.GetBytes(to);
+
+            for (int at = 0; at + old.Length <= bytes.Length; at++)
+            {
+                int same = 0;
+
+                while (same < old.Length && bytes[at + same] == old[same])
+                {
+                    same++;
+                }
+
+                if (same == old.Length)
+                {
+                    Array.Copy(replacement, 0, bytes, at, replacement.Length);
+                }
+            }
+        }
+
+        private static string FileOf(FontFamily family)
+        {
+            Assert.True(
+                new Typeface(family, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal).TryGetGlyphTypeface(
+                    out GlyphTypeface glyphs
+                ),
+                "No face for " + family.Source
+            );
+            return glyphs.FontUri.LocalPath;
+        }
+
+        [Fact]
+        public void TheMTextEditor_WritesAFontOfAFolderInItsOwnFile()
+        {
+            string path = OwnFont();
+
+            Assert.Equal(path, FileOf(CadMTextEditBox.FontFamilyOf(path)), ignoreCase: true);
+
+            // A font of Windows, and a name, are taken by the name as before.
+            Assert.Equal("Consolas", CadMTextEditBox.FontFamilyOf(Consolas).Source);
+            Assert.Equal("Arial", CadMTextEditBox.FontFamilyOf("Arial").Source);
+            Assert.Equal("Arial", CadMTextEditBox.FontFamilyOf(null).Source);
+        }
+
+        [Theory]
+        [InlineData("ghonsola.ttf", "")]
+        [InlineData("", "Ghonsola")]
+        public void TheTextBox_OfAStyleWhoseFontIsInAFolder_WritesInThatFile(string fileName, string typeface)
+        {
+            string path = OwnFont();
+            var database = CadTemplate.CreateMetric();
+            var style = new DxfTextStyleTableRecord { Name = "Own", FileName = fileName };
+
+            if (typeface.Length > 0)
+            {
+                style.FileName = "ghonsola.ttf";
+                style.Font = new DxfFontDescriptor(typeface, false, false, 0, 34);
+            }
+
+            database.TextStyleTable.Add(style);
+            var model = new MainViewModel();
+            CadDocument document = CadDocument.From(database, "own.dxf");
+            model.OpenDocument(document);
+            document.Fonts = new CadFonts(
+                new[] { Path.GetDirectoryName(path) },
+                CadFonts.BuiltInName,
+                null,
+                SkiaCanvasRenderer.HasFamily
+            );
+
+            string family = model.TrueTypeFamilyOf("Own");
+
+            Assert.Equal(path, FileOf(CadMTextEditBox.FontFamilyOf(family)), ignoreCase: true);
+        }
+    }
+}

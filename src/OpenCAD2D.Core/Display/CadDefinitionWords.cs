@@ -92,7 +92,7 @@ namespace OpenCAD2D
         {
             if (!(entity is DxfAttributeDefinition))
             {
-                return Styled(entity, entity.GetTransformedCopy(into), into);
+                return Copied(entity, into);
             }
 
             using (new Lisp.LispActiveX.MeasuringScope(document))
@@ -109,7 +109,7 @@ namespace OpenCAD2D
         {
             if (!(entity is DxfAttributeDefinition))
             {
-                return Styled(entity, entity.GetTransformedCopy(inverse), inverse);
+                return Copied(entity, inverse);
             }
 
             using (new Lisp.LispActiveX.MeasuringScope(document))
@@ -118,15 +118,17 @@ namespace OpenCAD2D
             }
         }
 
-        // The cells of a table scaled as a copy are given the words of the scale, which the library gives only one scaled where
-        // it stands.
-        private static DxfEntity Styled(DxfEntity entity, DxfEntity copy, GeoTransform3 by)
+        // A table is scaled where it stands, as a clone: AutoCAD 2021 scales its margins and heights with it, which the
+        // library does only so; a transformed copy keeps the margins.
+        private static DxfEntity Copied(DxfEntity entity, GeoTransform3 by)
         {
-            if (entity is DxfTable table && copy is DxfTable scaled)
+            if (!(entity is DxfTable table))
             {
-                CadTableEditor.ScaleStyledWords(table, scaled, by);
+                return entity.GetTransformedCopy(by);
             }
 
+            var copy = (DxfTable)table.Clone();
+            copy.TransformBy(by);
             return copy;
         }
 

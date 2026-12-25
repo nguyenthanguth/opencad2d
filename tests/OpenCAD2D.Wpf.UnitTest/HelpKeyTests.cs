@@ -54,7 +54,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void F1AtTheCommandPrompt_OpensTheIndexOfTheGuide_AsNoCommandRun_AndEnterDoesNotRepeatIt()
+        public void F1AtTheCommandPrompt_OpensTheListOfCommands_AsNoCommandRun_AndEnterDoesNotRepeatIt()
         {
             var opened = new List<string>();
             MainViewModel model = Opened(opened);
@@ -64,26 +64,26 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.True(model.RunKey("F1"));
 
-            Assert.Equal(new[] { Guide + "index.html" }, opened);
+            Assert.Equal(new[] { Guide + "editing.html#the-commands" }, opened);
             Assert.False(model.IsCommandRunning);
             Assert.Equal(written, model.History.Count);
 
             // Enter alone runs the last command typed, which is still ZOOM, not HELP.
             model.Execute(string.Empty);
-            Assert.Equal(new[] { Guide + "index.html" }, opened);
+            Assert.Equal(new[] { Guide + "editing.html#the-commands" }, opened);
             Assert.Equal("ZOOM", model.Session.Current.Name);
             model.Escape();
         }
 
         [Fact]
-        public void F1WithNoDrawingOpen_OpensTheIndexOfTheGuide()
+        public void F1WithNoDrawingOpen_OpensTheListOfCommands()
         {
             var opened = new List<string>();
             var model = new MainViewModel { OpenGuide = opened.Add };
 
             Assert.True(model.RunKey("F1"));
 
-            Assert.Equal(new[] { Guide + "index.html" }, opened);
+            Assert.Equal(new[] { Guide + "editing.html#the-commands" }, opened);
         }
 
         [Fact]
@@ -108,7 +108,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             model.Execute("HELP");
 
-            Assert.Equal("The guide is at " + Guide + "index.html.", model.History.Last());
+            Assert.Equal("The guide is at " + Guide + "editing.html#the-commands.", model.History.Last());
         }
 
         [Fact]

@@ -1243,7 +1243,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Save drawing as <" + path + ">:", session.PromptText);
 
             string other = Path.Combine(_folder, "plans", "second");
-            Run(session, other);
+            Run(session, other, Enter);
 
             Assert.False(session.IsRunning);
             Assert.True(File.Exists(other + ".dxf"));
@@ -1252,7 +1252,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(path, document.FileName);
 
             // Its own file is there: AutoCAD asks before it is written over, and No leaves it.
-            Run(session, "SAVE", Enter);
+            Run(session, "SAVE", Enter, Enter);
             Assert.Contains("A drawing with this name already exists.", session.History);
             Assert.Equal("Do you want to replace it? <N>", session.PromptText);
             File.WriteAllText(path, "kept");
@@ -1260,7 +1260,7 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.Equal("kept", File.ReadAllText(path));
 
-            Run(session, "SAVE", Enter, "Y");
+            Run(session, "SAVE", Enter, Enter, "Y");
             Assert.NotEqual("kept", File.ReadAllText(path));
             Assert.False(document.IsModified);
         }
@@ -1277,7 +1277,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(CadDrawingFile.IsDwg(Path.Combine(_folder, "plans", "copy.dwg")));
 
             document = CadDocument.Open(path);
-            Start(document, "SAVE", Path.Combine(_folder, "plans", "plain"));
+            Start(document, "SAVE", Path.Combine(_folder, "plans", "plain"), Enter);
             Assert.True(File.Exists(Path.Combine(_folder, "plans", "plain.dxf")));
         }
 

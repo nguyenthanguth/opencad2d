@@ -92,7 +92,7 @@ namespace OpenCAD2D.UnitTest
             AddLine(document, 5);
             CadCommandSession session = Session(document);
 
-            Run(session, "SAVE", InFolder("issue1.dxf"));
+            Run(session, "SAVE", InFolder("issue1.dxf"), Enter);
 
             Assert.Equal(master, document.FileName);
             Assert.Contains("\nSECTION", File.ReadAllText(InFolder("issue1.dxf")), StringComparison.Ordinal);
@@ -165,7 +165,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Save_ToAnotherName_WorksOutTheFieldsOfASaveInTheCopyAndNotInTheDrawing()
+        public void Save_ToAnotherName_LeavesTheFieldsOfTheCopyInTheDrawingToo_AsAutoCad()
         {
             CadDocument document = Named("master.dwg");
             var mtext = new DxfMText
@@ -177,21 +177,27 @@ namespace OpenCAD2D.UnitTest
             document.Database.ModelSpace.AppendEntity(mtext);
             var context = new CadFieldContext(document, CadFieldContexts.Demand);
             Assert.True(CadFields.Set(mtext, "%<\\AcVar Author>%", context));
-            string before = mtext.Contents;
+            Assert.True(CadFields.Set(mtext, "%<\\AcVar Author>% %<\\AcVar Filename \\f \"%fn2\">%", context));
             document.Database.SummaryInfo = new DxfDatabaseSummaryInfoBuilder
             {
                 Author = "New Author",
             }.ToDatabaseSummaryInfo();
 
-            Run(Session(document), "SAVE", InFolder("issue1.dwg"));
+            CadCommandSession session = Session(document);
+            bool modified = document.IsModified;
+            Run(session, "SAVE", InFolder("issue1.dwg"));
 
             DxfMText copy = CadDocument
                 .Open(InFolder("issue1.dwg"))
                 .Database.ModelSpace.Cast<DxfEntity>()
                 .OfType<DxfMText>()
                 .Single();
-            Assert.Equal("New Author", copy.Contents);
-            Assert.Equal(before, mtext.Contents);
+            // AutoCAD 2021: the drawing's fields show the copy's name after SAVE, DBMOD stays, and they stay through REGEN.
+            Assert.Equal("New Author issue1", copy.Contents);
+            Assert.Equal(copy.Contents, mtext.Contents);
+            Assert.Equal(modified, document.IsModified);
+            Run(session, "REGEN");
+            Assert.Equal(copy.Contents, mtext.Contents);
         }
 
         [Fact]
@@ -202,7 +208,7 @@ namespace OpenCAD2D.UnitTest
             document.Database.SetHeader("$TDUPDATE", new DxfTypedValue(40, "2451544.5"));
             DateTime was = document.Database.Tdupdate;
 
-            Run(Session(document), "SAVE", InFolder("issue1.dxf"));
+            Run(Session(document), "SAVE", InFolder("issue1.dxf"), Enter);
 
             DateTime stamped = CadDocument.Open(InFolder("issue1.dxf")).Database.Tdupdate;
             Assert.True(

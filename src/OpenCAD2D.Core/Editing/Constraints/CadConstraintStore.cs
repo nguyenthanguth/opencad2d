@@ -1271,6 +1271,24 @@ namespace OpenCAD2D
                     }
 
                     dimKind = CadDimKind.Angular;
+
+                    // Which sector it measures is not kept apart: the lines as they are cached hold the value in one of them.
+                    if (
+                        linked[0].Cached is double[] one
+                        && linked[1].Cached is double[] two
+                        && one.Length >= 4
+                        && two.Length >= 4
+                    )
+                    {
+                        double between =
+                            Math.Atan2(two[3] - two[1], two[2] - two[0]) - Math.Atan2(one[3] - one[1], one[2] - one[0]);
+                        direction = CadDimConstraint.AngleSector(
+                            between * 180.0 / Math.PI,
+                            parameter.Value,
+                            Tolerance.Default
+                        );
+                    }
+
                     break;
                 case "Ac3PointAngleConstraint":
                     if (refs.Count != 3 || !refs[0].IsPoint || !refs[1].IsPoint || !refs[2].IsPoint)
@@ -1280,6 +1298,24 @@ namespace OpenCAD2D
                     }
 
                     dimKind = CadDimKind.Angular;
+
+                    // The same for an angle of three points, from the vertex to each of the other two.
+                    if (
+                        CachedPlace(linked[0]) is double[] vertex
+                        && CachedPlace(linked[1]) is double[] from
+                        && CachedPlace(linked[2]) is double[] to
+                    )
+                    {
+                        double between =
+                            Math.Atan2(to[1] - vertex[1], to[0] - vertex[0])
+                            - Math.Atan2(from[1] - vertex[1], from[0] - vertex[0]);
+                        direction = CadDimConstraint.AngleSector(
+                            between * 180.0 / Math.PI,
+                            parameter.Value,
+                            Tolerance.Default
+                        );
+                    }
+
                     break;
                 default:
                     if (refs.Count != 1 || refs[0].IsPoint || kind < 0 || kind > 1)

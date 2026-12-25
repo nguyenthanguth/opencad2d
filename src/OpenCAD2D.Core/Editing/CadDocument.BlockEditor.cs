@@ -256,6 +256,43 @@ namespace OpenCAD2D
             return CadEditResult.Done(Array.Empty<CadEditRecord>());
         }
 
+        private bool _showHidden;
+
+        /// <summary>
+        /// Gets or sets whether the Block Editor draws the objects its visibility state hides, greyed, to be seen and picked, as
+        /// AutoCAD's BVMODE of 1; false, BVMODE 0, leaves them out. Not saved with the drawing.
+        /// </summary>
+        internal bool ShowHiddenObjects
+        {
+            get => _showHidden;
+            set
+            {
+                if (_showHidden == value)
+                {
+                    return;
+                }
+
+                _showHidden = value;
+
+                if (_blockEditor == null)
+                {
+                    return;
+                }
+
+                RedrawBlockEditor(_blockEditor);
+                Selection.Clear();
+                RaiseChanged(
+                    new CadDocumentChangedEventArgs(
+                        CadChangeKind.Regen,
+                        null,
+                        Array.Empty<string>(),
+                        new[] { _blockEditor.Space },
+                        false
+                    )
+                );
+            }
+        }
+
         /// <summary>
         /// The handles of the entities of a block a space draws that the Block Editor's visibility state shows and hides, as
         /// <see cref="CadBlockEditor.StateSets"/> gives them; false where the block is not the one open or has no state.
@@ -575,6 +612,7 @@ namespace OpenCAD2D
                 _displays.Remove(editor.Space);
                 _indexes.Remove(editor.Space);
                 _stale.Remove(editor.Space);
+                ForgetOffTextExtents();
 
                 if (!editor.IsCurrentDrawing)
                 {
@@ -633,6 +671,7 @@ namespace OpenCAD2D
                 _displays.Remove(editor.Space);
                 _indexes.Remove(editor.Space);
                 _stale.Remove(editor.Space);
+                ForgetOffTextExtents();
                 _byHandle = null;
                 _blockByHandle = null;
             }

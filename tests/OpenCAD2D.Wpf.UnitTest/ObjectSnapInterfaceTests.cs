@@ -67,6 +67,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void ASnapChosenFromTheMenuIsSwitchedForTheSnapsAndTheSettings_AndRaisesTheChangeTheWindowSaves()
         {
             var model = new MainViewModel();
+            model.SnapModes = CadSnapModes.All & ~CadSnapModes.Nearest;
             var raised = new List<string>();
             model.PropertyChanged += (s, e) => raised.Add(e.PropertyName);
             CadSnapModes before = model.SnapModes;

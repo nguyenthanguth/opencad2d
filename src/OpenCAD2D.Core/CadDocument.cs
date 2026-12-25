@@ -399,11 +399,19 @@ namespace OpenCAD2D
         /// measure (<see cref="CadMeasure"/>): the items, kept nowhere. The layout an MTEXT is given is not kept, so that a
         /// program that measures a thousand words keeps no thousand layouts.
         /// </summary>
-        internal IReadOnlyList<DisplayItem2> BuildLoose(DxfEntity entity)
+        internal IReadOnlyList<DisplayItem2> BuildLoose(DxfEntity entity) => BuildLoose(entity, onOffLayer: false);
+
+        /// <summary>
+        /// Draws an entity as <see cref="BuildLoose(DxfEntity)"/> does; <paramref name="onOffLayer"/> draws it where its
+        /// layer is off too, and <paramref name="inserted"/> as an INSERT of its block shows it.
+        /// </summary>
+        internal IReadOnlyList<DisplayItem2> BuildLoose(DxfEntity entity, bool onOffLayer, bool inserted = false)
         {
             try
             {
-                return _builder.BuildLoose(new[] { entity });
+                return onOffLayer
+                    ? _builder.BuildLooseOnOffLayer(entity, inserted)
+                    : _builder.BuildLoose(new[] { entity });
             }
             finally
             {
@@ -484,6 +492,63 @@ namespace OpenCAD2D
             new Dictionary<DxfMText, DisplayBuilder.KeptLayout>();
         private Dictionary<DxfMText, DisplayBuilder.KeptLayout> _keptLayoutsBefore;
 
+        // The extents of the letters of the texts on layers that are off, by handle: no display list holds them, and each is
+        // drawn to be measured. Let go where the display lists are: a kept box is no older than the picture.
+        private readonly Dictionary<string, GeoAabb3> _offTextExtents = new Dictionary<string, GeoAabb3>(
+            StringComparer.OrdinalIgnoreCase
+        );
+
+        /// <summary>The extents kept of a text on a layer that is off; false where none are.</summary>
+        internal bool TryGetOffTextExtents(string handle, out GeoAabb3 extents)
+        {
+            lock (_keptGate)
+            {
+                return _offTextExtents.TryGetValue(handle, out extents);
+            }
+        }
+
+        /// <summary>Keeps the extents of a text on a layer that is off until it, or what draws it, changes.</summary>
+        internal void KeepOffTextExtents(string handle, GeoAabb3 extents)
+        {
+            lock (_keptGate)
+            {
+                _offTextExtents[handle] = extents;
+            }
+        }
+
+        // Lets go of the extents kept of the objects of these handles, and of the attributes of those that are INSERTs.
+        private void ForgetOffTextExtents(IEnumerable<string> handles)
+        {
+            lock (_keptGate)
+            {
+                if (_offTextExtents.Count == 0)
+                {
+                    return;
+                }
+
+                foreach (string handle in handles)
+                {
+                    _offTextExtents.Remove(handle);
+
+                    if (FindEntity(handle) is DxfBlockReference insert)
+                    {
+                        foreach (DxfAttributeReference attribute in insert.AttributeCollection)
+                        {
+                            _offTextExtents.Remove(attribute.Handle ?? string.Empty);
+                        }
+                    }
+                }
+            }
+        }
+
+        private void ForgetOffTextExtents()
+        {
+            lock (_keptGate)
+            {
+                _offTextExtents.Clear();
+            }
+        }
+
         /// <summary>The document last made of a drawing; null for a drawing no document shows.</summary>
         internal static CadDocument Showing(DxfDatabase database) =>
             ShownBy.TryGetValue(database, out CadDocument document) ? document : null;
@@ -532,6 +597,8 @@ namespace OpenCAD2D
         /// <summary>Lets go of the layouts of the MTEXTs not laid out since the REGEN before, as a REGEN does.</summary>
         private void AgeKeptLayouts()
         {
+            ForgetOffTextExtents();
+
             lock (_keptGate)
             {
                 _keptLayoutsBefore = _keptLayouts;
@@ -546,6 +613,8 @@ namespace OpenCAD2D
         /// </summary>
         private void ForgetKeptLayouts()
         {
+            ForgetOffTextExtents();
+
             lock (_keptGate)
             {
                 _keptLayouts = new Dictionary<DxfMText, DisplayBuilder.KeptLayout>();
@@ -772,8 +841,6 @@ namespace OpenCAD2D
             // What the conversion of a drawing of R12 said is told with what could not be read.
             lost = lost.Concat(CadR12.Sentences(database)).ToArray();
             var document = new CadDocument(WithHandles(database), fileName, hasPath);
-            CadCenterMarks.CureR2010Arguments(document.Database);
-
             document.ReadLosses = lost.Concat(CadSolids.Opened(document.Database, cancellationToken)).ToArray();
 
             // AutoCAD 2021 measures a fitted or aligned TEXT of a DXF anew on opening it, and saves what it measured.
@@ -813,7 +880,6 @@ namespace OpenCAD2D
             CadAnnotationScale.EnsureList(database);
             CadCommands.SyncRasterVariablesUnit(database);
             var document = new CadDocument(WithHandles(database), name);
-            CadCenterMarks.CureR2010Arguments(document.Database);
             document.ReadLosses = CadR12
                 .Sentences(database)
                 .Concat(CadSolids.Opened(document.Database, default))

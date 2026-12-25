@@ -169,7 +169,6 @@ namespace OpenCAD2D.Lisp
                     };
 
             session.OpenLispStep();
-            session.HoldLispStep();
             string nameBefore = NameOfRecord(item);
             var written = new CadEditRecord(
                 CadEditRecordKind.TableChanged,

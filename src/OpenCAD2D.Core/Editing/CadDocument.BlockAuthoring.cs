@@ -739,6 +739,7 @@ namespace OpenCAD2D
             _displays.Remove(editor.Space);
             _indexes.Remove(editor.Space);
             _stale.Remove(editor.Space);
+            ForgetOffTextExtents();
         }
     }
 }

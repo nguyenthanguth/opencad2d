@@ -191,10 +191,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// The file of the template QNEW starts from, as Global settings name it (Default Template File Name for QNEW), found as
-        /// typed or in the template folder; null where none is named, or where the one named is not there, said on the command line.
+        /// typed or in the template folder; null where none is named, or where the one named is not there, with the words that say so
+        /// in <paramref name="missing"/>.
         /// </summary>
-        private string FindQnewTemplate()
+        private string FindQnewTemplate(out string missing)
         {
+            missing = null;
             string named = _settings.QnewTemplate;
 
             if (named.Length == 0)
@@ -206,7 +208,7 @@ namespace OpenCAD2D.Wpf
 
             if (file == null)
             {
-                Say("The default template " + named + " for QNEW is not found; the built-in template is used.");
+                missing = "The default template " + named + " for QNEW is not found; the built-in template is used.";
             }
 
             return file;
