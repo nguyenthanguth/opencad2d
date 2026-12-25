@@ -15,7 +15,8 @@ namespace OpenCAD2D
     {
         private static IEnumerable<CadPrompt> Polyline(CadCommandContext c)
         {
-            yield return CadPrompt.ForPoint("Specify start point");
+            // TAN and PER at the start are measured from the last point, as AutoCAD 2021 measures them: PLINE defers none.
+            yield return CadPrompt.ForPoint("Specify start point").SnappingFrom(c.Session.LastPoint);
 
             if (!c.Input.IsPoint)
             {

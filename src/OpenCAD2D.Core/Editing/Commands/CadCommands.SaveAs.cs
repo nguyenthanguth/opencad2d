@@ -151,17 +151,23 @@ namespace OpenCAD2D
             bool wasStandards = CadDrawingFile.IsStandardsName(offered);
             string own = c.Document.SaveVersion ?? c.Document.Database.Version;
 
-            // A DXF drawing is offered the type of Options' "Save as", as AutoCAD 2021 offers it.
-            string optionsType = c.Document.SaveTypeOfDxf(offered);
+            // A DXF drawing is offered the type of Options' "Save as", and a DWG one its DXF type, as AutoCAD 2021 offers them.
+            string optionsType = c.Document.SaveTypeOffered(offered);
 
             if (CadExportJob.DwgVersionOfType(optionsType) != null)
             {
                 wasDwg = true;
                 offered = Path.ChangeExtension(offered, ".dwg");
             }
-            else
+            else if (CadExportJob.DxfVersionOfType(optionsType) is string dxfType)
             {
-                own = CadExportJob.DxfVersionOfType(optionsType) ?? own;
+                own = dxfType;
+
+                if (wasDwg)
+                {
+                    wasDwg = false;
+                    offered = Path.ChangeExtension(offered, ".dxf");
+                }
             }
 
             bool wasDwgContainer = wasDwg || wasTemplate || wasStandards;

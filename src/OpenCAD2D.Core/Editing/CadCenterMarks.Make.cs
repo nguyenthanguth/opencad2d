@@ -295,7 +295,7 @@ namespace OpenCAD2D
             input.Edge.G(40, radius);
             input.Edge.G(40, start);
             input.Edge.G(40, end > start ? end : end + 2.0 * Math.PI);
-            input.Edge.G(40, 0.0);
+            CadArrays.Nought(input.Edge, IsR2010(database));
             Tie(database, space.Block, MarkBody, new[] { input }, insert, values);
             return insert;
         }

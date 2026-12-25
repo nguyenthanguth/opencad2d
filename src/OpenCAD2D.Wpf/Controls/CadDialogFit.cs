@@ -234,7 +234,27 @@ namespace OpenCAD2D.Wpf
         internal static void KeepCentred(Window window)
         {
             var keeper = new CentreKeeper();
-            window.Loaded += (s, e) => keeper.OnLoaded(window.Left, window.Top);
+            EventHandler restored = (s, e) =>
+                Put(
+                    window,
+                    keeper,
+                    keeper.OnOwnerRestored(
+                        OwnerBounds(window.Owner),
+                        window.Owner?.WindowState ?? WindowState.Normal,
+                        CadWindowPlacer.MonitorWorkArea(window.Owner ?? window)
+                    )
+                );
+            window.Loaded += (s, e) =>
+            {
+                keeper.OnLoaded(window.Left, window.Top);
+
+                // A window that grew while its owner was minimised is put in the middle as the owner comes back.
+                if (window.Owner is Window owner)
+                {
+                    owner.StateChanged += restored;
+                    window.Closed += (sender, args) => owner.StateChanged -= restored;
+                }
+            };
             window.LocationChanged += (s, e) => keeper.OnLocationChanged(window.Left, window.Top);
             window.SizeChanged += (s, e) =>
             {
@@ -244,29 +264,38 @@ namespace OpenCAD2D.Wpf
                 }
 
                 Window owner = window.Owner;
-                Rect? place = keeper.OnSizeChanged(
-                    e.NewSize,
-                    OwnerBounds(owner),
-                    owner?.WindowState ?? WindowState.Normal,
-                    CadWindowPlacer.MonitorWorkArea(owner ?? window)
+                Put(
+                    window,
+                    keeper,
+                    keeper.OnSizeChanged(
+                        e.NewSize,
+                        OwnerBounds(owner),
+                        owner?.WindowState ?? WindowState.Normal,
+                        CadWindowPlacer.MonitorWorkArea(owner ?? window)
+                    )
                 );
-
-                if (place.HasValue)
-                {
-                    // Setting Left raises LocationChanged with Top not yet set: the keeper ignores it while it is placing.
-                    keeper.Placing = true;
-
-                    try
-                    {
-                        window.Left = place.Value.Left;
-                        window.Top = place.Value.Top;
-                    }
-                    finally
-                    {
-                        keeper.Placing = false;
-                    }
-                }
             };
+        }
+
+        private static void Put(Window window, CentreKeeper keeper, Rect? place)
+        {
+            if (!place.HasValue)
+            {
+                return;
+            }
+
+            // Setting Left raises LocationChanged with Top not yet set: the keeper ignores it while it is placing.
+            keeper.Placing = true;
+
+            try
+            {
+                window.Left = place.Value.Left;
+                window.Top = place.Value.Top;
+            }
+            finally
+            {
+                keeper.Placing = false;
+            }
         }
 
         /// <summary>
@@ -278,6 +307,7 @@ namespace OpenCAD2D.Wpf
             private double _left = double.NaN;
             private double _top = double.NaN;
             private bool _dragged;
+            private Size? _waiting;
 
             /// <summary>Gets or sets whether the window's position is being written by this code, so that its change is not a drag.</summary>
             internal bool Placing { get; set; }
@@ -313,7 +343,9 @@ namespace OpenCAD2D.Wpf
             /// <returns>The rectangle to put the window in; null where it is to stay (dragged, or the owner is minimised, whose position is not a place).</returns>
             internal Rect? OnSizeChanged(Size size, Rect? owner, WindowState ownerState, Rect workArea)
             {
-                if (_dragged || ownerState == WindowState.Minimized)
+                _waiting = ownerState == WindowState.Minimized ? size : (Size?)null;
+
+                if (_dragged || _waiting.HasValue)
                 {
                     return null;
                 }
@@ -323,6 +355,14 @@ namespace OpenCAD2D.Wpf
                 _top = place.Top;
                 return place;
             }
+
+            /// <summary>The owner came out of being minimised: where the window goes, having changed size while it was.</summary>
+            /// <param name="owner">The owner's rectangle; null for no owner.</param>
+            /// <param name="ownerState">The owner's window state.</param>
+            /// <param name="workArea">The work area of the owner's monitor.</param>
+            /// <returns>The rectangle to put the window in; null where no size change waits, the owner is still minimised or the user dragged the window.</returns>
+            internal Rect? OnOwnerRestored(Rect? owner, WindowState ownerState, Rect workArea) =>
+                _waiting is Size size ? OnSizeChanged(size, owner, ownerState, workArea) : null;
         }
 
         // The owner's rectangle in device-independent units, its size read from the design where it has not been laid out; null where

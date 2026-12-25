@@ -820,8 +820,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets or sets the height of the text of a new model drawing on paper, in millimetres: the <c>$TEXTSIZE</c> of a new
-        /// drawing made from the built-in metric template, from which TEXT and MTEXT start, and the height the dimensions DIM*
-        /// make are written with: 2.5 by default. A drawing already open keeps its own TEXTSIZE.
+        /// drawing made from the built-in metric template, from which TEXT and MTEXT start, and the DIMTXT of its current
+        /// dimension style: 2.5 by default. A drawing already open keeps its own TEXTSIZE and DIMTXT.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not above 0 and up to 100.</exception>
         public double TextHeight
@@ -1646,7 +1646,7 @@ namespace OpenCAD2D
         /// file on disk, applies only those changes to it and writes it back, so that what another running copy saved stays. A
         /// value is merged by itself, a section key by key (the counts of <c>commandUses</c> added up), a list entry by entry,
         /// and a list of what was used last keeps the newest first: with LINE used in one copy and CIRCLE then saved by another,
-        /// Recent Commands holds CIRCLE, LINE.
+        /// Recent Commands holds CIRCLE, LINE. A key the file has that this version does not know, one a newer version wrote, stays.
         /// </summary>
         /// <param name="path">The file.</param>
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
@@ -1672,6 +1672,9 @@ namespace OpenCAD2D
 
                     if (!onDisk.DidNotParse)
                     {
+                        // What the file holds as it is, and as this version reads it: the difference is what a newer version wrote.
+                        JsonObject raw = ParseJsonObject(File.ReadAllBytes(CadSettingsFile.LongIfNeeded(path)));
+                        var understood = RemoteJson.Parse(onDisk.ToJson()) as JsonObject;
                         var baseline = RemoteJson.Parse(_savedJson) as JsonObject;
                         var current = RemoteJson.Parse(currentJson) as JsonObject;
                         var disk = RemoteJson.Parse(onDisk.ToJson()) as JsonObject;
@@ -1680,6 +1683,15 @@ namespace OpenCAD2D
                         {
                             MergeSettings(baseline, current, disk);
                             outputJson = FromJson(RemoteJson.Write(disk), path).ToJson();
+                            var output = RemoteJson.Parse(outputJson) as JsonObject;
+
+                            // The flag of a file older than PICKDRAG's merge is known too: it is written as that variable.
+                            (raw.Get("canvas") as JsonObject)?.Remove("selectByDragging");
+
+                            if (KeepUnknown(raw, understood, output))
+                            {
+                                outputJson = JsonText.Of(output);
+                            }
                         }
                     }
                 }
@@ -1757,6 +1769,38 @@ namespace OpenCAD2D
             new[] { "recentCommands", "recentSheetSets", "customPixelSizes" },
             StringComparer.Ordinal
         );
+
+        // Puts into the output the members of the file that reading it gave no member for, object by object; whether any was.
+        private static bool KeepUnknown(JsonObject raw, JsonObject understood, JsonObject output)
+        {
+            bool kept = false;
+
+            foreach (KeyValuePair<string, object> member in raw.Members)
+            {
+                string read = FindKey(understood, member.Key, true);
+                string written = FindKey(output, member.Key, true);
+
+                if (read == null)
+                {
+                    if (written == null)
+                    {
+                        output.Set(member.Key, member.Value);
+                        kept = true;
+                    }
+                }
+                else if (
+                    member.Value is JsonObject inner
+                    && understood.Get(read) is JsonObject known
+                    && written != null
+                    && output.Get(written) is JsonObject target
+                )
+                {
+                    kept |= KeepUnknown(inner, known, target);
+                }
+            }
+
+            return kept;
+        }
 
         // The sections the file leaves out while they hold nothing: one that is not there is empty, not taken away.
         private static readonly string[] SectionsLeftOutWhenEmpty = { "systemVariables", "windowColors" };
@@ -3346,6 +3390,48 @@ namespace OpenCAD2D
             public void Value(string name, bool value) => Member(name, value ? "true" : "false");
 
             public override string ToString() => _text.ToString() + "\n";
+
+            /// <summary>A whole object read from JSON, laid out as <see cref="GlobalSettings.ToJson"/> lays it out.</summary>
+            internal static string Of(JsonObject root)
+            {
+                var text = new JsonText();
+                text.Any(null, root);
+                return text.ToString();
+            }
+
+            private void Any(string name, object value)
+            {
+                if (value is JsonObject item)
+                {
+                    Open(name);
+
+                    foreach (KeyValuePair<string, object> member in item.Members)
+                    {
+                        Any(member.Key, member.Value);
+                    }
+
+                    Close();
+                }
+                else if (value is JsonArray list)
+                {
+                    OpenList(name);
+
+                    foreach (object entry in list)
+                    {
+                        Any(null, entry);
+                    }
+
+                    CloseList();
+                }
+                else if (value is string words)
+                {
+                    Value(name, words);
+                }
+                else
+                {
+                    Member(name, RemoteJson.Write(value));
+                }
+            }
 
             private void Begin(string name, string bracket)
             {

@@ -47,6 +47,20 @@ namespace OpenCAD2D
         {
             IReadOnlyList<DxfEntity> pieces = entity.Explode();
 
+            // A mirrored INSERT keeps its words readable, as AutoCAD 2021's does, where they can be measured: without the
+            // fonts a TEXT on the left of its baseline comes out written backwards.
+            if (
+                entity is DxfBlockReference mirrored
+                && mirrored.BlockTransform.GetDeterminant() < 0.0
+                && pieces.Any(p => p is DxfDBText)
+            )
+            {
+                using (new Lisp.LispActiveX.MeasuringScope(document))
+                {
+                    pieces = entity.Explode();
+                }
+            }
+
             if (
                 !(entity is DxfBlockReference insert && insert.Owner is DxfBlockTableRecord { IsLayout: true })
                 || !pieces.Any(p => p is DxfAttributeDefinition)

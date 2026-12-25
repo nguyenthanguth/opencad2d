@@ -607,7 +607,8 @@ CadRemoteUndoResult none = drawing.Redo();      // Done is false: there was noth
 - **The answer.** `CadRemoteUndoResult.Done` is true where at least one step was taken, and false where the list had none to give
   (the first undo of a drawing just opened, a redo after nothing was undone): the app's own answer, not a reading of its command line.
   `Name` is the step's name as U writes it (`REMOTE` for a commit of a program, `LINE`, `GROUP LINE CIRCLE` for a group). `Undo(count)`
-  takes up to 1 000 steps newest first, and a group closed by `EndUndoGroup` counts as one.
+  takes up to 1 000 steps newest first, and a group closed by `EndUndoGroup` counts as one. A group still open is not left: the
+  undo takes back its steps and then answers that nothing was done, as U does.
 - **A command of the user is never answered for.** While the user has a command running (the LINE they are drawing), `Undo`,
   `Redo`, `BeginUndoGroup`, `CommitChanges`, `Make` (except the read-only `Make("handles", ...)`), `PickPoint`/`PickObject`/`PickObjects`, `TakeSnapshot`, `Reset`,
   `CurrentLayout`, `AddLayout`/`SetPageSetup`/`AddViewport`, `Close`, `Save`/`SaveAs` (which end the user's command as Esc does) and the setting of
@@ -654,6 +655,8 @@ answer also includes its updated `document` entry so `Name`, `Path`, `IsActive` 
 `SAVEAS` right away.
 `drawing.IsReadOnly` says that the app has the drawing [open read-only](app.md#drawings-in-use-and-read-only-drawings),
 and `drawing.ReadOnlyReason` why; `Save()` of such a drawing is refused, and `SaveAs` to another file makes it writable.
+`drawing.ReadLosses` lists what of the file the app could not read, a sentence each, as its command line says it: saving
+over the file loses it. It is empty for a file read whole.
 
 ## Asking the user to pick
 

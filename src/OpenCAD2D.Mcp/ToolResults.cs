@@ -49,6 +49,13 @@ namespace OpenCAD2D.Mcp
         /// where there is nothing to say, and for a drawing of an app, which says it at its command line.
         /// </summary>
         public IReadOnlyList<string> LeftOut { get; set; }
+
+        /// <summary>
+        /// Gets or sets what <c>open_drawing</c> could not read of the file, a sentence each, which saving over the file loses;
+        /// omitted where it was read whole.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<string> NotRead { get; set; }
     }
 
     /// <summary>What <c>info</c> answers.</summary>

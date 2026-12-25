@@ -4,6 +4,298 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** Inherit Properties from an annotative hatch whose pattern is in no file, in a drawing AutoCAD saved at another
+annotation scale than the hatch was made at: the lines are taken at the scale they are of. Lines 5 apart, made at 1:50 and
+saved at 1:7, came 35 apart in a new hatch at 1:50 and now come 250 apart.
+
+**FIXED.** PICKDRAG, as AutoCAD 2021: with 2 and the lasso off (PICKAUTO's 4) a box dragged is made as the button is let go
+and no longer stays open; with 1 a click on nothing no longer starts a box. PICKAUTO's 2 lets a box or a lasso start on an
+object with 2 as with 1.
+
+**FIXED.** With GRIPBLOCK 1, the clip corners of an image or an underlay inside a block move the block, as every grip inside
+it: dragging one reshaped the block's own clip boundary, or was refused. The clip arrow and a spline's method triangle of an
+object inside are no longer shown.
+
+**FIXED.** Faster where the same work was done over and over, with the same results: a window over 8,000 clipped references
+whose frames are not shown (XCLIPFRAME 0) took 328 ms and takes 7; GCE over a block of 600 open polylines under the cursor
+took 68 ms a snap and takes under 1; an apparent intersection of two objects at different heights drawn early among
+100,000 reads two places, not the whole list.
+
+**FIXED.** One object far from the rest no longer slows picking, hover, selection boxes and object snaps: with 100,000
+lines in a square 6,320 wide and one point at 1e9, 300 picks took 1,058 ms and now take under 1 ms, as without the point.
+
+**NEW.** Space while a lasso is drawn turns it to the next of Window, Crossing and Fence, as AutoCAD 2021, the command line
+saying which.
+
+**FIXED.** 'FILTER at a command's "Select objects:" filters each pick as it is made, not only when Enter ends it.
+
+**FIXED.** TAN or PER clicked at LINE's first point, or at a point of CIRCLE 2P or 3P, takes the object, as AutoCAD 2021's
+Deferred Tangent: a click gave the point under the cursor. At the second point it takes the common tangent or perpendicular.
+PLINE measures TAN and PER at its start from the last point.
+
+**FIXED.** A typed INT given one object and then another after " and" finds where they would cross run on.
+
+**FIXED.** OSOPTIONS 4 (Options, Ignore dimension extension lines) is obeyed: END takes no origin end of an extension line.
+
+**FIXED.** A raster image is selected by its outline, as AutoCAD 2021: a crossing box, fence or crossing polygon wholly
+inside a picture took it (a click already did not).
+
+**CHANGED.** OSOPTIONS starts at 3, AutoCAD's initial value, in place of 7: END takes the origin end of a dimension's
+extension line until **Ignore dimension extension lines** is ticked. A value kept in the settings stays.
+
+**FIXED.** LINE after a deferred TAN refuses a second point with no tangent (`No tangent possible`) and asks again, where it
+drew from the point picked on the circle; CIRCLE 2P with TAN on two lines says `Diameter can't be tangent to two lines.`;
+CIRCLE 3P's TAN touches the object picked, not another one beside it.
+
+**FIXED.** A wipeout is selected by its outline, as AutoCAD 2021: a click inside one took it, and so did a crossing box,
+fence or polygon wholly inside it.
+**FIXED.** The `<style overrides>` row of the Dimension Style Manager: Modify opens the Override dialog, Delete takes the
+overrides away and Rename saves them to a new style, where the three buttons did nothing; the row's menu has AutoCAD's
+Save to current style. STYLE Apply with Match orientation
+keeps the style's annotative marks, and POLAR and OTRACK switched off stay off at the next start.
+
+**NEW.** Select object in the Field dialog opened from the MTEXT editor or a text edited in place lets an object be clicked
+in the drawing, where it could only take one selected before.
+
+**NEW.** Shift held while a command asks for a point turns ORTHO about for as long, as AutoCAD 2021's temporary override;
+TEMPOVERRIDES 0 switches it off.
+
+**NEW.** A `.dll`, a `.csproj` or a C# plugin folder dropped on the window is loaded as Load/Unload Applications loads it,
+with its question for a file outside the trusted folders, where it said "No association".
+
+**FIXED.** LIST of a long listing opens the text window.
+
+**FIXED.** At a first point, "@100" Tab "50" typed into the fields of dynamic input counted from the origin, not the last
+point; "100,50" typed at a second point showed 50 as an angle.
+
+**FIXED.** A pan or zoom with nothing selected rebuilt the Properties panel, 30 to 45 ms a step on a large window; it now
+writes the View rows alone.
+
+**FIXED.** Through a viewport of a layout (MSPACE), QSELECT, Find and Replace in the current space, a click in a table
+cell, the Block Attribute Manager's count, STATUS and -VIEW Save read the paper instead of model space; -VIEW Save saved a
+paper view where AutoCAD saves the viewport's view of model space. Find's Zoom to a hit of model space zooms the viewport,
+where it switched to the Model tab.
+
+**FIXED.** A drawing edited while Install and Restart was still checking the downloaded setup is asked about again before the
+app leaves; Cancel keeps the app running.
+
+**FIXED.** Plot transparency applied to a layout or saved in a page setup was not written, so a saved drawing and PUBLISH plotted
+the sheet opaque. It is kept as AutoCAD keeps it, and read from drawings AutoCAD saved with it; LAYOUT Copy and a layout
+taken from a template keep it too.
+
+**FIXED.** A plot upside down on a sheet whose margins differ put the plot off the printable area, cutting part of it.
+
+**FIXED.** After SAVEAS a Filename field (and `$(getvar,dwgname)`) still named the file before, in the drawing and in the new file;
+a copy (SAVE) and a WBLOCK now name their own file too.
+
+**FIXED.** A field in the words of a block definition was not worked out again on open, save, plot or regen; its inserts
+are drawn again, so that the screen and a plot have the new words.
+
+**FIXED.** In the Dimension Style Manager, Modify, Delete and Rename of the `<style overrides>` row did nothing. Modify opens the
+overrides in the Override dialog, Delete takes them away and Rename saves them to a new style, made current.
+
+**FIXED.** Apply of the Text Style dialog took "Match text orientation to layout" off an annotative style.
+
+**FIXED.** Polar tracking or object snap tracking switched off with no command run afterwards came back on at the next start.
+**CHANGED.** A dimension or a LEADER moved, mirrored or turned without its objects stays tied only where its points still
+lie on them, as AutoCAD 2021: a LEADER moved 50 away from its line is untied with `Dimension disassociated.`, one turned
+about its arrow stays tied, and UNDO brings the tie back. A dimension copied without its objects is tied to nothing.
+
+**FIXED.** The arrow of a LEADER tied to an object goes with it: a line moved 20 up takes the arrow 20 up, the other
+vertices where they were, as AutoCAD 2021.
+
+**FIXED.** EXPLODE and `-INSERT *` keep the dimensions and leaders of a block tied, as AutoCAD 2021: to the pieces of the
+block's objects and to the objects of the space their points lie on.
+
+**CHANGED.** A SOLID or gradient hatch whose boundary is opened so that no loop is closed loses its association and stays
+as it was, as AutoCAD 2021; a pattern hatch chosen by Select objects now stays associative when its polyline is opened by
+PEDIT Open, BREAK or Closed set to No, its loop flagged not closed.
+
+**FIXED.** A table's words raise its rows as AutoCAD 2021 lays them out also where OpenCAD2D did not measure them: 40 M's
+in a column of 30 of a style of width factor 0.8 make a row of 9 into 52.5, and tabs and \H codes at an oblique angle
+raise theirs. No row is lower than before.
+
+**FIXED.** A table's own lines of a kind of row (the colour, lineweight or showing set for the data rows) are saved on every
+row of the kind: a DXF drew them on the first such row only.
+
+**CHANGED.** A MINSERT of a dynamic block is no dynamic block, as AutoCAD 2021: no properties and no grips of its own.
+
+**FIXED.** A dynamic block of a real drawing is set as AutoCAD 2021 sets it (21 of 21 values of a door, 1 before), its
+arrays kept when the block is inserted, and a value is set on a mirrored INSERT with its words readable.
+
+**FIXED.** REFCLOSE that saves into a reference of R12 keeps each polyline vertex's layer with the vertex after REVERSE or a
+vertex edit (two vertices on one point of a polyline reversed too), and says `The draw order is not saved: a drawing of R12 keeps none.` where DRAWORDER changed it.
+
+**FIXED.** REGION and 3DSOLID objects have extents: FLATTEN puts an INSERT of a flat solid flat as a whole.
+
+**FIXED.** The pictures of dimensions are nearer AutoCAD 2021, line for line (of 2,000 random dimensions, 1,836 now
+match within 0.01 mm, 1,254 before). An angular dimension has the definition points of its record on Defpoints; a radius
+or diameter dimension at its default place writes group 11 at its words and takes the arrowhead of its chord from DIMBLK2;
+words turned to an angle of their own on them are laid out as level ones are; a dimension of a turned UCS is laid out
+along its axes; an extension line of a point on the dimension line runs up or left of it; `\X` writes a second line on
+radius, diameter and angular dimensions, the words standing on their line or arc (along a line outside the circle, at
+their default place, one line above it and one below); an ordinate dimension with a basic box stands its words another gap
+off.
+
+**FIXED.** The words of a dimension whose text style has a height of its own are that high, as AutoCAD 2021 writes them: a
+style 3 mm high gives words 3 mm high under DIMSCALE 2, not 6 mm or twice DIMTXT, and an annotative dimension takes the
+height times its scale (150 mm at 1:50). The jog of DIMJOGLINE is sized by the same height.
+
+**FIXED.** DIMSD1 and DIMSD2 of angular and arc length dimensions follow AutoCAD 2021 where the arrowheads are outside:
+one of the two takes its own tail and arrowhead away while the words stand between the extension lines, and takes nothing
+where the fit moved the words out (an angle of 4 degrees 10 out with DIMSD1 keeps the second arrowhead only).
+
+**CHANGED.** The arrowheads of AutoCAD's own blocks (`_ArchTick`, `_Dot`, `_Open30`, ...) are INSERTs of those blocks in a
+dimension's picture, as AutoCAD 2021 draws them, where they were shapes of lines and polylines.
+
+**FIXED.** A dimension off z = 0 keeps its height in the picture and in groups 10 and 11 when it is drawn again
+(-DIMSTYLE Apply, UPDATE, DIMREGEN, TEXTEDIT, grips, a style changed), in a UCS turned about X too.
+
+**CHANGED.** The DIM commands write their words at the DIMTXT of the current dimension style and write no override for
+the text height of Global settings, which is now the DIMTXT of the current style of a new drawing made from the built-in
+metric template. Drawings that hold the overrides of an earlier version keep them.
+**NEW.** Hatches are bounded by a REGION, a WIPEOUT, a level 3DPOLY and (by a pick) XLINEs and RAYs, and keep clear of the
+words of a dimension or a multileader, in blocks too, as AutoCAD 2021; BOUNDARY finds areas with the new boundaries too.
+
+**NEW.** A new hatch takes the angle and origin of the current UCS, and HPORIGIN is a point of the UCS, as AutoCAD 2021:
+ANSI31 at 0 under a UCS turned 45 runs at 90 degrees of the world. An edit that lays the lines anew (a pattern, scale,
+angle or origin changed, MATCHPROP, -HATCHEDIT Properties, ADd or Remove boundaries) turns them to the UCS of that moment.
+
+**FIXED.** STRETCH left a hatch with no association behind; it moves it whole where the window holds the centre of its box.
+An associative hatch whose window holds its centre but moves no boundary point moves alone, as AutoCAD 2021. Walls of an
+alcove MOVEd or STRETCHed along a longer line cost the hatch its association, which AutoCAD 2021 keeps.
+
+**FIXED.** HATCH made two equal loops, which draw nothing, of the same area picked twice; it says `This area has already been
+specified.`, and takes an object selected twice once.
+
+**FIXED.** -HATCHEDIT ADd boundaries, and an island moved out of its hatch or back, left loop type flags AutoCAD 2021 writes
+otherwise (a circle added inside is 16, not 1).
+
+**FIXED.** HATCHSETORIGIN moved nothing on screen for an annotative hatch, and Scale or Angle in Properties moved the origin
+of an AR-* pattern by minus its base point.
+
+**FIXED.** A TrueType TEXT held by its bottom, and a TrueType or SHX TEXT justified Middle, are drawn where AutoCAD 2021
+draws them: the bottom of arial.ttf is its descent, 2.96 of a height of 10, below the baseline (the text was drawn that much
+low), and Middle is the middle of the ink of the words ("Hgpx" of arial.ttf has its baseline 3.53 below the point, "HHH" 5).
+
+**FIXED.** A TEXT on a tilted plane is drawn as the plane is seen in plan, turned, squeezed and leaned as it is; on a plane
+seen edge on, as a line as long as the text.
+
+**FIXED.** JUSTIFYTEXT Align and Fit go by the ink of the words, as AutoCAD 2021, in TrueType and SHX fonts: "Hgpx " of
+arial.ttf 10 high becomes 8.908 high from (101.835, 100.385) to (134.346, 100.385).
+
+**FIXED.** A grip stretch of a long polyline follows the pointer: the preview of a vertex of 100,000 takes 1 ms a move in
+place of 350 ms (a polyline with no widths, arcs or dashes made segment by segment).
+
+**FIXED.** The faces of a TrueType collection (`.ttc`) share one copy of the file's bytes in memory.
+**FIXED.** `entmod` answers `nil` as AutoCAD 2021 does to a list without its subclass markers that carries xdata beside
+groups of its own (SPLINE, LWPOLYLINE, MTEXT and the other kinds after R12), to a plot style (390) so given on the older
+kinds, and to a DIMENSION list with a marker twice; a TEXT's obliquing is brought into one turn by `entmake` and `entmod`.
+
+**FIXED.** The Modify Table Style dialog and the Table Cell tab show a colour that is not in their list, a true colour as
+`10,20,30` or an index as `Color 42`, where the box was blank or showed another colour.
+
+**NEW.** `(getvar "MILLISECS")`, the milliseconds since Windows started, as AutoCAD 2021.
+
+**FIXED.** `entget` of a whole ellipse made by `entmake` lists its normal and parameters (210, 41, 42), as AutoCAD 2021.
+
+**FIXED.** The MCP `undo` tool and the Remote `Undo` call (Python's too) stop at the start of a group that UNDO BEgin left
+open, as U and AutoCAD 2021 do: they took back what stood before it.
+
+**FIXED.** A command refused as it starts (`** Command not allowed in Model Tab **`) leaves REDO able to bring back what U
+took, as AutoCAD 2021: it forgot it.
+
+**FIXED.** A dimensional constraint takes a distance of 0 (a line becomes a point, laid along X when an aligned one is given a length again) and a radius or diameter below 0 (-5 is 5)
+as AutoCAD 2021, where they were refused, and a parameter renamed only in case (`MARK` to `Mark`) is renamed beside an
+attribute of its name.
+
+**FIXED.** `entmod` of group 67 keeps the entity's handle, as AutoCAD 2021: dimensions, arrays and paths stay tied to it
+(it got a new handle), and the constraints and their dimensions stay in the first space.
+
+**FIXED.** CHSPACE scales associative arrays as SCALE does and unties a dimension parted from what it measures (`Dimension
+disassociated.`), and -ARRAY ties the copy of a dimension to the copies of what it measures, as AutoCAD 2021.
+
+**FIXED.** COPY of an associative array with an item moved on its own makes an array with the item moved (it made a plain
+block reference), and UNDO of a redefined block no longer leaves its hatches read anew on the next move.
+
+**FIXED.** Two columns named Width and one named `Width (2)` of a block properties table each keep their own default.
+
+**CHANGED.** The Property Lookup Table of 200 rows opens in 0.33 s instead of 0.70 s after the first time.
+
+**FIXED.** REFEDIT of an external reference inserted scaled saves a table of its file with the cells and margins it had:
+opened at a scale of 2 it was written with text heights, row heights and margins of its own.
+
+**CHANGED.** COPY and ERASE of thousands of associative arrays are many times faster: with 4,000 arrays COPY took 21 s and
+takes 3 s (path arrays copied with their paths, 107 s and 26 s), and ERASE of their paths 37 s and 2 s.
+
+**FIXED.** BURST brings a block's constraints into the drawing as EXPLODE does, also where the block has attributes, and
+XBIND brings the constraints of the blocks it binds with their parameters, as AutoCAD 2021's XBIND.
+
+**CHANGED.** A change of LUNITS, LUPREC, AUNITS or AUPREC writes the words of the constraint dimensions again
+(`d1=50.5000` becomes `d1=50.50` with LUPREC 2), as AutoCAD 2021. DIMZIN alone rewrites nothing until then, as there.
+
+**FIXED.** WBLOCK and -WBLOCK write the parameters the constraints' expressions read into the file, as AutoCAD 2021: with
+d1 = Wide*8 the file has Wide. It had the value alone (d1 = 56).
+
+**FIXED.** CENTERMARK and CENTERLINE in a drawing of R2010 write their associative edges as AutoCAD 2021 reads them; a
+DXF saved with center marks in it was discarded on opening (`Premature end of object`). A drawing of R2010 saved with
+those edges, or with an array along an arc or an ellipse written by an older version, is put right when it is opened.
+**FIXED.** FLATTEN took apart a tilted block reference whose block holds a solid or another object an explode would lose,
+and so lost it; the reference is left as it is and said, as EXPLODE does.
+
+**FIXED.** A TEXT or attribute definition justified Aligned or Fit is no longer made annotative (CHPROP, the Properties
+palette, TEXT in an annotative style, vla-put-Alignment on an annotative one), as AutoCAD 2021 has no such object.
+-HATCHEDIT ANnotative now scales a hatch whose pattern is in no file.
+With its Annotative mode on, -ATTDEF makes a definition asked to be Fit or Aligned an annotative Left one, level at the
+first point, as AutoCAD 2021, where it made a plain Fit or Aligned one.
+
+**FIXED.** A layer state AutoCAD saved in a drawing of named plot styles, which holds each layer's style by its handle,
+restored and exported without the plot styles.
+
+**FIXED.** The MCP server's `edit_viewport` and `set_viewport_scale` left a viewport at the annotation scale of its old
+scale; it takes that of the new one.
+
+**FIXED.** The footer of the Dimension Style Manager counted a child style (`ISO-25$0`) as a
+style of its own.
+
+**FIXED.** `Associative = No` on a hatch that is not, and `Closed = No` on a spline that cannot be opened, left an undo
+step that changed nothing. A grip taken while a line of AutoLISP waited at `(_>` dropped the line without a word; it is
+cancelled, `*Cancel*` written.
+
+**FIXED.** EXPLODE of a mirrored INSERT wrote a TEXT held on the left of its baseline backwards.
+
+**FIXED.** COPY, MIRROR and ARRAY dropped the field of a text, an attribute definition or a block's attribute, and INSERT
+that of an attribute definition whose default was taken. A field of a copy that reads an object copied with it reads the
+copy of that object, as AutoCAD 2021: the label of a room copied with the room shows the copy's area.
+
+**FIXED.** A horizontal, vertical, parallel, perpendicular or collinear constraint on an ellipse was written on the ellipse
+itself, and AutoCAD 2021 then dropped every constraint of the DXF. It is written on the major axis, as AutoCAD writes it;
+one AutoCAD made on the minor axis is kept and not worked out.
+
+**FIXED.** REFEDIT of a leader picked without its note lost the leader's link to the note when the edit was saved.
+
+**FIXED.** `entdel` twice of a LEADER brought a second copy of its note; the leader is back on the note that stands. The
+frame polyline of a framed MTEXT in a drawing older than R2018 is no longer met by `entnext` and `entlast`, counted by
+data extraction or written by the JSON export.
+
+**CHANGED.** EXPLODE called by `command` takes one object, as AutoCAD 2021: `(command "_.EXPLODE" e)` needs no further
+Enter, and of a selection set the last member alone is exploded. **NEW.** The variable QAFLAGS; with 1, a routine's EXPLODE
+gathers objects until `""`, as before.
+
+**NEW.** The MCP server's `open_drawing` answers `notRead`, and a Remote drawing has `ReadLosses`: what of the file could
+not be read, which saving the drawing over it loses.
+
+**CHANGED.** PSOUT defines the outline of a letter once and places it where it stands: a drawing of thousands of
+Vietnamese texts gives an EPS of some megabytes, not a hundred.
+
+**FIXED.** A save of the settings keeps the keys a newer version wrote, a trusted folder written as one `%NAME%` that
+holds two folders stays written so, and a tenth damaged settings file replaces the oldest `.bad` copy, not the newest.
+
+**CHANGED.** A drawing whose file is of the other kind than Options' "Save as" (a DXF under a DWG type, the type a new
+installation holds, or a DWG under a DXF type) is saved by name as AutoCAD 2021 saves it: typed SAVE offers the name with
+that extension, SAVEAS offers that type for a DWG too, and QSAVE with FILEDIA 0 or from a script or a routine asks the
+format. Ctrl+S with FILEDIA 1 writes the drawing's own file as before.
+
 **NEW.** BCPARAMETER and -BCPARAMETER convert dimensional constraints into constraint parameters (`Select dimensional
 constraints to convert:`), with their names, values and one grip, and take the middle of an arc and the middle or the
 centre of a polyline's segment as points.
@@ -163,6 +455,12 @@ and the plot style (none in a drawing plotted by colour) left out.
 
 **FIXED.** In a dynamic block, an associative hatch follows its boundary when a stretch or a move reshapes it, an arc of a polyline stretched by one end keeps its height, and a visibility state that a table of sizes chooses changes with the sizes, all as in AutoCAD 2021. What cannot be worked out is refused with a message, not drawn wrong.
 
+- **FIXED.** A text style that names a font file bolder or more slanted than the style asks is drawn by that file: `seguisb.ttf` was drawn as Segoe UI Regular, `arialbd.ttf` as Arial.
+- **FIXED.** A drawing canvas whose window ended without being unloaded is no longer held for good by the cache of image pictures.
+- **FIXED.** ZOOM Object, a new viewport of MVIEW and of a new layout, and the paper of a layout with no page setup take a text by its letters, as ZOOM Extents does, not by a guess of 0.6 of its height a letter.
+- **FIXED.** A plot of the Extents takes the objects of layers that are off, as AutoCAD 2021's does: a line 100 to the right of the rest on an off layer widens the plot area to it, though it is not printed. Frozen layers stay out.
+- **FIXED.** A Check for Updates or Download from Share window that grew while the app was minimised is put in the middle again as the app is restored.
+- **FIXED.** CLEANSCREENON (Ctrl+0) hides a docked Layer Properties Manager too, as it does the other docked palettes, and CLEANSCREENOFF shows it again; a floating one stays.
 - **NEW.** BCPARAMETER and -BCPARAMETER make constraint parameters in the Block Editor, as AutoCAD 2021: horizontal, vertical, aligned, angular, radial and diameter, or Linear, which takes horizontal or vertical from where the line stands. A plate of 100 by 50 whose sides are held level and upright, given `Width=150`, is 150 wide, and each block reference has the property `Width` in Properties, with its grip and value set. The Block Editor tab has a Parameter Constraint menu and the Authoring Palettes a Constraints tab. Geometry moved, stretched, trimmed, exploded or erased afterwards takes its constraints and parameters with it, in the Block Editor and by REFEDIT. Convert answers that nothing can be converted yet.
 - **NEW.** The `fx` button of the Block Properties Table makes a user parameter (name, value or expression, type, Display in Properties palette) and its column; constraint parameters and user parameters are columns that Add properties offers, and their cells are typed over. A name or value refused leaves the window and what was made in it as they were.
 - **FIXED.** Redefining a dynamic block with -BLOCK left its parameters and constraints on objects that were gone; the block is a plain one now, as AutoCAD 2021 makes it.

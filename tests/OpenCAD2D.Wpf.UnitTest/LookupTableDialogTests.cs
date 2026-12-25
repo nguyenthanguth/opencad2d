@@ -179,6 +179,25 @@ namespace OpenCAD2D.Wpf.UnitTest
                 }));
 
         [Fact]
+        public void TheRowsHaveOneMenu_ThatActsOnTheRowOfTheCellItIsOpenedOn() => OnSta(() => Show(Edit(), dialog =>
+                {
+                    dialog.Add(dialog.Available.Where(c => !c.IsLookup));
+                    dialog.Add(dialog.Available.Where(c => c.IsLookup));
+                    dialog.SetCell(0, 0, "900");
+                    dialog.SetCell(1, 0, "1200");
+                    var window = new LookupTableWindow(dialog);
+                    Control[] cells = Cells(window).OrderBy(c => c.TabIndex).ToArray();
+                    ContextMenu menu = cells[0].ContextMenu;
+                    Assert.All(cells, cell => Assert.Same(menu, cell.ContextMenu));
+
+                    // Delete row, on the second row of two columns.
+                    menu.PlacementTarget = cells[2];
+                    ((MenuItem)menu.Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+
+                    Assert.Equal(new[] { "900", "" }, dialog.Rows.Select(r => r[0]));
+                }));
+
+        [Fact]
         public void AVisibilityStateIsChosenFromAList_AndATableWithNoLookupIsNotSaved() =>
             OnSta(() =>
             {

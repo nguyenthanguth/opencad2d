@@ -611,6 +611,7 @@ namespace OpenCAD2D
                     HashSet<string> closedPolylinesBefore = CadHatchAssociation.CaptureClosedPolylines(this, planned);
                     // Read before the edit: a text it erases is no longer found to read.
                     CadTextBorders.HandlesOf(Database);
+                    (int, int, int, int) units = CadConstraints.WordUnits(Database);
                     apply(scope);
 
                     // A framed text of a drawing older than R2018 changed takes its border polyline out with it.
@@ -634,6 +635,12 @@ namespace OpenCAD2D
                     // The associative dimensions tied to what the edit changed follow it, in the same step.
                     List<CadEditRecord> followed = CadDimAssociation.Follow(this, planned, seen, notices);
                     followed.AddRange(solved);
+
+                    // The words of constraints are written in the drawing's units.
+                    if (!units.Equals(CadConstraints.WordUnits(Database)))
+                    {
+                        followed.AddRange(CadConstraints.Restate(this));
+                    }
 
                     // A center mark or center line follows the circle or the lines it is drawn from.
                     followed.AddRange(CadCenterMarks.Follow(this, planned, seen));
@@ -923,6 +930,7 @@ namespace OpenCAD2D
                 MoveUcs(dropped, true);
                 MoveSpaceAndViewport(dropped, true);
                 MoveViews(dropped, true);
+                CadHatchAssociation.NoteRedefined(this, dropped, -1);
                 _groupRecords.RemoveRange(kept, _groupRecords.Count - kept);
             }
 
@@ -1266,6 +1274,7 @@ namespace OpenCAD2D
             _realTimeViewStep = null;
             IReadOnlyList<CadEditRecord> records = RecordsOf(undone);
             Move(undone, records, true);
+            CadHatchAssociation.NoteRedefined(this, records, -1);
             Announce(CadChangeKind.Undo, undone[0].Name, records);
             return true;
         }
@@ -1297,6 +1306,7 @@ namespace OpenCAD2D
             _realTimeViewStep = null;
             IReadOnlyList<CadEditRecord> records = RecordsOf(redone);
             Move(redone, records, false);
+            CadHatchAssociation.NoteRedefined(this, records, 1);
             Announce(CadChangeKind.Redo, redone[0].Name, records);
             return true;
         }
@@ -1790,11 +1800,7 @@ namespace OpenCAD2D
                 var said = new List<string>();
                 string leftOut = null;
                 List<DxfEntity> hidden = ShowIsolated();
-                UpdateFields(
-                    CadFieldContexts.Save,
-                    fieldVariable ?? FieldVariable ?? CadCommands.VariableLookup(this),
-                    fieldUndo
-                );
+                UpdateFieldsFor(full, fieldVariable ?? FieldVariable ?? CadCommands.VariableLookup(this), fieldUndo);
 
                 try
                 {
@@ -2167,18 +2173,46 @@ namespace OpenCAD2D
             return type == null ? null : CadExportJob.DxfVersionOfType(type) ?? "AC1032";
         }
 
+        // Set by the window where a type was chosen for a save of this run: AutoCAD 2018 DWG leaves SaveVersion null.
+        internal bool FormatChosen { get; set; }
+
         /// <summary>
-        /// The type of Options' "Save as" where Save As is to offer it for a drawing of this name: a DXF not saved as a version
-        /// in this run, as AutoCAD 2021 offers a DXF drawing "AutoCAD 2010" DWG with "Save as" at that; null for any other. A
-        /// drawing of R13 or R14, which is written as its own version only, is left with that.
+        /// The type of Options' "Save as" where a save by name is to offer it for a drawing of this name: a DXF not saved as a
+        /// version in this run, as AutoCAD 2021 offers a DXF drawing "AutoCAD 2010" DWG with "Save as" at that, and a DWG not so
+        /// saved where "Save as" holds a DXF type, which AutoCAD offers as src.dxf; null for any other. A drawing of R13 or R14,
+        /// which is written as its own version only, is left with that.
         /// </summary>
-        internal string SaveTypeOfDxf(string name) =>
-            SaveVersion == null
-            && name != null
-            && name.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase)
-            && string.CompareOrdinal(Database.Version, "AC1015") >= 0
-                ? DefaultSaveType?.Invoke()
-                : null;
+        internal string SaveTypeOffered(string name)
+        {
+            if (
+                SaveVersion != null
+                || FormatChosen
+                || name == null
+                || string.CompareOrdinal(Database.Version, "AC1015") < 0
+            )
+            {
+                return null;
+            }
+
+            string type = DefaultSaveType?.Invoke();
+            bool dxfName = name.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase);
+            bool dwgName = name.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase);
+            return dxfName || (dwgName && CadExportJob.DxfVersionOfType(type) != null) ? type : null;
+        }
+
+        /// <summary>
+        /// Whether QSAVE asks the format rather than write the drawing's file, as AutoCAD 2021 does where the file is a DXF and
+        /// "Save as" holds a DWG type, or a DWG and it holds a DXF type, and no version was chosen for a save in this run.
+        /// </summary>
+        internal bool AsksSaveFormat
+        {
+            get
+            {
+                string type = HasFile && !NeedsSaveAs ? SaveTypeOffered(FileName) : null;
+                return type != null
+                    && (CadExportJob.DwgVersionOfType(type) != null) != CadDrawingFile.IsDwgName(FileName);
+            }
+        }
 
         /// <summary>
         /// The version a save of the drawing as a DWG is written as where the name says none, as QSAVE and the version SAVEAS offers:

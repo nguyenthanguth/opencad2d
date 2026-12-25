@@ -114,7 +114,7 @@ longer be. REDO puts it again and writes its name and "Everything has been redon
 a `DIST` that Esc ended after a `U`, and `REDO` says "Nothing to redo".
 
 What makes none: `U`, `UNDO` and `REDO`; a command that is not run, an unknown name or one refused as it starts (`MSPACE` on the
-Model tab); a transparent command inside another (`'ZOOM` inside `LINE`), whose work is the step of the command it is in; one that
+Model tab), after which `REDO` still brings back what `U` took; a transparent command inside another (`'ZOOM` inside `LINE`), whose work is the step of the command it is in; one that
 opened or closed the Block Editor or a reference edit, whose session is one step; and a command run for a program, which keeps
 what it did before: one a Remote client types (`FeedForProgram`), the commands the MCP server runs and the `LIST` of
 `CadInquiry.List` leave a step only where they changed the drawing, and a command inside a group a tool or a plan opened is one step or
@@ -314,7 +314,8 @@ corner of a box from a first corner (ZOOM Window, the windows of PLOT, EXPORT an
 and IMAGECLIP, MVIEW, a unit cell) draws the rectangle of the two corners, in the rubber band's pen, and no line from
 the first corner to the cursor. A prompt that draws a preview of its own (RECTANG, MTEXT, TABLE) draws that alone.
 
-MIRROR follows the drawing's MIRRTEXT, as AutoCAD 2021 does. At 0, AutoCAD's default, a TEXT, an MTEXT and the attributes
+EXPLODE of a mirrored INSERT leaves its TEXT readable, as AutoCAD 2021 does at MIRRTEXT 0, a TEXT on the left of its
+baseline too. MIRROR follows the drawing's MIRRTEXT, as AutoCAD 2021 does. At 0, AutoCAD's default, a TEXT, an MTEXT and the attributes
 of an INSERT stay readable: the box of their words is mirrored, and they read within the half of the circle they read in
 before. "ABC" 2.5 high turned 30 degrees at the origin, mirrored across the line y = 10, reads at 330 degrees from
 (-1.25, 17.835); turned 120 degrees and mirrored across an upright, it reads at 240. A text aligned between (0, 0) and
@@ -1153,7 +1154,7 @@ settings the next hatch is made with), which the Hatch Creation tab starts. Sele
 goes back to the point prompt, as AutoCAD does, Enter making the hatch (it ended the command before). The Options that -HATCH keeps
 are HATCH's too: island detection off keeps the outer loop of each area alone, Create separate hatches makes one hatch of
 each area picked, Retain Boundary Objects keeps a polyline (or a `REGION` for picked ellipse/elliptic-arc boundaries, matching AutoCAD 2021, and always a `SPLINE` for spline loops, unlike AutoCAD 2021, since ACIS spline surfaces are not written) of each derived (picked) boundary found and associates the hatch with it without duplicating objects chosen by Select objects (the variable HPBOUNDRETAIN, 0 or 1), and the
-draw order is the one -HATCH's DRaw order set. Associative hatches (`HPASSOC` = 1) update their loops automatically in the same undo step when a boundary or island object (including `TEXT`, `MTEXT`, and `INSERT` boundary objects) is moved, scaled, rotated, stretched or reshaped, drop an erased island loop (or a picked island loop that opens, whether multi-object or a closed polyline whose closed flag is cleared) while staying associative, keep associativity when transformed or copied/mirrored together with all their boundary objects, and disassociate with `Hatch boundary associativity removed.` when an outer boundary object is erased, an outer closed polyline boundary is opened (its closed flag cleared by `PEDIT` `Open`, which writes the notice when `PEDIT` ends and writes nothing if `Undo` takes the opening back, or by AutoLISP `entmod`; a polyline never closed whose ends met stays associative when pulled open; unlike AutoCAD 2021, `PEDIT` `Open` then `Close` in one command still leaves the hatch disassociated), an unconstrained picked (derived) multi-object outer boundary opens, or the hatch is transformed alone. Multi-object open-curve boundaries chosen by Select objects (such as four `LINE`s, `LINE` + `ARC`, `LINE` + elliptic arc, or open polylines) stay associative with no notice when opened (updating their edges in place and setting `NotClosed`, `33` outer or `48` island, then clearing `NotClosed` once endpoints meet again; erasing one curve of a selected multi-object island keeps the remaining curves as a `NotClosed` island loop), and a Select-objects closed-polyline island whose closed flag is cleared likewise stays as a `NotClosed` (`48`) island loop with its open edges. Whether a boundary was picked or chosen by Select objects follows the `Derived` flag of its loop (or, for a loop stored as a polyline, which only a picked boundary is), as AutoCAD 2021 does, never where the seed point lies: four `LINE`s of the square (-20, -20) to (20, 20) hatched by Select objects, then moved with the hatch by (200, 0), which carries the seed to (200, 0), stay associative when one line is moved by (0, -5), stored as `33` with the seed at (200, 0) and no notice; so does a half `ELLIPSE` with its `LINE`. A hatch picked in an older OpenCAD2D and saved without the flag is now treated as chosen by Select objects; this follows the rule above and was not measured on such a file in AutoCAD 2021. HPDLGMODE (0 to 2, 2 at the start, as AutoCAD) says how HATCH shows its settings:
+draw order is the one -HATCH's DRaw order set. Associative hatches (`HPASSOC` = 1) update their loops automatically in the same undo step when a boundary or island object (including `TEXT`, `MTEXT`, and `INSERT` boundary objects) is moved, scaled, rotated, stretched or reshaped, drop an erased island loop (or a picked island loop that opens, whether multi-object or a closed polyline whose closed flag is cleared) while staying associative, keep associativity when transformed or copied/mirrored together with all their boundary objects, and disassociate with `Hatch boundary associativity removed.` when an outer boundary object is erased, the outer boundary of a picked (derived) hatch opens, the hatch is transformed alone, or a SOLID or gradient fill is left with no loop closed: a square's polyline hatched SOLID and opened by `PEDIT` `Open`, `BREAK`, `LENGTHEN`, AutoLISP `entmod` or Closed set to No leaves the hatch as it was, tied to nothing, as AutoCAD 2021 does with CONSTRAINTINFER 0 or 1 (the notice of `PEDIT` comes when it ends, none where `Undo` takes the opening back). A pattern hatch chosen by Select objects stays associative there, its loop flagged not closed, and so does a SOLID one with another square still closed. Multi-object open-curve boundaries chosen by Select objects (such as four `LINE`s, `LINE` + `ARC`, `LINE` + elliptic arc, or open polylines) stay associative with no notice when opened (updating their edges in place and setting `NotClosed`, `33` outer or `48` island, then clearing `NotClosed` once endpoints meet again; erasing one curve of a selected multi-object island keeps the remaining curves as a `NotClosed` island loop), and a Select-objects closed polyline whose closed flag is cleared likewise stays as a `NotClosed` loop (`48` for an island, `33` outer) with its open edges. Whether a boundary was picked or chosen by Select objects follows the `Derived` flag of its loop (or, for a loop stored as a polyline, which only a picked boundary is), as AutoCAD 2021 does, never where the seed point lies: four `LINE`s of the square (-20, -20) to (20, 20) hatched by Select objects, then moved with the hatch by (200, 0), which carries the seed to (200, 0), stay associative when one line is moved by (0, -5), stored as `33` with the seed at (200, 0) and no notice; so does a half `ELLIPSE` with its `LINE`. A hatch picked in an older OpenCAD2D and saved without the flag is now treated as chosen by Select objects; this follows the rule above and was not measured on such a file in AutoCAD 2021. HPDLGMODE (0 to 2, 2 at the start, as AutoCAD) says how HATCH shows its settings:
 2 the Hatch Creation tab of the window, 1 the Hatch dialog first (shown where a window shows it, nothing where there is none),
 0 the command line alone.
 
@@ -1465,7 +1466,8 @@ or `No matching Layer names found.` (a name the drawing made itself is never mat
 the block BLK of the drawing grid references, with a copy of what it draws, from the file the reference names; the layers,
 linetypes and text styles its entities use are bound with it, as AutoCAD 2021 binds them (a line on WALL and a text on DOOR in
 MYSTYLE come as `grid$0$WALL`, `grid$0$DOOR` and `grid$0$MYSTYLE`, the reference's `grid|WALL` gone with them), layer 0 and what
-the block does not use left as they were. A dimension in the block binds its dimension style the same way, with every setting
+the block does not use left as they were. The block's geometric and dimensional constraints come with it, with the
+parameters they read. A dimension in the block binds its dimension style the same way, with every setting
 of it and the text style it uses: a dimension in MYDIM (text 5 high, arrows 3, scale 2, text style MYSTYLE) comes in
 `grid$0$MYDIM`, of the same contents, whose text style is `grid$0$MYSTYLE`; one in Standard comes in `grid$0$Standard`, with
 `grid$0$Standard` for its text style, and the drawing's own Standard is not touched. XBIND's Dimstyle and Style kinds list the
@@ -1577,7 +1579,7 @@ lists them; a file that does not read says `Syntax error in Named Filter List fi
 [`LoadNfl`](xref:OpenCAD2D.CadSelectionFilter.LoadNfl*)). Apply writes `Applying filter to selection.`, asks
 `Select objects:`, says how many `were filtered out`, and keeps what passed as the Previous set, so the next command takes it
 with P, then `Exiting filtered selection.`. Invoked transparently (`'FILTER` or `'FI`) at another command's `Select objects:`
-prompt, the filtered set joins the parent selection before the parent command resumes (with no window, it writes the dialog
+prompt, each pick is filtered as it is made (`1 found`, then `1 was filtered out`), and what passed joins the parent selection before the parent command resumes (with no window, it writes the dialog
 message and resumes the parent; invoking `'FILTER` nested inside an active `FILTER` is refused with `** That command may not be invoked transparently **`). A Text Value takes a text's words as written as well as a pattern, with the case kept and the spaces at its ends
 (`room*` takes `room 2` and not `ROOM 1`), as AutoCAD 2021's selection by filter does, so Add Selected Object on the text
 `ROOM #1` selects it (and `ROOM 51`, which the `#` matches); AutoLISP's `ssget` with a group 1 filter does the same. A layer,
@@ -2432,7 +2434,7 @@ axis measured alone, (100, -40) to (110, -40) for a point moved by (10, 5); an a
 the vertex and at the same share of the angle. Erasing tied objects, or moving/stretching/grip-dragging a dimension off one
 or more tied origins, drops only the affected ties (keeping any remaining origins tied) and writes `Dimension disassociated.`
 when no ties remain, `Dimension extension disassociated.` when one drops while others remain, or `<N> dimension extensions disassociated.`
-when several drop while others remain (matching AutoCAD 2021; when triggered by AutoLISP `entmod`, the notice prints after the idle `Command:` prompt once evaluation finishes, or after the active command's next prompt if evaluated at a command prompt). Under `DIMASSOC 0`, dimension creation commands (`DIMLINEAR`,
+when several drop while others remain (matching AutoCAD 2021; when triggered by AutoLISP `entmod`, the notice prints after the idle `Command:` prompt once evaluation finishes, or after the active command's next prompt if evaluated at a command prompt). The arrow of a tied LEADER goes with its object, the other vertices where they were: a line moved 20 up takes the arrow 20 up. A LEADER moved or turned without its object so that its arrow leaves it is untied too, with `Dimension disassociated.`: moved 50 away it is untied, turned about its arrow it stays tied. EXPLODE and `-INSERT *` tie the dimensions and leaders of a block again, to the pieces made of its objects and to the objects of the space: a dimension keeps the points that still lie on them (exploded in place both, exploded 300 away from its line none), and a LEADER's arrow is brought back to its object. Under `DIMASSOC 0`, dimension creation commands (`DIMLINEAR`,
 `DIMALIGNED`, `DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED`, `DIMANGULAR`, `DIMARC`, `DIMORDINATE`, `DIMCONTINUE` and
 `DIMBASELINE`) prompt `Enter dimension text <...>:` (plus `Enter text location (or press ENTER):` on `DIMANGULAR` and
 `DIMARC`, keeping the measured sector or arc span from the dimension-line point while taking the radius and text position from the text location—drawing one whole arc when the text falls outside—and omitting `Dimension text = ...`) and insert exploded entities directly into the current space on `DIMLAYER`
@@ -2455,7 +2457,7 @@ point prompts with `Invalid input.` / `Invalid point input.` as AutoCAD 2021 doe
 selected dimensions as well (`1 disassociated.`), and exits quietly when no unlocked dimensions are selected (AutoCAD
 2021 has no `-DIMDISASSOCIATE` command). Legacy `DIMASO` is registered as an `ON`/`OFF` drawing system variable: setting
 it writes `DIMASO support will be discontinued, DIMASSOC has been set to 0.` (or `1.`) and sets `DIMASSOC` accordingly. A copy of a dimension alone is tied to nothing; copied with
-its objects, it is tied to their copies, as AutoCAD's COPY ties it (preserving xref handles, DXF groups 301 and 302, when copying or renumbering point references). Each copy of a dimension (COPY, ARRAY, a grip's Copy)
+its objects, it is tied to their copies, as AutoCAD's COPY and -ARRAY tie it (preserving xref handles, DXF groups 301 and 302, when copying or renumbering point references). Each copy of a dimension (COPY, ARRAY, a grip's Copy)
 gets a picture block of its own, and a dimension made here is written with flag 32 of group 70, so a plain MOVE takes its
 picture with it. The window hands the
 snap with its point through `CadCommandSession.Feed(CadSnapResult, bool)`; a point typed or fed with `Feed(GeoPoint2)` ties
@@ -3026,7 +3028,8 @@ it was. LEADER and QLEADER are each one undo step.
 ERASE of a leader's note (its MTEXT, TOLERANCE or INSERT) leaves the leader pointing to nothing, in the same undo step,
 as AutoCAD 2021's ERASE does; a leader erased with its note is left as it was. OOPS brings the note back without the link,
 as in AutoCAD. A second `entdel` brings it back without the link too; AutoCAD keeps it only where both `entdel` calls stand
-in one LISP expression. A leader copied with its note (COPY, MIRROR, ROTATE and SCALE with Copy, ARRAY) points at the
+in one LISP expression. `entdel` twice of the leader itself brings it back pointing at the note that stands, with no second
+note, as AutoCAD 2021 does. A leader copied with its note (COPY, MIRROR, ROTATE and SCALE with Copy, ARRAY) points at the
 copy of the note, and one copied without it points to nothing, as AutoCAD's copies do. The pieces EXPLODE, BURST, FLATTEN,
 `-INSERT *` and NCOPY take out of a block point to nothing.
 
@@ -3218,6 +3221,8 @@ DIMFXLON. A linetype override of none, or of the handle of an object that is no 
 handle no object has, a text style of none and a block of the handle of a layer are not listed at all.
 `CadUnits.ToDirection` and `FromDirection` are the two conversions, and `session.CountAngle(radians)` the second with
 the drawing's settings.
+
+A LIST listing longer than 20 lines (three lines of a drawing, say) opens the text window, where it is read as AutoCAD's is.
 
 `<30` typed at a prompt for a point that has a base point, as LINE's next point, is AutoCAD's angle override: the
 session writes "Specify next point or [Undo]: <30 Angle Override: 30", asks the same prompt again and keeps the direction
@@ -3716,7 +3721,8 @@ point picked reaches a block nested in the reference, Reference: A and Select ne
 Enter) stepping from A to A > B and round again; then Enter object selection method [All/Nested] <All>:. A block that
 holds attribute definitions then asks Display attribute definitions [Yes/No] <No>:, the answer kept by
 [CadDocument.RefEditAttributeDefinitions](xref:OpenCAD2D.CadDocument.RefEditAttributeDefinitions). All takes
-every object of the block; Nested asks Select nested objects or [All]: for points, one object a point (the one whose own
+every object of the block; a leader picked without its note brings the note into the working set, so that the link is
+kept when the edit is saved; Nested asks Select nested objects or [All]: for points, one object a point (the one whose own
 line lies nearest the point, within the pick aperture: a point in the middle of a circle or in the box of a slanting line but
 far from it reaches neither; a text, a hatch or a reference by its box), 1 found or 0 found each, and ** At least one object
 must be selected to edit a reference ** for none. A point that reaches no object is the first corner of a window, Specify
@@ -3909,7 +3915,10 @@ bisector of their directions, from where it meets the line through their two sta
 through their two end points, CENTEREXE longer at each end, so that lines of 100 and 120 starting 30 apart give a line of
 110; where the two cross within that, it stops at the crossing. It follows its lines as a mark follows its circle. The
 variables are kept in the drawing, as the library's `CenterExe`, `CenterMarkExe`, `CenterLtype`, `CenterLtScale`,
-`CenterCrossSize`, `CenterCrossGap` and `CenterLayer`; a drawing of R2007 or older gets the picture without the action. COLOR shows the window's
+`CenterCrossSize`, `CenterCrossGap` and `CenterLayer`; a drawing of R2007 or older gets the picture without the action.
+A drawing of R2010 holds the edges of these actions, and of associative arrays, in a form of its own, the only one AutoCAD
+2021 reads there; a drawing of R2010 that was saved with the form of R2013 in it (which AutoCAD discards: `Premature end
+of object`) is put right when it is opened. COLOR shows the window's
 Select Color dialog for the colour of new objects, and -COLOR asks `Enter default object color [Truecolor/COlorbook]
 <1 (red)>:`; -LWEIGHT asks `Enter default lineweight for new objects or [?]:` and rounds a width to the
 nearest of AutoCAD's, `0.33` to 0.35 mm with a word saying so. LWEIGHT (`LW`, `LINEWEIGHT`) shows the window's Lineweight
@@ -4019,9 +4028,12 @@ the paper circle of radius 10 about the middle of the frame becomes the model ci
 appearance.`; the other way a model line from (100, 100) to (600, 300) is the paper line from (20, 20) to (70, 40). A
 twisted viewport turns the objects with its view. The command ends where the objects went: on the paper after a move to
 the paper, in the viewport after a move into model space, all in one undo step that also restores MSPACE/PSPACE on UNDO.
+Associative arrays are scaled as SCALE scales them, their spacings and radius changed and their INSERT left at scale 1
+(rows 10 apart moved to paper through a viewport of 1:2 are 5 apart). A dimension moved together with what it measures stays
+tied to it; moved without it, or left behind, it is untied and CHSPACE writes `Dimension disassociated.`
 
 BURST (Express Tools) asks `Select objects:` for block references and explodes each as EXPLODE does (associative arrays
-into their item source objects), but its attributes come out as TEXTs of the values they show (an attribute of several
+into their item source objects, the block's constraints brought into the drawing), but its attributes come out as TEXTs of the values they show (an attribute of several
 lines as an MTEXT), placed, styled and on the layer they were, an invisible one too (with single-line attribute TEXTs
 getting `ByLayer` transparency and lineweight, as `burst.lsp` omits groups 440 and 370), and a constant attribute of the
 block's definition becomes a TEXT of its value where a variable one is left out. What comes out on layer 0 goes to the
@@ -4134,6 +4146,10 @@ one (`DxfWipeoutVariables`, group 70 of 1). The frames of the wipeouts are drawn
 WIPEOUTFRAME is 1 or 2 and left out at 0; "Display but not plot" (2) shows the frame on screen and omits it from plots.
 WIPEOUTFRAME is read from `AcDbVariableDictionary` first (falling back to `ACAD_WIPEOUT_VARS` when absent), and writing keeps
 both `AcDbVariableDictionary` and `ACAD_WIPEOUT_VARS` in step (matching AutoCAD 2021, restored across UNDO and REDO).
+
+A wipeout is selected by its outline, as AutoCAD 2021 selects it at every value of WIPEOUTFRAME, 0 too: a click inside one
+100 by 100 takes nothing of it (and takes the line it hides), a click within the pick box of its edge takes it, and so
+do a window round it and a crossing box, lasso or fence that meets its edge; a crossing box wholly inside it takes nothing.
 
 OOPS brings back the objects the last ERASE, BLOCK or WBLOCK took out, with no question and no message, in the space they
 were erased from, one undo step. Only the last set comes back: a second OOPS does nothing, and neither does one after an
@@ -4301,6 +4317,8 @@ unevenly, is not scaled so. The path curve moved or stretched writes the array a
 of their own, with blocks of their own, so that a change of the one leaves the other (a copy of a path array alone stores its curve inline in `RowProfile` without a path dependency, staying associative and editable with `ARRAYEDIT`). A path array copied together with its path by COPY, ROTATE with Copy, MIRROR or -ARRAY,
 taken with it into a block by BLOCK, or copied with it by LAYOUT Copy, is
 tied to the copy of the path, as AutoCAD 2021 ties it, a copy made by SCALE with Copy too; BSAVEAS does the same.
+An array with an item moved on its own is copied with the item where it was moved to, and stays an array; ARRAYEDIT and a
+change of its path still leave such an array as it is.
 
 Arrays stay associative arrays between drawings: PASTECLIP, PASTEBLOCK and PASTEORIG, INSERT of a file, XREF Bind, WBLOCK and REFEDIT of an external reference bring the array with its parameters, and UNDO and REDO give the
 drawing back as it was. A pasted or written array keeps its new place as a moved one does, and a path array pasted with its path is written again on the pasted path; pasted into a drawing of other units both are scaled, and it keeps the curve and no path. REFEDIT of a block saves an array of the block back tied to
@@ -4394,7 +4412,9 @@ form = Dynamic` and asks which; `DCFORM` (and `DIMCONSTRAINT` -> `Form`) loops b
 **Parameters.** `-PARAMETERS` is AutoCAD's: `Enter a parameter option [New/Edit/Rename/Delete/?]:`, validating names immediately with looping prompts (`Enter name for new user parameter:`, `Enter old parameter name:`, `Enter new parameter name:`, `Enter parameter name to delete:`, `Only alphanumeric names, starting with alpha characters, are allowed.`, `Parameter with this name already exists.`, `Parameter with this name does not exist.`), and `?` listing
 `Parameter: d1           Expression: 10                    Value: 10.0000`. Deleting a referenced user parameter collapses dependent expressions to their current constant values while preserving their values. An expression may name other parameters
 (`d1*2+3`, `Height/2`) and use + - * / ^ (left-to-right, unary tighter than `^`) %, brackets, comma or semicolon argument separators, `pi`, `e`, and `sin`, `cos`, `tan`, `asin`, `acos`, `atan` (in degrees), `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `sqrt`, `abs`, `sign`, `exp`, `exp10`, `ln`, `log`, `d2r`, `r2d`, `floor`, `ceil`, `trunc`, `round` (halves toward +∞), `min`, `max` and `pow`; changing one moves everything its constraints hold (d1 from 10 to 20 stretches the
-line from (0, 0) to (10, 0) to (20, 0), as AutoCAD 2021 does), and parameters that name one another in a ring are refused. PARAMETERS
+line from (0, 0) to (10, 0) to (20, 0), as AutoCAD 2021 does), and parameters that name one another in a ring are refused. As there, a distance of 0 makes a line a
+point (given a length again, one measured aligned lies along X) and a radius or diameter below 0 is its size (-5 is a radius of 5;
+the constraint keeps `rad1=-5`). PARAMETERS
 shows the Parameters Manager palette (name, expression and value of each parameter, edited in the row, New User Parameter and
 Delete; PARAMETERSCLOSE closes it); each edit is one undo step through `CadParameters`.
 
@@ -4402,7 +4422,9 @@ A user parameter changed or renamed in BEDIT moves what it drives and rewrites t
 constraint parameter in the block: a line of 56 given `wide=64` is 64 long and reads `64`. A constraint's value is written
 as AutoCAD 2021 writes it in EXPLODE, in model space and when the value changes: a length by LUNITS, LUPREC and DIMZIN
 (`56.0000`, `56` at DIMZIN 8, `.75` at 4, `4'-8"` in architectural units), whatever DIMDEC says, and an angle by AUNITS,
-AUPREC and DIMZIN: 30 degrees at AUPREC 2 is `30.00` at DIMZIN 0 and `30` at DIMZIN 8.
+AUPREC and DIMZIN: 30 degrees at AUPREC 2 is `30.00` at DIMZIN 0 and `30` at DIMZIN 8. A change of LUNITS, LUPREC, AUNITS
+or AUPREC writes every constraint dimension's words again with the DIMZIN of that moment (`d1=50.5000` becomes `d1=50.50`);
+DIMZIN alone rewrites nothing until then, as AutoCAD 2021.
 
 **Editing.** A constrained object edited by a grip, MOVE, STRETCH or Properties carries the others with it in the same undo step:
 the points or radius that the edit actually moved are pinned, the rest moves the least way that keeps the constraints, so that
@@ -4418,8 +4440,10 @@ the others left out; `3 constraint(s) applied to 2 object(s)`. CONSTRAINTSETTING
 
 **Copies.** The constraints of the objects copied go with them, cut to what is copied, with their constraint dimensions: by
 COPY and MIRROR (see `PARAMETERCOPYMODE`), BLOCK, PASTECLIP, PASTEBLOCK, PASTEORIG, WBLOCK, INSERT of a file, BSAVEAS, a
-block taken from another drawing, `entmod` to another space and REFEDIT of an external reference. A line with a horizontal
-constraint and a length d1, pasted beside itself, has both, the length named d2. OOPS, NCOPY and a layout made from a
+block taken from another drawing and REFEDIT of an external reference. A line with a horizontal
+constraint and a length d1, pasted beside itself, has both, the length named d2. WBLOCK, of objects or of a block, also
+writes the parameters the expressions read, as AutoCAD 2021's command does: a line of d1 = Deep*4, Deep = Wide*2, is
+written with Deep and Wide, so that Wide set to 9 in the file moves it. OOPS, NCOPY and a layout made from a
 template bring none, as AutoCAD 2021. BLOCK and `-INSERT name=file` over a block there is give it the constraints of the new
 objects under their own names, d1 staying d1. A constraint dimension picked for BLOCK without the geometry it measures stays
 in the drawing with its constraint, as AutoCAD 2021 leaves it.
@@ -4443,8 +4467,9 @@ AutoCAD keeps a constraint in the axes of the work plane of its group: one made 
 turned block. The presenter reads those into the drawing's axes: a line made horizontal under a UCS turned 90 degrees is a
 Vertical. A drawing where one of them slants in the drawing's axes has its constraints kept and not worked out.
 
-One thing differs from AutoCAD 2021. `entmod` of the space of one object (67 and 410) takes its constraint dimensions along and
-drops the constraints it had with objects left behind; AutoCAD leaves the dimension and the constraints in the first space.
+`entmod` of the space of one object (67 and 410) moves that object alone, as AutoCAD 2021: its constraints and their dimensions
+stay in the first space. They still hold it where it went, as there: of two lines made parallel, turning the one left behind
+turns the one on the layout.
 
 A drawing of AutoCAD 2010 is read and written with the constraint groups of that version.
 
@@ -4458,7 +4483,10 @@ the ids of its two vertices, group 91, which the presenter gives a polyline that
 `ACDBASSOCVARIABLE`, the `ACDBASSOCVALUEDEPENDENCY` that reads (or writes, for reference constraints) it and the `ASSOCDIMDEPENDENCYBODY` on its DIMENSION. A polyline's
 joints are held by coincident constraints AutoCAD marks as its own. AutoCAD 2021 loaded the files written for lines, circles, arcs,
 a polyline segment and every constraint above in DXF and in DWG (AUDIT 0), each listed with its constraints and a status of
-well defined, and re-solved a parameter set to 20 as the presenter does; it drops a group whose constraints the geometry does not
+well defined, and re-solved a parameter set to 20 as the presenter does;
+a constraint of direction on an ellipse (horizontal, vertical, parallel, perpendicular, collinear) is written as AutoCAD 2021
+writes it, on a helper line along the major axis that two `AcHelpParameter` nodes hold to the ellipse, and one AutoCAD made on
+the minor axis leaves the space's constraints unread, as they are; it drops a group whose constraints the geometry does not
 meet to the last digits, so the solver brings every number to 1E-13 and puts back exactly what it did not move. A group the
 presenter does not work out (for instance a layout older than AutoCAD 2018's)
 is read as far as it goes and left untouched: nothing writes the space's constraints again.
@@ -4805,6 +4833,15 @@ first, OK discarding them with the change and Cancel keeping them. Picking anoth
 its overrides untouched. With dimensions
 selected, OK still writes the overrides into each of them, as DIMOVERRIDE does.
 
+On the `<style overrides>` row itself, **Modify...** opens the Override dialog of the current style (its OK changes the overrides in
+force and no dimension of the drawing), **Delete** of the row's menu takes the overrides away, the dimension variables given the
+current style's values again, and **Rename** saves them to a new style, "Copy of ISO-25" offered: the current style's values with
+the overrides over them, made current, as one undo step. **Save to current style** of the row's menu writes the overrides into
+the current style: the dimensions drawn in it are drawn again and no override is left (DIMTXT 7 over ISO-25 makes ISO-25's
+text height 7).
+
+**Apply** of the Text Style dialog keeps a style's "Match text orientation to layout" mark, which the dialog does not show (`-STYLE` asks it).
+
 While a style dialog, BATTMAN or FIND is open, work sent from another program (Remote, MCP, a Python tool) is refused as it is during a DCL dialog, "OpenCAD2D is busy: a dialog is open in the app. Close it and try again.", so that it cannot join the dialog's step. The Override of the Dimension Style Manager opens on the values in force, the overrides set before included, and counts only the dimensions among the objects selected.
 
 The Text Style dialog, the Dimension Style Manager, the Multileader Style Manager and the Table Style dialog are each one undo step,
@@ -5040,8 +5077,12 @@ says `1 non-annotative objects ignored` of the rest. The base point and the heig
 JUSTIFYTEXT asks "Enter a justification option [Left/Align/Fit/Center/Middle/Right/TL/TC/TR/ML/MC/MR/BL/BC/BR] <Left>:" and
 gives every text that justification without moving it on the page: the text keeps its first point, and is held by the point
 the option names of the words as the fonts measure them, Right by the end of its baseline ("Plate 10" 5 high in arial.ttf
-from (0, 100) is held by (25.631, 100)), TL by its top left; Align and Fit by the end of the baseline too. With the fonts off
-the box drawn is measured instead. An MTEXT is attached by the matching corner of its words (Left, Align and Fit the
+from (0, 100) is held by (25.631, 100)), TL by its top left; Align and Fit by the end of the baseline too. For Align and
+Fit, as AutoCAD 2021, the two points are apart by how far the ink of the words reaches and the text is scaled into that,
+the middle of the ink staying put: "Hgpx " of arial.ttf 10 high becomes 8.908 high from (101.835, 100.385) to
+(134.346, 100.385), or with Fit takes a width factor of 0.891. An SHX font goes the same way: "  ab  " of txt.shx 10 high
+is fitted from (111.019, 100) to (147.685, 100) with a width factor of 0.611. Words written backwards, and SHX words with
+`%%u`, `%%o` or `%%k`, keep their advance. With the fonts off the box drawn is measured instead. An MTEXT is attached by the matching corner of its words (Left, Align and Fit the
 bottom left, Center the bottom middle, Middle the centre, Right the bottom right), its location moved to that corner. A text
 justified Middle (BaseMid) is drawn about the middle of its height, as AutoCAD draws it. For a vertical SHX text, SCALETEXT,
 and JUSTIFYTEXT set the point along the vertical column axis (for `txt.shx` `"AB1"` height `10` at
@@ -5077,7 +5118,9 @@ Select object asks "Select an object:" and shows it again; BlockPlaceholder, Nam
 not built; the sheet set fields are described below); OK asks "Specify start point of multiline text or [Height/Justify]:" (re-prompting on non-positive heights and honouring fixed style heights, annotative styles, `TEXTLAYER` and `ELEVATION`) and makes an MTEXT of the field there, one undo step.
 In the MTEXT editor the Field button of the Insert panel and Ctrl+F show the same dialog and put the field at the caret as one place,
 shown as the words it came to on a grey ground and written as its code; a double click on a field is Edit Field and puts the new field
-in its place. A TEXT or dimension edited in place shows its fields as their codes, and Ctrl+F puts a code at the caret. Words with a field in them
+in its place. Select object in the dialog of the editor, with nothing selected, takes the dialog away, writes
+"Select object:" and takes the next object clicked, the editor staying open and the dialog coming back with that object; Esc
+ends the pick (the attribute dialogs, which are modal, still take the object selected before them). A TEXT or dimension edited in place shows its fields as their codes, and Ctrl+F puts a code at the caret. Words with a field in them
 that a TEXTEDIT, `DIMEDIT New`, dimension creation or the editor ends with make the fields, evaluate them and write the FIELD objects (the ACAD_FIELD dictionary of the
 extension dictionary, and the drawing's ACAD_FIELDLIST), so that AutoCAD 2021 opens the file with live fields; its console read and
 saved the fields of a DXF and a DWG of R2004, R2007 and R2018 as the same groups. UPDATEFIELD takes any pre-selected objects or asks "Select objects:" and evaluates the
@@ -5093,6 +5136,13 @@ avoiding rewriting `ACAD_FIELDLIST` per text, so opening a drawing with 4 000 mi
 half a minute. The fields and formulas of the cells of tables
 are evaluated with the others, whether or not the drawing's list of fields names them (a drawing written before they were listed,
 or one AutoCAD saved, where a cell's field is owned by a text of the table's block): the tables of the spaces are looked through.
+A save works the fields out under the name it writes, as AutoCAD 2021 does: after SAVEAS from `first.dwg` to `second.dwg` a
+Filename field and `$(getvar,dwgname)` say `second`, in the drawing and in the file, in model space, layouts, block definitions,
+attributes and tables; a copy (SAVE to another name) and a WBLOCK name their own file, the drawing keeping its words (AutoCAD
+2021 leaves the copy's name in the drawing until its next save, without marking it changed). A Filesize
+field shows the size of the file the drawing had before the save, as AutoCAD's does in the drawing (AutoCAD also puts the new
+file's own size into the file it writes; OpenCAD2D writes the size it shows, and both read the file's size when it is opened).
+
 A field travels with the text or attribute it belongs to when that is copied, pasted, or brought in with a layout (LAYOUT Template,
 New Sheet of a sheet set): the title block's `\AcVar` and `\AcSm` attributes of a layout that is not the first of its template keep
 their fields and update with the others. FIELDDISPLAY (1) draws the box of a text with a
@@ -5338,7 +5388,7 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 | the window's [workspaces](app.md#workspaces) | WSCURRENT (a name; switches the arrangement), WSAUTOSAVE (0 or 1), RIBBONSTATE (read only), WORKSPACELABEL (0 or 1), MENUBAR (0 or 1) | kept in the settings file, the drawing not changed; SETVAR typed is a step U names, as any command is |
 | the window's toggles and snap of the drawing shown | ORTHOMODE, SNAPMODE, GRIDMODE, SNAPUNIT, GRIDUNIT, GRIDDISPLAY, SNAPBASE, SNAPANG, GRIDMAJOR, SNAPSTYL, SNAPISOPAIR | written into the drawing, as AutoCAD saves them there, and one undo step that keeps no copy of the drawing (see below) |
 | the window's lineweight toggle (`LWT` on the status bar, right-click for `Lineweight Settings…`) | LWDISPLAY | one lightweight undo step (no drawing copy, marks the drawing modified); written into the drawing |
-| read only | CANNOSCALEVALUE (numeric paper-to-drawing ratio of the current `CANNOSCALE`), DIMSTYLE, EXTMIN, EXTMAX, PSTYLEMODE (1 colour-dependent CTB or 0 named STB, from `$PSTYLEMODE`), TEXTJUSTIFY (kept in the drawing's `AcDbVariableDictionary`, `"."` until set by `TEXT`/`-TEXT` `Justify`, writable as a string via AutoLISP `setvar`, undone by `U`), UCSNAME, UCSORG, DWGNAME, DWGPREFIX, DATE, CDATE, TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG, TDUSRTIMER, CLISTATE | |
+| read only | CANNOSCALEVALUE (numeric paper-to-drawing ratio of the current `CANNOSCALE`), DIMSTYLE, EXTMIN, EXTMAX, PSTYLEMODE (1 colour-dependent CTB or 0 named STB, from `$PSTYLEMODE`), TEXTJUSTIFY (kept in the drawing's `AcDbVariableDictionary`, `"."` until set by `TEXT`/`-TEXT` `Justify`, writable as a string via AutoLISP `setvar`, undone by `U`), UCSNAME, UCSORG, DWGNAME, DWGPREFIX, DATE, CDATE, MILLISECS (milliseconds since Windows started), TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG, TDUSRTIMER, CLISTATE | |
 | the header or drawing dictionary, too | LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR, INSUNITS, MEASUREMENT, UNITMODE, PLINEWID, PLINEGEN, PELLIPSE, FILLMODE, ELEVATION, THICKNESS, LIMCHECK, SPLFRAME, QTEXTMODE, ATTMODE, SPLINETYPE, SPLINESEGS, USERI1 to USERI5, USERR1 to USERR5, TRACEWID (the width TRACE starts with; 0 or above, 0.05 in an imperial drawing and 1 in a metric one), SKETCHINC, SKPOLY (2 survives DXF only; DWG keeps one bit), SKTOLERANCE, MIRRHATCH, REVCLOUDAPPROXARCLEN, DIMLAYER, HPLAYER, TEXTLAYER, OLEFRAME, PDFFRAME | one undo step |
 | the document or the session, too | HPNAME, HPSCALE, HPANG, HPSPACE, HPORIGIN, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION, HPISLANDDETECTIONMODE, HPORIGINMODE, HPDLGMODE, HPBOUND, HPBOUNDRETAIN, HPSEPARATE, HPDRAWORDER, HPTRANSPARENCY, HPBACKGROUNDCOLOR, HPANNOTATIVE, HPCOLOR, GFANG, GFCLR1, GFCLR2, GFCLRLUM, GFCLRSTATE, GFNAME, GFSHIFT (the hatch, boundary and gradient settings), HPMAXLINES (a whole number from 100 to 10000000, default 100000; kept by the app), HPOBJWARNING (1 or more, default 10000), HPINHERIT (0 or 1, default 0: the origin HATCH's Inherit Properties takes, the origin set or the origin of the hatch picked) and BLOCKEDITLOCK (0 or 1, default 0), ATTIPE (0 or 1 or OFF and ON, default OFF; kept by the app), MAXSORT (0 to 32767, default 1000; kept by the app), INSNAME (the block -INSERT offers, which an insert sets; a period is none, a name with a less-than or greater-than sign, slash, backslash, quote, colon, semicolon, question mark, star (but one at its start), bar, comma, equals sign or backquote is refused with `Cannot set INSNAME to that value.` and `*Invalid*`; of the six before it (HPMAXLINES to MAXSORT) HPINHERIT is read by HATCH's Inherit Properties and the other five are values kept as AutoCAD 2021 keeps them, with no command acting on them), CIRCLERAD, POLYSIDES, DONUTID, DONUTOD, TRIMEXTENDMODE, DELOBJ, EDGEMODE, PROJMODE, EXPLMODE (0 or 1, default 1; 0 blocks exploding non-uniformly or negatively scaled block references in EXPLODE and XPLODE), CMDECHO, RE-INIT (0 to 31, reads back as 0; bit 16 reloads `acad.pgp`), EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, LASTPOINT, ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged) except ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE (not undone in AutoCAD 2021) |
 | the window's Options, too | ARRAYASSOCIATIVITY, SAVETIME, ZOOMFACTOR, ISAVEBAK (1, the start, keeps the file QSAVE, SAVEAS and SAVE replace as `plan.bak`; 0 keeps none) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged); kept in the settings file |
@@ -5441,7 +5491,7 @@ through it to the edge of the view and the tip by the cursor says `Polar: 183.84
 LUPREC and the angle in AUNITS and AUPREC from the X axis of the UCS, or `Relative Polar: 100.0000 < 90°`, counted from
 the last segment, where POLARMODE 1 counts from one. AUTOSNAP's bits are AutoCAD's: 1 the marker, 2 the snap's name by the cursor, 4 the magnet (off, the rubber
 band stays at the cursor while the marker shows the snap, which a click still takes), 8 POLAR, 16 OTRACK, 32 the tip
-of ortho, polar and tracking, accepting `-32768` to `32767` and preserving any higher or sign bits on readback; the marker, tips and magnet are kept for the session of the window. OSNAPCOORD (`0` to `2`, `2` by default) controls whether running object snaps override typed or scripted coordinates (`0` snaps all entered coordinates, `1` never snaps entered coordinates, `2` snaps coordinates entered by scripts and AutoLISP `command` calls while typed keyboard input wins), and OSOPTIONS (`0` to `7`, `7` by default) suppresses object snaps on hatch pattern lines when bit `1` is set (`SOLID` hatches never snap). Both are undone by `U`, as in AutoCAD 2021. FILEDIA 0 makes PNGOUT,
+of ortho, polar and tracking, accepting `-32768` to `32767` and preserving any higher or sign bits on readback; the marker, tips and magnet are kept for the session of the window. OSNAPCOORD (`0` to `2`, `2` by default) controls whether running object snaps override typed or scripted coordinates (`0` snaps all entered coordinates, `1` never snaps entered coordinates, `2` snaps coordinates entered by scripts and AutoLISP `command` calls while typed keyboard input wins), and OSOPTIONS (`0` to `7`, `3` by default) suppresses object snaps on hatch pattern lines when bit `1` is set (`SOLID` hatches never snap). Both are undone by `U`, as in AutoCAD 2021. FILEDIA 0 makes PNGOUT,
 JPGOUT, BMPOUT and the window's SAVEAS ask for the file on the command line, as in a script; CMDDIA 0 makes PLOT ask
 -PLOT's prompts, and either 0 makes TEXTEDIT ask an attribute definition's tag, prompt and default. Both are kept by the session, as ATTREQ. ATTDIA 1 makes INSERT ask the attribute values in
 the Edit Attributes dialog, as ATTREQ 1 asks them.
@@ -5501,6 +5551,36 @@ and works in the Block Editor. A command that opens a dialog in AutoCAD asks on 
   15 along 40 puts them at 15 and 30) and `Undo`. AutoCAD's dynamic `Array` option is not there.
 - **BCOUNT** lists how many references of each block the objects selected hold, or the whole space on Enter:
   `OLD.....2`. The layout of the list is our own: it is not measured in AutoCAD.
+
+### Hatches: what bounds them, what moves them, origin and turned axes
+
+As AutoCAD 2021 does, measured in its console:
+
+- **What bounds an area.** Besides lines, arcs, circles, ellipses, splines, polylines, texts and blocks, a pick or Select
+  objects takes a REGION (every loop of it, holes too), a WIPEOUT, a level 3DPOLY (at any height; one that climbs bounds
+  nothing) and, for a pick, XLINEs and RAYs, in blocks too: four XLINEs round a square of 100 hatch the square. An XLINE or a
+  RAY has no far end for HPGAPTOL to close: two XLINEs 1 apart with a tolerance of 5 bound nothing. The words of a
+  dimension and of a multileader are a text island, as any text. A SOLID bounds nothing. BOUNDARY finds areas with the same finder and, as for
+  texts, leaves the words of a dimension out.
+- **The same area twice.** A point in an area already picked says `This area has already been specified.`; an object selected
+  twice makes one loop.
+- **ADd boundaries** (-HATCHEDIT) flags its loops by where they lie: a circle selected inside the square hatched is outermost
+  (16), one outside it external (1); a square round it is external and the old outer loop outermost. Moving an island out of
+  its hatch, or back, changes the flags in the same way.
+- **STRETCH** moves a hatch whole where the window holds the centre of the box round the hatch; a corner or a side of the
+  window that stays clear of the centre leaves it. An associative hatch follows its boundary where STRETCH moved any of it,
+  and stays associative; where the window holds the centre and no boundary point moved, the hatch moves alone and lets its
+  boundary go.
+- **Walls moved along a longer line** keep their hatch associative: an alcove of three lines MOVEd along the wall it closes
+  against still bounds it.
+- **UCS.** A new hatch turns its pattern to the current UCS, on top of the angle asked (ANSI31 at 0 under a UCS turned 45
+  runs its lines at 90 degrees of the world), and takes the UCS origin as its origin; HPORIGIN holds a point of the UCS.
+  Gradients are not turned.
+- **Lines laid anew** take the UCS of that moment: a pattern, scale or angle changed in Properties or by a grip, a new
+  origin, MATCHPROP, -HATCHEDIT Properties, ADd and Remove boundaries. A hatch made under a UCS turned 45 and given another
+  scale in the world runs at 45 degrees again. A change of layer, colour or island style, MOVE and ROTATE keep the lines.
+- **Origin.** HATCHSETORIGIN and -HATCHEDIT Origin move the lines of every annotation scale of an annotative hatch, and a
+  change of scale or angle in Properties keeps the origin of a pattern whose first line starts off it (AR-CONC).
 
 ## Solids, surfaces and regions
 
@@ -5587,6 +5667,29 @@ later-drawn object, and `ID` and AutoLISP `(osnap)` report the snapped entity's 
 in Core as well as the window (a session with no window has an `OSMODE` that starts at 0, so that typed points stay exact, and `'-OSNAP` runs inside another command), accepting `OFF` or empty Enter to clear `OSMODE` to `0` and clearing bit `16384` whenever
 a mode list is entered; `STATUS` prints bit `1024` as `Gcenter` and matches AutoCAD 2021's formatting when bit `16384`
 is set.
+
+TAN and PER taken on an object before the point they are measured from is known are deferred, as AutoCAD 2021's: at LINE's
+first point, and at every point of CIRCLE 2P and 3P, clicked or typed after the override or given by a running snap.
+LINE TAN then TAN on circles of 10 about (0, 0) and of 20 about (50, 0), picked at their tops, is the common tangent from
+(-2, 9.798) to (46, 19.596). CIRCLE 2P ends its diameter square on each object taken (TAN and PER alike): the two circles
+picked at (10, 0) and (30, 0) give the circle of 10 about (20, 0). CIRCLE 3P takes TAN as touching the object and PER on a
+line as the circle that has its centre on it. PLINE defers nothing, as AutoCAD 2021 defers nothing there: TAN and PER at its
+start are measured from the last point.
+
+A second point that gives no answer is refused and asked again, the object still held: a point inside the circle of a
+deferred TAN, or a second TAN on a circle within the first, writes `No tangent possible`. CIRCLE 2P with TAN at both ends
+on two lines writes `Diameter can't be tangent to two lines.` A deferred TAN or PER is taken on an object of the current
+space only: on a layout, an object seen through a viewport is not deferred on (AutoCAD 2021 defers on it); a later point
+with TAN or PER is measured through a viewport.
+
+A raster image is selected by its frame, as AutoCAD 2021 selects it: a click, a crossing box, a fence or a crossing polygon
+wholly inside a picture takes nothing of it, a window round it and a box or fence meeting an edge take it. An OLE object
+is taken anywhere on it.
+
+A typed INT answered by one object, and then another after ` and`, takes their crossing run on, at one height only: the line
+(0, 0) to (10, 0) and the line along x = 20 from y 5 to 15 give (20, 0), and where there are two crossings the one nearest
+the second point. With OSOPTIONS 4, END takes no end of a dimension's extension line at its origin, the point DIMEXO from the
+point dimensioned; the far end, the middle and the nearest point of the line are taken still.
 
 An XLINE and a RAY snap along their whole length, as AutoCAD's do: Nearest, Perpendicular and Intersection (with lines,
 arcs, circles and other xlines and rays) however far from their base points, and none behind the base point of a ray. The
@@ -5858,7 +5961,13 @@ goes back to the paper. [`CadDocument`](xref:OpenCAD2D.CadDocument)`.EnterViewpo
 `LeaveViewport()` do the same in code, and `ActiveViewport` is the viewport worked through, null on the paper. While one
 is, `WorkingSpace` is model space: the commands draw there, picks and snaps work in model units as the viewport shows them,
 and the canvas draws the viewport's frame thick, the crosshair inside it alone. A line drawn through a viewport of
-Layout1 goes into model space. Ctrl+R goes on to the next viewport (`NextViewport`). MSPACE and PSPACE typed are one undo step
+Layout1 goes into model space. What reads the objects or the view of the current space reads model space there too, as
+AutoCAD 2021's current space is model space: QSELECT, Find and Replace's "Current space/layout", the "Found in model
+space" count of the Block Attribute Manager, a click or a double click in a cell of a table of model space, STATUS ("Model
+space limits are", "Current space: Model space", the layout still named), Find's Zoom to such a hit, which zooms the
+viewport, and -VIEW Save, which saves the viewport's own
+view of model space (a viewport 80 by 40 showing model space 60 high saves a model view 120 by 60), not a view of the
+paper. PLOT and the sheet's own commands still work on the layout. Ctrl+R goes on to the next viewport (`NextViewport`). MSPACE and PSPACE typed are one undo step
 each, named for the command, that U takes back to the viewport worked through before or the paper, as AutoCAD 2021's console
 undoes them; so is one that only says "Already in model space.", "Already in paper space." or "There are no active Model space
 viewports.", an empty step (the console undid six commands, those three included, one U each). On the Model tab both say
@@ -6639,7 +6748,10 @@ scale shows. Here the object is shown at 1:1, its default, and at 1:2:
 
 Contents, the text height, Upside down, Backward, Width factor, Obliquing and Style belong to a TEXT itself, not to one scale: after such a change
 the words of the current scale are held by their point again, and those of the other scales stay where they were. An
-annotative text is not made Aligned or Fit, as AutoCAD 2021 refuses it. Where a new Justify changes the way up (baseline,
+annotative text is not made Aligned or Fit (`vla-put-Alignment` leaves it as it is), and an Aligned or Fit text is not made
+annotative (CHPROP and Annotative Yes leave it plain, and TEXT draws one plain in an annotative style), as AutoCAD 2021
+has no annotative text of those two. With its Annotative mode on, -ATTDEF makes a definition asked to be Fit or Aligned a
+Left one, level at the first point, as AutoCAD 2021. Where a new Justify changes the way up (baseline,
 bottom, middle or top), which the text also keeps itself, each other scale is held by its own point (JUSTIFYTEXT leaves
 its words where they are), where AutoCAD 2021 moves some of them away.
 

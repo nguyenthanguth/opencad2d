@@ -166,6 +166,26 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
+        [Theory]
+        [InlineData("Left", false)]
+        [InlineData("Float", true)]
+        public void CleanScreen_HidesADockedLayerPropertiesManager_AndShowsItAgain(string dock, bool stays)
+        {
+            With(host =>
+            {
+                host.Run("LAYER");
+                host.Model.SetLayerManagerDock(dock);
+                host.Lay();
+
+                host.Run("CLEANSCREENON");
+                Assert.Equal(stays, host.Model.IsLayerManagerDocked || host.Model.IsLayerManagerFloating);
+
+                host.Run("CLEANSCREENOFF");
+                Assert.True(host.Model.IsLayerManagerDocked || host.Model.IsLayerManagerFloating);
+                Assert.False(host.Model.IsLayerManagerHidden);
+            });
+        }
+
         // Clean Screen hides the docked palettes; a toggle then does what it does after HIDEPALETTES.
         [Theory]
         [InlineData("TOOLPALETTES", "ToolPalettes")]

@@ -345,7 +345,10 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (!c.Document.NeedsSaveAs)
+            // With FILEDIA 0, or for a routine or a script, a file of the other container than Options' "Save as" is asked about.
+            bool asks = !c.Session.FileDialogs && c.Document.AsksSaveFormat;
+
+            if (!c.Document.NeedsSaveAs && !asks)
             {
                 try
                 {
@@ -382,7 +385,10 @@ namespace OpenCAD2D
             }
 
             // A drawing brought from R12 is offered its own name as a DWG, as AutoCAD offers it.
-            string offered = c.Document.HasFile ? Path.ChangeExtension(c.Document.FileName, ".dwg") : c.Document.Title;
+            string offered =
+                asks ? c.Document.FileName
+                : c.Document.HasFile ? Path.ChangeExtension(c.Document.FileName, ".dwg")
+                : c.Document.Title;
 
             foreach (CadPrompt prompt in SaveAsTyped(c, offered))
             {

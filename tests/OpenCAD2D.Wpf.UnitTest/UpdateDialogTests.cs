@@ -577,6 +577,65 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(1, asked);
         }
 
+        [Theory]
+        [InlineData(CadSaveChoice.DontSave, false)]
+        [InlineData(CadSaveChoice.Cancel, false)]
+        [InlineData(CadSaveChoice.DontSave, true)]
+        public async Task ADrawingChangedWhileTheSetupIsHashed_IsAskedAboutAgain(
+            CadSaveChoice second,
+            bool openedMeanwhile
+        )
+        {
+            MainViewModel model = Model();
+            model.OpenDocument(CadDocument.From(new DxfDatabase("AC1027"), "a.dxf"));
+            AddLine(model);
+            int asked = 0;
+            model.AskSaveAll = list => ++asked == 1 ? CadSaveChoice.DontSave : second;
+            bool started = false;
+            model.StartSetup = info => started = true;
+            Serve();
+            CheckForUpdatesViewModel dialog = await Downloaded(model);
+            dialog.SetupHeld = () =>
+            {
+                if (openedMeanwhile)
+                {
+                    model.OpenDocument(CadDocument.From(new DxfDatabase("AC1027"), "b.dxf"));
+                }
+
+                AddLine(model);
+            };
+
+            dialog.InstallCommand.Execute(null);
+            await dialog.Completion;
+
+            Assert.Equal(2, asked);
+            Assert.Equal(second != CadSaveChoice.Cancel, started);
+            Assert.Equal(second != CadSaveChoice.Cancel, dialog.IsClosed);
+        }
+
+        [Fact]
+        public async Task AnInstallThatEndsUnstarted_LeavesATextBeingTypedOpen()
+        {
+            MainViewModel model = Model();
+            model.OpenDocument(CadDocument.From(new DxfDatabase("AC1027"), "a.dxf"));
+            model.StartSetup = info => { };
+            Serve();
+            CheckForUpdatesViewModel dialog = await Downloaded(model);
+            dialog.SetupHeld = () =>
+            {
+                model.Execute("MTEXT");
+                model.Execute("0,0");
+                model.Execute("100,100");
+                Assert.True(model.IsMTextEditorShown);
+                dialog.CancelCommand.Execute(null);
+            };
+
+            dialog.InstallCommand.Execute(null);
+            await dialog.Completion;
+
+            Assert.True(model.IsMTextEditorShown);
+        }
+
         [Fact]
         public async Task Cancel_OnTheQuestionAboutTheDrawings_KeepsTheAppTheDialogAndTheFile_AndStartsNothing()
         {
@@ -1787,6 +1846,24 @@ namespace OpenCAD2D.Wpf.UnitTest
             keeper.OnLocationChanged(shrunk.Left + 300, shrunk.Top + 120);
             Assert.True(keeper.Dragged);
             Assert.Null(keeper.OnSizeChanged(new Size(520, 600), work, WindowState.Maximized, work));
+        }
+
+        [Fact]
+        public void TheCentreKeeper_CentresAWindowThatGrewWhileItsOwnerWasMinimised_WhenTheOwnerComesBack()
+        {
+            var work = new Rect(0, 0, 1600, 920);
+            var keeper = new CadDialogFit.CentreKeeper();
+            keeper.OnLoaded(540, 380.5);
+            Assert.Null(keeper.OnOwnerRestored(work, WindowState.Maximized, work));
+
+            Assert.Null(keeper.OnSizeChanged(new Size(520, 600), work, WindowState.Minimized, work));
+            Assert.Null(keeper.OnOwnerRestored(work, WindowState.Minimized, work));
+
+            Rect placed = keeper.OnOwnerRestored(work, WindowState.Maximized, work).Value;
+            Assert.Equal(160, placed.Top, 1);
+
+            // Once only: the next restore with no change of size leaves it.
+            Assert.Null(keeper.OnOwnerRestored(work, WindowState.Maximized, work));
         }
 
         [Fact]

@@ -177,17 +177,18 @@ namespace OpenCAD2D
 
             request.Views = rows;
             CadView shown = c.Session.View;
+            DisplayBox box = shown == null ? DisplayBox.Empty : CadNamedViews.ShownBox(c.Session);
             request.CurrentView =
                 shown == null
                     ? null
                     : new CadViewRow(
                         "Current",
-                        !c.Document.CurrentSpace.IsModel,
+                        !c.Document.WorkingSpace.IsModel,
                         false,
-                        shown.CenterX,
-                        shown.CenterY,
-                        shown.VisibleBox.Height,
-                        shown.VisibleBox.Width,
+                        (box.MinX + box.MaxX) / 2.0,
+                        (box.MinY + box.MaxY) / 2.0,
+                        box.Height,
+                        box.Width,
                         0.0
                     );
 
@@ -659,6 +660,6 @@ namespace OpenCAD2D
         }
 
         /// <summary>What the canvas shows of the space on screen; null where it shows none.</summary>
-        private static DisplayBox? Shown(CadCommandContext c) => c.Session.CommandView.VisibleBox;
+        private static DisplayBox? Shown(CadCommandContext c) => CadNamedViews.ShownBox(c.Session);
     }
 }

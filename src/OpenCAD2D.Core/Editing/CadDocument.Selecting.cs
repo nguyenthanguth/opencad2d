@@ -39,8 +39,9 @@ namespace OpenCAD2D
         /// </summary>
         public int PickAdd { get; set; } = 2;
 
-        /// <summary>Gets or sets OSOPTIONS (0..7, default 7): bit 1 ignores hatch objects for object snaps.</summary>
-        internal int OsnapOptions { get; set; } = 7;
+        /// <summary>Gets or sets OSOPTIONS (0..7, default 3, AutoCAD's initial value): bit 1 ignores hatch objects for object
+        /// snaps, bit 4 the origin ends of dimension extension lines.</summary>
+        internal int OsnapOptions { get; set; } = 3;
 
         /// <summary>Gets or sets GRIPS (0..2, default 2): 0 hides grips, 1 shows grips without polyline segment midpoints, 2 shows all.</summary>
         internal int Grips { get; set; } = 2;

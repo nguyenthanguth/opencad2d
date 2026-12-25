@@ -466,8 +466,10 @@ interpreter's refusal of compiled AutoLISP as its `; error:` line. The file
 shows in Load/Unload Applications as every loaded file does. A `.scr` runs `_SCRIPT` and answers its file prompt with the path
 in quotes, `Enter script file name <...>: "D:\x\draw.scr"`, with no question, as SCRIPT typed. A `.arx`, `.dbx` or `.dvb`
 writes APPLOAD's refusal line, `tools.arx cannot be loaded: .arx, .dbx, .dvb, .fas and .vlx files are not supported.`; any
-other file (`.dcl`, `.dll`, `.txt`) gets a box titled Drag and Drop that reads `No association..D:\x\notes.txt`, with OK, and
-nothing on the command line, a `.dll` or a `.ghplugin` among them (a plugin goes in the Plugins folder). A `.dwg` or `.dxf`
+other file (`.dcl`, `.txt`, `.ghplugin`) gets a box titled Drag and Drop that reads `No association..D:\x\notes.txt`, with OK,
+and nothing on the command line. A plugin dropped goes the way of Load… in Load/Unload Applications, as AutoCAD 2021 does not
+do: a `.dll`, a `.csproj` or a folder with a `.csproj` is loaded by the plugin manager, which asks about a file outside its
+trusted folders, so a `.dll` dropped from the Desktop raises the same warning. A `.dwg` or `.dxf`
 goes by where it lands, as in AutoCAD. Dropped on the drawing area (the canvas, or anywhere in the window but the DRAWINGS
 list and the title bar) it is inserted as a block: the history reads `Command: _-INSERT Enter block name or [?]:
 "D:\x\plan.dwg"` and `Units: Millimeters   Conversion:    1.0000`, then the prompt asks for the insertion point, and the
@@ -722,6 +724,12 @@ waiting, the window starts: `Specify opposite corner:` is the user's to answer, 
 `getstring`, `ssget` and `entsel` in between start no window. Write `"_W"` or `"_C"` before the corners, or `"_AU"`, which
 starts the window of the one point after it: `(command "_.SELECT" "_AU" "-3,-3" "12,8" "")` takes what the window holds, and
 a point that picks uses `AUto` up.
+
+**EXPLODE from a routine** asks `Select object:` and takes one answer, as AutoCAD 2021: an entity name, the list `entsel`
+gives, a point, `L`, `ALL` or `Group`; of a selection set it explodes the last member only, and an object that cannot be
+exploded is asked about again. `(command "_.EXPLODE" e)` is then finished, with no `""` after it. Typed, EXPLODE gathers
+objects until Enter. Set QAFLAGS to 1 for a routine to gather them too: `(setvar "QAFLAGS" 1)`, then
+`(command "_.EXPLODE" ss "")` explodes the whole set. The app keeps QAFLAGS for the next run, as AutoCAD keeps it.
 
 **PAUSE.** `(defun c:ghp () (command "LINE" '(0 40) pause pause "") (princ))` typed as `GHP` stops at `Specify next point or
 [Undo]:` for the user, who types `3,45`; LINE asks again, the user types `5,45`, and the routine goes on with `""`. Esc at a
@@ -1120,7 +1128,7 @@ columns in an R2018 drawing lists nothing of the object it embeds (`101`), and `
 width and height as the MTEXT's; the embedded MTEXT of an attribute of several lines is listed, as AutoCAD lists it. A text is
 placed again only for a group that places it, so a new colour leaves the width of a Fit text as it was.
 
-`(entmod list)` gives the list, or `nil` for a list with no `-1`, an unknown or erased entity, a change of group `0`, a group `5` handle that differs from the item's own handle, or group `999`/`-4`/`-5`. A non-pair element, non-integer group code, group code `>= 1000`, invalid negative code or wrong value type raises `; error: bad DXF group: ...` in `entmod`, `entmake` and `entmakex` (while `(-4 . "...")` is ignored in `entmake`/`entmakex` and returns `nil` in `entmod`). Switching group `67` between `0` and `1` moves an entity between Model Space and the active Paper Space layout (group `410` and non-0/1 values of `67` are ignored, matching AutoCAD 2021); unlike AutoCAD 2021 the moved entity gets a new handle, and `handent` of the old handle gives the moved entity. Shrinking or growing repeated groups replaces surplus old groups in place on `LEADER` (`10`, syncing `76`) and `SPLINE` (knots `40`/`72`, control points `10`/`73`, weights `41`, fit points `11`/`74` when the count group is given). A `SPLINE` of fit points is the fit points: when a list changes its fit points `11`, tangents `12`/`13` (a list with fit points that leaves one out takes it out) or fit tolerance `44`, the control points, knots, counts and flags (`70`) are worked out anew through the points as `entmake` works them (AutoCAD 2021 refits), whatever control points, knots, degree, flags and counts the list gives; where the fit points, tangents and tolerance are as they were, control points, knots, flags, degree and counts the list changes are taken for nothing and the curve is kept as it was; a point moved onto its neighbour is one point, one fit point left of two or more is `nil`, and fit points given to a spline of control points, of square-root or uniform knots or a periodic one make a spline of fit points (the cubic by the chord, open). A fit tolerance above 1E-10 is kept but not fitted to. On an `ELLIPSE`, `entmod` normalizes end parameter `42` into `[41, 41 + 2π]` (shifting `42 < 41` upward by multiples of `2π`, clamping `42 > 41 + 2π` to `41 + 2π`, and returning `nil` when `|42 - 41| < 1e-6`). An entity on a locked layer (or an attribute or vertex whose block reference or polyline is) is not
+`(entmod list)` gives the list, or `nil` for a list with no `-1`, an unknown or erased entity, a change of group `0`, a group `5` handle that differs from the item's own handle, or group `999`/`-4`/`-5`. A non-pair element, non-integer group code, group code `>= 1000`, invalid negative code or wrong value type raises `; error: bad DXF group: ...` in `entmod`, `entmake` and `entmakex` (while `(-4 . "...")` is ignored in `entmake`/`entmakex` and returns `nil` in `entmod`). Switching group `67` between `0` and `1` moves an entity between Model Space and the active Paper Space layout (group `410` and non-0/1 values of `67` are ignored, matching AutoCAD 2021); the moved entity keeps its handle, and an associative dimension, an array and its path stay tied to it, as in AutoCAD 2021. Shrinking or growing repeated groups replaces surplus old groups in place on `LEADER` (`10`, syncing `76`) and `SPLINE` (knots `40`/`72`, control points `10`/`73`, weights `41`, fit points `11`/`74` when the count group is given). A `SPLINE` of fit points is the fit points: when a list changes its fit points `11`, tangents `12`/`13` (a list with fit points that leaves one out takes it out) or fit tolerance `44`, the control points, knots, counts and flags (`70`) are worked out anew through the points as `entmake` works them (AutoCAD 2021 refits), whatever control points, knots, degree, flags and counts the list gives; where the fit points, tangents and tolerance are as they were, control points, knots, flags, degree and counts the list changes are taken for nothing and the curve is kept as it was; a point moved onto its neighbour is one point, one fit point left of two or more is `nil`, and fit points given to a spline of control points, of square-root or uniform knots or a periodic one make a spline of fit points (the cubic by the chord, open). A fit tolerance above 1E-10 is kept but not fitted to. On an `ELLIPSE`, `entmod` normalizes end parameter `42` into `[41, 41 + 2π]` (shifting `42 < 41` upward by multiples of `2π`, clamping `42 > 41 + 2π` to `41 + 2π`, and returning `nil` when `|42 - 41| < 1e-6`). An entity on a locked layer (or an attribute or vertex whose block reference or polyline is) is not
 changed: `nil`, and no layer the list names is made; `entdel` of it is `nil` too and the entity stays, as in AutoCAD 2021's console
 (`entmake` on a locked layer works). An `entmod` of a linear, aligned, radius, diameter or jogged radius DIMENSION to a measured
 value of 0 (`14` equal to `13`, or a chord point `15` on the centre `10`) gives the list, writes `0.0` to group `42` and draws a
@@ -1144,7 +1152,10 @@ MLINE, HATCH, REGION, BODY, mesh, light, table, attribute and attribute definiti
 `100` markers there, or none. With no marker an MLINE, HATCH, REGION, BODY, mesh, light or table takes only the groups
 every entity has (`6`, `8`, `38`, `39`, `48`, `60`, `62`, `67`, `284`, `370`, `380`, `390`, `410`, `420`, `430`) and
 xdata, and answers `nil` to any other (`440` too), as to a list that `vl-remove-if` took the `100` groups out of; a
-DIMENSION answers `nil` to `41`, `42`, `44`, `45`, `71`, `72` or `280` so given. Give `entmod` what `entget` gave,
+DIMENSION answers `nil` to `41`, `42`, `44`, `45`, `71`, `72` or `280` so given, and to any list that gives a marker twice.
+An ELLIPSE, SPLINE, LWPOLYLINE, MTEXT or another kind that came after R12 answers `nil` to a list without its markers that
+carries xdata beside groups of its own, and a LINE, CIRCLE, TEXT, INSERT or another older kind to a plot style (`390`) so
+given. A TEXT's obliquing (`51`) is brought into one turn: 90 radians is kept as 2.03541. Give `entmod` what `entget` gave,
 markers and all. `entmod` of a VIEWPORT is
 `nil` whatever the list. A whole list keeps an attribute's or attribute definition's `50` as given, 90 radians too; a short
 one turns it to 2.0354, as `entmake` does. On a `HATCH`, as in AutoCAD 2021, header groups (such as `8` and `62`) keep the
@@ -1557,7 +1568,7 @@ Variables added for routines:
 | `ACADVER` | `"24.0"`, read-only: the AutoCAD version whose behaviour the presenter follows, so a routine that checks the version takes AutoCAD 2021's path |
 | `ERRNO` | `0` to `32767` in `SETVAR` (`-32768` to `32767` in AutoLISP `setvar`), 0 at first, kept for the session without undo |
 | `OSMODE` (headless) | `0` to `32767`, `0` at first (no running object snap, so typed points stay exact), registered automatically when a session has no window (replaced by the window's own `OSMODE` when hosted in WPF) |
-| `OSNAPCOORD`, `OSOPTIONS` | `OSNAPCOORD` (`0`–`2`, default `2`) controls running object snap priority over scripted/typed coordinates; `OSOPTIONS` (`0`–`7`, default `7`) suppresses hatch-line snapping when bit `1` is set; both undone by `U` |
+| `OSNAPCOORD`, `OSOPTIONS` | `OSNAPCOORD` (`0`–`2`, default `2`) controls running object snap priority over scripted/typed coordinates; `OSOPTIONS` (`0`–`7`, default `3`) suppresses hatch-line snapping when bit `1` is set and the origin ends of dimension extension lines when bit `4` is; both undone by `U` |
 | `PICKSTYLE` | `0` to `3` in `SETVAR`; AutoLISP `(setvar "PICKSTYLE" n)` accepts any integer without error and keeps the previous value when outside `0..3`, matching AutoCAD 2021 |
 | `CMDACTIVE` | read-only: 1 while a command runs, 2 transparent, 4 a script |
 | `CMDNAMES` | read-only: the name of the command running, `""` for none |

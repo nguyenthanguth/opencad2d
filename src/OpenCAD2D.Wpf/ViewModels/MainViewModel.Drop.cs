@@ -29,11 +29,11 @@ namespace OpenCAD2D.Wpf
         /// drawing opens, as AutoCAD opens it then. A <c>.lsp</c>,
         /// <c>.fas</c> or <c>.vlx</c> runs <c>(LOAD "D:/x/tools.lsp")</c> as if typed at the command
         /// line of the drawing shown, so that the echo, the SECURELOAD question and the <c>; error:</c> line are those of a typed
-        /// load; a folder with a <c>requirements.txt</c> (a Python tool) is loaded as the Load button of Load/Unload Applications loads it
-        /// (<see cref="LoadApplication"/>: no typed line, the tool writes <c>Tools loaded: C1, DOT.</c>, or the error), and a <c>.py</c> is refused
-        /// with the line that says how to make it a tool; a <c>.scr</c> runs SCRIPT and answers its prompt with the path in quotes; a <c>.arx</c>, <c>.dbx</c> or
-        /// <c>.dvb</c> is refused as APPLOAD refuses it; any other file, a <c>.dll</c> and a <c>.ghplugin</c> too (a plugin
-        /// goes in the Plugins folder, or loads with PLUGINLOAD), gets the Drag and Drop box (see
+        /// load; a folder with a <c>requirements.txt</c> (a Python tool) or a <c>.csproj</c> (a C# plugin), a <c>.dll</c> and a
+        /// <c>.csproj</c> are loaded as the Load button of Load/Unload Applications loads them (<see cref="LoadApplication"/>: a
+        /// plugin outside the trusted folders is asked about; no typed line, a tool writes <c>Tools loaded: C1, DOT.</c>, or the
+        /// error), and a <c>.py</c> is refused with the line that says how to make it a tool; a <c>.scr</c> runs SCRIPT and answers its prompt with the path in quotes; a <c>.arx</c>, <c>.dbx</c> or
+        /// <c>.dvb</c> is refused as APPLOAD refuses it; any other file, a <c>.ghplugin</c> too, gets the Drag and Drop box (see
         /// <see cref="ShowDropMessage"/>). While a command or a routine waits, and with no drawing open, those files are
         /// passed over without a word, as AutoCAD passes them over.
         /// </summary>
@@ -72,7 +72,7 @@ namespace OpenCAD2D.Wpf
                 {
                     if (_current != null && !waiting)
                     {
-                        if (PythonToolFolder.Resolve(full) != null)
+                        if (AppLoadViewModel.IsToolFolder(full))
                         {
                             LoadApplication(full);
                         }
@@ -115,9 +115,15 @@ namespace OpenCAD2D.Wpf
                 // The typed line of AutoCAD's echo: LOAD in capitals, the path in quotes with forward slashes.
                 Execute("(LOAD \"" + full.Replace('\\', '/') + "\")");
             }
-            else if (extension == ".py" || PythonToolFolder.Resolve(full) != null)
+            else if (
+                extension == ".py"
+                || extension == ".dll"
+                || extension == ".csproj"
+                || PythonToolFolder.Resolve(full) != null
+            )
             {
-                // Loaded as the Load button of APPLOAD loads it: no typed line, the tools write their own; a lone .py is refused with its line.
+                // Loaded as the Load button of APPLOAD loads it, its security question with it: no typed line, the tools write
+                // their own; a lone .py is refused with its line.
                 LoadApplication(full);
             }
             else if (extension == ".scr")

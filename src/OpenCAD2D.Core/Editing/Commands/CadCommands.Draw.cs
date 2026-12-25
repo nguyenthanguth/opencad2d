@@ -126,18 +126,28 @@ namespace OpenCAD2D
                         }
                         else
                         {
-                            GeoPoint2? resolved = CadCalcSnap.Snap(
-                                c.Session,
-                                deferred.Kind,
-                                deferred.Handle,
-                                deferred.Pick,
-                                P2(next)
-                            );
+                            // A TAN or PER clicked on a second object that forms no pair with the first has no line.
+                            bool unpaired =
+                                c.Input.Snap?.Kind == CadSnapKind.Tangent
+                                || c.Input.Snap?.Kind == CadSnapKind.Perpendicular;
+                            GeoPoint2? resolved = unpaired
+                                ? null
+                                : CadCalcSnap.Snap(c.Session, deferred.Kind, deferred.Handle, deferred.Pick, P2(next));
 
                             if (resolved.HasValue)
                             {
                                 last = P3(resolved.Value, last.Z);
                                 points[points.Count - 1] = last;
+                            }
+                            else if (unpaired || deferred.Kind == CadSnapKind.Tangent)
+                            {
+                                // As AutoCAD 2021 answers a point inside the circle: asked again, the object still held.
+                                c.Write(
+                                    deferred.Kind == CadSnapKind.Tangent
+                                        ? "No tangent possible"
+                                        : "Line specification not valid"
+                                );
+                                continue;
                             }
                         }
 
@@ -152,6 +162,7 @@ namespace OpenCAD2D
                     {
                         c.Write("All segments already undone.");
                         points.Clear();
+                        deferred = null;
                         continue;
                     }
 
@@ -268,7 +279,8 @@ namespace OpenCAD2D
             }
             else if (c.Input.Is("2P"))
             {
-                yield return CadPrompt.ForPoint("Specify first end point of circle's diameter");
+                // TAN or PER at either end takes the object, and the diameter ends square on it, as AutoCAD 2021 draws it.
+                yield return CadPrompt.ForPoint("Specify first end point of circle's diameter").WithDeferredSnap(true);
 
                 if (!c.Input.IsPoint)
                 {
@@ -276,16 +288,19 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 a = c.Input.Point;
+                CadDeferredSnap first = c.Input.Snap?.DeferredSnap;
                 elevation = PointElevation(c);
                 yield return CadPrompt
                     .ForPoint("Specify second end point of circle's diameter", a)
+                    .WithDeferredSnap(true)
                     .Previewing(CadPreview.MakingOne(c, input =>
                         {
+                            GeoPoint2 from = DiameterEnd(c, first, input.Point, a);
                             var mid = new GeoPoint2(
-                                a.X + (input.Point.X - a.X) / 2.0,
-                                a.Y + (input.Point.Y - a.Y) / 2.0
+                                from.X + (input.Point.X - from.X) / 2.0,
+                                from.Y + (input.Point.Y - from.Y) / 2.0
                             );
-                            double r = (input.Point - a).Length / 2.0;
+                            double r = (input.Point - from).Length / 2.0;
                             return
                                 Guard.IsFinite(mid.X)
                                 && Guard.IsFinite(mid.Y)
@@ -301,6 +316,37 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 b = c.Input.Point;
+                CadDeferredSnap second = c.Input.Snap?.DeferredSnap;
+
+                if (first != null && second != null)
+                {
+                    // Both ends on objects: the segment square to both, two parallel or crossing lines having none or too many.
+                    if (
+                        !CadCalcSnap.ResolveDeferredPair(
+                            c.Session,
+                            new CadDeferredSnap(CadSnapKind.Perpendicular, first.Handle, first.Pick),
+                            CadSnapKind.Perpendicular,
+                            new[] { second.Handle },
+                            second.Pick,
+                            out a,
+                            out b,
+                            out _
+                        )
+                    )
+                    {
+                        bool lines =
+                            TouchedAt(c, first.Pick, first.Handle) is DxfLine
+                            && TouchedAt(c, second.Pick, second.Handle) is DxfLine;
+                        c.Write(lines ? "Diameter can't be tangent to two lines." : "Circle does not exist.");
+                        yield break;
+                    }
+                }
+                else
+                {
+                    a = DiameterEnd(c, first, b, a);
+                    b = DiameterEnd(c, second, a, b);
+                }
+
                 center = new GeoPoint2(a.X + (b.X - a.X) / 2.0, a.Y + (b.Y - a.Y) / 2.0);
                 radius = (b - a).Length / 2.0;
 
@@ -475,6 +521,20 @@ namespace OpenCAD2D
 
             return NotPositive(c);
         }
+
+        /// <summary>
+        /// The end of CIRCLE 2P's diameter on an object taken by TAN or PER, measured from the other end: the foot near the pick.
+        /// <paramref name="otherwise"/> where the end was a point.
+        /// </summary>
+        private static GeoPoint2 DiameterEnd(
+            CadCommandContext c,
+            CadDeferredSnap taken,
+            GeoPoint2 other,
+            GeoPoint2 otherwise
+        ) =>
+            taken == null
+                ? otherwise
+                : CadCalcSnap.Snap(c.Session, CadSnapKind.Perpendicular, taken.Handle, taken.Pick, other) ?? otherwise;
 
         /// <summary>The circle CIRCLE makes, and previews, of a centre, radius and world elevation, in the current layer and colour.</summary>
         private static DxfCircle MakeCircle(CadCommandContext c, GeoPoint2 center, double radius, double z) =>
@@ -3576,7 +3636,7 @@ namespace OpenCAD2D
 
             // The viewport shows all of model space, as AutoCAD's MVIEW zooms a new viewport to the extents (or to
             // LIMMIN..LIMMAX when model space is empty), unless an explicit view (NEw/NAmed) was supplied.
-            DisplayBox model = c.Document.GetDisplay(c.Document.ModelSpace).Bounds;
+            DisplayBox model = c.Document.GetDisplay(c.Document.ModelSpace).ExtentsBounds;
 
             if (model.IsEmpty)
             {

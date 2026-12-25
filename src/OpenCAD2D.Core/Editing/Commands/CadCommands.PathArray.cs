@@ -605,18 +605,24 @@ namespace OpenCAD2D
             {
                 var redrawDimensions = new List<DxfDimension>();
 
-                for (int k = 1; k < moves.Count; k++)
+                // The copies of arrays list their actions once for all the moves.
+                using (CadCenterMarks.Gather(s.Database.File))
                 {
-                    var copies = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
-
-                    foreach (string handle in handles)
+                    for (int k = 1; k < moves.Count; k++)
                     {
-                        DxfEntity copy = AppendCopy(s, handle, moves[k]);
-                        copies[handle] = copy;
-                        CollectTurnedDimension(copy, moves[k], c.Session.Tolerance, redrawDimensions);
-                    }
+                        var copies = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
 
-                    CadLeaderNotes.TieCopies(s, copies);
+                        foreach (string handle in handles)
+                        {
+                            DxfEntity copy = AppendCopy(s, handle, moves[k]);
+                            copies[handle] = copy;
+                            CollectTurnedDimension(copy, moves[k], c.Session.Tolerance, redrawDimensions);
+                        }
+
+                        CadDimAssociation.TieCopies(s, copies);
+                        CadLeaderNotes.TieCopies(s, copies);
+                        CadFields.TieCopies(copies);
+                    }
                 }
 
                 if (moveFirst)

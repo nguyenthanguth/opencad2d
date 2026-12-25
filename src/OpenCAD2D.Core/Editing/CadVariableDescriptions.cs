@@ -35,6 +35,8 @@ namespace OpenCAD2D
                 "Confirmation prompts skipped, 0 to 5: 1 the current layer off, 2 block redefine and file replace (SAVEAS, SAVE, -WBLOCK), 3 linetype reload or overwrite, 4 named UCS, viewport or view replace, 5 dimension style redefine.",
             ["EXPLMODE"] =
                 "Whether EXPLODE and XPLODE explode non-uniformly or negatively scaled block references (1, default) or refuse them (0).",
+            ["QAFLAGS"] =
+                "Bit 1: EXPLODE called by a routine takes a whole selection and waits for Enter; without it, one object and no Enter.",
             ["CMDECHO"] =
                 "1 echoes the prompts and answers of a command a routine runs to the command line; 0 keeps it quiet.",
             ["CMDDIA"] = "1 opens a dialog where a command has one, 0 asks on the command line.",
@@ -57,6 +59,7 @@ namespace OpenCAD2D
             ["DATE"] =
                 "The date and time now, as a Julian date with the time as a fraction of a day, such as 2461374.9263.",
             ["CDATE"] = "The date and time now, as a number: 20261130.101349 is the 30th of November 2026 at 10:13:49.",
+            ["MILLISECS"] = "The milliseconds since Windows started, a whole number: 60875781 is 16.9 hours.",
             ["TDCREATE"] = "When the drawing was made, as a Julian date in local time.",
             ["TDUCREATE"] = "When the drawing was made, as a Julian date in universal time.",
             ["TDUPDATE"] = "When the drawing was last saved, as a Julian date in local time.",
@@ -424,6 +427,7 @@ namespace OpenCAD2D
                 "How a point is drawn: 0 a dot, 2 a plus, 3 an X, 4 a short line; add 32 for a circle, 64 for a square around it.",
             ["PDSIZE"] =
                 "The size of a point as drawn: a positive number in drawing units, a negative one a percent of the screen, 0 a small dot.",
+            ["TEMPOVERRIDES"] = "1 lets a temporary override key work, as Shift held turns ORTHO about, 0 does not.",
             ["TEXTSIZE"] = "The height new text takes, in drawing units: 2.5 for 2.5 mm letters.",
             ["TEXTSTYLE"] = "The text style new text takes.",
             ["TEXTJUSTIFY"] =

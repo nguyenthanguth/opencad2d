@@ -1206,16 +1206,16 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row8_UnclosedPolylineWhoseEndsMeet_KeepsHatchAssociativeWhenLastVertexMoves()
         {
-            // AutoCAD 2021 (rv2 R2): PLINE 30,0 50,0 50,20 30,20 30,0 <Enter> (group 70 = 0), -HATCH Select objects,
-            // then entmod moving the last vertex to (25, -5) keeps the hatch associative (71 = 1), prints no notice,
-            // and updates the hatched area from 400 to 375.
+            // AutoCAD 2021: PLINE 30,0 50,0 50,20 30,20 30,0 <Enter> (group 70 = 0), -HATCH ANSI31 Select objects,
+            // then entmod moving the last vertex off the first keeps the hatch associative (71 = 1), its loop flagged not
+            // closed, and prints no notice (CONSTRAINTINFER 0 and 1). A SOLID fill loses its association there instead.
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
 
             Run(session, "PLINE", "30,0", "50,0", "50,20", "30,20", "30,0", Enter);
             DxfPolyline unclosed = Assert.Single(All<DxfPolyline>(document.ModelSpace));
             Assert.False(unclosed.Closed);
-            Run(session, "-HATCH", "P", "SOLID", "A", "A", "Y", Enter, "S", new[] { unclosed.Handle }, Enter, Enter);
+            Run(session, "-HATCH", "P", "ANSI31", "1", "0", "S", new[] { unclosed.Handle }, Enter, Enter);
             DxfHatch hatchR2 = Assert.Single(All<DxfHatch>(document.ModelSpace));
             Assert.True(hatchR2.Associative);
             Assert.Equal(400.0, hatchR2.Area, 3);
@@ -1230,7 +1230,10 @@ namespace OpenCAD2D.UnitTest
             );
             List<string> r2Lines = CaptureOutput(session, () => Run(session, "(entmod p2)"));
             Assert.True(hatchR2.Associative);
-            Assert.Equal(375.0, hatchR2.Area, 3);
+            // The loop opened with its boundary: a loop not closed has no area, and it is drawn out to the vertex that moved.
+            Assert.Throws<InvalidOperationException>(() => hatchR2.Area);
+            Assert.Equal(25.0, hatchR2.GeometricExtents.Min.X, 9);
+            Assert.Equal(-5.0, hatchR2.GeometricExtents.Min.Y, 9);
             Assert.DoesNotContain("Hatch boundary associativity removed.", r2Lines);
         }
 

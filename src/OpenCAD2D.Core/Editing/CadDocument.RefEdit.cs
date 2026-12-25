@@ -603,6 +603,23 @@ namespace OpenCAD2D
                 taken = taken.Where(e => wanted.Contains(e.Handle)).ToList();
             }
 
+            // A leader brings its note: a copy of the leader alone points to none, and saved back in its place would let go of it.
+            if (objects != null)
+            {
+                var notes = new HashSet<string>(
+                    taken.OfType<DxfLeader>().Select(l => l.AnnotationHandle).Where(h => h != null),
+                    StringComparer.OrdinalIgnoreCase
+                );
+                notes.ExceptWith(taken.Select(e => e.Handle));
+
+                if (notes.Count > 0)
+                {
+                    taken.AddRange(
+                        Candidates(last.Content, RefEditAttributeDefinitions).Where(e => notes.Contains(e.Handle))
+                    );
+                }
+            }
+
             // A framed text's border polyline is part of it and joins no working set.
             taken.RemoveAll(CadTextBorders.IsBorder);
 
@@ -2023,6 +2040,11 @@ namespace OpenCAD2D
 
                 if (CadR12.IsConverted(view))
                 {
+                    if (DrawnInAnotherOrder(view, pairs))
+                    {
+                        notes.Add(CadRefEdit.DrawOrderNotInR12);
+                    }
+
                     file = SaveIntoR12(database, view, file, pairs, hostEntities, placing, before);
                     notes.AddRange(AddedSymbolLines(file, before));
                 }
@@ -2069,6 +2091,15 @@ namespace OpenCAD2D
                         {
                             copy.TransformBy(inverse);
                             CadBodies.MoveTie(copy, inverse);
+                        }
+                    }
+
+                    // A table scaled back where it stands keeps no words of the scale it was opened at.
+                    foreach (KeyValuePair<string, DxfEntity> pair in CopiesOf(pairs, originals, hostEntities, copies))
+                    {
+                        if (originals[pair.Key] is DxfTable was && pair.Value is DxfTable now)
+                        {
+                            CadTableEditor.UnscaleStyledWords(was, now, inverse);
                         }
                     }
 
@@ -2318,6 +2349,63 @@ namespace OpenCAD2D
             {
                 throw new InvalidOperationException(CadRefEdit.XrefSaveFailed + " " + exception.Message, exception);
             }
+        }
+
+        // Whether DRAWORDER put the objects of the set in another order than the file holds them in, which a file of R12 has
+        // no table for: AutoCAD 2021 writes R12 in the order of the database.
+        private bool DrawnInAnotherOrder(DxfDatabase view, List<RefEditPair> pairs)
+        {
+            var places = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfEntity entity in view.ModelSpace)
+            {
+                places[entity.Handle] = places.Count;
+            }
+
+            var set = new List<KeyValuePair<int, DxfEntity>>();
+
+            foreach (RefEditPair pair in pairs)
+            {
+                if (
+                    pair.Original != RefEditPair.None
+                    && places.TryGetValue(pair.Original, out int place)
+                    && FindEntity(pair.Host) is DxfEntity host
+                )
+                {
+                    set.Add(new KeyValuePair<int, DxfEntity>(place, host));
+                }
+            }
+
+            DxfDrawOrderTable table = set.Count < 2 ? null : FindSpace(set[0].Value.Handle)?.Block.DrawOrderTable;
+
+            if (table == null)
+            {
+                return false;
+            }
+
+            var drawn = new Dictionary<DxfEntity, int>();
+
+            foreach (DxfEntity entity in table.GetFullDrawOrder())
+            {
+                drawn[entity] = drawn.Count;
+            }
+
+            int last = -1;
+
+            foreach (KeyValuePair<int, DxfEntity> pair in set.OrderBy(p => p.Key))
+            {
+                if (drawn.TryGetValue(pair.Value, out int at))
+                {
+                    if (at < last)
+                    {
+                        return true;
+                    }
+
+                    last = at;
+                }
+            }
+
+            return false;
         }
 
         // The layers, linetypes, styles and blocks the file of R12 is to gain take names R12 holds, as SAVEAS to R12 gives
@@ -2580,7 +2668,8 @@ namespace OpenCAD2D
                 .SequenceEqual(view.ModelSpace.Select(entity => entity.Handle), StringComparer.OrdinalIgnoreCase);
 
         // A LWPOLYLINE of the edit holds no layer for each vertex: those of a POLYLINE of the file that were on another
-        // layer than the polyline go back onto theirs, by their places, where it has as many vertices as before.
+        // layer than the polyline go back onto theirs: to the vertex at the same point, so that a polyline reversed, or
+        // given or short of a vertex, keeps them, and else, where it has as many vertices as before, to the one in its place.
         private static void GiveVertexLayers(DxfEntity old, DxfEntity written)
         {
             if (!(old is DxfPolyline2d from && written is DxfPolyline2d to))
@@ -2591,11 +2680,53 @@ namespace OpenCAD2D
             List<DxfVertex2d> before = from.ToList();
             List<DxfVertex2d> after = to.ToList();
 
-            for (int i = 0; before.Count == after.Count && i < before.Count; i++)
+            var taken = new bool[before.Count];
+            var source = new int[after.Count];
+
+            bool Same(int i, int j) => before[j].Position.DistanceTo(after[i].Position) <= Tolerance.Default.EqualPoint;
+
+            // Reversed whole, the order tells the vertices of one point apart.
+            bool reversed =
+                before.Count == after.Count
+                && Enumerable.Range(0, after.Count).All(i => Same(i, after.Count - 1 - i))
+                && !Enumerable.Range(0, after.Count).All(i => Same(i, i));
+
+            for (int i = 0; i < after.Count; i++)
             {
-                if (!string.Equals(before[i].Layer, from.Layer, StringComparison.OrdinalIgnoreCase))
+                if (reversed)
                 {
-                    after[i].Layer = before[i].Layer;
+                    source[i] = after.Count - 1 - i;
+                    taken[source[i]] = true;
+                    continue;
+                }
+
+                source[i] = -1;
+
+                // Of two vertices of one point, the one nearest in the order.
+                for (int j = 0; j < before.Count; j++)
+                {
+                    if (!taken[j] && Same(i, j) && (source[i] < 0 || Math.Abs(j - i) < Math.Abs(source[i] - i)))
+                    {
+                        source[i] = j;
+                    }
+                }
+
+                if (source[i] >= 0)
+                {
+                    taken[source[i]] = true;
+                }
+            }
+
+            for (int i = 0; i < after.Count; i++)
+            {
+                int j =
+                    source[i] >= 0 ? source[i]
+                    : before.Count == after.Count && !taken[i] ? i
+                    : -1;
+
+                if (j >= 0 && !string.Equals(before[j].Layer, from.Layer, StringComparison.OrdinalIgnoreCase))
+                {
+                    after[i].Layer = before[j].Layer;
                 }
             }
         }
@@ -3293,10 +3424,12 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The names of the blocks redefined since the drawing was opened: the hatches of their references read their loops
-        /// anew when a reference is next modified.
+        /// The names of the blocks redefined since the drawing was opened, each with how many redefinitions of it stand (UNDO
+        /// takes one back, REDO puts it again): the hatches of their references read their loops anew when a reference is next
+        /// modified.
         /// </summary>
-        internal HashSet<string> RedefinedBlocks { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        internal Dictionary<string, int> RedefinedBlocks { get; } =
+            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// The block a reference in place edits: the one the INSERT places, or for one that places a *U block of a dynamic
@@ -3756,6 +3889,7 @@ namespace OpenCAD2D
         internal const string NonUniform = "** Cannot REFEDIT a non-uniformly scaled block **";
         internal const string XrefSaveFailed = "** Failed to Saveback Xref file **";
         internal const string XrefBlockNotEditable = "Selected Xref Block is NOT editable.";
+        internal const string DrawOrderNotInR12 = "The draw order is not saved: a drawing of R12 keeps none.";
         internal const string SymbolsAdded = "The following symbols will be added to Xref file:";
         internal const string XrefOlderFormat =
             "The Xref selected references a previous drawing file format.\nEdits saved back to the Xref file will be in the release format\nof the referenced drawing file.";

@@ -57,6 +57,20 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.False(AppDocument(bench).GetHistory(1).IsRunning);
         }
 
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public async Task The_undo_tool_stops_at_the_start_of_an_open_undo_group(string mode)
+        {
+            await using Bench bench = await Bench.Start(mode, scripts: true);
+            await bench.Add("add_line", ("start", new[] { 0.0, 0.0 }), ("end", new[] { 5.0, 5.0 }));
+            await bench.Call("run_command", ("text", "UNDO\nBE"));
+            await bench.Add("add_line", ("start", new[] { 0.0, 10.0 }), ("end", new[] { 5.0, 10.0 }));
+
+            Assert.True((bool)(await bench.Call("undo"))["undone"]);
+            Assert.False((bool)(await bench.Call("undo"))["undone"]);
+            Assert.Equal(1, await bench.Count());
+        }
+
         [Fact]
         public async Task A_tool_that_groups_its_own_steps_writes_nothing_on_the_command_line_either()
         {

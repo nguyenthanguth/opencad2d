@@ -104,100 +104,104 @@ namespace OpenCAD2D
                     var transformed = new List<DxfEntity>();
                     Dictionary<string, CadCommands.ReadableMirror> readAhead = ReadAhead(s, handles, copy, readable);
 
-                    foreach (string handle in handles)
+                    // The copies of arrays list their actions at once.
+                    using (CadCenterMarks.Gather(s.Database.File))
                     {
-                        if (!copy && s.IsHandled(handle))
+                        foreach (string handle in handles)
                         {
-                            continue;
-                        }
+                            if (!copy && s.IsHandled(handle))
+                            {
+                                continue;
+                            }
 
-                        DxfEntity entity = s.Document.FindEntity(handle);
-                        CadCommands.ReadableMirror kept =
-                            readAhead != null && readAhead.TryGetValue(handle, out CadCommands.ReadableMirror ahead)
-                                ? ahead
-                                : readable?.Invoke(entity);
+                            DxfEntity entity = s.Document.FindEntity(handle);
+                            CadCommands.ReadableMirror kept =
+                                readAhead != null && readAhead.TryGetValue(handle, out CadCommands.ReadableMirror ahead)
+                                    ? ahead
+                                    : readable?.Invoke(entity);
 
-                        if (
-                            entity is DxfViewport plain
-                            && plain.NonRectClipEntity == null
-                            && (how == "Rotate" || how == "Mirror" || how == "Scale")
-                        )
-                        {
-                            // A viewport that is not clipped cannot be turned or mirrored itself: a mirror moves its centre, a quarter
-                            // turn turns it, any other turn makes it clipped; a scale scales its frame and keeps its view's scale, the
-                            // model standing still on the sheet (CadViewportClips.TurnPlain).
-                            DxfViewport turned = plain;
+                            if (
+                                entity is DxfViewport plain
+                                && plain.NonRectClipEntity == null
+                                && (how == "Rotate" || how == "Mirror" || how == "Scale")
+                            )
+                            {
+                                // A viewport that is not clipped cannot be turned or mirrored itself: a mirror moves its centre, a quarter
+                                // turn turns it, any other turn makes it clipped; a scale scales its frame and keeps its view's scale, the
+                                // model standing still on the sheet (CadViewportClips.TurnPlain).
+                                DxfViewport turned = plain;
+
+                                if (copy)
+                                {
+                                    turned = (DxfViewport)CadCommands.AppendCopy(s, handle, GeoTransform3.Identity);
+                                    copies[handle] = turned;
+                                }
+
+                                CadViewportClips.TurnPlain(s, turned, transform, how);
+                                continue;
+                            }
 
                             if (copy)
                             {
-                                turned = (DxfViewport)CadCommands.AppendCopy(s, handle, GeoTransform3.Identity);
-                                copies[handle] = turned;
+                                // A clipped viewport copied with its boundary is not moved itself: it is tied to the copy of the boundary and
+                                // fitted to it afterwards, as a turn or a mirror cannot move a viewport.
+                                bool paired = entity is DxfViewport shown && CadViewportClips.IsPaired(shown, together);
+                                GeoTransform3 applied = paired ? GeoTransform3.Identity : kept?.Transform ?? transform;
+                                CadSpace space = s.Document.FindSpace(handle);
+                                CadSolids.Carried wires = CadSolids.Take(entity);
+                                DxfEntity copied = CadCommands.AppendCopy(
+                                    s,
+                                    entity,
+                                    space,
+                                    space.Block,
+                                    applied,
+                                    kept,
+                                    redrawDimensions
+                                );
+                                CadSolids.Carry(wires, copied, applied);
+                                copies[handle] = copied;
                             }
-
-                            CadViewportClips.TurnPlain(s, turned, transform, how);
-                            continue;
-                        }
-
-                        if (copy)
-                        {
-                            // A clipped viewport copied with its boundary is not moved itself: it is tied to the copy of the boundary and
-                            // fitted to it afterwards, as a turn or a mirror cannot move a viewport.
-                            bool paired = entity is DxfViewport shown && CadViewportClips.IsPaired(shown, together);
-                            GeoTransform3 applied = paired ? GeoTransform3.Identity : kept?.Transform ?? transform;
-                            CadSpace space = s.Document.FindSpace(handle);
-                            CadSolids.Carried wires = CadSolids.Take(entity);
-                            DxfEntity copied = CadCommands.AppendCopy(
-                                s,
-                                entity,
-                                space,
-                                space.Block,
-                                applied,
-                                kept,
-                                redrawDimensions
-                            );
-                            CadSolids.Carry(wires, copied, applied);
-                            copies[handle] = copied;
-                        }
-                        else if (entity is DxfViewport clipped && clipped.NonRectClipEntity != null)
-                        {
-                            // A clipped viewport takes its frame from its boundary, which moves with it: the edit refits it.
-                            if (CadViewportClips.IsPaired(clipped, together))
+                            else if (entity is DxfViewport clipped && clipped.NonRectClipEntity != null)
                             {
-                                clippedViewports.Add(clipped);
-                            }
+                                // A clipped viewport takes its frame from its boundary, which moves with it: the edit refits it.
+                                if (CadViewportClips.IsPaired(clipped, together))
+                                {
+                                    clippedViewports.Add(clipped);
+                                }
 
-                            continue;
-                        }
-                        else
-                        {
-                            GeoTransform3 applied = kept?.Transform ?? transform;
-
-                            if (entity is DxfOle2Frame ole)
-                            {
-                                CadOleFrames.Transform(ole, applied);
+                                continue;
                             }
                             else
                             {
-                                using (Mirroring(kept))
+                                GeoTransform3 applied = kept?.Transform ?? transform;
+
+                                if (entity is DxfOle2Frame ole)
                                 {
-                                    CadSolids.Transform(entity, applied);
+                                    CadOleFrames.Transform(ole, applied);
+                                }
+                                else
+                                {
+                                    using (Mirroring(kept))
+                                    {
+                                        CadSolids.Transform(entity, applied);
+                                    }
+
+                                    CadCommands.CarryManualBreaks(s.Document, entity, applied);
                                 }
 
-                                CadCommands.CarryManualBreaks(s.Document, entity, applied);
-                            }
+                                transformed.Add(entity);
 
-                            transformed.Add(entity);
+                                kept?.Finish(entity);
 
-                            kept?.Finish(entity);
-
-                            if (kept == null)
-                            {
-                                CadCommands.CollectTurnedDimension(
-                                    entity,
-                                    applied,
-                                    Tolerance.Default,
-                                    redrawDimensions
-                                );
+                                if (kept == null)
+                                {
+                                    CadCommands.CollectTurnedDimension(
+                                        entity,
+                                        applied,
+                                        Tolerance.Default,
+                                        redrawDimensions
+                                    );
+                                }
                             }
                         }
                     }
@@ -217,6 +221,7 @@ namespace OpenCAD2D
                         CadViewportClips.TieCopies(s, copies, transform, how);
                         CadHatchAssociation.TieCopies(s, copies);
                         CadLeaderNotes.TieCopies(s, copies);
+                        CadFields.TieCopies(copies);
                         CadArrays.TieCopies(s, handles, copies, transform);
                         CadCommands.TieCopiedGroups(s, copies);
 

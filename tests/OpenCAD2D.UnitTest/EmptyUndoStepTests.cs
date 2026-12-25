@@ -182,6 +182,25 @@ namespace OpenCAD2D.UnitTest
             Assert.False(document.CanUndo);
         }
 
+        [Theory]
+        [InlineData("MSPACE")]
+        [InlineData("CHSPACE")]
+        [InlineData("(command \"MVIEW\")")]
+        public void ACommandRefusedAsItStarts_LeavesTheStepsUndoneToBeRedone(string typed)
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Start(document);
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+            Run(session, "U");
+
+            // AutoCAD 2021: after U, "** Command not allowed in Model Tab **" leaves REDO to bring the line back.
+            Run(session, typed);
+            Run(session, "REDO");
+
+            Assert.Equal("Everything has been redone", Said(session));
+            Assert.Equal(1, Count(document));
+        }
+
         [Fact]
         public void AnEmptyStep_IsPutAgainByRedo_WithTheWordsOfAStep()
         {

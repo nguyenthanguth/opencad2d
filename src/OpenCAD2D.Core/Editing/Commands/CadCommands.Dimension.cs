@@ -15,8 +15,7 @@ namespace OpenCAD2D
     /// MTEXT and its points of definition on Defpoints, from the drawing's current dimension variables) in an anonymous
     /// block added as <c>*D</c>, which the block table names as AutoCAD names its own, the first <c>*D</c> number the drawing
     /// has not. The height of the words is the style's DIMTXT, or the host's default where it sets one ("dim.text.height" of
-    /// <see cref="CadCommandSession.Remembered"/>, as the presenter sets Global settings' text height), written then as an
-    /// override of the dimension.
+    /// <see cref="CadCommandSession.Remembered"/>), written then as an override of the dimension.
     /// </remarks>
     internal static partial class CadCommands
     {
@@ -2015,10 +2014,14 @@ namespace OpenCAD2D
             }
 
             DxfDimStyleTableRecord drawn = CadDimStyleEditor.KindData(c.Database, style, kind);
-            drawn.Keep(
-                DxfDimVariable.Named("Dimscale"),
-                AnnotationDimscale(c, drawn) ?? LeaderScale(c, drawn.Dimscale)
-            );
+            double? annotation = AnnotationDimscale(c, drawn);
+            drawn.Keep(DxfDimVariable.Named("Dimscale"), annotation ?? LeaderScale(c, drawn.Dimscale));
+
+            if (annotation.HasValue)
+            {
+                DrawnAnnotative(drawn);
+            }
+
             return drawn;
         }
 
@@ -2153,7 +2156,8 @@ namespace OpenCAD2D
             CadView view = c.Session.View;
             GeoPoint2 at = c.Session.Cursor
                 ?? (view != null ? new GeoPoint2(view.CenterX, view.CenterY) : new GeoPoint2(0.0, 0.0));
-            double height = style != null ? TextHeight(c, style) * DrawnScale(c, style) : c.Database.Dimtxt;
+            double height =
+                style != null ? WordsHeight(style, TextHeight(c, style), DrawnScale(c, style)) : c.Database.Dimtxt;
             var edit = new CadInPlaceEdit(
                 CadInPlaceKind.MText,
                 null,
@@ -2665,14 +2669,13 @@ namespace OpenCAD2D
             bool[] suppressed = { style.Dimse1, style.Dimse2 };
             int side = 0;
 
-            // A point on the dimension line has its extension line too, from DIMEXO to DIMEXE past it, the way the other one runs
-            // (square to the line where neither runs any way), as AutoCAD 2021 draws it; under DIMFXLON each starts DIMFXL short of
-            // the dimension line (see ExtensionStart).
-            GeoVector2 normal = new GeoVector2(-along.Y, along.X);
-            GeoVector2 other =
-                (q1 - p1).Length > 1E-12 ? (q1 - p1) / (q1 - p1).Length
-                : (q2 - p2).Length > 1E-12 ? (q2 - p2) / (q2 - p2).Length
-                : normal;
+            // A point on the dimension line has its extension line too, from DIMEXO to DIMEXE past it, as AutoCAD 2021 draws it:
+            // square to the line, up for a level line and to the left for an upright one, whichever way the line was given and
+            // wherever the other point stands; under DIMFXLON each starts DIMFXL short of the dimension line (see ExtensionStart).
+            double half = Math.Atan2(along.Y, along.X);
+            half += half < -Tolerance.Default.EqualVector ? Math.PI : 0.0;
+            half -= half > Math.PI - Tolerance.Default.EqualVector ? Math.PI : 0.0;
+            var onLineWay = new GeoVector2(-Math.Sin(half), Math.Cos(half));
 
             foreach (
                 KeyValuePair<GeoPoint2, GeoPoint2> pair in new[]
@@ -2689,7 +2692,7 @@ namespace OpenCAD2D
 
                 if (length + beyond > start && !suppressed[side])
                 {
-                    GeoVector2 unit = length > 1E-12 ? up / length : other;
+                    GeoVector2 unit = length > Tolerance.Default.EqualPoint ? up / length : onLineWay;
                     double longer = layout.OverExtension == side + 1 ? layout.Longer : 0.0;
                     picture.Add(
                         Tag(
@@ -4199,11 +4202,44 @@ namespace OpenCAD2D
         {
             scale = dimscale > 0.0 ? dimscale : 1.0;
             arrow = ArrowSize(style, scale);
-            height = textHeight * scale;
+            height = WordsHeight(style, textHeight, scale);
             gap = Math.Abs(style.Dimgap) * scale;
             offset = style.Dimexo * scale;
             beyond = style.Dimexe * scale;
         }
+
+        /// <summary>
+        /// The height of the words of a dimension in drawing units: the text style's own height where it has one, which
+        /// AutoCAD 2021 writes as it is under any DIMSCALE (3 under DIMSCALE 2) and times the annotation scale of an
+        /// annotative style (6 at 1:2); else <paramref name="textHeight"/> times the scale.
+        /// </summary>
+        private static double WordsHeight(DxfDimStyleTableRecord style, double textHeight, double scale)
+        {
+            double own = 0.0;
+
+            try
+            {
+                own = style.Dimtxsty?.TextSize ?? 0.0;
+            }
+            catch (Exception)
+            {
+                // A style that names a text style that cannot be read has no height of its own.
+            }
+
+            if (!(own > 0.0))
+            {
+                return textHeight * scale;
+            }
+
+            return AnnotativeData.TryGetValue(style, out _) ? own * scale : own;
+        }
+
+        // The variables a dimension is drawn by are a copy of its style that does not say whether the style is annotative,
+        // and the copy, in no drawing, cannot be told: those of an annotative one are kept here for WordsHeight.
+        private static readonly ConditionalWeakTable<DxfDimStyleTableRecord, object> AnnotativeData =
+            new ConditionalWeakTable<DxfDimStyleTableRecord, object>();
+
+        private static void DrawnAnnotative(DxfDimStyleTableRecord data) => AnnotativeData.GetValue(data, _ => data);
 
         /// <summary>
         /// Where an extension line starts, as a distance along it from the point it is drawn from, the dimension line or arc
@@ -4227,10 +4263,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The arrowhead of one end as the style draws it (DIMBLK, or DIMBLK1 and DIMBLK2 where DIMSAH parts them): its shape
-        /// drawn into the picture (<see cref="CadArrowheads"/>), as AutoCAD's block of it would draw; closed filled where the
-        /// style names none; a user arrow, a block of the drawing, as an INSERT of it at the tip, scaled by the size and turned to
-        /// point the way, as AutoCAD 2021 draws it.
+        /// The arrowhead of one end as the style draws it (DIMBLK, or DIMBLK1 and DIMBLK2 where DIMSAH parts them): an INSERT
+        /// of the arrow's block at the tip, scaled by the size and turned to point the way, as AutoCAD 2021 draws it, where the
+        /// drawing has the block (<c>_ArchTick</c>, or a user's). Closed filled where the style names none, and its shape drawn
+        /// into the picture (<see cref="CadArrowheads"/>) where the drawing has no block of it.
         /// </summary>
         private static void AddArrow(
             List<DxfEntity> picture,
@@ -4267,11 +4303,11 @@ namespace OpenCAD2D
             }
 
             string name = ArrowOf(style, which);
-            DxfBlockTableRecord user = UserArrowOf(style, which);
+            DxfBlockTableRecord block = ArrowBlockOf(style, which);
 
-            if (user != null)
+            if (block != null)
             {
-                var insert = new DxfBlockReference(P3(tip), user)
+                var insert = new DxfBlockReference(P3(tip), block)
                 {
                     ScaleFactors = new GeoVector3(size, size, size),
                     Rotation = Turned(Math.Atan2(way.Y, way.X)),
@@ -4292,13 +4328,25 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The block of an arrowhead of a style that is a user arrow, a block of the drawing; null for one of AutoCAD's, for closed filled and for one that cannot be read.</summary>
-        private static DxfBlockTableRecord UserArrowOf(DxfDimStyleTableRecord style, DxfDimArrowFlag which)
+        /// <summary>
+        /// The block an arrowhead of a style is inserted as, as AutoCAD 2021 inserts it in the picture: a user arrow, or one of
+        /// AutoCAD's own (<c>_ArchTick</c>) whose block the drawing has, with something in it. Null for closed filled, for
+        /// none, for a block that is not in a drawing and for one that cannot be read.
+        /// </summary>
+        private static DxfBlockTableRecord ArrowBlockOf(DxfDimStyleTableRecord style, DxfDimArrowFlag which)
         {
             try
             {
                 DxfBlockTableRecord block = style.GetArrow(which);
-                return CadArrowheads.IsUser(block) ? block : null;
+                return
+                    CadArrowheads.IsUser(block)
+                    || (
+                        block?.Handle != null
+                        && ArrowOf(style, which).Length > 0
+                        && System.Linq.Enumerable.Any(block, e => !e.IsErased)
+                    )
+                    ? block
+                    : null;
             }
             catch (Exception)
             {
@@ -4563,7 +4611,15 @@ namespace OpenCAD2D
         {
             if (dimension.UsingDefaultTextPosition)
             {
-                GeoPoint3? recorded = RecordedPoint(picture);
+                // A radius or a diameter at its default place is recorded by the middle of its words, as its command records
+                // it, not by the point of the line they stand by; words parted in two by \X are recorded by that point.
+                GeoPoint3? recorded =
+                    (dimension is DxfRadialDimension || dimension is DxfDiametricDimension)
+                    && picture.FindAll(e => e is DxfMText).Count == 1
+                        ? picture.Find(e => e is DxfMText) is DxfMText one
+                            ? one.Location
+                            : (GeoPoint3?)null
+                        : RecordedPoint(picture);
 
                 if (recorded.HasValue)
                 {
@@ -4574,11 +4630,40 @@ namespace OpenCAD2D
                 UpdateFittedArcPoint(dimension, picture);
             }
 
+            AngularDefinitionPoints(dimension, picture);
             double measured = dimension.RecordedMeasurement;
 
             if (!double.IsNaN(measured) && !double.IsInfinity(measured))
             {
                 dimension.WriteMeasurement(measured);
+            }
+        }
+
+        /// <summary>
+        /// The points of an angle's picture on the Defpoints layer, those its record holds, as AutoCAD 2021 writes them: the
+        /// vertex, the two points measured and the arc point of a 3-point angle; the arc point and the ends of both lines of a
+        /// 2-line one. The arc point is the one just recorded.
+        /// </summary>
+        private static void AngularDefinitionPoints(DxfDimension dimension, List<DxfEntity> picture)
+        {
+            GeoPoint3[] points;
+
+            switch (dimension)
+            {
+                case DxfPoint3AngularDimension three:
+                    points = new[] { three.CenterPoint, three.XLine1Point, three.XLine2Point, three.ArcPoint };
+                    break;
+                case DxfLineAngularDimension2 two:
+                    points = new[] { two.ArcPoint, two.XLine2Start, two.XLine1Start, two.XLine1End, two.XLine2End };
+                    break;
+                default:
+                    return;
+            }
+
+            picture.RemoveAll(e => e is DxfDBPoint);
+            foreach (GeoPoint3 point in points)
+            {
+                picture.Add(Definition(P2(point)));
             }
         }
 
@@ -4656,7 +4741,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The height of the text of a dimension to be made, before the style's scale: the host's default where it gives one
-        /// ("dim.text.height", as Global settings' text height), else the style's DIMTXT.
+        /// ("dim.text.height"), else the style's DIMTXT.
         /// </summary>
         private static double TextHeight(CadCommandContext c, DxfDimStyleTableRecord style) =>
             c.Remembered("dim.text.height", style.Dimtxt);

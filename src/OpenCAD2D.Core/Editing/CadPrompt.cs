@@ -103,16 +103,23 @@ namespace OpenCAD2D
         /// </summary>
         internal bool FromLastPoint { get; private set; }
 
-        /// <summary>Whether this point prompt supports deferred Perpendicular/Tangent snap (e.g. LINE's first point).</summary>
+        /// <summary>
+        /// Whether TAN and PER at this point prompt take the object, the point of it worked out once the next is given (deferred),
+        /// whatever base point the prompt has: LINE's first point and the points of CIRCLE 2P and 3P.
+        /// </summary>
         internal bool SupportsDeferredSnap { get; private set; }
 
         /// <summary>The deferred Perpendicular/Tangent target picked at the preceding point prompt, if any.</summary>
         internal CadDeferredSnap DeferredFrom { get; private set; }
 
+        /// <summary>Whether a deferred TAN takes a line too, as a circle touches one (CIRCLE 2P and 3P, not LINE).</summary>
+        internal bool DeferredTangentTakesLines { get; private set; }
+
         /// <summary>Marks this point prompt as supporting deferred Perpendicular/Tangent snap.</summary>
-        internal CadPrompt WithDeferredSnap()
+        internal CadPrompt WithDeferredSnap(bool tangentTakesLines = false)
         {
             SupportsDeferredSnap = true;
+            DeferredTangentTakesLines = tangentTakesLines;
             return this;
         }
 
@@ -547,6 +554,16 @@ namespace OpenCAD2D
         internal CadPrompt OpeningWindowOnMiss()
         {
             OpensWindowOnMiss = true;
+            return this;
+        }
+
+        /// <summary>Whether the first object, pick or set taken ends the selection, as EXPLODE's from a routine.</summary>
+        internal bool OneSelection { get; private set; }
+
+        /// <summary>Ends the selection with what is taken first (<see cref="OneSelection"/>).</summary>
+        internal CadPrompt TakingOne()
+        {
+            OneSelection = true;
             return this;
         }
 

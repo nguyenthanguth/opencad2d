@@ -45,6 +45,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "ARRAYASSOCIATIVITY", "0", 0, true };
             yield return new object[] { "ARRAYTYPE", "2", 2, true };
             yield return new object[] { "EXPLMODE", "0", 0, true };
+            yield return new object[] { "QAFLAGS", "1", 1, true };
             yield return new object[] { "DELOBJ", "0", 0, true };
             yield return new object[] { "CMDECHO", "0", 0, true };
             yield return new object[] { "EXPERT", "1", 1, true };
@@ -174,6 +175,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "EXPORTEPLOTFORMAT", "0", 0, true };
             yield return new object[] { "CMDDIA", "0", 0, true };
             yield return new object[] { "PDFSHX", "1", 1, true };
+            yield return new object[] { "TEMPOVERRIDES", "0", 0, true };
             yield return new object[] { "PLOTTRANSPARENCYOVERRIDE", "2", 2, true };
             yield return new object[] { "PSTYLEPOLICY", "0", 0, true };
             yield return new object[] { "PLOTOFFSET", "1", 1, true };

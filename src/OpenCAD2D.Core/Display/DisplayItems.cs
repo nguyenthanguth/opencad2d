@@ -1752,6 +1752,13 @@ namespace OpenCAD2D
         /// </summary>
         internal bool IsDisplayOnly { get; set; }
 
+        /// <summary>
+        /// Gets or sets whether picking, crossing, fence and polygon selection take the fill by its outline only, not by
+        /// its area (a WIPEOUT, as AutoCAD 2021: a click inside one 100 by 100 takes nothing of it, a click on its edge
+        /// takes it, whatever WIPEOUTFRAME is).
+        /// </summary>
+        internal bool IsOutlineOnly { get; set; }
+
         /// <inheritdoc/>
         public override DisplayBox Bounds => _bounds;
 
@@ -1760,12 +1767,13 @@ namespace OpenCAD2D
             {
                 IsHatchFill = IsHatchFill,
                 IsDisplayOnly = IsDisplayOnly,
+                IsOutlineOnly = IsOutlineOnly,
             };
 
         /// <inheritdoc/>
         public override double DistanceTo(double x, double y)
         {
-            if (Contains(x, y))
+            if (!IsOutlineOnly && Contains(x, y))
             {
                 return 0.0;
             }
@@ -1816,7 +1824,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            if (Contains(box.MinX, box.MinY) || Contains(box.MaxX, box.MaxY))
+            if (!IsOutlineOnly && (Contains(box.MinX, box.MinY) || Contains(box.MaxX, box.MaxY)))
             {
                 return true;
             }
@@ -2898,6 +2906,33 @@ namespace OpenCAD2D
             }
 
             return InParallelogram(x, y) ? 0.0 : double.PositiveInfinity;
+        }
+
+        /// <summary>
+        /// Gets whether a crossing box takes the picture: an IMAGE where an edge of its outline meets the box, so that a box
+        /// wholly inside a picture 200 by 100 takes nothing, as AutoCAD 2021's; an OLE frame where its bounds do.
+        /// </summary>
+        /// <param name="box">The box.</param>
+        /// <returns>True when the box takes it.</returns>
+        public override bool Touches(DisplayBox box)
+        {
+            if (IsPickedInside)
+            {
+                return base.Touches(box);
+            }
+
+            foreach (double[] ring in OutlineRings())
+            {
+                for (int i = 0, j = ring.Length - 2; i + 1 < ring.Length; j = i, i += 2)
+                {
+                    if (SegmentTouchesBox(ring[j], ring[j + 1], ring[i], ring[i + 1], box))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
     }
 }

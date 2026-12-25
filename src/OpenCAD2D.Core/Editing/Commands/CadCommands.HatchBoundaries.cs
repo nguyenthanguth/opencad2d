@@ -527,6 +527,9 @@ namespace OpenCAD2D
                 own.IslandStyle = h.HatchStyle;
                 own.Annotative = h.Annotative == DxfAnnotativeStates.True;
                 fault = ApplyEditedSettings(s, h.Handle, own) ?? fault;
+
+                // AutoCAD 2021 lays the lines anew here though nothing of the pattern changed.
+                CadHatchOrigin.TurnToUcs((DxfHatch)s.Document.FindEntity(h.Handle), s.Document);
             });
 
             if (fault != null)
@@ -628,8 +631,18 @@ namespace OpenCAD2D
             HatchEditApply(c, hatches, (s, h) =>
             {
                 CadHatchSettings own = HatchSettingsOf(h, s.Document);
+
+                // A pattern in no file is laid from the hatch's own lines, taken before the change and scaled with it.
+                CarriedPattern carried = own.Annotative == annotative ? null : CarriedOf(h, own);
                 own.Annotative = annotative;
-                fault = ApplyEditedSettings(s, h.Handle, own) ?? fault;
+                fault = ApplyEditedSettings(
+                    s,
+                    h.Handle,
+                    own,
+                    carried == null || carried.IsEmpty
+                        ? (Action<DxfHatch>)null
+                        : lines => carried.LayOn(lines, own.OriginX, own.OriginY)
+                ) ?? fault;
             });
 
             if (fault != null)
@@ -691,7 +704,9 @@ namespace OpenCAD2D
                     h.RemoveSeedPointAt(i);
                 }
 
+                int first = h.NumberOfLoops;
                 AppendLoops(h, added);
+                CadHatchAssociation.FlagAddedLoops(h, first, c.Session.Tolerance);
                 AppendSeeds(h, added);
 
                 foreach (GeoPoint2 seed in existingSeeds)
@@ -704,6 +719,8 @@ namespace OpenCAD2D
                     objects.AddRange(FollowedBy(s.Document, added));
                     h.SetAssociatedObjects(objects);
                 }
+
+                CadHatchOrigin.TurnToUcs(h, s.Document);
             });
         }
 
@@ -870,6 +887,11 @@ namespace OpenCAD2D
                 if (follow && dropped)
                 {
                     h.SetAssociatedObjects(objects.Where((o, i) => !drop[i]).ToList());
+                }
+
+                if (dropped)
+                {
+                    CadHatchOrigin.TurnToUcs(h, s.Document);
                 }
             });
         }
@@ -1301,8 +1323,10 @@ namespace OpenCAD2D
             if (storedOrigin.HasValue && c.Remembered(HatchOriginStoreKey, 0.0) != 0.0)
             {
                 CadHatchSettings settings = c.Document.HatchSettings.Clone();
-                settings.OriginX = storedOrigin.Value.X;
-                settings.OriginY = storedOrigin.Value.Y;
+                // HPORIGIN is kept in the UCS.
+                GeoPoint2 kept = c.Session.Ucs.ToUcs(storedOrigin.Value);
+                settings.OriginX = kept.X;
+                settings.OriginY = kept.Y;
                 c.Document.HatchSettings = settings;
             }
         }

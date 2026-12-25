@@ -109,10 +109,19 @@ namespace OpenCAD2D
         private static readonly ConditionalWeakTable<DxfViewTableRecord, string> SavedUcsNames =
             new ConditionalWeakTable<DxfViewTableRecord, string>();
 
-        /// <summary>A view of a box saved in the space on screen, an edit of the command's step: made, or redefined where the name has one; its layer snapshot and current UCS saved where asked.</summary>
+        /// <summary>
+        /// The box of the view on screen, as -VIEW Save saves it: through a viewport, what the viewport's frame shows of model
+        /// space (AutoCAD 2021: a viewport 8.4 by 6.4 zoomed about (100, 100) to 50 high saves a model view 65.625 by 50).
+        /// </summary>
+        internal static DisplayBox ShownBox(CadCommandSession session) =>
+            session.Document.ActiveViewport is DxfViewport viewport
+                ? CadViewports.ViewBox(viewport)
+                : session.CommandView.VisibleBox;
+
+        /// <summary>A view of a box saved in the space worked in, an edit of the command's step: made, or redefined where the name has one; its layer snapshot and current UCS saved where asked.</summary>
         internal static void Save(CadCommandContext c, string name, DisplayBox box, bool snapshot, bool saveUcs = false)
         {
-            bool paper = !c.Document.CurrentSpace.IsModel;
+            bool paper = !c.Document.WorkingSpace.IsModel;
             CadUcs ucsToSave = saveUcs ? c.Document.Ucs.Current : null;
             CadEditResult saved = c.Apply(
                 new[]

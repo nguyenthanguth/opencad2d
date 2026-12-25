@@ -44,7 +44,7 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Opens a DXF or DWG file and makes it the drawing every other tool works on. In file mode, refused while the open drawing has unsaved changes unless discard is true; attached to an app, the file opens in the app (in a new tab, or the tab that already has it), and discard is not used. The drawing is held as AutoCAD holds it until another is opened or new_drawing is called; a file another program has open, or a read-only one, is opened read-only: drawingReadOnly then says why, and save needs another path."
+            "Opens a DXF or DWG file and makes it the drawing every other tool works on. In file mode, refused while the open drawing has unsaved changes unless discard is true; attached to an app, the file opens in the app (in a new tab, or the tab that already has it), and discard is not used. The drawing is held as AutoCAD holds it until another is opened or new_drawing is called; a file another program has open, or a read-only one, is opened read-only: drawingReadOnly then says why, and save needs another path. notRead lists what of the file could not be read, which saving over it loses."
         )]
         public DrawingResult OpenDrawing(
             [Description("The path of a .dxf or .dwg file.")] string path,
@@ -55,7 +55,9 @@ namespace OpenCAD2D.Mcp
         ) => _session.RunReplacing("open_drawing", () =>
             {
                 _session.Open(path, discard);
-                return Current();
+                DrawingResult opened = Current();
+                opened.NotRead = _session.Backend.ReadLosses.Count > 0 ? _session.Backend.ReadLosses : null;
+                return opened;
             });
 
         [McpServerTool(

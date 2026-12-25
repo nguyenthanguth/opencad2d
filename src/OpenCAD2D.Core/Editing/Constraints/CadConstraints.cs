@@ -593,6 +593,63 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The drawing's units and precisions that the words of a constraint are written in: AutoCAD 2021 writes them all again
+        /// when one of these changes, with DIMZIN as it then is, and leaves them when DIMZIN alone changes.
+        /// </summary>
+        internal static (int, int, int, int) WordUnits(DxfDatabase database) =>
+            (database.Lunits, database.Luprec, database.Aunits, database.Auprec);
+
+        /// <summary>
+        /// Writes the words of the dimensional constraints of every space again after a change of <see cref="WordUnits"/>, in the
+        /// edit that changed them: d1=50.5000 at LUPREC 4 is d1=50.50 at 2. Returns the records of the dimensions written.
+        /// </summary>
+        internal static List<CadEditRecord> Restate(CadDocument document)
+        {
+            var written = new List<CadEditRecord>();
+
+            if (!HoldsAny(document.Database))
+            {
+                return written;
+            }
+
+            foreach (CadSpace space in document.AllSpaces)
+            {
+                if (CadConstraintStore.NetworkOf(space.Block) == null)
+                {
+                    continue;
+                }
+
+                Work work = Open(document, space);
+
+                if (work.Set.BlockParameters)
+                {
+                    continue;
+                }
+
+                RefreshDimensions(work);
+
+                foreach (CadDimConstraint constraint in work.Set.Dimensional)
+                {
+                    if (constraint.DimensionHandle != null && work.Entity(constraint.DimensionHandle) != null)
+                    {
+                        written.Add(
+                            new CadEditRecord(
+                                CadEditRecordKind.PropertyChanged,
+                                constraint.DimensionHandle,
+                                OwnProperty
+                            )
+                            {
+                                Space = space.Name,
+                            }
+                        );
+                    }
+                }
+            }
+
+            return written;
+        }
+
+        /// <summary>
         /// Duplicates geometric and dimensional constraints onto entities produced by COPY or MIRROR according to
         /// <see cref="CadConstraintSettings.CopyMode"/> (AutoCAD's PARAMETERCOPYMODE: 0 none, 1..4 copy dimensional
         /// constraints with fresh parameter names and remapped references).
@@ -924,7 +981,11 @@ namespace OpenCAD2D
 
                             break;
                         case CadEditRecordKind.Erased:
-                            erased.Add(record.Handle);
+                            if (!record.LeavesConstraints)
+                            {
+                                erased.Add(record.Handle);
+                            }
+
                             break;
                     }
                 }

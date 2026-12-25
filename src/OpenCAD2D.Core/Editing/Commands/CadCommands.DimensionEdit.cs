@@ -934,6 +934,7 @@ namespace OpenCAD2D
 
                 // What an application keeps in the extension dictionary is copied with the entity, as AutoCAD's COPY and MIRROR copy it.
                 added.KeepExtensionOf(entity);
+                CadFields.Copy(entity, added);
                 // Never at the original's note: the command ties it to the copy of the note where that is copied too.
                 (added as DxfLeader)?.PointToNone();
                 CopyBreaks(s.Document, entity, added, transform);
@@ -1209,7 +1210,7 @@ namespace OpenCAD2D
             double width = WordsWidth(
                 data,
                 Formatted(ordinate, ordinate.Measurement, string.Empty),
-                data.Dimtxt * scale,
+                WordsHeight(data, data.Dimtxt, scale),
                 out double tall
             );
             double angle = turn + (xDatum ? Math.PI / 2.0 : 0.0);
@@ -1343,7 +1344,7 @@ namespace OpenCAD2D
             double gap = Math.Abs(data.Dimgap) * scale;
             string words = dimension.DimBlock?.OfType<DxfMText>().FirstOrDefault(m => !m.IsErased)?.Contents
                 ?? string.Empty;
-            WordsWidth(data, words, data.Dimtxt * scale, out double tall);
+            WordsWidth(data, words, WordsHeight(data, data.Dimtxt, scale), out double tall);
             int tad = data.Dimtad == 0 && Math.Abs(data.Dimtvp) >= 0.7 ? 1 : data.Dimtad;
             double lift =
                 tad != data.Dimtad ? data.Dimtvp * tall

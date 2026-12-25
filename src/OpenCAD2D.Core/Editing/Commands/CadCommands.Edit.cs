@@ -1044,7 +1044,8 @@ namespace OpenCAD2D
             List<KeyValuePair<string, IReadOnlyList<DxfEntity>>> parts,
             Dictionary<string, string> styles,
             int disassociatedHatches,
-            int widePolylines = 0
+            int widePolylines = 0,
+            ICollection<DxfEntity> added = null
         )
         {
             var planned = new List<CadEditRecord>(parts.Count);
@@ -1054,8 +1055,11 @@ namespace OpenCAD2D
                 planned.Add(new CadEditRecord(CadEditRecordKind.Erased, pair.Key));
             }
 
+            var untied = new List<string>();
             CadEditResult applied = c.Apply(planned, s =>
             {
+                var tied = new List<List<KeyValuePair<DxfEntity, DxfEntity>>>();
+
                 // The styles of the runs of an MTEXT in SHX fonts of their own, before the TEXTs in them.
                 CadMTextEdit.AddExplodedStyles(s.Database, styles);
 
@@ -1073,8 +1077,18 @@ namespace OpenCAD2D
                     DxfEntity entity = s.Document.FindEntity(pair.Key);
 
                     IReadOnlyList<DxfEntity> pieces = pair.Value;
+                    // The dimensions and leaders of an exploded block are tied again, its pieces paired before any is left out.
+                    if (
+                        entity is DxfBlockReference exploded
+                        && CadConstraints.PairExploded(exploded, pieces, added)
+                            is List<KeyValuePair<DxfEntity, DxfEntity>> pairs
+                    )
+                    {
+                        tied.Add(pairs);
+                    }
+
                     CadConstraints.Exploding held = entity is DxfBlockReference reference
-                        ? CadConstraints.ReadExploded(s.Database, reference, ref pieces)
+                        ? CadConstraints.ReadExploded(s.Database, reference, ref pieces, added)
                         : null;
 
                     foreach (DxfEntity piece in pieces)
@@ -1102,10 +1116,17 @@ namespace OpenCAD2D
                 }
 
                 RedrawExplodedDimensions(s.Database, explodedDimensions);
+                // Reference by reference: two of one block have their pieces apart.
+                untied.AddRange(tied.SelectMany(one => CadDimAssociation.TieExploded(s, one)).ToList());
             });
 
             if (applied.Succeeded)
             {
+                foreach (string notice in untied)
+                {
+                    c.Write(notice);
+                }
+
                 for (int i = 0; i < widePolylines; i++)
                 {
                     c.Write("Exploding this polyline has lost width information.");
@@ -1195,10 +1216,19 @@ namespace OpenCAD2D
                 int foundMinserted = 0;
                 int foundXrefs = 0;
                 int foundNonUniform = 0;
-                yield return CadPrompt
-                    .ForSelection("Select objects")
+
+                // From (command), AutoCAD 2021 asks "Select object:" and is done with the first one taken, the last of a set given,
+                // unless QAFLAGS has bit 1.
+                bool one = c.Session.RunsForLisp && ((int)c.Remembered("qaflags", 0.0) & 1) == 0;
+                CadPrompt ask = CadPrompt
+                    .ForSelection(one ? "Select object" : "Select objects")
                     .FilteringFound(found =>
                     {
+                        if (one && found.Count > 1)
+                        {
+                            found = new List<string> { found[found.Count - 1] };
+                        }
+
                         rejected = 0;
                         foundMinserted = 0;
                         foundXrefs = 0;
@@ -1330,6 +1360,7 @@ namespace OpenCAD2D
                             );
                         }
                     });
+                yield return one ? ask.TakingOne() : ask;
 
                 IReadOnlyList<string> raw = c.Input.Handles ?? Array.Empty<string>();
                 chosen = c.Unlocked(raw);

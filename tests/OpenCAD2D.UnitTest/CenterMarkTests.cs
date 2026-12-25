@@ -652,6 +652,81 @@ namespace OpenCAD2D.UnitTest
             return tokens.ToArray();
         }
 
+        /// <summary>The groups of each edge argument, as "code=value": those of a circle or an arc, then of a line.</summary>
+        private static List<List<string>> EdgeArguments(CadDocument document) =>
+            Objects(document)
+                .Where(r => r.Type == "ACDBASSOCEDGEACTIONPARAM")
+                .Select(r => r.Groups.Select(g => g.Key + "=" + g.Value).ToList())
+                .ToList();
+
+        /// <summary>A drawing of a version with a center mark on an arc and a center line between two lines.</summary>
+        private static CadDocument MarkedArcAndLines(string version)
+        {
+            var db = new DxfDatabase(version);
+            db.ModelSpace.AppendEntity(new DxfArc(new GeoPoint3(50, 50, 0), 20, 0.0, 2.0));
+            db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 100, 0), new GeoPoint3(100, 100, 0)));
+            db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 140, 0), new GeoPoint3(100, 150, 0)));
+            CadDocument document = CadDocument.From(db, "marked.dxf");
+            Run(Start(document, "CENTERMARK"), P(70, 50), Enter);
+            Start(document, "CENTERLINE", P(50, 100), P(50, 145));
+            return document;
+        }
+
+        // AutoCAD 2021 reads no drawing of R2010 whose edge argument holds the number 1 at its head and a nought after an arc's
+        // angles, as R2013 writes them ("Premature end of object").
+        [Theory]
+        [InlineData("AC1024", "90=0", 3)]
+        [InlineData("AC1032", "90=1", 4)]
+        public void AnEdgeArgumentOfACenterMark_IsAsTheReleaseOfTheDrawingHasIt(string version, string head, int reals)
+        {
+            CadDocument document = MarkedArcAndLines(version);
+
+            List<List<string>> edges = EdgeArguments(document);
+
+            Assert.Equal(3, edges.Count);
+            Assert.All(edges, e => Assert.Equal(head, e[e.IndexOf("100=AcDbAssocActionParam") + 1]));
+            Assert.Equal(reals, edges[0].Count(g => g.StartsWith("40=", StringComparison.Ordinal)));
+        }
+
+        // The app wrote the edge arguments of R2013 into drawings of R2010, which AutoCAD 2021 then discards: they are given the
+        // form of R2010 when the drawing is opened.
+        [Fact]
+        public void EdgeArgumentsOfR2013InADrawingOfR2010_AreGivenTheFormOfR2010WhenItIsOpened()
+        {
+            CadDocument document = MarkedArcAndLines("AC1024");
+            List<List<string>> good = EdgeArguments(document);
+            List<string> lines = document.Database.ToText().Replace("\r", string.Empty).Split('\n').ToList();
+
+            // Code and value by turns: in each edge argument a 1 put at the head, and a nought after the three reals of the arc.
+            for (int i = 0; i + 1 < lines.Count; i += 2)
+            {
+                if (lines[i].Trim() != "0" || lines[i + 1] != "ACDBASSOCEDGEACTIONPARAM")
+                {
+                    continue;
+                }
+
+                int reals = 0;
+
+                for (int k = i + 2; lines[k].Trim() != "0"; k += 2)
+                {
+                    if (lines[k + 1] == "AcDbAssocActionParam")
+                    {
+                        lines.InsertRange(k + 2, new[] { " 90", "1" });
+                    }
+                    else if (lines[k].Trim() == "40" && ++reals == 3)
+                    {
+                        lines.InsertRange(k + 2, new[] { " 40", "0.0" });
+                    }
+                }
+            }
+
+            byte[] bytes = System.Text.Encoding.UTF8.GetBytes(string.Join("\r\n", lines));
+            CadDocument read = CadDocument.Open(new System.IO.MemoryStream(bytes), "old.dxf");
+
+            Assert.Equal(good, EdgeArguments(read));
+            Assert.False(read.IsModified);
+        }
+
         /// <summary>One record of the OBJECTS section: its type, handle and groups.</summary>
         internal sealed class Rec
         {

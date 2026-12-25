@@ -958,6 +958,81 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { "WALL", "OTHER" }, vertices.Select(v => v.Layer));
         }
 
+        // A POLYLINE whose third vertex is on a layer of its own: reversed, or given a vertex in front, it takes it along.
+        [Theory]
+        [InlineData("REVERSE")]
+        [InlineData("vertex")]
+        public void RefcloseSaveOfAReferenceOfR12_KeepsTheLayerOfAVertexThatMovedInTheOrder(string edit)
+        {
+            const string polyline =
+                "0|POLYLINE|5|B0|8|0|66|1|10|0|20|0|30|0|0|VERTEX|5|B1|8|0|10|0|20|100|30|0|0|VERTEX|5|B2|8|0|10|50|20|100|30|0|"
+                + "0|VERTEX|5|B3|8|RED|10|50|20|150|30|0|0|SEQEND|5|B4|8|0|";
+            CadCommandSession session = Editing(out CadDocument document, polyline + Line);
+            DxfPolyline drawn = Assert.Single(All<DxfPolyline>(document.ModelSpace));
+
+            if (edit == "REVERSE")
+            {
+                Run(session, "REVERSE", new[] { drawn.Handle }, Enter);
+            }
+            else
+            {
+                document.ApplyEdit(
+                    "VERTEX",
+                    new[] { new CadEditRecord(CadEditRecordKind.Reshaped, drawn.Handle, "Vertex", null, null) },
+                    s => drawn.AddVertexAt(0, new GeoPoint2(-10, 100), 0, 0, 0)
+                );
+            }
+
+            DxfDatabase written = Closed(session, document);
+
+            DxfVertex2d[] vertices = Assert.Single(written.ModelSpace.OfType<DxfPolyline2d>()).ToArray();
+            DxfVertex2d red = Assert.Single(vertices, v => v.Layer == "RED");
+            Assert.Equal(50.0, red.Position.X, 9);
+            Assert.Equal(150.0, red.Position.Y, 9);
+        }
+
+        // A POLYLINE closed by its first point given again, the two vertices there on different layers: reversed, each
+        // layer goes with its own vertex.
+        [Fact]
+        public void RefcloseSaveOfAReferenceOfR12_ReversedKeepsTheLayersOfVerticesOnOnePoint()
+        {
+            const string polyline =
+                "0|POLYLINE|5|B0|8|0|66|1|10|0|20|0|30|0|0|VERTEX|5|B1|8|0|10|0|20|100|30|0|0|VERTEX|5|B2|8|0|10|50|20|100|30|0|"
+                + "0|VERTEX|5|B3|8|0|10|50|20|150|30|0|0|VERTEX|5|B5|8|RED|10|0|20|100|30|0|0|SEQEND|5|B4|8|0|";
+            CadCommandSession session = Editing(out CadDocument document, polyline + Line);
+            DxfPolyline drawn = Assert.Single(All<DxfPolyline>(document.ModelSpace));
+
+            Run(session, "REVERSE", new[] { drawn.Handle }, Enter);
+            DxfDatabase written = Closed(session, document);
+
+            DxfVertex2d[] vertices = Assert.Single(written.ModelSpace.OfType<DxfPolyline2d>()).ToArray();
+            Assert.Equal(new[] { "RED", "0", "0", "0" }, vertices.Select(v => v.Layer));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void RefcloseSaveOfAReferenceOfR12_SaysTheDrawOrderItCannotHold(bool reordered)
+        {
+            // R12 has no SORTENTSTABLE, and AutoCAD 2021 writes a drawing of R12 in the order of the database.
+            const string circle = "0|CIRCLE|5|C1|8|0|10|20|20|40|40|5|";
+            CadCommandSession session = Editing(out CadDocument document, Line + circle);
+            DxfCircle last = Assert.Single(All<DxfCircle>(document.ModelSpace));
+
+            if (reordered)
+            {
+                Run(session, "DRAWORDER", new[] { last.Handle }, Enter, "Back");
+            }
+            else
+            {
+                Run(session, "MOVE", new[] { last.Handle }, Enter, P(0, 0), P(0, 5));
+            }
+
+            Closed(session, document);
+
+            Assert.Equal(reordered, session.History.Any(l => l.Contains("The draw order is not saved")));
+        }
+
         // A file of R12 without its TABLES or BLOCKS section is given them when something is written.
         [Theory]
         [InlineData("layer")]
