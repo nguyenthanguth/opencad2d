@@ -1410,7 +1410,13 @@ namespace OpenCAD2D
         private static bool MadeBlockIsNamed(DxfDatabase database, HashSet<string> known)
         {
             List<string> made = database.BlockTable.Select(b => b.Name).Where(n => !known.Contains(n)).ToList();
-            return made.Count > 0 && CadBlockNaming.In(database).Any(n => made.Exists(n.Names));
+            // A dimension's picture inserts its arrowheads: the edit draws it with the block, and it is no INSERT of before.
+            return made.Count > 0
+                && CadBlockNaming
+                    .In(database)
+                    .Any(n =>
+                        !n.Holder.Name.StartsWith("*D", StringComparison.OrdinalIgnoreCase) && made.Exists(n.Names)
+                    );
         }
 
         /// <summary>Whether variables written name an arrowhead (Dimblk, Dimblk1, Dimblk2, Dimldrblk), whose block the write may make.</summary>

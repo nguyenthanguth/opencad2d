@@ -49,6 +49,22 @@ namespace OpenCAD2D
             return origin;
         }
 
+        /// <summary>
+        /// The origin the Properties palette shows and a change of a hatch's pattern, angle or scale keeps: <see cref="Of(DxfHatch, CadDocument)"/>
+        /// where the pattern tells it, else the base point of the first line. AR-CONC, whose first line starts off its origin,
+        /// laid from (10, 20) shows (10, 20).
+        /// </summary>
+        internal static GeoPoint2 Shown(DxfHatch hatch, CadDocument document)
+        {
+            if (HasLines(hatch) && !TryOf(hatch, PatternOf(hatch, document), out _))
+            {
+                DxfPatternDefinition first = hatch.GetPatternDefinitionAt(0);
+                return new GeoPoint2(first.BaseX, first.BaseY);
+            }
+
+            return Of(hatch, document);
+        }
+
         private static bool TryOf(DxfHatch hatch, CadHatchPattern pattern, out GeoPoint2 origin)
         {
             origin = new GeoPoint2(0.0, 0.0);
@@ -73,7 +89,7 @@ namespace OpenCAD2D
             }
 
             IReadOnlyList<DxfPatternDefinition> laid = pattern.Place(
-                hatch.PatternAngle * 180.0 / Math.PI,
+                (hatch.PatternAngle + TurnOf(hatch, pattern)) * 180.0 / Math.PI,
                 hatch.PatternScale,
                 0.0,
                 0.0
@@ -151,6 +167,140 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// The angle a hatch's lines are turned by beyond its pattern angle (group 52): that of the UCS they were made in, which
+        /// AutoCAD 2021 adds to the lines and not to the angle. ANSI31 made at angle 0 with the UCS turned 45 degrees has its
+        /// pattern angle 0 and its lines at 90; the turn is then 45 degrees. Nought where the pattern does not tell it.
+        /// </summary>
+        /// <param name="hatch">The hatch.</param>
+        /// <param name="pattern">The pattern the hatch was laid from; null for a pattern made by the user.</param>
+        /// <returns>The turn in radians, from -pi to pi.</returns>
+        internal static double TurnOf(DxfHatch hatch, CadHatchPattern pattern) =>
+            TryTurnOf(hatch, pattern, out double turn) ? turn : 0.0;
+
+        private static bool TryTurnOf(DxfHatch hatch, CadHatchPattern pattern, out double turn)
+        {
+            turn = 0.0;
+
+            if (!HasLines(hatch))
+            {
+                return false;
+            }
+
+            double expected;
+
+            if (hatch.PatternType == DxfHatchPatternType.UserDefined)
+            {
+                expected = hatch.PatternAngle;
+            }
+            else
+            {
+                IReadOnlyList<DxfPatternDefinition> laid = pattern?.Place(
+                    hatch.PatternAngle * 180.0 / Math.PI,
+                    hatch.PatternScale,
+                    0.0,
+                    0.0
+                );
+
+                if (laid == null || laid.Count != hatch.NumberOfPatternDefinitions)
+                {
+                    return false;
+                }
+
+                expected = laid[0].Angle;
+            }
+
+            turn = Math.IEEERemainder(hatch.GetPatternDefinitionAt(0).Angle - expected, 2.0 * Math.PI);
+            turn = Math.Abs(turn) <= Tolerance.Default.EqualVector ? 0.0 : turn;
+            return true;
+        }
+
+        /// <summary>
+        /// Turns the lines of a hatch of a drawing to the current UCS, about its origin, as AutoCAD 2021 lays them anew at an
+        /// edit of its pattern, origin or boundaries: ANSI31 made with the UCS turned 45 degrees, edited in the world, runs at
+        /// 45 degrees again. The lines of every annotation scale turn with them. A hatch whose pattern does not tell its turn,
+        /// or that no document shows, is left as it is.
+        /// </summary>
+        /// <param name="hatch">The hatch.</param>
+        /// <param name="document">The document of the drawing; null to find it.</param>
+        internal static void TurnToUcs(DxfHatch hatch, CadDocument document = null)
+        {
+            document = document ?? (hatch.IsResident ? CadDocument.Showing(hatch.Item.File.Database) : null);
+
+            if (document == null || !hatch.IsResident || !TryTurnOf(hatch, PatternOf(hatch, document), out double turn))
+            {
+                return;
+            }
+
+            double by = Math.IEEERemainder(document.Ucs.Working.Angle - turn, 2.0 * Math.PI);
+
+            if (Math.Abs(by) <= Tolerance.Default.EqualVector)
+            {
+                return;
+            }
+
+            TurnLines(hatch, by, Shown(hatch, document));
+
+            if (hatch.Annotative == DxfAnnotativeStates.True)
+            {
+                CadPropertyEditor.TurnHatchScales(hatch, by);
+            }
+        }
+
+        /// <summary>
+        /// Turns every line of a hatch about a point of its plane: its angle (group 53), its base point (43, 44) and the step to
+        /// the next line (45, 46), its dashes and the pattern angle (52) as they are.
+        /// </summary>
+        internal static void TurnLines(DxfHatch hatch, double angle, GeoPoint2 about)
+        {
+            if (angle == 0.0 || !HasLines(hatch))
+            {
+                return;
+            }
+
+            int start = AcDbHatchStart(hatch, out DxfFile file, out IReadOnlyList<DxfTypedValue> groups);
+            double cos = Math.Cos(angle);
+            double sin = Math.Sin(angle);
+            bool inPattern = false;
+
+            double Value(int at) => double.Parse(groups[at].Value.Trim(), CultureInfo.InvariantCulture);
+
+            void Write(int at, double value) =>
+                file.SetValueAt(hatch.Item, at, value.ToString("R", CultureInfo.InvariantCulture));
+
+            for (int i = start; i < groups.Count; i++)
+            {
+                int code = groups[i].TypeCode;
+
+                if (!inPattern)
+                {
+                    inPattern = code == 78;
+                    continue;
+                }
+
+                if (code == 53)
+                {
+                    double turned = (Value(i) + angle * 180.0 / Math.PI) % 360.0;
+                    Write(i, turned < 0.0 ? turned + 360.0 : turned);
+                }
+                else if (code == 43 || code == 45)
+                {
+                    // The pair (43, 44) is a point, turned about the origin given; (45, 46) a step, turned alone.
+                    double cx = code == 43 ? about.X : 0.0;
+                    double cy = code == 43 ? about.Y : 0.0;
+                    double x = Value(i) - cx;
+                    double y = Value(i + 1) - cy;
+                    Write(i, cx + x * cos - y * sin);
+                    Write(i + 1, cy + x * sin + y * cos);
+                    i++;
+                }
+                else if (code != 79 && code != 49)
+                {
+                    break;
+                }
+            }
+        }
+
         /// <summary>Lays a hatch's pattern from another origin, each line's base point moved by what the origin moves.</summary>
         /// <param name="hatch">The hatch.</param>
         /// <param name="origin">The new origin, in the plane of the hatch.</param>
@@ -191,6 +341,14 @@ namespace OpenCAD2D
             if (hatch.IsResident)
             {
                 WriteOriginXData(hatch, origin);
+
+                // Each annotation scale of an annotative hatch holds lines of its own, which the canvas draws: they move too.
+                if (hatch.Annotative == DxfAnnotativeStates.True)
+                {
+                    CadPropertyEditor.ShiftHatchScales(hatch, origin.X - was.X, origin.Y - was.Y);
+                }
+
+                TurnToUcs(hatch);
             }
 
             return true;

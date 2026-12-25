@@ -361,37 +361,40 @@ namespace OpenCAD2D
 
                         if (!string.Equals(h.PatternName, text, StringComparison.OrdinalIgnoreCase))
                         {
-                            KeepOrigin(h, () =>
-                                CadHatchSettings.SetPatternLaid(
-                                    h,
-                                    document,
-                                    h.PatternType == DxfHatchPatternType.UserDefined
-                                    && !string.Equals(text, "_USER", StringComparison.OrdinalIgnoreCase)
-                                    && !string.Equals(text, "_U", StringComparison.OrdinalIgnoreCase)
-                                        ? DxfHatchPatternType.PreDefined
-                                        : h.PatternType,
-                                    text
-                                )
+                            KeepOrigin(
+                                h,
+                                () =>
+                                    CadHatchSettings.SetPatternLaid(
+                                        h,
+                                        document,
+                                        h.PatternType == DxfHatchPatternType.UserDefined
+                                        && !string.Equals(text, "_USER", StringComparison.OrdinalIgnoreCase)
+                                        && !string.Equals(text, "_U", StringComparison.OrdinalIgnoreCase)
+                                            ? DxfHatchPatternType.PreDefined
+                                            : h.PatternType,
+                                        text
+                                    ),
+                                document
                             );
                         }
                     };
                     return true;
                 case "Angle":
-                    write = e => KeepOrigin((DxfHatch)e, () => ((DxfHatch)e).PatternAngle = Direction(db, v));
+                    write = e => KeepOrigin((DxfHatch)e, () => ((DxfHatch)e).PatternAngle = Direction(db, v), document);
                     error =
                         solid ? "A solid fill has no angle."
                         : number ? null
                         : label + " is a number.";
                     return true;
                 case "Scale":
-                    write = e => KeepOrigin((DxfHatch)e, () => ((DxfHatch)e).PatternScale = v);
+                    write = e => KeepOrigin((DxfHatch)e, () => ((DxfHatch)e).PatternScale = v, document);
                     error =
                         solid || user ? "A solid fill and a pattern made by the user have no scale."
                         : number && v > 0.0 ? null
                         : notPositive;
                     return true;
                 case "Spacing":
-                    write = e => KeepOrigin((DxfHatch)e, () => ((DxfHatch)e).PatternSpace = v);
+                    write = e => KeepOrigin((DxfHatch)e, () => ((DxfHatch)e).PatternSpace = v, document);
                     error =
                         !user ? "Only a pattern made by the user has a spacing."
                         : number && v > 0.0 ? null
@@ -403,7 +406,7 @@ namespace OpenCAD2D
                         text,
                         CadProperties.YesNoChoices,
                         label,
-                        (e, on) => KeepOrigin((DxfHatch)e, () => ((DxfHatch)e).PatternDouble = on),
+                        (e, on) => KeepOrigin((DxfHatch)e, () => ((DxfHatch)e).PatternDouble = on, document),
                         out write,
                         out string flag
                     );
@@ -419,7 +422,7 @@ namespace OpenCAD2D
                         : number ? null
                         : label + " is a number.";
 
-                    // The pattern's lines moved, every base point by as much as the first's moves.
+                    // The pattern's lines moved by as much as its origin moves.
                     write = e =>
                     {
                         var h = (DxfHatch)e;
@@ -429,14 +432,13 @@ namespace OpenCAD2D
                             return;
                         }
 
-                        DxfPatternDefinition first = h.GetPatternDefinitionAt(0);
-                        double dx = x ? v - first.BaseX : 0.0;
-                        double dy = x ? 0.0 : v - first.BaseY;
-                        CadHatchOrigin.ShiftLines(h, dx, dy);
+                        GeoPoint2 was = CadHatchOrigin.Shown(h, document);
+                        var to = new GeoPoint2(x ? v : was.X, x ? was.Y : v);
+                        CadHatchOrigin.ShiftLines(h, to.X - was.X, to.Y - was.Y);
 
                         if (h.IsResident)
                         {
-                            CadHatchOrigin.WriteOriginXData(h, new GeoPoint2(first.BaseX + dx, first.BaseY + dy));
+                            CadHatchOrigin.WriteOriginXData(h, to);
                         }
                     };
                     return true;
@@ -482,30 +484,36 @@ namespace OpenCAD2D
             ) || CadHatchSettings.KnowsPattern(document, name);
 
         /// <summary>
-        /// A change of a hatch's pattern, angle or scale that keeps its origin, the base point of its first line, where it was,
-        /// as AutoCAD keeps a hatch's origin through them: the new lines, which the library turns and scales about the origin of
-        /// the plane, moved back so that the first starts there. ANSI31 at (2, 0) turned to 30 degrees still starts at (2, 0). A
-        /// solid fill, a pattern made by the user, whose lines follow its spacing, and a pattern of no lines have none to keep.
+        /// A change of a hatch's pattern, angle or scale that keeps its origin where it was, as AutoCAD keeps a hatch's origin
+        /// through them: the new lines, which the library turns and scales about the origin of the plane, moved back so that the
+        /// origin (<see cref="CadHatchOrigin.Shown"/>) is where it was. ANSI31 at (2, 0) turned to 30 degrees still starts at
+        /// (2, 0), and AR-CONC, whose first line starts off its origin, keeps the origin, not that start. A solid fill, a pattern
+        /// made by the user, whose lines follow its spacing, and a pattern of no lines have none to keep. The lines laid are turned to
+        /// the current UCS (<see cref="CadHatchOrigin.TurnToUcs"/>).
         /// </summary>
-        internal static void KeepOrigin(DxfHatch hatch, Action change)
+        internal static void KeepOrigin(DxfHatch hatch, Action change, CadDocument document = null)
         {
             bool kept = CadHatchOrigin.HasLines(hatch);
-            DxfPatternDefinition was = kept ? hatch.GetPatternDefinitionAt(0) : default;
+            GeoPoint2 was = kept ? CadHatchOrigin.Shown(hatch, document) : default;
             change();
 
             if (!kept || !CadHatchOrigin.HasLines(hatch))
             {
+                CadHatchOrigin.TurnToUcs(hatch, document);
                 return;
             }
 
-            DxfPatternDefinition first = hatch.GetPatternDefinitionAt(0);
-            double dx = was.BaseX - first.BaseX;
-            double dy = was.BaseY - first.BaseY;
+            GeoPoint2 now = CadHatchOrigin.Shown(hatch, document);
+            double dx = was.X - now.X;
+            double dy = was.Y - now.Y;
 
             if (Math.Abs(dx) > Tolerance.Default.EqualPoint || Math.Abs(dy) > Tolerance.Default.EqualPoint)
             {
                 CadHatchOrigin.ShiftLines(hatch, dx, dy);
             }
+
+            // Lines laid anew take the angle of the current UCS.
+            CadHatchOrigin.TurnToUcs(hatch, document);
         }
 
         /// <summary>A row of a dimension, written as an override of its variable and the dimension drawn again (see <see cref="Override"/> for a picture it shares).</summary>

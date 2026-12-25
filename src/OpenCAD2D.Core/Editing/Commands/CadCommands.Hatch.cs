@@ -188,14 +188,16 @@ namespace OpenCAD2D
 
                 try
                 {
-                    settings.ApplyTo(hatch, c.Database, c.Document);
+                    // From the origin and the angle the hatch made will be laid from.
+                    CadHatchSettings laid = InUcs(c.Document, WithOrigin(settings, region, run.OriginOnce), settings);
+                    laid.ApplyTo(hatch, c.Database, c.Document);
 
-                    if (run.Carried != null && run.Carried.Matches(settings))
+                    if (run.Carried != null && run.Carried.Matches(laid))
                     {
-                        // From the origin the hatch made will be laid from.
-                        CadHatchSettings laid = WithOrigin(settings, region, run.OriginOnce);
                         run.Carried.LayOn(hatch, laid.OriginX, laid.OriginY);
                     }
+
+                    TurnToUcs(c.Document, hatch, laid);
                 }
                 finally
                 {
@@ -206,7 +208,14 @@ namespace OpenCAD2D
                     }
                 }
 
-                AppendLoops(hatch, KeptLoops(new List<IReadOnlyList<CadBoundaryLoop>>(picks) { region }));
+                var shown = new List<IReadOnlyList<CadBoundaryLoop>>(picks);
+
+                if (!Specified(picks, region[0], c.Session.Tolerance))
+                {
+                    shown.Add(region);
+                }
+
+                AppendLoops(hatch, KeptLoops(shown));
                 return new[] { hatch };
             }
 
@@ -249,6 +258,10 @@ namespace OpenCAD2D
                     if (loops == null)
                     {
                         c.Write("Valid hatch boundary not found.");
+                    }
+                    else if (Specified(picks, loops[0], c.Session.Tolerance))
+                    {
+                        c.Write("This area has already been specified.");
                     }
                     else
                     {
@@ -960,7 +973,7 @@ namespace OpenCAD2D
         )
         {
             DxfHatch hatch = s.Append(c.Space, Current(c, new DxfHatch()));
-            CadHatchSettings laid = WithOrigin(settings, loops, onceOrigin);
+            CadHatchSettings laid = InUcs(s.Document, WithOrigin(settings, loops, onceOrigin), settings);
             fault = laid.ApplyTo(hatch, s.Database, s.Document);
 
             if (run?.Carried != null && run.Carried.Matches(laid))
@@ -969,6 +982,8 @@ namespace OpenCAD2D
                 run.Carried.LayOn(hatch, laid.OriginX, laid.OriginY);
                 fault = null;
             }
+
+            TurnToUcs(s.Document, hatch, laid);
 
             AppendLoops(hatch, loops, run);
             AppendSeeds(hatch, loops);
@@ -1036,9 +1051,50 @@ namespace OpenCAD2D
         {
             var loops = new List<CadBoundaryLoop>();
 
+            // The loops of the objects selected in the picks before, by what they are made of: AutoCAD 2021 takes an object
+            // selected twice once. The loops of one pick are all kept, the open lines of a block reference among them.
+            var selected = new Dictionary<string, List<CadBoundaryLoop>>(StringComparer.OrdinalIgnoreCase);
+
             foreach (IReadOnlyList<CadBoundaryLoop> pick in picks)
             {
-                loops.AddRange(pick);
+                var fresh = new List<KeyValuePair<string, CadBoundaryLoop>>();
+
+                foreach (CadBoundaryLoop loop in pick)
+                {
+                    if (loop.Selected && !loop.IsTextbox && loop.Sources.Count > 0)
+                    {
+                        string sources = string.Join(
+                            ",",
+                            loop.Sources.OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
+                        );
+
+                        if (
+                            selected.TryGetValue(sources, out List<CadBoundaryLoop> before)
+                            && before.Exists(k =>
+                                k.Outline.Count == loop.Outline.Count
+                                && Copies(k, loop, Tolerance.Default.EqualPoint)
+                                && Copies(loop, k, Tolerance.Default.EqualPoint)
+                            )
+                        )
+                        {
+                            continue;
+                        }
+
+                        fresh.Add(new KeyValuePair<string, CadBoundaryLoop>(sources, loop));
+                    }
+
+                    loops.Add(loop);
+                }
+
+                foreach (KeyValuePair<string, CadBoundaryLoop> one in fresh)
+                {
+                    if (!selected.TryGetValue(one.Key, out List<CadBoundaryLoop> kept))
+                    {
+                        selected.Add(one.Key, kept = new List<CadBoundaryLoop>());
+                    }
+
+                    kept.Add(one.Value);
+                }
             }
 
             return loops;
@@ -1343,6 +1399,33 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The settings a new hatch is laid from in the current UCS: HPORIGIN, a point of the UCS, taken into the world where no
+        /// run or boundary names the origin itself. With the world UCS the settings as given.
+        /// </summary>
+        private static CadHatchSettings InUcs(CadDocument document, CadHatchSettings laid, CadHatchSettings asked)
+        {
+            CadUcs ucs = document.Ucs.Working;
+
+            if (ucs.IsWorld || !ReferenceEquals(laid, asked))
+            {
+                return laid;
+            }
+
+            CadHatchSettings own = laid.Clone();
+            GeoPoint2 origin = ucs.ToWorld(new GeoPoint2(laid.OriginX, laid.OriginY));
+            own.OriginX = origin.X;
+            own.OriginY = origin.Y;
+            return own;
+        }
+
+        /// <summary>
+        /// Turns the lines just laid by the angle of the UCS about their origin, the pattern angle left relative to the UCS, as
+        /// AutoCAD 2021 makes a hatch: ANSI31 at 0 with the UCS turned 45 degrees has its lines upright.
+        /// </summary>
+        private static void TurnToUcs(CadDocument document, DxfHatch hatch, CadHatchSettings laid) =>
+            CadHatchOrigin.TurnLines(hatch, document.Ucs.Working.Angle, new GeoPoint2(laid.OriginX, laid.OriginY));
+
+        /// <summary>
         /// Gives a hatch of the drawing the settings an edit of it ends with, inside the edit: an annotative hatch whose pattern is
         /// laid again is made plain first and annotative again after, at the scale of its space, its other scales given back, as
         /// the lines of its contexts are those of the pattern it had; a hatch that no longer follows its objects is let go of
@@ -1373,6 +1456,10 @@ namespace OpenCAD2D
                 edited.Annotative = DxfAnnotativeStates.False;
             }
 
+            // Lines laid anew take the angle of the current UCS; an edit that leaves the pattern keeps the turn they have.
+            double turn = patternChanged
+                ? s.Document.Ucs.Working.Angle
+                : CadHatchOrigin.TurnOf(edited, CadHatchOrigin.PatternOf(edited, s.Document));
             string fault = settings.ApplyTo(edited, s.Database, s.Document);
 
             if (layLines != null)
@@ -1383,6 +1470,8 @@ namespace OpenCAD2D
                         ? null
                         : fault;
             }
+
+            CadHatchOrigin.TurnLines(edited, turn, new GeoPoint2(settings.OriginX, settings.OriginY));
 
             if (settings.Annotative && edited.Annotative != DxfAnnotativeStates.True)
             {

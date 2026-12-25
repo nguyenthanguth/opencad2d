@@ -2322,9 +2322,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets the values the commands remember from one run to the next, by name, as TEXT the angle last typed
-        /// ("text.rotation"); a host sets a default here, as Global settings sets the height of the text of the dimensions DIM*
-        /// makes ("dim.text.height"). The height of TEXT and MTEXT is not here: it is the drawing's <c>$TEXTSIZE</c>, and their
-        /// width factor and slant are the current text style's.
+        /// ("text.rotation"); a host sets a default here, as a height of the text of the dimensions DIM* makes in place of the
+        /// style's DIMTXT ("dim.text.height"). The height of TEXT and MTEXT is not here: it is the drawing's <c>$TEXTSIZE</c>,
+        /// and their width factor and slant are the current text style's.
         /// </summary>
         public Dictionary<string, double> Remembered { get; } =
             new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);

@@ -1230,7 +1230,10 @@ namespace OpenCAD2D.UnitTest
             );
             List<string> r2Lines = CaptureOutput(session, () => Run(session, "(entmod p2)"));
             Assert.True(hatchR2.Associative);
-            Assert.Equal(375.0, hatchR2.Area, 3);
+            // The loop opened with its boundary: a loop not closed has no area, and it is drawn out to the vertex that moved.
+            Assert.Throws<InvalidOperationException>(() => hatchR2.Area);
+            Assert.Equal(25.0, hatchR2.GeometricExtents.Min.X, 9);
+            Assert.Equal(-5.0, hatchR2.GeometricExtents.Min.Y, 9);
             Assert.DoesNotContain("Hatch boundary associativity removed.", r2Lines);
         }
 

@@ -361,10 +361,10 @@ with a comma for the thousands `12,345.68`. The thousands cannot be parted by th
 
 TEXT, -TEXT, DTEXT and MTEXT take the width factor and the slant of the current text style, as AutoCAD 2021 does, and no
 setting gives them another: a style 0.7 wide makes text 0.7 wide, and an MTEXT opens its words with no width code, so it is
-drawn at the style's width. A `widthFactor` an older settings file holds is read and dropped. The height TEXT and MTEXT offer is not a setting of the window but the drawing's `$TEXTSIZE`, for every host (the window, the MCP server, Remote, AutoLISP): a height typed in TEXT or MTEXT sets TEXTSIZE, as AutoCAD's does, and the text height of Global settings is the TEXTSIZE of a new drawing made from the built-in metric template, not a height given to the drawings already open. The dimension commands DIMLINEAR, DIMALIGNED, DIMRADIUS, DIMDIAMETER and DIMANGULAR write the words of the
-dimension at the text height, in place of the dimension style's DIMTXT; where that is not the style's, it is kept as an override
-of the dimension (as DIMOVERRIDE writes one), so that a CAD that draws the dimension again from its style draws its text as high as
-the picture has it. With no settings applied, as in a test, the style's DIMTXT is used.
+drawn at the style's width. A `widthFactor` an older settings file holds is read and dropped. The height TEXT and MTEXT offer is not a setting of the window but the drawing's `$TEXTSIZE`, for every host (the window, the MCP server, Remote, AutoLISP): a height typed in TEXT or MTEXT sets TEXTSIZE, as AutoCAD's does, and the text height of Global settings is the TEXTSIZE of a new drawing made from the built-in metric template, not a height given to the drawings already open. The dimension commands write the
+words of a dimension at the DIMTXT of the current dimension style, as AutoCAD 2021 does, and write no override for it; the text
+height of Global settings is the DIMTXT of the current style of a new drawing made from the built-in metric template, and of
+no drawing already open. Drawings that hold the overrides of an earlier version keep them.
 
 ### In the dialog
 
@@ -620,8 +620,9 @@ took 0.9 s.
   POLYLINE with its bulges, widths, elevation and thickness, an MTEXT is TEXT, and a new name R12 does not hold takes the
   form it does (`New layer` is NEW_LAYER, the application `My App` is MY_APP). A linetype goes with the object or layer
   that has it, a complex one as its plain dashes. A vertex of a POLYLINE that was on another layer than the polyline
-  stays on it, unless vertices were added or taken out. A file without a TABLES or BLOCKS section is given them when
-  something is to be written.
+  stays on it and goes with its point where REVERSE or a vertex edit moves it in the order; a vertex moved keeps its
+  layer while no vertex is added or taken out. A change of draw order is not saved, a drawing of R12 keeping none, and
+  REFCLOSE says so. A file without a TABLES or BLOCKS section is given them when something is to be written.
 - REFCLOSE Save is refused, the file left as it is and the edit open: for a kind R12 has not (SPLINE, ELLIPSE, HATCH,
   LEADER and the like), named; for a file whose objects cannot be matched to the drawing edited (one with objects in a
   `$MODEL_SPACE` block); for a new link from one object to another by its handle, in a file that keeps no handles; and
