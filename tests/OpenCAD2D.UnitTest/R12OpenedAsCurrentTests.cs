@@ -991,6 +991,24 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(150.0, red.Position.Y, 9);
         }
 
+        // A POLYLINE closed by its first point given again, the two vertices there on different layers: reversed, each
+        // layer goes with its own vertex.
+        [Fact]
+        public void RefcloseSaveOfAReferenceOfR12_ReversedKeepsTheLayersOfVerticesOnOnePoint()
+        {
+            const string polyline =
+                "0|POLYLINE|5|B0|8|0|66|1|10|0|20|0|30|0|0|VERTEX|5|B1|8|0|10|0|20|100|30|0|0|VERTEX|5|B2|8|0|10|50|20|100|30|0|"
+                + "0|VERTEX|5|B3|8|0|10|50|20|150|30|0|0|VERTEX|5|B5|8|RED|10|0|20|100|30|0|0|SEQEND|5|B4|8|0|";
+            CadCommandSession session = Editing(out CadDocument document, polyline + Line);
+            DxfPolyline drawn = Assert.Single(All<DxfPolyline>(document.ModelSpace));
+
+            Run(session, "REVERSE", new[] { drawn.Handle }, Enter);
+            DxfDatabase written = Closed(session, document);
+
+            DxfVertex2d[] vertices = Assert.Single(written.ModelSpace.OfType<DxfPolyline2d>()).ToArray();
+            Assert.Equal(new[] { "RED", "0", "0", "0" }, vertices.Select(v => v.Layer));
+        }
+
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
