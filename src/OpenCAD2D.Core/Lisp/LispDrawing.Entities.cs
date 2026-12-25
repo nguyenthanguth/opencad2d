@@ -3709,10 +3709,19 @@ namespace OpenCAD2D.Lisp
                 groups.Insert(0, new KeyValuePair<int, object>(6, celtype));
             }
 
-            short cecolor = database.Cecolor.ColorIndex;
+            DxfColor current = database.CurrentColor;
+            short cecolor = current.ColorIndex;
 
             if (!trueColorGiven && !colourGiven && cecolor >= 0 && cecolor <= 255)
             {
+                if (current.IsByColor)
+                {
+                    groups.Insert(
+                        0,
+                        new KeyValuePair<int, object>(420, (current.Red << 16) | (current.Green << 8) | current.Blue)
+                    );
+                }
+
                 groups.Insert(0, new KeyValuePair<int, object>(62, (int)cecolor));
             }
         }

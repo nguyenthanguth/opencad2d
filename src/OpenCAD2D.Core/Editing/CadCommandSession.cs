@@ -1949,6 +1949,7 @@ namespace OpenCAD2D
 
             _windowWritten = false;
             var gathered = new List<string>(Document.WithGroups(found, out int groupCount));
+            List<string> leftOut = _lispFeeding ? LeaveOtherSpaces(gathered) : null;
 
             // With PICKADD 0 what is picked last replaces those gathered, and Shift adds to them, as AutoCAD's.
             if (Document.PickAdd == 0 && !_removing)
@@ -1964,7 +1965,7 @@ namespace OpenCAD2D
 
             if (remove || _removing)
             {
-                return Gather(gathered, true, groupCount);
+                return SayLeftOut(Gather(gathered, true, groupCount), leftOut);
             }
 
             // How they were taken, for ssnamex: the pick, the box, or what the set a routine hands over was taken by.
@@ -2021,7 +2022,45 @@ namespace OpenCAD2D
                 }
             }
 
-            return Gather(gathered, false, groupCount, how: fed == null ? _ => taken : h => HowOf(fed, h));
+            return SayLeftOut(
+                Gather(gathered, false, groupCount, how: fed == null ? _ => taken : h => HowOf(fed, h)),
+                leftOut
+            );
+        }
+
+        /// <summary>
+        /// Takes out of what a routine hands to "Select objects:" the objects of other spaces and the viewport of the sheet
+        /// itself, as AutoCAD 2021 does; gives the lines it says of them.
+        /// </summary>
+        private List<string> LeaveOtherSpaces(List<string> handles)
+        {
+            string current = Document.WorkingSpace.Name;
+            int elsewhere = handles.RemoveAll(h => Document.FindSpace(h) is CadSpace space && space.Name != current);
+            int sheet = handles.RemoveAll(h => Document.FindEntity(h) is DxfViewport viewport && viewport.Number == 1);
+            var said = new List<string>();
+
+            if (elsewhere > 0)
+            {
+                said.Add(
+                    elsewhere.ToString(CultureInfo.InvariantCulture)
+                        + (elsewhere == 1 ? " was" : " were")
+                        + " not in current space."
+                );
+            }
+
+            if (sheet > 0)
+            {
+                said.Add(sheet.ToString(CultureInfo.InvariantCulture) + " was the paper space viewport.");
+            }
+
+            return said;
+        }
+
+        /// <summary>Writes what <see cref="LeaveOtherSpaces"/> says, after the count of what was taken.</summary>
+        private bool SayLeftOut(bool took, List<string> said)
+        {
+            said?.ForEach(Write);
+            return took;
         }
 
         /// <summary>

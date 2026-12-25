@@ -2197,7 +2197,7 @@ namespace OpenCAD2D
 
                     return;
                 case "SAVEDATE":
-                    DateTime saved = database.Tdupdate;
+                    DateTime saved = document.FieldsOfCopy.Time ?? database.Tdupdate;
 
                     if (saved == default(DateTime))
                     {
@@ -2495,7 +2495,7 @@ namespace OpenCAD2D
         /// <summary>The name of the file: its path, name and extension as the format's %fn says, empty parts left out; ---- where none is left.</summary>
         private static void FileName(DxfFieldDraft field, string format, CadFieldContext context, CadFieldFormat parsed)
         {
-            string path = context.Document.FileName;
+            string path = context.Document.FieldsOfCopy.Name ?? context.Document.FileName;
             string directory = string.Empty;
             string name = "Drawing1";
             string extension = "dwg";

@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using OpenCAD2D.Remote;
@@ -17,6 +18,7 @@ namespace OpenCAD2D.Mcp
     /// </summary>
     internal sealed partial class McpSession : IDisposable
     {
+        private readonly StrongBox<bool> _saveBackup = new StrongBox<bool>(true);
         private readonly object _gate = new object();
         private readonly McpFailures _failures = new McpFailures();
         private IDrawingBackend _file;
@@ -355,6 +357,7 @@ namespace OpenCAD2D.Mcp
             try
             {
                 opened = LocalBackend.Open(full);
+                opened.SaveBackup = _saveBackup;
             }
             finally
             {
@@ -384,6 +387,7 @@ namespace OpenCAD2D.Mcp
 
             EnsureCanReplace(discard);
             LocalBackend made = LocalBackend.New();
+            made.SaveBackup = _saveBackup;
 
             if (Locks)
             {

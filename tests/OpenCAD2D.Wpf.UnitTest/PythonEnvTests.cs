@@ -70,6 +70,24 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("2.0", Version(second));
         }
 
+        [Theory]
+        [InlineData("opencad2d\ndemo-pkg==1.0\n")]
+        [InlineData("OpenCAD2D>=9\ndemo-pkg==1.0\n")]
+        [InlineData("demo-pkg==3.0\n")]
+        public void TheAppsOwnPackage_IsNotInstalledIntoAVenv_AndThatIsSaid(string requirements)
+        {
+            Wheel(_wheelhouse, "opencad2d", "9.9");
+            Wheel(_wheelhouse, "demo-pkg", "3.0", new[] { "opencad2d" });
+
+            PythonEnvironment environment = Prepare("Tool", requirements);
+
+            Assert.True(environment.IsReady, environment.Error);
+            Assert.DoesNotContain(environment.Installed, p => p.Name == "opencad2d");
+            string packages = Path.Combine(environment.Folder, "Lib", "site-packages");
+            Assert.Empty(Directory.GetDirectories(packages, "opencad2d-*"));
+            Assert.Equal(PythonEnvironments.OwnPackageNote, environment.Note);
+        }
+
         [Fact]
         public void AVenv_FindsTheBaseAndTheAppsPackage_AfterItsOwnPackages()
         {

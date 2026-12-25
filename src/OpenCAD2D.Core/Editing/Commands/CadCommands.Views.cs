@@ -232,7 +232,13 @@ namespace OpenCAD2D
                     return "There is no view to save.";
                 }
 
-                CadNamedViews.Save(c, name, box.Value, request.NewLayerSnapshot);
+                CadNamedViews.Save(
+                    c,
+                    name,
+                    box.Value,
+                    request.NewLayerSnapshot,
+                    through: request.NewWindow == null ? c.Document.ActiveViewport : null
+                );
                 request.Selected = CadNamedViews.Find(c, name).Name;
                 request.NewWindow = null;
                 request.IsNewViewOpen = false;
@@ -518,7 +524,14 @@ namespace OpenCAD2D
 
                         bool saveUcs = !window && UcsViewEnabled(c.Session);
                         c.OpenUndoStep();
-                        CadNamedViews.Save(c, name, box.Value, false, saveUcs);
+                        CadNamedViews.Save(
+                            c,
+                            name,
+                            box.Value,
+                            false,
+                            saveUcs,
+                            window ? null : c.Document.ActiveViewport
+                        );
 
                         if (saveUcs)
                         {

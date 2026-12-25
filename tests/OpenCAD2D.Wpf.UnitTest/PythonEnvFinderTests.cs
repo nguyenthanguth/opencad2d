@@ -229,6 +229,24 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void ARegisteredPythonThatDoesNotRun_GivesWayToTheBundledOneThatDoes()
+        {
+            string real = PythonEnvTestSupport.MachinePython.Executable;
+            string broken = Exe("broken313");
+
+            PythonInstallation found = PythonInstallation.Find(
+                null,
+                new[] { Registered("HKCU", "3.13", "3.13.1", broken) },
+                Path.GetDirectoryName(real)
+            );
+
+            Assert.True(found.IsUsable, found.Problem);
+            Assert.Equal(real, found.Executable);
+            Assert.Equal("Bundled with OpenCAD2D", found.Source);
+            Assert.Equal(new[] { "3.13.1: " + broken + " did not run: it is not a Python program." }, found.PassedOver);
+        }
+
+        [Fact]
         public void ABundledFolderWithNoPythonExe_IsNothing_ABundledFileThatDoesNotRun_IsSaidToBePassedOver()
         {
             string empty = Path.Combine(_folder, "empty");

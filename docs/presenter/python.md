@@ -159,7 +159,9 @@ is set:
 2. The Python launcher's registry entries (PEP 514), `HKCU` then `HKLM`, under `Software\Python\PythonCore\<tag>`: the newest
    64-bit 3.11 to 3.15 whose files are there, `HKCU` before `HKLM` at one version.
 3. The Python the setup installs, `python\runtime\python.exe` beside the app's exe (python.org's Python 3.12.10, 64-bit, with
-   `venv`, `pip` and its licence, 41 MB installed), taken only where steps 1 and 2 found none. It is run once to ask its version,
+   `venv`, `pip` and its licence, 41 MB installed), taken where steps 1 and 2 found none, or where the
+   `python.exe` of the registry entry chosen does not run (that one is then run once in a session to see, and named in the
+   "Passed over" lines). It is run once to ask its version,
    as a setting is. The help line of Options › Files › Python Executable shows it as the source **Bundled with OpenCAD2D**; where it does not run, its reason is in
    the "Passed over" lines (`Bundled: <path> did not run as Python.`) and the sentence of an empty search below is the one shown.
 
@@ -784,6 +786,9 @@ The venv is made at the tool's first command, off the window's thread, while the
   comes first: `"<python>" -m venv --without-pip "<venv>", then "<python>" -m pip ...`. The venv that was there is left as it was.
   A pip run that takes over 10 minutes is ended with every program it started and counts as a failed install; it does not hold up
   the first command of another tool.
+- **The app's own package is not installed.** A tool has the app's copy of `opencad2d` on its path, so a line that names
+  it, at any version, and a package that asks for it install nothing of that name; the command that makes the venv says
+  `opencad2d was not installed from the Python Package Index: a tool has the app's own copy.`
 - **A change is built beside and swapped in.** When `requirements.txt` changes, the new venv is built next to the old one and
   replaces it once it works, with the tool's process stopped first; a failed install keeps the old venv working: the tool
   goes on running on it, ready as it was, and the failure lines (pip's own, a no to the question, an option line in the new
