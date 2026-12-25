@@ -2495,6 +2495,7 @@ namespace OpenCAD2D
             }
 
             CadSpace space = c.Space;
+            var untied = new List<string>();
             CadEditResult result = c.Apply(null, s =>
             {
                 DxfBlockTableRecord block = s.Database.BlockTable[name];
@@ -2540,6 +2541,7 @@ namespace OpenCAD2D
                 CadLeaderNotes.PointToNone(pieces);
                 CadTableEditor.ScaleStyledWords(insert, pieces);
                 pieces = CadConstructionGeometry.Exploded(insert, pieces);
+                List<KeyValuePair<DxfEntity, DxfEntity>> tied = CadConstraints.PairExploded(insert, pieces);
                 CadConstraints.Exploding held = CadConstraints.ReadExploded(s.Database, insert, ref pieces);
 
                 foreach (DxfEntity piece in pieces)
@@ -2548,7 +2550,6 @@ namespace OpenCAD2D
                     CollectExplodedDimension(insert, piece, explodedDimensions);
                 }
 
-                CadDimAssociation.TieExploded(insert, pieces);
                 insert.Erase();
                 if (held != null)
                 {
@@ -2556,9 +2557,22 @@ namespace OpenCAD2D
                 }
 
                 RedrawExplodedDimensions(s.Database, explodedDimensions);
+
+                if (tied != null)
+                {
+                    untied.AddRange(CadDimAssociation.TieExploded(s, tied));
+                }
             });
 
             placing.Placed = result.Succeeded;
+
+            if (result.Succeeded)
+            {
+                foreach (string notice in untied)
+                {
+                    c.Write(notice);
+                }
+            }
 
             if (result.Succeeded)
             {

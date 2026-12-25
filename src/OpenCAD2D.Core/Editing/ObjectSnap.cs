@@ -318,6 +318,11 @@ namespace OpenCAD2D
         // Active display list during Gather, used on demand for closed bulge-polyline GCE without DisplayList allocation.
         private DisplayList2 _gatherList;
 
+        // The handle whose closed polyline was last looked for under the cursor, and its centroid if it has one: the items of
+        // one object stand together, so a block of many open polylines is looked through once, not once for each of them.
+        private string _bulgeHandle;
+        private GeoPoint2? _bulgeCentroid;
+
         private IReadOnlyList<double> _additionalPolarAngles = Array.Empty<double>();
 
         /// <summary>Makes the snaps of AutoCAD's default: endpoint, midpoint, centre, quadrant and intersection, on.</summary>
@@ -904,6 +909,19 @@ namespace OpenCAD2D
         /// <summary>Whether hatch pattern segments are ignored by object snaps (AutoCAD's OSOPTIONS bit 1; true by default).</summary>
         internal bool IgnoreHatchObjects { get; set; } = true;
 
+        /// <summary>
+        /// Gets or sets whether INTersection takes the crossing of two objects run on, segments as endless lines and arcs as
+        /// whole circles, at the same height, as AutoCAD 2021 takes a typed INT with the second object given after " and".
+        /// </summary>
+        internal bool ExtendedIntersections { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether END takes no end of a dimension's extension line at its origin (OSOPTIONS 4), as AutoCAD 2021
+        /// does: a line from 0.0625 above the point dimensioned gives that end no more, its far end, its middle and the
+        /// nearest point on it still.
+        /// </summary>
+        internal bool IgnoreExtensionLines { get; set; }
+
         /// <summary>The drawing the snaps of plugins are asked about, given to their finders; may be null.</summary>
         internal CadDocument Document { get; set; }
 
@@ -975,12 +993,18 @@ namespace OpenCAD2D
             var found = new Found();
             Gather(index, cursor, aperture, basePoint ?? drawnFrom, found);
             List<Candidate> near = found.Near;
+
+            if (IgnoreExtensionLines && EntityOf != null)
+            {
+                DropExtensionLineOrigins(index, near);
+                DropExtensionLineOrigins(index, found.OnObject);
+            }
             var tracked = new List<Candidate>();
             var offered = new List<Candidate>();
 
-            if (Has(CadSnapModes.ApparentIntersection))
+            if (Has(CadSnapModes.ApparentIntersection) || (ExtendedIntersections && Has(CadSnapModes.Intersection)))
             {
-                AddApparent(index.List, found.Curves, cursor, aperture, near, found.OnObject, offered);
+                AddApparent(index, found.Curves, cursor, aperture, near, found.OnObject, offered);
             }
 
             if (!_withoutTracking)
@@ -995,6 +1019,116 @@ namespace OpenCAD2D
                 ?? Best(offered)
                 ?? Best(found.Nearest);
             return best == null ? null : ResultOf(best);
+        }
+
+        // Takes out the END candidates at extension line origins; where the nearest end of a dimension is one, all of its ends go,
+        // as AutoCAD 2021 gives no other end of the line in its place (nor, typed, an arrowhead's end far off).
+        private void DropExtensionLineOrigins(PickIndex index, List<Candidate> candidates)
+        {
+            var atOrigin = candidates.FindAll(c =>
+                c.Kind == CadSnapKind.Endpoint && IsExtensionLineOrigin(index, c.Handle, c.Point)
+            );
+
+            foreach (Candidate origin in atOrigin)
+            {
+                bool nearest = !candidates.Exists(c =>
+                    c.Kind == CadSnapKind.Endpoint && c.Handle == origin.Handle && c.Reach < origin.Reach
+                );
+                candidates.RemoveAll(c =>
+                    c == origin || (nearest && c.Kind == CadSnapKind.Endpoint && c.Handle == origin.Handle)
+                );
+            }
+        }
+
+        // Whether a point is the origin end of an extension line of a dimension: the end nearer a definition point of a
+        // segment of the dimension that lies on a line through it, the point itself beyond the segment.
+        private bool IsExtensionLineOrigin(PickIndex index, string handle, GeoPoint2 point)
+        {
+            IEnumerable<GeoPoint3> origins;
+
+            switch (handle == null ? null : EntityOf(handle))
+            {
+                case DxfAlignedDimension aligned:
+                    origins = new[] { aligned.XLine1Point, aligned.XLine2Point };
+                    break;
+                case DxfRotatedDimension rotated:
+                    origins = new[] { rotated.XLine1Point, rotated.XLine2Point };
+                    break;
+                case DxfArcDimension arc:
+                    origins = new[] { arc.XLine1Point, arc.XLine2Point };
+                    break;
+                case DxfPoint3AngularDimension three:
+                    origins = new[] { three.XLine1Point, three.XLine2Point };
+                    break;
+                case DxfLineAngularDimension2 two:
+                    origins = new[] { two.XLine1Start, two.XLine1End, two.XLine2Start, two.XLine2End };
+                    break;
+                default:
+                    return false;
+            }
+
+            var segments = new List<KeyValuePair<GeoPoint2, GeoPoint2>>();
+
+            foreach (int i in index.IndicesOf(handle))
+            {
+                if (index.List.Items[i] is DisplayPolyline2 line && line.Count == 2)
+                {
+                    segments.Add(
+                        new KeyValuePair<GeoPoint2, GeoPoint2>(
+                            new GeoPoint2(line.Xy[0], line.Xy[1]),
+                            new GeoPoint2(line.Xy[2], line.Xy[3])
+                        )
+                    );
+                }
+                else if (index.List.Items[i] is DisplaySegments2 many)
+                {
+                    for (int s = 0; s + 3 < many.Xy.Count; s += 4)
+                    {
+                        segments.Add(
+                            new KeyValuePair<GeoPoint2, GeoPoint2>(
+                                new GeoPoint2(many.Xy[s], many.Xy[s + 1]),
+                                new GeoPoint2(many.Xy[s + 2], many.Xy[s + 3])
+                            )
+                        );
+                    }
+                }
+            }
+
+            double slack = 10.0 * Tolerance.EqualPoint;
+
+            foreach (GeoPoint3 origin in origins)
+            {
+                var from = new GeoPoint2(origin.X, origin.Y);
+
+                foreach (KeyValuePair<GeoPoint2, GeoPoint2> segment in segments)
+                {
+                    GeoVector2 along = segment.Value - segment.Key;
+                    double length = along.Length;
+
+                    if (length <= slack)
+                    {
+                        continue;
+                    }
+
+                    GeoVector2 to = from - segment.Key;
+                    double across = Math.Abs(along.X * to.Y - along.Y * to.X) / length;
+                    double t = (along.X * to.X + along.Y * to.Y) / length;
+
+                    if (across > slack || (t > slack && t < length - slack))
+                    {
+                        continue;
+                    }
+
+                    GeoPoint2 nearer = t <= slack ? segment.Key : segment.Value;
+
+                    if ((nearer - point).Length <= slack)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         private static CadSnapResult ResultOf(Candidate best) =>
@@ -1426,6 +1560,7 @@ namespace OpenCAD2D
         private void Gather(PickIndex index, GeoPoint2 cursor, double aperture, GeoPoint2? basePoint, Found found)
         {
             _gatherList = index.List;
+            _bulgeHandle = null;
             var box = new DisplayBox(
                 cursor.X - aperture,
                 cursor.Y - aperture,
@@ -1951,13 +2086,22 @@ namespace OpenCAD2D
                 {
                     gce = centroid;
                 }
-                else if (
-                    !gce.HasValue
-                    && !closed
-                    && TryResolveBulgeGeometricCenter(item.Handle, cursor, aperture, out GeoPoint2 bulgeGce)
-                )
+                else if (!gce.HasValue && !closed)
                 {
-                    gce = bulgeGce;
+                    if (!string.Equals(_bulgeHandle, item.Handle, StringComparison.Ordinal))
+                    {
+                        _bulgeHandle = item.Handle;
+                        _bulgeCentroid = TryResolveBulgeGeometricCenter(
+                            item.Handle,
+                            cursor,
+                            aperture,
+                            out GeoPoint2 bulgeGce
+                        )
+                            ? bulgeGce
+                            : (GeoPoint2?)null;
+                    }
+
+                    gce = _bulgeCentroid;
                 }
 
                 if (gce.HasValue)

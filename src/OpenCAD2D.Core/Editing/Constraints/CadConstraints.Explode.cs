@@ -65,16 +65,22 @@ namespace OpenCAD2D
                 return null;
             }
 
-            Dictionary<string, DxfEntity> made = CadConstructionGeometry.PiecesOf(insert, pieces, added);
+            List<KeyValuePair<DxfEntity, DxfEntity>> pairs = PairExploded(insert, pieces, added);
 
-            if (made == null)
+            if (pairs == null)
             {
                 return null;
             }
 
-            var own = block
-                .Where(e => !e.IsErased && made.ContainsKey(e.Handle))
-                .ToDictionary(e => e.Handle, StringComparer.OrdinalIgnoreCase);
+            var own = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+            var made = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (KeyValuePair<DxfEntity, DxfEntity> pair in pairs)
+            {
+                own[pair.Key.Handle] = pair.Key;
+                made[pair.Key.Handle] = pair.Value;
+            }
+
             CadConstraintSet set = CadConstraintStore.Read(database, block, h =>
                 own.TryGetValue(h, out DxfEntity found) ? found : null
             );
@@ -109,6 +115,46 @@ namespace OpenCAD2D
                 Transform = by,
                 Scaled = scaled,
             };
+        }
+
+        /// <summary>
+        /// Each object of a reference's block with the piece the explode makes of it, in the order of the block, attribute
+        /// definitions apart (they hold no constraint and no tie, and BURST makes a text of one or nothing). Null where the
+        /// pieces are not the objects one for one, as for a reference scaled unevenly whose arcs come out as ellipses.
+        /// </summary>
+        /// <param name="insert">The reference, not yet erased.</param>
+        /// <param name="pieces">What the explode makes of it.</param>
+        /// <param name="added">The pieces that are no object of the block; null for none.</param>
+        internal static List<KeyValuePair<DxfEntity, DxfEntity>> PairExploded(
+            DxfBlockReference insert,
+            IReadOnlyList<DxfEntity> pieces,
+            ICollection<DxfEntity> added = null
+        )
+        {
+            DxfBlockTableRecord block = insert.BlockTableRecord;
+
+            if (block == null)
+            {
+                return null;
+            }
+
+            Func<DxfEntity, bool> kept = CadConstructionGeometry.KeptByExploding(insert);
+            List<DxfEntity> definitions = block
+                .Where(e => !e.IsErased && kept(e) && !(e is DxfAttributeDefinition))
+                .ToList();
+            List<DxfEntity> of = pieces
+                .Where(p => !(p is DxfAttributeDefinition) && added?.Contains(p) != true)
+                .ToList();
+
+            if (
+                definitions.Count != of.Count
+                || definitions.Zip(of, (d, p) => d.GetType() != p.GetType()).Any(differs => differs)
+            )
+            {
+                return null;
+            }
+
+            return definitions.Zip(of, (d, p) => new KeyValuePair<DxfEntity, DxfEntity>(d, p)).ToList();
         }
 
         /// <summary>

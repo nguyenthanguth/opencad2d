@@ -400,36 +400,38 @@ namespace OpenCAD2D
 
             if (kind == CadSnapKind.Perpendicular || kind == CadSnapKind.Tangent)
             {
+                // With a base point and nothing under the pick in this space, the snap is measured from it below, where a
+                // layout's viewports are looked through: CIRCLE 2P's second point on a line of the model.
                 from = Prompt?.BasePoint ?? Prompt?.SnapFrom;
+
+                if (Prompt != null && Prompt.SupportsDeferredSnap && (near.Count > 0 || !from.HasValue))
+                {
+                    if (
+                        CadCalcSnap.FindDeferredTarget(
+                            this,
+                            kind,
+                            near,
+                            point,
+                            out string deferredHandle,
+                            out GeoPoint2 onTarget
+                        )
+                    )
+                    {
+                        GeoPoint2 pickAt = point;
+                        point = onTarget;
+                        snapped = new CadSnapResult(kind, onTarget, deferredHandle)
+                        {
+                            DeferredSnap = new CadDeferredSnap(kind, deferredHandle, pickAt),
+                        };
+                        missing = null;
+                        return TypedSnapResult.Point;
+                    }
+
+                    return TypedSnapResult.Missing;
+                }
 
                 if (!from.HasValue)
                 {
-                    if (Prompt != null && Prompt.SupportsDeferredSnap)
-                    {
-                        if (
-                            CadCalcSnap.FindDeferredTarget(
-                                this,
-                                kind,
-                                near,
-                                point,
-                                out string deferredHandle,
-                                out GeoPoint2 onTarget
-                            )
-                        )
-                        {
-                            GeoPoint2 pickAt = point;
-                            point = onTarget;
-                            snapped = new CadSnapResult(kind, onTarget, deferredHandle)
-                            {
-                                DeferredSnap = new CadDeferredSnap(kind, deferredHandle, pickAt),
-                            };
-                            missing = null;
-                            return TypedSnapResult.Point;
-                        }
-
-                        return TypedSnapResult.Missing;
-                    }
-
                     // Prompts without BasePoint, SnapFrom, or SupportsDeferredSnap (such as CIRCLE Ttr's tangent prompts)
                     // pass the typed pick through so the command resolves its own tangent constraint.
                     missing = null;
@@ -509,6 +511,77 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gets the snap a point takes where TAN or PER defers: at a prompt of <see cref="CadPrompt.SupportsDeferredSnap"/> the
+        /// object under it, and after a deferred first point the pair of points on the two objects (LINE's second point). What
+        /// <paramref name="found"/> an END or a MID gives stays; the tangent or perpendicular it measured from the base point
+        /// does not, as AutoCAD 2021 measures none from there: CIRCLE 2P with TAN at its second point takes the object.
+        /// </summary>
+        /// <param name="found">The snap found without deferring; null for none.</param>
+        /// <param name="modes">The snap modes in force.</param>
+        /// <param name="point">The point typed or clicked.</param>
+        /// <param name="aperture">How near an object must lie, in drawing units.</param>
+        /// <returns>The deferred snap, or <paramref name="found"/>.</returns>
+        internal CadSnapResult DeferredSnapAt(CadSnapResult found, CadSnapModes modes, GeoPoint2 point, double aperture)
+        {
+            CadPrompt prompt = Prompt;
+            bool measured = found?.Kind == CadSnapKind.Perpendicular || found?.Kind == CadSnapKind.Tangent;
+
+            if (
+                prompt == null
+                || (modes & (CadSnapModes.Perpendicular | CadSnapModes.Tangent)) == 0
+                || (!prompt.SupportsDeferredSnap && prompt.DeferredFrom == null)
+                || (found?.Handle != null && !measured)
+            )
+            {
+                return found;
+            }
+
+            IReadOnlyList<string> near = Document
+                .GetPickIndex(Document.WorkingSpace)
+                .Pick(point.X, point.Y, Math.Max(aperture, 1E-9));
+
+            foreach (CadSnapKind kind in new[] { CadSnapKind.Tangent, CadSnapKind.Perpendicular })
+            {
+                CadSnapModes mode = kind == CadSnapKind.Tangent ? CadSnapModes.Tangent : CadSnapModes.Perpendicular;
+
+                if ((modes & mode) == 0)
+                {
+                    continue;
+                }
+
+                if (prompt.DeferredFrom != null)
+                {
+                    if (
+                        CadCalcSnap.ResolveDeferredPair(
+                            this,
+                            prompt.DeferredFrom,
+                            kind,
+                            near,
+                            point,
+                            out GeoPoint2 start,
+                            out GeoPoint2 end,
+                            out string paired
+                        )
+                    )
+                    {
+                        return new CadSnapResult(kind, end, paired) { DeferredStart = start };
+                    }
+                }
+                else if (
+                    CadCalcSnap.FindDeferredTarget(this, kind, near, point, out string handle, out GeoPoint2 onTarget)
+                )
+                {
+                    return new CadSnapResult(kind, onTarget, handle)
+                    {
+                        DeferredSnap = new CadDeferredSnap(kind, handle, point),
+                    };
+                }
+            }
+
+            return found;
+        }
+
+        /// <summary>
         /// Applies running OSMODE to a typed coordinate when OSNAPCOORD allows it: 0 always, 1 never, 2 only during
         /// scripts and AutoLISP <c>(command)</c> calls (AutoCAD 2021). Leaves <paramref name="point"/> unchanged if no
         /// snap point is found or OSMODE has bit 16384 (OSNAP off) set.
@@ -549,6 +622,7 @@ namespace OpenCAD2D
             }
 
             CadSnapResult found = CadCalcSnap.SnapAtResult(this, running, point, Prompt?.BasePoint ?? Prompt?.SnapFrom);
+            found = DeferredSnapAt(found, running, point, SnapAperture);
 
             if (found != null)
             {

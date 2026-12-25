@@ -1056,8 +1056,11 @@ namespace OpenCAD2D
                 planned.Add(new CadEditRecord(CadEditRecordKind.Erased, pair.Key));
             }
 
+            var untied = new List<string>();
             CadEditResult applied = c.Apply(planned, s =>
             {
+                var tied = new List<List<KeyValuePair<DxfEntity, DxfEntity>>>();
+
                 // The styles of the runs of an MTEXT in SHX fonts of their own, before the TEXTs in them.
                 CadMTextEdit.AddExplodedStyles(s.Database, styles);
 
@@ -1075,6 +1078,16 @@ namespace OpenCAD2D
                     DxfEntity entity = s.Document.FindEntity(pair.Key);
 
                     IReadOnlyList<DxfEntity> pieces = pair.Value;
+                    // The dimensions and leaders of an exploded block are tied again, its pieces paired before any is left out.
+                    if (
+                        entity is DxfBlockReference exploded
+                        && CadConstraints.PairExploded(exploded, pieces, added)
+                            is List<KeyValuePair<DxfEntity, DxfEntity>> pairs
+                    )
+                    {
+                        tied.Add(pairs);
+                    }
+
                     CadConstraints.Exploding held = entity is DxfBlockReference reference
                         ? CadConstraints.ReadExploded(s.Database, reference, ref pieces, added)
                         : null;
@@ -1083,11 +1096,6 @@ namespace OpenCAD2D
                     {
                         s.Append(space, piece);
                         CollectExplodedDimension(entity as DxfBlockReference, piece, explodedDimensions);
-                    }
-
-                    if (entity is DxfBlockReference exploded)
-                    {
-                        CadDimAssociation.TieExploded(exploded, pieces);
                     }
 
                     CadDimAssociation.ReleaseBeforeErase(entity);
@@ -1109,10 +1117,17 @@ namespace OpenCAD2D
                 }
 
                 RedrawExplodedDimensions(s.Database, explodedDimensions);
+                // Reference by reference: two of one block have their pieces apart.
+                untied.AddRange(tied.SelectMany(one => CadDimAssociation.TieExploded(s, one)).ToList());
             });
 
             if (applied.Succeeded)
             {
+                foreach (string notice in untied)
+                {
+                    c.Write(notice);
+                }
+
                 for (int i = 0; i < widePolylines; i++)
                 {
                     c.Write("Exploding this polyline has lost width information.");

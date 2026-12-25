@@ -392,6 +392,15 @@ namespace OpenCAD2D
                 for (int i = 0; i < childGrips.Count && grips.Count < MaxBlockSubEntityGrips; i++)
                 {
                     CadGrip cg = childGrips[i];
+
+                    // A grip inside a block moves the whole block: a control of the object inside has nothing to act on. A clip
+                    // corner of an image or an underlay is left as a plain point; a clip arrow and a spline's method
+                    // triangle are left out.
+                    if (cg.Kind == CadGripKind.ClipFlip || cg.Kind == CadGripKind.SplineMethod)
+                    {
+                        continue;
+                    }
+
                     GeoPoint3 worldPt = toWorld.Transform(new GeoPoint3(cg.Point.X, cg.Point.Y, 0.0));
                     var pt = new GeoPoint2(worldPt.X, worldPt.Y);
 
@@ -413,7 +422,8 @@ namespace OpenCAD2D
                         }
                     }
 
-                    grips.Add(new CadGrip(grips.Count, cg.Kind, pt, dir, CadGripRole.BlockSubEntity, -1));
+                    CadGripKind kind = cg.Kind == CadGripKind.ClipVertex ? CadGripKind.Vertex : cg.Kind;
+                    grips.Add(new CadGrip(grips.Count, kind, pt, dir, CadGripRole.BlockSubEntity, -1));
                 }
             }
         }

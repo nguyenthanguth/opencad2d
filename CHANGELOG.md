@@ -42,10 +42,55 @@ objects drawn take it. The colour books are not there.
 
 **FIXED.** NCOPY picks a table with words in it out of a sheared insert, as it picks an empty one.
 
-**FIXED.** A LEADER tied to an object (as QLEADER of AutoCAD ties one) follows it: the arrow goes with the object moved,
-stretched or scaled, the object erased unties the leader, and COPY, MIRROR, ROTATE with Copy and ARRAY tie the copy to the
-copy of the object. EXPLODE and INSERT * keep the ties of the dimensions and leaders of a block.
+**FIXED.** A LEADER tied to an object follows it through STRETCH and SCALE too, and where the tie is a crossing or lies
+through a viewport; the object erased unties the leader, and COPY, MIRROR, ROTATE with Copy and ARRAY tie the copy to the
+copy of the object.
 
+**FIXED.** Inherit Properties from an annotative hatch whose pattern is in no file, in a drawing AutoCAD saved at another
+annotation scale than the hatch was made at: the lines are taken at the scale they are of. Lines 5 apart, made at 1:50 and
+saved at 1:7, came 35 apart in a new hatch at 1:50 and now come 250 apart.
+
+**FIXED.** PICKDRAG, as AutoCAD 2021: with 2 and the lasso off (PICKAUTO's 4) a box dragged is made as the button is let go
+and no longer stays open; with 1 a click on nothing no longer starts a box. PICKAUTO's 2 lets a box or a lasso start on an
+object with 2 as with 1.
+
+**FIXED.** With GRIPBLOCK 1, the clip corners of an image or an underlay inside a block move the block, as every grip inside
+it: dragging one reshaped the block's own clip boundary, or was refused. The clip arrow and a spline's method triangle of an
+object inside are no longer shown.
+
+**FIXED.** Faster where the same work was done over and over, with the same results: a window over 8,000 clipped references
+whose frames are not shown (XCLIPFRAME 0) took 328 ms and takes 7; GCE over a block of 600 open polylines under the cursor
+took 68 ms a snap and takes under 1; an apparent intersection of two objects at different heights drawn early among
+100,000 reads two places, not the whole list.
+
+**FIXED.** One object far from the rest no longer slows picking, hover, selection boxes and object snaps: with 100,000
+lines in a square 6,320 wide and one point at 1e9, 300 picks took 1,058 ms and now take under 1 ms, as without the point.
+
+**NEW.** Space while a lasso is drawn turns it to the next of Window, Crossing and Fence, as AutoCAD 2021, the command line
+saying which.
+
+**FIXED.** 'FILTER at a command's "Select objects:" filters each pick as it is made, not only when Enter ends it.
+
+**FIXED.** TAN or PER clicked at LINE's first point, or at a point of CIRCLE 2P or 3P, takes the object, as AutoCAD 2021's
+Deferred Tangent: a click gave the point under the cursor. At the second point it takes the common tangent or perpendicular.
+PLINE measures TAN and PER at its start from the last point.
+
+**FIXED.** A typed INT given one object and then another after " and" finds where they would cross run on.
+
+**FIXED.** OSOPTIONS 4 (Options, Ignore dimension extension lines) is obeyed: END takes no origin end of an extension line.
+
+**FIXED.** A raster image is selected by its outline, as AutoCAD 2021: a crossing box, fence or crossing polygon wholly
+inside a picture took it (a click already did not).
+
+**CHANGED.** OSOPTIONS starts at 3, AutoCAD's initial value, in place of 7: END takes the origin end of a dimension's
+extension line until **Ignore dimension extension lines** is ticked. A value kept in the settings stays.
+
+**FIXED.** LINE after a deferred TAN refuses a second point with no tangent (`No tangent possible`) and asks again, where it
+drew from the point picked on the circle; CIRCLE 2P with TAN on two lines says `Diameter can't be tangent to two lines.`;
+CIRCLE 3P's TAN touches the object picked, not another one beside it.
+
+**FIXED.** A wipeout is selected by its outline, as AutoCAD 2021: a click inside one took it, and so did a crossing box,
+fence or polygon wholly inside it.
 **FIXED.** The `<style overrides>` row of the Dimension Style Manager: Modify opens the Override dialog, Delete takes the
 overrides away and Rename saves them to a new style, where the three buttons did nothing; the row's menu has AutoCAD's
 Save to current style. STYLE Apply with Match orientation
@@ -95,8 +140,18 @@ overrides in the Override dialog, Delete takes them away and Rename saves them t
 
 **FIXED.** Polar tracking or object snap tracking switched off with no command run afterwards came back on at the next start.
 **CHANGED.** A dimension or a LEADER moved, mirrored or turned without its objects stays tied only where its points still
-lie on them, as AutoCAD 2021: a LEADER moved 50 away from its line is untied, one turned about its arrow stays tied, and
-UNDO brings the tie back. A dimension copied without its objects is tied to nothing.
+lie on them, as AutoCAD 2021: a LEADER moved 50 away from its line is untied with `Dimension disassociated.`, one turned
+about its arrow stays tied, and UNDO brings the tie back. A dimension copied without its objects is tied to nothing.
+
+**FIXED.** The arrow of a LEADER tied to an object goes with it: a line moved 20 up takes the arrow 20 up, the other
+vertices where they were, as AutoCAD 2021.
+
+**FIXED.** EXPLODE and `-INSERT *` keep the dimensions and leaders of a block tied, as AutoCAD 2021: to the pieces of the
+block's objects and to the objects of the space their points lie on.
+
+**CHANGED.** A SOLID or gradient hatch whose boundary is opened so that no loop is closed loses its association and stays
+as it was, as AutoCAD 2021; a pattern hatch chosen by Select objects now stays associative when its polyline is opened by
+PEDIT Open, BREAK or Closed set to No, its loop flagged not closed.
 
 **FIXED.** A table's words raise its rows as AutoCAD 2021 lays them out also where OpenCAD2D did not measure them: 40 M's
 in a column of 30 of a style of width factor 0.8 make a row of 9 into 52.5, and tabs and \H codes at an oblique angle
@@ -111,7 +166,7 @@ row of the kind: a DXF drew them on the first such row only.
 arrays kept when the block is inserted, and a value is set on a mirrored INSERT with its words readable.
 
 **FIXED.** REFCLOSE that saves into a reference of R12 keeps each polyline vertex's layer with the vertex after REVERSE or a
-vertex edit, and says `The draw order is not saved: a drawing of R12 keeps none.` where DRAWORDER changed it.
+vertex edit (two vertices on one point of a polyline reversed too), and says `The draw order is not saved: a drawing of R12 keeps none.` where DRAWORDER changed it.
 
 **FIXED.** REGION and 3DSOLID objects have extents: FLATTEN puts an INSERT of a flat solid flat as a whole.
 

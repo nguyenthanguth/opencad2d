@@ -1420,7 +1420,8 @@ namespace OpenCAD2D.Wpf
                 point,
                 aperture,
                 _current.Session.Prompt.BasePoint,
-                _current.Session.Prompt.SnapFrom
+                _current.Session.Prompt.SnapFrom,
+                _current.Session
             );
         }
 

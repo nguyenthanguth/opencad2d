@@ -24,53 +24,6 @@ namespace OpenCAD2D
             return pieces.Where(kept).ToList();
         }
 
-        /// <summary>
-        /// The piece an explode of a block reference makes of each object of its block, by the object's handle: the objects
-        /// the explode keeps and the pieces, read side by side; null where they do not go one for one, as with a nested
-        /// reference taken apart. Attribute definitions are left out of both.
-        /// </summary>
-        /// <param name="insert">The reference, not yet erased.</param>
-        /// <param name="pieces">What the explode makes of it.</param>
-        /// <param name="added">The pieces that are no object of the block, as the texts BURST makes of attributes; null for none.</param>
-        internal static Dictionary<string, DxfEntity> PiecesOf(
-            DxfBlockReference insert,
-            IReadOnlyList<DxfEntity> pieces,
-            ICollection<DxfEntity> added = null
-        )
-        {
-            DxfBlockTableRecord block = insert.BlockTableRecord;
-
-            if (block == null)
-            {
-                return null;
-            }
-
-            Func<DxfEntity, bool> kept = KeptByExploding(insert);
-            List<DxfEntity> definitions = block
-                .Where(e => !e.IsErased && kept(e) && !(e is DxfAttributeDefinition))
-                .ToList();
-            List<DxfEntity> of = pieces
-                .Where(p => !(p is DxfAttributeDefinition) && added?.Contains(p) != true)
-                .ToList();
-
-            if (
-                definitions.Count != of.Count
-                || definitions.Zip(of, (d, p) => d.GetType() != p.GetType()).Any(differs => differs)
-            )
-            {
-                return null;
-            }
-
-            var made = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
-
-            for (int i = 0; i < definitions.Count; i++)
-            {
-                made[definitions[i].Handle] = of[i];
-            }
-
-            return made;
-        }
-
         /// <summary>Which objects of a block reference an explode of it keeps, as <see cref="Exploded"/> says.</summary>
         internal static Func<DxfEntity, bool> KeptByExploding(DxfBlockReference insert)
         {

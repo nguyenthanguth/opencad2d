@@ -2683,18 +2683,29 @@ namespace OpenCAD2D
             var taken = new bool[before.Count];
             var source = new int[after.Count];
 
+            bool Same(int i, int j) => before[j].Position.DistanceTo(after[i].Position) <= Tolerance.Default.EqualPoint;
+
+            // Reversed whole, the order tells the vertices of one point apart.
+            bool reversed =
+                before.Count == after.Count
+                && Enumerable.Range(0, after.Count).All(i => Same(i, after.Count - 1 - i))
+                && !Enumerable.Range(0, after.Count).All(i => Same(i, i));
+
             for (int i = 0; i < after.Count; i++)
             {
+                if (reversed)
+                {
+                    source[i] = after.Count - 1 - i;
+                    taken[source[i]] = true;
+                    continue;
+                }
+
                 source[i] = -1;
 
                 // Of two vertices of one point, the one nearest in the order.
                 for (int j = 0; j < before.Count; j++)
                 {
-                    if (
-                        !taken[j]
-                        && before[j].Position.DistanceTo(after[i].Position) <= Tolerance.Default.EqualPoint
-                        && (source[i] < 0 || Math.Abs(j - i) < Math.Abs(source[i] - i))
-                    )
+                    if (!taken[j] && Same(i, j) && (source[i] < 0 || Math.Abs(j - i) < Math.Abs(source[i] - i)))
                     {
                         source[i] = j;
                     }

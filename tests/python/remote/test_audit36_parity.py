@@ -685,4 +685,5 @@ def test_row15_xref_block_metadata_and_dependent_dimblk_match_on_both_backends(c
 
     assert local_meta == remote_meta
     assert local_meta[0] == "Structural grid"
-    assert local_meta[4] == "grid|ARROW"
+    # AutoCAD 2021 discards a DXF with a block record of a | in its name, so a save writes an underscore.
+    assert local_meta[4] == "grid_ARROW"

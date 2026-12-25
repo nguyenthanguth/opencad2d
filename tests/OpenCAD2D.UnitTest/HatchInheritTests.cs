@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using GeometryHelper;
@@ -429,6 +430,68 @@ namespace OpenCAD2D.UnitTest
                 DxfHatch made = Second(document, source);
                 Assert.Equal(DxfAnnotativeStates.True, made.Annotative);
                 Assert.Equal(250.0, made.GetPatternDefinitionAt(0).OffsetY, 6);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
+        public void ASourceThatHoldsTheLinesOfAnotherScale_GivesThemAtThatScale()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-fp7-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                string file = Path.Combine(folder, "MYPAT.pat");
+                File.WriteAllText(file, "*MYPAT,Mine\n0, 0,0, 0,5\n");
+                CadDocument drawn = Squares(new CadHatchSettings(), new CadHatchSettings(), out DxfHatch plain);
+                plain.Erase();
+                HatchEditorInheritTests.At1To50(drawn);
+                drawn.HatchSettings = new CadHatchSettings
+                {
+                    PatternName = "MYPAT",
+                    PatternFile = file,
+                    Annotative = true,
+                };
+                CadCommandSession first = Session(drawn);
+                first.Tolerance = Tolerance.Default;
+                Run(first, "HATCH", P(5, 5), Enter);
+                DxfObjectContextCollection scales = drawn.Database.ObjectContextManager.GetContextCollection(
+                    "ACDB_ANNOTATIONSCALES"
+                );
+                scales.AddContext(
+                    new DxfAnnotationScale
+                    {
+                        Name = "1:7",
+                        PaperUnits = 1,
+                        DrawingUnits = 7,
+                    }
+                );
+                DxfHatch hatch = Assert.Single(drawn.ModelSpace.Block.OfType<DxfHatch>());
+                hatch.AddContext(scales.GetContext("1:7"));
+
+                // AutoCAD saved at CANNOSCALE 1:7 writes the lines of 1:7 into the HATCH, 35 apart, its default still 1:50.
+                string[] text = drawn.Database.ToText().Replace("\r\n", "\n").Split('\n');
+                int start = Array.FindIndex(text, l => l == "AcDbHatch");
+
+                foreach (string code in new[] { " 45", " 46" })
+                {
+                    int at = Array.FindIndex(text, start, l => l == code) + 1;
+                    double value = double.Parse(text[at], CultureInfo.InvariantCulture) * 7 / 50;
+                    text[at] = value.ToString("R", CultureInfo.InvariantCulture);
+                }
+
+                CadDocument document = CadDocument.From(DxfDatabase.Parse(string.Join("\n", text)), "scales.dxf");
+                DxfHatch source = Assert.Single(document.ModelSpace.Block.OfType<DxfHatch>());
+                Assert.Equal(35.0, source.GetPatternDefinitionAt(0).OffsetY, 6);
+                document.HatchSettings = new CadHatchSettings { Annotative = true };
+                CadCommandSession session = HatchInheriting(document, source, 0);
+                Run(session, P(250, 30), Enter);
+
+                Assert.Equal(250.0, Second(document, source).GetPatternDefinitionAt(0).OffsetY, 6);
             }
             finally
             {
