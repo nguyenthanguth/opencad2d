@@ -5528,6 +5528,36 @@ and works in the Block Editor. A command that opens a dialog in AutoCAD asks on 
 - **BCOUNT** lists how many references of each block the objects selected hold, or the whole space on Enter:
   `OLD.....2`. The layout of the list is our own: it is not measured in AutoCAD.
 
+### Hatches: what bounds them, what moves them, origin and UCS
+
+As AutoCAD 2021 does, measured in its console:
+
+- **What bounds an area.** Besides lines, arcs, circles, ellipses, splines, polylines, texts and blocks, a pick or Select
+  objects takes a REGION (every loop of it, holes too), a WIPEOUT, a level 3DPOLY (at any height; one that climbs bounds
+  nothing) and, for a pick, XLINEs and RAYs, in blocks too: four XLINEs round a square of 100 hatch the square. An XLINE or a
+  RAY has no far end for HPGAPTOL to close: two XLINEs 1 apart with a tolerance of 5 bound nothing. The words of a
+  dimension and of a multileader are a text island, as any text. A SOLID bounds nothing. BOUNDARY finds areas with the same finder and, as for
+  texts, leaves the words of a dimension out.
+- **The same area twice.** A point in an area already picked says `This area has already been specified.`; an object selected
+  twice makes one loop.
+- **ADd boundaries** (-HATCHEDIT) flags its loops by where they lie: a circle selected inside the square hatched is outermost
+  (16), one outside it external (1); a square round it is external and the old outer loop outermost. Moving an island out of
+  its hatch, or back, changes the flags in the same way.
+- **STRETCH** moves a hatch whole where the window holds the centre of the box round the hatch; a corner or a side of the
+  window that stays clear of the centre leaves it. An associative hatch follows its boundary where STRETCH moved any of it,
+  and stays associative; where the window holds the centre and no boundary point moved, the hatch moves alone and lets its
+  boundary go.
+- **Walls moved along a longer line** keep their hatch associative: an alcove of three lines MOVEd along the wall it closes
+  against still bounds it.
+- **UCS.** A new hatch turns its pattern to the current UCS, on top of the angle asked (ANSI31 at 0 under a UCS turned 45
+  runs its lines at 90 degrees of the world), and takes the UCS origin as its origin; HPORIGIN holds a point of the UCS.
+  Gradients are not turned.
+- **Lines laid anew** take the UCS of that moment: a pattern, scale or angle changed in Properties or by a grip, a new
+  origin, MATCHPROP, -HATCHEDIT Properties, ADd and Remove boundaries. A hatch made under a UCS turned 45 and given another
+  scale in the world runs at 45 degrees again. A change of layer, colour or island style, MOVE and ROTATE keep the lines.
+- **Origin.** HATCHSETORIGIN and -HATCHEDIT Origin move the lines of every annotation scale of an annotative hatch, and a
+  change of scale or angle in Properties keeps the origin of a pattern whose first line starts off it (AR-CONC).
+
 ## Solids, surfaces and regions
 
 A 3DSOLID, a BODY, a REGION and a plane or NURBS surface go with the editing commands as in AutoCAD 2021: MOVE, COPY, ROTATE,

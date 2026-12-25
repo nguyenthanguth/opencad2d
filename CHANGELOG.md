@@ -51,6 +51,26 @@ dimension's picture, as AutoCAD 2021 draws them, where they were shapes of lines
 **CHANGED.** The DIM commands write their words at the DIMTXT of the current dimension style and write no override for
 the text height of Global settings, which is now the DIMTXT of the current style of a new drawing made from the built-in
 metric template. Drawings that hold the overrides of an earlier version keep them.
+**NEW.** Hatches are bounded by a REGION, a WIPEOUT, a level 3DPOLY and (by a pick) XLINEs and RAYs, and keep clear of the
+words of a dimension or a multileader, in blocks too, as AutoCAD 2021; BOUNDARY finds areas with the new boundaries too.
+
+**NEW.** A new hatch takes the angle and origin of the current UCS, and HPORIGIN is a point of the UCS, as AutoCAD 2021:
+ANSI31 at 0 under a UCS turned 45 runs at 90 degrees of the world. An edit that lays the lines anew (a pattern, scale,
+angle or origin changed, MATCHPROP, -HATCHEDIT Properties, ADd or Remove boundaries) turns them to the UCS of that moment.
+
+**FIXED.** STRETCH left a hatch with no association behind; it moves it whole where the window holds the centre of its box.
+An associative hatch whose window holds its centre but moves no boundary point moves alone, as AutoCAD 2021. Walls of an
+alcove MOVEd or STRETCHed along a longer line cost the hatch its association, which AutoCAD 2021 keeps.
+
+**FIXED.** HATCH made two equal loops, which draw nothing, of the same area picked twice; it says `This area has already been
+specified.`, and takes an object selected twice once.
+
+**FIXED.** -HATCHEDIT ADd boundaries, and an island moved out of its hatch or back, left loop type flags AutoCAD 2021 writes
+otherwise (a circle added inside is 16, not 1).
+
+**FIXED.** HATCHSETORIGIN moved nothing on screen for an annotative hatch, and Scale or Angle in Properties moved the origin
+of an AR-* pattern by minus its base point.
+
 **FIXED.** A TrueType TEXT held by its bottom, and a TrueType or SHX TEXT justified Middle, are drawn where AutoCAD 2021
 draws them: the bottom of arial.ttf is its descent, 2.96 of a height of 10, below the baseline (the text was drawn that much
 low), and Middle is the middle of the ink of the words ("Hgpx" of arial.ttf has its baseline 3.53 below the point, "HHH" 5).

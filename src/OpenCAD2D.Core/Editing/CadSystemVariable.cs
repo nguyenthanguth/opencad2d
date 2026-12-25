@@ -664,6 +664,12 @@ namespace OpenCAD2D
             return variable;
         }
 
+        /// <summary>
+        /// Whether a point typed or picked at the variable's prompt is kept as a point of the current UCS, as AutoCAD 2021 keeps
+        /// HPORIGIN: with the UCS turned 45 degrees, 5,5 typed is kept 5,5.
+        /// </summary>
+        internal bool KeptInUcs { get; set; }
+
         /// <summary>A point kept in the drawing, shown with its Z where it has one.</summary>
         internal static CadSystemVariable Point(
             string name,
@@ -2138,7 +2144,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            GeoPoint2 value = c.Input.Point;
+            GeoPoint2 value = variable.KeptInUcs ? c.Session.Ucs.ToUcs(c.Input.Point) : c.Input.Point;
 
             // A point within the tolerance of the one kept is the same point, and changes nothing.
             if ((value - new GeoPoint2(old.X, old.Y)).Length > c.Session.Tolerance.EqualPoint)
