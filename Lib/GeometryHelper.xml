@@ -47873,6 +47873,17 @@
         <member name="M:GeometryHelper.Dwg.DwgDrawing.IsChanged(GeometryHelper.Dwg.DwgRecord)">
             <summary>Whether a table has been changed since the drawing was read.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgDrawing.DropUnusedAnonymousBlocks(System.Collections.Generic.ICollection{System.UInt64})">
+            <summary>
+            Leaves out the anonymous blocks nothing names, as AutoCAD 2021 leaves them out of a DWG it saves (and keeps them
+            in a DXF): a block whose name starts with * and is no layout's, which no record outside it names by its handle or
+            its name, and which is no dynamic block's definition; a block <paramref name="named"/> in the drawing itself, which a
+            version before R2010 makes anonymous, stays too. A block named only by a block itself left out stays, as
+            AutoCAD kept it; so does one named only by a pointer of an XRECORD or of extended data, which AutoCAD drops:
+            in doubt a block stays.
+            </summary>
+            <param name="named">The handles of the block records whose own names do not start with *.</param>
+        </member>
         <member name="T:GeometryHelper.Dwg.DwgDxfWriter">
             <summary>
             Writes the DXF a DWG file is turned into, as bytes: the texts of the DWG go in as the bytes they are, in the
@@ -48095,6 +48106,13 @@
             <summary>
             Lists the class CELLSTYLEMAP where a file before R2010 is given a map for a table style (<see cref="M:GeometryHelper.Dwg.DwgFileWriter.AddCellStyleMaps(System.Collections.Generic.List{GeometryHelper.Dwg.DwgRecord})"/>)
             and its CLASSES section does not list it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgFileWriter.AddBookColours">
+            <summary>
+            From R2004 an entity names a colour of a book by the handle of its DBCOLOR, which a drawing made from a DXF with
+            none of them, or in code, does not hold: its name was lost. One is made here for each name an entity gives and no
+            DBCOLOR holds, with the colour of the first entity of the name, in the dictionary ACAD_COLOR, made where there is none.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgFileWriter.AddCellStyleMaps(System.Collections.Generic.List{GeometryHelper.Dwg.DwgRecord})">
@@ -50021,6 +50039,12 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteAssocEdgeActionParam">
             <summary>Writes an ACDBASSOCEDGEACTIONPARAM: param header, version, subent handle, and optional AcGeCurve3d path.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.EdgeNameIsKnown(GeometryHelper.Dwg.DwgRecord)">
+            <summary>
+            Whether a dependency on geometry names its edge by one of the classes a DWG of R2013 or later has a number for; one
+            of another name, written as the number of another class, would name another edge, and is left out.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.EdgeCurvesAreKnown(GeometryHelper.Dwg.DwgRecord)">
             <summary>Whether every AcGeCurve3d embedded in an ACDBASSOCEDGEACTIONPARAM is of a supported curve kind.</summary>
@@ -57771,10 +57795,12 @@
             INSERT of a drawing, an exploded INSERT and WBLOCK): the copy of a DIMLINEAR tied to both ends of a LINE, copied with
             that LINE, is tied to both ends of the LINE's copy, each of the two listing the new DIMASSOC among its reactors, and
             the original stays as it was. An object the dimension was tied to that is not copied with it stays the one the copy
-            is tied to where the copy is in this drawing (BLOCK of a dimension and the first of two lines: the first point on
-            the copy of that line, the second still on the second line, which lists the new DIMASSOC too; BLOCK of the dimension
-            alone ties it to the lines it was tied to), and is left out in another drawing (WBLOCK of the same two: one point
-            tied, to the copy of the first line; the dimension alone, copied into another drawing, is tied to nothing). A point
+            is tied to where the copy goes into a block of this drawing (BLOCK of a dimension and the first of two lines: the
+            first point on the copy of that line, the second still on the second line, which lists the new DIMASSOC too; BLOCK
+            of the dimension alone ties it to the lines it was tied to), and is left out where it goes into a space, as COPY,
+            MIRROR and ARRAY leave it (COPY of the dimension alone: tied to nothing; with one of its two lines: one point
+            tied, to that line's copy), and in another drawing (WBLOCK of the same two: one point tied, to the copy of the
+            first line; the dimension alone: tied to nothing). A point
             tied into a block, or into an external reference, is kept where the INSERT on the way there is copied, to the same
             object of the block within a drawing and to its copy in another, and left out where the INSERT is not copied or the
             drawing copied into has a block of the name already, whose objects are not the ones named. This holds for the entities given and not for those
@@ -57845,7 +57871,8 @@
             Copies entities together as the overload without <c>withParameters</c>
             does; with <paramref name="withParameters"/>, as AutoCAD 2021's WBLOCK command copies, which its .NET
             <c>WblockCloneObjects</c> does not: every variable the expressions read comes into the block too, and those they read
-            in turn, under their own names and with their expressions.
+            in turn, under their own names and with their expressions. Into another drawing, a dimension or LEADER tied into an
+            external reference loses that tie, as AutoCAD's WBLOCK leaves it; a paste and an INSERT keep it.
             </summary>
             <remarks>
             <para>
@@ -57899,9 +57926,12 @@
             copy whose objects were none of them copied is tied to nothing. A tie into a block is kept where the INSERT in the
             space was copied: to the same objects of the block within a drawing, to their copies in another, the blocks brought
             with the copies being in <paramref name="inBlocks"/>, those an Insert merged before in <paramref name="merged"/>.
-            A leader copied into a space (<paramref name="intoLayout"/>) without its object is tied to nothing, as AutoCAD's
-            COPY leaves it; taken into a block it stays tied, as AutoCAD's BLOCK leaves it.
+            A dimension or leader copied into a space (<paramref name="intoLayout"/>) without an object is not tied to it, as
+            AutoCAD's COPY leaves it; taken into a block it stays tied, as AutoCAD's BLOCK leaves it.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.IntoXref(GeometryHelper.Dxf.DxfOsnapPointRef)">
+            <summary>Whether a reference names an object of an external reference, its own or one of its last points'.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.CopyFields(GeometryHelper.Dxf.DxfEntity,GeometryHelper.Dxf.DxfEntity)">
             <summary>
@@ -57965,6 +57995,20 @@
             A copy of the drawing's file with what AutoCAD 2021 needs and it lacks put in; null where there is nothing to put
             in, as for a drawing AutoCAD wrote. A file read and not changed is made whole only where AutoCAD would crash on it
             or discard it. The drawing itself is not changed. Made once until the next change.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.ForDwg">
+            <summary>
+            The drawing a DWG is written of: a copy made whole, as a save makes one, where the file gives a handle twice or a
+            table the handle 0, or holds a name AutoCAD 2021 refuses it for; the drawing itself otherwise. A drawing read from
+            a DWG that keeps objects of the DWG is left as it is.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.WithNamesAutoCadOpens(GeometryHelper.Dxf.DxfFile)">
+            <summary>
+            A copy of a file with each record of a table whose name AutoCAD 2021 refuses the drawing for renamed, with what
+            names it: an underscore for each character it refuses and for a space at an end, as AutoCAD 2021 writes a drawing
+            as R12, and a number after it where the table has that name; null where no name is refused.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.ReassembleMTextAttributes">
@@ -59571,11 +59615,18 @@
             <exception cref="T:System.ArgumentNullException">Thrown when the objects are null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when an object is null, erased or not of this drawing.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Purge(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfDBObject},System.Boolean)">
+            <summary>
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.Purge(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfDBObject})"/>, the dimension style Standard given back too where nothing uses it and
+            <paramref name="standardDimStyleGoes"/> is true, as AutoCAD's -PURGE command takes it: so that a caller that does
+            what the command does reads the drawing once, not again for Standard.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.UpdateExt(System.Boolean)">
             <summary>
             Works the extents of model space and paper space out anew, as AutoCAD's <c>UpdateExt</c>: <c>$EXTMIN</c> and
             <c>$EXTMAX</c> the box of the <see cref="P:GeometryHelper.Dxf.DxfEntity.GeometricExtents"/> of every entity of model space, <c>$PEXTMIN</c>
-            and <c>$PEXTMAX</c> that of paper space, so that they shrink as well as grow; an entity with no extents, a REGION,
+            and <c>$PEXTMAX</c> that of paper space, so that they shrink as well as grow; an entity with no extents,
             a LINE of no length or a POINT when <c>$PDMODE</c> is 1 (outside layer Defpoints), passed over, a POINT with a
             positive <c>$PDSIZE</c> (including inside an INSERT or dimension block) boxed by its symbol
             (<see cref="P:GeometryHelper.Dxf.DxfDBPoint.GeometricExtents"/>), and a text counted as the point it stands at, there being no fonts here.
@@ -59905,6 +59956,26 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.TableStyleDictionary">
             <summary>Gets the dictionary of table styles (ACAD_TABLESTYLE), as AutoCAD's <c>TableStyleDictionaryId</c> names it; null where the drawing has none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.WithTableLines(GeometryHelper.Dxf.DxfFile)">
+            <summary>
+            A copy of <paramref name="file"/>, this drawing's file as it is to be saved, in which the cells of a table hold the
+            table's own lines of their rows (<see cref="M:GeometryHelper.Dxf.DxfTable.CarryKindLines(System.Boolean)"/>); null where no table of this drawing lacks
+            one. Asked of this drawing, so that a save with none reads no drawing made to be saved.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.WithShownWeights(GeometryHelper.Dxf.DxfFile)">
+            <summary>
+            A copy of the drawing's file, to be converted to a version before R2007, in which every cell of a table that shows
+            a line without a lineweight gives it one (<see cref="M:GeometryHelper.Dxf.DxfTable.CarryShownWeights(System.Boolean)"/>); null where none lacks one.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.WithTableStyles(GeometryHelper.Dxf.DxfFile)">
+            <summary>
+            A copy of the drawing's file, for a DWG, in which every table that names no table style of the drawing (342) names
+            one: a DXF may hold such a table, which AutoCAD 2021 gives Standard as it reads it, but whose DWG crashed it. Null
+            where every table names one, as in every drawing AutoCAD saved.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.MLStyleDictionary">
             <summary>Gets the dictionary of multiline styles (ACAD_MLINESTYLE), as AutoCAD's <c>MLStyleDictionaryId</c> names it; null where the drawing has none.</summary>
@@ -61113,7 +61184,7 @@
             <exception cref="T:System.InvalidOperationException">Thrown when set in a file with no variables of the OBJECTS section to hold it.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Isolines">
-            <summary>Gets or sets how many lines a curved face of a body is drawn with (ISOLINES), as AutoCAD's <c>Isolines</c>: 0 to 2047; 8 where the drawing gives none, as AutoCAD 2021 opens a DXF (no DXF it writes holds the variable; a DWG does).</summary>
+            <summary>Gets or sets how many lines a curved face of a body is drawn with (ISOLINES), as AutoCAD's <c>Isolines</c>: 0 to 2047; a DWG's header first, else the drawing's variable, 8 where it gives none, as AutoCAD 2021 opens a DXF (no DXF it writes holds the variable; a DWG does).</summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the value set is not from 0 to 2047.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when set in a file with no variables of the OBJECTS section to hold it.</exception>
         </member>
@@ -63537,6 +63608,12 @@
             <summary>
             Lists a handle in the head of the DIMSTYLE table, or takes one out of it, its count (71) kept as many as it lists
             (340), as AutoCAD writes the head from R2000 on; nothing where the head lists none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimStyleTable.ListNew(GeometryHelper.Dxf.DxfFile,System.String,System.String)">
+            <summary>
+            Lists a new style in the head as AutoCAD 2021 does: first of the list; but a style of a kind of dimension,
+            <c>GH$0</c>, whose <c>GH</c> the table has, is not listed, and <c>GH</c> goes first instead.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimStyleTable.ListHandles(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IReadOnlyList{System.String},System.Boolean)">
@@ -71647,11 +71724,28 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Relink(GeometryHelper.Dxf.DxfFile,System.String,System.Collections.Generic.HashSet{System.String},System.Int32,System.String)">
             <summary>Points the chain slot (9 the previous, 10 the next) of a dependency outside the network taken out at the handle given.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Unlist(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfItem)">
-            <summary>Takes a network out of the list of actions of the network that owns it.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Pending(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            Names a network listed by another as one still to be evaluated, where its status says it is (not 0, as AutoCAD
+            2021 left the networks of a stair in a DWG it saved): the owner is given the same status where it has 0, and
+            names the network a second time, past its list of actions. Left out, AutoCAD 2021's audit counted an error for
+            each such network of a copy.
+            </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.HoldsConstraintsOnly(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfItem)">
-            <summary>Whether a network holds a block's constraints and nothing else: no array and no surface (ACDBASSOCACTION), which no copy brings.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Unlist(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            Takes a network out of the list of actions of the network that owns it, and out of those it still has to
+            evaluate.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.GoesWithBlock(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            Whether a dynamic block's network is brought whole with what makes the block dynamic
+            (<c>DxfFile.CopyDynamicBlocks</c>): it holds the block's constraints alone, or constraints and associative arrays
+            that read their variables, as a stair whose posts an array counts by the user parameter. Brought apart from
+            the variables, the arrays' copy left the parameters behind, and an INSERT of the copy had lost the property. A
+            network of arrays alone is left to the arrays' copy, and one with any other action (a surface) is brought by none.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Adopt(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfItem)">
             <summary>
@@ -71696,6 +71790,11 @@
             </summary>
             <param name="own">The block's entities, by their handles.</param>
             <param name="given">The values of the variables now.</param>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Tied(GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>
+            The entities of a block the network and what it owns point at: what a solution can move, by their handles.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Keep(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Func{System.Boolean}@)">
             <summary>
@@ -73177,6 +73276,18 @@
             afterwards.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.KeepsShown(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.String,System.String)">
+            <summary>
+            Refuses a set that leaves the visibility state as it was where the block is drawn with other entities shown than
+            the state shows: AutoCAD 2021 applies a state only where its graph reaches it, and drew the block's own.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.ShowAttributes(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.String)">
+            <summary>
+            Shows and hides the INSERT's ATTRIBs as a visibility state does: those whose ATTDEF of the dynamic block the
+            parameter governs and holds locked, as AutoCAD 2021 did; one not locked it left as it was.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.MoveInsert(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String)">
             <summary>
             The move the values set give the INSERT where a move carries the base point (<see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.MoveWhole(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,GeometryHelper.Dxf.DxfBlockTableRecord)"/>), in the
@@ -73436,6 +73547,9 @@
             and its own actions do not follow its being carried (it does not chain them).
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.KeepsShape(GeometryHelper.Geometry.GeoTransform3)">
+            <summary>Whether a transform moves, turns or mirrors what it takes without stretching or skewing it.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Followed(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]})">
             <summary>
             The ATTRIBs of the INSERT that follow their ATTDEF, told by its tag, as the actions take it from where the values
@@ -73647,16 +73761,16 @@
             value of it where it puts it.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Show(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param)">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Show(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param,GeometryHelper.Geometry.GeoVector3)">
             <summary>
             A position in the block's coordinates as a flip or a turn holding the parameter shows it: an INSERT shows, and takes,
             the position of a point parameter a flip holds where the flip mirrors it, while the block's actions work from where
             it is unflipped.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Unshow(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param)">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Unshow(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param,GeometryHelper.Geometry.GeoVector3)">
             <summary>
-            Back from where a position is shown (see <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Show(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param)"/>) to where the block's actions work from. What shows it
+            Back from where a position is shown (see <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Show(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param,GeometryHelper.Geometry.GeoVector3)"/>) to where the block's actions work from. What shows it
             may itself go by the position, as where the point's move takes along the parameter a scale that takes the point
             along works about: a bubble 0.2025 from that base point, scaled by 1.5, read 0.4465 for 0.4802. It goes by it in a
             straight line, so the position that shows as given is solved for.
@@ -73806,6 +73920,15 @@
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.BaseRefused">
             <summary>Why the library does not work out a flip that moves the base point, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Anchor(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]})"/> says; null where it does.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.LineRefused">
+            <summary>
+            The flips that move the base point about a line another parameter can move, leaving an entity: refused once the
+            line has moved (<see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Anchor(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]})"/>).
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.HasBaseRefusal">
+            <summary>Whether a flip of the block may be refused for what it does to the base point.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.Ties">
             <summary>The linear parameters tied to one value, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.Tie"/> finds them.</summary>
         </member>
@@ -73850,6 +73973,17 @@
             a point a stretch took off its parameter's line, and the block's base point taken along by a stretch, which moved
             the INSERT.
             </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.Clashing">
+            <summary>The flips and the moves or stretches of one entity whose results differ by the order of the two.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.Clashes(System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String)">
+            <summary>
+            Refuses values that flip and move an entity whose result depends on the order of the two (<see cref="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.Clashing"/>).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.Clash(System.String)">
+            <summary>The refusal of a flip and a move of one entity whose results differ by their order.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.TieMoved(System.String)">
             <summary>The refusal of a tied parameter whose base point is moved.</summary>
@@ -73897,7 +74031,8 @@
             Refused where it leaves an entity or a parameter, which AutoCAD 2021 then moved against the base point set after
             set, out of what the values hold, as it did an attribute definition not locked in the block and what a second
             action of the parameter moves; where it follows another parameter than a point, whose base point then stays behind;
-            where the block has a flip, or where its origin is not nought.
+            or where its origin is not nought. A flip of the block may be set before or after: the door of a real
+            drawing moved by 50 and flipped about x 7.5 stands at x 65 either way, as AutoCAD 2021 had it.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.HoldPoints(System.Collections.Generic.Dictionary{System.String,System.String},GeometryHelper.Dxf.DxfItem,System.String)">
@@ -74362,6 +74497,9 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction.MovesInsert">
             <summary>Whether a move carries the base point with all the block, and so moves the INSERT (<see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.MoveWhole(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,GeometryHelper.Dxf.DxfBlockTableRecord)"/>).</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction.HoldsMirrorBase">
+            <summary>Whether a stretch holds the base point of a flip parameter's line alone (<see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.Stands(System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String)"/>).</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction.HoldsBase">
             <summary>Whether a stretch holds the block's base point, an edge of the graph leading to it (<see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.Stands(System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String)"/>).</summary>
@@ -75961,6 +76099,31 @@
             on no handle is taken. The file is not changed.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.RefusedRecords(System.String,System.Boolean)">
+            <summary>
+            The records of a table whose names AutoCAD 2021 refuses a drawing of R13 or later for, each with its name as
+            written: an ordinary space at either end, a control character, one of &lt; &gt; / \ " : ; ? * = , ` in it, a |
+            in the name of a record of no external reference, or a * at the start of anything but a layer, the block of an
+            anonymous block record or the viewport <c>*Active</c>. A layer <c>A&lt;B</c> is one; a layer <c>*W</c> and one
+            whose name ends in a no-break space are not. A DXF writes a control character as <c>^</c> and a letter, so that
+            <c>A^IB</c> is refused and <c>A^ B</c>, a caret, is not; for a DWG, which holds a caret as a letter, neither is.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.HasTwin(System.String,System.String)">
+            <summary>
+            Whether the table has a record that the library takes for the name given, as written, though it is written
+            otherwise: <c>AB</c> beside <c>"AB "</c>.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.TableRecordNames(System.String)">
+            <summary>The names the records of a table give.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.LacksForDwg">
+            <summary>
+            Whether the file holds what AutoCAD 2021 discards it for and a DWG written of it would hold too: a handle given
+            twice or a table of handle 0, a record of a refused name, or a layer <c>*W</c> an entity names and no record.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.ConstraintBlocksFirst">
             <summary>
             The file with each block that a dimensional constraint's DIMENSION of an earlier block names written before that
@@ -76371,6 +76534,19 @@
             record is not copied to put them in for a read that stops before them. The groups after the opening may be stale.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.FlagsKindLines(GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            Whether the head of an ACAD_TABLE, its groups before the first cell (171), flags a line of the table's own for a kind
+            of rows (94, 95 or 96 other than 0): read from its bytes that far and no further, so that a save of tables with none
+            reads none of their cells.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.HasKindLines">
+            <summary>
+            Whether a table in BLOCKS or ENTITIES flags such a line (<see cref="M:GeometryHelper.Dxf.DxfFile.FlagsKindLines(GeometryHelper.Dxf.DxfItem)"/>): asked of the
+            records, no item made of any, so that a save of a large drawing without tables takes no memory for it.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.EachGroup(GeometryHelper.Dxf.DxfFile.Rec,System.Action{System.Int32,System.Int32,System.Int32})">
             <summary>
             Walks the groups of a record after its group 0, comments left out: for each, the code and the bytes of the value,
@@ -76612,6 +76788,12 @@
             <summary>
             Whether a record of TABLES, BLOCKS or ENTITIES lacks its handle, or has no subclass marker (group 100), or
             the head of a table has no handle after its name: AutoCAD 2021 discards a file of R13 or later with one.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.Walk.Clash">
+            <summary>
+            Whether two records have one handle, or the head of a table the handle 0: AutoCAD 2021 discards a file of
+            R13 or later with either.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.Walk.BareViewport">
@@ -80198,6 +80380,16 @@
         <member name="M:GeometryHelper.Dxf.DxfFonts.Find(System.String)">
             <summary>The font of a file's name, <c>.shx</c> added where it has no extension, from the first folder that has it; null where none has it, it is no SHX or TrueType file, or it is no font.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFonts.Face(System.String,System.Boolean,System.Boolean)">
+            <summary>
+            The TrueType font of a typeface, bold or not and italic or not, as <c>\f</c> names it in an MTEXT: the first file of
+            the folders, by folder and then by name, that holds that face, as <see cref="M:GeometryHelper.Dxf.DxfTrueTypeFont.IsFace(System.String,System.Boolean,System.Boolean)"/> tells; null
+            where none does, or the file cannot be read.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFonts.FilesOf(System.String)">
+            <summary>The files of a folder, by name; none where it cannot be listed.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFonts.Locate(System.String)">
             <summary>The full path of a font's file in the first folder that has it; null, said once at Debug, where it is no SHX or TrueType file (.shx, .ttf, .ttc, .otf) or none has it.</summary>
         </member>
@@ -80275,7 +80467,7 @@
             The words of an MTEXT of one line measured in a font, as AutoCAD 2021 lays them out: plain letters, %%c, %%d and %%p
             as a TEXT reads them, the width of the letters set by <c>\W0.7;</c> and their height by <c>\H8;</c> or <c>\H2x;</c>
             from where each stands, braces keeping a change within them, <c>\\</c>, <c>\{</c> and <c>\}</c> the letter, and
-            the codes <see cref="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean)"/> reads besides (check F4). Null for any other code, a new paragraph or line among
+            the codes <see cref="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords)"/> reads besides (check F4). Null for any other code, a new paragraph or line among
             them (laid out by <see cref="T:GeometryHelper.Dxf.DxfMTextLayout"/>), letters lined under or over, and a letter the font has not, which
             AutoCAD 2021 draws from another
             font in an MTEXT (txt "中" 4.335 wide, not the 2 of its question mark); null for a font of shapes, whose MTEXT
@@ -80288,12 +80480,18 @@
         </member>
         <member name="T:GeometryHelper.Dxf.DxfFonts.Letter">
             <summary>
-            A letter of an MTEXT's words, as <see cref="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean)"/> reads it: its number in its font, the width factor and the
+            A letter of an MTEXT's words, as <see cref="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords)"/> reads it: its number in its font, the width factor and the
             height it is drawn at, and whether it is a space it may break at; a number below nought for a new paragraph.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFonts.Letter.Stack">
             <summary>The words of a stack (<c>\S</c>) where the letter is <see cref="F:GeometryHelper.Dxf.DxfFonts.Stacked"/>; null for every other.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFonts.Letter.Font">
+            <summary>The font a <c>\f</c> or <c>\F</c> before it names, in the words of a table's cell; null for the text style's.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFonts.Letter.Slant">
+            <summary>The tangent of the angle its ink is slanted by, of the text style's oblique angle in a table's cell.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFonts.Letter.Number">
             <summary>The number of the letter in its font, <see cref="F:GeometryHelper.Dxf.DxfFonts.Paragraph"/> for a new paragraph.</summary>
@@ -80325,11 +80523,23 @@
         <member name="P:GeometryHelper.Dxf.DxfFonts.Letter.IsSpace">
             <summary>Whether it is a space a line breaks at (U+0020, not the space of <c>\~</c>, which does not break).</summary>
         </member>
+        <member name="T:GeometryHelper.Dxf.DxfFonts.CellWords">
+            <summary>
+            What the words of a table's cell are laid out with beyond an MTEXT's, to measure the room they ask: the fonts that
+            <c>\f</c> and <c>\F</c> switch to, and the text style's width factor and oblique angle (its tangent).
+            </summary>
+        </member>
         <member name="F:GeometryHelper.Dxf.DxfFonts.Paragraph">
             <summary>The number <see cref="T:GeometryHelper.Dxf.DxfFonts.Letter"/> gives a new paragraph.</summary>
         </member>
         <member name="F:GeometryHelper.Dxf.DxfFonts.Stacked">
             <summary>The number <see cref="T:GeometryHelper.Dxf.DxfFonts.Letter"/> gives a stack (<c>\S1/2;</c>), whose words are its <see cref="P:GeometryHelper.Dxf.DxfFonts.Letter.Stack"/>.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfFonts.CellTab">
+            <summary>
+            The number <see cref="T:GeometryHelper.Dxf.DxfFonts.Letter"/> gives a tab in the words of a table's cell, which moves the pen to the next tab stop;
+            a tab of an MTEXT elsewhere is a letter of its font, as before.
+            </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfFonts.StackWords">
             <summary>The words of a stack, <c>\S1/2;</c>: the numerator above, the denominator below, and the sign between them, <c>/</c> for a bar, <c>#</c> for a slash, <c>^</c> for none, nought where the stack has no sign.</summary>
@@ -80362,7 +80572,7 @@
         <member name="M:GeometryHelper.Dxf.DxfFonts.StackLine(GeometryHelper.Dxf.DxfFont,System.String,GeometryHelper.Dxf.DxfFonts.Letter,GeometryHelper.Dxf.DxfFonts.Big)">
             <summary>The words of one half of a stack measured as a line in a font at the stack's width, height and spread; null where a letter is not measured.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords)">
             <summary>
             The letters of an MTEXT's words, read as <see cref="M:GeometryHelper.Dxf.DxfFonts.MText(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double)"/> reads them, a new paragraph (<c>\P</c>) a letter of
             <see cref="F:GeometryHelper.Dxf.DxfFonts.Paragraph"/>, and the space of <c>\~</c>, which does not break a line, the font's U+00A0; and as AutoCAD
@@ -80376,6 +80586,12 @@
             (<c>\p</c>), a column break (<c>\N</c>) and any other code. Asked for, a stack is one letter of
             <see cref="F:GeometryHelper.Dxf.DxfFonts.Stacked"/> that <see cref="T:GeometryHelper.Dxf.DxfStackShape"/> lays out as AutoCAD 2021 explodes it, in any font measured,
             beside a big font or not, lined under, over or through or not.
+            <para>
+            Given <paramref name="cell"/>, the words of a table's cell are read as AutoCAD 2021 measures them for the row it
+            grows: at the style's width factor and oblique angle, <c>\W1.2x;</c> times the width, a font switched to by
+            <c>\f</c> and <c>\F</c>, tabs, and a TrueType font's width or height changed inside the words, set on from the pen and
+            not from the ink of the letters before (some thousandths off AutoCAD).
+            </para>
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFonts.Measure(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFonts.Letter},System.Int32,System.Int32,System.Double)">
@@ -81370,9 +81586,9 @@
         <member name="P:GeometryHelper.Dxf.DxfMTextLayout.Run.Stack">
             <summary>The stack the run is, where it is one (<c>\S1/2;</c>), whose halves and LINE are the TEXTs and LINE AutoCAD 2021 explodes it to; null for letters.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfMTextLayout.Of(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Double,System.Double,System.Boolean,System.Boolean,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfMTextLayout.Of(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Double,System.Double,System.Boolean,System.Boolean,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords)">
             <summary>
-            The words of an MTEXT, its codes as <see cref="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean)"/> reads them, laid out in a font at a height,
+            The words of an MTEXT, its codes as <see cref="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords)"/> reads them, laid out in a font at a height,
             wrapped at a width (none at nought), the lines spaced by a factor of single spacing at least or exactly; null where
             a letter is not measured. AutoCAD 2021 lays them out so (check F4):
             <list type="bullet">
@@ -81400,13 +81616,25 @@
             <item>Where <paramref name="strikes"/> asks for it, letters struck through (<c>\K</c>) are no look of their own (they
             are one TEXT with the letters about them), and each line has the <see cref="P:GeometryHelper.Dxf.DxfMTextLayout.Line.Strikes"/> AutoCAD 2021 draws
             through them when it saves R12.</item>
+            <item>Given <paramref name="cell"/>, the words are those of a table's cell (see
+            <see cref="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords)"/>), and a word longer than the width is broken between its letters, each piece the
+            most that fit, one at least, as AutoCAD 2021's table breaks it, a stack held whole. A tab moves down with the word
+            after it; where the two do not fit a line of their own, the tab of a paragraph's start stays on a line alone, and
+            any other, which AutoCAD 2021 lays no one way, leaves the words unmeasured.</item>
             </list>
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfMTextLayout.Wrap(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFonts.Letter},System.Int32,System.Int32,System.Double,System.Double,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.Int32}},System.Collections.Generic.List{GeometryHelper.Dxf.DxfTextLine})">
+        <member name="M:GeometryHelper.Dxf.DxfMTextLayout.Wrap(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFonts.Letter},System.Int32,System.Int32,System.Double,System.Double,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.Int32}},System.Collections.Generic.List{GeometryHelper.Dxf.DxfTextLine},System.Boolean)">
             <summary>
             Lays out the letters of a paragraph, from one place up to another, in lines wrapped at a width, adding each line's
             span and its letters measured; false where a letter is not measured.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMTextLayout.Piece(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFonts.Letter},System.Int32,System.Int32,System.Double,System.Double,GeometryHelper.Dxf.DxfTextLine@)">
+            <summary>
+            How many letters of a word too long for the width, from its start up to <paramref name="to"/>, go on a line of their
+            own: the most that fit it, one at least; nought where no letter but spaces would be left for the next line, and below
+            nought where one is not measured.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMTextLayout.Breaks(System.Int32,System.Int32)">
@@ -83381,17 +83609,17 @@
         <member name="P:GeometryHelper.Dxf.DxfTextLine.AllSpaces">
             <summary>Whether every letter is a space (U+0020).</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTextLine.Add(System.Int32,System.Double,System.Double,System.Boolean,System.Double,System.Int32)">
+        <member name="M:GeometryHelper.Dxf.DxfTextLine.Add(System.Int32,System.Double,System.Double,System.Boolean,System.Double,System.Int32,System.Double)">
             <summary>
             Adds a letter of a number at a width factor and a height, the font's question mark where it has no letter of it, as
             a TEXT draws one; strict, false where it has none instead, for a letter another font would draw: a big font beside
             it, or the font an MTEXT draws such a letter from. False too for a letter a TrueType font has not, which Windows may
             draw from another font (check F2): Arial "中" 4 high is 5.514 wide in a TEXT of AutoCAD 2021, not the 4.191 of
             Arial's own stand-in. A letter of an MTEXT is given too the factor its pen's move is spread by and the lines drawn
-            with it, as <see cref="T:GeometryHelper.Dxf.DxfFonts.Letter"/> holds them.
+            with it, as <see cref="T:GeometryHelper.Dxf.DxfFonts.Letter"/> holds them, and the tangent of the angle it is slanted by.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTextLine.Add(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFont.Glyph,System.Int32,System.Double,System.Double,System.Double,System.Int32)">
+        <member name="M:GeometryHelper.Dxf.DxfTextLine.Add(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFont.Glyph,System.Int32,System.Double,System.Double,System.Double,System.Int32,System.Double)">
             <summary>
             Adds a letter of a number drawn from a font, the line's or the big font beside it, at a width factor and a height,
             scaled by the height over that font's height above its baseline: gbcbig.shx's 中 4 high by 4 over 8; a letter of no
@@ -83408,6 +83636,12 @@
             Adds a stack (<c>\S1/2;</c>) as <see cref="T:GeometryHelper.Dxf.DxfStackShape"/> lays it out: its ink the box from the pen to the
             width of its ink and from the baseline to <see cref="P:GeometryHelper.Dxf.DxfStackShape.Top"/>, the pen moved by its width and a third
             of its height. False where a letter of its halves is not measured.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTextLine.Tab(System.Double,System.Double)">
+            <summary>
+            Moves the pen on to the next tab stop past it, as AutoCAD 2021 sets the stops of an MTEXT: every four times its text
+            height. A tab counts as a letter that leaves no ink, and the word after it is measured from the stop.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTextLine.BesideBig">
@@ -83525,6 +83759,13 @@
             Whether the face is the one a typeface, bold or not and italic or not, names, as AutoCAD 2021 draws a style of that
             typeface by it and not by its file (check F2): a name of its family, of any language, and its bold and italic
             (<c>head</c>'s <c>macStyle</c>) as given. arialbd.ttf is "Arial" bold; arial.ttf is not.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTrueTypeFont.TryReadNames(System.String,System.String[]@,System.Int32@)">
+            <summary>
+            The names of the family and the bold and italic (<c>head</c>'s <c>macStyle</c>) of the first face of a font's file,
+            read from those two tables alone, so that a folder of fonts is looked through without reading each whole; false
+            where the file has none or cannot be read.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTrueTypeFont.IsCff(System.Byte[])">
@@ -86244,12 +86485,29 @@
             record where that context is the default: AutoCAD 2021 put ATT_DVSUP of its sample at (5.278, 265.33) in its context
             of 1:1 alone where 1:2 was the default, its record keeping the default's point and given the height 6, at 1:2, of the
             definition 3 high (check D35).
+            <para>
+            A mirroring INSERT keeps the words readable, as AutoCAD 2021 kept them, which is not how
+            <see cref="M:GeometryHelper.Dxf.DxfEntity.TransformBy(GeometryHelper.Geometry.GeoTransform3)"/> mirrors a text: the points are mirrored and the justification
+            kept, the words read from the left, or downwards where they stand straight up, and top and bottom change places where
+            that turns the letters over. On an INSERT scaled by (-1, 1) at (0, 0), words turned by 30 degrees are written 330, and
+            those justified right still end at their mirrored point.
+            </para>
             </summary>
             <param name="definition">The definition, of the block the INSERT places.</param>
             <param name="blockTransform">The transformation that places the block.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the definition or the transformation is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the transformation flattens the text.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the attribute is erased.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfAttributeReference.PlaceBy(GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            Places the attribute, filled and still where the block has it, by the block's transformation. A mirror places it not as
+            <see cref="M:GeometryHelper.Dxf.DxfEntity.TransformBy(GeometryHelper.Geometry.GeoTransform3)"/> does but as AutoCAD 2021's <c>SetAttributeFromBlock</c> did in the
+            drawing's plane: its points mirrored, its justification kept, its words turned to read from the left or upwards from
+            the top down (an angle of 90 up to 270 degrees turned by 180), and top and bottom changed where that leaves the
+            letters' upright the other way. An aligned or fitted one goes from its first point to its second, whichever way that
+            reads. One of several lines is mirrored as TransformBy mirrors it.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfAttributeReference.SetAttributeFromBlock(GeometryHelper.Geometry.GeoTransform3)">
             <summary>
@@ -86567,21 +86825,23 @@
             <summary>
             Gets the dynamic block the INSERT places, as AutoCAD's <c>DynamicBlockTableRecord</c>: the block whose anonymous
             copy it places, or its own block where that is the dynamic one; the INSERT's <see cref="P:GeometryHelper.Dxf.DxfBlockReference.BlockTableRecord"/> where it
-            places no dynamic block, as AutoCAD gives it.
+            places no dynamic block, as AutoCAD gives it, and where the INSERT is a MINSERT: AutoCAD 2021 gave <c>*U1</c> for a
+            MINSERT of <c>*U1</c>.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfBlockReference.AnonymousBlockTableRecord">
             <summary>
             Gets the anonymous block that stands for the dynamic block the INSERT places, as AutoCAD's
             <c>AnonymousBlockTableRecord</c>: its own block where that is such a copy, <c>*U7</c> of the dynamic block BOLT;
-            null where it places the dynamic block itself, or no dynamic block.
+            null where it places the dynamic block itself, or no dynamic block, and of a MINSERT.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfBlockReference.DynamicBlockReferencePropertyCollection">
             <summary>
             Gets the dynamic properties of the INSERT, as AutoCAD's <c>DynamicBlockReferencePropertyCollection</c>: a new list on
             each call, each property's value the one AutoCAD saved for this INSERT, or the dynamic block's own where it saved
-            none, as for an INSERT of the dynamic block itself. Empty where the INSERT places no dynamic block. The value of a
+            none, as for an INSERT of the dynamic block itself. Empty where the INSERT places no dynamic block, and for a MINSERT, which
+            AutoCAD 2021 gave no properties. The value of a
             linear, XY, polar, point, rotation, flip, visibility, lookup, user parameter or block properties table property is set
             as AutoCAD sets it, where the block is one the library works out
             (<see cref="P:GeometryHelper.Dxf.DxfDynamicBlockReferenceProperty.Value"/>); the others are read only.
@@ -86667,9 +86927,11 @@
             removed, the dictionary kept, as AutoCAD 2021 left it (plugin GhDyn1). The INSERT keeps its place, rotation and scale.
             An ATTRIB whose definition is locked in the block goes back to the definition's place, its words kept: one that a
             Width of 35 took from (30, 3) to (35, 3), or that was moved by hand, is at (30, 3) again, as AutoCAD 2021 put it; one
-            not locked stays where it is, and so do those of a mirrored INSERT. The anonymous block it placed is left in the drawing, as AutoCAD left <c>*U2</c>. An INSERT that places the
-            dynamic block itself already has its representation data removed where it keeps some, and is left as it is where it
-            keeps none; one that places no dynamic block is left as it is.
+            not locked stays where it is; those of a mirrored INSERT go back too, their words readable as
+            <see cref="M:GeometryHelper.Dxf.DxfAttributeReference.SetAttributeFromBlock(GeometryHelper.Geometry.GeoTransform3)"/> keeps them. The anonymous block it placed
+            is left in the drawing, as AutoCAD left <c>*U2</c>. An INSERT that places the dynamic block itself already has its
+            representation data removed where it keeps some, and is left as it is where it keeps none; one that places no
+            dynamic block is left as it is.
             </summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the INSERT is in no drawing or is erased.</exception>
         </member>
@@ -89260,6 +89522,12 @@
             and a fitted one (5) the width factor, its two points apart over the box's right gives the one it has.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBText.RealignWherePointsMeet">
+            <summary>
+            <see cref="M:GeometryHelper.Dxf.DxfDBText.Realign(System.Boolean)"/> for a justified text whose first point is its second, as a DXF of R12 may give it; one aligned
+            left on its baseline, aligned or fitted, or whose points are apart, is left as it is.
+            </summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDBText.IsMeasured">
             <summary>Whether the drawing's fonts measure the text's words, as <see cref="P:GeometryHelper.Dxf.DxfDBText.GeometricExtents"/> measures them.</summary>
         </member>
@@ -91809,7 +92077,7 @@
             gives no shapes for gives its own, as a HATCH the box of its loops.
             </summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the entity has no shape the library reads, as AutoCAD throws
-            for an entity with no extents: a REGION, a LINE of no length, an INSERT that places nothing.</exception>
+            for an entity with no extents: a LINE of no length, an INSERT that places nothing, a body whose data is not read.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfEntity.GetGeometry">
             <summary>
@@ -94138,7 +94406,8 @@
             each within the other, as one loop given twice, count the later within the earlier, as the even-odd rule counts them:
             a square 10 by 10 given twice fills nothing, and the same round an island given twice fills 100.
             </remarks>
-            <exception cref="T:System.InvalidOperationException">Thrown when a loop has an edge that is no shape, as <see cref="M:GeometryHelper.Dxf.DxfHatch.GetLoopAt(System.Int32)"/> says.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when a loop is flagged <see cref="F:GeometryHelper.Dxf.DxfHatchLoopTypes.NotClosed"/>,
+            as AutoCAD 2021 gives such a HATCH no area, or has an edge that is no shape, as <see cref="M:GeometryHelper.Dxf.DxfHatch.GetLoopAt(System.Int32)"/> says.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfHatch.Measured(GeometryHelper.Dxf.DxfHatch.Snapshot)">
             <summary>The snapshot with the area and the outline of each loop worked out, once for the record.</summary>
@@ -98553,11 +98822,21 @@
             <summary>The MTEXT's words laid out in lines, as <see cref="P:GeometryHelper.Dxf.DxfMText.ActualWidth"/> measures them; null where they are not.</summary>
             <summary>Whether the words flow in one column: an MTEXT with no columns, or dynamic columns of a count of one, which AutoCAD 2021 writes for the MTEXT of a box it has wrapped.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfMText.TryLaidSize(System.Double@,System.Double@)">
-            <summary>The width and the height of the words as the drawing's fonts lay them out, stacks as AutoCAD stacks them; false where they do not.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfMText.TryLaidSize(System.Double@,System.Double@,System.Boolean)">
+            <summary>
+            The width and the height of the words as the drawing's fonts lay them out, stacks as AutoCAD stacks them; false where
+            they do not. As the words of a table's <paramref name="cell"/> they are measured further, at the style's width factor
+            and oblique angle (see <see cref="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords)"/>).
+            </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfMText.TryLayingFont(GeometryHelper.Dxf.DxfFont@,GeometryHelper.Dxf.DxfFonts.Big@)">
-            <summary>The font, and the big font beside it, the words are laid out in; false where they are not laid out.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfMText.LayingStyle">
+            <summary>The text style the words are laid out in; null where the drawing has none of their name.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.TryLayingFont(GeometryHelper.Dxf.DxfFont@,GeometryHelper.Dxf.DxfFonts.Big@,System.Boolean)">
+            <summary>
+            The font, and the big font beside it, the words are laid out in; false where they are not laid out. A style of a width
+            factor other than 1 or an oblique angle lays out the words of a table's <paramref name="cell"/> alone.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfMText.Rotation">
             <summary>
@@ -108448,6 +108727,31 @@
             cell changed.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.CarryKindLines(System.Boolean)">
+            <summary>
+            Gives every cell the table's own lines of its rows, as AutoCAD 2021 holds them: reading a DXF of the table's lines
+            alone, it draws them on the first row of each kind only, so that a data row further down lost them. A cell's left or
+            right is the rows' left, right or line between the columns; its top or bottom is the rows' top at the table's top,
+            their bottom at its bottom, and between two rows the upper one's bottom, else the lower one's top, a header's before
+            either (the lines inside a kind of rows are none of a cell's). An edge is given the colour, the lineweight and the
+            showing together, each the line's own or else the style's, as the cells of AutoCAD's tables hold them: a setter of a
+            kind of rows moves only the edges that hold a colour and a lineweight, and a showing it can tell, so that lines
+            given by halves stayed as they were after the drawing was opened again. A line between the columns is given no
+            showing: AutoCAD 2021 draws it whatever the table says of it. What a cell, or the cell beside it, holds of its own
+            stays; an edge a cell holds is given the colour and lineweight it lacks, and a showing only to hide it. Whether a
+            cell lacks one; they are given only where <paramref name="write"/> is true, in a copy of the drawing made to be
+            saved. A table with a TABLECONTENT is left as it is.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.CarryShownWeights(System.Boolean)">
+            <summary>
+            Gives each cell that shows its bottom or left line, and gives it no lineweight, the lineweight the line has: the
+            table's own for its kind of row, else the style's. A drawing before R2007 tells of such a line by its lineweight
+            alone, which the conversion then gives by block, so that a line of a style 0.50 wide was drawn by block in R2000.
+            Whether a cell lacks one; they are given only where <paramref name="write"/> is true, in a copy of the drawing
+            made to be saved.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.Now(GeometryHelper.Dxf.DxfTable.ICells,System.Collections.Generic.Dictionary{System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}},System.Int32,System.Int32)">
             <summary>A cell as it stands in the edit: its groups changed so far, else the record's.</summary>
         </member>
@@ -108890,7 +109194,8 @@
             Initializes a table in no file, as AutoCAD's <c>new Table()</c> given its <c>Position</c> and <c>SetSize</c>: rows of
             one height and columns of one width, every cell an empty text cell that takes its look from the table style, to be
             added to a drawing by <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AppendEntity(GeometryHelper.Dxf.DxfEntity)"/>. Added, it names the drawing's current
-            table style (<see cref="P:GeometryHelper.Dxf.DxfDatabase.Tablestyle"/>, where the drawing has it), its first row is merged across the table
+            table style (<see cref="P:GeometryHelper.Dxf.DxfDatabase.Tablestyle"/>, else Standard, which a drawing of neither is given), its first row
+            is merged across the table
             as AutoCAD's title is, and it is drawn in a new anonymous block (<c>*T1</c> and on) by
             <see cref="M:GeometryHelper.Dxf.DxfTable.RecomputeTableBlock"/>: <c>new DxfTable(new GeoPoint3(0, 0, 0), 6, 5, 9, 63.5)</c> is a table 317.5 wide
             and 54 high, its top left at the origin, its title, header and four rows of data in five columns.
@@ -108936,7 +109241,11 @@
             (<see cref="P:GeometryHelper.Dxf.DxfDatabase.FontSearchPath"/>) measure the words: the words of a cell wrapped in its width less its
             margins and turned, or its block at its scale, and the margins above and below; a row never less than one line,
             four thirds of the text height, of its first cell; a block of merged cells across rows raises them in proportion
-            to their heights. A row is never lowered. In a cell 30 wide with text 4.5 high and margins 0.06, eight words that
+            to their heights. A row is never lowered. Words turned a quarter are wrapped in their cell's height and widen their
+            column to hold their lines, as AutoCAD 2021 does ("alpha beta" of txt.shx 4.5 high turned a quarter in a row of 9
+            widens a column of 9.12 to 34.62), and words turned otherwise ask both. The words are measured at their text style's
+            width factor and oblique angle, their codes of height, width, tabs, fonts and stacks among them, a word longer than
+            the cell broken between its letters. In a cell 30 wide with text 4.5 high and margins 0.06, eight words that
             wrap to eight lines raise a row of 9 to 57.12. A table of 100 rows of 20 columns is drawn in some tens of
             milliseconds.
             </remarks>
@@ -108959,6 +109268,15 @@
             its <c>*T</c> block (groups 2 and 343), current table style (342), and <c>ACAD_TABLE</c> class entry, and downgrades
             version-280 and post-R2004 cell groups when appending into an older drawing. A copy into a drawing of the same or
             newer version keeps its bytes as copied.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.NameAStyle(GeometryHelper.Dxf.DxfDatabase)">
+            <summary>Names in the table's 342 the style a new table of its drawing takes.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.StyleForNew(GeometryHelper.Dxf.DxfDatabase)">
+            <summary>
+            The table style a new table takes: the current one, else Standard, which a drawing of neither is given, as AutoCAD
+            always has one: a table in a DWG that names no style crashed AutoCAD 2021 as it was read.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.Head(GeometryHelper.Dxf.DxfDimGroups)">
@@ -108987,7 +109305,7 @@
             <param name="row">The row of the cell whose words are left out.</param>
             <param name="column">The column of the cell whose words are left out.</param>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.Picture(System.Collections.Generic.IReadOnlyList{System.Double},System.Int32,System.Int32,System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Dxf.DxfEntity}},System.Collections.Generic.List{GeometryHelper.Dxf.DxfTable.RowAsk})">
+        <member name="M:GeometryHelper.Dxf.DxfTable.Picture(System.Collections.Generic.IReadOnlyList{System.Double},System.Int32,System.Int32,System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Dxf.DxfEntity}},System.Collections.Generic.List{GeometryHelper.Dxf.DxfTable.RowAsk},System.Collections.Generic.List{GeometryHelper.Dxf.DxfTable.RowAsk},System.Collections.Generic.List{GeometryHelper.Dxf.DxfTable.RowAsk})">
             <summary>
             The entities the table is drawn with, in no file, in the system of the block placed at the table's point: fills, then
             lines, then texts and blocks; where heights are given, with those for the rows', and with the words of the cell
@@ -111294,6 +111612,16 @@
             does not throw. Silhouettes, which AutoCAD draws by the view (<c>DISPSILH</c>), are not among them.
             </para>
             </remarks>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfUnknownEntity.GeometricExtents">
+            <summary>
+            Gets the box the entity's shapes fill, as AutoCAD's <c>GeometricExtents</c>: of a REGION, a 3DSOLID, a BODY or a
+            surface the box of its faces (<see cref="P:GeometryHelper.Dxf.DxfWireframe.Extents"/>), read from its ACIS data and kept while the file
+            is not changed; a box 10 by 20 by 30 about the origin gives (-5, -10, -15) to (5, 10, 15). A face on a spline counts by
+            its control points, so that a spline sweep, a loft or a helix sweep may differ from AutoCAD's. An entity of another type,
+            and one whose data is not read, gives what the shapes of <see cref="M:GeometryHelper.Dxf.DxfEntity.GetGeometry"/> reach.
+            </summary>
+            <exception cref="T:System.InvalidOperationException">Thrown when the entity has no shape the library reads.</exception>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfVertex">
             <summary>
