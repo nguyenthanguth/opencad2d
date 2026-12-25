@@ -727,10 +727,8 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                viewports =
-                    viewports
-                    ?? copy
-                        .Layouts.Where(l => l.BlockTableRecord != null)
+                viewports = viewports
+                    ?? copy.Layouts.Where(l => l.BlockTableRecord != null)
                         .SelectMany(l => l.BlockTableRecord.OfType<DxfViewport>())
                         .ToList();
                 DxfViewport Find(string handle) =>
