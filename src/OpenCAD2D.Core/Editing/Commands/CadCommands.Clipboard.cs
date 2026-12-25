@@ -75,13 +75,14 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The objects of a drawing copied as the clipboard holds them: a DXF of the drawing's version with copies of them and
-        /// what they need, its base point the point given or the lower left corner of their extents, and the words of the
-        /// TEXTs and MTEXTs among them as plain text, one a line.
+        /// what they need, its base point the point given or the lower left corner of their extents, at the height given, and the
+        /// words of the TEXTs and MTEXTs among them as plain text, one a line.
         /// </summary>
         internal static CadClipboardData CopyToClipboard(
             CadDocument document,
             IReadOnlyList<string> handles,
-            GeoPoint3? basePoint
+            GeoPoint3? basePoint,
+            double baseElevation = 0.0
         )
         {
             var entities = new List<DxfEntity>();
@@ -143,8 +144,9 @@ namespace OpenCAD2D
             }
 
             document.Database.CloneWithConstraints(entities, into, null, out _);
-            // COPYCLIP's base point is at Z 0, so that a paste at no height leaves the objects at theirs.
-            fragment.Insbase = basePoint ?? (box.IsEmpty ? GeoPoint3.Origin : new GeoPoint3(box.Min.X, box.Min.Y, 0.0));
+            // COPYCLIP's base point is on the plane of the UCS, which a paste at no height takes to that of its own.
+            fragment.Insbase = basePoint
+                ?? (box.IsEmpty ? GeoPoint3.Origin : new GeoPoint3(box.Min.X, box.Min.Y, baseElevation));
             string plain = words.Count == 0 ? null : string.Join("\r\n", words);
             return new CadClipboardData(
                 fragment.ToText(),
@@ -203,7 +205,8 @@ namespace OpenCAD2D
 
             try
             {
-                data = CopyToClipboard(c.Document, copied, basePoint);
+                // The base point is on the plane of the UCS, which a paste takes to that of its own.
+                data = CopyToClipboard(c.Document, copied, basePoint, c.Session.Ucs.Origin.Z);
 
                 if (data != null)
                 {
@@ -516,16 +519,16 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            // A COPYCLIP's base point is at Z 0: at a point with no height the objects stay at theirs. A base point with a
-            // height (COPYBASE, AutoCAD's clipboard) is put at the insertion point, at the elevation if it has no height.
-            bool lifted = heightGiven || Math.Abs(basePoint.Z) > 1E-12;
+            // A base point with a height (COPYBASE, AutoCAD's clipboard) is put at the insertion point, at the elevation if that
+            // has no height. One at Z 0 is put on the plane of the UCS there, so that the objects stay at their heights above it.
+            double height = heightGiven || Math.Abs(basePoint.Z) > 1E-12 ? elevation : c.Session.Ucs.Origin.Z;
             var move =
                 mode == PasteMode.Original
                     ? new GeoVector3(0.0, 0.0, 0.0)
                     : new GeoVector3(
                         at.X - basePoint.X * unitScale,
                         at.Y - basePoint.Y * unitScale,
-                        lifted ? elevation - basePoint.Z * unitScale : 0.0
+                        height - basePoint.Z * unitScale
                     );
             bool told = c.Session.HearsDeepClone;
             var made = told ? new List<string>() : null;

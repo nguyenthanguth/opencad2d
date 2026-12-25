@@ -2996,6 +2996,8 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            // An object snap taken for one point (END typed, the Shift+right-click menu) ends with the prompt it was taken at.
+            _current.Session.SnapOverride = null;
             FollowPromptSnap();
 
             if (_deferHistory > 0 || _current.Session.IsPumpingLisp)
@@ -3066,16 +3068,14 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gives the object snaps what the prompt of the drawing shown holds for the point it asks: after a new prompt, and as
-        /// another drawing is shown, whose command may be waiting for a point.
+        /// another drawing is shown, whose command may be waiting for a point, with the snap it took for that point.
         /// </summary>
         private void FollowPromptSnap()
         {
-            // An object snap taken for one point (END typed, the Shift+right-click menu) ends with the prompt it was taken at, and
-            // so do the points acquired for tracking and the object clicked first for an apparent intersection.
+            // The points acquired for tracking and the object clicked first for an apparent intersection end with the prompt.
             // The temporary track points (TT) given for the point asked stay acquired until it is given.
-            Snap.Override = null;
-            Snap.CustomOverride = null;
-            _current.Session.SnapOverride = null;
+            Snap.Override = _current.Session.SnapOverride;
+            Snap.CustomOverride = _current.Session.CustomSnapOverride;
             Snap.ClearAcquired();
 
             // POLARMODE 1 counts the polar angles from the last segment drawn, a line of the LINE running among them.

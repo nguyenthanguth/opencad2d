@@ -147,6 +147,117 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void ASnapTypedForOnePoint_IsKeptWhileAnotherDrawingIsShown()
+        {
+            (MainViewModel model, CadDocument first, CadDocument second) = TwoDrawings();
+            model.Execute("LINE");
+            model.Execute("END");
+            Assert.Equal(CadSnapModes.Endpoint, model.Snap.Override);
+
+            Assert.True(model.ShowDocument(second));
+            Assert.Null(model.Snap.Override);
+
+            Assert.True(model.ShowDocument(first));
+            Assert.Equal(CadSnapModes.Endpoint, model.Snap.Override);
+            Assert.Equal(CadSnapModes.Endpoint, model.Session.SnapOverride);
+
+            // The point typed is taken to the end of the line near it, and the override ends with it.
+            model.Execute("9.9,0.1");
+            Assert.Null(model.Snap.Override);
+            model.Execute("10,5");
+            model.Enter();
+            DxfLine drawn = first.Database.ModelSpace.OfType<DxfLine>().Last();
+            Assert.Equal(10, drawn.StartPoint.X, 9);
+            Assert.Equal(0, drawn.StartPoint.Y, 9);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ACloseCancelled_LeavesTheCommandWaiting(bool all)
+        {
+            (MainViewModel model, CadDocument first, CadDocument second) = TwoDrawings();
+            model.Execute("LINE");
+            model.Execute("0,5");
+            model.Execute("10,5");
+            CadCommandSession session = model.Session;
+            string asked = model.Prompt;
+            Assert.True(model.ShowDocument(second));
+            model.Execute("LINE");
+            model.Execute("0,7");
+            model.Execute("10,7");
+            model.Enter();
+            int questions = 0;
+            model.AskSaveChanges = _ =>
+            {
+                questions++;
+                return CadSaveChoice.Cancel;
+            };
+            model.AskSaveAll = _ =>
+            {
+                questions++;
+                return CadSaveChoice.Cancel;
+            };
+
+            Assert.False(all ? model.CloseAllDocuments() : model.CloseDocument(first));
+
+            Assert.Equal(1, questions);
+            Assert.True(session.IsRunning);
+            Assert.True(model.ShowDocument(first));
+            Assert.Equal(asked, model.Prompt);
+            model.Execute("10,9");
+            model.Enter();
+            Assert.Equal(3, Lines(first));
+        }
+
+        [Fact]
+        public void TheAutosaveOfADrawingNotShownWhoseCommandWaits_IsOfTheDrawingBeforeTheCommand()
+        {
+            using (var folder = new TestFolder())
+            {
+                (MainViewModel model, CadDocument behind) = BehindWithALineUnderWay(
+                    folder,
+                    out CadCommandSession session
+                );
+                model.ApplySettings(new GlobalSettings { AutosaveMinutes = 5 });
+                string copy = System.IO.Path.Combine(folder.FullPath, "behind.autosave.dxf");
+
+                Assert.Contains(copy, model.Autosave());
+
+                // The line of the file, not the segment of the LINE that waits.
+                Assert.Single(CadDrawingFile.Open(copy).ModelSpace.OfType<DxfLine>());
+                Assert.Equal(2, Lines(behind));
+                Assert.True(session.IsRunning);
+                Assert.True(behind.IsInGroup);
+
+                Assert.True(model.ShowDocument(behind));
+                model.Execute("10,9");
+                model.Enter();
+                Assert.Contains(copy, model.Autosave());
+                Assert.Equal(3, CadDrawingFile.Open(copy).ModelSpace.OfType<DxfLine>().Count());
+                Assert.True(behind.Undo());
+                Assert.Equal(1, Lines(behind));
+            }
+        }
+
+        // behind.dxf of one line, a LINE under way in it with one segment drawn, and shown.dxf shown.
+        private static (MainViewModel Model, CadDocument Behind) BehindWithALineUnderWay(
+            TestFolder folder,
+            out CadCommandSession session
+        )
+        {
+            var model = new MainViewModel();
+            Assert.True(model.Open(folder.Write("behind.dxf", DrawingWithLine("behind.dxf").Database)));
+            CadDocument behind = model.Document;
+            model.Execute("LINE");
+            model.Execute("0,7");
+            model.Execute("10,7");
+            session = model.Session;
+            Assert.True(model.Open(folder.Write("shown.dxf", DrawingWithLine("shown.dxf").Database)));
+            return (model, behind);
+        }
+
+        [Fact]
         public void ADrawingClosedWhileItsCommandWaits_EndsTheCommand()
         {
             (MainViewModel model, CadDocument first, CadDocument second) = TwoDrawings();

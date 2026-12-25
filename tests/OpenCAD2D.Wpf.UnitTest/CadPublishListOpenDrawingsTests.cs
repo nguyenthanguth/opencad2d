@@ -23,10 +23,20 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static int Lines(DxfDatabase database) => database.ModelSpace.OfType<DxfLine>().Count();
 
         /// <summary>Two drawings open, annex.dxf given a second line and left for site.dxf; PUBLISH adds annex.dxf to the list.</summary>
-        private static (MainViewModel Model, CadDocument Annex, CadPublishList[] List) Changed(TestFolder folder)
+        private static (MainViewModel Model, CadDocument Annex, CadPublishList[] List) Changed(
+            TestFolder folder,
+            string path = null,
+            bool locks = false
+        )
         {
-            var model = new MainViewModel();
-            Assert.True(model.Open(folder.Write("annex.dxf", Plan())));
+            // The app holds the files of its drawings, and opens one with the read-only attribute read-only.
+            var model = new MainViewModel
+            {
+                SettingsPath = Path.Combine(folder.FullPath, "settings.json"),
+                LocksFiles = locks,
+            };
+            model.AskOpenReadOnly = _ => true;
+            Assert.True(model.Open(path ?? folder.Write("annex.dxf", Plan())));
             CadDocument annex = model.Document;
             model.Execute("LINE");
             model.Execute("0,7");
@@ -97,6 +107,77 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.True(annex.IsModified);
                 Assert.Contains("You must save changes before continuing with publish.", model.History);
                 Assert.False(Written(folder));
+            }
+        }
+
+        [Fact]
+        public void AReadOnlyDrawing_IsNotAskedAbout_ItIsNamedAndPublishedAsLastSaved()
+        {
+            using (var folder = new TestFolder())
+            {
+                string path = folder.Write("annex.dxf", Plan());
+                File.SetAttributes(path, FileAttributes.ReadOnly);
+
+                try
+                {
+                    (MainViewModel model, CadDocument annex, CadPublishList[] list) = Changed(
+                        folder,
+                        path,
+                        locks: true
+                    );
+                    var asked = new List<CadDocument>();
+                    model.AskSaveChanges = document =>
+                    {
+                        asked.Add(document);
+                        return CadSaveChoice.Cancel;
+                    };
+
+                    model.Execute("PUBLISH");
+
+                    Assert.True(annex.IsReadOnly);
+                    Assert.Empty(asked);
+                    Assert.Contains(
+                        "annex.dxf is read-only and cannot be saved: its sheets are published as last saved.",
+                        model.History
+                    );
+                    Assert.Equal(1, AnnexLines(list[0], annex));
+                    Assert.True(Written(folder));
+                }
+                finally
+                {
+                    File.SetAttributes(path, FileAttributes.Normal);
+                }
+            }
+        }
+
+        [Fact]
+        public void ADrawingOfR12_IsNotAskedAbout_ItIsNamedAndPublishedAsLastSaved()
+        {
+            using (var folder = new TestFolder())
+            {
+                string path = Path.Combine(folder.FullPath, "annex.dxf");
+                File.WriteAllText(
+                    path,
+                    "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n"
+                        + "0\nLINE\n8\n0\n10\n0\n20\n0\n11\n100\n21\n50\n0\nENDSEC\n0\nEOF\n"
+                );
+                (MainViewModel model, CadDocument annex, CadPublishList[] list) = Changed(folder, path);
+                var asked = new List<CadDocument>();
+                model.AskSaveChanges = document =>
+                {
+                    asked.Add(document);
+                    return CadSaveChoice.Cancel;
+                };
+
+                model.Execute("PUBLISH");
+
+                Assert.Empty(asked);
+                Assert.Contains(
+                    "annex.dxf was opened from a DXF of R12, which a save does not write over: its sheets are published as last saved.",
+                    model.History
+                );
+                Assert.Equal(1, AnnexLines(list[0], annex));
+                Assert.True(Written(folder));
             }
         }
 

@@ -451,7 +451,10 @@ the drawing was last saved as, or AutoCAD 2018 for a drawing never saved as a DW
 copy that time, and the log says so. A DXF holds none of the objects a drawing opened from DWG keeps without reading them, such as what `vlax-ldata-put` writes, so a drawing recovered from a DXF copy is without them. The numbered copies older versions wrote (`plan.autosave1.dxf`) are not written or
 deleted any more, and the Drawing Recovery Manager still lists and opens them, after the one copy of their drawing.
 Each copy is written to a temporary file and put in the place of the last one when whole, so that a failed autosave leaves the last copy; an autosave never makes a `.bak`. A copy that could not be written (a file another program holds open and no fallback folder to write to) is said once on the command line, the drawing stays due, and the next autosave tries it again without another edit.
-The user's file itself is never written. A drawing with a command running, with a reference edited in
+The user's file itself is never written. A command may wait for hours in a drawing that is not shown: that drawing's copy
+is written as the drawing stood before the command, which goes on as it was. With `LINE` begun in `a.dxf`, one segment drawn
+and `b.dxf` shown, `a.autosave.dxf` holds `a.dxf` without the segment; it is written again at each interval until the command
+ends. A drawing with a command running in the drawing shown, with a reference edited in
 place (REFEDIT: its file would hold the working set's copies, as Save refuses), or with the Block Editor open (BEDIT: its copy
 would hold uncommitted block edits, as Save refuses; logged when skipped, and a crash during BEDIT likewise leaves any earlier
 pre-BEDIT copy untouched rather than writing uncommitted block edits) is left for the next time, without restarting the autosave
@@ -864,8 +867,9 @@ With FILEDIA 0 a command asks on the command line for the file it would show a f
 
 Each drawing keeps its own command, as in AutoCAD 2021. A command under way, or a routine of AutoLISP waiting for a point,
 stays as it is while another drawing is shown, and goes on when its drawing is shown again: `LINE` begun in `a.dxf` and left
-after its first point asks for the next point again when `a.dxf` comes back, and one `U` takes the whole line out. The other
-drawing is worked in meanwhile. Closing a drawing ends its command, shown or not.
+after its first point asks for the next point again when `a.dxf` comes back, and one `U` takes the whole line out. An object
+snap typed for that point (`END`) is still on when it comes back. The other drawing is worked in meanwhile. Closing a drawing
+ends its command, shown or not; `SAVEALL` ends the commands of the drawings it saves, as a save does.
 
 A variable that a drawing keeps (`ORTHOMODE`, `SNAPMODE`, `GRIDMODE`, `SNAPUNIT`, `GRIDUNIT`, `GRIDDISPLAY`, `SNAPBASE`,
 `SNAPANG`, `GRIDMAJOR`, `SNAPSTYL`, `SNAPISOPAIR`, `LWDISPLAY`) got or set through [Remote](remote.md) or MCP on a drawing
@@ -880,9 +884,12 @@ The script waits for the drawing it opens. Where `CLOSE` or `CLOSEALL` leaves no
 A drawing is closed by CLOSE on the command line or the x on its row in the file list. A command cannot close its own
 document while it runs, so CLOSE raises `CloseRequested` and the window closes the document once the command has ended.
 
-- A command running is ended first, as Esc would end it.
 - With changes not saved the window asks "Save changes to plan.dxf?", and Save saves it (asking where, for a drawing with no
   file), Don't save closes it, and Cancel keeps it open. A save that fails keeps it open too.
+- A command running or waiting in the drawing is ended once the answer is not Cancel, as Esc would end it. Cancel, of one
+  drawing or of Close All, leaves every command as it was. A save ends the command of the drawing it writes: a drawing that
+  cannot be written at all (read-only) keeps its command, and one whose Save As is cancelled, or whose file the disk refuses,
+  has lost it, as after Ctrl+S. Close All that stops at such a save leaves the commands of the drawings not saved yet.
 - The command line of the drawing lets its plugins go, and the extensions are told it is closed.
 - The file stays in the file list where it is on disk; the next drawing open is shown, or the start screen where none is left.
 - Closing the window asks once, for all the drawings not saved. Where it goes on, each drawing is let go as CLOSE lets it go:
@@ -893,7 +900,7 @@ document while it runs, so CLOSE raises `CloseRequested` and the window closes t
   already wait for it); if Windows ends the session (logoff, shutdown or restart) meanwhile, OpenCAD2D asks whether to wait for the
   publish to finish, cancel it, or keep open.
 
-CLOSEALL closes every drawing the window has open, as Close All Drawings of the file list does: the commands running are ended, and
+CLOSEALL closes every drawing the window has open, as Close All Drawings of the file list does:
 where drawings have changes not saved the window asks once for all of them (one asked alone gets its own question). Save
 saves each in turn, Don't save closes them as they are, and Cancel, or a save that fails, closes none. SAVEALL saves every open
 drawing that has changes, each to its file in the order of the files (a drawing with no file asks its Save As), leaves the drawing that
@@ -1127,7 +1134,7 @@ drawing area (the place it takes is shown in blue) and it docks there, unless Ct
 
 - **Floating**, it is one bar: the grip, the close cross, the wrench (Customize), the input and the arrow of the history.
   It is 500 px wide the first time, stays inside the drawing area when the window gets smaller and is never narrower than
-  260 px; drag its right edge for the width. At rest it is 15 % see-through, and whole with the pointer on it or the
+  260 px, or than the drawing area where that is narrower; drag its right edge for the width. At rest it is 15 % see-through, and whole with the pointer on it or the
   caret in it. Crosshair, picks and window selection go on beside it; dynamic input and the text editors are drawn over it.
   The box says "Type a command" only while nothing is asked, floating or docked.
 - The **last lines** written stand above the bar, see-through, as many as `CLIPROMPTLINES` says (3 by default, 0 to 50),

@@ -76,7 +76,7 @@ namespace OpenCAD2D.Wpf
         /// A sheet of another open drawing is plotted from its file, so one with changes not saved is asked about first, as
         /// AutoCAD 2021 does ("You must save changes before continuing with publish. Save changes to plan.dxf?"): saved, its
         /// sheets are of the saved file; not saved, nothing is published. A script, or a window that cannot ask, publishes the
-        /// file as last saved and says so.
+        /// file as last saved and says so, and so does one that no save can write (read-only, or a DXF of R12), naming it.
         /// </summary>
         /// <returns>Whether the publish goes on.</returns>
         private bool SavedBeforePublish(CadCommandSession session, CadPublishList list)
@@ -95,6 +95,19 @@ namespace OpenCAD2D.Wpf
 
             foreach (KnownFile file in changed)
             {
+                // A save cannot write the file of a drawing opened read-only, or brought up from R12: it is not asked about.
+                file.Document.CheckHold();
+                string cannot =
+                    file.Document.IsReadOnly ? " is read-only and cannot be saved"
+                    : file.Document.NeedsSaveAs ? " was opened from a DXF of R12, which a save does not write over"
+                    : null;
+
+                if (cannot != null)
+                {
+                    Say(file.Name + cannot + ": its sheets are published as last saved.");
+                    continue;
+                }
+
                 if (AskSaveChanges == null || (session?.IsScriptRunning ?? false))
                 {
                     // Sheets of the open drawing itself are plotted as it stands; those read from its file are not.

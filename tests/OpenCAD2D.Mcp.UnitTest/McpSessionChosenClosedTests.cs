@@ -30,6 +30,10 @@ namespace OpenCAD2D.Mcp.UnitTest
                 client.Documents.Single(d => d.Name == Path.GetFileName(chosen)).Close(discard: true);
             }
 
+            // Asking how the server stands says it too, and leaves the refusal for the tool that would change something.
+            JsonNode status = await harness.CallAsync("server_status");
+            Assert.Contains("was closed", (string)status["problem"]);
+
             string refused = await harness.FailAsync(
                 "add_line",
                 ("start", new[] { 0.0, 0.0 }),

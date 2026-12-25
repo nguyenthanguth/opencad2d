@@ -107,7 +107,8 @@ is the one the user has active (or the one `open_drawing` or `new_drawing` opene
 several running apps, otherwise the one activated last is used. The app is looked for when the first tool is called, so the
 server may be started before the app is. A drawing chosen by `open_drawing` or `new_drawing` and then closed in the app is
 not replaced without a word: the next tool call is refused, naming the drawing that was closed and the one shown, and does
-nothing; the call after it works on the drawing shown. When the app is closed and started again (a new process, a new pipe), the next tool
+nothing; the call after it works on the drawing shown. `server_status` says the same in its `problem` and leaves the
+refusal for that call. When the app is closed and started again (a new process, a new pipe), the next tool
 call finds that the process it worked with is gone and looks for the app once more. It does not go on with the new app
 unannounced, as the drawing it chose is not there and the new app's active drawing is another one: that call is refused with
 "OpenCAD2D was restarted ... open it again with open_drawing", and the next call works with the new app. An app that refuses a
