@@ -427,8 +427,6 @@ namespace OpenCAD2D
                 {
                     if (dxfOptions != null && dxfOptions.NeedsProcessing)
                     {
-                        byte[] raw;
-
                         using (var buffer = new MemoryStream())
                         {
                             if (version == null)
@@ -441,28 +439,28 @@ namespace OpenCAD2D
                                 said = database.Save(buffer, version);
                             }
 
-                            raw = buffer.ToArray();
-                        }
+                            // What was saved is looked through and written where it lies; a copy is made only to change it.
+                            bool needsTransform =
+                                dxfOptions.Binary
+                                || dxfOptions.Precision < 16
+                                || dxfOptions.SelectedHandles != null
+                                || (
+                                    !dxfOptions.Preview
+                                    && Holds(buffer.GetBuffer(), (int)buffer.Length, "THUMBNAILIMAGE")
+                                );
 
-                        bool needsTransform =
-                            dxfOptions.Binary
-                            || dxfOptions.Precision < 16
-                            || dxfOptions.SelectedHandles != null
-                            || (
-                                !dxfOptions.Preview
-                                && Encoding.ASCII.GetString(raw).IndexOf("THUMBNAILIMAGE", StringComparison.Ordinal)
-                                    >= 0
-                            );
-
-                        using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
-                        {
-                            if (needsTransform)
+                            using (
+                                var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None)
+                            )
                             {
-                                dxfOptions.WriteTransformed(raw, version ?? database.Version, file);
-                            }
-                            else
-                            {
-                                file.Write(raw, 0, raw.Length);
+                                if (needsTransform)
+                                {
+                                    dxfOptions.WriteTransformed(buffer.ToArray(), version ?? database.Version, file);
+                                }
+                                else
+                                {
+                                    buffer.WriteTo(file);
+                                }
                             }
                         }
 
@@ -493,6 +491,31 @@ namespace OpenCAD2D
             }
 
             return said;
+        }
+
+        // Whether the first bytes of an array, as many as given, hold the letters of a word of ASCII.
+        private static bool Holds(byte[] bytes, int length, string word)
+        {
+            for (
+                int at = Array.IndexOf(bytes, (byte)word[0], 0, length);
+                at >= 0 && at + word.Length <= length;
+                at = Array.IndexOf(bytes, (byte)word[0], at + 1, length - at - 1)
+            )
+            {
+                int same = 1;
+
+                while (same < word.Length && bytes[at + same] == word[same])
+                {
+                    same++;
+                }
+
+                if (same == word.Length)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // What a save of the drawing as it stands put in that AutoCAD needs: a save to a version says it in its result.

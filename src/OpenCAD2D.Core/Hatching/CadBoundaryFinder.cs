@@ -305,6 +305,18 @@ namespace OpenCAD2D
                 }
             }
 
+            // No face of the plain geometry is round the point, and there are many INSERTs: the ones nearest the point are tried
+            // first, so that a point inside a block among 20 000 does not expand them all.
+            if (outer == null && !scene.Reused && gap <= tol && deferredInserts.Count >= NearInserts * 4)
+            {
+                outer = NearOuter(scene, point, textEntities != null, out List<Cycle> near);
+
+                if (outer != null)
+                {
+                    cycles = near;
+                }
+            }
+
             if (hasDeferred && !outerFromCurve)
             {
                 if (outer != null)
@@ -412,6 +424,8 @@ namespace OpenCAD2D
                 {
                     int alreadyCutPrefix = runPass1 ? plainRaws.Count : 0;
 
+                    // The words of the blocks are made once an outer loop is found, and only those near it: a point on no area
+                    // makes none (20 000 blocks that each hold a dimension).
                     if (deferredInserts.Count > 0)
                     {
                         AppendInserts(
@@ -422,9 +436,10 @@ namespace OpenCAD2D
                             tol,
                             plainRaws,
                             curves,
-                            textEntities,
                             null,
-                            blockBoxCache
+                            null,
+                            blockBoxCache,
+                            textEntities != null
                         );
                     }
 
@@ -440,6 +455,24 @@ namespace OpenCAD2D
                         fullGraph.Build(plainRaws, gap, pixel, alreadyCutPrefix, pass1AlongX);
                         cycles = fullGraph.Trace();
                         outer = SmallestOuter(cycles, point, tol);
+                    }
+
+                    if (outer != null && textEntities != null && deferredInserts.Count > 0)
+                    {
+                        DisplayBox box = OutlineBox(outer.Outline);
+                        box = box.Inflate(expand);
+                        AppendInserts(
+                            deferredInserts.Where(i => InsertMayOverlapBox(i, box, tol, blockBoxCache)).ToList(),
+                            hidden,
+                            within,
+                            tolerance,
+                            tol,
+                            new List<Raw>(),
+                            new List<CurveSource>(),
+                            textEntities,
+                            box,
+                            blockBoxCache
+                        );
                     }
                 }
             }
@@ -2753,7 +2786,8 @@ namespace OpenCAD2D
             int depth,
             CadBlockPath path,
             List<DxfEntity> into,
-            PartCull cull = null
+            PartCull cull = null,
+            bool words = true
         )
         {
             // A block that holds an INSERT of itself, as a damaged file can, is expanded once: the INSERT that closes the loop adds nothing.
@@ -2797,6 +2831,11 @@ namespace OpenCAD2D
                 // the words of its dimensions are left out.
                 if (child is DxfDimension dimension)
                 {
+                    if (!words)
+                    {
+                        continue;
+                    }
+
                     foreach (
                         DxfEntity word in insert is DxfMInsertBlock ? Enumerable.Empty<DxfEntity>() : WordsOf(dimension)
                     )
@@ -2811,7 +2850,7 @@ namespace OpenCAD2D
 
                 if (child is DxfBlockReference nested)
                 {
-                    ExpandBlock(nested, hidden, depth + 1, within, into, cull);
+                    ExpandBlock(nested, hidden, depth + 1, within, into, cull, words);
                 }
                 else
                 {
@@ -3225,10 +3264,19 @@ namespace OpenCAD2D
             BlockBoxCache cache
         )
         {
+            int state = PlacedInsertBox(insert, cache, out DisplayBox placed);
+            return state == 2 || (state == 1 && Reaches(placed, box, tol));
+        }
+
+        /// <summary>The box an INSERT may bound a hatch with, placed; state 0 where it bounds nothing, 2 where no box is known, 1 with the box otherwise.</summary>
+        private static int PlacedInsertBox(DxfBlockReference insert, BlockBoxCache cache, out DisplayBox placed)
+        {
+            placed = DisplayBox.Empty;
+
             if (insert is DxfMInsertBlock)
             {
                 // MINSERT arrays are uncommon; compute conservative array bounds or fall through to ExpandBlock.
-                return true;
+                return 2;
             }
 
             bool read = insert.TryReadForDisplay(out DxfBlockReference.DisplayRead placing);
@@ -3236,7 +3284,7 @@ namespace OpenCAD2D
 
             if (block == null)
             {
-                return false;
+                return 0;
             }
 
             double a;
@@ -3270,17 +3318,12 @@ namespace OpenCAD2D
             // dimensions and lines is the box of its lines.
             BlockBoxEntry local = GetBlockLocalBox(block, 0, cache, SimilarPlacing(a, b, c, d) && FlatInsert(insert));
 
-            if (local.State == 0)
+            if (local.State == 1)
             {
-                return false;
+                placed = PlacedBox(local.Box, a, b, c, d, tx, ty);
             }
 
-            if (local.State == 2)
-            {
-                return true;
-            }
-
-            return Reaches(PlacedBox(local.Box, a, b, c, d, tx, ty), box, tol);
+            return local.State;
         }
 
         private static BlockBoxEntry GetBlockLocalBox(
@@ -3375,6 +3418,20 @@ namespace OpenCAD2D
             {
                 case DxfLine line:
                     return new BlockBoxEntry(1, LineBox(line.StartPoint, line.EndPoint));
+                case DxfWipeout wipeout:
+                    // The corners its sides are made of (RingsOf): without a box of its own a block that holds one is near every point.
+                    List<GeoPoint3> corners = CadGrips.WipeoutCorners(wipeout, out _);
+                    return corners.Count == 0
+                        ? new BlockBoxEntry(0, DisplayBox.Empty)
+                        : new BlockBoxEntry(
+                            1,
+                            new DisplayBox(
+                                corners.Min(c => c.X),
+                                corners.Min(c => c.Y),
+                                corners.Max(c => c.X),
+                                corners.Max(c => c.Y)
+                            )
+                        );
                 case DxfCircle circle:
                     return new BlockBoxEntry(
                         1,
@@ -3643,6 +3700,144 @@ namespace OpenCAD2D
             return outer;
         }
 
+        // The INSERTs of the first try round a point; each try after it takes sixteen times as many.
+        private const int NearInserts = 64;
+
+        /// <summary>
+        /// The smallest face round a point traced from the objects near it: the INSERTs and plain edges whose boxes reach a
+        /// square round the point, the square wider at each try. A face found wholly inside its square is the face of the whole
+        /// drawing, as nothing left out reaches into the square. Null where the tries would take half of the INSERTs or more.
+        /// Only for a search that closes no gaps, as a gap may be closed by an end far from the face. (A point in a square of
+        /// 10 among 20 000 blocks expands 64 of them.)
+        /// </summary>
+        private static Cycle NearOuter(Scene scene, GeoPoint2 point, bool words, out List<Cycle> cycles)
+        {
+            List<DxfBlockReference> inserts = scene.DeferredInserts;
+            double tol = scene.Tol;
+            var reach = new double[inserts.Count];
+
+            for (int i = 0; i < reach.Length; i++)
+            {
+                int state = PlacedInsertBox(inserts[i], scene.BlockBoxCache, out DisplayBox box);
+
+                reach[i] =
+                    state == 0 ? double.PositiveInfinity
+                    : state == 2 || !box.IsFinite ? 0.0
+                    : Math.Max(
+                        0.0,
+                        Math.Max(
+                            Math.Max(box.MinX - point.X, point.X - box.MaxX),
+                            Math.Max(box.MinY - point.Y, point.Y - box.MaxY)
+                        )
+                    );
+            }
+
+            var sorted = (double[])reach.Clone();
+            Array.Sort(sorted);
+
+            for (int count = NearInserts; count < inserts.Count / 2; count *= 16)
+            {
+                double half = sorted[count - 1] + 2.0 * tol;
+
+                if (double.IsPositiveInfinity(half))
+                {
+                    break;
+                }
+
+                var square = new DisplayBox(point.X - half, point.Y - half, point.X + half, point.Y + half);
+                var near = new List<DxfBlockReference>(count);
+
+                for (int i = 0; i < reach.Length; i++)
+                {
+                    if (reach[i] <= half + tol)
+                    {
+                        near.Add(inserts[i]);
+                    }
+                }
+
+                // Blocks of no known box, as one that holds a RAY, are all near every point: the whole drawing is then traced once.
+                if (near.Count >= inserts.Count / 2)
+                {
+                    break;
+                }
+
+                var raws = new List<Raw>();
+
+                foreach (Raw raw in scene.PlainRaws)
+                {
+                    if (
+                        !(
+                            raw.MaxX < square.MinX - tol
+                            || raw.MinX > square.MaxX + tol
+                            || raw.MaxY < square.MinY - tol
+                            || raw.MinY > square.MaxY + tol
+                        )
+                    )
+                    {
+                        raws.Add(
+                            new Raw(raw.Start, raw.End, raw.Bulge, raw.Source)
+                            {
+                                FarStart = raw.FarStart,
+                                FarEnd = raw.FarEnd,
+                            }
+                        );
+                    }
+                }
+
+                var curves = scene
+                    .Curves.Where(c =>
+                        !(
+                            c.MaxX < square.MinX - tol
+                            || c.MinX > square.MaxX + tol
+                            || c.MaxY < square.MinY - tol
+                            || c.MinY > square.MaxY + tol
+                        )
+                    )
+                    .ToList();
+
+                AppendInserts(
+                    near,
+                    scene.Hidden,
+                    scene.Within,
+                    scene.Tolerance,
+                    tol,
+                    raws,
+                    curves,
+                    words ? new List<(DxfEntity Entity, string Source)>() : null,
+                    null,
+                    scene.BlockBoxCache
+                );
+
+                if (curves.Count > 0)
+                {
+                    EmitCurveRaws(curves, raws, scene.Tolerance, tol);
+                }
+
+                var graph = new Graph(tol);
+                graph.Build(raws, scene.Gap, scene.Pixel);
+                cycles = graph.Trace();
+                Cycle outer = SmallestOuter(cycles, point, tol);
+
+                if (outer != null)
+                {
+                    DisplayBox found = OutlineBox(outer.Outline);
+
+                    if (
+                        found.MinX - tol >= square.MinX
+                        && found.MaxX + tol <= square.MaxX
+                        && found.MinY - tol >= square.MinY
+                        && found.MaxY + tol <= square.MaxY
+                    )
+                    {
+                        return outer;
+                    }
+                }
+            }
+
+            cycles = null;
+            return null;
+        }
+
         private static void AppendInserts(
             List<DxfBlockReference> inserts,
             HashSet<string> hidden,
@@ -3653,7 +3848,8 @@ namespace OpenCAD2D
             List<CurveSource> curves,
             List<(DxfEntity Entity, string Source)> textEntities,
             DisplayBox? search,
-            BlockBoxCache blockBoxCache
+            BlockBoxCache blockBoxCache,
+            bool wordsShow = false
         )
         {
             bool hasWithin = within.HasValue && within.Value.Width > 0.0 && within.Value.Height > 0.0;
@@ -3673,7 +3869,7 @@ namespace OpenCAD2D
                 int textsBefore = textEntities?.Count ?? 0;
 
                 var children = new List<DxfEntity>();
-                ExpandBlock(insert, hidden, 0, null, children, cull);
+                ExpandBlock(insert, hidden, 0, null, children, cull, textEntities != null);
 
                 foreach (DxfEntity child in children)
                 {
@@ -3736,6 +3932,14 @@ namespace OpenCAD2D
                         {
                             shown = CoarseTextMayOverlapBox(textEntities[i].Entity, box, tol);
                         }
+                    }
+
+                    // Words left for later still show the block they are of, as if they had been made.
+                    if (!shown && wordsShow && (raws.Count > before || curves.Count > curvesBefore))
+                    {
+                        var made = new List<DxfEntity>();
+                        ExpandBlock(insert, hidden, 0, null, made, cull);
+                        shown = made.Any(c => IsWords(c) && WordsIn(c).Any(w => CoarseTextMayOverlapBox(w, box, tol)));
                     }
 
                     if (!shown)
@@ -6414,6 +6618,12 @@ namespace OpenCAD2D
                     return;
                 }
 
+                // The boxes of RAYs and XLINEs all overlap: two straight edges one wholly to one side of the other meet nowhere.
+                if (!a.IsArc && !b.IsArc && (Beside(a, b) || Beside(b, a)))
+                {
+                    return;
+                }
+
                 foreach (GeoPoint2 point in a.Edge.GetIntersections(b.Edge, tolerance))
                 {
                     AddCut(a, point);
@@ -6427,6 +6637,37 @@ namespace OpenCAD2D
                 AddCut(b, a.End);
             }
 
+            /// <summary>
+            /// Whether both ends of a straight edge lie further than the tolerance to the same side of the line of another, so
+            /// that no point of the one comes within the tolerance of the other. The margin grows with the distance, as the
+            /// rounding does: an end 1E9 away on a RAY is taken as beside only past 0.001.
+            /// </summary>
+            private bool Beside(Raw line, Raw other)
+            {
+                double dx = line.End.X - line.Start.X;
+                double dy = line.End.Y - line.Start.Y;
+                double length = Math.Sqrt(dx * dx + dy * dy);
+
+                if (!(length > _tol))
+                {
+                    return false;
+                }
+
+                int first = Side(other.Start);
+                return first != 0 && Side(other.End) == first;
+
+                int Side(GeoPoint2 point)
+                {
+                    double x = point.X - line.Start.X;
+                    double y = point.Y - line.Start.Y;
+                    double distance = (dx * y - dy * x) / length;
+                    double margin = _tol + 1E-12 * (Math.Abs(x) + Math.Abs(y));
+                    return distance > margin ? 1
+                        : distance < -margin ? -1
+                        : 0;
+                }
+            }
+
             /// <summary>Cuts every pair of edges where they cross or one ends on the other, the pairs found by a sweep along the axis that gives the fewer.</summary>
             private void Cut(List<Raw> raws, bool alongX)
             {
@@ -6435,6 +6676,13 @@ namespace OpenCAD2D
                 int[] order = Enumerable.Range(0, raws.Count).OrderBy(i => low(raws[i])).ThenBy(i => i).ToArray();
                 var tolerance = new Tolerance(_tol, 1E-9);
 
+                // The boxes of many RAYs and XLINEs all overlap, so those are not swept over one another (Endless).
+                if (raws.Count(IsEndless) >= ManyEndless)
+                {
+                    CutEndless(raws, order, low, high, tolerance);
+                    return;
+                }
+
                 for (int i = 0; i < order.Length; i++)
                 {
                     Raw a = raws[order[i]];
@@ -6442,6 +6690,144 @@ namespace OpenCAD2D
                     for (int j = i + 1; j < order.Length && low(raws[order[j]]) <= high(a) + _tol; j++)
                     {
                         CutPair(a, raws[order[j]], tolerance);
+                    }
+                }
+            }
+
+            // The least RAYs and XLINEs that are cut apart from the other edges.
+            private const int ManyEndless = 64;
+
+            // The angle within which two endless edges are taken as of one direction, and the distance apart past which two of one
+            // direction cannot meet: over 2E9, as long as two edges of 1E9 run, an angle of 1E-9 moves them 2 apart.
+            private const double SameDirection = 1E-9;
+            private const double ApartEndless = 4.0;
+
+            private static bool IsEndless(Raw raw) => raw.FarStart || raw.FarEnd;
+
+            /// <summary>
+            /// As <see cref="Cut"/> with many endless edges: those of one direction meet only where they lie within
+            /// <see cref="ApartEndless"/> of one another across it, so they are found by their place across it and not by their
+            /// boxes, which all overlap. The pairs cut are those a sweep over all would cut, each the same way round. (RAYs in
+            /// 20 000 blocks placed alike are cut against their collinear ones alone.)
+            /// </summary>
+            private void CutEndless(
+                List<Raw> raws,
+                int[] order,
+                Func<Raw, double> low,
+                Func<Raw, double> high,
+                Tolerance tolerance
+            )
+            {
+                var rank = new int[raws.Count];
+
+                for (int i = 0; i < order.Length; i++)
+                {
+                    rank[order[i]] = i;
+                }
+
+                // The other edges among themselves, swept as before.
+                int[] others = order.Where(i => !IsEndless(raws[i])).ToArray();
+
+                for (int i = 0; i < others.Length; i++)
+                {
+                    Raw a = raws[others[i]];
+
+                    for (int j = i + 1; j < others.Length && low(raws[others[j]]) <= high(a) + _tol; j++)
+                    {
+                        CutPair(a, raws[others[j]], tolerance);
+                    }
+                }
+
+                var directions = new Dictionary<long, List<int>>();
+                var keys = new List<long>();
+
+                for (int i = 0; i < order.Length; i++)
+                {
+                    Raw raw = raws[order[i]];
+
+                    if (IsEndless(raw))
+                    {
+                        double angle = Math.Atan2(raw.End.Y - raw.Start.Y, raw.End.X - raw.Start.X);
+                        long key = (long)Math.Round((angle < 0.0 ? angle + Math.PI : angle) / SameDirection);
+
+                        if (!directions.TryGetValue(key, out List<int> list))
+                        {
+                            directions.Add(key, list = new List<int>());
+                            keys.Add(key);
+                        }
+
+                        list.Add(order[i]);
+                    }
+                }
+
+                var groups = new List<(double X, double Y, double[] Across, int[] Index)>(keys.Count);
+
+                foreach (long key in keys)
+                {
+                    double x = -Math.Sin(key * SameDirection);
+                    double y = Math.Cos(key * SameDirection);
+                    int[] index = directions[key].ToArray();
+                    double[] across = index.Select(i => x * raws[i].Start.X + y * raws[i].Start.Y).ToArray();
+                    Array.Sort(across, index);
+                    groups.Add((x, y, across, index));
+                }
+
+                void Pair(int i, int j)
+                {
+                    if (rank[i] < rank[j])
+                    {
+                        CutPair(raws[i], raws[j], tolerance);
+                    }
+                    else
+                    {
+                        CutPair(raws[j], raws[i], tolerance);
+                    }
+                }
+
+                for (int g = 0; g < groups.Count; g++)
+                {
+                    (double x, double y, double[] across, int[] index) = groups[g];
+
+                    // Of one direction, those close across it.
+                    for (int i = 0; i < index.Length; i++)
+                    {
+                        for (int j = i + 1; j < index.Length && across[j] - across[i] <= ApartEndless + _tol; j++)
+                        {
+                            Pair(index[i], index[j]);
+                        }
+                    }
+
+                    // Of another direction, every one, as they cross.
+                    for (int h = g + 1; h < groups.Count; h++)
+                    {
+                        foreach (int i in index)
+                        {
+                            foreach (int j in groups[h].Index)
+                            {
+                                Pair(i, j);
+                            }
+                        }
+                    }
+
+                    // The other edges, those that come close across it (an arc by its box).
+                    foreach (int k in others)
+                    {
+                        Raw other = raws[k];
+                        double from =
+                            Math.Min(x * other.MinX, x * other.MaxX) + Math.Min(y * other.MinY, y * other.MaxY);
+                        double to = Math.Max(x * other.MinX, x * other.MaxX) + Math.Max(y * other.MinY, y * other.MaxY);
+                        int at = Array.BinarySearch(across, from - ApartEndless - _tol);
+                        at = at < 0 ? ~at : at;
+
+                        while (at > 0 && across[at - 1] >= from - ApartEndless - _tol)
+                        {
+                            at--;
+                        }
+
+                        for (; at < across.Length && across[at] <= to + ApartEndless + _tol; at++)
+                        {
+                            Pair(index[at], k);
+                        }
                     }
                 }
             }
@@ -6457,53 +6843,54 @@ namespace OpenCAD2D
             }
 
             /// <summary>
-            /// Whether the sweep along X meets no more pairs than the one along Y. Both are counted together up to a growing most,
-            /// so that a long thin chain, whose boxes all overlap along the one axis (N squared pairs) and hardly at all along the
-            /// other, is told apart after about N pairs and not N squared.
+            /// Whether the sweep along X meets no more pairs than the one along Y. The pairs are counted over every edge, RAYs and
+            /// XLINEs too: the axis says which edge of a pair is cut against the other, and with it the last digits of a corner.
             /// </summary>
-            private bool SweepsAlongX(List<Raw> raws)
-            {
-                var across = new Sweep(raws, true);
-                var up = new Sweep(raws, false);
+            private bool SweepsAlongX(List<Raw> raws) =>
+                new Sweep(raws, true).Pairs(_tol) <= new Sweep(raws, false).Pairs(_tol);
 
-                for (long most = 1024; ; most *= 8)
-                {
-                    long x = across.Pairs(most, _tol);
-                    long y = up.Pairs(most, _tol);
-
-                    // One counted whole below the most is not more than the other, which reached it (or is counted whole too).
-                    if (x < most || y < most)
-                    {
-                        return x <= y;
-                    }
-                }
-            }
-
-            /// <summary>The boxes of the edges in the order of their low side along one axis, for counting the pairs of a sweep.</summary>
+            /// <summary>The low and high sides of the boxes of the edges along one axis, for counting the pairs of a sweep.</summary>
             private sealed class Sweep
             {
                 private readonly double[] _lows;
                 private readonly double[] _highs;
-                private readonly int[] _order;
 
                 public Sweep(List<Raw> raws, bool alongX)
                 {
                     _lows = raws.Select(r => alongX ? r.MinX : r.MinY).ToArray();
                     _highs = raws.Select(r => alongX ? r.MaxX : r.MaxY).ToArray();
-                    _order = Enumerable.Range(0, raws.Count).OrderBy(i => _lows[i]).ThenBy(i => i).ToArray();
+                    Array.Sort(_lows, _highs);
                 }
 
-                /// <summary>How many pairs the sweep meets, counted up to a most (a count may run a little past it).</summary>
-                public long Pairs(long most, double tol)
+                /// <summary>
+                /// How many pairs the sweep meets, each edge with those whose low side comes after its own and no further than its
+                /// high side. Found by search and not by walking them, as the boxes of 20 000 RAYs make 200 million pairs.
+                /// </summary>
+                public long Pairs(double tol)
                 {
                     long pairs = 0;
 
-                    for (int i = 0; i < _order.Length && pairs < most; i++)
+                    for (int i = 0; i < _lows.Length; i++)
                     {
-                        for (int j = i + 1; j < _order.Length && _lows[_order[j]] <= _highs[_order[i]] + tol; j++)
+                        double most = _highs[i] + tol;
+                        int from = i + 1;
+                        int to = _lows.Length;
+
+                        while (from < to)
                         {
-                            pairs++;
+                            int middle = from + (to - from) / 2;
+
+                            if (_lows[middle] <= most)
+                            {
+                                from = middle + 1;
+                            }
+                            else
+                            {
+                                to = middle;
+                            }
                         }
+
+                        pairs += from - i - 1;
                     }
 
                     return pairs;

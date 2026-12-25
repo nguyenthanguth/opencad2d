@@ -4121,11 +4121,34 @@ namespace OpenCAD2D.Wpf
             var handles = _current
                 .Document.Selection.Handles.Where(h => _current.Document.FindEntity(h) != null)
                 .ToList();
-            handles.Sort(StringComparer.OrdinalIgnoreCase);
+            // PROPOBJLIMIT, Options' Object limit for Properties palette.
+            int limit = _settings.SavedWhole("PROPOBJLIMIT", 25000);
+            bool over = limit > 0 && handles.Count > limit;
+
+            // Over the limit the handles are neither sorted nor joined, 60 ms for 100,000, unless the Image or the PDF
+            // Underlay tab may show for them, which keeps them in order.
+            if (
+                !over
+                || _current.Document.FindEntity(handles[0]) is DxfRasterImage
+                || _current.Document.FindEntity(handles[0]) is DxfPdfUnderlay
+            )
+            {
+                handles.Sort(StringComparer.OrdinalIgnoreCase);
+            }
+
             SyncArrayTab(handles);
             SyncHatchTab();
             SyncImageTab(handles);
             SyncPdfTab(handles);
+
+            // A selection of more objects than the limit shows its count and no properties, as AutoCAD's does, and no row to
+            // set the defaults of new objects through; the objects are not looked over.
+            if (over)
+            {
+                _kindSelection = null;
+                ShowOverLimit(handles.Count, limit);
+                return;
+            }
 
             // The selection box lists the kinds of object selected; with one chosen, its objects alone are shown and edited, the
             // drawing's selection staying whole. Another selection returns the box to All; so does a kind no longer selected.
@@ -4135,16 +4158,6 @@ namespace OpenCAD2D.Wpf
             {
                 _kindSelection = selection;
                 _kindName = null;
-            }
-
-            // PROPOBJLIMIT, Options' Object limit for Properties palette: a selection of more objects shows its count and no
-            // properties, as AutoCAD's does, and no row to set the defaults of new objects through; the objects are not looked over.
-            int limit = _settings.SavedWhole("PROPOBJLIMIT", 25000);
-
-            if (limit > 0 && handles.Count > limit)
-            {
-                ShowOverLimit(handles.Count, limit);
-                return;
             }
 
             IReadOnlyList<CadSelectionKind> kinds = CadProperties.Kinds(_current.Document, handles);
