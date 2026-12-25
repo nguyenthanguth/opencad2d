@@ -112,7 +112,7 @@ namespace OpenCAD2D
         /// The corners of the polygon a wipeout hides, in the world, the first not repeated at the end, and the same corners in
         /// the pixels of its frame (where its boundary is written).
         /// </summary>
-        private static List<GeoPoint3> WipeoutCorners(DxfWipeout wipeout, out List<GeoPoint2> pixels)
+        internal static List<GeoPoint3> WipeoutCorners(DxfWipeout wipeout, out List<GeoPoint2> pixels)
         {
             pixels = new List<GeoPoint2>(wipeout.GetClipBoundary());
             GeoTransform3 toWorld = wipeout.PixelToModelTransform;

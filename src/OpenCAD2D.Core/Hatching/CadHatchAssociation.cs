@@ -378,6 +378,9 @@ namespace OpenCAD2D
             var erased = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var geoPropChanged = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+            // What STRETCH moved whole: a hatch among them follows the boundaries the same STRETCH changed.
+            var movedByStretch = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             // The boundaries a row of Properties opened or closed (Closed).
             var closedByRow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -390,6 +393,11 @@ namespace OpenCAD2D
                     if (record.Handle == null)
                     {
                         continue;
+                    }
+
+                    if (record.MovedByStretch)
+                    {
+                        movedByStretch.Add(record.Handle);
                     }
 
                     if (record.Property == "Closed")
@@ -489,7 +497,8 @@ namespace OpenCAD2D
                         geoPropChanged,
                         closedByRow,
                         closedPolylinesBefore,
-                        rewritten
+                        rewritten,
+                        movedByStretch.Contains(hatch.Handle)
                     );
 
                     if (outcome == FollowResult.Disassociated)
@@ -558,7 +567,8 @@ namespace OpenCAD2D
             HashSet<string> geoPropChanged,
             HashSet<string> closedByRow,
             HashSet<string> closedPolylinesBefore,
-            HashSet<string> rewritten
+            HashSet<string> rewritten,
+            bool movedByStretch
         )
         {
             List<List<string>> rawLoopSources = ReadLoopSourceHandles(hatch);
@@ -600,8 +610,21 @@ namespace OpenCAD2D
                     return FollowResult.Unchanged;
                 }
 
-                hatch.Associative = false;
-                return FollowResult.Disassociated;
+                if (
+                    !movedByStretch
+                    || !rawLoopSources.Any(l =>
+                        l.Any(h => IsBoundaryChanged(h, transformed, reshaped, erased, geoPropChanged))
+                    )
+                )
+                {
+                    hatch.Associative = false;
+                    return FollowResult.Disassociated;
+                }
+
+                // STRETCH moved the hatch by its centre and changed its boundary: every loop is read anew from its objects, the
+                // ones that stayed too, whose stored loops went with the hatch.
+                reshaped = new HashSet<string>(reshaped, StringComparer.OrdinalIgnoreCase);
+                reshaped.UnionWith(rawLoopSources.SelectMany(l => l));
             }
 
             // Case 2: boundary object(s) were edited or erased while the hatch itself was not transformed.
@@ -641,6 +664,8 @@ namespace OpenCAD2D
             var reread = new Dictionary<string, IReadOnlyList<CadBoundaryLoop>>(StringComparer.OrdinalIgnoreCase);
             var takenIslands = new HashSet<CadBoundaryLoop>();
             var takenAreas = new List<CadBoundaryLoop>();
+            int[] oldDepths = LoopDepths(hatch, tolerance);
+            var oldIndexes = new Dictionary<CadGrips.HatchBoundary, int>();
 
             for (int i = 0; i < loopCount; i++)
             {
@@ -709,6 +734,11 @@ namespace OpenCAD2D
                 }
 
                 CadGrips.HatchBoundary oldShape = CadGrips.BoundaryOf(existingLoop, 0);
+
+                if (oldShape != null)
+                {
+                    oldIndexes[oldShape] = i;
+                }
 
                 if (!loopSourceTouched || liveEntities.Count == 0)
                 {
@@ -1042,9 +1072,215 @@ namespace OpenCAD2D
                 associated.Add(entry.Sources);
             }
 
+            UpdateDepthFlags(hatch, rebuiltEntries, oldDepths, oldIndexes, tolerance);
             hatch.SetAssociatedObjects(associated);
             UpdateSeedPoints(hatch, rebuiltEntries, tolerance);
             return FollowResult.Updated;
+        }
+
+        /// <summary>
+        /// How many loops of a hatch each loop lies wholly inside, text boxes apart (-1 for a text box, which
+        /// <see cref="UpdateTextboxFlags"/> flags): a loop that crosses another does not lie inside it. With
+        /// <paramref name="counted"/> only those loops are counted round a loop.
+        /// </summary>
+        private static int[] LoopDepths(DxfHatch hatch, Tolerance tolerance, Func<int, bool> counted = null)
+        {
+            int count = hatch.NumberOfLoops;
+            GeoPlane3 plane = hatch.GetPlane();
+            double margin = Math.Max(tolerance.EqualPoint, 1E-9);
+            var outlines = new List<GeoPoint2>[count];
+            var boxes = new DisplayBox[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                if ((hatch.LoopTypeAt(i) & DxfHatchLoopTypes.Textbox) != 0)
+                {
+                    continue;
+                }
+
+                outlines[i] = CadCommands.HatchLoopOutline2d(hatch.GetLoopAt(i), plane);
+                boxes[i] = DisplayBox.Empty;
+
+                foreach (GeoPoint2 p in outlines[i])
+                {
+                    boxes[i] = boxes[i].Union(new DisplayBox(p.X, p.Y, p.X, p.Y));
+                }
+            }
+
+            bool Inside(int inner, int outer) =>
+                boxes[inner].MinX >= boxes[outer].MinX - margin
+                && boxes[inner].MaxX <= boxes[outer].MaxX + margin
+                && boxes[inner].MinY >= boxes[outer].MinY - margin
+                && boxes[inner].MaxY <= boxes[outer].MaxY + margin
+                && outlines[inner]
+                    .TrueForAll(p => PointInPolygon(outlines[outer], p) || IsOn(outlines[outer], p, margin));
+
+            var depths = new int[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                depths[i] = outlines[i] == null ? -1 : 0;
+
+                for (int j = 0; depths[i] >= 0 && j < count; j++)
+                {
+                    // Of two loops lying each in the other, the same ring twice, the earlier holds the later.
+                    if (
+                        j != i
+                        && outlines[j] != null
+                        && (counted == null || counted(j))
+                        && Inside(i, j)
+                        && (j < i || !Inside(j, i))
+                    )
+                    {
+                        depths[i]++;
+                    }
+                }
+            }
+
+            return depths;
+        }
+
+        private static bool IsOn(List<GeoPoint2> polygon, GeoPoint2 point, double margin)
+        {
+            for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+            {
+                if (
+                    CadPrimitive.DistanceToSegment(
+                        point.X,
+                        point.Y,
+                        polygon[j].X,
+                        polygon[j].Y,
+                        polygon[i].X,
+                        polygon[i].Y
+                    ) <= margin
+                )
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Flags anew the loops whose depth the edit changed, as AutoCAD 2021 does: a loop gone outside every other is external
+        /// (1), and outermost (16) no more where loops lie in it; one come to depth 1 is outermost and not external; deeper it is
+        /// neither. A loop whose depth stays keeps its flags.
+        /// </summary>
+        private static void UpdateDepthFlags(
+            DxfHatch hatch,
+            List<RebuiltLoop> entries,
+            int[] oldDepths,
+            Dictionary<CadGrips.HatchBoundary, int> oldIndexes,
+            Tolerance tolerance
+        )
+        {
+            int[] depths = LoopDepths(hatch, tolerance);
+            var types = new DxfHatchLoopTypes[hatch.NumberOfLoops];
+            bool changed = false;
+
+            for (int i = 0; i < types.Length; i++)
+            {
+                types[i] = hatch.LoopTypeAt(i);
+
+                if (
+                    depths[i] < 0
+                    || entries[i].OldShape == null
+                    || !oldIndexes.TryGetValue(entries[i].OldShape, out int old)
+                    || oldDepths[old] < 0
+                    || oldDepths[old] == depths[i]
+                )
+                {
+                    continue;
+                }
+
+                DxfHatchLoopTypes type = AtDepth(types[i], depths[i]);
+
+                if (depths[i] == 0 && Array.IndexOf(depths, 1) >= 0)
+                {
+                    type &= ~DxfHatchLoopTypes.Outermost;
+                }
+
+                changed |= type != types[i];
+                types[i] = type;
+            }
+
+            if (changed)
+            {
+                SetLoopTypes(hatch, types);
+            }
+        }
+
+        /// <summary>A loop's flags at a depth: external (1) at none, outermost (16) at one, neither deeper; the rest kept.</summary>
+        private static DxfHatchLoopTypes AtDepth(DxfHatchLoopTypes type, int depth) =>
+            depth == 0
+                ? type | DxfHatchLoopTypes.External
+                : (type & ~(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Outermost))
+                    | (depth == 1 ? DxfHatchLoopTypes.Outermost : DxfHatchLoopTypes.Default);
+
+        /// <summary>
+        /// Flags the loops added to a hatch from <paramref name="first"/> on, as AutoCAD 2021's ADd boundaries flags them: by how
+        /// many of the hatch's external loops and of the loops added lie round each, so that a circle selected inside a square is
+        /// outermost (16) and not external; an external loop the added ones now lie round is flagged anew as well.
+        /// </summary>
+        internal static void FlagAddedLoops(DxfHatch hatch, int first, Tolerance tolerance)
+        {
+            var types = new DxfHatchLoopTypes[hatch.NumberOfLoops];
+
+            for (int i = 0; i < types.Length; i++)
+            {
+                types[i] = hatch.LoopTypeAt(i);
+            }
+
+            int[] depths = LoopDepths(hatch, tolerance, j =>
+                j >= first || (types[j] & DxfHatchLoopTypes.External) != 0
+            );
+            bool changed = false;
+
+            for (int i = 0; i < types.Length; i++)
+            {
+                bool external = (types[i] & DxfHatchLoopTypes.External) != 0;
+
+                if (depths[i] < 0 || (i < first && (!external || depths[i] == 0)))
+                {
+                    continue;
+                }
+
+                DxfHatchLoopTypes type = AtDepth(types[i], depths[i]);
+                changed |= type != types[i];
+                types[i] = type;
+            }
+
+            if (changed)
+            {
+                SetLoopTypes(hatch, types);
+            }
+        }
+
+        /// <summary>Gives the loops of a hatch other flags, each keeping its shape and its place.</summary>
+        private static void SetLoopTypes(DxfHatch hatch, DxfHatchLoopTypes[] types)
+        {
+            var loops = new List<DxfHatchLoop>(types.Length);
+
+            for (int i = 0; i < types.Length; i++)
+            {
+                DxfHatchLoop loop = hatch.GetLoopAt(i);
+                loops.Add(
+                    loop.IsPolyline && loop.Polyline is GeoPolygonArc3 polygon
+                        ? new DxfHatchLoop(types[i], polygon)
+                        : new DxfHatchLoop(types[i], loop.Curves)
+                );
+            }
+
+            for (int k = hatch.NumberOfLoops - 1; k >= 0; k--)
+            {
+                hatch.RemoveLoopAt(k);
+            }
+
+            foreach (DxfHatchLoop loop in loops)
+            {
+                hatch.AppendLoop(loop);
+            }
         }
 
         /// <summary>
@@ -1677,14 +1913,11 @@ namespace OpenCAD2D
             {
                 DxfEntity single = liveEntities[0];
 
-                if (single is DxfDBText || single is DxfMText)
+                if (single is DxfDBText || single is DxfMText || single is DxfDimension)
                 {
-                    CadBoundaryLoop textLoop = CadBoundaryFinder.TextBoxLoop(
-                        document,
-                        single,
-                        single.Handle,
-                        tolerance
-                    );
+                    CadBoundaryLoop textLoop = CadBoundaryFinder
+                        .TextLoopsOf(document, single, single.Handle, tolerance)
+                        .FirstOrDefault();
 
                     if (textLoop == null || textLoop.Edges == null || textLoop.Edges.Count == 0)
                     {
@@ -1739,6 +1972,18 @@ namespace OpenCAD2D
             // HatchSettings.GapTolerance and the session's EditGapPixel.
             double gap = Math.Max(document.HatchSettings.GapTolerance, 0.0);
             double gapPixel = Math.Max(document.EditGapPixel, 0.0);
+            // The sources are gathered and traced once for all the probes: a loop broken open is probed from every edge, and
+            // a search of its own for each took 5 s for 400 lines, against 20 ms so.
+            var scene = CadBoundaryFinder.Scene.ForPoints(
+                document,
+                space,
+                tolerance,
+                null,
+                candidateHandles,
+                gap,
+                gapPixel,
+                true
+            );
 
             // Priority 1 & 2: probe from points that stay in the hatched region (the hatch's seed points and the old
             // loop's interior centre, transformed with the sources when all sources moved by one uniform transform).
@@ -1746,16 +1991,7 @@ namespace OpenCAD2D
 
             foreach (GeoPoint2 probe in SeedAndInteriorProbes(hatch, oldShape, commonTransform))
             {
-                IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
-                    document,
-                    space,
-                    probe,
-                    tolerance,
-                    null,
-                    candidateHandles,
-                    gap,
-                    gapPixel
-                );
+                IReadOnlyList<CadBoundaryLoop> found = scene.Find(probe);
 
                 if (found != null && found.Count > 0)
                 {
@@ -1783,16 +2019,7 @@ namespace OpenCAD2D
             // Priority 3: edge midpoint perpendicular fallback when all seeds and old interior points moved out of the loop.
             foreach (GeoPoint2 probe in EdgeMidpointProbes(liveEntities, tolerance))
             {
-                IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
-                    document,
-                    space,
-                    probe,
-                    tolerance,
-                    null,
-                    candidateHandles,
-                    gap,
-                    gapPixel
-                );
+                IReadOnlyList<CadBoundaryLoop> found = scene.Find(probe);
 
                 if (found != null && found.Count > 0)
                 {
@@ -1990,25 +2217,25 @@ namespace OpenCAD2D
             any = true;
         }
 
-        /// <summary>Fallback probes: perpendicular offsets on both sides of the first curve's midpoint.</summary>
+        /// <summary>
+        /// Fallback probes: perpendicular offsets on both sides of each curve's midpoint. Every curve, not the first alone: the
+        /// walls of an alcove moved along a longer line close an area the line's own middle is far from.
+        /// </summary>
         private static IEnumerable<GeoPoint2> EdgeMidpointProbes(List<DxfEntity> entities, Tolerance tolerance)
         {
             double minLen = Math.Max(tolerance.EqualPoint, 1E-9);
+            double[] fractions = { 1E-3, 1E-2, 1E-4 };
 
             foreach (DxfEntity entity in entities)
             {
                 if (TryEdgeSample(entity, minLen, out GeoPoint2 mid, out GeoVector2 normal, out double length))
                 {
-                    double[] fractions = { 1E-3, 1E-2, 1E-4 };
-
                     foreach (double fraction in fractions)
                     {
                         double eps = Math.Max(length * fraction, 1E-5);
                         yield return new GeoPoint2(mid.X + normal.X * eps, mid.Y + normal.Y * eps);
                         yield return new GeoPoint2(mid.X - normal.X * eps, mid.Y - normal.Y * eps);
                     }
-
-                    break;
                 }
             }
         }

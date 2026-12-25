@@ -4,6 +4,25 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** Hatches are bounded by a REGION, a WIPEOUT, a level 3DPOLY and (by a pick) XLINEs and RAYs, and keep clear of the
+words of a dimension, as AutoCAD 2021; BOUNDARY finds areas with them too.
+
+**NEW.** A new hatch takes the angle and origin of the current UCS, and HPORIGIN is a point of the UCS, as AutoCAD 2021:
+ANSI31 at 0 under a UCS turned 45 runs at 90 degrees of the world.
+
+**FIXED.** STRETCH left a hatch with no association behind; it moves it whole where the window holds the centre of its box.
+An associative hatch whose window holds its centre but moves no boundary point moves alone, as AutoCAD 2021. Walls of an
+alcove MOVEd or STRETCHed along a longer line cost the hatch its association, which AutoCAD 2021 keeps.
+
+**FIXED.** HATCH made two equal loops, which draw nothing, of the same area picked twice; it says `This area has already been
+specified.`, and takes an object selected twice once.
+
+**FIXED.** -HATCHEDIT ADd boundaries, and an island moved out of its hatch or back, left loop type flags AutoCAD 2021 writes
+otherwise (a circle added inside is 16, not 1).
+
+**FIXED.** HATCHSETORIGIN moved nothing on screen for an annotative hatch, and Scale or Angle in Properties moved the origin
+of an AR-* pattern by minus its base point.
+
 **FIXED.** FLATTEN took apart a tilted block reference whose block holds a solid or another object an explode would lose,
 and so lost it; the reference is left as it is and said, as EXPLODE does.
 

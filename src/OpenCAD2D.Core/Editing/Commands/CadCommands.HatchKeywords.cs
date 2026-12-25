@@ -626,8 +626,10 @@ namespace OpenCAD2D
 
                 if (c.Remembered(HatchOriginStoreKey, 0.0) != 0.0)
                 {
-                    settings.OriginX = point.X;
-                    settings.OriginY = point.Y;
+                    // HPORIGIN is kept in the UCS.
+                    GeoPoint2 kept = c.Session.Ucs.ToUcs(point);
+                    settings.OriginX = kept.X;
+                    settings.OriginY = kept.Y;
                     settings.OriginMode = CadHatchOriginMode.Current;
                     run.OriginOnce = null;
                     c.Document.HatchSettings = settings.Clone();

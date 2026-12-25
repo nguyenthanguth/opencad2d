@@ -394,6 +394,31 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Moves the lines every annotation scale of a hatch holds, and those of its views, by one displacement.</summary>
+        internal static void ShiftHatchScales(DxfHatch hatch, double dx, double dy)
+        {
+            IEnumerable<CadCommands.AnnotationScaleContextInfo> contexts = CadCommands
+                .ReadAnnotationScaleContexts(hatch)
+                .Concat(CadCommands.ReadAnnotationScaleContexts(hatch, "ACDB_ANNOTATIONSCALE_VIEW_COLLECTION"));
+
+            foreach (CadCommands.AnnotationScaleContextInfo context in contexts.ToList())
+            {
+                List<KeyValuePair<int, string>> lines = LineGroups(context.Item, HatchContextMarker, out _);
+
+                if (lines.Count == 0)
+                {
+                    continue;
+                }
+
+                GeoPoint2 at = Origin(lines);
+                ReplaceLines(
+                    context.Item,
+                    HatchContextMarker,
+                    Scaled(lines, 1.0, at, new GeoPoint2(at.X + dx, at.Y + dy))
+                );
+            }
+        }
+
         /// <summary>
         /// A hatch as MATCHPROP reads it: itself, or a copy with its pattern lines at their own size where it is annotative, for
         /// its record holds them at the size of the scale shown.

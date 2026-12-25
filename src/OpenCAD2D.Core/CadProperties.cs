@@ -1927,7 +1927,7 @@ namespace OpenCAD2D
                             () =>
                                 solid || hatch.NumberOfPatternDefinitions == 0
                                     ? Length(0.0)
-                                    : Length(hatch.GetPatternDefinitionAt(0).BaseX),
+                                    : Length(CadHatchOrigin.Shown(hatch, f.Document).X),
                             solid || user
                         ),
                         Row(
@@ -1935,7 +1935,7 @@ namespace OpenCAD2D
                             () =>
                                 solid || hatch.NumberOfPatternDefinitions == 0
                                     ? Length(0.0)
-                                    : Length(hatch.GetPatternDefinitionAt(0).BaseY),
+                                    : Length(CadHatchOrigin.Shown(hatch, f.Document).Y),
                             solid || user
                         )
                     );

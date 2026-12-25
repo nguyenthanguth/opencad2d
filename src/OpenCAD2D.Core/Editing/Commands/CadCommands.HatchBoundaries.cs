@@ -701,7 +701,9 @@ namespace OpenCAD2D
                     h.RemoveSeedPointAt(i);
                 }
 
+                int first = h.NumberOfLoops;
                 AppendLoops(h, added);
+                CadHatchAssociation.FlagAddedLoops(h, first, c.Session.Tolerance);
                 AppendSeeds(h, added);
 
                 foreach (GeoPoint2 seed in existingSeeds)
@@ -1311,8 +1313,10 @@ namespace OpenCAD2D
             if (storedOrigin.HasValue && c.Remembered(HatchOriginStoreKey, 0.0) != 0.0)
             {
                 CadHatchSettings settings = c.Document.HatchSettings.Clone();
-                settings.OriginX = storedOrigin.Value.X;
-                settings.OriginY = storedOrigin.Value.Y;
+                // HPORIGIN is kept in the UCS.
+                GeoPoint2 kept = c.Session.Ucs.ToUcs(storedOrigin.Value);
+                settings.OriginX = kept.X;
+                settings.OriginY = kept.Y;
                 c.Document.HatchSettings = settings;
             }
         }

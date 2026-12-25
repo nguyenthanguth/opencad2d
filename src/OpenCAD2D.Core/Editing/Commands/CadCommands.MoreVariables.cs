@@ -501,20 +501,20 @@ namespace OpenCAD2D
                     check: v => v > 0.0 ? null : "Cannot set HPSPACE to that value."
                 )
             );
-            registry.AddVariable(
-                CadSystemVariable.Point(
-                    "HPORIGIN",
-                    false,
-                    false,
-                    s => new GeoPoint3(s.Document.HatchSettings.OriginX, s.Document.HatchSettings.OriginY, 0.0),
-                    (c, p) =>
-                    {
-                        c.Document.HatchSettings.OriginX = p.X;
-                        c.Document.HatchSettings.OriginY = p.Y;
-                    },
-                    null
-                )
+            CadSystemVariable hatchOrigin = CadSystemVariable.Point(
+                "HPORIGIN",
+                false,
+                false,
+                s => new GeoPoint3(s.Document.HatchSettings.OriginX, s.Document.HatchSettings.OriginY, 0.0),
+                (c, p) =>
+                {
+                    c.Document.HatchSettings.OriginX = p.X;
+                    c.Document.HatchSettings.OriginY = p.Y;
+                },
+                null
             );
+            hatchOrigin.KeptInUcs = true;
+            registry.AddVariable(hatchOrigin);
             registry.AddVariable(KeptWhole("HPSEPARATE", 0, 1, HatchSeparateKey, 0));
             registry.AddVariable(KeptWhole("HPDRAWORDER", 0, 4, HatchOrderKey, 3));
 

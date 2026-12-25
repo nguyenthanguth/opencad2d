@@ -529,41 +529,48 @@ namespace OpenCAD2D
                 return;
             }
 
-            CadPropertyEditor.KeepOrigin(to, () =>
-            {
-                CadHatchSettings.SetPatternLaid(to, CadDocument.Showing(db), from.PatternType, from.PatternName);
-
-                if (from.IsSolidFill)
+            CadPropertyEditor.KeepOrigin(
+                to,
+                () =>
                 {
-                    return;
-                }
+                    CadHatchSettings.SetPatternLaid(to, CadDocument.Showing(db), from.PatternType, from.PatternName);
 
-                to.PatternAngle = from.PatternAngle;
-
-                if (from.PatternType == DxfHatchPatternType.UserDefined)
-                {
-                    to.PatternSpace = from.PatternSpace;
-                    to.PatternDouble = from.PatternDouble;
-                }
-                else
-                {
-                    to.PatternScale = from.PatternScale;
-
-                    // The lines of a custom pattern, or of one no file here holds, are the source's own.
-                    if (
-                        from.NumberOfPatternDefinitions > 0
-                        && (from.PatternType == DxfHatchPatternType.CustomDefined || to.NumberOfPatternDefinitions == 0)
-                    )
+                    if (from.IsSolidFill)
                     {
-                        to.SetPatternDefinitions(
-                            Enumerable
-                                .Range(0, from.NumberOfPatternDefinitions)
-                                .Select(from.GetPatternDefinitionAt)
-                                .ToList()
-                        );
+                        return;
                     }
-                }
-            });
+
+                    to.PatternAngle = from.PatternAngle;
+
+                    if (from.PatternType == DxfHatchPatternType.UserDefined)
+                    {
+                        to.PatternSpace = from.PatternSpace;
+                        to.PatternDouble = from.PatternDouble;
+                    }
+                    else
+                    {
+                        to.PatternScale = from.PatternScale;
+
+                        // The lines of a custom pattern, or of one no file here holds, are the source's own.
+                        if (
+                            from.NumberOfPatternDefinitions > 0
+                            && (
+                                from.PatternType == DxfHatchPatternType.CustomDefined
+                                || to.NumberOfPatternDefinitions == 0
+                            )
+                        )
+                        {
+                            to.SetPatternDefinitions(
+                                Enumerable
+                                    .Range(0, from.NumberOfPatternDefinitions)
+                                    .Select(from.GetPatternDefinitionAt)
+                                    .ToList()
+                            );
+                        }
+                    }
+                },
+                CadDocument.Showing(db)
+            );
         }
 
         /// <summary>A gradient given to a hatch, a pattern or another gradient, as the source has it.</summary>
