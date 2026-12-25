@@ -1709,20 +1709,27 @@ namespace OpenCAD2D
         /// <summary>
         /// Draws a table anew in its block as AutoCAD lays it out: each row first grown to hold the tallest of its cells
         /// (<see cref="FitRows"/>), never shrunk, then its block drawn, in the fonts of the document given; with none, the
-        /// rows keep their heights. The rows are those <see cref="FitRows"/> gives: it measures what
-        /// <see cref="DxfTable.RecomputeTableBlock"/> leaves alone too, as words of a text style of width factor 0.8, so
-        /// the block is drawn without that measuring them a second time.
+        /// rows keep their heights. <see cref="FitRows"/> measures what <see cref="DxfTable.RecomputeTableBlock"/> leaves
+        /// alone, as words of a text style of width factor 0.8; the library, drawing the block, raises on what only it does,
+        /// a word too long for its cell broken between its letters (40 M's 4.5 high in a column of 30 with margins of 1.5
+        /// make their row 60) and
+        /// words turned by another angle than a quarter. Neither lowers a row.
         /// </summary>
         internal static void Redraw(DxfTable table, CadDocument document)
         {
             Measured(document, table, () =>
             {
-                if (document != null)
+                if (document == null)
                 {
-                    FitRows(document, table);
+                    table.RecomputeTableBlockKeepingRows();
+                    return;
                 }
 
-                table.RecomputeTableBlockKeepingRows();
+                FitRows(document, table);
+
+                // The library measures only where the drawing has fonts to look in: the document's are lent to it.
+                using IDisposable fonts = document.Fonts != null ? new Lisp.LispActiveX.MeasuringScope(document) : null;
+                table.RecomputeTableBlock();
             });
         }
 
@@ -1884,6 +1891,7 @@ namespace OpenCAD2D
         /// The height a cell's words need, margins left out: laid out as an MTEXT as wide as the cell less its margins. A cell of
         /// the first column (<paramref name="first"/>) needs one line of its text height at least, four thirds of it, even with no
         /// words, as AutoCAD 2021 lays a row out by its first cell; any other cell needs what its words fill, and nothing with none.
+        /// Words turned a quarter wrap in the cell's height and ask nothing more, as AutoCAD's.
         /// </summary>
         private static double CellNeeds(
             CadDocument document,
@@ -1901,7 +1909,10 @@ namespace OpenCAD2D
             double height = TextHeightOf(table, style, row, column, kind);
             double oneLine = first ? height * 4.0 / 3.0 : 0.0;
 
-            if (words.Length == 0)
+            if (
+                words.Length == 0
+                || table.TextRotation(row, column) is DxfRotationAngle.Degrees090 or DxfRotationAngle.Degrees270
+            )
             {
                 return oneLine;
             }

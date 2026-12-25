@@ -357,6 +357,33 @@ namespace OpenCAD2D.UnitTest
             Drawn(session.Document.Database);
         }
 
+        // As AutoCAD 2021: a table out of a sheared insert is copied square, along the image of its direction, its columns as
+        // long as that image makes them and its rows as long as the image of the way across them.
+        [Fact]
+        public void NCopy_TakesATableOutOfAShearedInsertSquare()
+        {
+            CadCommandSession session = Session(Empty());
+            Run(session, "-TABLE", "2", "3", P(0, 0));
+            Run(session, "-BLOCK", "T", P(0, 0), "ALL", Enter);
+            Run(session, "-INSERT", "T", P(100, 0), "1", "1", "30");
+            Run(session, "-BLOCK", "O", P(0, 0), "ALL", Enter);
+            Run(session, "-INSERT", "O", P(1000, 1000), "2", "1", "0");
+            DxfBlockReference outer = session.Document.Database.ModelSpace.OfType<DxfBlockReference>().Single();
+            DxfBlockReference inner = outer.BlockTableRecord.OfType<DxfBlockReference>().Single();
+            DxfTable held = session.Document.Database.BlockTable["T"].OfType<DxfTable>().Single();
+            GeoPoint3 at = outer.BlockTransform.Transform(Placed(inner, 0, -Height(held) / 2));
+
+            Run(session, "NCOPY", new GeoPoint2(at.X, at.Y), Enter, P(0, 0), P(0, 0));
+
+            DxfTable copy = Assert.Single(Tables(session));
+            // (cos 30, sin 30) scaled by 2 and 1, and (-sin 30, cos 30) so scaled.
+            Assert.Equal(Width(held) * Math.Sqrt(13) / 2, Width(copy), 6);
+            Assert.Equal(Height(held) * Math.Sqrt(7) / 2, Height(copy), 6);
+            Assert.Equal(Math.Sqrt(12.0 / 13), copy.Direction.X, 6);
+            Assert.Equal(Math.Sqrt(1.0 / 13), copy.Direction.Y, 6);
+            Drawn(session.Document.Database);
+        }
+
         [Fact]
         public void NCopy_TakesATableOutOfAnInsertInsideAnInsert()
         {

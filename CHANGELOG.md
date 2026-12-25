@@ -23,6 +23,7 @@ user parameter no longer takes the name of an attribute of the block.
 
 **CHANGED.** After an edit in the Block Editor the block is solved by GeometryHelper's `SolveConstraints`, which replaces
 the copy of it the app held.
+
 **FIXED.** A user parameter changed in BEDIT (`-PARAMETERS Edit`, the Parameters Manager, LISP) or renamed moves what it
 drives and rewrites the constraint dimensions: a line of 56 given `wide=64` is 64 long and reads `64`. It stayed 56, and a
 block with no constraint parameter refused the change.
@@ -51,17 +52,18 @@ style gives it margins of its own (data rows of 2.5 by 4 under a title of 1 by 0
 **FIXED.** NCOPY of a table out of an insert scales its words as its rows are scaled and leaves its margins, as AutoCAD
 2021: out of an insert at 1 by 3 a title of 6 is 18, it stayed 6. A row its words no longer fit is raised.
 
+**FIXED.** A word too long for its cell, broken between its letters, raises its row as AutoCAD 2021 does (40 M's 4.5 high
+in a column of 30 with margins of 1.5 make a row of 60, it stayed 9), and words turned a quarter in their cell no longer
+raise it when the table is edited. The editor of a cell is as wide as the cell less the cell's own margins.
+
 **FIXED.** With the GeometryHelper of this release, more of what AutoCAD 2021 does is done:
 
-- A copy made by INSERT of a file or by WBLOCK keeps the drawing's value of a user variable of the same name and brings the
-  other value under a name of its own (`wide` as `wide1`), with no message, as AutoCAD.
+- INSERT of a file with `*` keeps the drawing's value of a user variable of the same name and brings the other value under
+  a name of its own (`wide` as `wide1`), with no message, as AutoCAD.
 - A dynamic block brought into a drawing of AutoCAD 2000 to 2007 stays dynamic, where it came as a static copy.
-- A leader copied together with the object it is tied to stays tied to it.
-- A dynamic block with array actions draws an array's copies only once the array's parameter has been set, and a value set
-  on an INSERT of a dynamic block with dimensions no longer makes a DXF AutoCAD 2021 refuses.
-- A distance from a point to a line or between two lines of a dynamic block's constraints is set on its INSERT, where it
-  was refused, and the words of a constraint's value follow LUNITS, AUNITS and DIMZIN.
-- 2D constraints on ellipses, elliptical arcs and texts are kept in a DWG.
+- A leader tied to an object stays tied to it when the two are pasted from the clipboard, at the new place, or made into a
+  block or written by WBLOCK.
+- 2D constraints on ellipses are kept in a DWG.
 
 **FIXED.** A table that nothing was edited in comes back from REFEDIT of a scaled reference with the text heights it took
 from its style, not with heights of its own.

@@ -833,7 +833,7 @@ namespace OpenCAD2D
         {
             if (edit.NewMask?.UseMask == true && !masked && !c.Database.File.Supports(1015))
             {
-                c.Write("A DXF older than R2004 (AC1018) has no background of an MTEXT.");
+                c.Write("A DXF older than R2000 (AC1015) has no background of an MTEXT.");
                 edit.NewMask = null;
             }
         }

@@ -288,6 +288,28 @@ namespace OpenCAD2D.UnitTest
             Assert.True(made.BackgroundFill);
         }
 
+        // Before R2000 there is none to give, and the words name the version that has.
+        [Theory]
+        [InlineData("AC1009")]
+        [InlineData("AC1014")]
+        public void ANewMaskOfTheMTextEditorInADxfOlderThanR2000_IsRefusedInWords(string version)
+        {
+            var made = new DxfDatabase("AC1015");
+            var words = new DxfMText { Contents = "Plate", TextHeight = 5 };
+            made.ModelSpace.AppendEntity(words);
+            DxfDatabase older = DxfDatabase.Parse(made.ToText().Replace("AC1015", version));
+            CadDocument document = CadDocument.From(older, "old.dxf");
+            CadCommandSession session = Run(Session(document), "TEXTEDIT", new[] { words.Handle });
+            CadInPlaceEdit edit = session.Prompt.InPlace;
+            edit.NewMask = new CadMTextMask(true, 1.5, true, null);
+
+            session.Feed(edit.Value);
+            session.Escape();
+
+            Assert.Contains("A DXF older than R2000 (AC1015) has no background of an MTEXT.", session.History);
+            Assert.False(Masked(document, words.Handle));
+        }
+
         [Fact]
         public void TheCopyDesignCenterReadsFrom_AndTheOneOfTheTestBlockWindow_TakeTrueColoursToo()
         {

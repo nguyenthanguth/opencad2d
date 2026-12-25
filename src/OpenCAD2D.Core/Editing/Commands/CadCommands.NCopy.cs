@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -211,17 +212,62 @@ namespace OpenCAD2D
                 if (_table is GeoTransform3 placing)
                 {
                     // The library places it as AutoCAD 2021's NCOPY does, and raises the rows its words no longer fit where it has
-                    // fonts to measure in. A table an insert shears is not picked, so the placing keeps its rows square.
+                    // fonts to measure in.
                     using var measuring = new Lisp.LispActiveX.MeasuringScope(document);
 
                     foreach (DxfTable table in copies.OfType<DxfTable>())
                     {
                         CadTableEditor.GiveOwnPicture(table, document);
-                        table.PlaceAsNestedCopy(placing);
+                        table.PlaceAsNestedCopy(Square(table, placing));
                     }
                 }
 
                 return copies;
+            }
+
+            // A sheared placing made square for a table, as AutoCAD 2021's NCOPY places one out of a sheared insert: the image of
+            // its direction as it is, and the way across it as long as its image but at a right angle. The library takes no
+            // shear; one that keeps the right angle comes back as it was.
+            private static GeoTransform3 Square(DxfTable table, GeoTransform3 placing)
+            {
+                GeoPoint3 position = table.Position;
+                GeoVector3 along = table.Direction.Divide(table.Direction.Length);
+                GeoVector3 across = table.Normal.CrossProduct(along);
+                GeoPoint3 origin = placing.Transform(position);
+                GeoVector3 x = placing.Transform(position + along) - origin;
+                GeoVector3 y = placing.Transform(position + across) - origin;
+
+                if (Math.Abs(x.DotProduct(y)) <= Tolerance.Default.EqualVector * x.Length * y.Length)
+                {
+                    return placing;
+                }
+
+                GeoVector3 up = x.CrossProduct(y);
+                up = up.Divide(up.Length);
+                up = up.DotProduct(placing.Transform(position + table.Normal) - origin) < 0.0 ? up.Multiply(-1.0) : up;
+                GeoVector3[] from = { along, across, table.Normal };
+                GeoVector3[] to = { x, up.CrossProduct(x).Multiply(y.Length / x.Length), up };
+                var square = new double[4, 4];
+
+                for (int i = 0; i < 3; i++)
+                {
+                    for (int j = 0; j < 3; j++)
+                    {
+                        square[i, j] = Enumerable.Range(0, 3).Sum(k => Part(to[k], i) * Part(from[k], j));
+                    }
+
+                    square[i, 3] =
+                        Part(origin.ToVector(), i)
+                        - Enumerable.Range(0, 3).Sum(j => square[i, j] * Part(position.ToVector(), j));
+                }
+
+                square[3, 3] = 1.0;
+                return new GeoTransform3(square);
+
+                double Part(GeoVector3 v, int i) =>
+                    i == 0 ? v.X
+                    : i == 1 ? v.Y
+                    : v.Z;
             }
 
             // Down the references as EXPLODE takes them apart, one level at a time, keeping only the next one: a circle of a
