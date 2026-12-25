@@ -212,6 +212,66 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Points a field of each copy that names an object copied with it at the copy of that object, as AutoCAD 2021's COPY,
+        /// MIRROR and ARRAY do (the label of a room copied with the room reads the copy); a field that names an object left
+        /// behind goes on naming it. The words stay as they are until the fields are evaluated again.
+        /// </summary>
+        /// <param name="copies">The copies by the handles of what they copy.</param>
+        internal static void TieCopies(IReadOnlyDictionary<string, DxfEntity> copies)
+        {
+            foreach (string handle in copies.Keys.OrderBy(h => h, StringComparer.Ordinal))
+            {
+                Tie(copies[handle], copies);
+
+                if (copies[handle] is DxfBlockReference insert)
+                {
+                    foreach (DxfAttributeReference attribute in insert.AttributeCollection)
+                    {
+                        Tie(attribute, copies);
+                    }
+                }
+            }
+        }
+
+        private static void Tie(DxfEntity copy, IReadOnlyDictionary<string, DxfEntity> copies)
+        {
+            DxfField field = GetFieldSafe(copy);
+
+            if (field == null)
+            {
+                return;
+            }
+
+            DxfFieldDraft draft = field.ToDraft();
+
+            if (Tie(draft, copies))
+            {
+                copy.SetField("TEXT", draft);
+            }
+        }
+
+        private static bool Tie(DxfFieldDraft draft, IReadOnlyDictionary<string, DxfEntity> copies)
+        {
+            bool tied = false;
+
+            for (int i = 0; i < draft.Objects.Count; i++)
+            {
+                if (copies.TryGetValue(draft.Objects[i], out DxfEntity made) && made.Handle != null)
+                {
+                    draft.Objects[i] = made.Handle;
+                    tied = true;
+                }
+            }
+
+            foreach (DxfFieldDraft child in draft.Children)
+            {
+                tied |= Tie(child, copies);
+            }
+
+            return tied;
+        }
+
         // The mark AutoCAD keeps, with the value 1, in the text field of an attribute definition it draws by its tag.
         private const string TagMarkKey = "ACFD_FIELDTEXT_ATTDEF";
 

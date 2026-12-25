@@ -1345,6 +1345,7 @@ namespace OpenCAD2D
                     }
 
                     CadLeaderNotes.TieCopies(s, copies);
+                    CadFields.TieCopies(copies);
                     CadArrays.TieCopies(s, handles, copies, move);
                 }
 

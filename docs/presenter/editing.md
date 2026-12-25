@@ -4460,7 +4460,10 @@ the ids of its two vertices, group 91, which the presenter gives a polyline that
 `ACDBASSOCVARIABLE`, the `ACDBASSOCVALUEDEPENDENCY` that reads (or writes, for reference constraints) it and the `ASSOCDIMDEPENDENCYBODY` on its DIMENSION. A polyline's
 joints are held by coincident constraints AutoCAD marks as its own. AutoCAD 2021 loaded the files written for lines, circles, arcs,
 a polyline segment and every constraint above in DXF and in DWG (AUDIT 0), each listed with its constraints and a status of
-well defined, and re-solved a parameter set to 20 as the presenter does; it drops a group whose constraints the geometry does not
+well defined, and re-solved a parameter set to 20 as the presenter does;
+a constraint of direction on an ellipse (horizontal, vertical, parallel, perpendicular, collinear) is written as AutoCAD 2021
+writes it, on a helper line along the major axis that two `AcHelpParameter` nodes hold to the ellipse, and one AutoCAD made on
+the minor axis leaves the space's constraints unread, as they are; it drops a group whose constraints the geometry does not
 meet to the last digits, so the solver brings every number to 1E-13 and puts back exactly what it did not move. A group the
 presenter does not work out (for instance a layout older than AutoCAD 2018's)
 is read as far as it goes and left untouched: nothing writes the space's constraints again.
@@ -6642,7 +6645,8 @@ Contents, the text height, Upside down, Backward, Width factor, Obliquing and St
 the words of the current scale are held by their point again, and those of the other scales stay where they were. An
 annotative text is not made Aligned or Fit (`vla-put-Alignment` leaves it as it is), and an Aligned or Fit text is not made
 annotative (CHPROP and Annotative Yes leave it plain, and TEXT draws one plain in an annotative style), as AutoCAD 2021
-has no annotative text of those two. Where a new Justify changes the way up (baseline,
+has no annotative text of those two. With its Annotative mode on, -ATTDEF makes a definition asked to be Fit or Aligned a
+Left one, level at the first point, as AutoCAD 2021. Where a new Justify changes the way up (baseline,
 bottom, middle or top), which the text also keeps itself, each other scale is held by its own point (JUSTIFYTEXT leaves
 its words where they are), where AutoCAD 2021 moves some of them away.
 

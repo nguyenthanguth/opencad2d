@@ -50,6 +50,53 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Other", made[1].TextString);
         }
 
+        /// <summary>
+        /// A field that names an object copied with its text names the copy, as AutoCAD 2021's COPY, MIRROR and ARRAY give it
+        /// (accoreconsole): a text copied alone goes on naming the object it named.
+        /// </summary>
+        [Theory]
+        [InlineData("COPY")]
+        [InlineData("MIRROR")]
+        [InlineData("-ARRAY")]
+        public void AFieldOfACopy_NamesTheObjectCopiedWithIt(string command)
+        {
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "field.dxf");
+            var circle = new DxfCircle(new GeoPoint3(0, 0, 0), GeoVector3.ZAxis, 10);
+            document.ModelSpace.Block.AppendEntity(circle);
+            var text = new DxfDBText { TextString = "x", Height = 2.5 };
+            document.ModelSpace.Block.AppendEntity(text);
+            CadFields.Set(text, Radius(circle), new CadFieldContext(document, CadFieldContexts.Demand));
+            string[] both = { circle.Handle, text.Handle };
+            CadCommandSession session = Session(document);
+
+            if (command == "COPY")
+            {
+                Run(session, "COPY", both, Enter, P(0, 0), P(30, 0), Enter);
+            }
+            else if (command == "MIRROR")
+            {
+                Run(session, "MIRROR", both, Enter, P(20, 0), P(20, 10), "N");
+            }
+            else
+            {
+                Run(session, "-ARRAY", both, Enter, "R", "1", "2", "30");
+            }
+
+            DxfCircle made = document.ModelSpace.Block.OfType<DxfCircle>().Single(c => c.Handle != both[0]);
+            DxfDBText copy = document.ModelSpace.Block.OfType<DxfDBText>().Single(t => t.Handle != both[1]);
+            Assert.Equal(Radius(made), CadFields.CodesOf(copy));
+            Assert.Equal(Radius(circle), CadFields.CodesOf(text));
+            Assert.Equal(text.TextString, copy.TextString);
+
+            Run(session, "COPY", new[] { text.Handle }, Enter, P(0, 0), P(0, 30), Enter);
+
+            DxfDBText alone = document.ModelSpace.Block.OfType<DxfDBText>().Last();
+            Assert.Equal(Radius(circle), CadFields.CodesOf(alone));
+        }
+
+        private static string Radius(DxfEntity circle) =>
+            "R %<\\AcObjProp Object(%<\\_ObjId " + CadFields.Decimal(circle.Handle) + ">%).Radius>%";
+
         private static CadDocument Drawing(string kind, out DxfDBText text)
         {
             CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "field.dxf");

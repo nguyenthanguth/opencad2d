@@ -40,6 +40,24 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
+        [InlineData("Fit")]
+        [InlineData("Align")]
+        public void AnAttributeDefinitionInAnnotativeMode_IsMadeLeft_WhenFitOrAlignIsAsked(string justify)
+        {
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "a.dxf");
+            CadCommandSession session = Session(document);
+            object[] typed = { "-ATTDEF", "A", Enter, "TAG", "p", "v", "Justify", justify, P(10, 20), P(70, 100) };
+            Run(session, justify == "Fit" ? typed.Concat(new object[] { "5" }).ToArray() : typed);
+
+            DxfAttributeDefinition made = All<DxfAttributeDefinition>(document.ModelSpace).Single();
+            Assert.Equal(DxfAnnotativeStates.True, made.Annotative);
+            Assert.Equal(DxfAttachmentPoint.BaseLeft, made.Justify);
+            Assert.Equal(10.0, made.Position.X, 9);
+            Assert.Equal(20.0, made.Position.Y, 9);
+            Assert.Equal(0.0, made.Rotation, 9);
+        }
+
+        [Theory]
         [InlineData(3)]
         [InlineData(5)]
         public void AlignmentPutOnAnAnnotativeText_LeavesItsJustification(int alignment)

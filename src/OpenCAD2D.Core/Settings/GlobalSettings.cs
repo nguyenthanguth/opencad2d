@@ -1685,6 +1685,9 @@ namespace OpenCAD2D
                             outputJson = FromJson(RemoteJson.Write(disk), path).ToJson();
                             var output = RemoteJson.Parse(outputJson) as JsonObject;
 
+                            // The flag of a file older than PICKDRAG's merge is known too: it is written as that variable.
+                            (raw.Get("canvas") as JsonObject)?.Remove("selectByDragging");
+
                             if (KeepUnknown(raw, understood, output))
                             {
                                 outputJson = JsonText.Of(output);

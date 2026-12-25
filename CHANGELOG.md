@@ -10,6 +10,8 @@ and so lost it; the reference is left as it is and said, as EXPLODE does.
 **FIXED.** A TEXT or attribute definition justified Aligned or Fit is no longer made annotative (CHPROP, the Properties
 palette, TEXT in an annotative style, vla-put-Alignment on an annotative one), as AutoCAD 2021 has no such object.
 -HATCHEDIT ANnotative now scales a hatch whose pattern is in no file.
+With its Annotative mode on, -ATTDEF makes a definition asked to be Fit or Aligned an annotative Left one, level at the
+first point, as AutoCAD 2021, where it made a plain Fit or Aligned one.
 
 **FIXED.** A layer state AutoCAD saved in a drawing of named plot styles, which holds each layer's style by its handle,
 restored and exported without the plot styles.
@@ -27,7 +29,12 @@ cancelled, `*Cancel*` written.
 **FIXED.** EXPLODE of a mirrored INSERT wrote a TEXT held on the left of its baseline backwards.
 
 **FIXED.** COPY, MIRROR and ARRAY dropped the field of a text, an attribute definition or a block's attribute, and INSERT
-that of an attribute definition whose default was taken.
+that of an attribute definition whose default was taken. A field of a copy that reads an object copied with it reads the
+copy of that object, as AutoCAD 2021: the label of a room copied with the room shows the copy's area.
+
+**FIXED.** A horizontal, vertical, parallel, perpendicular or collinear constraint on an ellipse was written on the ellipse
+itself, and AutoCAD 2021 then dropped every constraint of the DXF. It is written on the major axis, as AutoCAD writes it;
+one AutoCAD made on the minor axis is kept and not worked out.
 
 **FIXED.** REFEDIT of a leader picked without its note lost the leader's link to the note when the edit was saved.
 

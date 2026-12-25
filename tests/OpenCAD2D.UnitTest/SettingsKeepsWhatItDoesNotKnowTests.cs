@@ -40,6 +40,23 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AKeyThisVersionReadsAsAnOlderOne_IsNotKeptBesideWhatItBecame()
+        {
+            new GlobalSettings().Save(File_);
+            string text = File.ReadAllText(File_)
+                .Replace("\"canvas\": {", "\"canvas\": {\n    \"selectByDragging\": true,");
+            File.WriteAllText(File_, text);
+
+            GlobalSettings settings = GlobalSettings.Load(File_);
+            Assert.True(settings.SelectByDragging);
+            settings.NoteRecentCommand("LINE");
+            settings.SaveChanged(File_);
+
+            Assert.DoesNotContain("selectByDragging", File.ReadAllText(File_));
+            Assert.True(GlobalSettings.Load(File_).SelectByDragging);
+        }
+
+        [Fact]
         public void ASaveOfAFileWithNoStrangeKey_WritesWhatToJsonWrites()
         {
             new GlobalSettings().Save(File_);

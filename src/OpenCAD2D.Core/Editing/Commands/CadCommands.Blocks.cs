@@ -4169,6 +4169,21 @@ namespace OpenCAD2D
                 return;
             }
 
+            // AutoCAD 2021 has no annotative text held by two points: with the Annotative mode on it makes an attribute
+            // definition asked to be Fit or Aligned a Left one, level at the first point.
+            if (
+                request.Annotative
+                && (
+                    request.Justification == DxfAttachmentPoint.BaseAlign
+                    || request.Justification == DxfAttachmentPoint.BaseFit
+                )
+            )
+            {
+                request.Justification = DxfAttachmentPoint.BaseLeft;
+                request.Second = null;
+                request.Rotation = 0.0;
+            }
+
             // A text held by two points (Align, Fit) is turned as the baseline between them runs; any other by the angle given.
             double angle = request.Second.HasValue
                 ? Math.Atan2(request.Second.Value.Y - request.Point.Y, request.Second.Value.X - request.Point.X)

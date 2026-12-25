@@ -6,9 +6,10 @@ namespace OpenCAD2D.Mcp
     /// <summary>The file of the drawing held as the app and AutoCAD hold one (<see cref="CadDrawingLock"/>).</summary>
     internal sealed partial class LocalBackend
     {
-        /// <summary>Why the drawing is open read-only; null where it is not.</summary>
+        /// <summary>What of the drawing's file could not be read, a sentence each.</summary>
         public IReadOnlyList<string> ReadLosses => Document.ReadLosses;
 
+        /// <summary>Why the drawing is open read-only; null where it is not.</summary>
         public string ReadOnlyReason =>
             Document.IsReadOnly ? Document.ReadOnlyReason ?? CadDrawingLock.WriteProtected : null;
 
