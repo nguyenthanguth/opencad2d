@@ -189,8 +189,6 @@ AutoCAD 2021 draws them: "Hamburgefonts" 10 high is 117.24 wide, where it was 12
 
 A major version for two changes that break, marked **BREAKING.** below. Needs GeometryHelper 15.0.0.
 
-**FIXED.** After a program's `Undo(3)` (Remote, MCP), `Redo()` or a typed REDO put back one step; it puts back all three, as
-REDO after U does.
 **NEW.** `OpenCAD2D.Viewer`, a package that shows a drawing in a window of your own program, to look at only: the
 control `CadViewer` (WPF, usable in Windows Forms through `ElementHost`) with pan, zoom and zoom to extents, and
 `CadDrawing.ToWpf`, a display list as a frozen `DrawingGroup`. It needs `OpenCAD2D.Core` alone, no SkiaSharp. 100,000
