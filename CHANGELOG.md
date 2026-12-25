@@ -171,13 +171,13 @@ are one text of two lines. A tolerance or limits keep their alignment on both li
 **FIXED.** DIMTEDIT that puts the words of a linear or aligned dimension at the point they stand at marks them put by
 hand, as AutoCAD 2021 does.
 
+**FIXED.** Inherit Properties from an annotative hatch whose pattern is in no file, in a drawing AutoCAD saved at another
+annotation scale than the hatch was made at: the lines are taken at the scale they are of. Lines 5 apart, made at 1:50 and
+saved at 1:7, came 35 apart in a new hatch at 1:50 and now come 250 apart.
 **FIXED.** The first display of a drawing with text in a program waits less for the fonts of the machine: the font files
 are read several at once. With 2 447 of them the list takes 0.12 s on .NET Framework 4.8 where it took 0.34, and the first
 `GetDisplay` of a drawing of 11 500 lines with a Korean title block 0.28 s where it took 0.52. The families and files found
 are the same. A program that shows drawings can read them ahead with `CadTrueTypeFonts.WarmUp()`.
-**FIXED.** Inherit Properties from an annotative hatch whose pattern is in no file, in a drawing AutoCAD saved at another
-annotation scale than the hatch was made at: the lines are taken at the scale they are of. Lines 5 apart, made at 1:50 and
-saved at 1:7, came 35 apart in a new hatch at 1:50 and now come 250 apart.
 
 **FIXED.** PICKDRAG, as AutoCAD 2021: with 2 and the lasso off (PICKAUTO's 4) a box dragged is made as the button is let go
 and no longer stays open; with 1 a click on nothing no longer starts a box. PICKAUTO's 2 lets a box or a lasso start on an
