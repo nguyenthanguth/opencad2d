@@ -180,8 +180,9 @@ namespace OpenCAD2D
         /// <param name="lines">The lines of the range, one or more of the six.</param>
         /// <param name="visible">Whether they are drawn.</param>
         /// <param name="weight">The lineweight they are given where they are drawn.</param>
-        /// <param name="color">The colour they are given where they are drawn: of the index, by layer or by block.</param>
-        /// <returns>What came of it; refused where a cell is locked in its format, or the colour is a true colour.</returns>
+        /// <param name="color">The colour they are given where they are drawn: of the index, a true colour, by layer or by block; a drawing
+        /// older than AutoCAD 2004 takes a true colour's nearest index.</param>
+        /// <returns>What came of it; refused where a cell is locked in its format, or lines to be drawn are given no colour.</returns>
         public static CadEditResult SetCellBorders(
             CadDocument document,
             string handle,
@@ -206,15 +207,12 @@ namespace OpenCAD2D
                 return refused;
             }
 
-            if (
-                visible
-                && (
-                    color == null || (color.ColorMethod != DxfColorMethod.ByAci && !color.IsByBlock && !color.IsByLayer)
-                )
-            )
+            if (visible && (color == null || !CellTakes(color)))
             {
-                return CadEditResult.Refuse("A border is drawn in a colour of AutoCAD's index.");
+                return CadEditResult.Refuse("A border is drawn in a colour of AutoCAD's index or a true colour.");
             }
+
+            color = ColorFor(document.Database, color);
 
             DxfGridLineType inRange = lines;
 
@@ -751,12 +749,12 @@ namespace OpenCAD2D
 
             if (look.ContentColor != null)
             {
-                table.SetContentColor(row, column, look.ContentColor);
+                table.SetContentColor(row, column, ColorFor(database, look.ContentColor));
             }
 
             if (look.Background != null)
             {
-                table.SetBackgroundColor(row, column, look.Background);
+                table.SetBackgroundColor(row, column, ColorFor(database, look.Background));
             }
 
             if (look.NoBackground.HasValue)
@@ -768,7 +766,7 @@ namespace OpenCAD2D
             {
                 if (look.EdgeColors[k] != null)
                 {
-                    table.SetGridColor(row, column, EdgeLines[k], look.EdgeColors[k]);
+                    table.SetGridColor(row, column, EdgeLines[k], ColorFor(database, look.EdgeColors[k]));
                 }
 
                 if (look.EdgeWeights[k].HasValue)

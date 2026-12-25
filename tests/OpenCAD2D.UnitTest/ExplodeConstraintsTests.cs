@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -26,25 +28,73 @@ namespace OpenCAD2D.UnitTest
             Run(session, "GCHORIZONTAL", P(10, 0));
             Run(session, "GCFIX", P(0, 20));
             Run(session, "DCHORIZONTAL", P(0, 0), P(56, 0), P(25, -10), Enter);
+            Run(session, "-PARAMETERS", "New", "wide", "7");
+            Run(session, "-PARAMETERS", "Edit", "d1", "wide*8");
             string[] all = document.ModelSpace.Block.Where(e => !e.IsErased).Select(e => e.Handle).ToArray();
             Run(session, "-BLOCK", "B", P(0, 0), all, Enter);
-            // The block's length reads a user parameter of the block's, as AutoCAD 2021's BLOCK leaves one.
-            DxfBlockTableRecord record = document.Database.BlockTable["B"];
-            CadConstraintSet held = Set(document, "B");
-            held.Parameters.Add(new CadParameter("wide", string.Empty, 7, true));
-            held.Parameter("d1").Expression = "wide*8";
-            DxfEntity Of(string handle) => record.FirstOrDefault(e => !e.IsErased && e.Handle == handle);
-            var shapes = held.Handles().ToDictionary(h => h, h => CadConstraintShapes.Of(Of(h)));
-            CadConstraintStore.Write(document.Database, record, held, shapes, Of);
 
-            // A parameter of the same name in the space.
-            Run(session, "-PARAMETERS", "New", "wide", spaceWide ?? "7");
+            if (spaceWide != null)
+            {
+                Run(session, "-PARAMETERS", "Edit", "wide", spaceWide);
+            }
 
+            // The block's length reads a user parameter of the block's own, as AutoCAD 2021's BLOCK leaves one.
             CadConstraintSet block = Set(document, "B");
             Assert.Equal(2, block.Geometric.Count);
             Assert.Equal("wide*8", block.Parameter("d1").Expression);
+            Assert.Equal(7.0, block.Parameter("wide").Value, 9);
             Assert.Single(block.Dimensional);
             return document;
+        }
+
+        [Fact]
+        public void TwoParametersOfOneName_InADamagedDrawing_TheLengthTakesTheFirstOfThem()
+        {
+            CadDocument document = Blocked();
+            DxfBlockTableRecord record = document.Database.BlockTable["B"];
+            CadConstraintSet set = Set(document, "B");
+            set.Parameters.Add(new CadParameter("D1", "1234", 1234.0, true));
+            DxfEntity Of(string handle) => record.FirstOrDefault(e => !e.IsErased && e.Handle == handle);
+            var shapes = set.Handles().ToDictionary(h => h, h => CadConstraintShapes.Of(Of(h)));
+
+            CadConstraintStore.Write(document.Database, record, set, shapes, Of);
+
+            // The length's value dependency holds the value of d1, listed first, and not the 1234 of the one after it.
+            string[] records = document
+                .Database.ToText()
+                .Replace("\r", string.Empty)
+                .Split(new[] { "\n  0\n" }, StringSplitOptions.None);
+            Assert.DoesNotContain(records, r =>
+                r.StartsWith("ACDBASSOCVALUEDEPENDENCY\n", StringComparison.Ordinal) && r.Contains("\n1234")
+            );
+        }
+
+        [Fact]
+        public void AVariableListedTwiceByADamagedNetwork_IsClearedWithoutAnError()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "LINE", P(0, 0), P(56, 0), Enter);
+            Run(session, "DCHORIZONTAL", P(0, 0), P(56, 0), P(25, -10), Enter);
+            List<string> lines = document.Database.ToText().Replace("\r", string.Empty).Split('\n').ToList();
+            int variable = lines.LastIndexOf("ACDBASSOCVARIABLE");
+            string handle = lines[lines.FindIndex(variable, l => l.Trim() == "5") + 1];
+            int listed = Enumerable
+                .Range(1, lines.Count - 1)
+                .First(i => lines[i] == handle && lines[i - 1].Trim() == "360");
+            int network = lines.FindLastIndex(listed, l => l == "AcDbAssocNetwork");
+            int count = network + 4;
+            lines[count] = (int.Parse(lines[count], CultureInfo.InvariantCulture) + 1).ToString(
+                CultureInfo.InvariantCulture
+            );
+            lines.InsertRange(listed + 1, new[] { "360", handle });
+            CadDocument damaged = CadDocument.From(DxfDatabase.Parse(string.Join("\r\n", lines)), "twice.dxf");
+            DxfBlockTableRecord space = damaged.ModelSpace.Block;
+
+            CadConstraintStore.Clear(damaged.Database, space, damaged.FindEntity);
+
+            Assert.Empty(CadConstraintStore.Read(damaged.Database, space, damaged.FindEntity).Parameters);
         }
 
         internal static CadConstraintSet Set(CadDocument document, string block)
@@ -114,6 +164,23 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(7.0, set.Parameter("wide").Value, 9);
             // The geometry stays as it was drawn: what was brought is met.
             Assert.Equal(56.0, line.Length, 9);
+        }
+
+        // CONSTRAINTNAMEFORMAT of the drawing, not what the block's dimension shows, which is its value alone: AutoCAD 2021
+        // writes d1, 56 and d1=56 under 0, 1 and 2.
+        [Theory]
+        [InlineData("0", "d1")]
+        [InlineData("1", "56")]
+        [InlineData("2", "d1=wide*8")]
+        public void TheLengthBrought_IsShownAsTheDrawingNamesItsConstraints(string format, string shown)
+        {
+            CadDocument document = Blocked();
+            Run(Session(document), "CONSTRAINTNAMEFORMAT", format);
+
+            Explode(document, 1, 1, 0);
+
+            DxfDimension length = Assert.Single(document.ModelSpace.Block.OfType<DxfDimension>(), d => !d.IsErased);
+            Assert.Equal(shown, length.DimensionText);
         }
 
         [Fact]

@@ -7,7 +7,7 @@ namespace OpenCAD2D.Lisp
 {
     /// <summary>
     /// The other objects <c>entmake</c> and <c>entmakex</c> make (see <see cref="TryMakeObject"/>): a SCALE, a DICTIONARYVAR, a
-    /// MLINESTYLE, a GROUP, a MATERIAL, an IMAGEDEF, a MLEADERSTYLE and a TABLESTYLE, each from the list AutoCAD 2021's console took (2026-12-22), with the defaults it
+    /// MLINESTYLE, a GROUP, a MATERIAL, an IMAGEDEF, a MLEADERSTYLE, a TABLESTYLE, a PLOTSETTINGS and a DBCOLOR, each from the list AutoCAD 2021's console took (2026-12-22), with the defaults it
     /// gave what the list left out. Like an XRECORD each is made with no owner, and <c>dictadd</c> puts it in its dictionary.
     /// </summary>
     internal static partial class LispDrawing
@@ -25,6 +25,8 @@ namespace OpenCAD2D.Lisp
             new[] { "IMAGEDEF", "AcDbRasterImageDef" },
             new[] { "MLEADERSTYLE", "AcDbMLeaderStyle" },
             new[] { "TABLESTYLE", "AcDbTableStyle" },
+            new[] { "PLOTSETTINGS", "AcDbPlotSettings" },
+            new[] { "DBCOLOR", "AcDbColor" },
         };
 
         /// <summary>The groups of an object made of the body of a list, its marker apart; null for a list that makes nothing.</summary>
@@ -70,6 +72,8 @@ namespace OpenCAD2D.Lisp
                 : type == "IMAGEDEF" ? ImageDefinitionGroups(given)
                 : type == "MLEADERSTYLE" ? MultileaderStyleGroups(given)
                 : type == "TABLESTYLE" ? TableStyleGroups(document, given)
+                : type == "PLOTSETTINGS" ? PlotSettingsGroups(given)
+                : type == "DBCOLOR" ? ColourGroups(given)
                 : MaterialGroups(given);
             return made == null ? null : LispEntityData.ToGroups(type, made);
         }
@@ -246,6 +250,113 @@ namespace OpenCAD2D.Lisp
             return made;
         }
 
+        // A PLOTSETTINGS takes the groups of a page setup in AutoCAD's order with its defaults, keeping their values as they are
+        // but two: of the flags (70) the bits AutoCAD has (-1 is 32511), and a scale of nought (142) is 1. A group a page setup
+        // does not have makes nothing. The plotter of a list without one is the None device; AutoCAD 2021 puts the system's there.
+        private static List<KeyValuePair<int, object>> PlotSettingsGroups(List<KeyValuePair<int, object>> given)
+        {
+            var made = new List<KeyValuePair<int, object>>();
+
+            void Text(int code, string otherwise = "") => Take(made, given, code, otherwise);
+            void Real(int code, double otherwise = 0.0) => Take(made, given, code, otherwise);
+            void Short(int code, int otherwise = 0) => Take(made, given, code, otherwise);
+
+            Text(1);
+            Text(2, CadPlotSettings.NoneDevice);
+            Text(4);
+
+            for (int code = 40; code <= 49; code++)
+            {
+                Real(code);
+            }
+
+            Real(140);
+            Real(141);
+            Real(142, 1.0);
+            Real(143, 1.0);
+            Short(70, 688);
+            Short(72);
+            Short(73);
+            Short(74, 5);
+            Text(7);
+            Short(75, 16);
+            Real(147, 1.0);
+            Short(76);
+            Short(77, 2);
+            Short(78, 300);
+            Real(148);
+            Real(149);
+
+            if (given.Exists(p => !made.Exists(m => m.Key == p.Key)))
+            {
+                return null;
+            }
+
+            int flags = made.FindIndex(p => p.Key == 70);
+            made[flags] = LispEntityData.Pair(70, (int)made[flags].Value & 0x7EFF);
+            int scale = made.FindIndex(p => p.Key == 142);
+
+            if ((double)made[scale].Value == 0.0)
+            {
+                made[scale] = LispEntityData.Pair(142, 1.0);
+            }
+
+            return made;
+        }
+
+        // A DBCOLOR is read in the order of the list, as AutoCAD 2021 reads it, and lists 62, then 420 and 430 where it keeps
+        // them. A 62 sets the index colour (256 where none is given or it is past 256) and drops the two others; a true colour
+        // (420) is taken only after a 62, and gives the nearest index; a book colour's name (430) only after a true colour, and
+        // only with the $ between book and colour; a 430 ahead of the true colour ends the reading. Other groups are left out.
+        private static List<KeyValuePair<int, object>> ColourGroups(List<KeyValuePair<int, object>> given)
+        {
+            int index = 256;
+            int? rgb = null;
+            string name = null;
+            bool indexed = false;
+
+            foreach (KeyValuePair<int, object> pair in given)
+            {
+                if (pair.Key == 62)
+                {
+                    index = (int)pair.Value > 256 ? 256 : (int)pair.Value;
+                    rgb = null;
+                    name = null;
+                    indexed = true;
+                }
+                else if (pair.Key == 420 && indexed)
+                {
+                    rgb = (int)pair.Value & 0xFFFFFF;
+                    index = DxfColor
+                        .FromRgb((byte)(rgb.Value >> 16), (byte)(rgb.Value >> 8), (byte)rgb.Value)
+                        .ColorIndex;
+                }
+                else if (pair.Key == 430)
+                {
+                    if (rgb == null)
+                    {
+                        break;
+                    }
+
+                    name = pair.Value is string text && text.IndexOf('$') >= 0 ? text : name;
+                }
+            }
+
+            var made = new List<KeyValuePair<int, object>> { LispEntityData.Pair(62, index) };
+
+            if (rgb != null)
+            {
+                made.Add(LispEntityData.Pair(420, rgb.Value));
+            }
+
+            if (name != null)
+            {
+                made.Add(LispEntityData.Pair(430, name));
+            }
+
+            return made;
+        }
+
         // The groups that say where each of a material's maps comes from.
         private static readonly int[] MapSources = { 72, 77, 171, 175, 179, 273 };
 
@@ -383,6 +494,12 @@ namespace OpenCAD2D.Lisp
                     break;
                 case "TABLESTYLE":
                     file.AddClass("TABLESTYLE", "AcDbTableStyle", 4095);
+                    break;
+                case "PLOTSETTINGS":
+                    file.AddClass("PLOTSETTINGS", "AcDbPlotSettings", 0);
+                    break;
+                case "DBCOLOR":
+                    file.AddClass("DBCOLOR", "AcDbColor", 0);
                     break;
                 case "GROUP":
                     foreach (DxfTypedValue group in item.Groups.Where(g => g.TypeCode == 340))

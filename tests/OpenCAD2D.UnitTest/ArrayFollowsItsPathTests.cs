@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -614,15 +616,10 @@ namespace OpenCAD2D.UnitTest
                 P(0, 300)
             );
 
-            // AutoCAD 2021 ends the arc of the profile with its end angle there, with no nought after it.
+            // AutoCAD 2021 ends the arc of the profile with its end angle there, with no nought after it, and so does the app.
             string text = source.Database.ToText().Replace("\r\n", "\n");
-            string cut = Regex.Replace(
-                text,
-                @"(AcDbAssocEdgeActionParam\n(?:.*\n){6}\s*90\n\s*11\n(?:.*\n){24})\s*40\n0\n",
-                "$1"
-            );
-            Assert.NotEqual(text, cut);
-            CadDocument document = CadDocument.From(Read(cut), "r2010.dxf");
+            Assert.DoesNotMatch(@"(AcDbAssocEdgeActionParam\n(?:.*\n){6}\s*90\n\s*11\n(?:.*\n){24})\s*40\n0\n", text);
+            CadDocument document = CadDocument.From(Read(text), "r2010.dxf");
 
             CadAssocArray array = CadArrays.TryRead(document, LastArray(document.ModelSpace.Block).Handle);
 
@@ -657,6 +654,225 @@ namespace OpenCAD2D.UnitTest
             Run(Session(document), "ARRAYEDIT", new[] { LastArray(model).Handle }, "B", P(5, 300), "X");
 
             Assert.Contains("-5,300", Said(Starts(LastArray(model))).Split(' '));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ThePathErased_TheArrayStaysOne_OnTheCurveItHad(bool turned)
+        {
+            CadDocument document = OnPath();
+
+            if (turned)
+            {
+                Run(Session(document), "ROTATE", Every(document), Enter, P(0, 0), "90");
+            }
+
+            DxfBlockReference insert = LastArray(document.ModelSpace.Block);
+            string items = Said(Starts(insert));
+            string path = LastPath(document.ModelSpace.Block).Handle;
+
+            Run(Session(document), "ERASE", new[] { path }, Enter);
+
+            // AutoCAD 2021: the dependency on the path goes, the curve stays with the array, in the frame of its INSERT.
+            CadArrays.Record record = CadArrays.Find(document.Database, insert);
+            Assert.NotNull(record);
+            Assert.Null(record.PathHandle);
+            Assert.Equal(items, Said(Starts(insert)));
+
+            Run(Session(document), "ARRAYEDIT", new[] { insert.Handle }, "I", "30", "4", "X");
+
+            List<GeoPoint3> starts = Starts(LastArray(document.ModelSpace.Block));
+            Assert.Equal(4, starts.Count);
+            Assert.All(starts, p => Assert.Equal(0.0, turned ? p.X : p.Y, 6));
+            Assert.All(starts, p => Assert.InRange(turned ? p.Y : p.X, -1E-6, 200.0));
+
+            Assert.True(document.Undo());
+            Assert.True(document.Undo());
+
+            StandsOnItsPath(document, document.ModelSpace.Block);
+            Assert.True(document.Redo());
+            Assert.Null(CadArrays.Find(document.Database, LastArray(document.ModelSpace.Block)).PathHandle);
+        }
+
+        // An array of 8 lines along an elliptic arc, or along a polyline of two arcs drawn from below (its normal -Z).
+        private static CadDocument OnCurve(string kind, string version = "AC1027")
+        {
+            var db = new DxfDatabase(version);
+            DxfCurve path;
+
+            if (kind == "ellipse")
+            {
+                path = new DxfEllipse(new GeoPoint3(100, 0, 0), GeoVector3.ZAxis, new GeoVector3(80, 60, 0), 0.4, 0, 1)
+                {
+                    StartParam = 0.5,
+                    EndParam = 4.0,
+                };
+            }
+            else
+            {
+                var line = new DxfPolyline();
+                line.AddVertexAt(0, new GeoPoint2(0, 0), 0.4, 0, 0);
+                line.AddVertexAt(1, new GeoPoint2(100, 0), 0, 0, 0);
+                line.AddVertexAt(2, new GeoPoint2(200, 50), -0.7, 0, 0);
+                line.AddVertexAt(3, new GeoPoint2(200, 150), 0, 0, 0);
+                line.Normal = new GeoVector3(0, 0, -1);
+                line.Elevation = 12;
+                path = line;
+            }
+
+            GeoPoint3 start = path.StartPoint;
+            var item = new DxfLine(start, new GeoPoint3(start.X + 3, start.Y + 7, start.Z));
+            db.ModelSpace.AppendEntity(item);
+            db.ModelSpace.AppendEntity(path);
+            CadDocument document = CadDocument.From(db, "curve.dxf");
+            GeoPoint2 pick = P(start.X, start.Y);
+            Run(Session(document), "ARRAYPATH", new[] { item.Handle }, Enter, pick, "I", "20", "8", Enter);
+            return document;
+        }
+
+        private static string PathOf(CadDocument document) =>
+            CadArrays.Find(document.Database, LastArray(document.ModelSpace.Block)).PathHandle;
+
+        private static string Ends(DxfBlockReference insert) =>
+            string.Join(
+                " ",
+                insert
+                    .BlockTableRecord.OfType<DxfBlockReference>()
+                    .Where(i => !i.IsErased)
+                    .Select(i =>
+                    {
+                        DxfLine drawn = i.BlockTableRecord.OfType<DxfLine>().Single(l => !l.IsErased);
+                        GeoTransform3 placed = insert.BlockTransform * i.BlockTransform;
+                        GeoPoint3 a = placed.Transform(drawn.StartPoint);
+                        GeoPoint3 b = placed.Transform(drawn.EndPoint);
+                        return FormattableString.Invariant(
+                            $"{Math.Round(a.X, 4)},{Math.Round(a.Y, 4)},{Math.Round(a.Z, 4)}>{Math.Round(b.X, 4)},{Math.Round(b.Y, 4)}"
+                        );
+                    })
+            );
+
+        [Theory]
+        [InlineData("ellipse")]
+        [InlineData("polyline from below")]
+        public void ThePathErased_AnEditThatChangesNothingLeavesTheItemsWhereTheyWere(string kind)
+        {
+            CadDocument document = OnCurve(kind);
+            Run(Session(document), "ERASE", new[] { PathOf(document) }, Enter);
+            DxfBlockReference insert = LastArray(document.ModelSpace.Block);
+            string items = Ends(insert);
+
+            Assert.True(CadArrays.Edit(document, insert.Handle, a => { }).Succeeded);
+
+            Assert.Equal(items, Ends(LastArray(document.ModelSpace.Block)));
+        }
+
+        // AutoCAD 2021 writes an arc of a chain seen from below with the reference axis (-1, 0, 0) and the angles from it, as
+        // ARRAYPATH and ERASE of the path gave: here each angle is from (1, 0, 0), half a turn less.
+        [Fact]
+        public void TheCurveAsAutoCadKeepsAnArcSeenFromBelow_IsReadWhereItIs()
+        {
+            CadDocument document = OnCurve("polyline from below");
+            string path = LastPath(document.ModelSpace.Block).Handle;
+            Run(Session(document), "ERASE", new[] { path }, Enter);
+            string items = Ends(LastArray(document.ModelSpace.Block));
+
+            List<string> lines = document.Database.ToText().Replace("\r", string.Empty).Split('\n').ToList();
+            int at = lines.LastIndexOf("ACDBASSOCEDGEACTIONPARAM");
+            int end = lines.FindIndex(at, l => l.Trim() == "ACDBASSOCVERTEXACTIONPARAM" || l == "ENDSEC");
+            int arcs = 0;
+
+            for (int i = at; i + 1 < end; i++)
+            {
+                // A segment that is an arc: 90 11, its centre, its normal, its axis, its radius, its two angles.
+                if (
+                    lines[i].Trim() == "90"
+                    && lines[i + 1].Trim() == "11"
+                    && lines[i + 13].Trim().StartsWith("-1", StringComparison.Ordinal)
+                )
+                {
+                    lines[i + 15] = "-1.0";
+
+                    foreach (int angle in new[] { i + 23, i + 25 })
+                    {
+                        double value = double.Parse(lines[angle], CultureInfo.InvariantCulture) + Math.PI;
+                        lines[angle] = value.ToString("R", CultureInfo.InvariantCulture);
+                    }
+
+                    arcs++;
+                }
+            }
+
+            Assert.Equal(1, arcs);
+            byte[] bytes = Encoding.UTF8.GetBytes(string.Join("\r\n", lines));
+            CadDocument read = CadDocument.From(DxfDatabase.Open(new MemoryStream(bytes)), "read.dxf");
+            DxfBlockReference insert = LastArray(read.ModelSpace.Block);
+
+            Assert.True(CadArrays.Edit(read, insert.Handle, a => { }).Succeeded);
+
+            Assert.Equal(items, Ends(LastArray(read.ModelSpace.Block)));
+        }
+
+        // AutoCAD 2021 writes no nought after the last angle of an arc, or the last parameter of an ellipse, in a drawing of
+        // R2010, and reads no drawing of R2010 that has one there ("Premature end of object").
+        [Theory]
+        [InlineData("AC1024", "ellipse", 4)]
+        [InlineData("AC1032", "ellipse", 5)]
+        [InlineData("AC1024", "polyline from below", 6)]
+        [InlineData("AC1032", "polyline from below", 8)]
+        public void TheCurveOfAnArray_EndsAsAutoCadEndsItInThatRelease(string version, string kind, int numbers)
+        {
+            CadDocument document = OnCurve(kind, version);
+
+            List<string> lines = document.Database.ToText().Replace("\r", string.Empty).Split('\n').ToList();
+            int at = lines.LastIndexOf("ACDBASSOCEDGEACTIONPARAM");
+            int found = 0;
+
+            // Code and value by turns, to the 0 of the next record.
+            for (int i = at + 1; lines[i].Trim() != "0"; i += 2)
+            {
+                found += lines[i].Trim() == "40" ? 1 : 0;
+            }
+
+            Assert.Equal(numbers, found);
+        }
+
+        [Fact]
+        public void APathOfTwoArraysErased_BothStay_AndOopsBringsTheLineBackUntied()
+        {
+            CadDocument document = OnPath();
+            string path = LastPath(document.ModelSpace.Block).Handle;
+            Run(Session(document), "LINE", P(0, 0), P(0, 10), Enter);
+            string item = document.ModelSpace.Block.OfType<DxfLine>().Last(e => !e.IsErased).Handle;
+            Run(Session(document), "ARRAYPATH", new[] { item }, Enter, P(162.6099, 31.305), "I", "50", Enter, Enter);
+            List<DxfBlockReference> arrays = document
+                .ModelSpace.Block.OfType<DxfBlockReference>()
+                .Where(e => !e.IsErased)
+                .ToList();
+            Assert.Equal(2, arrays.Count);
+            Assert.All(arrays, e => Assert.Equal(path, CadArrays.Find(document.Database, e).PathHandle));
+
+            Run(Session(document), "ERASE", new[] { path }, Enter);
+            Run(Session(document), "OOPS");
+
+            Assert.False(document.FindEntity(path).IsErased);
+            Assert.All(arrays, e => Assert.Null(CadArrays.Find(document.Database, e).PathHandle));
+        }
+
+        [Fact]
+        public void TheArrayErasedWithItsPath_LeavesNoActionBehind()
+        {
+            CadDocument document = OnPath();
+
+            Run(Session(document), "ERASE", Every(document), Enter);
+
+            Assert.DoesNotContain(
+                "ACDBASSOCARRAYACTIONBODY\n",
+                document
+                    .Database.ToText()
+                    .Replace("\r", string.Empty)
+                    .Split(new[] { "\nOBJECTS\n" }, StringSplitOptions.None)[1]
+            );
         }
     }
 }

@@ -638,17 +638,17 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row48_MakeConstraintDimension_UsesDrawingDimStylePrecisionImmediately()
+        public void Row48_MakeConstraintDimension_ShowsItsValueByTheDrawingsUnits_NotTheStyles()
         {
             CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "metric.dxf");
             Start(document, "LINE", P(0, 0), P(10, 0), Enter, "DCHORIZONTAL", P(0, 0), P(10, 0), P(5, 5), Enter);
 
             DxfDimension shown = Assert.Single(All<DxfDimension>(document.ModelSpace));
-            Assert.Equal("d1=10.00", shown.DimensionText);
+            Assert.Equal("d1=10", shown.DimensionText);
         }
 
         [Fact]
-        public void Row49_ConstraintWords_UsesDimdecWhenDimadecIsMinusOne()
+        public void Row49_AnAngularConstraint_ShowsItsValueByAuprec_NotDimdec()
         {
             CadDocument document = Blank();
             DxfDimStyleTableRecord style = document.Database.DimStyleTable["Standard"];
@@ -673,7 +673,7 @@ namespace OpenCAD2D.UnitTest
             );
 
             DxfDimension shown = Assert.Single(All<DxfDimension>(document.ModelSpace));
-            Assert.Equal("ang1=41.82", shown.DimensionText);
+            Assert.Equal("ang1=42", shown.DimensionText);
         }
 
         [Fact]

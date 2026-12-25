@@ -841,6 +841,8 @@ namespace OpenCAD2D
             _steps.RemoveRange(from, count);
             var mergedStep = new CadUndoStep(name, records.ToArray())
             {
+                // Of the group open where the group was begun before the first step merged.
+                GroupId = _groupBegunAt <= from ? _undoGroup : 0,
                 LayoutsDeleted = deleted.Count == 0 ? null : deleted,
             };
             MergeLayerSets(mergedStep, mergedFrom);

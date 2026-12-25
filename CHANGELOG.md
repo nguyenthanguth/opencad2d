@@ -4,6 +4,72 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A user parameter changed in BEDIT (`-PARAMETERS Edit`, the Parameters Manager, LISP) or renamed moves what it
+drives and rewrites the constraint dimensions: a line of 56 given `wide=64` is 64 long and reads `64`. It stayed 56, and a
+block with no constraint parameter refused the change.
+
+**FIXED.** EXPLODE of a constrained block, a constraint made in model space and a value changed write a constraint's value
+as AutoCAD 2021: a length by LUNITS, LUPREC and DIMZIN (`56.0000`, `56`, `.75`, `4'-8"`), an angle by AUNITS, AUPREC and
+DIMZIN (30 degrees at AUPREC 2 is `30.00`, at DIMZIN 8 `30`). They wrote the places of the dimension style.
+
+**FIXED.** BLOCK of constrained objects leaves no unused `*D` block behind for each constraint dimension.
+
+**FIXED.** An angular constraint parameter with a list or steps of values is defined by the MCP server's
+`define_dynamic_block` as `get_block` reads it; it said `A value set of an angle cannot be written yet.` Properties in
+BEDIT gives it the Value set rows too (`Angle type` None, List or Increment, the values in degrees).
+
+**FIXED.** Table styles keep their true colours and book colours: TABLESTYLE, its dialog, MCP and LISP refused any change to
+a style that had one, and a change of margins wrote over the margins of kinds of rows that have their own. A cell's fill and
+borders take true colours. In a drawing of AutoCAD 2000, which has none, a true colour typed or pasted becomes the nearest
+index colour.
+
+**FIXED.** A table copied by SCALE with Copy, or exploded out of a scaled path array, has its margins scaled as SCALE scales
+them: 3 by 2 is 6, it stayed 3.
+
+**FIXED.** A table that nothing was edited in comes back from REFEDIT of a scaled reference with the text heights it took
+from its style, not with heights of its own.
+
+**FIXED.** BLOCK of constrained objects keeps the expressions of their lengths and brings the parameters they read, and
+the block shows a length as its value alone; EXPLODE shows it by CONSTRAINTNAMEFORMAT again (`d1=wide*8`), as AutoCAD 2021.
+
+**FIXED.** Tables are drawn with the double lines, linetypes, margins and turned words of AutoCAD 2021, and a DXF or DWG
+saved here keeps a table style's double lines: AutoCAD drew 11 lines of 28 of such a table.
+
+**FIXED.** More properties of dynamic blocks are set as AutoCAD 2021 sets them, those that turn or scale other parameters
+too: 370 of 580 values tried on 48 real drawings, 194 before; most of the rest are refused by name. RESETBLOCK puts locked
+attributes back at their places in the block.
+
+**CHANGED.** ERASE of the path of an associative path array leaves the array an array that keeps the curve and no path, as
+AutoCAD 2021 does; it became a plain block reference.
+
+**FIXED.** REFCLOSE leaves no unused `*U` blocks behind: a session on a block that holds arrays left two for each array. A
+table of a reference scaled has its words scaled in the working set of REFEDIT, and back on Save.
+
+**FIXED.** AutoCAD 2021 opens a drawing of R2010 that holds an associative array along an arc, a circle, an ellipse or a
+polyline with arcs; it said `Premature end of object` and read nothing.
+
+**FIXED.** An array that keeps its curve and no path is written again along the curve where it was: along an elliptic arc its
+items moved to other places of the ellipse, and along a polyline drawn from below (normal -Z) they were mirrored.
+
+**FIXED.** Writing a space's constraints takes time that grows with their number, not with its square: EXPLODE of 2,000
+references of a constrained block takes about 3 seconds instead of 4.6 to 7.5, and a second EXPLODE of 1,000 into a space that has
+1,000 takes 2.2 seconds instead of 5.5.
+
+**CHANGED.** U, `UNDO <N>`, `UNDO Back` and Ctrl+Z stop at the start of a group `UNDO BEgin` left open and write `Start of
+Group encountered.` and `Must enter UNDO END to go back further.`, as AutoCAD 2021 does; they took back what was made before
+the group. `BEgin` and `End` with nothing between them are a step (`GROUP`), REDO of a group brings it without the steps U
+had taken from it, and `UNDOMARKS` does not count marks set in an open group. Programs that undo over the remote server,
+Python or MCP are not stopped, nor is U under `UNDO Control One`, which offers no End.
+
+**NEW.** `entmake` and `entmakex` make a page setup (`PLOTSETTINGS`) and a book colour (`DBCOLOR`), which `dictadd` puts in
+`ACAD_PLOTSETTINGS` and `ACAD_COLOR`; they were `nil`. A new drawing has the two dictionaries, as AutoCAD's has.
+
+**CHANGED.** `entmod` answers `nil` where AutoCAD 2021 does: any list of a VIEWPORT; the marker `(100 . "AcDbEntity")` alone
+on an MLINE, HATCH, REGION, BODY, mesh, light, table, attribute or attribute definition; a group of their own without its
+marker on the first seven (only the groups every entity has, but `440`, and xdata are taken), and `41`, `42`, `44`,
+`45`, `71`, `72` or `280` so on a DIMENSION. A whole list keeps an
+attribute's angle of more than a turn.
+
 **FIXED.** `UNDO Back` inside one AutoLISP routine no longer takes back what the routine made before `UNDO Mark`: after
 `entmake`, `(command "_.UNDO" "_M")`, `entmake` and `(command "_.UNDO" "_B")` the first object stays. `UNDO BEgin` and
 `vla-StartUndoMark` part what follows from what came before, also after U has gone back to the start of a group still open.

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -92,26 +93,100 @@ namespace OpenCAD2D
         private static CadEditResult BlockEdit(CadDocument document, string name, Action<DxfBlockTableRecord> change)
         {
             string blockName = document.BlockEditor.Name;
+            var planned = new List<CadEditRecord>
+            {
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Parameter " + name, null, null),
+            };
 
-            return document.ApplyEdit(
-                "PARAMETERS",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Parameter " + name, null, null) },
-                s =>
+            // The library leaves the DIMENSION of a constraint DIMCONSTRAINT made as it was drawn.
+            planned.AddRange(CadConstraints.DimensionRecords(CadConstraints.Open(document, document.WorkingSpace)));
+
+            return document.ApplyEdit("PARAMETERS", planned, s =>
+            {
+                try
                 {
-                    try
-                    {
-                        change(s.Database.BlockTable[blockName]);
-                    }
-                    catch (Exception exception)
-                        when (exception is ArgumentException
-                            || exception is InvalidOperationException
-                            || exception is NotSupportedException
-                        )
-                    {
-                        throw new InvalidOperationException(CadBlockAuthoring.Readable(exception), exception);
-                    }
+                    change(s.Database.BlockTable[blockName]);
                 }
+                catch (Exception exception)
+                    when (exception is ArgumentException
+                        || exception is InvalidOperationException
+                        || exception is NotSupportedException
+                    )
+                {
+                    throw new InvalidOperationException(CadBlockAuthoring.Readable(exception), exception);
+                }
+
+                CadConstraints.RefreshDimensions(CadConstraints.Open(document, document.WorkingSpace));
+            });
+        }
+
+        // Sets a user parameter's expression. A block with no constraint parameter gives the library no base point to keep,
+        // and it refuses a length it could move either end of: the geometry is then moved here first, and the library asked
+        // again. Only then, for what the library takes by itself keeps its way and its speed.
+        private static void SetUser(
+            CadDocument document,
+            DxfBlockTableRecord block,
+            DxfBlockUserParameter user,
+            string expression
+        )
+        {
+            try
+            {
+                block.SetUserParameter(user, user.Name, user.Description, expression);
+            }
+            catch (NotSupportedException) when (!block.ConstraintParameters.Any())
+            {
+                MoveToValue(document, block, user.Name, expression);
+                block.SetUserParameter(user, user.Name, user.Description, expression);
+            }
+        }
+
+        // Moves the geometry of a block to the new value of a user parameter. Each length keeps its first point and each
+        // angle its first line, as AutoCAD 2021 kept them.
+        private static void MoveToValue(CadDocument document, DxfBlockTableRecord block, string name, string expression)
+        {
+            DxfBlockConstraints constraints = DxfBlockConstraints.Of(block);
+            CadConstraintSet set = CadConstraints.Open(document, document.WorkingSpace).Set;
+            CadParameter parameter = set.Parameter(name);
+
+            if (constraints == null || parameter == null || string.IsNullOrWhiteSpace(expression))
+            {
+                return;
+            }
+
+            parameter.Expression = expression;
+
+            // What cannot be worked out, or a length of nought or less, is the library's to refuse, in its words.
+            if (
+                !CadConstraints.Evaluate(set, out _)
+                || set.Dimensional.Exists(d =>
+                    d.Kind != CadDimKind.Angular
+                    && !d.IsReference
+                    && !(set.Parameter(d.Name)?.Value > Tolerance.Default.EqualPoint)
+                )
+            )
+            {
+                return;
+            }
+
+            var given = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase)
+            {
+                [parameter.Name] = parameter.Value,
+            };
+            Dictionary<string, DxfEntity> own = block.ToDictionary(e => e.Handle, StringComparer.OrdinalIgnoreCase);
+            DxfBlockConstraints.Solution solution = constraints.Solve(
+                given,
+                constraints.FirstPoints(),
+                new[] { parameter.Name },
+                constraints
             );
+
+            if (solution != null)
+            {
+                solution.Write(own, null);
+                solution.Write(own, own);
+                constraints.Restate(own, given);
+            }
         }
     }
 }

@@ -212,6 +212,197 @@ namespace OpenCAD2D.UnitTest
             AssertTied(document, document.Database.BlockTable["HOLDER"], 100, 50);
         }
 
+        // The *U blocks of a drawing, which the items of arrays are.
+        private static int Unnamed(CadDocument document) =>
+            document.Database.BlockTable.Count(b =>
+                !b.IsErased && b.Name.StartsWith("*U", StringComparison.OrdinalIgnoreCase)
+            );
+
+        [Theory]
+        [InlineData("S", false)]
+        [InlineData("D", false)]
+        [InlineData("S", true)]
+        [InlineData("D", true)]
+        public void ARefEditClosed_LeavesNoBlockNothingNames_AndUndoAndRedoTakeItThrough(string close, bool edited)
+        {
+            CadDocument document = Held();
+            int blocks = Unnamed(document);
+            string before = document.Database.ToText();
+
+            for (int session = 0; session < 3; session++)
+            {
+                Run(Session(document), "-REFEDIT", P(100, 100), "O", "A");
+                Assert.NotNull(document.RefEdit);
+
+                if (edited)
+                {
+                    DxfBlockReference array = Array(document, document.ModelSpace.Block);
+                    Run(Session(document), "ARRAYEDIT", new[] { array.Handle }, "I", "40", "4", "X");
+                }
+
+                Run(Session(document), "REFCLOSE", close);
+                Assert.Null(document.RefEdit);
+                Assert.Equal(blocks, Unnamed(document));
+                AssertTied(document, document.Database.BlockTable["HOLDER"], 100, 50);
+            }
+
+            string after = document.Database.ToText();
+
+            while (document.CanUndo && document.Database.ToText() != before)
+            {
+                Assert.True(document.Undo());
+            }
+
+            Assert.Equal(before, document.Database.ToText());
+
+            while (document.CanRedo)
+            {
+                Assert.True(document.Redo());
+            }
+
+            Assert.Equal(after, document.Database.ToText());
+        }
+
+        [Fact]
+        public void ATableInAScaledReference_HasWordsAsScaledAsItIsInTheSession()
+        {
+            var db = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "TABLED" };
+            db.BlockTable.Add(block);
+            block.AppendEntity(new DxfTable(new GeoPoint3(0, 0, 0), 3, 2, 8, 30));
+            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block)
+            {
+                ScaleFactors = new GeoVector3(2, 2, 2),
+            };
+            db.ModelSpace.AppendEntity(insert);
+            CadDocument document = CadDocument.From(db, "tabled.dxf");
+            var style = block.OfType<DxfTable>().Single().TableStyle as DxfTableStyle;
+            double own = style?.TextHeight(DxfRowType.DataRow) ?? 4.5;
+
+            Assert.True(document.OpenRefEdit(new[] { insert.Handle }, null).Succeeded);
+
+            DxfTable open = Assert.Single(document.ModelSpace.Block.OfType<DxfTable>(), e => !e.IsErased);
+            Assert.Equal(2 * own, open.TextHeight(2, 0).Value, 9);
+
+            Run(Session(document), "REFCLOSE", "S");
+
+            DxfTable saved = Assert.Single(block.OfType<DxfTable>(), e => !e.IsErased);
+            Assert.Equal(own, saved.TextHeight(2, 0) ?? own, 9);
+        }
+
+        [Theory]
+        [InlineData("S")]
+        [InlineData("D")]
+        public void ABlockNothingNamesYet_MadeByOtherThanTheSession_IsLeft(string close)
+        {
+            CadDocument document = Open();
+            CadCommandSession session = Session(document);
+
+            // As a routine makes one to insert it later.
+            session.Feed("(entmake '((0 . \"BLOCK\") (2 . \"*U\") (70 . 1) (10 0.0 0.0 0.0)))");
+            session.Feed("(entmake '((0 . \"LINE\") (10 0.0 0.0 0.0) (11 7.0 0.0 0.0)))");
+            session.Feed("(entmake '((0 . \"ENDBLK\")))");
+            DxfBlockTableRecord made = Assert.Single(document.Database.BlockTable, ofSeven);
+
+            Run(Session(document), "REFCLOSE", close);
+
+            Assert.False(made.IsErased);
+            Assert.True(document.Database.BlockTable.Has(made.Name));
+
+            bool ofSeven(DxfBlockTableRecord b) =>
+                !b.IsErased && b.OfType<DxfLine>().Any(l => Math.Abs(l.EndPoint.X - 7.0) < 1E-9);
+        }
+
+        [Theory]
+        [InlineData("ERASE")]
+        [InlineData("EXPLODE")]
+        public void AnArrayOfTheWorkingSetTakenAway_LeavesNoBlockNothingNames(string command)
+        {
+            CadDocument document = Open();
+            // Held's own two, the items and the source of the array -BLOCK copied, are unused before the edit; the block
+            // HOLDER holds two more, which its array draws with.
+            int unused = Unnamed(Held()) - 2;
+            string array = Array(document, document.ModelSpace.Block).Handle;
+
+            Run(Session(document), command, new[] { array }, Enter);
+            Run(Session(document), "REFCLOSE", "S");
+
+            Assert.Equal(unused, Unnamed(document));
+        }
+
+        // A block "TABLED" with a table of three rows, one cell with a height of its own, placed at a scale and a turn.
+        private static CadDocument Tabled(double x, double y, out DxfBlockTableRecord block, out string insert)
+        {
+            var db = new DxfDatabase("AC1027");
+            block = new DxfBlockTableRecord { Name = "TABLED" };
+            db.BlockTable.Add(block);
+            var table = new DxfTable(new GeoPoint3(0, 0, 0), 3, 2, 8, 30);
+            block.AppendEntity(table);
+            table.SetTextHeight(1, 1, 3.5);
+            var placed = new DxfBlockReference(new GeoPoint3(0, 0, 0), block)
+            {
+                ScaleFactors = new GeoVector3(x, y, Math.Abs(x)),
+                Rotation = 0.5,
+            };
+            db.ModelSpace.AppendEntity(placed);
+            insert = placed.Handle;
+            return CadDocument.From(db, "tabled.dxf");
+        }
+
+        // The groups of a table from its rows and columns on: its sizes and its cells.
+        private static string Cells(CadDocument document, DxfTable table)
+        {
+            List<string> lines = document.Database.ToText().Replace("\r", string.Empty).Split('\n').ToList();
+            int at = Enumerable
+                .Range(0, lines.Count - 1)
+                .First(i => lines[i].Trim() == "5" && lines[i + 1].Trim() == table.Handle);
+            int from = lines.FindIndex(at, l => l.Trim() == "90");
+            int end = from;
+
+            while (lines[end].Trim() != "0")
+            {
+                end += 2;
+            }
+
+            return string.Join("\n", lines.Skip(from).Take(end - from));
+        }
+
+        [Theory]
+        [InlineData(2, 2)]
+        [InlineData(-2, 2)]
+        [InlineData(0.5, 0.5)]
+        public void ATableNothingEdited_ComesBackWithTheCellsItHad(double x, double y)
+        {
+            CadDocument document = Tabled(x, y, out DxfBlockTableRecord block, out string insert);
+            string before = Cells(document, block.OfType<DxfTable>().Single());
+
+            Assert.True(document.OpenRefEdit(new[] { insert }, null).Succeeded);
+            Run(Session(document), "REFCLOSE", "S");
+
+            DxfTable saved = Assert.Single(block.OfType<DxfTable>(), e => !e.IsErased);
+            Assert.Equal(before, Cells(document, saved));
+        }
+
+        [Fact]
+        public void ATableMadeInTheSession_HasInTheBlockTheHeightsThatLookAsItDid()
+        {
+            CadDocument document = Tabled(2, 2, out DxfBlockTableRecord block, out string insert);
+            Assert.True(document.OpenRefEdit(new[] { insert }, null).Succeeded);
+            Assert.True(
+                document
+                    .ApplyEdit("TABLE", new[] { new CadEditRecord(CadEditRecordKind.Added, null, "TABLE") }, s =>
+                        s.Append(document.ModelSpace, new DxfTable(new GeoPoint3(100, 0, 0), 3, 2, 8, 30))
+                    )
+                    .Succeeded
+            );
+
+            Run(Session(document), "REFCLOSE", "S");
+
+            DxfTable made = block.OfType<DxfTable>().Where(e => !e.IsErased).Last();
+            // 4.5 as it was shown, in a block drawn twice as large.
+            Assert.Equal(2.25, made.TextHeight(2, 0).Value, 9);
+        }
+
         // The array of the working set, or of the block.
         private static DxfBlockReference Array(CadDocument document, DxfBlockTableRecord block) =>
             Assert.Single(block.OfType<DxfBlockReference>(), e =>

@@ -928,7 +928,7 @@ namespace OpenCAD2D.Lisp
             {
                 Session.CloseLispStep();
                 Session.ReleaseLispHold();
-                Document.EndUndoGroup();
+                Document.EndUndoGroup(stepWhereEmpty: true);
                 return null;
             });
 

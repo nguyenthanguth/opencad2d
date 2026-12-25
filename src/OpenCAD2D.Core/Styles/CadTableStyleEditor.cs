@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -452,17 +453,6 @@ namespace OpenCAD2D
                 {
                     return CadEditResult.Refuse("The drawing has no text style \"" + cell.TextStyle + "\".");
                 }
-
-                if (
-                    !IsIndexColor(cell.TextColor)
-                    || !IsIndexColor(cell.FillColor)
-                    || cell.LineColors.Any(c => !IsIndexColor(c))
-                )
-                {
-                    return CadEditResult.Refuse(
-                        "Table style colours must be AutoCAD index colours, ByLayer or ByBlock."
-                    );
-                }
             }
 
             string set = style.Name;
@@ -478,7 +468,8 @@ namespace OpenCAD2D
             CadMLeaderStyleEditor.PlanReaders(document, tables, "Table style", set, planned);
             return document.ApplyEdit("TABLESTYLE", planned, s =>
             {
-                Write(Find(s.Database, set), settings);
+                DxfTableStyle held = Find(s.Database, set);
+                Write(held, settings, CadTableStyleSettings.Of(held));
 
                 foreach (DxfTable table in tables)
                 {
@@ -715,8 +706,8 @@ namespace OpenCAD2D
         internal static DxfTableStyle WriteNew(DxfDatabase database, string name, CadTableStyleSettings settings)
         {
             var style = new DxfTableStyle();
-            Write(style, settings);
             Dictionary(database).SetAt(name, style);
+            Write(style, settings);
             return style;
         }
 
@@ -727,13 +718,6 @@ namespace OpenCAD2D
             Write(style, Standard(database));
             return style;
         }
-
-        private static bool IsIndexColor(DxfColor color) =>
-            color == null
-            || color.ColorMethod == DxfColorMethod.ByAci
-            || color.ColorMethod == DxfColorMethod.ByLayer
-            || color.ColorMethod == DxfColorMethod.ByBlock
-            || color.ColorMethod == DxfColorMethod.Foreground;
 
         /// <summary>The dictionary of table styles, made where the drawing has none.</summary>
         private static DxfDBDictionary Dictionary(DxfDatabase database) =>
@@ -772,19 +756,49 @@ namespace OpenCAD2D
             return found;
         }
 
-        internal static void Write(DxfTableStyle style, CadTableStyleSettings settings)
+        /// <summary>
+        /// Writes settings into a style. Where <paramref name="was"/> gives the settings it has, its margins and colours are
+        /// written only where they differ from those: a margin written is every kind of row's, over the margins the style's
+        /// map gives one kind alone, and a colour written loses the name of a colour of a book. A true colour in a drawing
+        /// older than AutoCAD 2004 is written as its nearest index.
+        /// </summary>
+        internal static void Write(
+            DxfTableStyle style,
+            CadTableStyleSettings settings,
+            CadTableStyleSettings was = null
+        )
         {
+            DxfDatabase database = style.Item?.File.Database;
+            DxfColor Held(DxfColor color) => CadTableEditor.ColorFor(database, color ?? DxfColor.ByBlock);
+
             style.Description = settings.Description ?? string.Empty;
             style.FlowDirection = settings.FlowDirection;
-            style.HorizontalCellMargin = settings.HorizontalMargin;
-            style.VerticalCellMargin = settings.VerticalMargin;
+
+            if (
+                was == null
+                || Math.Abs(settings.HorizontalMargin - was.HorizontalMargin) > Tolerance.Default.EqualPoint
+            )
+            {
+                style.HorizontalCellMargin = settings.HorizontalMargin;
+            }
+
+            if (was == null || Math.Abs(settings.VerticalMargin - was.VerticalMargin) > Tolerance.Default.EqualPoint)
+            {
+                style.VerticalCellMargin = settings.VerticalMargin;
+            }
 
             foreach (DxfRowType kind in CadTableStyleSettings.Kinds)
             {
                 CadTableCellStyleSettings cell = settings.Cell(kind);
+                CadTableCellStyleSettings old = was?.Cell(kind);
                 style.SetTextStyle(cell.TextStyle, kind);
                 style.SetTextHeight(cell.TextHeight, kind);
-                style.SetColor(cell.TextColor ?? DxfColor.ByBlock, kind);
+
+                if (old == null || !CadTableCellStyleSettings.Same(cell.TextColor, old.TextColor))
+                {
+                    style.SetColor(Held(cell.TextColor), kind);
+                }
+
                 style.SetAlignment(cell.Alignment, kind);
                 DxfDataTypeParameter held = style.DataType(kind);
 
@@ -798,20 +812,28 @@ namespace OpenCAD2D
                     style.SetFormat(cell.Format ?? string.Empty, kind);
                 }
 
-                if (cell.FillColor == null)
+                if (old == null || !CadTableCellStyleSettings.Same(cell.FillColor, old.FillColor))
                 {
-                    style.SetBackgroundColorNone(true, kind);
-                }
-                else
-                {
-                    style.SetBackgroundColor(cell.FillColor, kind);
+                    if (cell.FillColor == null)
+                    {
+                        style.SetBackgroundColorNone(true, kind);
+                    }
+                    else
+                    {
+                        style.SetBackgroundColor(Held(cell.FillColor), kind);
+                    }
                 }
 
                 for (int line = 0; line < 6; line++)
                 {
                     var type = (DxfGridLineType)(1 << line);
                     style.SetGridLineWeight(cell.LineWeights[line], type, kind);
-                    style.SetGridColor(cell.LineColors[line] ?? DxfColor.ByBlock, type, kind);
+
+                    if (old == null || !CadTableCellStyleSettings.Same(cell.LineColors[line], old.LineColors[line]))
+                    {
+                        style.SetGridColor(Held(cell.LineColors[line]), type, kind);
+                    }
+
                     style.SetGridVisibility(cell.LinesShown[line], type, kind);
                 }
             }

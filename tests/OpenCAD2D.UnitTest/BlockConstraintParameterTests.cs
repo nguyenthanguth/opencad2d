@@ -178,6 +178,30 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AnAnglesValueSet_IsGivenInProperties_InDegrees()
+        {
+            CadCommandSession session = Plate(out CadDocument document);
+            Run(session, "BCPARAMETER", "ANgular", P(290, 0), P(260, 60), "250,20", Enter, Enter);
+            string handle = Only(document).Handle;
+
+            CadEditResult listed = CadBlockAuthoring.SetProperty(document, handle, "Angle type", "List");
+            CadEditResult values = CadBlockAuthoring.SetProperty(document, handle, "Angle value list", "30,45,60");
+
+            Assert.True(listed.Succeeded, listed.Message);
+            Assert.True(values.Succeeded, values.Message);
+            DxfBlockConstraintParameter made = Only(document);
+            Assert.Equal(Math.PI / 4.0, made.Distance, 9);
+            Assert.Equal(
+                new[] { 30.0, 45.0, 60.0 },
+                made.ValueSet.Values.Select(v => Math.Round(v * 180 / Math.PI, 9))
+            );
+            Assert.True(CadBlockAuthoring.SetProperty(document, handle, "Angle type", "None").Succeeded);
+            CadEditResult steps = CadBlockAuthoring.SetProperty(document, handle, "Angle type", "Increment");
+            Assert.True(steps.Succeeded, steps.Message);
+            Assert.Equal(Math.PI / 12.0, Only(document).ValueSet.Increment, 9);
+        }
+
+        [Fact]
         public void Convert_AndAPointWithALine_AreRefusedByName()
         {
             CadCommandSession session = Plate(out CadDocument document);

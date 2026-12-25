@@ -36,14 +36,7 @@ namespace OpenCAD2D
             }
             else
             {
-                bool angle = kind == CadDimKind.Angular;
-                int places = angle
-                    ? Math.Max(0, dimension.Dimadec < 0 ? dimension.Dimdec : dimension.Dimadec)
-                    : Math.Max(0, dimension.Dimdec);
-                string number = value.ToString(
-                    "F" + places.ToString(CultureInfo.InvariantCulture),
-                    CultureInfo.InvariantCulture
-                );
+                string number = ConstraintNumber(dimension.Item.File.Database, kind, value);
 
                 if (format == 1)
                 {
@@ -61,6 +54,23 @@ namespace OpenCAD2D
 
             return isReference ? "(" + words + ")" : words;
         }
+
+        /// <summary>
+        /// The value of a dimensional constraint as its words show it, by the drawing's units and not the dimension style's: a
+        /// length as rtos writes it at LUNITS, LUPREC and DIMZIN (56 at LUPREC 4 is 56.0000 at DIMZIN 0 and 56 at DIMZIN 8),
+        /// an angle, in degrees, as angtos writes it at AUNITS, AUPREC and DIMZIN (30 at AUPREC 2 is 30.00 at DIMZIN 0 and 30
+        /// at DIMZIN 8), as AutoCAD 2021 wrote them.
+        /// </summary>
+        private static string ConstraintNumber(DxfDatabase database, CadDimKind kind, double value) =>
+            kind == CadDimKind.Angular
+                ? CadCommandContext.FormatAngle(database, value * Math.PI / 180.0, database.Dimzin)
+                : Lisp.LispUnits.Rtos(
+                    value,
+                    database.Lunits >= 1 && database.Lunits <= 5 ? database.Lunits : 2,
+                    Math.Max(0, Math.Min(8, (int)database.Luprec)),
+                    database.Dimzin,
+                    database.Unitmode != 0
+                );
 
         /// <summary>
         /// Makes the hidden layer AutoCAD 2021 draws dynamic dimensional constraints on (<c>*ADSK_CONSTRAINTS</c>) where the

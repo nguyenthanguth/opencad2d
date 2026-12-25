@@ -35,8 +35,8 @@ namespace OpenCAD2D.UnitTest
 
         [Theory]
         [InlineData(0, "d1")]
-        [InlineData(1, "10.00")]
-        [InlineData(2, "d1=10.00")]
+        [InlineData(1, "10")]
+        [InlineData(2, "d1=10")]
         public void ANewConstraint_ShowsTheWordsOfTheNameFormatSet(int format, string words)
         {
             CadDocument document = LineOfTen(format, out _);
@@ -46,6 +46,26 @@ namespace OpenCAD2D.UnitTest
                 format,
                 CadConstraints.Open(document, document.ModelSpace).Set.Dimensional.Single().NameFormat
             );
+        }
+
+        [Theory]
+        // AutoCAD 2021 writes an angle constraint's value as angtos does, DIMZIN and all: 30 at AUPREC 2, and 0.52 radians
+        // without its leading zero where DIMZIN has bit 4.
+        [InlineData(0, 2, 0, "ang1=30.00")]
+        [InlineData(0, 2, 8, "ang1=30")]
+        [InlineData(3, 2, 0, "ang1=0.52r")]
+        [InlineData(3, 2, 4, "ang1=.52r")]
+        public void AnAnglesValue_TakesDimzinAsAutoCadDoes(int aunits, int auprec, int dimzin, string words)
+        {
+            CadDocument document = Blank();
+            document.Database.Aunits = aunits;
+            document.Database.Auprec = auprec;
+            document.Database.Dimzin = dimzin;
+            CadCommandSession session = Start(document, "CONSTRAINTNAMEFORMAT", "2");
+            Run(session, "LINE", P(0, 0), P(100, 0), Enter, "LINE", P(0, 0), P(86.60254038, 50), Enter);
+            Run(session, "DCANGULAR", P(50, 0), "43.3,25", P(70, 20), Enter);
+
+            Assert.Equal(words, DimensionOf(document).DimensionText);
         }
 
         [Fact]
@@ -81,7 +101,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.Undo());
             Assert.Equal("d1", DimensionOf(document).DimensionText);
             Assert.True(document.Undo());
-            Assert.Equal("d1=10.00", DimensionOf(document).DimensionText);
+            Assert.Equal("d1=10", DimensionOf(document).DimensionText);
         }
 
         [Fact]

@@ -514,9 +514,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Writes a counted angle (already adjusted for ANGBASE/ANGDIR where applicable) in the drawing's AUNITS, AUPREC
-        /// and UNITMODE, ignoring DIMZIN, as AutoCAD 2021's inquiry commands write angles.
+        /// and UNITMODE, ignoring DIMZIN, as AutoCAD 2021's inquiry commands write angles; a value of DIMZIN given is followed,
+        /// as the words of an angle constraint follow the drawing's.
         /// </summary>
-        internal static string FormatAngle(DxfDatabase database, double countedRadians)
+        internal static string FormatAngle(DxfDatabase database, double countedRadians, int dimzin = 0)
         {
             int aunits = ClampAunits(database.Aunits);
             int auprec = ClampPrecision(database.Auprec, 8);
@@ -524,7 +525,7 @@ namespace OpenCAD2D
                 countedRadians,
                 aunits,
                 auprec,
-                dimzin: 0,
+                dimzin,
                 angbase: 0.0,
                 angdir: false,
                 unitmode: database.Unitmode != 0

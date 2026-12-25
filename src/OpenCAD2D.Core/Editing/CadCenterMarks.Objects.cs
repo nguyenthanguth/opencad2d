@@ -483,13 +483,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>Lists a handle last in a network's list of objects, the count and the highest index one more, preserving any XData.</summary>
-        internal static void List(DxfFile file, DxfItem network, int code, string handle)
+        internal static void List(DxfFile file, DxfItem network, int code, string handle) =>
+            List(file, network, code, new[] { handle });
+
+        /// <summary>
+        /// Lists handles last in a network's list of objects, in the order given, the count and the highest index one more for
+        /// each, the network written once.
+        /// </summary>
+        internal static void List(DxfFile file, DxfItem network, int code, IReadOnlyList<string> handles)
         {
             List<KeyValuePair<int, string>> groups = Raw(network);
             int at = Start(network.Groups, "AcDbAssocNetwork");
 
             if (
-                at < 0
+                handles.Count == 0
+                || at < 0
                 || at + 2 >= groups.Count
                 || !int.TryParse(
                     groups[at + 2].Value.Trim(),
@@ -504,8 +512,8 @@ namespace OpenCAD2D
                 return;
             }
 
-            groups.Insert(at + 3 + count, new KeyValuePair<int, string>(code, handle));
-            Count(groups, at, HighestIndex(network) + 1, count + 1);
+            groups.InsertRange(at + 3 + count, handles.Select(h => new KeyValuePair<int, string>(code, h)));
+            Count(groups, at, HighestIndex(network) + handles.Count, count + handles.Count);
             file.ReplaceTail(network, 0, groups);
         }
 
@@ -519,7 +527,11 @@ namespace OpenCAD2D
         /// Takes a handle out of a network's list, the count one less, preserving any XData; the highest index goes with it where
         /// it is the count, and starts again with nothing listed.
         /// </summary>
-        internal static void Unlist(DxfFile file, DxfItem network, string handle)
+        internal static void Unlist(DxfFile file, DxfItem network, string handle) =>
+            Unlist(file, network, new[] { handle });
+
+        /// <summary>Takes handles out of a network's list, one after another as the one above, the network written once.</summary>
+        internal static void Unlist(DxfFile file, DxfItem network, IReadOnlyList<string> handles)
         {
             List<KeyValuePair<int, string>> groups = Raw(network);
             int at = Start(network.Groups, "AcDbAssocNetwork");
@@ -540,17 +552,32 @@ namespace OpenCAD2D
                 return;
             }
 
-            for (int i = at + 3; i < at + 3 + count && i < groups.Count; i++)
+            var gone = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
+            var kept = new List<KeyValuePair<int, string>>(count);
+            int highest = HighestIndex(network);
+            int left = count;
+
+            for (int i = at + 3; i < at + 3 + count; i++)
             {
-                if (string.Equals(groups[i].Value.Trim(), handle, StringComparison.OrdinalIgnoreCase))
+                if (!gone.Remove(groups[i].Value.Trim()))
                 {
-                    groups.RemoveAt(i);
-                    int highest = HighestIndex(network);
-                    Count(groups, at, highest == count || count == 1 ? count - 1 : highest, count - 1);
-                    file.ReplaceTail(network, 0, groups);
-                    return;
+                    kept.Add(groups[i]);
+                    continue;
                 }
+
+                highest = highest == left || left == 1 ? left - 1 : highest;
+                left--;
             }
+
+            if (left == count)
+            {
+                return;
+            }
+
+            groups.RemoveRange(at + 3, count);
+            groups.InsertRange(at + 3, kept);
+            Count(groups, at, highest, left);
+            file.ReplaceTail(network, 0, groups);
         }
 
         /// <summary>The groups of a record up to its extended data, the handle (5) first.</summary>

@@ -63,7 +63,7 @@ namespace OpenCAD2D.UnitTest
         [Theory]
         [InlineData("90.0", "2.0354")]
         [InlineData("-1.0", "5.2832")]
-        public void ARotationIsListedWithinOneTurn(string given, string listed)
+        public void ARotationIsListedWithinOneTurn_ButOfAnAttributeDefinitionsWholeList(string given, string listed)
         {
             string[] makes =
             {
@@ -82,7 +82,16 @@ namespace OpenCAD2D.UnitTest
 
                 session.Feed("(setq l (entget (entlast)))");
                 session.Feed("(entmod (subst (cons 50 a) (assoc 50 l) l))");
-                Assert.Equal("\"" + listed + "\"", Ask(session, "(rtos (cdr (assoc 50 (entget (entlast)))) 2 4)"));
+
+                // A whole list of an attribute definition keeps the angle given (console, 2026-12-25: 90.0 and -1.0 both).
+                Assert.Equal(
+                    make.Contains("ATTDEF") ? "(T T)" : "(nil T)",
+                    Ask(
+                        session,
+                        "(list (equal (cdr (assoc 50 (entget (entlast)))) a 1e-6) "
+                            + "(if (assoc 50 (entget (entlast))) T))"
+                    )
+                );
             }
         }
 

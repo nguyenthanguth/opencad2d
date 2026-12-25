@@ -2734,6 +2734,11 @@ fitted to its widened cell and does not widen it again; a column set to another 
 in the table's block is drawn at the scale and turn of the block. A cell written in a table of 100 rows of 20 columns
 is written and drawn in about 50 ms.
 
+A table style keeps the true colours and book colours it has through every change that does not give another colour, and
+keeps the margins its kinds of rows have of their own unless the margins are changed. A cell's fill and borders take a true
+colour. A drawing of AutoCAD 2000 has no true colours: one typed or pasted there becomes the nearest colour of the index. A
+table copied by SCALE with Copy has its margins scaled, as SCALE scales them: margins of 3 are 6 at a factor of 2.
+
 TABLEEXPORT (Export of a table's right-click menu) asks `Select a table:` (asked again, `Object selected is not a table.`,
 for any other object), then the file, by the window's Export Data dialog of Comma Delimited (*.csv) or, with FILEDIA 0 or
 no window, `Enter file name <file>:`, and writes the table as comma separated values: a line for each row ended by a
@@ -3523,7 +3528,8 @@ The Visibility State box of the Block Editor tab is live for a block of visibili
 when the block opens, and another chosen (`CadDocument.SetBlockEditorVisibilityState`) hides what another state lists and
 it does not, which is then neither drawn nor picked; an object drawn in the editor joins every state. Choosing a state is a
 view of the block, no undo step. RESETBLOCK puts the dynamic block references selected back to their blocks' own values,
-one undo step, and says `2 blocks reset.`, counting every block reference selected as AutoCAD 2021 counts them.
+their locked attributes back at their places in the block (those of a mirrored reference stay), one undo step, and says
+`2 blocks reset.`, counting every block reference selected as AutoCAD 2021 counts them.
 
 BCPARAMETER (and -BCPARAMETER, which asks the same) makes a constraint parameter in the Block Editor: a dimensional
 constraint of the block with a name, grips and a value set, which is a property of every block reference. It asks
@@ -3548,7 +3554,7 @@ and move the objects that stand off a new constraint; Smooth cannot be added the
 dimensional constraint commands (DCLINEAR and the others) are refused in it: use BCPARAMETER. A dimensional constraint
 made before the first parameter stays, and its value is no longer changed.
 Not yet: Convert (`0 dimensional constraints converted.`), an aligned parameter of a point and a line or of two
-lines, the middle of an arc (it cannot be picked; MCP takes it), the middle or the centre of a polyline segment, a value set of an angle, and a grip at
+lines, the middle of an arc (it cannot be picked; MCP takes it), the middle or the centre of a polyline segment, and a grip at
 the base point (two grips are kept in the file).
 
 BCONSTRUCTION makes construction geometry in the Block Editor: it asks `Select objects or [Show all/Hide all]:`, then
@@ -3750,7 +3756,7 @@ in the console.
 The working set is tied as the block is. An associative array of the block is one in the working set: ARRAYEDIT edits it,
 and moving its path writes its items along the path again. A dimension, hatch or leader follows the object of the set it
 is tied to. REFCLOSE Save ties the block's objects the same way, with what was changed; Discard leaves the block as it
-was. A reference inserted scaled has its path arrays without their paths while it is edited, and the block keeps them tied
+was. After REFCLOSE, Save or Discard, the unnamed `*U` blocks of the working set's arrays, and those of the block's arrays that the saved ones replaced, are gone unless something else names them: a block of one path array has the same 2 `*U` blocks after any number of sessions (it gained 2 each time). A `*U` block made while the edit was open that no object of the working set draws with, as a routine makes one to insert later, stays. A table in a reference placed at 2 has words twice as high in the working set, and the block gets them back at their own height on Save: a cell that had no height of its own has none after it, and a table drawn in the session is saved with the heights that look as they did (4.5 shown is 2.25 in a block placed at 2). A reference inserted scaled has its path arrays without their paths while it is edited, and the block keeps them tied
 when it is saved; what ARRAYEDIT changed of one is saved too, its items along the path, and the same where the path was
 left out of the working set. REFEDIT cannot run in AutoCAD 2021's console, so how AutoCAD ties its working set was not measured.
 
@@ -3821,7 +3827,17 @@ uses it up, `Mark encountered`, the next Back going to the mark before it; U and
 mark is left (`Yes or No, please.` and asked again to anything other than Yes, No or Enter), as it does for a mark whose step an undo has taken back, which is gone. The names of the steps UNDO, U and Back take back stand
 on one line, `LINE LINE` for `UNDO 2`, and `Everything has been undone` follows where it ran out of steps; it is said once, and
 the next U says `Nothing to undo` until REDO puts a step again, and so does Back (it asks `This will undo everything. OK? <Y>` and says `Nothing to undo`). BEgin makes the
-commands that follow, to End, one group: U takes it whole writing `GROUP` followed by its steps newest-first (`GROUP ARC CIRCLE LINE`), while REDO writes them oldest-first (`GROUP LINE CIRCLE ARC`); U inside an open group takes one step of it, and a second BEgin closes the group open and starts a new
+commands that follow, to End, one group: U takes it whole writing `GROUP` followed by its steps newest-first (`GROUP ARC CIRCLE LINE`), while REDO writes them oldest-first (`GROUP LINE CIRCLE ARC`); U inside an open group takes one step of it, and U, `UNDO <N>` and UNDO Back stop at the group's start: they
+write `Start of Group encountered.` and `Must enter UNDO END to go back further.`, as AutoCAD 2021 does, so nothing made
+before `BEgin` is lost (Ctrl+Z is U and says the same; `UNDO End` lets U go on). Under UNDO Control One, where UNDO offers
+no End, a group a routine opened does not stop U. A routine that opens a group and ends,
+fails or is cancelled without `End` leaves it open, a save too; the group is not kept in the file. After U took one `LINE`
+of a group of one and then stopped, REDO says `REDO must immediately follow the U or UNDO command.`; in the group UNDO Back
+goes to a mark set in it, or to its start, and asks nothing, and `UNDOMARKS` does not count the marks set in it. `BEgin` and
+`End` with nothing left between them are still a step: U writes `GROUP`, and REDO after that U brings the group back as it
+stood at `End`, without the steps U had taken from it. A program over the remote server, the Python package or the MCP server
+that undoes is not stopped by an open group, and a group it begins and ends with nothing in it makes no step. A second
+BEgin closes the group open and starts a new
 one; End with no group open says nothing. Control asks `Enter an UNDO control option [All/None/One/Combine/Layer] <All>:`:
 None turns U off (`U command disabled.  Use UNDO command to turn it on`), REDO off (`REDO command disabled. Use UNDO C to
 turn it on.`) and MREDO off (`REDO and MREDO commands disabled. Use UNDO C to turn it on.`), and UNDO then asks that option alone, Enter being All; One keeps the last command alone, UNDO asking `Enter an
@@ -4264,7 +4280,7 @@ of each non-erased item, put where the item stands, and takes the objects (inclu
 the INSERT keep the array (the matrix of the INSERT that the body keeps follows it). A path array and its path stay tied when both are moved
 (the items move with it and the INSERT stays), scaled, turned or mirrored (the INSERT keeps the turn, and a later change of the path or an
 ARRAYEDIT writes the items on the path where it is); one moved, turned or scaled without its path stays an array that
-keeps the curve it had and no path, editable with ARRAYEDIT. SCALE of an array scales its spacings, radius and source objects, and its INSERT
+keeps the curve it had and no path, editable with ARRAYEDIT. ERASE of the path alone, or a command that takes it away (EXPLODE, -BLOCK, LAYDEL), leaves such an array too, its items where they were, as AutoCAD 2021 does (it was a plain block reference before): a line 200 long erased from under 7 items leaves them on the same line, and ItemSpacing 40 then makes 6; OOPS brings the line back and does not tie the array to it again, UNDO does. SCALE of an array scales its spacings, radius and source objects, and its INSERT
 keeps a scale of 1, as AutoCAD 2021 leaves it: items 30 apart scaled by 2 are 60 apart. An array whose items another INSERT draws too, or scaled
 unevenly, is not scaled so. The path curve moved or stretched writes the array again along it (updating `Divide` `ItemSpacing` and growing or shrinking `FillPath` Measure item counts as the curve length changes); COPY and MIRROR make an associative array
 of their own, with blocks of their own, so that a change of the one leaves the other (a copy of a path array alone stores its curve inline in `RowProfile` without a path dependency, staying associative and editable with `ARRAYEDIT`). A path array copied together with its path by COPY, ROTATE with Copy, MIRROR or -ARRAY,
@@ -4366,6 +4382,12 @@ form = Dynamic` and asks which; `DCFORM` (and `DIMCONSTRAINT` -> `Form`) loops b
 line from (0, 0) to (10, 0) to (20, 0), as AutoCAD 2021 does), and parameters that name one another in a ring are refused. PARAMETERS
 shows the Parameters Manager palette (name, expression and value of each parameter, edited in the row, New User Parameter and
 Delete; PARAMETERSCLOSE closes it); each edit is one undo step through `CadParameters`.
+
+A user parameter changed or renamed in BEDIT moves what it drives and rewrites the constraint dimensions, with or without a
+constraint parameter in the block: a line of 56 given `wide=64` is 64 long and reads `64`. A constraint's value is written
+as AutoCAD 2021 writes it in EXPLODE, in model space and when the value changes: a length by LUNITS, LUPREC and DIMZIN
+(`56.0000`, `56` at DIMZIN 8, `.75` at 4, `4'-8"` in architectural units), whatever DIMDEC says, and an angle by AUNITS,
+AUPREC and DIMZIN: 30 degrees at AUPREC 2 is `30.00` at DIMZIN 0 and `30` at DIMZIN 8.
 
 **Editing.** A constrained object edited by a grip, MOVE, STRETCH or Properties carries the others with it in the same undo step:
 the points or radius that the edit actually moved are pinned, the rest moves the least way that keeps the constraints, so that
