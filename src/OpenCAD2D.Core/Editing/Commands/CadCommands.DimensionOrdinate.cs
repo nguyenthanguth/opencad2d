@@ -422,6 +422,8 @@ namespace OpenCAD2D
                 tad == 0 ? 0.0
                 : tad == 4 ? -(gap + height / 2.0)
                 : gap + height / 2.0;
+            // A box round the words (DIMGAP below nought) stands off the line they are beside: the words another gap off.
+            lift += style.Dimgap < 0.0 ? Math.Sign(lift) * gap : 0.0;
             GeoPoint2 wordsAt = end + way * (gap + width / 2.0) + above * lift;
             ((DxfMText)text).Location = P3(wordsAt);
             picture.Add(text);

@@ -25,6 +25,32 @@ vertex edit, and says `The draw order is not saved: a drawing of R12 keeps none.
 
 **FIXED.** REGION and 3DSOLID objects have extents: FLATTEN puts an INSERT of a flat solid flat as a whole.
 
+**FIXED.** The pictures of dimensions are nearer AutoCAD 2021, line for line (of 2,000 random dimensions, 1,836 now
+match within 0.01 mm, 1,254 before). An angular dimension has the definition points of its record on Defpoints; a radius
+or diameter dimension at its default place writes group 11 at its words and takes the arrowhead of its chord from DIMBLK2;
+words turned to an angle of their own on them are laid out as level ones are; a dimension of a turned UCS is laid out
+along its axes; an extension line of a point on the dimension line runs up or left of it; `\X` writes a second line on
+radius, diameter and angular dimensions, the words standing on their line or arc (along a line outside the circle, at
+their default place, one line above it and one below); an ordinate dimension with a basic box stands its words another gap
+off.
+
+**FIXED.** The words of a dimension whose text style has a height of its own are that high, as AutoCAD 2021 writes them: a
+style 3 mm high gives words 3 mm high under DIMSCALE 2, not 6 mm or twice DIMTXT, and an annotative dimension takes the
+height times its scale (150 mm at 1:50). The jog of DIMJOGLINE is sized by the same height.
+
+**FIXED.** DIMSD1 and DIMSD2 of angular and arc length dimensions follow AutoCAD 2021 where the arrowheads are outside:
+one of the two takes its own tail and arrowhead away while the words stand between the extension lines, and takes nothing
+where the fit moved the words out (an angle of 4 degrees 10 out with DIMSD1 keeps the second arrowhead only).
+
+**CHANGED.** The arrowheads of AutoCAD's own blocks (`_ArchTick`, `_Dot`, `_Open30`, ...) are INSERTs of those blocks in a
+dimension's picture, as AutoCAD 2021 draws them, where they were shapes of lines and polylines.
+
+**FIXED.** A dimension off z = 0 keeps its height in the picture and in groups 10 and 11 when it is drawn again
+(-DIMSTYLE Apply, UPDATE, DIMREGEN, TEXTEDIT, grips, a style changed), in a UCS turned about X too.
+
+**CHANGED.** The DIM commands write their words at the DIMTXT of the current dimension style and write no override for
+the text height of Global settings, which is now the DIMTXT of the current style of a new drawing made from the built-in
+metric template. Drawings that hold the overrides of an earlier version keep them.
 **FIXED.** A TrueType TEXT held by its bottom, and a TrueType or SHX TEXT justified Middle, are drawn where AutoCAD 2021
 draws them: the bottom of arial.ttf is its descent, 2.96 of a height of 10, below the baseline (the text was drawn that much
 low), and Middle is the middle of the ink of the words ("Hgpx" of arial.ttf has its baseline 3.53 below the point, "HHH" 5).

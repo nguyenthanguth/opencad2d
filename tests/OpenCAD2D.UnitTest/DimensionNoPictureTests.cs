@@ -34,9 +34,9 @@ namespace OpenCAD2D.UnitTest
 
         /// <summary>
         /// The parts of the picture of each kind of <see cref="Dimensions"/> as the DIM commands draw it. AutoCAD 2021 draws
-        /// 10, 10, 10, 11, 8, 8, 5, 12 and 10: the app's angular and jogged radius pictures leave out some definition points.
+        /// 10, 10, 10, 11, 8, 8, 5, 12 and 9: the app's jogged radius leaves out a short piece of line at its arrowhead.
         /// </summary>
-        private static readonly int[] Parts = { 10, 10, 8, 10, 8, 8, 5, 12, 8 };
+        private static readonly int[] Parts = { 10, 10, 10, 11, 8, 8, 5, 12, 8 };
 
         private static GeoPoint3 P(double x, double y) => new GeoPoint3(x, y, 0.0);
 

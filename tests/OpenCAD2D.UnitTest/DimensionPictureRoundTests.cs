@@ -484,9 +484,20 @@ namespace OpenCAD2D.UnitTest
             StandardCurrent(database);
             Run(session, "DAN", Enter, P(0, 0), P(40, 0), Polar(60, 40), Polar(30, 30));
 
-            // AutoCAD 2021: the tick at 30 on the first ray from (28.75, 1.25) to (31.25, -1.25), the arc there running down.
-            HasLine(Made(session), P(28.75, 1.25), P(31.25, -1.25));
-            HasLine(Made(session), new GeoPoint2(16.7075, 26.4383), new GeoPoint2(13.2925, 25.5232));
+            // AutoCAD 2021 inserts _Oblique at (30, 0) turned 270 degrees and at (15, 25.981) turned 150, 2.5 times as large:
+            // its stroke at 30 on the first ray runs from (28.75, 1.25) to (31.25, -1.25), the arc there running down.
+            List<DxfBlockReference> ticks = Made(session)
+                .DimBlock.OfType<DxfBlockReference>()
+                .OrderByDescending(t => t.Position.X)
+                .ToList();
+            Assert.Equal(2, ticks.Count);
+            Assert.All(ticks, t => Assert.Equal("_Oblique", t.Name));
+            Assert.All(ticks, t => Assert.Equal(2.5, t.ScaleFactors.X, 9));
+            Assert.Equal(30.0, ticks[0].Position.X, 6);
+            Assert.Equal(1.5 * Math.PI, ticks[0].Rotation, 6);
+            Assert.Equal(15.0, ticks[1].Position.X, 6);
+            Assert.Equal(25.980762, ticks[1].Position.Y, 5);
+            Assert.Equal(5.0 * Math.PI / 6.0, ticks[1].Rotation, 6);
         }
 
         [Fact]
