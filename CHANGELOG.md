@@ -4,6 +4,19 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** BCPARAMETER and -BCPARAMETER convert dimensional constraints into constraint parameters (`Select dimensional
+constraints to convert:`), with their names, values and one grip, and take the middle of an arc and the middle or the
+centre of a polyline's segment as points.
+
+**NEW.** In the Block Editor a dimensional constraint made before the block had parameters takes a new value or name from
+-PARAMETERS and the Parameters Manager, and ERASE or DELCONSTRAINT takes it out.
+
+**FIXED.** A name or a value BCPARAMETER refuses is asked again instead of ending the command and losing the picks, and a
+user parameter no longer takes the name of an attribute of the block.
+
+**CHANGED.** After an edit in the Block Editor the block is solved by GeometryHelper's `SolveConstraints`, which replaces
+the copy of it the app held.
+
 **FIXED.** BLOCK of constrained objects keeps the expressions of their lengths and brings the parameters they read, and
 the block shows a length as its value alone; EXPLODE shows it by CONSTRAINTNAMEFORMAT again (`d1=wide*8`), as AutoCAD 2021.
 

@@ -54,9 +54,17 @@ namespace OpenCAD2D
             CadEditResult own = OfBlock(
                 document,
                 name,
-                (block, p) => block.SetConstraintParameter(p, p.Name, p.Description, expression, p.ValueSet, p.Grips),
-                (block, p) => block.SetUserParameter(p, p.Name, p.Description, expression)
-            );
+                (block, p) =>
+                {
+                    block.SetConstraintParameter(p, p.Name, p.Description, expression, p.ValueSet, p.Grips);
+                    CadConstraints.RedrawDimensions(document, document.WorkingSpace);
+                },
+                (block, p) =>
+                {
+                    block.SetUserParameter(p, p.Name, p.Description, expression);
+                    CadConstraints.RedrawDimensions(document, document.WorkingSpace);
+                }
+            ) ?? OfDimensional(document, name, null, expression);
 
             if (own != null)
             {
@@ -101,11 +109,13 @@ namespace OpenCAD2D
         /// <returns>What came of it.</returns>
         public static CadEditResult New(CadDocument document, string name, string expression)
         {
-            if (EditorBlock(document) != null)
+            if (EditorBlock(document) is DxfBlockTableRecord open)
             {
-                return BlockEdit(document, name, block =>
-                    block.AddUserParameter(name, DxfUserParameterType.Real, expression)
-                );
+                return TakenByAttribute(open, name)
+                    ? CadEditResult.Refuse(NameTaken)
+                    : BlockEdit(document, name, block =>
+                        block.AddUserParameter(name, DxfUserParameterType.Real, expression)
+                    );
             }
 
             CadConstraints.Work work = Begin(document, out CadEditResult refusal);
@@ -158,10 +168,20 @@ namespace OpenCAD2D
         /// <returns>What came of it.</returns>
         public static CadEditResult Rename(CadDocument document, string name, string newName)
         {
+            if (
+                EditorBlock(document) is DxfBlockTableRecord open
+                && UserOf(open, name) != null
+                && TakenByAttribute(open, newName)
+            )
+            {
+                return CadEditResult.Refuse(NameTaken);
+            }
+
             CadEditResult own = OfBlock(
                 document,
                 name,
                 (block, p) =>
+                {
                     block.SetConstraintParameter(
                         p,
                         newName,
@@ -169,15 +189,20 @@ namespace OpenCAD2D
                         CadBlockAuthoring.ExpressionOf(p),
                         p.ValueSet,
                         p.Grips
-                    ),
+                    );
+                    CadConstraints.RedrawDimensions(document, document.WorkingSpace);
+                },
                 (block, p) =>
+                {
                     block.SetUserParameter(
                         p,
                         newName,
                         p.Description,
                         p.Expression.Length > 0 ? p.Expression : Convert.ToString(p.Value, CultureInfo.InvariantCulture)
-                    )
-            );
+                    );
+                    CadConstraints.RedrawDimensions(document, document.WorkingSpace);
+                }
+            ) ?? OfDimensional(document, name, newName, null);
 
             if (own != null)
             {
@@ -458,6 +483,85 @@ namespace OpenCAD2D
             }
 
             return text.ToString();
+        }
+
+        // AutoCAD's words for a name in use in a block.
+        private const string NameTaken = "A parameter with that name already exists in the block.";
+
+        // A user parameter takes no tag of an attribute of its block: the Block Properties Table knows both by name.
+        internal static bool TakenByAttribute(DxfBlockTableRecord block, string name) =>
+            block
+                .OfType<DxfAttributeDefinition>()
+                .Any(a => string.Equals(a.Tag, name, StringComparison.OrdinalIgnoreCase));
+
+        // A new value or name of a dimensional constraint DIMCONSTRAINT made in a block that has since been given
+        // parameters, whose network the library writes; null where the name is no such constraint of the block open.
+        private static CadEditResult OfDimensional(CadDocument document, string name, string newName, string expression)
+        {
+            if (EditorBlock(document) == null || name == null || !CadConstraints.HoldsAny(document.Database))
+            {
+                return null;
+            }
+
+            CadConstraints.Work work = CadConstraints.Open(document, document.WorkingSpace);
+            CadParameter parameter = work.Set.Parameter(name);
+
+            if (
+                !work.Set.BlockParameters
+                || parameter == null
+                || !work.Set.Dimensional.Exists(d =>
+                    string.Equals(d.Name, parameter.Name, StringComparison.OrdinalIgnoreCase)
+                )
+            )
+            {
+                return null;
+            }
+
+            if (newName != null && !CadConstraintExpression.IsName(newName))
+            {
+                return CadEditResult.Refuse("\"" + newName + "\" is not a name a parameter can have.");
+            }
+
+            if (
+                newName != null
+                && work.Set.Parameter(newName) != null
+                && !string.Equals(name, newName, StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return CadEditResult.Refuse("There is a parameter " + newName + " already.");
+            }
+
+            if (newName == null && string.IsNullOrWhiteSpace(expression))
+            {
+                return CadEditResult.Refuse("The expression is empty.");
+            }
+
+            string typed = expression ?? parameter.Expression;
+
+            if (expression != null)
+            {
+                parameter.Expression = expression;
+
+                if (!CadConstraints.Evaluate(work.Set, out string error))
+                {
+                    return CadEditResult.Refuse(error);
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(typed))
+            {
+                typed = CadBlockAuthoring.Plain(parameter.Value);
+            }
+
+            return BlockEdit(document, name, block =>
+            {
+                DxfConstraintSheet.Variable held = DxfConstraintSheet
+                    .Of(block)
+                    .ReadVariables()
+                    .Find(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase));
+                block.SetDimensionalConstraint(name, newName ?? parameter.Name, held?.Description, typed);
+                CadConstraints.RedrawDimensions(document, document.WorkingSpace);
+            });
         }
 
         private static CadConstraints.Work Begin(CadDocument document, out CadEditResult refusal)

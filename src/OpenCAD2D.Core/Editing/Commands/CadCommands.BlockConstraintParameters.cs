@@ -25,7 +25,8 @@ namespace OpenCAD2D
         /// <summary>
         /// BCPARAMETER: "Enter an option [Linear/Horizontal/Vertical/Aligned/ANgular/Radius/Diameter/Convert] &lt;Linear&gt;:",
         /// the constraint points or the arc or circle, the dimension line location, "Enter number of grips [0/1/2] &lt;1&gt;:",
-        /// and last the value or name and value, d1=100.
+        /// and last the value or name and value, d1=100, asked again after one that is refused. Convert asks "Select
+        /// dimensional constraints to convert:" and makes a parameter of one grip of each, keeping its name and value.
         /// </summary>
         private static IEnumerable<CadPrompt> BlockConstraintParameter(CadCommandContext c)
         {
@@ -57,17 +58,18 @@ namespace OpenCAD2D
 
             c.Remember("BCPARAMETER.kind", Array.IndexOf(ConstraintKinds, kind));
 
-            if (kind == "Convert")
-            {
-                // AutoCAD makes a constraint parameter of a dimensional constraint picked; the drawing's records for that are
-                // not written yet.
-                c.Write("0 dimensional constraints converted.");
-                c.Write("Dimensional constraints cannot be converted yet: make the parameter with BCPARAMETER.");
-                yield break;
-            }
-
             // The objects are picked as the constraint commands pick them; a block they could not rewrite is picked in all the same.
             CadConstraints.Work work = CadConstraints.Open(c.Document, c.Space);
+
+            if (kind == "Convert")
+            {
+                foreach (CadPrompt prompt in ConvertParameters(c, editor, work))
+                {
+                    yield return prompt;
+                }
+
+                yield break;
+            }
 
             switch (kind)
             {
@@ -96,6 +98,77 @@ namespace OpenCAD2D
             }
         }
 
+        // The dimensional constraints picked become constraint parameters, all in one step.
+        private static IEnumerable<CadPrompt> ConvertParameters(
+            CadCommandContext c,
+            CadBlockEditor editor,
+            CadConstraints.Work work
+        )
+        {
+            var names = new List<string>();
+
+            // With none in the block there is nothing to ask for.
+            if (work.Set.Dimensional.Exists(d => d.DimensionHandle != null))
+            {
+                yield return CadPrompt
+                    .ForSelection("Select dimensional constraints to convert")
+                    .Filtering(e => e is DxfDimension);
+
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
+
+                foreach (string handle in c.Unlocked(c.Input.Handles))
+                {
+                    CadDimConstraint picked = work.Set.Dimensional.Find(d =>
+                        string.Equals(d.DimensionHandle, handle, StringComparison.OrdinalIgnoreCase)
+                    );
+
+                    if (picked != null)
+                    {
+                        names.Add(picked.Name);
+                    }
+                }
+            }
+
+            int converted = 0;
+            var refused = new List<string>();
+
+            if (names.Count > 0)
+            {
+                CadEditResult result = ChangeBlock(c, editor.Name, "Convert constraint parameter", block =>
+                {
+                    foreach (string name in names)
+                    {
+                        // The library writes nothing for one it refuses, so the others are converted all the same.
+                        try
+                        {
+                            block.ConvertDimensionalConstraint(name);
+                            converted++;
+                        }
+                        catch (Exception exception)
+                            when (exception is ArgumentException || exception is NotSupportedException)
+                        {
+                            refused.Add(CadBlockAuthoring.Readable(exception));
+                        }
+                    }
+                });
+
+                if (!result.Succeeded)
+                {
+                    yield break;
+                }
+            }
+
+            foreach (string why in refused)
+            {
+                c.Write(why);
+            }
+
+            c.Write(converted.ToString(CultureInfo.InvariantCulture) + " dimensional constraints converted.");
+        }
+
         private static IEnumerable<CadPrompt> DistanceParameter(
             CadCommandContext c,
             CadBlockEditor editor,
@@ -105,6 +178,8 @@ namespace OpenCAD2D
         {
             CadRef first = null;
             CadRef second = null;
+            GeoPoint2 p = default;
+            GeoPoint2 q = default;
 
             yield return CadPrompt.ForEntity(
                 "Specify first constraint point",
@@ -137,6 +212,8 @@ namespace OpenCAD2D
                         {
                             first = picked.Of(CadPart.Start);
                             second = picked.Of(CadPart.End);
+                            p = AtOf(work, first);
+                            q = AtOf(work, second);
                         }
                         else
                         {
@@ -145,7 +222,7 @@ namespace OpenCAD2D
                     }
                 }
             }
-            else if (c.Input.Kind == CadInputKind.Selection && PickedRef(c, work, true, out first))
+            else if (c.Input.Kind == CadInputKind.Selection && PickedPoint(c, work, out first, out p))
             {
                 while (second == null)
                 {
@@ -156,7 +233,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if (PickedRef(c, work, true, out CadRef picked))
+                    if (PickedPoint(c, work, out CadRef picked, out GeoPoint2 there))
                     {
                         if (picked.Equals(first))
                         {
@@ -165,6 +242,7 @@ namespace OpenCAD2D
                         }
 
                         second = picked;
+                        q = there;
                     }
                 }
             }
@@ -173,8 +251,6 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            GeoPoint2 p = AtOf(work, first);
-            GeoPoint2 q = AtOf(work, second);
             yield return CadPrompt.ForPoint("Specify dimension line location");
 
             if (!c.Input.IsPoint)
@@ -213,6 +289,109 @@ namespace OpenCAD2D
             {
                 yield return prompt;
             }
+        }
+
+        // A point of a constraint parameter: those the constraint commands pick, with the middle of an arc and, of a
+        // polyline with arcs, which they do not take, the ends, the middle and the centre of its segments.
+        private static bool PickedPoint(
+            CadCommandContext c,
+            CadConstraints.Work work,
+            out CadRef reference,
+            out GeoPoint2 point
+        )
+        {
+            reference = null;
+            point = default;
+            DxfEntity entity = c.Document.FindEntity(c.Input.Handles[0]);
+            GeoPoint2? picked = c.Input.IsPickedAt ? c.Input.Point : (GeoPoint2?)null;
+
+            if (entity is DxfPolyline curved && !curved.IsOnlyLines)
+            {
+                if (RefusedAsLocked(c, curved))
+                {
+                    return false;
+                }
+
+                double least = double.MaxValue;
+                int segments = curved.Closed ? curved.NumberOfVertices : curved.NumberOfVertices - 1;
+
+                for (int i = 0; i < segments; i++)
+                {
+                    GeoPoint2 start = curved.GetPoint2dAt(i);
+                    GeoPoint2 end = curved.GetPoint2dAt((i + 1) % curved.NumberOfVertices);
+                    var parts = new List<KeyValuePair<CadPart, GeoPoint2>>
+                    {
+                        new KeyValuePair<CadPart, GeoPoint2>(CadPart.Start, start),
+                        new KeyValuePair<CadPart, GeoPoint2>(CadPart.End, end),
+                    };
+
+                    if (Math.Abs(curved.GetBulgeAt(i)) > c.Session.Tolerance.EqualVector)
+                    {
+                        GeoArc3 arc = curved.GetArcSegmentAt(i);
+                        parts.Add(
+                            new KeyValuePair<CadPart, GeoPoint2>(
+                                CadPart.Mid,
+                                new GeoPoint2(arc.MidPoint.X, arc.MidPoint.Y)
+                            )
+                        );
+                        parts.Add(
+                            new KeyValuePair<CadPart, GeoPoint2>(
+                                CadPart.Center,
+                                new GeoPoint2(arc.Center.X, arc.Center.Y)
+                            )
+                        );
+                    }
+                    else
+                    {
+                        parts.Add(
+                            new KeyValuePair<CadPart, GeoPoint2>(
+                                CadPart.Mid,
+                                new GeoPoint2((start.X + end.X) / 2.0, (start.Y + end.Y) / 2.0)
+                            )
+                        );
+                    }
+
+                    KeyValuePair<CadPart, GeoPoint2> near = picked.HasValue
+                        ? CadConstraintShapes.NearestPart(parts, picked.Value)
+                        : parts[0];
+                    double distance = picked.HasValue ? (near.Value - picked.Value).Length : 0.0;
+
+                    if (distance < least)
+                    {
+                        least = distance;
+                        reference = new CadRef(curved.Handle, i, near.Key);
+                        point = near.Value;
+                    }
+                }
+
+                return reference != null;
+            }
+
+            if (!PickedRef(c, work, true, out reference))
+            {
+                return false;
+            }
+
+            point = AtOf(work, reference);
+
+            // The constraint commands' solver does not move the middle of an arc's curve, so their pick does not offer it.
+            if (entity is DxfArc round && picked.HasValue)
+            {
+                double sweep = round.EndAngle - round.StartAngle;
+                double half = round.StartAngle + (sweep < 0.0 ? sweep + 2.0 * Math.PI : sweep) / 2.0;
+                var middle = new GeoPoint2(
+                    round.Center.X + round.Radius * Math.Cos(half),
+                    round.Center.Y + round.Radius * Math.Sin(half)
+                );
+
+                if ((middle - picked.Value).Length < (point - picked.Value).Length)
+                {
+                    reference = reference.Of(CadPart.Mid);
+                    point = middle;
+                }
+            }
+
+            return true;
         }
 
         private static IEnumerable<CadPrompt> RoundParameter(
@@ -481,29 +660,49 @@ namespace OpenCAD2D
                 CadBlockAuthoring.PrefixOf(type)
             );
             string value = CadBlockAuthoring.Plain(measured);
-            yield return CadPrompt.ForString("Enter value or name and value", name + "=" + value).AllowingSpaces();
-
-            if (c.Input.Kind != CadInputKind.Text && !c.Input.IsNone)
-            {
-                yield break;
-            }
-
-            ReadNameAnswer(c.Input.IsNone ? null : c.Input.Text, name, value, out string typedName, out string typed);
             string blockName = editor.Name;
 
-            ChangeBlock(c, blockName, type + " constraint parameter", block =>
-                CadBlockAuthoring.AddConstraintParameter(
-                    block,
-                    type,
-                    typedName,
-                    null,
-                    refs.Select(r => CadBlockAuthoring.ReferenceOf(c.Document.FindEntity(r.Handle), r)).ToList(),
-                    offset,
-                    null,
-                    grips,
-                    typed
-                )
-            );
+            // A name or a value refused is told and asked again, the picks kept; a refusal of what was offered ends.
+            while (true)
+            {
+                yield return CadPrompt.ForString("Enter value or name and value", name + "=" + value).AllowingSpaces();
+
+                if (c.Input.Kind != CadInputKind.Text && !c.Input.IsNone)
+                {
+                    yield break;
+                }
+
+                ReadNameAnswer(
+                    c.Input.IsNone ? null : c.Input.Text,
+                    name,
+                    value,
+                    out string typedName,
+                    out string typed
+                );
+                CadEditResult made = ChangeBlock(c, blockName, type + " constraint parameter", block =>
+                {
+                    CadBlockAuthoring.AddConstraintParameter(
+                        block,
+                        type,
+                        typedName,
+                        null,
+                        refs.Select(r => CadBlockAuthoring.ReferenceOf(c.Document.FindEntity(r.Handle), r)).ToList(),
+                        offset,
+                        null,
+                        grips,
+                        typed
+                    );
+                    CadConstraints.RedrawDimensions(c.Document, c.Space);
+                });
+
+                if (made.Succeeded || c.Input.IsNone)
+                {
+                    yield break;
+                }
+
+                // The refusal took back the step it was made in; the next answer is written in a step of its own.
+                c.CloseUndoStep();
+            }
         }
     }
 }

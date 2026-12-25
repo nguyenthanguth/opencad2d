@@ -408,6 +408,11 @@ namespace OpenCAD2D
             {
                 Guarded(u.Where, entities, () =>
                 {
+                    if (CadParameters.TakenByAttribute(block, u.Name))
+                    {
+                        throw new ArgumentException("A parameter with that name already exists in the block.");
+                    }
+
                     DxfBlockUserParameter made = block.AddUserParameter(u.Name, u.Type, u.Value, u.Description);
 
                     if (!u.Show)
