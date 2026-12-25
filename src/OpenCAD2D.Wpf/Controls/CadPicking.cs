@@ -165,6 +165,13 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
+            // After _tan, and at Ttr's prompts, a click only says which object is touched: no running snap is taken, and the
+            // object is marked Deferred Tangent where the prompt defers it (CIRCLE 2P and 3P).
+            if (snap.Override == null && session?.Prompt?.TouchesOnly == true)
+            {
+                return session.DeferredSnapAt(null, CadSnapModes.Tangent, cursor, aperture);
+            }
+
             CadSnapResult result = WithSnapContext(document, space, snap, () =>
             {
                 CadSnapResult own = snap.Snap(document.GetPickIndex(space), cursor, aperture, basePoint, drawnFrom);

@@ -36,6 +36,11 @@ namespace OpenCAD2D
                             .Refusing("Requires a TAN object-snap and selection of Circle, Arc, or Line.")
                     : CadPrompt.ForPoint(message, basePoint, null, null, true);
 
+                if (tangent)
+                {
+                    asked.Touching();
+                }
+
                 // The circle the point at the cursor would give, or the object under it where a tangent is asked.
                 if (preview != null)
                 {

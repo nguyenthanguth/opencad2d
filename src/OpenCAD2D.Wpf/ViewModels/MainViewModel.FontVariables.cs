@@ -60,8 +60,10 @@ namespace OpenCAD2D.Wpf
             if (path.Length > 0)
             {
                 path =
-                    Path.IsPathRooted(path) && File.Exists(path) ? path
-                    : path.EndsWith(".fmp", StringComparison.OrdinalIgnoreCase) ? _settings.ToFonts().Locate(path, null)
+                    File.Exists(path) && Path.IsPathRooted(path) ? path
+                    : path.EndsWith(".fmp", StringComparison.OrdinalIgnoreCase)
+                    && path.IndexOfAny(Path.GetInvalidPathChars()) < 0
+                        ? _settings.ToFonts().Locate(path, null)
                     : null;
 
                 if (path == null)

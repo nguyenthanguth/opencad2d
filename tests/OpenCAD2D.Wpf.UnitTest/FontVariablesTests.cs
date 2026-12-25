@@ -90,6 +90,40 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(map, Value(model, "FONTMAP"));
         }
 
+        [Theory]
+        [InlineData("FONTALT", "a|b")]
+        [InlineData("FONTALT", "a<b>.shx")]
+        [InlineData("FONTMAP", "a|b.fmp")]
+        [InlineData("FONTMAP", "a<b>.fmp")]
+        public void ANameNoFileCanHave_IsRefused_AsAFileThatIsNotThere(string name, string value)
+        {
+            MainViewModel model = Room();
+            string before = Value(model, name);
+
+            Set(model, name, value);
+
+            Assert.Equal("Cannot set " + name + " to that value.", model.History.Last());
+            Assert.Equal(before, Value(model, name));
+        }
+
+        [Fact]
+        public void AFontmapAndAFontaltThatAreGoneAtTheNextStart_DoNotStopADrawingFromOpening()
+        {
+            var model = new MainViewModel { SettingsPath = Path.Combine(_folder.FullPath, "settings.json") };
+            model.ApplySettings(
+                new GlobalSettings
+                {
+                    FontMapFile = Path.Combine(_folder.FullPath, "gone", "none.fmp"),
+                    ReplacementFont = "gone.shx",
+                }
+            );
+
+            model.OpenDocument(CadDocument.From(TestFiles.Room(out _, out _), "room.dxf"));
+
+            Assert.Empty(model.Document.Fonts.Substitutions);
+            Assert.Equal("gone.shx", Value(model, "FONTALT"));
+        }
+
         [Fact]
         public void Dwgcodepage_IsReadOnly_AndSaysTheSystemsCodePage()
         {

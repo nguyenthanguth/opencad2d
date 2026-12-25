@@ -709,6 +709,7 @@ namespace OpenCAD2D.Wpf
             }
             else if (
                 !inEditor
+                && !ReadsKeys
                 && modifiers == ModifierKeys.None
                 && (key == Key.Up || key == Key.Down)
                 && Keyboard.FocusedElement == CanvasView

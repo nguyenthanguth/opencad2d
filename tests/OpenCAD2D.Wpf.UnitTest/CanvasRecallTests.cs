@@ -81,6 +81,30 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
+        [Fact]
+        public void UpOnTheCanvas_WhileGrreadReadsTheKeys_BringsNothing()
+        {
+            OnSta(() =>
+            {
+                var model = new MainViewModel();
+                var workspace = new CadWorkspace { DataContext = model };
+                model.StubDialogs();
+                using (HwndSource source = Host(workspace))
+                {
+                    model.NewDrawing();
+                    Settle(workspace);
+                    model.CommandText = "(grread)";
+                    model.SubmitCommand();
+                    Assert.True(model.Session.Prompt.ReadsInput);
+                    Keyboard.Focus(workspace.DrawingCanvas);
+
+                    Press(source, Key.Up);
+
+                    Assert.Equal(string.Empty, model.CommandText);
+                }
+            });
+        }
+
         private static bool Press(PresentationSource source, Key key)
         {
             var focused = (UIElement)Keyboard.FocusedElement;

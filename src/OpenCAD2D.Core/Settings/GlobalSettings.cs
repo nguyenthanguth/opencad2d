@@ -27,7 +27,7 @@ namespace OpenCAD2D
     /// </para>
     /// <para>
     /// The defaults are AutoCAD's where it has one: a black canvas, white paper, selection and grips #3D9BFF, a pickbox of 5
-    /// pixels, a wheel zoom of 1.5 times, the snaps but Nearest, AutoCAD's aliases and keys (<see cref="CadShortcuts.Default"/>).
+    /// pixels, a wheel zoom of 1.5 times, the object snaps of OSMODE 4133, AutoCAD's aliases and keys (<see cref="CadShortcuts.Default"/>).
     /// </para>
     /// </remarks>
     public sealed partial class GlobalSettings

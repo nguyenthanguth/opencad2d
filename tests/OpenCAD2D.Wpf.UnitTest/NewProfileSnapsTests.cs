@@ -1,5 +1,8 @@
 using System;
 using System.IO;
+using System.Linq;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -30,6 +33,33 @@ namespace OpenCAD2D.Wpf.UnitTest
             var model = new MainViewModel { SettingsPath = Path.Combine(_folder.FullPath, "settings.json") };
 
             Assert.Equal("Enter new value for OSMODE <4133>:", Osmode(model));
+        }
+
+        /// <summary>
+        /// A line of text, as Remote and the MCP server send one, is a point typed and takes no running snap; a point of
+        /// <c>(command)</c> takes them, as AutoCAD 2021 does.
+        /// </summary>
+        [Fact]
+        public void APointAHairFromAnEnd_IsKeptAsTyped_AndIsSnappedFromLisp()
+        {
+            var database = new DxfDatabase("AC1027");
+            database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)));
+            var model = new MainViewModel { SettingsPath = Path.Combine(_folder.FullPath, "settings.json") };
+            model.OpenDocument(CadDocument.From(database, "line.dxf"));
+
+            Assert.True(model.Session.FeedLine("LINE 0.01,0.01 50,20"));
+            model.Session.FeedLine(string.Empty);
+            Assert.False(model.Session.IsRunning);
+
+            DxfLine typed = model.Document.ModelSpace.Block.OfType<DxfLine>().Last();
+            Assert.Equal(0.01, typed.StartPoint.X, 9);
+            Assert.Equal(0.01, typed.StartPoint.Y, 9);
+
+            model.Execute("(command \"_LINE\" '(100.01 0.01) '(50 20) \"\")");
+
+            DxfLine scripted = model.Document.ModelSpace.Block.OfType<DxfLine>().Last();
+            Assert.Equal(100.0, scripted.StartPoint.X, 9);
+            Assert.Equal(0.0, scripted.StartPoint.Y, 9);
         }
 
         [Fact]

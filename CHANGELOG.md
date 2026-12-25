@@ -4,6 +4,10 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** CIRCLE's Tan, Tan, Tan and Ttr take no running object snap for the point that says which object is touched,
+after `_tan` or at Ttr's prompts, as AutoCAD 2021: with Endpoint on, `(command "_CIRCLE" "3P" "_tan" '(50 0) ...)` took
+the end of a line for the point given on it and drew another circle or none.
+
 **FIXED.** PASTECLIP puts the base point at the insertion point in all three coordinates, as PASTEBLOCK does: objects keep
 their heights above a point typed or snapped with a Z (it was left out), and a COPYBASE base point keeps its height.
 

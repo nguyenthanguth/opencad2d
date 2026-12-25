@@ -1430,8 +1430,8 @@ namespace OpenCAD2D.Wpf
             if (
                 fontName == null
                 || !CadTrueTypeFonts.IsTrueTypePath(fontName)
-                || !System.IO.Path.IsPathRooted(fontName)
                 || !System.IO.File.Exists(fontName)
+                || !System.IO.Path.IsPathRooted(fontName)
             )
             {
                 return false;
