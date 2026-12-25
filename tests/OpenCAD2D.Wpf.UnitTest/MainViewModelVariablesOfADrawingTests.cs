@@ -132,6 +132,79 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(On(model, "ORTHO"));
         }
 
+        /// <summary>
+        /// A drawing with no $LWDISPLAY is shown with the window's lineweights, on as a settings file starts: LWDISPLAY set to
+        /// what is shown is written all the same, since AutoCAD 2021 reads a file without it as 0.
+        /// </summary>
+        [Theory]
+        [InlineData(".dxf", true)]
+        [InlineData(".dwg", true)]
+        [InlineData(".dxf", false)]
+        public void LwdisplaySetToWhatTheWindowShows_IsSavedWithTheDrawing(string extension, bool typed)
+        {
+            using (var folder = new TestFolder())
+            {
+                var model = new MainViewModel();
+                model.OpenDocument(DrawingWithLine("lw.dxf"));
+                Assert.Null(model.Document.Database.GetHeader("$LWDISPLAY"));
+                Assert.True(model.ShowLineWeights);
+
+                if (typed)
+                {
+                    model.Execute("LWDISPLAY");
+                    model.Execute("1");
+                }
+                else
+                {
+                    new CadEditor(model.Session).SetVariable("LWDISPLAY", 1);
+                }
+
+                Assert.True(model.Document.IsModified);
+                string path = System.IO.Path.Combine(folder.FullPath, "lw" + extension);
+                Assert.True(model.SaveAs(path));
+                DxfDatabase read = CadDrawingFile.Open(path);
+                Assert.NotNull(read.GetHeader("$LWDISPLAY"));
+                Assert.True(read.LineWeightDisplay);
+
+                // The drawing holds it now: set again to the same value, nothing changes.
+                Editor(model, model.Document).SetVariable("LWDISPLAY", 1);
+                Assert.False(model.Document.IsModified);
+            }
+        }
+
+        /// <summary>
+        /// XCLIPFRAME set to what is shown is written too: AutoCAD 2021 reads a file with no $XCLIPFRAME as 2, where 1 is shown.
+        /// </summary>
+        [Theory]
+        [InlineData(".dxf", true)]
+        [InlineData(".dwg", false)]
+        public void XclipframeSetToWhatIsShown_IsSavedWithADrawingThatSaidNothingOfIt(string extension, bool typed)
+        {
+            using (var folder = new TestFolder())
+            {
+                var model = new MainViewModel();
+                model.OpenDocument(DrawingWithLine("frames.dxf"));
+                Assert.Null(model.Document.Database.GetHeader("$XCLIPFRAME"));
+                Assert.Equal(1, Editor(model, model.Document).GetVariable("XCLIPFRAME"));
+
+                if (typed)
+                {
+                    model.Execute("XCLIPFRAME");
+                    model.Execute("1");
+                }
+                else
+                {
+                    Editor(model, model.Document).SetVariable("XCLIPFRAME", 1);
+                }
+
+                string path = System.IO.Path.Combine(folder.FullPath, "frames" + extension);
+                Assert.True(model.SaveAs(path));
+                DxfDatabase read = CadDrawingFile.Open(path);
+                Assert.NotNull(read.GetHeader("$XCLIPFRAME"));
+                Assert.Equal(1, read.XclipFrame);
+            }
+        }
+
         [Fact]
         public void AVariableTypedByLispInADrawingNotShown_GoesToIt()
         {

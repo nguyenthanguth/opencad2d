@@ -3934,7 +3934,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets or sets what a window does when a command read from a script ends: it does what the command left to be done
-        /// after it (OPEN opens the drawing) and returns the session of the drawing then shown, where the lines left are read.
+        /// after it (OPEN opens the drawing) and returns the session of the drawing then shown, where the lines left are read,
+        /// or null where no drawing is left, which ends the script.
         /// </summary>
         internal Func<CadCommandSession> ScriptStepped { get; set; }
 
@@ -4148,6 +4149,13 @@ namespace OpenCAD2D
                     if (_scriptFeeding && !asTyped && !readOn && !IsRunning && !IsLispWaiting && ScriptStepped != null)
                     {
                         CadCommandSession shown = ScriptStepped();
+
+                        // No drawing is left: the script ends, an empty one taking its place.
+                        if (shown == null)
+                        {
+                            _scriptNext = new List<string>();
+                            return true;
+                        }
 
                         if (shown != this)
                         {

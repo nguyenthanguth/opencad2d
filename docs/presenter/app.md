@@ -858,6 +858,7 @@ that is not shown is that drawing's: the drawing shown, its status bar and its c
 
 A script goes on in the drawing its own line shows, as AutoCAD 2021's SCRIPT does: after `OPEN b.dxf`, `NEW`, `QNEW` or
 `CLOSE` the lines that follow are read in the drawing then shown, so `OPEN b.dxf LINE 0,0 10,0 ` draws the line in `b.dxf`.
+The script waits for the drawing it opens. Where `CLOSE` or `CLOSEALL` leaves no drawing open, the script ends there.
 
 ## Closing a drawing
 

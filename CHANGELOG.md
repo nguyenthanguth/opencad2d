@@ -21,13 +21,19 @@ script, it says they are published as last saved. PUBLISHALLSHEETS 1 (the defaul
 those of the current one; the value was kept and never read.
 
 **FIXED.** A script goes on in the drawing that its OPEN, NEW, QNEW or CLOSE shows: `OPEN b.dxf LINE 0,0 10,0` drew the line in
-the drawing left and opened b.dxf after it.
+the drawing left and opened b.dxf after it. In the app too, where OPEN reads a drawing in the background, the script waits for
+it; a script that closes the last drawing ends there, where the lines left were run in the drawing closed.
+
+**FIXED.** `LWDISPLAY` and `XCLIPFRAME` set to the value shown are saved in a drawing that said nothing of them. A drawing
+with no `$LWDISPLAY` was shown with lineweights, `LWDISPLAY 1` wrote nothing, and AutoCAD 2021 opened the file with 0; it
+reads a missing `$XCLIPFRAME` as 2, where 1 is shown.
 
 **FIXED.** An acad.pgp line that names its command as a menu macro does, `A, *_ARC` or `A, *.ARC`, gave an alias that did
 nothing; the prefixes are taken off.
 
 **FIXED.** After a program's `Undo(3)` (Remote, MCP), `Redo()` or a typed REDO put back one step; it puts back all three, as
 REDO after U does.
+
 **FIXED.** Inherit Properties from an annotative hatch whose pattern is in no file, in a drawing AutoCAD saved at another
 annotation scale than the hatch was made at: the lines are taken at the scale they are of. Lines 5 apart, made at 1:50 and
 saved at 1:7, came 35 apart in a new hatch at 1:50 and now come 250 apart.
