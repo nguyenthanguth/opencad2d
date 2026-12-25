@@ -868,7 +868,7 @@ namespace OpenCAD2D
         /// A multileader of Frame text exploded with the frame the display draws round its words, of the colour ByBlock.
         /// Null for a multileader of no frame, which the library explodes as it is.
         /// </summary>
-        private static IReadOnlyList<DxfEntity> ExplodedMLeader(CadDocument document, DxfMLeader mleader)
+        internal static IReadOnlyList<DxfEntity> ExplodedMLeader(CadDocument document, DxfMLeader mleader)
         {
             if (!mleader.EnableFrameText)
             {
@@ -883,7 +883,8 @@ namespace OpenCAD2D
                 if (
                     pieces.Count > 0
                     && pieces[0] is DxfMText content
-                    && DisplayBuilder.TextFrame(content, document.LayoutOf(content), mleader) is DxfPolyline frame
+                    && DisplayBuilder.TextFrame(content, document.LayoutOf(content), mleader, document.LayoutOf)
+                        is DxfPolyline frame
                 )
                 {
                     pieces.Add(frame);

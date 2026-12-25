@@ -612,6 +612,7 @@ namespace OpenCAD2D
                 _displays.Remove(editor.Space);
                 _indexes.Remove(editor.Space);
                 _stale.Remove(editor.Space);
+                ForgetOffTextExtents();
 
                 if (!editor.IsCurrentDrawing)
                 {
@@ -670,6 +671,7 @@ namespace OpenCAD2D
                 _displays.Remove(editor.Space);
                 _indexes.Remove(editor.Space);
                 _stale.Remove(editor.Space);
+                ForgetOffTextExtents();
                 _byHandle = null;
                 _blockByHandle = null;
             }
