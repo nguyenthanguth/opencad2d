@@ -55,7 +55,7 @@ namespace OpenCAD2D
                 document,
                 name,
                 (block, p) => block.SetConstraintParameter(p, p.Name, p.Description, expression, p.ValueSet, p.Grips),
-                (block, p) => block.SetUserParameter(p, p.Name, p.Description, expression)
+                (block, p) => SetUser(document, block, p, expression)
             );
 
             if (own != null)

@@ -167,11 +167,6 @@ namespace OpenCAD2D
                         );
                         break;
                     default:
-                        if (valueSet != null)
-                        {
-                            throw new ArgumentException("A value set of an angle cannot be written yet.");
-                        }
-
                         made = block.AddAngularConstraintParameter(
                             name,
                             description,
@@ -184,9 +179,19 @@ namespace OpenCAD2D
                         break;
                 }
 
-                if (!string.IsNullOrWhiteSpace(expression) && expression.Trim() != made.Expression)
+                // The library adds an angle with no value set; it takes one where the parameter is changed.
+                bool measured = !string.IsNullOrWhiteSpace(expression) && expression.Trim() != made.Expression;
+
+                if (measured || (valueSet != null && type == DxfConstraintParameterType.Angular))
                 {
-                    made = block.SetConstraintParameter(made, name, description, expression, valueSet, grips);
+                    made = block.SetConstraintParameter(
+                        made,
+                        name,
+                        description,
+                        measured ? expression : ExpressionOf(made),
+                        valueSet,
+                        grips
+                    );
                 }
 
                 return made;
@@ -482,14 +487,9 @@ namespace OpenCAD2D
             Add("Geometry", "End X", Number(parameter.EndPoint.X));
             Add("Geometry", "End Y", Number(parameter.EndPoint.Y));
 
-            if (!angle)
-            {
-                ValueSetRows(rows, "Dist", false, parameter.ValueSet, parameter.Distance, (e, set) =>
-                    Change(e, p =>
-                        p.Block.SetConstraintParameter(p, p.Name, p.Description, ExpressionOf(p), set, p.Grips)
-                    )
-                );
-            }
+            ValueSetRows(rows, angle ? "Angle" : "Dist", angle, parameter.ValueSet, parameter.Distance, (e, set) =>
+                Change(e, p => p.Block.SetConstraintParameter(p, p.Name, p.Description, ExpressionOf(p), set, p.Grips))
+            );
 
             return rows;
         }

@@ -170,7 +170,7 @@ namespace OpenCAD2D.UnitTest
         // writes d1, 56 and d1=56 under 0, 1 and 2.
         [Theory]
         [InlineData("0", "d1")]
-        [InlineData("1", "56.00")]
+        [InlineData("1", "56")]
         [InlineData("2", "d1=wide*8")]
         public void TheLengthBrought_IsShownAsTheDrawingNamesItsConstraints(string format, string shown)
         {
