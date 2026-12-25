@@ -57808,6 +57808,37 @@
             <exception cref="T:System.ArgumentException">Thrown as by <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/>; nothing is added then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block is in no drawing.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CloneWithConstraints(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Geometry.GeoTransform3,System.Boolean,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity}@)">
+            <summary>
+            Copies entities together as the overload without <c>withParameters</c>
+            does; with <paramref name="withParameters"/>, as AutoCAD 2021's WBLOCK command copies, which its .NET
+            <c>WblockCloneObjects</c> does not: every variable the expressions read comes into the block too, and those they read
+            in turn, under their own names and with their expressions.
+            </summary>
+            <remarks>
+            <para>
+            A line of length d2 = d1/2+Wide, copied with the line of d1 into the model space of a new drawing: without the
+            parameters it reads d2 = d1/2+7, with them d2 = d1/2+Wide beside Wide = 7, so that Wide set to 9 there moves the
+            line. A parameter nothing copied reads stays behind. For WBLOCK of a block by name give the block's entities, and
+            the new drawing's model space as <paramref name="owner"/>.
+            </para>
+            <para>
+            A variable the block holds already under the name of a user variable copied stands for it, whatever its value:
+            copied where Wide is 100, d2 = d1/2+Wide reads 100 there, and the first edit that solves the constraints moves the
+            line.
+            </para>
+            </remarks>
+            <param name="source">The entities, of this drawing and not erased, each once.</param>
+            <param name="owner">The block of model space, paper space or a block of a drawing the copies are added to.</param>
+            <param name="move">What the caller moves the copies by afterwards; null where they stay.</param>
+            <param name="withParameters">Whether every variable the expressions read comes too, as AutoCAD's WBLOCK command
+            brings it; false copies as the overload without it does.</param>
+            <param name="brought">The entities added to the block beside the copies given back.</param>
+            <returns>The copies, in the order of the entities given.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the entities or the block are null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown as by <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/>; nothing is added then.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the block is in no drawing.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.CloneDrawing(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)">
             <summary>
             Copies the entities of a drawing together, their 2D constraints with them, as
@@ -75847,6 +75878,9 @@
         <member name="P:GeometryHelper.Dxf.DxfFile.MovedBlock">
             <summary>The handle of the block whose copies <see cref="P:GeometryHelper.Dxf.DxfFile.CopyTransform"/> moves: those of the blocks brought stay.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.CopyParameters">
+            <summary>Set while entities are copied with every variable their expressions read, as AutoCAD's WBLOCK command copies.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.HoldsConstraints">
             <summary>Whether this drawing can be given a group of 2D constraints.</summary>
         </member>
@@ -78905,6 +78939,13 @@
             <summary>
             The style an MLINE of another drawing is drawn by here, where that comes under another name: its handle and its name
             as the MLINE is to write them; both null where the MLINE is drawn by the style of its own name.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.VisitNaming(System.Int32,System.Int32,System.Collections.Generic.HashSet{System.UInt64},System.Collections.Generic.List{System.UInt64},GeometryHelper.Dxf.DxfFile.Rewrite)">
+            <summary>
+            As <see cref="M:GeometryHelper.Dxf.DxfFile.Visit(System.Int32,System.Int32,GeometryHelper.Dxf.DxfFile.Rewrite)"/>, for a rewrite that changes only records naming something removed: the others are not asked
+            about. A rewrite that removes a record puts its handle in <paramref name="added"/>, and what names it is asked about
+            from there on, in its turn.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.ObjectItem(System.String)">
