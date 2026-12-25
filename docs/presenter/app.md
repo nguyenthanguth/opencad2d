@@ -847,6 +847,20 @@ With FILEDIA 0 a command asks on the command line for the file it would show a f
 | INSERT, the Blocks palette's Browse… | Enter name of drawing file: | the palette shown again on Other drawing with that drawing's blocks |
 | WBLOCK, the Write Block dialog's Browse… | Enter name of output file: | the dialog shown again with that file |
 
+## A command and the other drawings
+
+Each drawing keeps its own command, as in AutoCAD 2021. A command under way, or a routine of AutoLISP waiting for a point,
+stays as it is while another drawing is shown, and goes on when its drawing is shown again: `LINE` begun in `a.dxf` and left
+after its first point asks for the next point again when `a.dxf` comes back, and one `U` takes the whole line out. The other
+drawing is worked in meanwhile. Closing a drawing ends its command, shown or not.
+
+A variable that a drawing keeps (`ORTHOMODE`, `SNAPMODE`, `GRIDMODE`, `SNAPUNIT`, `GRIDUNIT`, `GRIDDISPLAY`, `SNAPBASE`,
+`SNAPANG`, `GRIDMAJOR`, `SNAPSTYL`, `SNAPISOPAIR`, `LWDISPLAY`) got or set through [Remote](remote.md) or MCP on a drawing
+that is not shown is that drawing's: the drawing shown, its status bar and its canvas stay as they are.
+
+A script goes on in the drawing its own line shows, as AutoCAD 2021's SCRIPT does: after `OPEN b.dxf`, `NEW`, `QNEW` or
+`CLOSE` the lines that follow are read in the drawing then shown, so `OPEN b.dxf LINE 0,0 10,0 ` draws the line in `b.dxf`.
+
 ## Closing a drawing
 
 A drawing is closed by CLOSE on the command line or the x on its row in the file list. A command cannot close its own
@@ -1825,8 +1839,8 @@ window comes to the front (restored first if it was minimized). The second start
 app and exits with 0, with no window of its own: from its start to its exit it took 121 to 153 ms in six runs on the built exe. A
 drawing already open is shown, not opened again. Two drawings selected in Explorer and opened at once open one after the
 other, in the order Windows starts them. While a dialog is open the drawing waits and opens when the dialog closes, and
-while another drawing is still opening it waits for that. A command running is escaped, as when another drawing's tab is
-clicked. `OpenCAD2D.exe` with no file starts a window of its own, as acad.exe from its icon starts a second AutoCAD, and
+while another drawing is still opening it waits for that. A command running in the drawing
+shown waits there, as when another drawing's tab is clicked ([commands and drawings](#a-command-and-the-other-drawings)). `OpenCAD2D.exe` with no file starts a window of its own, as acad.exe from its icon starts a second AutoCAD, and
 so does a start with a file where the running app does not answer within 4 seconds (1 to connect, 3 to answer). The running
 app is found by the app's name and the Windows session, not by its exe, so an installed copy and a copy run from another
 folder share it; the "Allow other programs to connect" setting of Options › OpenCAD2D › Other programs has no part in it. `--screenshot`, `--register` and

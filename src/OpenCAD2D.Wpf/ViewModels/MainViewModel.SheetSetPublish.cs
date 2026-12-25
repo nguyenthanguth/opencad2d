@@ -217,6 +217,11 @@ namespace OpenCAD2D.Wpf
                     list.Options.FileName = asked;
                 }
 
+                if (!SavedBeforePublish(_current?.Session, list))
+                {
+                    return;
+                }
+
                 CadPublishResult result;
 
                 if (to == CadPublishTo.Pdf && RunSheetSetPublish != null)
@@ -278,7 +283,10 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                SayPublished(CadPublisher.Publish(publish.List, Printers()), publish.List);
+                if (SavedBeforePublish(_current?.Session, publish.List))
+                {
+                    SayPublished(CadPublisher.Publish(publish.List, Printers()), publish.List);
+                }
             }
             catch (Exception exception) when (IsSheetSetPublishFailure(exception))
             {

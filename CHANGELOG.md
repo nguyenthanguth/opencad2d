@@ -50,6 +50,30 @@ objects drawn take it. The colour books are not there.
 through a viewport; the object erased unties the leader, and COPY, MIRROR, ROTATE with Copy and ARRAY tie the copy to the
 copy of the object.
 
+**CHANGED.** Several drawings open at once, as AutoCAD 2021: a command under way in a drawing waits while another is shown and
+goes on when its drawing is shown again, where showing another cancelled it. `Save` and `SaveAs` of Remote and MCP on a drawing
+that is not shown save it where it is: it is no longer shown first, so the user's command in the shown drawing goes on.
+
+**FIXED.** A variable set on a drawing that is not shown (Remote, MCP, a plugin) changed the drawing shown: ORTHOMODE,
+SNAPMODE, GRIDMODE, SNAPUNIT, GRIDUNIT, GRIDDISPLAY, SNAPBASE, SNAPANG, GRIDMAJOR, SNAPSTYL, SNAPISOPAIR and LWDISPLAY are
+now read and written in their own drawing.
+
+**FIXED.** MCP: once the drawing that `open_drawing` or `new_drawing` chose is closed in the app, the next call does nothing and
+says so, instead of working on the drawing shown there.
+
+**FIXED.** PUBLISH asks to save the other open drawings it plots that have changes, as AutoCAD 2021 does ("You must save changes
+before continuing with publish."), instead of plotting the files as last saved without a word; with no window to ask, or in a
+script, it says they are published as last saved. PUBLISHALLSHEETS 1 (the default) lists the sheets of every open drawing, 0
+those of the current one; the value was kept and never read.
+
+**FIXED.** A script goes on in the drawing that its OPEN, NEW, QNEW or CLOSE shows: `OPEN b.dxf LINE 0,0 10,0` drew the line in
+the drawing left and opened b.dxf after it.
+
+**FIXED.** An acad.pgp line that names its command as a menu macro does, `A, *_ARC` or `A, *.ARC`, gave an alias that did
+nothing; the prefixes are taken off.
+
+**FIXED.** After a program's `Undo(3)` (Remote, MCP), `Redo()` or a typed REDO put back one step; it puts back all three, as
+REDO after U does.
 **FIXED.** Inherit Properties from an annotative hatch whose pattern is in no file, in a drawing AutoCAD saved at another
 annotation scale than the hatch was made at: the lines are taken at the scale they are of. Lines 5 apart, made at 1:50 and
 saved at 1:7, came 35 apart in a new hatch at 1:50 and now come 250 apart.

@@ -430,7 +430,8 @@ namespace OpenCAD2D
         /// <summary>
         /// The aliases of the lines of a .pgp file, in their order, as AutoCAD reads them: <c>ALIAS, *COMMAND</c>, written in
         /// capitals, a hyphen kept (<c>-LA, *-LAYER</c>); a semicolon starts a comment, and a blank line or an external command
-        /// (<c>NOTEPAD, START NOTEPAD, 1,*File to edit: ,</c>) is passed over. A line that is none of these, as an alias with a
+        /// (<c>NOTEPAD, START NOTEPAD, 1,*File to edit: ,</c>) is passed over. The prefixes a command may carry are taken off:
+        /// <c>A, *_ARC</c> is <c>A, *ARC</c>. A line that is none of these, as an alias with a
         /// space or a command with no star, is counted in <paramref name="unread"/>.
         /// </summary>
         internal static List<KeyValuePair<string, string>> ReadPgp(IEnumerable<string> lines, out int unread)
@@ -462,7 +463,8 @@ namespace OpenCAD2D
                     alias.Length == 0
                     || !command.StartsWith("*", StringComparison.Ordinal)
                     || alias.Any(char.IsWhiteSpace)
-                    || (command = command.Substring(1).Trim()).Length == 0
+                    // The prefixes of a menu macro (_ARC, .ARC, 'ZOOM) are not part of the command's name.
+                    || (command = command.Substring(1).Trim().TrimStart('_', '.', '\'')).Length == 0
                     || command.Any(char.IsWhiteSpace)
                 )
                 {

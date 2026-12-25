@@ -5374,7 +5374,8 @@ AutoCAD's: the 278 aliases of AutoCAD 2021's acad.pgp for the commands the prese
 DIMLINEAR, `MV` MVIEW, `MS` MSPACE, `PS` PSPACE, `BE` BEDIT, `BS` BSAVE, `BC` BCLOSE, and the rest) and 35 keys (F1 HELP, F2 TEXTSCR, F3 OSNAP, F7 GRID, F8 ORTHO, F9 SNAP, F10 POLAR, F11 OTRACK, F12 DYN, Delete ERASE,
 Ctrl+Z U, Ctrl+Y MREDO 1, Ctrl+S QSAVE, Ctrl+1 PROPERTIES (shows or hides Properties), Ctrl+2 ADCENTER (shows or hides DesignCenter), Ctrl+3 TOOLPALETTES (shows or hides the tool palettes), Ctrl+4 SHEETSET (the Sheet Set Manager), Ctrl+8 QUICKCALC, Ctrl+B SNAP, Ctrl+F OSNAP, Ctrl+G GRID, Ctrl+L ORTHO, Ctrl+U POLAR, Ctrl+K HYPERLINK, Ctrl+Q QUIT, Ctrl+A SELECTALL, Ctrl+C COPYCLIP, Ctrl+X CUTCLIP, Ctrl+V PASTECLIP, Ctrl+Shift+C COPYBASE, Ctrl+Shift+V PASTEBLOCK, Ctrl+P PLOT, Ctrl+Shift+A PICKSTYLE, Ctrl+W SELECTIONCYCLING, Ctrl+Shift+P QPMODE (switches the Quick Properties panel)). A registry's `Shortcuts` is replaced, from
 [global settings](app.md#global-settings), by another set; letters of either case are the same, and a name wins over an
-alias of the same letters. A settings file written before an alias joined the defaults gets it once: the file lists the
+alias of the same letters. In an acad.pgp a command may carry the prefixes of a menu macro, which are taken off: `A, *_ARC`
+and `A, *.ARC` are `A, *ARC`. A settings file written before an alias joined the defaults gets it once: the file lists the
 default aliases it has seen (`knownDefaultAliases`, beside `knownDefaultKeys`), and one that is not on the list is added
 when the file has no alias of that name, so that an old file read now also has `1`, `2`, `22` and `3`, and an alias of the
 user's own with such a name, or one he cleared, is never overwritten or put back.

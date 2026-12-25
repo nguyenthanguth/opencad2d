@@ -35,7 +35,9 @@ namespace OpenCAD2D.Wpf
         private int _autosnapExtra;
 
         /// <summary>Adds the variables of the window to a command line's registry, ORTHOMODE and LWDISPLAY of the drawing replaced by those the window draws by.</summary>
-        private void AddWindowVariables(CadCommandRegistry registry)
+        /// <param name="registry">The registry of the command line.</param>
+        /// <param name="file">The drawing of the command line, whose snap, grid, ORTHO and lineweights its variables are.</param>
+        private void AddWindowVariables(CadCommandRegistry registry, KnownFile file)
         {
             registry.AddVariable(
                 CadSystemVariable
@@ -50,29 +52,48 @@ namespace OpenCAD2D.Wpf
             );
             registry.AddVariable(
                 CadSystemVariable
-                    .Integer("ORTHOMODE", 0, 1, () => FindToggle("ORTHO").IsOn ? 1 : 0, SetOrthomode)
+                    .Integer(
+                        "ORTHOMODE",
+                        0,
+                        1,
+                        Of(file, () => FindToggle("ORTHO").IsOn ? 1 : 0),
+                        Of<int>(file, SetOrthomode)
+                    )
                     .KeptIn(CadVariableStorage.Drawing)
                     .WithoutUndo(selfRecorded: true)
                     .SettingTheSameValue()
             );
             registry.AddVariable(
                 CadSystemVariable
-                    .Integer("SNAPMODE", 0, 2, SnapMode, SetSnapMode)
-                    .KeptIn(CadVariableStorage.Drawing)
-                    .WithoutUndo(selfRecorded: true)
-            );
-            registry.AddVariable(
-                ToggleVariable("GRIDMODE", "GRID").KeptIn(CadVariableStorage.Drawing).WithoutUndo(selfRecorded: true)
-            );
-            registry.AddVariable(
-                CadSystemVariable
-                    .Point("SNAPUNIT", SnapUnit, TakeSnapUnit)
+                    .Integer("SNAPMODE", 0, 2, Of(file, SnapMode), Of<int>(file, SetSnapMode))
                     .KeptIn(CadVariableStorage.Drawing)
                     .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
-                    .Point("GRIDUNIT", () => new GeoPoint2(Layout.GridX, Layout.GridY), TakeGridUnit)
+                    .Integer(
+                        "GRIDMODE",
+                        0,
+                        1,
+                        Of(file, () => FindToggle("GRID").IsOn ? 1 : 0),
+                        Of<int>(file, v => SetToggle(FindToggle("GRID"), v != 0))
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Point("SNAPUNIT", Of(file, SnapUnit), Of<GeoPoint2>(file, TakeSnapUnit))
+                    .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Point(
+                        "GRIDUNIT",
+                        Of(file, () => new GeoPoint2(Layout.GridX, Layout.GridY)),
+                        Of<GeoPoint2>(file, TakeGridUnit)
+                    )
                     .KeptIn(CadVariableStorage.Drawing)
                     .WithoutUndo(selfRecorded: true)
             );
@@ -93,7 +114,7 @@ namespace OpenCAD2D.Wpf
             );
             registry.AddVariable(
                 CadSystemVariable
-                    .Integer("GRIDDISPLAY", 0, 15, () => GridDisplay, SetGridDisplay)
+                    .Integer("GRIDDISPLAY", 0, 15, Of(file, () => GridDisplay), Of<int>(file, SetGridDisplay))
                     .KeptIn(CadVariableStorage.Drawing)
                     .WithoutUndo(selfRecorded: true)
             );
@@ -106,14 +127,15 @@ namespace OpenCAD2D.Wpf
                 CadSystemVariable
                     .Point(
                         "SNAPBASE",
-                        () => SnapBase,
-                        v =>
+                        Of(file, () => SnapBase),
+                        Of<GeoPoint2>(file, v =>
                             ChangeDrafting(
                                 "SNAPBASE",
                                 s => s.SnapBase = v,
                                 a => a.SnapBase = v,
                                 p => p.SnapBasePoint = v
                             )
+                        )
                     )
                     .KeptIn(CadVariableStorage.Drawing)
                     .WithoutUndo(selfRecorded: true)
@@ -122,21 +144,29 @@ namespace OpenCAD2D.Wpf
                 CadSystemVariable
                     .Angle(
                         "SNAPANG",
-                        () => SnapAngle,
-                        v => ChangeDrafting("SNAPANG", s => s.SnapAngle = v, a => a.SnapAngle = v, p => p.SnapAngle = v)
+                        Of(file, () => SnapAngle),
+                        Of<double>(file, v =>
+                            ChangeDrafting("SNAPANG", s => s.SnapAngle = v, a => a.SnapAngle = v, p => p.SnapAngle = v)
+                        )
                     )
                     .KeptIn(CadVariableStorage.Drawing)
                     .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
-                    .Integer("GRIDMAJOR", 1, 100, () => GridMajor, v => SetGridMajor(v))
+                    .Integer("GRIDMAJOR", 1, 100, Of(file, () => GridMajor), Of<int>(file, SetGridMajor))
                     .KeptIn(CadVariableStorage.Drawing)
                     .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
-                    .Integer("SNAPSTYL", 0, 1, () => Layout.Isometric ? 1 : 0, v => SetIsometricSnap(v != 0))
+                    .Integer(
+                        "SNAPSTYL",
+                        0,
+                        1,
+                        Of(file, () => Layout.Isometric ? 1 : 0),
+                        Of<int>(file, v => SetIsometricSnap(v != 0))
+                    )
                     .KeptIn(CadVariableStorage.Drawing)
                     .WithoutUndo(selfRecorded: true)
             );
@@ -146,14 +176,15 @@ namespace OpenCAD2D.Wpf
                         "SNAPISOPAIR",
                         0,
                         2,
-                        () => Layout.Isoplane,
-                        v =>
+                        Of(file, () => Layout.Isoplane),
+                        Of<int>(file, v =>
                             ChangeDrafting(
                                 "SNAPISOPAIR",
                                 s => s.Isoplane = v,
                                 a => a.SnapPair = v,
                                 p => p.SnapIsoPair = v
                             )
+                        )
                     )
                     .KeptIn(CadVariableStorage.Drawing)
                     .WithoutUndo(selfRecorded: true)
@@ -314,7 +345,7 @@ namespace OpenCAD2D.Wpf
             );
             registry.AddVariable(
                 CadSystemVariable
-                    .Switch("LWDISPLAY", () => ShowLineWeights, SetLineWeightDisplay)
+                    .Switch("LWDISPLAY", Of(file, () => ShowLineWeights), Of<bool>(file, SetLineWeightDisplay))
                     .KeptIn(CadVariableStorage.Drawing)
             );
 
@@ -491,6 +522,51 @@ namespace OpenCAD2D.Wpf
         private const double WheelStepsPerFactor = 120.0;
 
         /// <summary>
+        /// Gets or sets something a drawing keeps as though it were the one shown: its own command line reaches it while another
+        /// is, when a program (Remote, MCP) or a startup file of AutoLISP asks. The window takes that drawing's snap, grid and
+        /// ORTHO for the call and takes back those of the drawing shown, so that ORTHOMODE set on a drawing behind changes
+        /// nothing on the screen.
+        /// </summary>
+        private T For<T>(KnownFile file, Func<T> ask)
+        {
+            if (ReferenceEquals(file, _current) || file.Document == null)
+            {
+                return ask();
+            }
+
+            KnownFile shown = _current;
+            _current = file;
+
+            try
+            {
+                LoadDrafting();
+                return ask();
+            }
+            finally
+            {
+                _current = shown;
+
+                if (shown != null)
+                {
+                    LoadDrafting();
+                }
+            }
+        }
+
+        /// <summary>The getter of a variable a drawing keeps: see <see cref="For{T}"/>.</summary>
+        private Func<T> Of<T>(KnownFile file, Func<T> get) => () => For(file, get);
+
+        /// <summary>The setter of a variable a drawing keeps: see <see cref="For{T}"/>.</summary>
+        private Action<T> Of<T>(KnownFile file, Action<T> set) => value => For(file, () =>
+                {
+                    set(value);
+                    return true;
+                });
+
+        /// <summary>The setter of a variable a drawing keeps that may refuse the value: see <see cref="For{T}"/>.</summary>
+        private Func<T, bool> Of<T>(KnownFile file, Func<T, bool> take) => value => For(file, () => take(value));
+
+        /// <summary>
         /// SNAPMODE as AutoCAD 2021 reads it: 0 off, 1 on, and 2, which AutoCAD takes and reads back though its help lists only
         /// 0 and 1, kept while SNAP stays on as it was set, by each space apart as AutoCAD keeps it by viewport: model space,
         /// a layout's paper and each viewport worked through.
@@ -621,16 +697,6 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Applies a settings change from an auxiliary dialog such as Drafting Settings and raises notifications to save.</summary>
         internal void UpdateGlobalSettings(Action<GlobalSettings> change) => ChangeSettings(change);
-
-        /// <summary>A switch of the status bar as a variable of 0 and 1.</summary>
-        private CadSystemVariable ToggleVariable(string name, string toggle) =>
-            CadSystemVariable.Integer(
-                name,
-                0,
-                1,
-                () => FindToggle(toggle).IsOn ? 1 : 0,
-                v => SetToggle(FindToggle(toggle), v != 0)
-            );
 
         /// <summary>
         /// ORTHOMODE set: ORTHO follows, and 1 turns POLAR off, when ORTHOMODE is 1 already too (AUTOSNAP 63 to 55), as
