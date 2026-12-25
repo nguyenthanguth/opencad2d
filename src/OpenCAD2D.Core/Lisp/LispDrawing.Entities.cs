@@ -39,6 +39,11 @@ namespace OpenCAD2D.Lisp
             internal Dictionary<string, string> Extensions { get; } =
                 new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+            /// <summary>The annotation (its handle) of each LEADER <c>entdel</c> erased, by the leader's handle: the leader brought back points at it again.</summary>
+            public readonly Dictionary<string, string> Notes = new Dictionary<string, string>(
+                StringComparer.OrdinalIgnoreCase
+            );
+
             /// <summary>The handle an object has now: an entity brought back by <c>entdel</c> has a new one, and the name it had still reaches it.</summary>
             internal string Resolve(string handle, CadDocument document = null)
             {
@@ -755,7 +760,15 @@ namespace OpenCAD2D.Lisp
 
         #region entlast, entnext, handent, entupd
 
-        private static bool IsLive(DxfItem item) => !item.IsRemoved && !string.IsNullOrEmpty(item.Handle);
+        // The border polyline of a framed MTEXT is part of the text (CadTextBorders), and no object of the walk.
+        private static bool IsLive(DxfItem item) =>
+            !item.IsRemoved
+            && !string.IsNullOrEmpty(item.Handle)
+            && !(
+                item.Type == "LWPOLYLINE"
+                && item.File.Database is DxfDatabase database
+                && CadTextBorders.HandlesOf(database).Contains(item.Handle)
+            );
 
         private static ulong HandleNumber(string handle) =>
             ulong.TryParse(handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong value) ? value : 0;
@@ -1468,6 +1481,7 @@ namespace OpenCAD2D.Lisp
             }
 
             CadSpace space = document.FindSpace(handle);
+            string note = (entity as DxfLeader)?.AnnotationHandle;
             CadClipboardData keptData = null;
             string keptExtension = null;
 
@@ -1532,6 +1546,15 @@ namespace OpenCAD2D.Lisp
                 {
                     state.Extensions.Remove(handle);
                 }
+
+                if (note != null)
+                {
+                    state.Notes[handle] = note;
+                }
+                else
+                {
+                    state.Notes.Remove(handle);
+                }
             }
 
             return name;
@@ -1570,6 +1593,20 @@ namespace OpenCAD2D.Lisp
                 held.Add(entity);
             }
 
+            // A leader's note was copied with it. The note still stands in the drawing, so the copy's own is let go of, and the
+            // leader brought back is pointed at the one that stands, as AutoCAD 2021 brings it back.
+            foreach (DxfLeader leader in held.OfType<DxfLeader>().ToList())
+            {
+                DxfEntity own = leader.Annotation;
+
+                if (own != null)
+                {
+                    leader.PointToNone();
+                    held.Remove(own);
+                    own.Erase();
+                }
+            }
+
             // The copy of the drawing the entity was kept in holds the dictionary it had, and the clone brings a dictionary of its
             // own from it: the dictionary it was erased with is given back below, so the one of the fragment is let go of first.
             if (held.Count > 0 && state.Extensions.ContainsKey(handle) && fragment.File.HoldsObjects)
@@ -1593,6 +1630,15 @@ namespace OpenCAD2D.Lisp
                         }
 
                         made = made ?? copy.Handle;
+
+                        if (
+                            copy is DxfLeader leader
+                            && state.Notes.TryGetValue(handle, out string note)
+                            && s.Document.FindEntity(state.Resolve(note, s.Document)) is DxfEntity annotation
+                        )
+                        {
+                            leader.Annotation = annotation;
+                        }
                     }
                 }
             });
@@ -1604,6 +1650,7 @@ namespace OpenCAD2D.Lisp
 
             state.Erased.Remove(handle);
             state.Extensions.Remove(handle);
+            state.Notes.Remove(handle);
             state.Rename(handle, made);
             return true;
         }

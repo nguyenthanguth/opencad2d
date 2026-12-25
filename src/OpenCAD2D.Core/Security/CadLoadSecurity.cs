@@ -721,25 +721,46 @@ namespace OpenCAD2D
         {
             List<string> old = Entries(written);
             List<string> current = Entries(now);
+            List<string> keys = current.Select(FolderKey).ToList();
 
-            if (old.Select(FolderKey).SequenceEqual(current.Select(FolderKey)))
+            // The folders of an entry: one, or several where a %NAME% of it holds a list.
+            List<List<string>> held = old.Select(e =>
+                    Entries(Environment.ExpandEnvironmentVariables(e)).Select(FolderKey).ToList()
+                )
+                .ToList();
+
+            if (held.SelectMany(k => k).SequenceEqual(keys))
             {
                 return written ?? string.Empty;
             }
 
-            var spelled = new Dictionary<string, string>(StringComparer.Ordinal);
+            var kept = new List<string>();
 
-            foreach (string entry in old)
+            for (int i = 0; i < current.Count; )
             {
-                string key = FolderKey(entry);
+                // The first entry as written that holds the folders standing here, the most folders first.
+                int found = -1;
 
-                if (!spelled.ContainsKey(key))
+                for (int j = 0; j < old.Count; j++)
                 {
-                    spelled.Add(key, entry);
+                    int count = held[j].Count;
+
+                    if (
+                        count > 0
+                        && (found < 0 || count > held[found].Count)
+                        && i + count <= keys.Count
+                        && held[j].SequenceEqual(keys.Skip(i).Take(count))
+                    )
+                    {
+                        found = j;
+                    }
                 }
+
+                kept.Add(found < 0 ? current[i] : old[found]);
+                i += found < 0 ? 1 : held[found].Count;
             }
 
-            return string.Join(";", current.Select(e => spelled.TryGetValue(FolderKey(e), out string s) ? s : e));
+            return string.Join(";", kept);
         }
 
         private static List<string> Entries(string list) =>

@@ -56,6 +56,11 @@ namespace OpenCAD2D
                 });
             }
 
+            foreach (string note in flattening.Notes)
+            {
+                c.Write(note);
+            }
+
             if (flattening.Left > 0)
             {
                 c.Write(flattening.Left.ToString(CultureInfo.InvariantCulture) + " object(s) could not be flattened.");
@@ -216,6 +221,9 @@ namespace OpenCAD2D
 
             /// <summary>Gets how many objects could not be put flat.</summary>
             internal int Left { get; private set; }
+
+            /// <summary>Gets what is to be said of the references left whole for what an explode would lose.</summary>
+            internal List<string> Notes { get; } = new List<string>();
 
             /// <summary>Gets whether an object is to be put flat; one that cannot be measured is counted as left.</summary>
             internal bool Wants(DxfEntity entity)
@@ -448,6 +456,16 @@ namespace OpenCAD2D
                 // Taken apart, its attributes kept as their texts, and the pieces are put flat.
                 if (MustExplode(insert, deep))
                 {
+                    // Left whole where EXPLODE would leave it: a solid or an object not read would be lost.
+                    string lost = LostByExploding(insert);
+
+                    if (lost != null)
+                    {
+                        Notes.Add(lost + ": the block reference is left as it is.");
+                        Left++;
+                        return;
+                    }
+
                     Explode(database, insert, owner, added);
                     return;
                 }

@@ -1093,8 +1093,12 @@ namespace OpenCAD2D
         /// </summary>
         private void Run(CadCommand command, IReadOnlyList<string> preSelected, bool named = false)
         {
-            _lispText = null;
-            _lispPrompt = null;
+            // A line of AutoLISP still waiting, as a grip taken at its "(_>" finds it, is cancelled as a command typed cancels it.
+            if (_lispText != null)
+            {
+                CancelLisp();
+            }
+
             ReleaseLispHold();
             _stepBeforeCommand = Document.LastStep;
             Current = command;
@@ -3544,7 +3548,7 @@ namespace OpenCAD2D
                 }
 
                 // ssget with ":S": one pick or one window ends the selection.
-                _single = ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk.Single;
+                _single = Prompt.OneSelection || (ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk.Single);
             }
 
             RaisePrompting(Prompt);

@@ -241,6 +241,15 @@ namespace OpenCAD2D
         /// splitting at the largest interior knot strictly below <see cref="DxfCurve.EndParam"/> (falling back to
         /// <see cref="DxfSpline.OpenPeriodic"/> if none exists).
         /// </summary>
+        /// <summary>Whether a spline has a knot inside its range, where its closing span can be split off.</summary>
+        internal static bool HasInteriorKnot(DxfSpline spline)
+        {
+            double start = spline.StartParam;
+            double end = spline.EndParam;
+            double knotTol = Math.Max(1E-9, (end - start) * 1E-9);
+            return spline.Knots.Any(k => k < end - knotTol && k > start + knotTol);
+        }
+
         private static void DropClosingSpan(DxfSpline spline)
         {
             IReadOnlyList<double> knots = spline.Knots;

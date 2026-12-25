@@ -206,7 +206,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Makes an entity annotative at the scale of its space, as the palette's Annotative row, CHPROP/CHANGE Annotative
         /// and -HATCH ANnotative do: the drawing's list given the scale where it has none. The reason it cannot be made, null
-        /// where it was.
+        /// where it was, and for a text justified Aligned or Fit, which AutoCAD 2021 leaves plain without a word.
         /// </summary>
         internal static string MakeAnnotative(DxfDatabase database, DxfEntity entity)
         {
@@ -215,6 +215,11 @@ namespace OpenCAD2D
                 if (!CanMakeAnnotative(entity))
                 {
                     return "A " + CadDocument.KindName(entity) + " is not made annotative here.";
+                }
+
+                if (entity is DxfDBText words && IsSpanned(words))
+                {
+                    return null;
                 }
 
                 bool isModel = !(entity.BlockName ?? string.Empty).StartsWith(

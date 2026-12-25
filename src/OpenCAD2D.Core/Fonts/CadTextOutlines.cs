@@ -47,11 +47,123 @@ namespace OpenCAD2D
             return outline.Select(contour => contour.Select(v => v * factor).ToArray()).ToList();
         }
 
+        /// <summary>A letter of a text as it is set: the font it is taken from and where it stands, before the turn of the text.</summary>
+        internal readonly struct Letter
+        {
+            internal Letter(DxfTrueTypeFont font, int number, double unit, double pen, double start, double baseline)
+            {
+                Font = font;
+                Number = number;
+                Unit = unit;
+                Pen = pen;
+                Start = start;
+                Baseline = baseline;
+            }
+
+            /// <summary>The font the outline is taken from, the text's own or the one that has the letter.</summary>
+            internal DxfTrueTypeFont Font { get; }
+
+            /// <summary>The code point.</summary>
+            internal int Number { get; }
+
+            /// <summary>What the outline of <see cref="Font"/> is scaled by to stand as high as the text's own font's.</summary>
+            internal double Unit { get; }
+
+            /// <summary>How far along its line the letter starts, in units of the text's own font.</summary>
+            internal double Pen { get; }
+
+            /// <summary>Where its line starts from the text's point, by the alignment, in the drawing's units.</summary>
+            internal double Start { get; }
+
+            /// <summary>The height of its baseline from the text's point.</summary>
+            internal double Baseline { get; }
+        }
+
+        /// <summary>
+        /// The letters of a text with ink, each in its place: a point <c>(u, v)</c> of a letter's outline, scaled by its
+        /// <see cref="Letter.Unit"/>, lies <c>Start + (Pen + u) * Across + v * Scale * Slant</c> along the baseline and
+        /// <c>v * Scale + Baseline</c> above it, then is turned over where drawn backwards, turned and put at the text's point.
+        /// </summary>
+        internal sealed class Setting
+        {
+            internal List<Letter> Letters { get; } = new List<Letter>();
+
+            internal double Scale { get; set; }
+
+            internal double Across { get; set; }
+
+            internal double Slant { get; set; }
+
+            internal double Cos { get; set; }
+
+            internal double Sin { get; set; }
+
+            /// <summary>The six numbers <c>a b c d tx ty</c> that put a point <c>(x, y)</c> of a letter's own outline at <c>(a x + c y + tx, b x + d y + ty)</c>.</summary>
+            internal double[] Matrix(DisplayText2 text, Letter letter)
+            {
+                double way = text.IsBackward ? -1.0 : 1.0;
+                double along = way * (letter.Start + (letter.Pen * Across));
+                double wide = way * letter.Unit * Across;
+                double lean = way * letter.Unit * Scale * Slant;
+                double high = letter.Unit * Scale;
+                return new[]
+                {
+                    wide * Cos,
+                    wide * Sin,
+                    (lean * Cos) - (high * Sin),
+                    (lean * Sin) + (high * Cos),
+                    text.X + (along * Cos) - (letter.Baseline * Sin),
+                    text.Y + (along * Sin) + (letter.Baseline * Cos),
+                };
+            }
+        }
+
         /// <summary>
         /// The closed contours a text of a TrueType font is made of, each as x, y, x, y in the drawing; null where the font's file
         /// is not found or has no outlines to read (an OpenType file of CFF outlines), an empty list for words of no ink.
         /// </summary>
         internal static List<double[]> Contours(DisplayText2 text)
+        {
+            Setting setting = Set(text);
+
+            if (setting == null)
+            {
+                return null;
+            }
+
+            var contours = new List<double[]>();
+
+            foreach (Letter letter in setting.Letters)
+            {
+                foreach (double[] contour in Scaled(letter.Font.OutlineOf(letter.Number), letter.Unit))
+                {
+                    var made = new double[contour.Length];
+
+                    for (int p = 0; p < contour.Length; p += 2)
+                    {
+                        double high = contour[p + 1] * setting.Scale;
+                        double along =
+                            letter.Start + ((letter.Pen + contour[p]) * setting.Across) + (high * setting.Slant);
+
+                        if (text.IsBackward)
+                        {
+                            along = -along;
+                        }
+
+                        double rise = high + letter.Baseline;
+                        made[p] = text.X + (along * setting.Cos) - (rise * setting.Sin);
+                        made[p + 1] = text.Y + (along * setting.Sin) + (rise * setting.Cos);
+                    }
+
+                    contours.Add(made);
+                }
+            }
+
+            return contours;
+        }
+
+        /// <summary>The letters of a text of a TrueType font in their places; null where <see cref="Contours"/> is null.</summary>
+        internal static Setting Set(DisplayText2 text)
         {
             var face = new CadFontFace(text.FontName, null, null, null);
             DxfTrueTypeFont file = CadTextInk.Of(face, text.IsBold, text.IsItalic).TrueType;
@@ -94,10 +206,15 @@ namespace OpenCAD2D
                 : text.Vertical == 1 ? -(bottom - descent)
                 : text.Vertical == 2 ? -(top + bottom) / 2.0
                 : -top;
-            double cos = Math.Cos(text.Rotation);
-            double sin = Math.Sin(text.Rotation);
-            var contours = new List<double[]>();
-            var letters = new List<KeyValuePair<double, IReadOnlyList<double[]>>>();
+            var setting = new Setting
+            {
+                Scale = scale,
+                Across = across,
+                Slant = slant,
+                Cos = Math.Cos(text.Rotation),
+                Sin = Math.Sin(text.Rotation),
+            };
+            var letters = new List<Letter>();
 
             for (int l = 0; l < lines.Length; l++)
             {
@@ -141,7 +258,7 @@ namespace OpenCAD2D
 
                     if (outline != null && outline.Count > 0)
                     {
-                        letters.Add(new KeyValuePair<double, IReadOnlyList<double[]>>(pen, Scaled(outline, unit)));
+                        letters.Add(new Letter(from, number, unit, pen, 0.0, 0.0));
                     }
 
                     pen += glyph != null ? glyph.Advance * unit : file.Above / 2.0;
@@ -153,33 +270,15 @@ namespace OpenCAD2D
                     : 0.0;
                 double baseline = shift - (l * step);
 
-                foreach (KeyValuePair<double, IReadOnlyList<double[]>> letter in letters)
+                foreach (Letter letter in letters)
                 {
-                    foreach (double[] contour in letter.Value)
-                    {
-                        var made = new double[contour.Length];
-
-                        for (int p = 0; p < contour.Length; p += 2)
-                        {
-                            double high = contour[p + 1] * scale;
-                            double along = start + ((letter.Key + contour[p]) * across) + (high * slant);
-
-                            if (text.IsBackward)
-                            {
-                                along = -along;
-                            }
-
-                            double rise = high + baseline;
-                            made[p] = text.X + (along * cos) - (rise * sin);
-                            made[p + 1] = text.Y + (along * sin) + (rise * cos);
-                        }
-
-                        contours.Add(made);
-                    }
+                    setting.Letters.Add(
+                        new Letter(letter.Font, letter.Number, letter.Unit, letter.Pen, start, baseline)
+                    );
                 }
             }
 
-            return contours;
+            return setting;
         }
     }
 }

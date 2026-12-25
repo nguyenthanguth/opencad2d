@@ -1020,6 +1020,12 @@ namespace OpenCAD2D.Lisp
                         throw Automation("Invalid argument");
                     }
 
+                    // An annotative text is never Aligned (3) or Fit (5), as JUSTIFYTEXT of AutoCAD 2021 leaves it as it is.
+                    if ((alignment == 3 || alignment == 5) && Text(o).Annotative == DxfAnnotativeStates.True)
+                    {
+                        return;
+                    }
+
                     // The words are worked out in their fonts even from a text that was left, as it is made to hold another point.
                     ChangeEntity(o, "Justify", e =>
                     {
