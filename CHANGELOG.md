@@ -4,6 +4,27 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** A dimension or a LEADER moved, mirrored or turned without its objects stays tied only where its points still
+lie on them, as AutoCAD 2021: a LEADER moved 50 away from its line is untied, one turned about its arrow stays tied, and
+UNDO brings the tie back. A dimension copied without its objects is tied to nothing.
+
+**FIXED.** A table's words raise its rows as AutoCAD 2021 lays them out also where OpenCAD2D did not measure them: 40 M's
+in a column of 30 of a style of width factor 0.8 make a row of 9 into 52.5, and tabs and \H codes at an oblique angle
+raise theirs. No row is lower than before.
+
+**FIXED.** A table's own lines of a kind of row (the colour, lineweight or showing set for the data rows) are saved on every
+row of the kind: a DXF drew them on the first such row only.
+
+**CHANGED.** A MINSERT of a dynamic block is no dynamic block, as AutoCAD 2021: no properties and no grips of its own.
+
+**FIXED.** A dynamic block of a real drawing is set as AutoCAD 2021 sets it (21 of 21 values of a door, 1 before), its
+arrays kept when the block is inserted, and a value is set on a mirrored INSERT with its words readable.
+
+**FIXED.** REFCLOSE that saves into a reference of R12 keeps each polyline vertex's layer with the vertex after REVERSE or a
+vertex edit, and says `The draw order is not saved: a drawing of R12 keeps none.` where DRAWORDER changed it.
+
+**FIXED.** REGION and 3DSOLID objects have extents: FLATTEN puts an INSERT of a flat solid flat as a whole.
+
 **FIXED.** A TrueType TEXT held by its bottom, and a TrueType or SHX TEXT justified Middle, are drawn where AutoCAD 2021
 draws them: the bottom of arial.ttf is its descent, 2.96 of a height of 10, below the baseline (the text was drawn that much
 low), and Middle is the middle of the ink of the words ("Hgpx" of arial.ttf has its baseline 3.53 below the point, "HHH" 5).

@@ -620,8 +620,9 @@ took 0.9 s.
   POLYLINE with its bulges, widths, elevation and thickness, an MTEXT is TEXT, and a new name R12 does not hold takes the
   form it does (`New layer` is NEW_LAYER, the application `My App` is MY_APP). A linetype goes with the object or layer
   that has it, a complex one as its plain dashes. A vertex of a POLYLINE that was on another layer than the polyline
-  stays on it, unless vertices were added or taken out. A file without a TABLES or BLOCKS section is given them when
-  something is to be written.
+  stays on it and goes with its point where REVERSE or a vertex edit moves it in the order; a vertex moved keeps its
+  layer while no vertex is added or taken out. A change of draw order is not saved, a drawing of R12 keeping none, and
+  REFCLOSE says so. A file without a TABLES or BLOCKS section is given them when something is to be written.
 - REFCLOSE Save is refused, the file left as it is and the edit open: for a kind R12 has not (SPLINE, ELLIPSE, HATCH,
   LEADER and the like), named; for a file whose objects cannot be matched to the drawing edited (one with objects in a
   `$MODEL_SPACE` block); for a new link from one object to another by its handle, in a file that keeps no handles; and
