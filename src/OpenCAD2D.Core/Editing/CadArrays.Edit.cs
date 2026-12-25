@@ -1183,7 +1183,11 @@ namespace OpenCAD2D
                     double nLen = normal.Length;
                     normal = nLen > 1E-12 ? normal.Divide(nLen) : GeoVector3.ZAxis;
                     double ratio = majorR > 1E-12 ? minorR / majorR : 1.0;
-                    return new DxfEllipse(center, normal, majorVec.Multiply(majorR), ratio, startParam, endParam);
+                    // The two numbers are parameters, which the constructor does not take: it takes angles.
+                    var ellipse = new DxfEllipse(center, normal, majorVec.Multiply(majorR), ratio, 0.0, 2.0 * Math.PI);
+                    ellipse.StartParam = startParam;
+                    ellipse.EndParam = endParam;
+                    return ellipse;
                 }
                 case 42:
                 {
@@ -1264,7 +1268,7 @@ namespace OpenCAD2D
                         {
                             GeoPoint3 center = ReadPoint10(groups, ref k);
                             GeoPoint3 normalPt = ReadPoint10(groups, ref k);
-                            ReadPoint10(groups, ref k); // axis
+                            GeoPoint3 axisPt = ReadPoint10(groups, ref k);
                             double r = RealAt(groups, k++);
                             double a0 = RealAt(groups, k++);
                             double a1 = RealAt(groups, k++);
@@ -1278,8 +1282,10 @@ namespace OpenCAD2D
                             z = center.Z;
                             bool ccw = normalPt.Z >= 0.0;
                             double sweep = a1 - a0;
-                            double startAng = ccw ? a0 : -a0;
-                            double endAng = ccw ? a1 : -a1;
+                            // The angles go from the axis: (1, 0, 0) here, (-1, 0, 0) in AutoCAD's arc seen from below.
+                            double from = Math.Atan2(axisPt.Y, axisPt.X);
+                            double startAng = ccw ? from + a0 : from - a0;
+                            double endAng = ccw ? from + a1 : from - a1;
                             a = new GeoPoint2(center.X + r * Math.Cos(startAng), center.Y + r * Math.Sin(startAng));
                             b = new GeoPoint2(center.X + r * Math.Cos(endAng), center.Y + r * Math.Sin(endAng));
                             bulge = Math.Tan((ccw ? sweep : -sweep) / 4.0);

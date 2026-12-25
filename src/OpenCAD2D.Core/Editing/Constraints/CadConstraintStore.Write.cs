@@ -84,12 +84,14 @@ namespace OpenCAD2D
 
             var gone = new List<string>();
             var records = new List<DxfItem>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (string handle in CadCenterMarks.ActionsOf(network))
             {
                 DxfItem action = file.ObjectItem(handle);
 
-                if (action == null || action.IsRemoved)
+                // A damaged network may list one twice.
+                if (action == null || action.IsRemoved || !seen.Add(handle))
                 {
                     continue;
                 }
@@ -447,7 +449,13 @@ namespace OpenCAD2D
                     parameter.Source = item.Handle;
                     _variableItems[parameter.Name] = item;
                     _nameOf[item.Handle] = parameter.Name;
-                    _parameters[parameter.Name] = parameter;
+
+                    // Of two of one name in a damaged drawing the first is the one the name means, as in the set.
+                    if (!_parameters.ContainsKey(parameter.Name))
+                    {
+                        _parameters.Add(parameter.Name, parameter);
+                    }
+
                     _owned[parameter.Name] = new List<string>();
                 }
 

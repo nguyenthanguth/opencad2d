@@ -792,7 +792,7 @@ namespace OpenCAD2D
             {
                 // As AutoCAD 2021 keeps it: the curve of the drawing where it is while the array is tied to it, else in the
                 // frame of the INSERT.
-                Edge(g, dependency == null ? array.Path : array.PathBefore ?? array.PathEntity ?? array.Path);
+                Edge(g, dependency == null ? array.Path : array.PathBefore ?? array.PathEntity ?? array.Path, r2010);
             }
             else
             {
@@ -845,8 +845,8 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The geometry of a path curve as AutoCAD keeps it: its kind (23 a line, 11 an arc or circle, 17 an ellipse, 42 a NURBS spline, 47 a chain) and the numbers of each.</summary>
-        private static void Edge(CadCenterMarks.Gs g, DxfCurve curve)
+        /// <summary>The geometry of a path curve as AutoCAD keeps it: its kind (23 a line, 11 an arc or circle, 17 an ellipse, 42 a NURBS spline, 47 a chain) and the numbers of each. An arc and an ellipse end with a nought that AutoCAD 2021 leaves out in a drawing of R2010, and reads no such drawing that has one.</summary>
+        private static void Edge(CadCenterMarks.Gs g, DxfCurve curve, bool r2010)
         {
             switch (curve)
             {
@@ -856,17 +856,17 @@ namespace OpenCAD2D
                     break;
                 case DxfCircle circle:
                     g.G(90, 11);
-                    ArcEdge(g, circle.Center, circle.Normal, circle.Radius, 0.0, 2.0 * Math.PI);
+                    ArcEdge(g, circle.Center, circle.Normal, circle.Radius, 0.0, 2.0 * Math.PI, r2010);
                     break;
                 case DxfArc arc:
                     g.G(90, 11);
-                    ArcEdge(g, arc.Center, arc.Normal, arc.Radius, arc.StartAngle, arc.EndAngle);
+                    ArcEdge(g, arc.Center, arc.Normal, arc.Radius, arc.StartAngle, arc.EndAngle, r2010);
                     break;
                 case DxfEllipse ellipse:
-                    EllipseEdge(g, ellipse);
+                    EllipseEdge(g, ellipse, r2010);
                     break;
                 case DxfPolyline polyline:
-                    Chain(g, polyline);
+                    Chain(g, polyline, r2010);
                     break;
                 case DxfSpline spline:
                     SplineEdge(g, spline);
@@ -878,7 +878,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static void EllipseEdge(CadCenterMarks.Gs g, DxfEllipse ellipse)
+        private static void EllipseEdge(CadCenterMarks.Gs g, DxfEllipse ellipse, bool r2010)
         {
             double majorRadius = ellipse.MajorRadius;
             double minorRadius = ellipse.MinorRadius;
@@ -893,7 +893,7 @@ namespace OpenCAD2D
             g.G(40, minorRadius);
             g.G(40, ellipse.StartParam);
             g.G(40, ellipse.EndParam);
-            g.G(40, 0.0);
+            Nought(g, r2010);
         }
 
         private static void SplineEdge(CadCenterMarks.Gs g, DxfSpline spline)
@@ -950,7 +950,8 @@ namespace OpenCAD2D
             GeoVector3 normal,
             double radius,
             double start,
-            double end
+            double end,
+            bool r2010
         )
         {
             GeoVector3 axis = CadCenterMarks.AxisOf(normal);
@@ -960,15 +961,29 @@ namespace OpenCAD2D
             g.G(40, radius);
             g.G(40, start);
             g.G(40, end > start ? end : end + 2.0 * Math.PI);
-            g.G(40, 0.0);
+            Nought(g, r2010);
         }
 
-        /// <summary>A polyline in the plan as a chain of lines and arcs: a segment with a bulge is the arc it bends, counterclockwise about Z or clockwise about -Z.</summary>
-        private static void Chain(CadCenterMarks.Gs g, DxfPolyline polyline)
+        // What closes an arc or an ellipse of a curve after R2010.
+        private static void Nought(CadCenterMarks.Gs g, bool r2010)
+        {
+            if (!r2010)
+            {
+                g.G(40, 0.0);
+            }
+        }
+
+        /// <summary>
+        /// A polyline in the plan as a chain of lines and arcs, in world coordinates as AutoCAD 2021 keeps them: a segment with
+        /// a bulge is the arc it bends, counterclockwise about Z or clockwise about -Z. Of a polyline whose normal is -Z, each
+        /// point has x and z turned about and each bulge the other sign: (100, 0) at elevation 12 is (-100, 0, -12).
+        /// </summary>
+        private static void Chain(CadCenterMarks.Gs g, DxfPolyline polyline, bool r2010)
         {
             int count = polyline.NumberOfVertices;
             int segments = polyline.Closed ? count : count - 1;
-            double z = polyline.Elevation;
+            double side = polyline.Normal.Z < 0.0 ? -1.0 : 1.0;
+            double z = side * polyline.Elevation;
             g.G(90, 47);
             g.G(90, segments);
 
@@ -976,7 +991,9 @@ namespace OpenCAD2D
             {
                 GeoPoint2 a = polyline.GetPoint2dAt(i);
                 GeoPoint2 b = polyline.GetPoint2dAt((i + 1) % count);
-                double bulge = polyline.GetBulgeAt(i);
+                a = new GeoPoint2(side * a.X, a.Y);
+                b = new GeoPoint2(side * b.X, b.Y);
+                double bulge = side * polyline.GetBulgeAt(i);
 
                 double vx = b.X - a.X;
                 double vy = b.Y - a.Y;
@@ -1017,7 +1034,7 @@ namespace OpenCAD2D
                     g.G(40, -from - angle);
                 }
 
-                g.G(40, 0.0);
+                Nought(g, r2010);
             }
         }
 

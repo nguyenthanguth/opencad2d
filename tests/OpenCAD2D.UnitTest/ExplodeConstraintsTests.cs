@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -45,6 +47,56 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("wide*8", block.Parameter("d1").Expression);
             Assert.Single(block.Dimensional);
             return document;
+        }
+
+        [Fact]
+        public void TwoParametersOfOneName_InADamagedDrawing_TheLengthTakesTheFirstOfThem()
+        {
+            CadDocument document = Blocked();
+            DxfBlockTableRecord record = document.Database.BlockTable["B"];
+            CadConstraintSet set = Set(document, "B");
+            set.Parameters.Add(new CadParameter("D1", "1234", 1234.0, true));
+            DxfEntity Of(string handle) => record.FirstOrDefault(e => !e.IsErased && e.Handle == handle);
+            var shapes = set.Handles().ToDictionary(h => h, h => CadConstraintShapes.Of(Of(h)));
+
+            CadConstraintStore.Write(document.Database, record, set, shapes, Of);
+
+            // The length's value dependency holds the value of d1, listed first, and not the 1234 of the one after it.
+            string[] records = document
+                .Database.ToText()
+                .Replace("\r", string.Empty)
+                .Split(new[] { "\n  0\n" }, StringSplitOptions.None);
+            Assert.DoesNotContain(records, r =>
+                r.StartsWith("ACDBASSOCVALUEDEPENDENCY\n", StringComparison.Ordinal) && r.Contains("\n1234")
+            );
+        }
+
+        [Fact]
+        public void AVariableListedTwiceByADamagedNetwork_IsClearedWithoutAnError()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "LINE", P(0, 0), P(56, 0), Enter);
+            Run(session, "DCHORIZONTAL", P(0, 0), P(56, 0), P(25, -10), Enter);
+            List<string> lines = document.Database.ToText().Replace("\r", string.Empty).Split('\n').ToList();
+            int variable = lines.LastIndexOf("ACDBASSOCVARIABLE");
+            string handle = lines[lines.FindIndex(variable, l => l.Trim() == "5") + 1];
+            int listed = Enumerable
+                .Range(1, lines.Count - 1)
+                .First(i => lines[i] == handle && lines[i - 1].Trim() == "360");
+            int network = lines.FindLastIndex(listed, l => l == "AcDbAssocNetwork");
+            int count = network + 4;
+            lines[count] = (int.Parse(lines[count], CultureInfo.InvariantCulture) + 1).ToString(
+                CultureInfo.InvariantCulture
+            );
+            lines.InsertRange(listed + 1, new[] { "360", handle });
+            CadDocument damaged = CadDocument.From(DxfDatabase.Parse(string.Join("\r\n", lines)), "twice.dxf");
+            DxfBlockTableRecord space = damaged.ModelSpace.Block;
+
+            CadConstraintStore.Clear(damaged.Database, space, damaged.FindEntity);
+
+            Assert.Empty(CadConstraintStore.Read(damaged.Database, space, damaged.FindEntity).Parameters);
         }
 
         internal static CadConstraintSet Set(CadDocument document, string block)
