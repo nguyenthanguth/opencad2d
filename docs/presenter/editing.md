@@ -3523,7 +3523,8 @@ The Visibility State box of the Block Editor tab is live for a block of visibili
 when the block opens, and another chosen (`CadDocument.SetBlockEditorVisibilityState`) hides what another state lists and
 it does not, which is then neither drawn nor picked; an object drawn in the editor joins every state. Choosing a state is a
 view of the block, no undo step. RESETBLOCK puts the dynamic block references selected back to their blocks' own values,
-one undo step, and says `2 blocks reset.`, counting every block reference selected as AutoCAD 2021 counts them.
+their locked attributes back at their places in the block (those of a mirrored reference stay), one undo step, and says
+`2 blocks reset.`, counting every block reference selected as AutoCAD 2021 counts them.
 
 BCPARAMETER (and -BCPARAMETER, which asks the same) makes a constraint parameter in the Block Editor: a dimensional
 constraint of the block with a name, grips and a value set, which is a property of every block reference. It asks

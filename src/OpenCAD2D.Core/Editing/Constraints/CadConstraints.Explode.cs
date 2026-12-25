@@ -362,7 +362,8 @@ namespace OpenCAD2D
                     {
                         Direction = direction,
                         Dynamic = source.Dynamic,
-                        NameFormat = source.NameFormat,
+                        // In a block a dimension shows its value alone; out of it, as the drawing names its constraints.
+                        NameFormat = s.Document.ConstraintSettings.NameFormat,
                         IsReference = source.IsReference,
                         DimensionHandle = piece.Handle,
                     };

@@ -49562,6 +49562,26 @@
             (see there); null for a side with none.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.KindOf(GeometryHelper.Dwg.DwgTableContent,System.Int32)">
+            <summary>
+            The kind of a row as the groups of R2007 tell it, by its place: the title first (1) and the header next (2), where
+            the row is of that style or of a user's own, else a data row (3), whatever built-in cell style it is given.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgObjectReader.ByBlock">
+            <summary>The colour by block, as a CMC colour of one number.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.GivenStyle(GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32)">
+            <summary>The built-in cell style a cell is given, itself or by its column, that is not its row's kind; else 0.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.OfGivenStyle(GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle},System.Int32,System.Int32,System.Int32)">
+            <summary>
+            The line of a side (right, bottom, left, top) that a built-in cell style gives, where it is not the one of the
+            row's kind: a cell given the title's style among data rows of red lines has its four lines by block, as AutoCAD
+            2021 writes them, the lines it shares with its neighbours too. A row given such a style gives its sides and the
+            bottom of the table, and leaves the line it shares with the row above. Null for none.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.Far(GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32,System.Int32)">
             <summary>
             The border a cell overrides of its bottom (4) or right (0x20) line; for a cell a merged range of one row, or of one
@@ -49624,6 +49644,12 @@
             own and the cell styles Table, _TITLE, _HEADER and _DATA; written as DXF writes it, in the groups of R2007: its
             direction and margins from Table, then the data, title and header rows, each its text, colours, format and six
             borders (top, inside horizontal, bottom, left, inside vertical, right).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.HoldsMoreThanRows(GeometryHelper.Dwg.DwgCellStyle,GeometryHelper.Dwg.DwgCellStyle)">
+            <summary>
+            Whether a cell style holds what a row of R2007 cannot: a double line or a linetype, or margins other than those of
+            the table's own style. AutoCAD 2021 draws them from the CELLSTYLEMAP, which such a style is then given.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.AddRowStyle(GeometryHelper.Dwg.DwgCellStyle)">
@@ -50911,6 +50937,14 @@
             its data, title and header rows as the cell styles _DATA, _TITLE and _HEADER, a border written where it is not
             the default (by block, the default lineweight, shown); then the cell styles of its own (101 on) its CELLSTYLEMAP
             holds, as the map gives them.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.KeepOfMap(System.Collections.Generic.List{GeometryHelper.Dwg.DwgObjectWriter.NamedCellStyle},System.Collections.Generic.List{GeometryHelper.Dwg.DwgObjectWriter.NamedCellStyle})">
+            <summary>
+            Gives the three row styles what the groups of R2007 cannot say and the style's CELLSTYLEMAP keeps: the double
+            lines, their spacing and the linetypes of the grid, and the margins of a kind of row that are not 0.06, as the
+            picture of a table takes them. The colours, lineweights and showing of the lines stay those of the groups, which
+            an edit changes. AutoCAD 2021 draws a table of R2018 written without them with 11 lines for 28.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.RowCellStyles(GeometryHelper.Dwg.DwgObjectWriter.Cursor,System.Int32,System.Double,System.Double,GeometryHelper.Dwg.DwgCellStyle@)">
@@ -52585,6 +52619,13 @@
             A table style of cell styles of its own keeps them in DXF in a CELLSTYLEMAP under its extension dictionary
             (<c>ACAD_ROUNDTRIP_2008_TABLESTYLE_CELLSTYLEMAP</c>), which a DWG does not hold: the two are added, with the
             next handles of the drawing, after the objects read, where the style has no extension dictionary.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.ListForRecompose(System.Collections.Generic.List{System.UInt64},System.UInt64@)">
+            <summary>
+            Lists the table styles given a CELLSTYLEMAP in the drawing's ACDB_RECOMPOSE_DATA, in the order of the handles, as
+            AutoCAD 2021 writes it: it reads the map of no style that is not listed there, and draws the double lines of its
+            tables as single ones.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgTranscoder.TakePlaceOfMap(GeometryHelper.Dwg.DwgObject,System.Collections.Generic.List{GeometryHelper.Dwg.DwgObject},System.UInt64@)">
@@ -54778,6 +54819,9 @@
             without reading every record of the table each time.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Index(System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfBlockTableRecord},GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>Takes a block last in the order of the table into the blocks by handle, where none before it has its handle.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTable.Index(System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfBlockTableRecord},System.Collections.Generic.HashSet{System.String},GeometryHelper.Dxf.DxfBlockTableRecord)">
             <summary>Takes a block last in the order of the table into the blocks by name, where none before it has its name; its name among those of more than one where one has.</summary>
         </member>
@@ -55160,7 +55204,8 @@
             <param name="name">Its name from now on.</param>
             <param name="description">Its description; null or empty for none.</param>
             <param name="expression">Its value, a number as <c>150</c>, or an expression of the block's variables as <c>Width*0.5</c>.</param>
-            <param name="valueSet">The values the distance may take; null for any.</param>
+            <param name="valueSet">The values the distance may take, of an angle the angles in radians within a turn
+            (<c>List(new[] { 0.0, Math.PI / 4, Math.PI / 2 })</c>); null for any.</param>
             <param name="grips">The grips it is shown with: 0, 1 or 2.</param>
             <returns>The parameter as it is now.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the parameter, the name or the expression is null.</exception>
@@ -55243,6 +55288,67 @@
             <exception cref="T:System.ArgumentNullException">Thrown when the parameter is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the parameter is of another block or gone.</exception>
             <exception cref="T:System.NotSupportedException">Thrown when a lookup table or a block properties table reads it.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.SolveConstraints">
+            <summary>
+            Solves the block's constraints again after its entities were edited, as the Block Editor does: the geometry that no
+            longer meets them is moved the least it can, the constraint network is written as the geometry stands then, and the
+            constraint parameters and their grips go where the geometry is. A block of no constraint is left as it is, and
+            INSERTs placed before keep what they show until a property of theirs is set.
+            </summary>
+            <exception cref="T:System.NotSupportedException">Thrown when the constraints cannot be met, or hold what the library does not
+            work out. Nothing is written then: the edit stays, the constraints as they were.</exception>
+            <remarks>
+            A rectangle 100 by 50 of coincident, level and upright lines whose right side is moved by (20, 0) is 120 wide
+            after, its lower and upper sides stretched to it, and its parameter Width reads 120. Where two ends must meet and
+            one was moved, they meet half way; to keep the moved one, put the other ends where it is before the call.
+            </remarks>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.SetDimensionalConstraint(System.String,System.String,System.String,System.String)">
+            <summary>
+            Changes a dimensional constraint of the block that is no constraint parameter, as DIMCONSTRAINT made it: its name,
+            description and value or expression, as AutoCAD's Parameters Manager does. The geometry is moved as the constraints
+            say, the block's constraint parameters with it: a distance keeps its first point, an angle its first line, the second
+            turned about where they cross, or the second line where that one is held level, upright or fixed and the first is
+            not. Its DIMENSION keeps the points it was drawn at, the caller's to draw again.
+            </summary>
+            <param name="name">The constraint's name, as <c>d1</c>.</param>
+            <param name="newName">Its name from now on.</param>
+            <param name="description">Its description; null or empty for none.</param>
+            <param name="expression">Its value, a number as <c>150</c>, or an expression of the block's variables.</param>
+            <exception cref="T:System.ArgumentNullException">Thrown when a name or the expression is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the block has no such dimensional constraint, the new name is no
+            identifier or is taken, or the expression names no variable of the block or itself.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when a length would not be above nought.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown when the constraints cannot be met at the value. Nothing is written
+            then.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.RemoveDimensionalConstraint(System.String)">
+            <summary>
+            Takes a dimensional constraint of the block that is no constraint parameter out, with its variable and its
+            DIMENSION, as AutoCAD's Parameters Manager deletes it; the geometry and the other constraints stay, and an
+            expression that read it is emptied, its value kept.
+            </summary>
+            <param name="name">The constraint's name, as <c>d1</c>.</param>
+            <exception cref="T:System.ArgumentNullException">Thrown when the name is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the block has no such dimensional constraint.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.ConvertDimensionalConstraint(System.String,System.Int32)">
+            <summary>
+            Makes a constraint parameter of a dimensional constraint of the block, as AutoCAD's BCPARAMETER Convert does: the
+            parameter takes the constraint's name, description and value or expression, and the DIMENSION that drew it goes.
+            The geometry stays. INSERTs then have a property of the name. A horizontal, vertical or aligned constraint between
+            two points, an angle, a radius and a diameter are converted.
+            </summary>
+            <param name="name">The constraint's name, as <c>d1</c>.</param>
+            <param name="grips">The grips the parameter is shown with: 0, 1 or 2.</param>
+            <returns>The parameter made.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the name is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the block has no such dimensional constraint, or has a parameter or an
+            action of its name.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the grips are not 0, 1 or 2.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown for a constraint of another kind, as a distance from a line. Nothing
+            is written then.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddLinearParameter(System.String,System.String,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,GeometryHelper.Dxf.DxfBlockParameterValueSet)">
             <summary>
@@ -55681,6 +55787,9 @@
             Refuses a value set of an angle that reaches beyond a turn, or does not hold the angle given taken into a turn, within
             the vector tolerance of <see cref="P:GeometryHelper.Tolerance.Default"/>; a whole turn holds an angle of nought.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.WithinTurn(GeometryHelper.Dxf.DxfBlockParameterValueSet,System.String)">
+            <summary>Refuses a value set of an angle that reaches beyond a turn.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.HoldsAngle(GeometryHelper.Dxf.DxfBlockParameterValueSet,System.Double)">
             <summary>Whether a value set of an angle holds an angle, taken into a turn, a whole turn either way, within the vector tolerance of <see cref="P:GeometryHelper.Tolerance.Default"/>.</summary>
@@ -57674,6 +57783,12 @@
             named d2, and its dimension is the one entity brought. A constraint dimension given without the geometry it measures
             is not copied, as in AutoCAD: its place in the list given back holds a copy that is in no drawing (its handle is
             null).
+            </para>
+            <para>
+            Into a block of a drawing, as BLOCK makes one, every variable the expressions read comes too, and those they read
+            in turn, under their own names and with their expressions (<c>d2 = d1*2 - wide</c> of one line brings d1, though
+            its line stays behind), and the constraint dimensions hold their values alone; out of a block they show name and
+            expression again.
             </para>
             <para>
             A group of constraints keeps the places of its geometry, a fixed point among them. Where the copies are to be
@@ -69051,6 +69166,9 @@
         <member name="M:GeometryHelper.Dxf.DxfTableStyle.MapToChange">
             <summary>The map of cell styles, made first where the style has none and needs one.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfTableStyle.CellStyleFormats">
+            <summary>The groups of each cell style of the CELLSTYLEMAP by its id, in the order it lists them; none where the style has no map.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfTableStyle.Entries(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Int32@)">
             <summary>The entries of the map: each from its 300 CELLSTYLE to its 309 CELLSTYLE_END, with its id (90), type (91) and name (300) after its 1 CELLSTYLE_BEGIN; <paramref name="first"/> is where the groups after the subclass marker begin.</summary>
         </member>
@@ -70921,6 +71039,18 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.DimensionOf(System.String)">
             <summary>The dimensional constraint a constraint parameter of the block's graph drives, by the parameter's handle; null where none does.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.FirstPoints">
+            <summary>
+            The base points of the dimensional constraints that are no parameter's, by their variables' names: what AutoCAD
+            2021 kept where one was given another value. Of a distance its first point, whichever side of the geometry it was
+            (100 to 150 picked from the right moved the left side); of an angle the far end of its first arm, so that the second
+            turns about the vertex, or of the second where <see cref="M:GeometryHelper.Dxf.DxfBlockConstraints.SecondStands(GeometryHelper.Dxf.DxfBlockConstraints.Rule)"/>.
+            </summary>
+            <remarks>They are solved from then on as a parameter's are, their base points these.</remarks>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.SecondStands(System.String)">
+            <summary>Whether the base point of the angle of a variable's name is to stand on its second arm, as <see cref="M:GeometryHelper.Dxf.DxfBlockConstraints.SecondStands(GeometryHelper.Dxf.DxfBlockConstraints.Rule)"/> says.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.EntityOf(GeometryHelper.Dxf.DxfBlockConstraints.Node)">
             <summary>The entity a geometry of a constraint group is tied to, by its dependency; null where it is of none, or that is erased.</summary>
         </member>
@@ -71399,6 +71529,12 @@
             </summary>
             <param name="own">The block's entities, by their handles.</param>
             <param name="given">The values of the variables now.</param>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Keep(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})">
+            <summary>
+            Keeps the records of the network and of some entities as they stand now; the action returned puts back those
+            changed since, so that a change refused half way writes nothing.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Indexed(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfItem,System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfItem})">
             <summary>
@@ -72086,6 +72222,24 @@
         <member name="M:GeometryHelper.Dxf.DxfConstraintSheet.Distance(GeometryHelper.Dxf.DxfConstraintSheet.Node,GeometryHelper.Dxf.DxfConstraintSheet.Node,System.Double[],System.String,System.String)">
             <summary>A distance from a point to another, along a direction or straight (null), of a value and a parameter by their dependencies.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintSheet.Drawn(GeometryHelper.Dxf.DxfItem,System.String@,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfConstraintSheet.Node}@,System.Double[]@)">
+            <summary>
+            The dimensional constraint drawn by a DIMENSION: its kind, the geometry and points it ties in their order, and the
+            direction it measures along, null for straight; false where none is drawn by it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintSheet.IsPoint(GeometryHelper.Dxf.DxfConstraintSheet.Node)">
+            <summary>Whether a node is a point: a constrained point of some geometry.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintSheet.Reference(GeometryHelper.Dxf.DxfConstraintSheet.Node)">
+            <summary>The reference a node of geometry or of a point stands for; null where its entity is gone or is none the library names.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintSheet.Retie(GeometryHelper.Dxf.DxfItem,System.String)">
+            <summary>
+            Hands the dimensional constraint a DIMENSION draws to another dependency, a constraint parameter's, keeping its
+            node and its variable; the dependency on the DIMENSION goes.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfConstraintSheet.Radius(GeometryHelper.Dxf.DxfConstraintSheet.Node,System.Boolean,System.String,System.String)">
             <summary>A radius or a diameter of an arc or a circle, of a value and a parameter by their dependencies.</summary>
         </member>
@@ -72158,6 +72312,12 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfConstraintSheet.VariableOf(GeometryHelper.Dxf.DxfItem)">
             <summary>The variable a constraint parameter's dimensional constraint reads; null where it drives none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintSheet.DimensionDrawing(GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            The DIMENSION a dimensional constraint that reads a variable is drawn by; null where none does, or a constraint
+            parameter drives it.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfConstraintSheet.Variables">
             <summary>The network's variables, in its order.</summary>
@@ -72952,7 +73112,7 @@
             </summary>
             <param name="block">The block, its evaluation graph taken out.</param>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.AttributesFromDefinitions(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block)">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.AttributesFromDefinitions(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfBlockTableRecord,System.Object)">
             <summary>
             Makes anew from the definitions of the block the INSERT places now the ATTRIBs whose tag an ATTDEF of the dynamic block
             holds locked and an action works on, as <see cref="M:GeometryHelper.Dxf.DxfAttributeReference.SetAttributeFromBlock(GeometryHelper.Geometry.GeoTransform3)"/>
@@ -72995,7 +73155,7 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.ReadShifts(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]})">
             <summary>
             Reads where the INSERT keeps the base point of each linear and XY parameter, against where the block has it (moved, as
-            <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Carried(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]})"/> says, where a move carries the parameter), into the three values <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param.Fresh"/> made
+            <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Carried(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String)"/> says, where a move carries the parameter), into the three values <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param.Fresh"/> made
             after its distances: AutoCAD keeps a base point a grip moved where the INSERT saved it and works the actions from
             there, drawing the array of its XY sample's INSERT 2AE, whose base point a grip took from (0, 5) to (0, 104.30), at y
             99.30 down to 19.30, and read Width 80 where a corner of a plate 100 by 50 was dragged by (20, 10) and kept its right
@@ -73083,7 +73243,7 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Moves(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,System.Double[])">
             <summary>The move, in x and y, of the point an action follows, its parameter's values given: see <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Change(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,System.Collections.Generic.Dictionary{System.String,System.Double[]})"/>.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Carried(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]})">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Carried(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String)">
             <summary>
             The move, in x and y, each parameter a move carries is given at the values given, by the parameter's id: the sum of
             the moves of the actions carrying it, each as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Change(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,System.Collections.Generic.Dictionary{System.String,System.Double[]})"/> gives it. A parameter carried keeps its distance,
@@ -73165,13 +73325,14 @@
             gives them (<paramref name="from"/>), null where they are not known.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Act(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfEntity})">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Ordered(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block)">
             <summary>
             Works the actions out on the copies, in the order of the graph: the stretches in a row first summed point by point
             and then applied, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Stretch(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction},System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfEntity})"/> says; a move, a scale, a rotation and a flip applied to each entity whole,
             but an attribute definition not locked in the block, which a stretch alone moves. An action whose parameter keeps
             the block's own value leaves its entities as they are. Arrays are worked out after them all (<see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Copy(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfDatabase,GeometryHelper.Dxf.DxfBlockTableRecord)"/>).
             </summary>
+            <summary>The actions of the block in the order they work on its entities.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.TryBoundaries(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String,GeometryHelper.Dxf.DxfBlockConstraints.Solution)">
             <summary>
@@ -73274,14 +73435,44 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Still(GeometryHelper.Geometry.GeoVector3)">
             <summary>Whether a vector moves nothing, within the point tolerance.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Mirrors(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String)">
-            <summary>The mirror the flips at the values given give the parameter or the action of a node they hold; null where none mirrors it.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Turns(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String,System.Predicate{GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction})">
+            <summary>What the rotates and the scales that take the parameter of a node along do to it at the values given; null where none does.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Show(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.LengthenPlane(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},GeometryHelper.Geometry.GeoTransform3)">
             <summary>
-            A position in the block's coordinates as a flip holding the parameter shows it, or back: an INSERT shows, and takes,
+            The third point of a rotation parameter's record, its plane's normal, as long as the scales that take the
+            parameter along make it: AutoCAD 2021 kept, of an arrow scaled by 1.5, the plane (0, 0, -1.5).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Along(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Double[])">
+            <summary>
+            The move of the point a move follows where a rotate or a scale takes its parameter along and the parameter chains
+            its actions (see <see cref="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction.Fires"/>): the turn then runs the move, which goes from the block's own point
+            to where the turned one shows, as AutoCAD 2021 moved the symbol of its Elevation sample, its attributes upright. A
+            point that does not chain them leaves the move as its value gives it (see <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.KeepsTurns(System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String)"/>).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Mirrors(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String)">
+            <summary>
+            The transformation the values given give the parameter or the action of a node by the flips that hold it, and a
+            parameter by the rotates and the scales that take it along (see <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.TurnsAlong(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param,GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfItem)"/>); null where none
+            moves it. The block's actions work from where the node is without it, and an INSERT shows it, saves it and takes a
+            value of it where it puts it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Show(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param)">
+            <summary>
+            A position in the block's coordinates as a flip or a turn holding the parameter shows it: an INSERT shows, and takes,
             the position of a point parameter a flip holds where the flip mirrors it, while the block's actions work from where
             it is unflipped.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Unshow(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param)">
+            <summary>
+            Back from where a position is shown (see <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Show(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param)"/>) to where the block's actions work from. What shows it
+            may itself go by the position, as where the point's move takes along the parameter a scale that takes the point
+            along works about: a bubble 0.2025 from that base point, scaled by 1.5, read 0.4465 for 0.4802. It goes by it in a
+            straight line, so the position that shows as given is solved for.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Mirrored(System.Collections.Generic.KeyValuePair{System.String,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}},GeometryHelper.Geometry.GeoTransform3)">
@@ -73440,8 +73631,22 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.Tied(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param)">
             <summary>Whether a stretch and a point it holds are of one tie, which goes by one value (see <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.Tie"/>).</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.FlipsAboutCarried(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction)">
-            <summary>Whether an action flips about a line that goes with a move or a stretch, the block's base point not flipped with it as the library works it out.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.Stuck(System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param)">
+            <summary>Whether values have a turn off the block's own and the point of a move away from the block's own.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.KeepsTurns(System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String)">
+            <summary>
+            Refuses a flip set or set back while a rotate that takes its reflection line along has turned: AutoCAD 2021 then
+            gave a shape that depends on which of the two was set first (Elevation and Callout Bubble samples), which the
+            values do not tell.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.KeepsPivots(System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String)">
+            <summary>
+            Refuses values that leave a rotate or a scale off the block's own while the point it works about is itself
+            taken along by another turn, or by a move of a point the turn takes along from elsewhere: AutoCAD 2021 turned
+            a window's symbol and then scaled it otherwise than the two give from the block alone.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.KeepsLines(System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String)">
             <summary>
@@ -73482,6 +73687,16 @@
             Takes the node of a scale or a rotate of an independent base point a move carries, as the moves of AutoCAD's Roller
             Bearing sample carry the scales of its balls: the point goes with the move, which must move all the action works on
             (else refused, as AutoCAD was not shown it). False where the node is no such action.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.TurnsAlong(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param,GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            Whether a rotate or a scale takes a parameter it lists along with the entities: a rotate a linear parameter
+            measured from its base point, a point parameter or a flip parameter, as AutoCAD 2021 turned those of its
+            Arrows, Elevation and Section Callout samples, every entity the parameter's own actions work on turned with it
+            (the moves of a point parameter apart, whose entities AutoCAD left unturned); a scale a rotation parameter,
+            whose angle it leaves, as AutoCAD 2021 scaled the grip of its Arrows sample with Length. A parameter that
+            chains its actions is not.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.LeadsToBase(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,GeometryHelper.Dxf.DxfItem)">
@@ -73901,6 +74116,9 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction.Carried">
             <summary>The node ids of the parameters a move carries (the 91s its 70 counts), in their order; none for the others.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction.Fires">
+            <summary>The points a rotate or a scale takes along whose moves it runs (see <see cref="T:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block"/>'s <c>TurnsAlong</c>).</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction.Independent">
             <summary>
@@ -74739,6 +74957,19 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Refers(System.String,System.Int32)">
             <summary>Whether a group of a code in a subclass names a node of the graph.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.SolveAgain(GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>
+            Solves a block's constraints as its entities stand, as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.SolveConstraints"/> says:
+            the network is written from the geometry, what is left unmet is moved the least it can, and the constraint
+            parameters and their grips go where the geometry is. Nothing is written where it is refused.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.ConvertDimensional(GeometryHelper.Dxf.DxfBlockTableRecord,System.String,System.Int32)">
+            <summary>
+            Makes a constraint parameter of a dimensional constraint, as AutoCAD's BCPARAMETER Convert: the constraint and its
+            variable stay, the parameter takes the DIMENSION's place.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddLookupAlone(GeometryHelper.Dxf.DxfBlockTableRecord,System.String,System.String,GeometryHelper.Geometry.GeoPoint3)">
             <summary>
             Writes a lookup parameter with its grip and the grip's two location components and no action, as BPARAMETER leaves it
@@ -74841,7 +75072,7 @@
             and none into a user parameter's, as AutoCAD writes them; anything else is kept to be worked out.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Commit(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfConstraintSheet,System.Collections.Generic.List{GeometryHelper.Dxf.DxfConstraintSheet.Variable},GeometryHelper.Dxf.DxfConstraintSheet.Variable,System.String,System.Int32,GeometryHelper.Dxf.DxfBlockParameterValueSet)">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Commit(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfConstraintSheet,System.Collections.Generic.List{GeometryHelper.Dxf.DxfConstraintSheet.Variable},GeometryHelper.Dxf.DxfConstraintSheet.Variable,System.String,System.Int32,GeometryHelper.Dxf.DxfBlockParameterValueSet,System.Boolean)">
             <summary>
             Writes variables changed: their expressions worked out and checked, the block's geometry moved where a constraint
             reads a new value, the constraint parameters' points and grips with it, and the variables' records. Nothing is
@@ -75471,6 +75702,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.TransformArrays(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoTransform3)">
             <summary>See <see cref="M:GeometryHelper.Dxf.DxfDatabase.TransformAssociativeArrays(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoTransform3)"/>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ClassWritten">
+            <summary>Forgets what is kept of the CLASSES section, as a CLASS record written, added or taken out asks.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.ListsClasses">
             <summary>Whether the file has a CLASSES section, which <see cref="M:GeometryHelper.Dxf.DxfFile.AddClass(System.String,System.String,System.Int32,System.String,System.Int32,System.Boolean)"/> lists a class in.</summary>
@@ -83620,10 +83854,12 @@
             AutoCAD 2021 writes and reassembles across R2000 (AC1015) through R2013 (AC1027).
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.AttributeLocks">
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.AttributeGroups">
             <summary>
-            Gives each attribute the lock of its position that a drawing older than R2007 keeps in the extended data of
-            <c>AcDbAttr</c> as the 280 after its tag, and takes the data out, as AutoCAD 2021 does when it opens one.
+            Gives each attribute of an older drawing the groups 280 a later version writes, as AutoCAD 2021 does when it
+            saves one: from R2007 the lock of its position after its tag, and from R2010 its version before it. A drawing
+            older than R2007 keeps both in the extended data of <c>AcDbAttr</c>, which is taken out, and nothing at all for
+            an attribute of version 0 whose position is free.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.MLeadersVersion">
@@ -84044,6 +84280,12 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.AttributeVersion(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>Takes the group 280 R2010 and later write first in an attribute, before its tag (2), out.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.DimensionVersion(GeometryHelper.Dxf.DxfVersionConverter.Record)">
+            <summary>
+            Gives a dimension the group 280 R2010 and later write first in its part <c>AcDbDimension</c>, its version (nought),
+            where it has none, and takes it out for an earlier version, as AutoCAD 2021 writes each.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ArcKind(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>Gives an arc dimension the kind AutoCAD 2021 writes in its group 70: 5 in every version, its flags kept.</summary>
@@ -86143,9 +86385,10 @@
             Puts every dynamic property of the INSERT back to the dynamic block's own value, as AutoCAD's <c>ResetBlock</c> and
             its RESETBLOCK command do: the INSERT places the dynamic block itself again, and its representation data (the entry
             AcDbBlockRepresentation of its extension dictionary, with the values saved and the history of grip edits) is
-            removed, the dictionary kept, as AutoCAD 2021 left it (plugin GhDyn1). The INSERT keeps its place, rotation, scale and
-            ATTRIBs where they are, as AutoCAD kept the door's DOOR_NO at (2 800, -450) reset from a Width of 1 000 to its own
-            900; the anonymous block it placed is left in the drawing, as AutoCAD left <c>*U2</c>. An INSERT that places the
+            removed, the dictionary kept, as AutoCAD 2021 left it (plugin GhDyn1). The INSERT keeps its place, rotation and scale.
+            An ATTRIB whose definition is locked in the block goes back to the definition's place, its words kept: one that a
+            Width of 35 took from (30, 3) to (35, 3), or that was moved by hand, is at (30, 3) again, as AutoCAD 2021 put it; one
+            not locked stays where it is, and so do those of a mirrored INSERT. The anonymous block it placed is left in the drawing, as AutoCAD left <c>*U2</c>. An INSERT that places the
             dynamic block itself already has its representation data removed where it keeps some, and is left as it is where it
             keeps none; one that places no dynamic block is left as it is.
             </summary>
@@ -107468,6 +107711,37 @@
         <member name="P:GeometryHelper.Dxf.DxfTable.LinkedRange.Cell">
             <summary>The cell of the TABLECONTENT that names the link; null for a link a cell of the table's own names.</summary>
         </member>
+        <member name="T:GeometryHelper.Dxf.DxfTable.CellFormat">
+            <summary>
+            The looks of a TABLEFORMAT the picture takes: for each of the six lines of a grid (by the edge mask 95 less its bit's
+            place: top, inside across, bottom, left, inside down, right) the linetype's handle, the line style (1 single, 2
+            double) and the spacing of a double line, and the two margins; null for each not given.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.CellFormats(System.Int32,System.Int32[])">
+            <summary>
+            The formats the cells of the table hold in its TABLECONTENT, row by row, only what each overrides; null for a cell
+            that overrides none of them, and for a table with no TABLECONTENT of its rows and columns. And the kind of row the
+            TABLECONTENT gives each row by its built-in cell style (<paramref name="kinds"/>: 0 the title's, 1 the header's, 2
+            the data's) is put over the one given, which is by the row's place: AutoCAD 2021 draws the third row of a table
+            styled _HEADER with the margins and double lines of a header.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.StyleFormats">
+            <summary>
+            The formats the table style gives each kind of row, the title's, the header's and the data's, as its CELLSTYLEMAP
+            holds them (the cell styles of the ids 1, 2 and 3); null for a kind with none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.ReadFormat(System.Func{System.Int32,System.Int32},System.Func{System.Int32,System.String},System.Int32,System.Int32,System.Boolean)">
+            <summary>
+            The TABLEFORMAT that begins at or after a place of the groups; where <paramref name="overridden"/> asks, only what its
+            flags say it overrides, else all it holds. Null where it gives nothing.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.LinetypeNames">
+            <summary>The names of the drawing's linetypes by their handles, the letters of a handle in either case.</summary>
+        </member>
         <member name="F:GeometryHelper.Dxf.DxfTable.KindsInFile">
             <summary>
             The kinds of row (0 the title, 1 the header, 2 the data, as the flags of 93 to 96 number them) in the order the groups
@@ -108232,10 +108506,13 @@
             the lines by block in linetype, the texts and the blocks of the table's linetype and lineweight, the fills of its
             linetype, every one transparent by block, and last a line of no length on Defpoints, not visible, as AutoCAD 2021
             draws them. Words of a turned cell are turned and as wide as the cell is high less its margins; a cell
-            with a field and no text of its own shows what the field last showed. A block flat one way is not fitted. Double lines,
-            the linetypes and the margins of single cells, which AutoCAD 2021 keeps in the table's TABLECONTENT, are not drawn:
-            every grid line is one line by block, and every cell has the table's margins. The line between two cells takes what either says of it, else is hidden where the style of either
-            hides it; a block of merged cells takes its first cell's top and left all along; the table's own line inside is drawn
+            with a field and no text of its own shows what the field last showed. A block flat one way is not fitted. The
+            linetype of a line, a double line and its spacing, and the margins of a single cell, which AutoCAD 2021 keeps in the
+            table's TABLECONTENT and its style's CELLSTYLEMAP, are drawn: a double line of spacing 2 as two lines 1 to each side
+            of the grid line, closed into the inner and outer corners where it meets another, a single line that meets it stopping
+            at the nearer of the two; a line's linetype by name, else by block; a cell's own margin above and below (its top
+            margin) and left and right (its horizontal margin). The line between two cells takes what either says of it, else is
+            hidden where the style of either hides it; a block of merged cells takes its first cell's top and left all along; the table's own line inside is drawn
             only with an outer one beside it. Each look is the cell's own, else the table's own of its kind of row, else its table
             style's (<see cref="T:GeometryHelper.Dxf.DxfTableStyle"/>), else AutoCAD's Standard's. A table that names no block of the drawing, or one
             another entity names too, is given a block of its own. The table of rows 10, 8 and 8 high and columns 40 and 30 wide,
@@ -108311,7 +108588,15 @@
             <summary>
             The box the words of a text not turned, standing at a point, fill once turned about that point, from the point: its
             least x and y and its greatest x and y. The words are wrapped in the text's width; those the drawing's fonts do not
-            measure are taken as one line of their height and no length.
+            measure are taken as one line of their height and no length. A word of no space and no format code longer than the
+            width is taken as broken between its letters into as many lines as it needs (<see cref="M:GeometryHelper.Dxf.DxfTable.Broken(GeometryHelper.Dxf.DxfMText)"/>).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.Broken(GeometryHelper.Dxf.DxfMText)">
+            <summary>
+            The text as AutoCAD 2021 lays a word too long for its cell, broken between its letters: each line the most letters
+            that fit the text's width, one at least. "ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKL" 2 high in txt.shx, 75.33 long,
+            in a width of 29.88 is three lines. Null for a text of more than one word, one with format codes, and one that fits.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.TryBlockBoxes(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.Int32,System.Double[]@,System.Double[]@)">
@@ -108380,7 +108665,7 @@
             gives the definition (<see cref="M:GeometryHelper.Dxf.DxfTable.GetBlockAttributeValue(System.Int32,System.Int32,GeometryHelper.Dxf.DxfAttributeDefinition)"/>) or the definition's own.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.GridLines(GeometryHelper.Dxf.DxfTable.Layout,System.Int32,System.Int32,System.Double[],System.Double[],System.Int32[],System.Int32[],System.String[][][],System.String[][][],System.Func{System.Double,System.Double,GeometryHelper.Geometry.GeoPoint3})">
+        <member name="M:GeometryHelper.Dxf.DxfTable.GridLines(GeometryHelper.Dxf.DxfTable.Layout,System.Int32,System.Int32,System.Double[],System.Double[],System.Int32[],System.Int32[],System.Int32[],System.String[][][],System.String[][][],GeometryHelper.Dxf.DxfTable.CellFormat[],System.Func{System.Double,System.Double,GeometryHelper.Geometry.GeoPoint3})">
             <summary>
             The lines of the grid: along each line across between rows (and down between columns), the run of cells' edges of one
             look drawn as one LINE, an edge inside a block of merged cells not drawn. The edge between two cells takes the lower (or
@@ -108388,7 +108673,32 @@
             first cell's all along; else the table's own of the lower cell's row kind, or between two kinds its own bottom of the
             upper (<paramref name="ends"/>, the table's own top and bottom of each kind), else its style's. A line no cell says of is not drawn, and
             lies on Defpoints, where the style of either cell hides it. The line of a style is: a row's top line where it is the first of its kind, its
-            bottom where the last, else its line inside; a column's left at the table's left, its right at its right.
+            bottom where the last, else its line inside; a column's left at the table's left, its right at its right. A double
+            line is two lines, half its spacing to each side, their ends at each corner of the grid moved as
+            <see cref="M:GeometryHelper.Dxf.DxfTable.Trim(GeometryHelper.Dxf.DxfTable.Edge,System.Nullable{GeometryHelper.Dxf.DxfTable.Edge},System.Nullable{GeometryHelper.Dxf.DxfTable.Edge},System.Nullable{GeometryHelper.Dxf.DxfTable.Edge},System.Boolean)"/> says.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.Trim(GeometryHelper.Dxf.DxfTable.Edge,System.Nullable{GeometryHelper.Dxf.DxfTable.Edge},System.Nullable{GeometryHelper.Dxf.DxfTable.Edge},System.Nullable{GeometryHelper.Dxf.DxfTable.Edge},System.Boolean)">
+            <summary>
+            How far from a corner of the grid a line of an edge begins, along the edge (less than nought: beyond the corner), as
+            AutoCAD 2021 draws it. <paramref name="near"/> is the edge at the corner that leaves to the side of the line (of a
+            single line, to the left or above), <paramref name="far"/> the one to the other side, <paramref name="opposite"/>
+            the edge straight on. A line of a double line stops short by half the spacing of a double edge on its side, else
+            reaches past the corner by half that of one on the other side, but that a double line that goes straight
+            on as one, where its side has no edge, runs to the corner (to one line of the double one across where the two
+            spacings differ), and its left or upper line (<paramref name="first"/>) runs to the corner where the edge of its side
+            is single or not drawn. A single line stops at the nearer
+            line of a double one that crosses it, or meets it where there is an edge across on the other side too; where there
+            is none, it runs through unless it goes on as a double line, and one that only turns into a double line goes on to
+            its farther line; of two double lines of unlike
+            spacings it takes the left or upper one's. A line not drawn is left whole.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.Add(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTable.Run},System.Int32@,GeometryHelper.Dxf.DxfTable.Edge,System.Double,System.Double,System.Double,System.Boolean)">
+            <summary>
+            A piece of a line of the grid added to those made along it: where <paramref name="joined"/> allows, joined to the
+            piece before it on its side (<paramref name="last"/>, its place among the runs) where that is of the same look and
+            place and ends where this begins.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.StyleLines">
@@ -108399,7 +108709,13 @@
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfTable.Edge">
-            <summary>The look of an edge of a cell: whether it is drawn, its colour index and its lineweight.</summary>
+            <summary>The look of an edge of a cell: whether it is drawn, its colour index, lineweight, linetype and, for a double line, half its spacing (nought for a single one).</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfTable.Edge.Shape">
+            <summary>Half the spacing the edge has for the lines that meet it, a double line's even where it is not drawn.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfTable.Run">
+            <summary>A line of the grid being made: its look, where it stands across the grid line, and how far it runs along it.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.CanInsertRow(System.Int32)">
             <summary>

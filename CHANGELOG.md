@@ -4,6 +4,16 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** BLOCK of constrained objects keeps the expressions of their lengths and brings the parameters they read, and
+the block shows a length as its value alone; EXPLODE shows it by CONSTRAINTNAMEFORMAT again (`d1=wide*8`), as AutoCAD 2021.
+
+**FIXED.** Tables are drawn with the double lines, linetypes, margins and turned words of AutoCAD 2021, and a DXF or DWG
+saved here keeps a table style's double lines: AutoCAD drew 11 lines of 28 of such a table.
+
+**FIXED.** More properties of dynamic blocks are set as AutoCAD 2021 sets them, those that turn or scale other parameters
+too: 370 of 580 values tried on 48 real drawings, 194 before; most of the rest are refused by name. RESETBLOCK puts locked
+attributes back at their places in the block.
+
 **CHANGED.** U, `UNDO <N>`, `UNDO Back` and Ctrl+Z stop at the start of a group `UNDO BEgin` left open and write `Start of
 Group encountered.` and `Must enter UNDO END to go back further.`, as AutoCAD 2021 does; they took back what was made before
 the group. `BEgin` and `End` with nothing between them are a step (`GROUP`), REDO of a group brings it without the steps U
