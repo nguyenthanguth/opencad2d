@@ -20,20 +20,59 @@ namespace OpenCAD2D.Wpf
             Index = index;
         }
 
+        // A colour that is not in the list: a true colour by its parts, as the other colour boxes write it, or "Color 42".
+        private TableFillChoice(DxfColor color)
+        {
+            Color = color;
+            Name = color.IsByColor
+                ? SelectColorViewModel.Text(color)
+                : "Color " + color.ColorIndex.ToString(CultureInfo.InvariantCulture);
+            Index = color.IsByColor ? (int?)null : color.ColorIndex;
+        }
+
         /// <summary>Gets what the box shows.</summary>
         public string Name { get; }
 
-        /// <summary>Gets the colour's index; null for none.</summary>
+        /// <summary>Gets the colour's index; null for none and for a true colour.</summary>
         public int? Index { get; }
+
+        /// <summary>Gets the colour of a choice made for a colour not in the list; null for the choices of the list.</summary>
+        internal DxfColor Color { get; }
 
         /// <summary>Gets the colour of the swatch, 0xRRGGBB; null for none.</summary>
         public int? Rgb =>
-            Index.HasValue && Index.Value >= 1 && Index.Value <= 255
+            Color != null && Color.IsByColor ? Color.ColorValue & 0xFFFFFF
+            : Index.HasValue && Index.Value >= 1 && Index.Value <= 255
                 ? DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)Index.Value).ColorValue & 0xFFFFFF
-                : (int?)null;
+            : (int?)null;
 
         /// <inheritdoc/>
         public override string ToString() => Name;
+
+        /// <inheritdoc/>
+        public override bool Equals(object obj) =>
+            obj is TableFillChoice other && other.Index == Index && other.Name == Name;
+
+        /// <inheritdoc/>
+        public override int GetHashCode() => Name.GetHashCode();
+
+        /// <summary>The choice that shows a colour: the one of the list of its index, else one made for it; null shows as the list's none.</summary>
+        internal static TableFillChoice For(IReadOnlyList<TableFillChoice> choices, DxfColor color)
+        {
+            if (color == null)
+            {
+                return choices.FirstOrDefault(c => c.Index == null);
+            }
+
+            return (color.IsByColor ? null : choices.FirstOrDefault(c => c.Index == color.ColorIndex))
+                ?? new TableFillChoice(color);
+        }
+
+        /// <summary>The list as a box binds it: with the choice shown at its end where it is not one of the list.</summary>
+        internal static IReadOnlyList<TableFillChoice> With(
+            IReadOnlyList<TableFillChoice> choices,
+            TableFillChoice shown
+        ) => shown == null || choices.Contains(shown) ? choices : choices.Concat(new[] { shown }).ToList();
     }
 
     /// <summary>
@@ -76,7 +115,7 @@ namespace OpenCAD2D.Wpf
             Handle = handle ?? throw new ArgumentNullException(nameof(handle));
             _anchorRow = _row = row;
             _anchorColumn = _column = column;
-            FillChoices = new[]
+            _fills = new[]
             {
                 new TableFillChoice("None", null),
                 new TableFillChoice("ByBlock", 0),
@@ -234,8 +273,10 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Gets the choices of the fill box.</summary>
-        public IReadOnlyList<TableFillChoice> FillChoices { get; }
+        private readonly IReadOnlyList<TableFillChoice> _fills;
+
+        /// <summary>Gets the choices of the fill box, the fill shown among them where it is none of AutoCAD's first nine.</summary>
+        public IReadOnlyList<TableFillChoice> FillChoices => TableFillChoice.With(_fills, Fill);
 
         /// <summary>Gets or sets the fill of the first cell, as the fill box shows it; set, every cell selected is filled so, one undo step.</summary>
         public TableFillChoice Fill
@@ -246,23 +287,7 @@ namespace OpenCAD2D.Wpf
                 bool? none = table?.IsBackgroundColorNone(_range.TopRow, _range.LeftColumn);
                 DxfColor color = table?.BackgroundColor(_range.TopRow, _range.LeftColumn);
 
-                if (none != false || color == null)
-                {
-                    return FillChoices[0];
-                }
-
-                foreach (TableFillChoice choice in FillChoices)
-                {
-                    if (choice.Index == color.ColorIndex)
-                    {
-                        return choice;
-                    }
-                }
-
-                return new TableFillChoice(
-                    "Color " + color.ColorIndex.ToString(CultureInfo.InvariantCulture),
-                    color.ColorIndex
-                );
+                return none != false || color == null ? _fills[0] : TableFillChoice.For(_fills, color);
             }
             set
             {
@@ -271,12 +296,14 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                DxfColor color = value.Index.HasValue
-                    ? (
-                        value.Index.Value == 0 ? DxfColor.ByBlock
-                        : value.Index.Value == 256 ? DxfColor.ByLayer
-                        : DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)value.Index.Value)
-                    )
+                DxfColor color =
+                    value.Color != null ? value.Color
+                    : value.Index.HasValue
+                        ? (
+                            value.Index.Value == 0 ? DxfColor.ByBlock
+                            : value.Index.Value == 256 ? DxfColor.ByLayer
+                            : DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)value.Index.Value)
+                        )
                     : null;
                 Do(d => CadTableEditor.SetBackground(d, Handle, Range, color));
             }
@@ -950,6 +977,7 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(CellStyleChoices));
             Raise(nameof(LockName));
             Raise(nameof(AlignmentName));
+            Raise(nameof(FillChoices));
             Raise(nameof(Fill));
             Raise(nameof(CanMerge));
         }

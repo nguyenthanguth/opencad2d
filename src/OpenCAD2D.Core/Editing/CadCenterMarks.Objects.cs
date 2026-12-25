@@ -86,6 +86,132 @@ namespace OpenCAD2D
             string.CompareOrdinal(database?.Version ?? string.Empty, "AC1027") < 0;
 
         /// <summary>
+        /// Gives the edge and vertex arguments of a drawing of R2010 that hold what R2013 writes the form of R2010, which is
+        /// the only one AutoCAD 2021 reads there ("Premature end of object ... drawing discarded"): no number 1 at the head of
+        /// AcDbAssocActionParam, and no nought after the last angle of an arc (three reals) or the last parameter of an ellipse
+        /// (four). The app wrote center marks and arrays so, and a drawing it saved is cured when it is opened. Nothing else is
+        /// changed, and no undo step is made.
+        /// </summary>
+        /// <param name="database">The drawing.</param>
+        internal static void CureR2010Arguments(DxfDatabase database)
+        {
+            if (!CanTie(database) || !IsR2010(database) || !database.NamedObjectsDictionary.Contains(NetworkKey))
+            {
+                return;
+            }
+
+            DxfFile file = database.File;
+
+            if (
+                !(database.NamedObjectsDictionary[NetworkKey] is DxfDBDictionary wrapper)
+                || !wrapper.Contains(NetworkKey)
+                || wrapper[NetworkKey].Item is not DxfItem top
+            )
+            {
+                return;
+            }
+
+            // The network of the drawing lists those of the spaces and blocks, and each of those its actions, which own their
+            // arguments themselves or through their bodies.
+            foreach (string network in ActionsOf(top))
+            {
+                if (!(file.ObjectItem(network) is DxfItem held) || held.IsRemoved)
+                {
+                    continue;
+                }
+
+                foreach (string action in ActionsOf(held))
+                {
+                    foreach (DxfItem owned in Owned(file, file.ObjectItem(action)))
+                    {
+                        CureArgument(file, owned);
+
+                        foreach (DxfItem deeper in Owned(file, owned))
+                        {
+                            CureArgument(file, deeper);
+                        }
+                    }
+                }
+            }
+        }
+
+        private static IEnumerable<DxfItem> Owned(DxfFile file, DxfItem owner) =>
+            owner == null || owner.IsRemoved
+                ? Enumerable.Empty<DxfItem>()
+                : owner
+                    .Groups.Where(g => g.TypeCode == 360)
+                    .Select(g => file.ObjectItem(g.Value.Trim()))
+                    .Where(item => item != null && !item.IsRemoved);
+
+        private static void CureArgument(DxfFile file, DxfItem item)
+        {
+            if (item.Type != "ACDBASSOCEDGEACTIONPARAM" && item.Type != "ACDBASSOCVERTEXACTIONPARAM")
+            {
+                return;
+            }
+
+            List<KeyValuePair<int, string>> groups = Raw(item);
+            int count = groups.Count;
+            int at = Start(item.Groups, "AcDbAssocActionParam");
+
+            // R2010: a number and the name. R2013: the number 1, the number and the name.
+            if (
+                at >= 0
+                && at + 2 < groups.Count
+                && groups[at].Key == 90
+                && groups[at + 1].Key == 90
+                && groups[at + 2].Key == 1
+            )
+            {
+                groups.RemoveAt(at);
+            }
+
+            int edge = groups.FindIndex(g => g.Key == 100 && g.Value.Trim() == "AcDbAssocEdgeActionParam");
+
+            // An arc (11) has three points and three reals, an ellipse (17) three points and four; a chain has them one after
+            // another.
+            for (int i = edge + 1; edge >= 0 && i + 9 < groups.Count; i++)
+            {
+                string kind = groups[i].Value.Trim();
+
+                if (groups[i].Key != 90 || (kind != "11" && kind != "17"))
+                {
+                    continue;
+                }
+
+                int reals = i + 1;
+
+                while (reals < i + 10 && groups[reals].Key == 10 + 10 * ((reals - i - 1) % 3))
+                {
+                    reals++;
+                }
+
+                if (reals != i + 10)
+                {
+                    continue;
+                }
+
+                int expected = kind == "11" ? 3 : 4;
+                int found = 0;
+
+                while (reals + found < groups.Count && groups[reals + found].Key == 40)
+                {
+                    found++;
+                }
+
+                if (found == expected + 1)
+                {
+                    groups.RemoveAt(reals + expected);
+                }
+            }
+
+            if (groups.Count != count)
+            {
+                file.ReplaceTail(item, 0, groups);
+            }
+        }
+
+        /// <summary>
         /// Writes an action tying an INSERT to the circles, arcs or lines it is drawn from, as AutoCAD 2021 writes one: the
         /// networks made where the drawing has none, the action listed in the space's network, its body, the dependencies and
         /// edge parameters, the persistent reactors of the entities and of the INSERT.
@@ -166,7 +292,12 @@ namespace OpenCAD2D
                 var edge = new Gs();
                 edge.G(330, action.Handle);
                 edge.G(100, "AcDbAssocActionParam");
-                edge.G(90, 1);
+
+                if (!IsR2010(database))
+                {
+                    edge.G(90, 1);
+                }
+
                 edge.G(90, 0);
                 edge.G(1, "InputEdge");
                 edge.G(100, "AcDbAssocSingleDependencyActionParam");
@@ -433,22 +564,8 @@ namespace OpenCAD2D
         internal static List<string> ActionsOf(DxfItem network)
         {
             var handles = new List<string>();
-            IReadOnlyList<DxfTypedValue> groups = network.Groups;
-            int at = Start(groups, "AcDbAssocNetwork");
 
-            if (at < 0 || at + 2 >= groups.Count)
-            {
-                return handles;
-            }
-
-            if (
-                !int.TryParse(
-                    groups[at + 2].Value.Trim(),
-                    NumberStyles.Integer,
-                    CultureInfo.InvariantCulture,
-                    out int count
-                )
-            )
+            if (!Listing(network, out IReadOnlyList<KeyValuePair<int, string>> groups, out int at, out int count))
             {
                 return handles;
             }
@@ -461,12 +578,52 @@ namespace OpenCAD2D
             return handles;
         }
 
+        /// <summary>How many objects a network lists.</summary>
+        internal static int Listed(DxfItem network) => Listing(network, out _, out _, out int count) ? count : 0;
+
+        // The groups of a network, as they are being gathered where they are, with where its list begins and how many it says.
+        private static bool Listing(
+            DxfItem network,
+            out IReadOnlyList<KeyValuePair<int, string>> groups,
+            out int at,
+            out int count
+        )
+        {
+            groups = ListGroups(network, out at);
+            count = 0;
+            return at >= 0
+                && at + 2 < groups.Count
+                && int.TryParse(
+                    groups[at + 2].Value.Trim(),
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out count
+                );
+        }
+
+        private static IReadOnlyList<KeyValuePair<int, string>> ListGroups(DxfItem network, out int at)
+        {
+            if (_gathered != null && _gathered.Networks.TryGetValue(network, out Pending pending))
+            {
+                at = pending.At;
+                return pending.Groups;
+            }
+
+            at = Start(network.Groups, "AcDbAssocNetwork");
+            return Raw(network);
+        }
+
         /// <summary>
         /// The highest index the actions of a network have had, which it says before how many it lists: as many as those where
         /// none was taken out, more in a drawing AutoCAD erased a constraint of.
         /// </summary>
         internal static int HighestIndex(DxfItem network)
         {
+            if (_gathered != null && _gathered.Networks.TryGetValue(network, out Pending pending))
+            {
+                return Highest(pending.Groups, pending.At);
+            }
+
             IReadOnlyList<DxfTypedValue> groups = network.Groups;
             int at = Start(groups, "AcDbAssocNetwork");
             return
@@ -482,6 +639,95 @@ namespace OpenCAD2D
                 : 0;
         }
 
+        private static int Highest(IReadOnlyList<KeyValuePair<int, string>> groups, int at) =>
+            at >= 0
+            && at + 1 < groups.Count
+            && int.TryParse(
+                groups[at + 1].Value.Trim(),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out int highest
+            )
+                ? highest
+                : 0;
+
+        // The networks being listed in and unlisted from, each written once when the gathering ends.
+        private sealed class Pending
+        {
+            public List<KeyValuePair<int, string>> Groups;
+            public int At;
+        }
+
+        private sealed class Gathering : IDisposable
+        {
+            public DxfFile File;
+            public readonly Dictionary<DxfItem, Pending> Networks = new Dictionary<DxfItem, Pending>();
+            public readonly List<DxfItem> Order = new List<DxfItem>();
+
+            public void Dispose()
+            {
+                _gathered = null;
+
+                foreach (DxfItem network in Order)
+                {
+                    if (!network.IsRemoved)
+                    {
+                        File.ReplaceTail(network, 0, Networks[network].Groups);
+                    }
+                }
+            }
+        }
+
+        [ThreadStatic]
+        private static Gathering _gathered;
+
+        /// <summary>
+        /// Until what it returns is disposed, <see cref="List(DxfFile, DxfItem, int, string)"/> and
+        /// <see cref="Unlist(DxfFile, DxfItem, string)"/> keep the lists of the networks of a drawing to themselves, and each
+        /// network is written once at the end: a command that ties 4,000 arrays wrote the list of them 4,000 times, each time
+        /// longer. <see cref="ActionsOf(DxfItem)"/> and <see cref="HighestIndex"/> answer as if it had been written.
+        /// Null, to be disposed as well, where one is gathering already.
+        /// </summary>
+        internal static IDisposable Gather(DxfFile file)
+        {
+            if (_gathered != null)
+            {
+                return null;
+            }
+
+            return _gathered = new Gathering { File = file };
+        }
+
+        // The groups of a network to change, and where its list begins; written with Write.
+        private static List<KeyValuePair<int, string>> Open(DxfFile file, DxfItem network, out int at)
+        {
+            if (
+                _gathered != null
+                && _gathered.File == file
+                && _gathered.Networks.TryGetValue(network, out Pending pending)
+            )
+            {
+                at = pending.At;
+                return pending.Groups;
+            }
+
+            at = Start(network.Groups, "AcDbAssocNetwork");
+            return Raw(network);
+        }
+
+        private static void Write(DxfFile file, DxfItem network, List<KeyValuePair<int, string>> groups, int at)
+        {
+            if (_gathered == null || _gathered.File != file)
+            {
+                file.ReplaceTail(network, 0, groups);
+            }
+            else if (!_gathered.Networks.ContainsKey(network))
+            {
+                _gathered.Networks.Add(network, new Pending { Groups = groups, At = at });
+                _gathered.Order.Add(network);
+            }
+        }
+
         /// <summary>Lists a handle last in a network's list of objects, the count and the highest index one more, preserving any XData.</summary>
         internal static void List(DxfFile file, DxfItem network, int code, string handle) =>
             List(file, network, code, new[] { handle });
@@ -492,8 +738,7 @@ namespace OpenCAD2D
         /// </summary>
         internal static void List(DxfFile file, DxfItem network, int code, IReadOnlyList<string> handles)
         {
-            List<KeyValuePair<int, string>> groups = Raw(network);
-            int at = Start(network.Groups, "AcDbAssocNetwork");
+            List<KeyValuePair<int, string>> groups = Open(file, network, out int at);
 
             if (
                 handles.Count == 0
@@ -512,9 +757,10 @@ namespace OpenCAD2D
                 return;
             }
 
+            int highest = Highest(groups, at);
             groups.InsertRange(at + 3 + count, handles.Select(h => new KeyValuePair<int, string>(code, h)));
-            Count(groups, at, HighestIndex(network) + handles.Count, count + handles.Count);
-            file.ReplaceTail(network, 0, groups);
+            Count(groups, at, highest + handles.Count, count + handles.Count);
+            Write(file, network, groups, at);
         }
 
         private static void Count(List<KeyValuePair<int, string>> groups, int at, int highest, int count)
@@ -533,8 +779,7 @@ namespace OpenCAD2D
         /// <summary>Takes handles out of a network's list, one after another as the one above, the network written once.</summary>
         internal static void Unlist(DxfFile file, DxfItem network, IReadOnlyList<string> handles)
         {
-            List<KeyValuePair<int, string>> groups = Raw(network);
-            int at = Start(network.Groups, "AcDbAssocNetwork");
+            List<KeyValuePair<int, string>> groups = Open(file, network, out int at);
 
             if (
                 at < 0
@@ -554,7 +799,7 @@ namespace OpenCAD2D
 
             var gone = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
             var kept = new List<KeyValuePair<int, string>>(count);
-            int highest = HighestIndex(network);
+            int highest = Highest(groups, at);
             int left = count;
 
             for (int i = at + 3; i < at + 3 + count; i++)
@@ -577,7 +822,7 @@ namespace OpenCAD2D
             groups.RemoveRange(at + 3, count);
             groups.InsertRange(at + 3, kept);
             Count(groups, at, highest, left);
-            file.ReplaceTail(network, 0, groups);
+            Write(file, network, groups, at);
         }
 
         /// <summary>The groups of a record up to its extended data, the handle (5) first.</summary>

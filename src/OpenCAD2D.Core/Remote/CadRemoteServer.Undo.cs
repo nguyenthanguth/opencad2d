@@ -70,7 +70,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Takes back steps of the drawing, or puts the step taken back forward again, as U and REDO do, with nothing written on the
-        /// command line. A group of steps closed by UNDO End counts as one step.
+        /// command line. A group of steps closed by UNDO End counts as one step; a group still open is not left, as U does not leave it.
         /// </summary>
         private JsonObject UndoOrRedo(CadDocument document, JsonObject request, bool redo)
         {
@@ -85,9 +85,17 @@ namespace OpenCAD2D
             RefuseIfBusy(document, session, redo ? "Nothing was redone." : "Nothing was undone.");
 
             var names = new List<string>();
+            bool atGroupStart = false;
 
             for (long i = 0; i < count; i++)
             {
+                // As U: nothing from before a group still open is taken back.
+                if (!redo && document.IsAtUndoGroupStart)
+                {
+                    atGroupStart = true;
+                    break;
+                }
+
                 string name = redo ? document.NextRedoLabel : document.NextUndoLabel;
 
                 if (name == null || !(redo ? document.Redo() : document.Undo()))
@@ -100,7 +108,11 @@ namespace OpenCAD2D
 
             // U's own telling that the list is at its beginning, as UndoSteps in the command makes it: after a step asked for that was
             // not there, a typed U finds nothing to undo until a redo puts a step again.
-            if (!redo && (names.Count < count || (names.Count > 0 && document.UndoControl == CadUndoControl.One)))
+            if (
+                !redo
+                && !atGroupStart
+                && (names.Count < count || (names.Count > 0 && document.UndoControl == CadUndoControl.One))
+            )
             {
                 document.UndoListEnded = true;
             }
