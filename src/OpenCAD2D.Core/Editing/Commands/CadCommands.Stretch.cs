@@ -168,6 +168,9 @@ namespace OpenCAD2D
 
                     planned.Add(
                         new CadEditRecord(CadEditRecordKind.Transformed, handle, "Move", null, Values(by.X, by.Y))
+                        {
+                            MovedByStretch = true,
+                        }
                     );
                     stretched.Add(new KeyValuePair<string, bool[]>(handle, null));
                     continue;
@@ -334,6 +337,9 @@ namespace OpenCAD2D
                     return new[] { inside(text.Position) };
                 case DxfMText mtext:
                     return new[] { inside(mtext.Location) };
+                case DxfHatch hatch:
+                    // AutoCAD 2021 moves a hatch whole where a window holds the centre of its box, all loops together.
+                    return HatchCentre(hatch) is GeoPoint3 centre ? new[] { inside(centre) } : new bool[0];
                 case DxfBlockReference insert:
                     return new[] { inside(insert.Position) };
                 case DxfRotatedDimension rotated:
@@ -406,6 +412,25 @@ namespace OpenCAD2D
                             && inside(new GeoPoint3(box.Max.X, box.Min.Y, 0.0)),
                     };
             }
+        }
+
+        private static GeoPoint3? HatchCentre(DxfHatch hatch)
+        {
+            GeoAabb3 box;
+
+            try
+            {
+                box = hatch.GeometricExtents;
+            }
+            catch (Exception exception)
+                when (exception is InvalidOperationException || exception is NotSupportedException)
+            {
+                return null;
+            }
+
+            return box.IsEmpty
+                ? (GeoPoint3?)null
+                : new GeoPoint3((box.Min.X + box.Max.X) / 2.0, (box.Min.Y + box.Max.Y) / 2.0, box.Min.Z);
         }
 
         /// <summary>The corners of a viewport's frame, from the lower left round counter-clockwise.</summary>

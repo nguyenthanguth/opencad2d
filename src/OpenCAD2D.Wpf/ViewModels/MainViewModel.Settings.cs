@@ -382,6 +382,7 @@ namespace OpenCAD2D.Wpf
             "SELECTSIMILARMODE",
             "SETBYLAYERMODE",
             "SHOWPAGESETUPFORNEWLAYOUTS",
+            "TEMPOVERRIDES",
             "TRACKPATH",
             "TRIMEXTENDMODE",
             "UCSSELECTMODE",
@@ -450,6 +451,26 @@ namespace OpenCAD2D.Wpf
                 }
 
                 _lastAppVariables[name] = FormatAppVariable(variable, session);
+            }
+        }
+
+        /// <summary>
+        /// Keeps AUTOSNAP as it is once POLAR or OTRACK was switched by a key or a button, ORTHO turning POLAR off too: no command
+        /// need end after it for the switch to hold at the next start, as AutoCAD writes it to the registry at once.
+        /// </summary>
+        internal void KeepAutosnap(StatusToggleViewModel toggle)
+        {
+            if (toggle.Name != "POLAR" && toggle.Name != "OTRACK" && toggle.Name != "ORTHO")
+            {
+                return;
+            }
+
+            string value = Autosnap().ToString(CultureInfo.InvariantCulture);
+            _lastAppVariables["AUTOSNAP"] = value;
+
+            if (!_settings.SavedVariables.TryGetValue("AUTOSNAP", out string saved) || saved != value)
+            {
+                ChangeSettings(s => s.SavedVariables["AUTOSNAP"] = value, "AUTOSNAP");
             }
         }
 
@@ -1424,16 +1445,15 @@ namespace OpenCAD2D.Wpf
         private static bool IsAutosaveCopy(string path) => TryParseAutosaveCopy(path, out _, out _);
 
         /// <summary>
-        /// Gives a command line, once settings are applied, the height of the text of the dimensions DIM* makes, as Global
-        /// settings give it. The text height of Global settings is not here: it is the <c>$TEXTSIZE</c> of a new drawing made
-        /// from the built-in template (<see cref="NewDrawingWithNoTemplate"/>). The width factor of TEXT and MTEXT is not a
-        /// setting: it is the current text style's, as AutoCAD's.
+        /// Gives a command line, once settings are applied, what of them its commands read. The text height of Global settings
+        /// is not here: it is the <c>$TEXTSIZE</c> and the DIMTXT of a new drawing made from the built-in metric template
+        /// (<see cref="NewDrawingWithNoTemplate"/>), and the DIM commands write their words at the current style's DIMTXT. The
+        /// width factor of TEXT and MTEXT is not a setting: it is the current text style's, as AutoCAD's.
         /// </summary>
         private void ApplyTextDefaults(CadCommandSession session)
         {
             if (_settingsApplied)
             {
-                session.Remembered["dim.text.height"] = _settings.TextHeight;
                 session.Remembered["lwunits"] = _settings.LineweightsInInches ? 0.0 : 1.0;
             }
         }

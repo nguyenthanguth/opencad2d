@@ -344,6 +344,7 @@ namespace OpenCAD2D
         private static void CopySheet(DxfDatabase source, DxfDatabase target, DxfLayout from, DxfLayout layout)
         {
             layout.CopyFrom(from);
+            CadPlotSettings.CopyTransparency(from, layout);
             DxfViewport sheet = from
                 .BlockTableRecord.OfType<DxfViewport>()
                 .FirstOrDefault(v => !v.IsErased && v.Number == 1);

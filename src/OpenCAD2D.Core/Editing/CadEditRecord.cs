@@ -91,6 +91,13 @@ namespace OpenCAD2D
         internal bool ReplacesObject { get; set; }
 
         /// <summary>
+        /// Gets or sets whether a <see cref="CadEditRecordKind.Transformed"/> record is of an entity STRETCH moved whole: an
+        /// associative hatch moved so follows the boundaries the same STRETCH changed, as AutoCAD 2021 does, where one moved by
+        /// MOVE without all of them lets them go.
+        /// </summary>
+        internal bool MovedByStretch { get; set; }
+
+        /// <summary>
         /// Gets or sets whether an <see cref="CadEditRecordKind.Erased"/> record is of an entity that leaves its space under its
         /// own handle and takes nothing with it: its constraints and their dimensions stay where they are, as AutoCAD 2021 leaves
         /// them on <c>entmod</c> to another space.

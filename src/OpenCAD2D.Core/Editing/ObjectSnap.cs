@@ -371,6 +371,12 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether the cursor is held level or upright from the base point (ORTHO, F8).</summary>
         public bool Ortho { get; set; }
 
+        /// <summary>Whether a temporary override key, Shift as AutoCAD 2021's, is held: <see cref="Ortho"/> counts turned about while it is.</summary>
+        internal bool FlipsOrtho { get; set; }
+
+        /// <summary>Gets whether ORTHO holds the cursor now: <see cref="Ortho"/>, turned about while a temporary override key is held.</summary>
+        internal bool HoldsOrtho => Ortho ^ FlipsOrtho;
+
         /// <summary>Gets or sets whether the cursor is held on a polar angle from the base point when it comes near one (POLAR, F10).</summary>
         public bool Polar { get; set; }
 
@@ -579,7 +585,7 @@ namespace OpenCAD2D
                 double dx = point.X - from.X;
                 double dy = point.Y - from.Y;
 
-                if (Ortho)
+                if (HoldsOrtho)
                 {
                     point = OrthoHeld(from, point);
                     kind = CadSnapKind.Ortho;

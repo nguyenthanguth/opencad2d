@@ -240,13 +240,19 @@ namespace OpenCAD2D.Wpf
             RenameCommand = new DelegateCommand(_ =>
                 Rename(
                     AskName?.Invoke(
-                        new StyleNameViewModel("Rename Dimension Style", _selected?.Name, n =>
-                            _document.Database.DimStyleTable.Has(n)
-                            && !string.Equals(n, _selected?.Name, StringComparison.OrdinalIgnoreCase)
+                        new StyleNameViewModel(
+                            "Rename Dimension Style",
+                            _selected?.IsOverrides == true
+                                ? "Copy of " + CadDimStyleEditor.Current(_document.Database)
+                                : _selected?.Name,
+                            n =>
+                                _document.Database.DimStyleTable.Has(n)
+                                && !string.Equals(n, _selected?.Name, StringComparison.OrdinalIgnoreCase)
                         )
                     )
                 )
             );
+            SaveToCurrentStyleCommand = new DelegateCommand(_ => SaveToCurrentStyle());
             CloseCommand = new DelegateCommand(_ => CloseRequested?.Invoke(this, true));
             Reload(CadDimStyleEditor.Current(document.Database));
         }
@@ -470,6 +476,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the command of Rename.</summary>
         public ICommand RenameCommand { get; }
 
+        /// <summary>Gets the command of Save to current style, the menu row of <c>&lt;style overrides&gt;</c>.</summary>
+        public ICommand SaveToCurrentStyleCommand { get; }
+
         /// <summary>Gets the command of Close.</summary>
         public ICommand CloseCommand { get; }
 
@@ -526,12 +535,20 @@ namespace OpenCAD2D.Wpf
                 : new DimStyleEditViewModel(_document, DimStyleEditMode.New, name, ask.StartWith);
         }
 
-        /// <summary>Makes the Modify dialog of the style selected.</summary>
+        /// <summary>
+        /// Makes the Modify dialog of the style selected; of <c>&lt;style overrides&gt;</c>, the Override dialog of the current style,
+        /// whose OK changes the overrides in force and no dimension of the drawing.
+        /// </summary>
         /// <returns>The dialog's view model; null where none is selected.</returns>
         public DimStyleEditViewModel CreateModify() =>
-            _selected == null || _selected.IsOverrides
-                ? null
-                : new DimStyleEditViewModel(_document, DimStyleEditMode.Modify, _selected.Name);
+            _selected == null ? null
+            : _selected.IsOverrides
+                ? new DimStyleEditViewModel(
+                    _document,
+                    DimStyleEditMode.Override,
+                    CadDimStyleEditor.Current(_document.Database)
+                )
+            : new DimStyleEditViewModel(_document, DimStyleEditMode.Modify, _selected.Name);
 
         /// <summary>Makes the Override dialog of the current style, OK writing into the dimensions selected in the drawing, or with none selected setting the overrides of the current style.</summary>
         /// <returns>The dialog's view model; null where the drawing has no dimension style.</returns>
@@ -564,24 +581,80 @@ namespace OpenCAD2D.Wpf
             : _selected.IsChild ? CadDimStyleEditor.KindParent(_document.Database, _selected.Name)
             : _selected.Name;
 
-        /// <summary>Deletes the style selected; refused for Standard, the current style and a style in use, the reason in <see cref="Notice"/>.</summary>
+        /// <summary>
+        /// Deletes the style selected; refused for Standard, the current style and a style in use, the reason in <see cref="Notice"/>.
+        /// Of <c>&lt;style overrides&gt;</c> it takes the overrides away, the header given the current style's values again.
+        /// </summary>
         /// <returns>Whether it was deleted.</returns>
-        public bool Delete() =>
-            _selected != null
-            && !_selected.IsOverrides
-            && Report(
-                CadDimStyleEditor.Delete(_document, _selected.Name),
-                CadDimStyleEditor.Current(_document.Database)
-            );
+        public bool Delete()
+        {
+            if (_selected == null)
+            {
+                return false;
+            }
 
-        /// <summary>Renames the style selected.</summary>
+            string current = CadDimStyleEditor.Current(_document.Database);
+            return Report(
+                _selected.IsOverrides
+                    ? CadDimStyleEditor.SetCurrent(_document, current)
+                    : CadDimStyleEditor.Delete(_document, _selected.Name),
+                current
+            );
+        }
+
+        /// <summary>
+        /// Writes the overrides of <c>&lt;style overrides&gt;</c> into the current style, as AutoCAD's Save to current style: the
+        /// dimensions drawn in it are drawn again and no override is left, in one undo step.
+        /// </summary>
+        /// <returns>Whether they were saved; false with another row selected.</returns>
+        public bool SaveToCurrentStyle()
+        {
+            if (_selected == null || !_selected.IsOverrides)
+            {
+                return false;
+            }
+
+            string current = CadDimStyleEditor.Current(_document.Database);
+            SortedDictionary<string, object> header = ValuesOfSelected();
+            Dictionary<string, object> values = CadDimStyleEditor
+                .Overrides(_document.Database)
+                .ToDictionary(d => d.Key, d => header[d.Key]);
+            return Report(CadDimStyleEditor.Apply(_document, current, values), current);
+        }
+
+        /// <summary>
+        /// Renames the style selected. Of <c>&lt;style overrides&gt;</c> it saves them to a new style of the name, the current style's
+        /// values with the overrides over them, and makes it current, as one undo step.
+        /// </summary>
         /// <param name="name">The new name; null does nothing.</param>
         /// <returns>Whether it was renamed.</returns>
         public bool Rename(string name) =>
             _selected != null
-            && !_selected.IsOverrides
             && name != null
-            && Report(CadDimStyleEditor.Rename(_document, _selected.Name, name), name.Trim());
+            && Report(
+                _selected.IsOverrides ? SaveOverrides(name) : CadDimStyleEditor.Rename(_document, _selected.Name, name),
+                name.Trim()
+            );
+
+        private CadEditResult SaveOverrides(string name)
+        {
+            _document.BeginGroup("DIMSTYLE");
+
+            try
+            {
+                CadEditResult added = CadDimStyleEditor.Add(
+                    _document,
+                    name,
+                    CadDimStyleEditor.Current(_document.Database),
+                    ValuesOfSelected()
+                );
+                return added.Succeeded ? CadDimStyleEditor.SetCurrent(_document, name.Trim()) : added;
+            }
+            finally
+            {
+                _document.EndGroup();
+            }
+        }
 
         /// <summary>Shows a dialog of a style and reads the list again where it wrote, on the style it wrote.</summary>
         private void Open(DimStyleEditViewModel editor)

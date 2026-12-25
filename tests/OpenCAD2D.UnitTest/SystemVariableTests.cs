@@ -598,6 +598,7 @@ namespace OpenCAD2D.UnitTest
                     "TDUPDATE",
                     "TDUSRTIMER",
                     "TDUUPDATE",
+                    "TEMPOVERRIDES",
                     "TEXTEDITMODE",
                     "TEXTEVAL",
                     "TEXTFILL",

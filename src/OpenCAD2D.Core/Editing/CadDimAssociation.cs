@@ -1921,7 +1921,10 @@ namespace OpenCAD2D
 
                     // Property edits on a dimension itself (color, layer, dimstyle, overrides) never move its tied
                     // origins and must not trigger follow or disassociate a trans-spatial dimension before DIMREGEN.
-                    if (record.Kind == CadEditRecordKind.PropertyChanged && entity is DxfDimension)
+                    if (
+                        record.Kind == CadEditRecordKind.PropertyChanged
+                        && (entity is DxfDimension || entity is DxfLeader)
+                    )
                     {
                         continue;
                     }
@@ -1964,6 +1967,28 @@ namespace OpenCAD2D
 
             foreach (string handle in dimensions)
             {
+                if (document.FindEntity(handle) is DxfLeader leader)
+                {
+                    if (edited.Contains(leader.Handle) && LeftItsObject(leader, edited, out DxfDimAssoc assoc))
+                    {
+                        DxfDimension.Release(leader, assoc);
+                        followed.Add(
+                            new CadEditRecord(
+                                CadEditRecordKind.PropertyChanged,
+                                leader.Handle,
+                                "Associative",
+                                null,
+                                "Untied"
+                            )
+                            {
+                                Space = document.FindSpace(handle)?.Name,
+                            }
+                        );
+                    }
+
+                    continue;
+                }
+
                 if (!(document.FindEntity(handle) is DxfDimension dimension) || dimension.DimAssoc == null)
                 {
                     continue;
@@ -1992,7 +2017,25 @@ namespace OpenCAD2D
             return followed;
         }
 
-        /// <summary>The handles of the dimensions whose DIMASSOC is among the reactors of an object.</summary>
+        /// <summary>
+        /// Whether an edit took a leader's arrow off the object it is tied to and left the object where it was: AutoCAD 2021
+        /// unties a leader moved alone, or turned about its tail, and keeps one turned about its arrow or moved with its object.
+        /// </summary>
+        private static bool LeftItsObject(DxfLeader leader, ISet<string> edited, out DxfDimAssoc assoc)
+        {
+            assoc = DxfDimension.AssocOf(leader);
+
+            if (assoc == null || assoc.PointReferences.Count == 0)
+            {
+                return false;
+            }
+
+            DxfOsnapPointRef reference = assoc.PointReferences[0];
+            return !TopsOf(reference).Any(edited.Contains)
+                && leader.FirstVertex.DistanceTo(reference.Point) > Tolerance.Default.EqualPoint;
+        }
+
+        /// <summary>The handles of the dimensions and leaders whose DIMASSOC is among the reactors of an object.</summary>
         private static IEnumerable<string> Tied(CadDocument document, DxfEntity entity)
         {
             foreach (string reactor in entity.GetPersistentReactorIds())

@@ -924,6 +924,28 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// The rows of the View group with nothing selected, the only ones a pan or a zoom changes: the centre, the height and the
+        /// width of the view shown, else of what the space draws.
+        /// </summary>
+        internal static IReadOnlyList<CadPropertyRow> ViewRows(CadDocument document, CadSpace space, CadView shown)
+        {
+            DisplayBox box =
+                shown != null ? shown.VisibleBox
+                : space == null ? DisplayBox.Empty
+                : document.GetDisplay(space).Bounds;
+            double cx = box.IsEmpty ? 0.0 : (box.MinX + box.MaxX) / 2.0;
+            double cy = box.IsEmpty ? 0.0 : (box.MinY + box.MaxY) / 2.0;
+            return new List<CadPropertyRow>
+            {
+                new CadPropertyRow("Center X", Length(cx), true),
+                new CadPropertyRow("Center Y", Length(cy), true),
+                new CadPropertyRow("Center Z", Length(0.0), true),
+                new CadPropertyRow("Height", Length(box.Height), true),
+                new CadPropertyRow("Width", Length(box.Width), true),
+            };
+        }
+
         /// <summary>The groups of no selection: the current settings, the plot style, the view and Misc.</summary>
         private static IReadOnlyList<CadPropertyGroup> Nothing(CadDocument document, CadSpace space, CadView shown)
         {
@@ -961,20 +983,7 @@ namespace OpenCAD2D
                 ),
             };
 
-            DisplayBox box =
-                shown != null ? shown.VisibleBox
-                : space == null ? DisplayBox.Empty
-                : document.GetDisplay(space).Bounds;
-            double cx = box.IsEmpty ? 0.0 : (box.MinX + box.MaxX) / 2.0;
-            double cy = box.IsEmpty ? 0.0 : (box.MinY + box.MaxY) / 2.0;
-            var view = new List<CadPropertyRow>
-            {
-                new CadPropertyRow("Center X", Length(cx), true),
-                new CadPropertyRow("Center Y", Length(cy), true),
-                new CadPropertyRow("Center Z", Length(0.0), true),
-                new CadPropertyRow("Height", Length(box.Height), true),
-                new CadPropertyRow("Width", Length(box.Width), true),
-            };
+            IReadOnlyList<CadPropertyRow> view = ViewRows(document, space, shown);
 
             // The icon the canvas draws is the space's or active layout viewport's (UCSICON).
             DxfViewport iconViewport =
@@ -1927,7 +1936,7 @@ namespace OpenCAD2D
                             () =>
                                 solid || hatch.NumberOfPatternDefinitions == 0
                                     ? Length(0.0)
-                                    : Length(hatch.GetPatternDefinitionAt(0).BaseX),
+                                    : Length(CadHatchOrigin.Shown(hatch, f.Document).X),
                             solid || user
                         ),
                         Row(
@@ -1935,7 +1944,7 @@ namespace OpenCAD2D
                             () =>
                                 solid || hatch.NumberOfPatternDefinitions == 0
                                     ? Length(0.0)
-                                    : Length(hatch.GetPatternDefinitionAt(0).BaseY),
+                                    : Length(CadHatchOrigin.Shown(hatch, f.Document).Y),
                             solid || user
                         )
                     );

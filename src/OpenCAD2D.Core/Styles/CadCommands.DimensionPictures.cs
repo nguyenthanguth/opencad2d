@@ -32,6 +32,231 @@ namespace OpenCAD2D
             Action give = null
         )
         {
+            GeoVector3 normal = dimension.Normal;
+
+            // A dimension whose plane stands out of the world's (a UCS turned about X) is turned into it, drawn there and turned
+            // back: its block holds the system of its normal either way, and the turn leaves the block as it is.
+            if (
+                Math.Abs(normal.X) > Tolerance.Default.EqualVector
+                || Math.Abs(normal.Y) > Tolerance.Default.EqualVector
+            )
+            {
+                Action keepAngles = KeptAngles(dimension);
+                dimension.TransformBy(DxfDimension.Frame(normal, true));
+
+                try
+                {
+                    return Redraw(dimension, database, sharedPictures, give);
+                }
+                finally
+                {
+                    dimension.TransformBy(DxfDimension.Frame(normal, false));
+                    keepAngles();
+                }
+            }
+
+            // A dimension drawn in a turned UCS (group 51) reads level, upright and left to right along that system's axes: it
+            // is turned into the world's, drawn there and turned back. An ordinate one's builder reads group 51 itself.
+            double turn = dimension.HorizontalRotation;
+
+            if (!(dimension is DxfOrdinateDimension) && IsFiniteNumber(turn) && Math.Abs(Math.Sin(turn / 2.0)) > 1E-9)
+            {
+                return RedrawTurned(dimension, turn, database, sharedPictures, give);
+            }
+
+            // The pictures are laid out in the plane: the heights of the points and of the words are put back after, as
+            // AutoCAD 2021 keeps them.
+            GeoPoint3 words = dimension.TextPosition;
+            GeoPoint3[] points = RecordPoints(dimension);
+            bool drawn = RedrawInPlane(dimension, database, sharedPictures, give);
+
+            bool flat = Math.Abs(words.Z) <= Tolerance.Default.EqualPoint;
+
+            foreach (GeoPoint3 point in points)
+            {
+                flat &= Math.Abs(point.Z) <= Tolerance.Default.EqualPoint;
+            }
+
+            if (drawn && !flat)
+            {
+                KeepHeights(dimension, words.Z, points);
+            }
+
+            return drawn;
+        }
+
+        /// <summary><c>Redraw</c> of a dimension turned about z by its group 51, and turned back with its picture.</summary>
+        private static bool RedrawTurned(
+            DxfDimension dimension,
+            double turn,
+            DxfDatabase database,
+            HashSet<string> sharedPictures,
+            Action give
+        )
+        {
+            var back = GeoTransform3.RotationZ(-turn);
+            Action keepAngles = KeptAngles(dimension);
+            bool drawn = false;
+            dimension.TransformBy(GeoTransform3.RotationZ(turn));
+            dimension.HorizontalRotation = 0.0;
+
+            try
+            {
+                drawn = Redraw(dimension, database, sharedPictures, give);
+                return drawn;
+            }
+            finally
+            {
+                // A move takes a picture along only where it is the dimension's own (flag 32 of group 70): one drawn into a
+                // block without that is turned back here.
+                bool own = (
+                    dimension.Item.File.ValueOf(dimension.Item, 70) is string flags
+                    && int.TryParse(flags.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)
+                    && (value & 32) != 0
+                );
+                dimension.TransformBy(back);
+                dimension.HorizontalRotation = turn;
+                keepAngles();
+
+                if (drawn && !own)
+                {
+                    foreach (DxfEntity part in dimension.DimBlock.ToList())
+                    {
+                        part.TransformBy(back);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// What puts back the angles of a dimension's record (groups 50, 52 and 53) after it is turned and turned back: a turn
+        /// writes an angle of 210 degrees as -150, and AutoCAD 2021 leaves it as it was.
+        /// </summary>
+        private static Action KeptAngles(DxfDimension dimension)
+        {
+            double words = dimension.TextRotation;
+            var rotated = dimension as DxfRotatedDimension;
+            var aligned = dimension as DxfAlignedDimension;
+            double rotation = rotated?.Rotation ?? 0.0;
+            double oblique = rotated?.Oblique ?? aligned?.Oblique ?? 0.0;
+
+            return () =>
+            {
+                dimension.TextRotation = words;
+
+                if (rotated != null)
+                {
+                    rotated.Rotation = rotation;
+                    rotated.Oblique = oblique;
+                }
+                else if (aligned != null)
+                {
+                    aligned.Oblique = oblique;
+                }
+            };
+        }
+
+        /// <summary>The points of a dimension's record beside the middle of its words, in the order <see cref="KeepHeights"/> puts them back.</summary>
+        private static GeoPoint3[] RecordPoints(DxfDimension dimension)
+        {
+            switch (dimension)
+            {
+                case DxfRotatedDimension r:
+                    return new[] { r.DimLinePoint, r.XLine1Point, r.XLine2Point };
+                case DxfAlignedDimension a:
+                    return new[] { a.DimLinePoint, a.XLine1Point, a.XLine2Point };
+                case DxfRadialDimension r:
+                    return new[] { r.Center, r.ChordPoint };
+                case DxfDiametricDimension d:
+                    return new[] { d.ChordPoint, d.FarChordPoint };
+                case DxfPoint3AngularDimension a:
+                    return new[] { a.CenterPoint, a.XLine1Point, a.XLine2Point, a.ArcPoint };
+                case DxfLineAngularDimension2 a:
+                    return new[] { a.ArcPoint, a.XLine1Start, a.XLine1End, a.XLine2Start, a.XLine2End };
+                case DxfArcDimension a:
+                    return new[] { a.CenterPoint, a.XLine1Point, a.XLine2Point, a.ArcPoint };
+                case DxfRadialDimensionLarge j:
+                    return new[] { j.Center, j.ChordPoint, j.OverrideCenter, j.JogPoint };
+                case DxfOrdinateDimension o:
+                    return new[] { o.Origin, o.DefiningPoint, o.LeaderEndPoint };
+                default:
+                    return new GeoPoint3[0];
+            }
+        }
+
+        /// <summary>
+        /// Puts back the heights a redrawn dimension's points had, and that of its words: a dimension at z 50 keeps group 10,
+        /// 11, 13 and 14 at z 50. Its block holds what it draws at z 0, the dimension placing it at the height of its words
+        /// (group 11), so a point on the Defpoints layer stands at the height of its point less that one, as AutoCAD 2021
+        /// writes them.
+        /// </summary>
+        private static void KeepHeights(DxfDimension dimension, double words, GeoPoint3[] before)
+        {
+            GeoPoint3[] now = RecordPoints(dimension);
+            GeoPoint3 At(int i) => new GeoPoint3(now[i].X, now[i].Y, before[i].Z);
+            bool moved = false;
+
+            for (int i = 0; i < before.Length; i++)
+            {
+                moved |= Math.Abs(now[i].Z - before[i].Z) > Tolerance.Default.EqualPoint;
+            }
+
+            if (moved)
+            {
+                switch (dimension)
+                {
+                    case DxfRotatedDimension r:
+                        r.DimLinePoint = At(0);
+                        break;
+                    case DxfAlignedDimension a:
+                        a.DimLinePoint = At(0);
+                        break;
+                    case DxfPoint3AngularDimension a:
+                        a.ArcPoint = At(3);
+                        break;
+                    case DxfLineAngularDimension2 a:
+                        a.ArcPoint = At(0);
+                        break;
+                    case DxfArcDimension a:
+                        a.ArcPoint = At(3);
+                        break;
+                }
+            }
+
+            if (Math.Abs(dimension.TextPosition.Z - words) > Tolerance.Default.EqualPoint)
+            {
+                bool standard = dimension.UsingDefaultTextPosition;
+                dimension.TextPosition = new GeoPoint3(dimension.TextPosition.X, dimension.TextPosition.Y, words);
+                dimension.UsingDefaultTextPosition = standard;
+            }
+
+            foreach (DxfDBPoint node in dimension.DimBlock.OfType<DxfDBPoint>().ToList())
+            {
+                GeoPoint3 at = node.Position;
+                double side = dimension.Normal.Z < 0.0 ? -1.0 : 1.0;
+
+                foreach (GeoPoint3 point in now.Select((p, i) => At(i)))
+                {
+                    // The block of a mirrored dimension holds x turned over, and the height with it.
+                    if (
+                        Math.Abs(at.X - side * point.X) <= Tolerance.Default.EqualPoint
+                        && Math.Abs(at.Y - point.Y) <= Tolerance.Default.EqualPoint
+                    )
+                    {
+                        node.Position = new GeoPoint3(at.X, at.Y, side * (point.Z - words));
+                        break;
+                    }
+                }
+            }
+        }
+
+        private static bool RedrawInPlane(
+            DxfDimension dimension,
+            DxfDatabase database,
+            HashSet<string> sharedPictures,
+            Action give
+        )
+        {
             DxfBlockTableRecord block = dimension.DimBlock;
 
             // A record that names no block at all, or a picture that is not there: the empty block it is given now stays
@@ -1344,7 +1569,7 @@ namespace OpenCAD2D
             return WordsWidth(
                 data,
                 Formatted(dimension, measured, DimensionPrefix(dimension)),
-                data.Dimtxt * scale,
+                WordsHeight(data, data.Dimtxt, scale),
                 out _
             );
         }

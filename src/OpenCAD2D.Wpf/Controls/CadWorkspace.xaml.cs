@@ -626,6 +626,13 @@ namespace OpenCAD2D.Wpf
         {
             Key key = e.Key == Key.System ? e.SystemKey : e.Key;
 
+            if (key == Key.Escape && _model.IsPickingFieldObject)
+            {
+                _model.CancelFieldPick();
+                e.Handled = true;
+                return;
+            }
+
             // Delete, Enter, the arrows and Ctrl+X, C and V of a palette's list are the list's.
             if (IsPaletteListKey(key, Modifiers))
             {
@@ -2877,23 +2884,18 @@ namespace OpenCAD2D.Wpf
             {
                 // Insert Field: the field's code goes in the box at the caret, as the words of a TEXT hold it while it is edited.
                 e.Handled = true;
-                _fieldDialogShown = true;
-
                 try
                 {
                     CadFieldRequest request = _model.NewFieldRequest();
-                    string code = _model.AskField(request);
-
-                    if (code != null)
+                    _model.AskFieldInEditor(request, code =>
                     {
                         int at = InPlaceTextBox.SelectionStart;
                         InPlaceTextBox.SelectedText = code;
                         InPlaceTextBox.CaretIndex = at + code.Length;
-                    }
+                    });
                 }
                 finally
                 {
-                    _fieldDialogShown = false;
                     InPlaceTextBox.Focus();
                 }
             }
@@ -2945,9 +2947,6 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        // Whether the Field dialog is open over the edit box: the box losing the keyboard to it does not end the edit.
-        private bool _fieldDialogShown;
-
         /// <summary>The edit box losing the keyboard to another part of the window ends the edit with its words, as a click outside it does.</summary>
         private void OnInPlaceLostFocus(object sender, KeyboardFocusChangedEventArgs e)
         {
@@ -2955,7 +2954,8 @@ namespace OpenCAD2D.Wpf
                 _model != null
                 && _model.IsTextEditShown
                 && InPlaceTextBox.IsVisible
-                && !_fieldDialogShown
+                && !_model.IsFieldDialogShown
+                && !_model.IsPickingFieldObject
                 && !InPlaceTextBox.IsKeyboardFocusWithin
                 && e.NewFocus is UIElement
             )
@@ -2979,6 +2979,18 @@ namespace OpenCAD2D.Wpf
             }
 
             _model.CloseDynamicInputMenu();
+
+            // The click that names the object of a field asked for in the editor picks it, and the editor stays.
+            if (_model.IsPickingFieldObject)
+            {
+                if (_model.PickFieldObject(CanvasView.ObjectUnder(e)) && _model.IsTextEditShown)
+                {
+                    InPlaceTextBox.Focus();
+                }
+
+                e.Handled = true;
+                return;
+            }
 
             if (_model.IsTextEditShown)
             {

@@ -33,7 +33,9 @@ namespace OpenCAD2D
         internal static List<string> StatusLines(CadCommandContext c)
         {
             DxfDatabase database = c.Database;
-            CadSpace space = c.Document.CurrentSpace;
+            // Through a viewport the space is model space, the layout still the one shown, as AutoCAD 2021 reports them.
+            CadSpace space = c.Document.WorkingSpace;
+            CadSpace shownSpace = c.Document.CurrentSpace;
             string kind = space.IsModel ? "Model" : "Paper";
             var lines = new List<string>();
             int objects = 0;
@@ -101,7 +103,7 @@ namespace OpenCAD2D
             lines.Add("Grid spacing is".PadRight(23) + StatusCorner(c, new GeoPoint2(grid[0], grid[1])));
             lines.Add(string.Empty);
             lines.Add("Current space:".PadRight(22) + (space.IsModel ? "Model space" : "Paper space"));
-            lines.Add("Current layout:".PadRight(22) + (space.IsModel ? "Model" : space.Name));
+            lines.Add("Current layout:".PadRight(22) + (shownSpace.IsModel ? "Model" : shownSpace.Name));
             lines.Add("Current layer:".PadRight(22) + "\"" + database.Clayer + "\"");
             lines.Add("Current color:".PadRight(22) + ColorWords(database, database.Cecolor));
             lines.Add("Current linetype:".PadRight(22) + LinetypeWords(database, database.Celtype));

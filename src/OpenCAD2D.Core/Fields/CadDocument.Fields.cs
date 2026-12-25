@@ -13,6 +13,33 @@ namespace OpenCAD2D
         public bool FieldDisplay { get; internal set; } = true;
 
         /// <summary>
+        /// The file the drawing had before the save that is working its fields out under the new name, whose size Filesize shows,
+        /// as AutoCAD 2021's SAVEAS leaves it in the drawing; null out of such a save.
+        /// </summary>
+        internal string FileSizedBy { get; private set; }
+
+        /// <summary>
+        /// Works the fields out for a save to <paramref name="path"/> with the drawing named by it, so that Filename and DWGNAME are
+        /// the new file's in the drawing and in the file written, as after AutoCAD's SAVEAS; the drawing's name is put back.
+        /// </summary>
+        private void UpdateFieldsFor(string path, Func<string, string> variable, IList<Action> undo)
+        {
+            string name = FileName;
+            FileSizedBy = name ?? string.Empty;
+            FileName = path;
+
+            try
+            {
+                UpdateFields(CadFieldContexts.Save, variable, undo);
+            }
+            finally
+            {
+                FileName = name;
+                FileSizedBy = null;
+            }
+        }
+
+        /// <summary>
         /// Gets or sets what a system variable holds as text for the live command session attached to the drawing (set when a
         /// <see cref="CadCommandSession"/> is created, and by the window and MCP hosts), which a save evaluates fields with where
         /// the caller gives none (a save from a command gives its own session's): a DIESEL <c>$(getvar,cdate)</c> or

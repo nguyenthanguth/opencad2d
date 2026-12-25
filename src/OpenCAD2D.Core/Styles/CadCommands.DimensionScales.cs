@@ -367,6 +367,7 @@ namespace OpenCAD2D
 
             DxfDimStyleTableRecord data = dimension.GetDimstyleData();
             data.Dimscale = ratio;
+            DrawnAnnotative(data);
             return Picture(dimension, data, data.Dimtxt);
         }
 

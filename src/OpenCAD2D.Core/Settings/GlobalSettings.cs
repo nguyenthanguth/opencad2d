@@ -820,8 +820,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets or sets the height of the text of a new model drawing on paper, in millimetres: the <c>$TEXTSIZE</c> of a new
-        /// drawing made from the built-in metric template, from which TEXT and MTEXT start, and the height the dimensions DIM*
-        /// make are written with: 2.5 by default. A drawing already open keeps its own TEXTSIZE.
+        /// drawing made from the built-in metric template, from which TEXT and MTEXT start, and the DIMTXT of its current
+        /// dimension style: 2.5 by default. A drawing already open keeps its own TEXTSIZE and DIMTXT.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not above 0 and up to 100.</exception>
         public double TextHeight
