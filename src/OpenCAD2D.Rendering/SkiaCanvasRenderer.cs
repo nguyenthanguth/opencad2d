@@ -6847,7 +6847,9 @@ namespace OpenCAD2D.Wpf
 
                 if (fromFile != null)
                 {
-                    if (fromFile.IsBold != bold || fromFile.IsItalic != italic)
+                    // The file is restyled only where a look is asked that it has not: seguisb.ttf, bolder than a style
+                    // that asks for no bold, is drawn as it is, not as its family's regular face.
+                    if ((bold && !fromFile.IsBold) || (italic && !fromFile.IsItalic))
                     {
                         SKTypeface styled = SKFontManager.Default.MatchFamily(fromFile.FamilyName, style);
 

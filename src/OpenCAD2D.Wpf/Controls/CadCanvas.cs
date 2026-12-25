@@ -488,6 +488,7 @@ namespace OpenCAD2D.Wpf
 
             // The pictures of images are decoded off the window's thread; the canvas draws again as each is ready.
             _renderer.LazyImages = true;
+            _pictureDecoded = ListenWeakly(new WeakReference<CadCanvas>(this));
             Loaded += (s, e) =>
             {
                 if (_disposed)
@@ -496,8 +497,8 @@ namespace OpenCAD2D.Wpf
                 }
 
                 _unloaded = false;
-                CadImageCache.Decoded -= OnPictureDecoded;
-                CadImageCache.Decoded += OnPictureDecoded;
+                CadImageCache.Decoded -= _pictureDecoded;
+                CadImageCache.Decoded += _pictureDecoded;
                 AttachDocument(Document);
                 AttachSession(Session);
                 RequestRender();
@@ -505,7 +506,7 @@ namespace OpenCAD2D.Wpf
             Unloaded += (s, e) =>
             {
                 _unloaded = true;
-                CadImageCache.Decoded -= OnPictureDecoded;
+                CadImageCache.Decoded -= _pictureDecoded;
                 DetachDocument(Document);
                 DetachSession(Session);
                 _renderQueued = false;
@@ -2065,6 +2066,25 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        // The event is static: a canvas held by it directly stays for good where its Unloaded never fires, as of a window ended
+        // without being closed. The handler holds it weakly and takes itself off once the canvas is gone.
+        private static EventHandler ListenWeakly(WeakReference<CadCanvas> canvas)
+        {
+            EventHandler handler = null;
+            handler = (sender, e) =>
+            {
+                if (canvas.TryGetTarget(out CadCanvas listening))
+                {
+                    listening.OnPictureDecoded(sender, e);
+                }
+                else
+                {
+                    CadImageCache.Decoded -= handler;
+                }
+            };
+            return handler;
+        }
+
         /// <summary>A picture decoded on a worker thread: the canvas draws again on its own thread.</summary>
         private void OnPictureDecoded(object sender, EventArgs e)
         {
@@ -2088,7 +2108,7 @@ namespace OpenCAD2D.Wpf
         public void Dispose()
         {
             _disposed = true;
-            CadImageCache.Decoded -= OnPictureDecoded;
+            CadImageCache.Decoded -= _pictureDecoded;
             DetachDocument(Document);
             DetachSession(Session);
             _ghost.Follow(null);
@@ -2880,6 +2900,7 @@ namespace OpenCAD2D.Wpf
             return freezable;
         }
 
+        private readonly EventHandler _pictureDecoded;
         private bool _unloaded;
 
         private void AttachDocument(CadDocument document)

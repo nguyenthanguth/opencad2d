@@ -172,6 +172,9 @@ namespace OpenCAD2D
             internal readonly List<Row> Rows = new List<Row>();
             internal string Failure;
 
+            // The lines a distance of nought between their own ends makes a point of, which AutoCAD 2021 does.
+            internal readonly HashSet<string> Collapsed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             // Where the origin of the numbers is taken to be, so that objects far from the drawing's own are solved where the rounding of
             // their coordinates is no larger than at the origin: the numbers of an object are put there and given back at the end.
             internal double ShiftX;
@@ -452,7 +455,10 @@ namespace OpenCAD2D
                 switch (shape.Kind)
                 {
                     case CadShapeKind.Line:
-                        if (Math.Abs(x[a + 2] - x[a]) + Math.Abs(x[a + 3] - x[a + 1]) < 1E-7)
+                        if (
+                            Math.Abs(x[a + 2] - x[a]) + Math.Abs(x[a + 3] - x[a + 1]) < 1E-7
+                            && !problem.Collapsed.Contains(handle)
+                        )
                         {
                             return "Constraints cannot be satisfied.";
                         }
@@ -1485,6 +1491,29 @@ namespace OpenCAD2D
                     // AutoCAD 2021 takes -5 for a distance between two points: 5 long to the side it was, d1=-5.
                     CadDimKind kind = c.Kind;
                     double length = Math.Abs(target);
+
+                    if (
+                        length == 0.0
+                        && string.Equals(refs[0].Handle, refs[1].Handle, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        problem.Collapsed.Add(refs[0].Handle);
+                    }
+
+                    // A line that is a point has no direction of its own: given a length again, AutoCAD 2021 lays it along X.
+                    if (
+                        kind == CadDimKind.Aligned
+                        && length > 0.0
+                        && p.B < 0
+                        && q.B < 0
+                        && string.Equals(refs[0].Handle, refs[1].Handle, StringComparison.OrdinalIgnoreCase)
+                        && Math.Abs(problem.X[q.A] - problem.X[p.A]) + Math.Abs(problem.X[q.A + 1] - problem.X[p.A + 1])
+                            < 1E-7
+                    )
+                    {
+                        problem.X[q.A] = problem.X[p.A] + length;
+                    }
+
                     AddRow(problem, VarsOf(p, q), v =>
                     {
                         switch (kind)
@@ -1585,7 +1614,10 @@ namespace OpenCAD2D
                     }
 
                     double factor = c.Kind == CadDimKind.Diameter ? 2.0 : 1.0;
-                    AddRow(problem, new[] { r.R }, v => factor * v[r.R] - target);
+
+                    // AutoCAD 2021 takes -5 for a radius: 5, rad1=-5, as for a distance.
+                    double size = Math.Abs(target);
+                    AddRow(problem, new[] { r.R }, v => factor * v[r.R] - size);
                     return true;
                 }
             }

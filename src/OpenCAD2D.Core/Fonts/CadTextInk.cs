@@ -53,6 +53,9 @@ namespace OpenCAD2D
         private static readonly Dictionary<string, DxfTrueTypeFont> Files = new Dictionary<string, DxfTrueTypeFont>(
             StringComparer.OrdinalIgnoreCase
         );
+        private static readonly Dictionary<string, byte[]> Contents = new Dictionary<string, byte[]>(
+            StringComparer.OrdinalIgnoreCase
+        );
 
         private readonly CadFontFace _face;
         private readonly bool _bold;
@@ -568,7 +571,8 @@ namespace OpenCAD2D
                 return null;
             }
 
-            string key = path + "|" + length + "|" + ticks + "|" + index;
+            string file = path + "|" + length + "|" + ticks;
+            string key = file + "|" + index;
 
             lock (Files)
             {
@@ -576,7 +580,14 @@ namespace OpenCAD2D
                 {
                     try
                     {
-                        font = DxfTrueTypeFont.Read(File.ReadAllBytes(path), index);
+                        // The faces of a collection share the file's bytes, which each font keeps: msgothic.ttc is 9 MB.
+                        if (!Contents.TryGetValue(file, out byte[] contents))
+                        {
+                            contents = File.ReadAllBytes(path);
+                            Contents[file] = contents;
+                        }
+
+                        font = DxfTrueTypeFont.Read(contents, index);
                     }
                     catch (Exception exception)
                         when (exception is IOException || exception is UnauthorizedAccessException)
@@ -595,6 +606,7 @@ namespace OpenCAD2D
                     if (Files.Count >= MostFiles)
                     {
                         Files.Clear();
+                        Contents.Clear();
                     }
 
                     Files[key] = font;

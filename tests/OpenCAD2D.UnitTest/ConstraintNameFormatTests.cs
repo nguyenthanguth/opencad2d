@@ -48,6 +48,37 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
+        // AutoCAD 2021 writes the words of every constraint again when LUNITS, LUPREC, AUNITS or AUPREC changes, DIMZIN as it
+        // then is; DIMZIN changed alone leaves them as they were.
+        [Fact]
+        public void TheWords_FollowTheUnitsAndPrecisionWhenTheyChange_AndUndoTakesThemBack()
+        {
+            CadDocument document = Blank();
+            document.Database.Luprec = 4;
+            document.Database.Dimzin = 0;
+            CadCommandSession session = Start(document, "CONSTRAINTNAMEFORMAT", "2");
+            Run(session, "LINE", P(0, 0), P(50.5, 0), Enter, "DCHORIZONTAL", P(0, 0), P(50.5, 0), P(25, -10), Enter);
+            string Words() => DimensionOf(document).DimensionText;
+            Assert.Equal("d1=50.5000", Words());
+
+            Run(Session(document), "LUPREC", "2");
+            Assert.Equal("d1=50.50", Words());
+
+            Run(Session(document), "DIMZIN", "8");
+            Assert.Equal("d1=50.50", Words());
+
+            Run(Session(document), "LUPREC", "3");
+            Assert.Equal("d1=50.5", Words());
+
+            Run(Session(document), "LUNITS", "4");
+            Assert.Equal("d1=4'-2 1/2\"", Words());
+
+            Assert.True(document.Undo());
+            Assert.Equal("d1=50.5", Words());
+            Assert.True(document.Redo());
+            Assert.Equal("d1=4'-2 1/2\"", Words());
+        }
+
         [Theory]
         // AutoCAD 2021 writes an angle constraint's value as angtos does, DIMZIN and all: 30 at AUPREC 2, and 0.52 radians
         // without its leading zero where DIMZIN has bit 4.

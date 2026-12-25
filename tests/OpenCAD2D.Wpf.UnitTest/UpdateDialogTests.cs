@@ -1826,6 +1826,24 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void TheCentreKeeper_CentresAWindowThatGrewWhileItsOwnerWasMinimised_WhenTheOwnerComesBack()
+        {
+            var work = new Rect(0, 0, 1600, 920);
+            var keeper = new CadDialogFit.CentreKeeper();
+            keeper.OnLoaded(540, 380.5);
+            Assert.Null(keeper.OnOwnerRestored(work, WindowState.Maximized, work));
+
+            Assert.Null(keeper.OnSizeChanged(new Size(520, 600), work, WindowState.Minimized, work));
+            Assert.Null(keeper.OnOwnerRestored(work, WindowState.Minimized, work));
+
+            Rect placed = keeper.OnOwnerRestored(work, WindowState.Maximized, work).Value;
+            Assert.Equal(160, placed.Top, 1);
+
+            // Once only: the next restore with no change of size leaves it.
+            Assert.Null(keeper.OnOwnerRestored(work, WindowState.Maximized, work));
+        }
+
+        [Fact]
         public void TheCentreKeeper_IgnoresTheMovesItMakesWhilePlacing_AndAMinimisedOwnerLeavesTheWindowWhereItIs()
         {
             var work = new Rect(0, 0, 1600, 920);

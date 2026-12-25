@@ -182,6 +182,7 @@ namespace OpenCAD2D
 
             c.OpenUndoStep();
             int moved = 0;
+            var untied = new List<string>();
             CadEditResult result = c.Apply(planned, s =>
             {
                 moved = 0;
@@ -207,6 +208,9 @@ namespace OpenCAD2D
 
                 if (toMove.Count > 0)
                 {
+                    // Associative arrays are scaled with their items as SCALE scales them, as AutoCAD 2021's CHSPACE does.
+                    CadArrays.Transformed(s, toMove, transform);
+                    untied = CadDimAssociation.UntieParted(s, toMove);
                     target.Block.AssumeOwnershipOf(toMove);
 
                     foreach (DxfEntity entity in toMove)
@@ -238,6 +242,11 @@ namespace OpenCAD2D
                         + " to maintain visual"
                 );
                 c.Write("appearance.");
+            }
+
+            foreach (string notice in untied)
+            {
+                c.Write(notice);
             }
 
             document.WorkThrough(fromModel ? null : viewport.Handle, c.Command.Name);

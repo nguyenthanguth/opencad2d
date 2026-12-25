@@ -837,6 +837,43 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(numbers, found);
         }
 
+        // The app wrote that nought into drawings of R2010 until the arrays were written without it; AutoCAD 2021 discards such a
+        // drawing, so it is taken out when the drawing is opened.
+        [Theory]
+        [InlineData("ellipse", 4)]
+        [InlineData("polyline from below", 6)]
+        public void ACurveWithTheNoughtOfR2013InADrawingOfR2010_HasItTakenOutWhenOpened(string kind, int numbers)
+        {
+            CadDocument document = OnCurve(kind, "AC1024");
+            List<string> lines = document.Database.ToText().Replace("\r", string.Empty).Split('\n').ToList();
+            int at = lines.LastIndexOf("ACDBASSOCEDGEACTIONPARAM");
+
+            // The nought after the last of the reals: of the ellipse's four, or of each arc's three in the chain.
+            int reals = 0;
+
+            for (int i = at + 1; lines[i].Trim() != "0"; i += 2)
+            {
+                if (lines[i].Trim() == "40" && ++reals % (kind == "ellipse" ? 4 : 3) == 0)
+                {
+                    lines.InsertRange(i + 2, new[] { " 40", "0.0" });
+                    i += 2;
+                }
+            }
+
+            byte[] bytes = Encoding.UTF8.GetBytes(string.Join("\r\n", lines));
+            CadDocument read = CadDocument.Open(new MemoryStream(bytes), "old.dxf");
+
+            List<string> saved = read.Database.ToText().Replace("\r", string.Empty).Split('\n').ToList();
+            int found = 0;
+
+            for (int i = saved.LastIndexOf("ACDBASSOCEDGEACTIONPARAM") + 1; saved[i].Trim() != "0"; i += 2)
+            {
+                found += saved[i].Trim() == "40" ? 1 : 0;
+            }
+
+            Assert.Equal(numbers, found);
+        }
+
         [Fact]
         public void APathOfTwoArraysErased_BothStay_AndOopsBringsTheLineBackUntied()
         {

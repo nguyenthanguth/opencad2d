@@ -611,6 +611,7 @@ namespace OpenCAD2D
                     HashSet<string> closedPolylinesBefore = CadHatchAssociation.CaptureClosedPolylines(this, planned);
                     // Read before the edit: a text it erases is no longer found to read.
                     CadTextBorders.HandlesOf(Database);
+                    (int, int, int, int) units = CadConstraints.WordUnits(Database);
                     apply(scope);
 
                     // A framed text of a drawing older than R2018 changed takes its border polyline out with it.
@@ -634,6 +635,12 @@ namespace OpenCAD2D
                     // The associative dimensions tied to what the edit changed follow it, in the same step.
                     List<CadEditRecord> followed = CadDimAssociation.Follow(this, planned, seen, notices);
                     followed.AddRange(solved);
+
+                    // The words of constraints are written in the drawing's units.
+                    if (!units.Equals(CadConstraints.WordUnits(Database)))
+                    {
+                        followed.AddRange(CadConstraints.Restate(this));
+                    }
 
                     // A center mark or center line follows the circle or the lines it is drawn from.
                     followed.AddRange(CadCenterMarks.Follow(this, planned, seen));
@@ -923,6 +930,7 @@ namespace OpenCAD2D
                 MoveUcs(dropped, true);
                 MoveSpaceAndViewport(dropped, true);
                 MoveViews(dropped, true);
+                CadHatchAssociation.NoteRedefined(this, dropped, -1);
                 _groupRecords.RemoveRange(kept, _groupRecords.Count - kept);
             }
 
@@ -1266,6 +1274,7 @@ namespace OpenCAD2D
             _realTimeViewStep = null;
             IReadOnlyList<CadEditRecord> records = RecordsOf(undone);
             Move(undone, records, true);
+            CadHatchAssociation.NoteRedefined(this, records, -1);
             Announce(CadChangeKind.Undo, undone[0].Name, records);
             return true;
         }
@@ -1297,6 +1306,7 @@ namespace OpenCAD2D
             _realTimeViewStep = null;
             IReadOnlyList<CadEditRecord> records = RecordsOf(redone);
             Move(redone, records, false);
+            CadHatchAssociation.NoteRedefined(this, records, 1);
             Announce(CadChangeKind.Redo, redone[0].Name, records);
             return true;
         }

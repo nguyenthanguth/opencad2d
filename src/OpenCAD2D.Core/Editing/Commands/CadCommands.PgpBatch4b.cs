@@ -752,7 +752,8 @@ namespace OpenCAD2D
                         s.Database.BlockTable.Add(made);
                         CopyBlockProperties(step.Item2, made);
                         var had = new SymbolNames(s.Database);
-                        step.Item3.WblockCloneObjects(new List<DxfEntity>(step.Item2), made);
+                        // With the constraints of the block and the parameters they read, as AutoCAD 2021's XBIND brings them.
+                        step.Item3.CloneWithConstraints(new List<DxfEntity>(step.Item2), made, null, out _);
                         BindSymbolsUsedBy(
                             s.Database,
                             made,
