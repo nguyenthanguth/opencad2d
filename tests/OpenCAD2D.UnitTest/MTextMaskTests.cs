@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -43,6 +44,49 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = CadDocument.From(db);
             document.Fonts = new CadFonts(null, CadFonts.BuiltInName, null);
             return document;
+        }
+
+        /// <summary>
+        /// The mask of an MTEXT edited in a drawing that is shown: a colour of its own, the layer's as the editor gives it, and
+        /// by block the drawing's white. By layer and by block come from the file, as AutoCAD writes them (63 of 256 and 0).
+        /// </summary>
+        [Theory]
+        [InlineData(5, 0x0000FF)]
+        [InlineData(256, 0x336699)]
+        [InlineData(0, 0xFFFFFF)]
+        public void TheEditor_DrawsTheMaskInItsColour(int index, int expected)
+        {
+            CadDocument plain = Plain(DxfAttachmentPoint.TopLeft, 0.0, 0.0, 1.5, false);
+            plain.Database.ModelSpace.OfType<DxfMText>().Single().BackgroundFillColor = DxfColor.FromColorIndex(
+                DxfColorMethod.ByAci,
+                5
+            );
+            string text = plain.Database.ToText().Replace("\r\n", "\n");
+            string patched = Regex.Replace(
+                text,
+                "(\\n *63\\n) *5\\n",
+                "${1}" + index.ToString(CultureInfo.InvariantCulture) + "\n"
+            );
+            Assert.True(index == 5 || patched != text);
+            CadDocument document = CadDocument.From(DxfDatabase.Parse(patched));
+            document.Fonts = new CadFonts(null, CadFonts.BuiltInName, null);
+            document.GetDisplay(document.ModelSpace);
+            DxfMText mtext = document.Database.ModelSpace.OfType<DxfMText>().Single();
+            var edit = new CadInPlaceEdit(
+                CadInPlaceKind.MText,
+                mtext.Handle,
+                mtext.Contents,
+                new GeoPoint2(0, 0),
+                mtext.TextHeight,
+                0.0,
+                mtext.Width,
+                mtext.TextStyleName,
+                (int)mtext.Attachment
+            );
+            var layout = new CadMTextEditorLayout(document, edit);
+            layout.Update(new CadMTextEditor(mtext.Contents, 10.0), 1, 1.0, 0xFF0000, 0x336699);
+
+            Assert.Equal(expected, layout.Parts.OfType<DisplayFill2>().Single().Style.Rgb);
         }
 
         private static void Mask(DxfMText mtext, double scale, bool frame)
