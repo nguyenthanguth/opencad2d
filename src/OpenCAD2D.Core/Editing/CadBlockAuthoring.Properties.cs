@@ -530,6 +530,7 @@ namespace OpenCAD2D
                     }
 
                     RowsOf(element).First(r => r.Label == label).Apply(element, text ?? string.Empty);
+                    CadConstraints.RedrawDimensions(document, editor.Space.Block);
                 }
             );
         }

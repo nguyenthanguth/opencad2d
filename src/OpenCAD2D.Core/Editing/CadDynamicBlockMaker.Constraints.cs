@@ -408,6 +408,11 @@ namespace OpenCAD2D
             {
                 Guarded(u.Where, entities, () =>
                 {
+                    if (CadParameters.TakenByAttribute(block, u.Name))
+                    {
+                        throw new ArgumentException("A parameter with that name already exists in the block.");
+                    }
+
                     DxfBlockUserParameter made = block.AddUserParameter(u.Name, u.Type, u.Value, u.Description);
 
                     if (!u.Show)
@@ -562,14 +567,23 @@ namespace OpenCAD2D
             }
 
             CheckKeys(change, where, "op", "name", "rename", "value", "expression", "description", "showProperties");
+            string newName = change.ContainsKey("rename") ? Line(change, "rename", where, "the new name") : user.Name;
+
+            if (newName != user.Name && CadParameters.TakenByAttribute(block, newName))
+            {
+                throw new ArgumentException("A parameter with that name already exists in the block.");
+            }
+
             DxfBlockUserParameter set = block.SetUserParameter(
                 user,
-                change.ContainsKey("rename") ? Line(change, "rename", where, "the new name") : user.Name,
+                newName,
                 change.GetString("description") ?? user.Description,
                 Given(change, "expression", where)
                     ?? Given(change, "value", where)
                     ?? (
+                        // A constant has no expression to keep, and a text none but its value.
                         user.Type == DxfUserParameterType.Text
+                        || user.Expression.Length == 0
                             ? Convert.ToString(user.Value, CultureInfo.InvariantCulture)
                             : user.Expression
                     )

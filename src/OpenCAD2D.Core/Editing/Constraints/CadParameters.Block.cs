@@ -116,7 +116,7 @@ namespace OpenCAD2D
                     throw new InvalidOperationException(CadBlockAuthoring.Readable(exception), exception);
                 }
 
-                CadConstraints.RefreshDimensions(CadConstraints.Open(document, document.WorkingSpace));
+                CadConstraints.RedrawDimensions(document, document.WorkingSpace.Block);
             });
         }
 

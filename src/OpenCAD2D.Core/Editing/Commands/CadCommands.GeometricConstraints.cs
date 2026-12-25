@@ -90,15 +90,9 @@ namespace OpenCAD2D
             string handle = c.Input.Handles[0];
             DxfEntity entity = c.Document.FindEntity(handle);
 
-            if (entity != null)
+            if (entity != null && RefusedAsLocked(c, entity))
             {
-                Func<string, bool> held = c.Document.RefEditLockTest();
-
-                if (CadLayerEditor.IsLocked(c.Database, entity.Layer) || (held != null && held(handle)))
-                {
-                    c.Write("Object is on a locked layer and cannot be constrained.");
-                    return false;
-                }
+                return false;
             }
 
             if (entity == null || !work.Take(entity.Handle))
@@ -128,6 +122,20 @@ namespace OpenCAD2D
                 ? CadConstraintShapes.NearestPart(parts, at.Value)
                 : parts[0];
             reference = new CadRef(entity.Handle, segment, best.Key);
+            return true;
+        }
+
+        // Whether what was picked may not be constrained for its layer or a reference edited in place, said where it is so.
+        private static bool RefusedAsLocked(CadCommandContext c, DxfEntity entity)
+        {
+            Func<string, bool> held = c.Document.RefEditLockTest();
+
+            if (!CadLayerEditor.IsLocked(c.Database, entity.Layer) && (held == null || !held(entity.Handle)))
+            {
+                return false;
+            }
+
+            c.Write("Object is on a locked layer and cannot be constrained.");
             return true;
         }
 

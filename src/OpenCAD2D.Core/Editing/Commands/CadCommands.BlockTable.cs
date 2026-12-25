@@ -145,6 +145,7 @@ namespace OpenCAD2D
                 || CadParameters
                     .Rows(c.Document)
                     .Any(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase))
+                || CadParameters.TakenByAttribute(c.Space.Block, name)
             )
             {
                 throw new ArgumentException("Parameter with the new name already exists.");

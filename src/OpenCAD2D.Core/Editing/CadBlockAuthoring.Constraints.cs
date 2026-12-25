@@ -49,7 +49,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The library's reference to what a constraint pick names: an object whole, a segment or a vertex of a polyline, an end,
-        /// the middle of a line or an arc, the centre of an arc or a circle. Throws, in words, for what cannot be written yet.
+        /// the middle of a line, an arc or a polyline's segment, the centre of an arc, a circle or a polyline's arc segment.
         /// </summary>
         internal static DxfConstraintReference ReferenceOf(DxfEntity entity, CadRef reference)
         {
@@ -66,10 +66,10 @@ namespace OpenCAD2D
                             polyline,
                             (reference.Segment + 1) % polyline.NumberOfVertices
                         );
+                    case CadPart.Mid:
+                        return DxfConstraintReference.MiddleOf(polyline, reference.Segment);
                     default:
-                        throw new ArgumentException(
-                            "A constraint parameter cannot be put on the middle or the centre of a polyline segment yet."
-                        );
+                        return DxfConstraintReference.CentreOf(polyline, reference.Segment);
                 }
             }
 

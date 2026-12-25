@@ -4,6 +4,26 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** BCPARAMETER and -BCPARAMETER convert dimensional constraints into constraint parameters (`Select dimensional
+constraints to convert:`), with their names, values and one grip, and take the middle of an arc and the middle or the
+centre of a polyline's segment as points.
+
+**NEW.** In the Block Editor a dimensional constraint made before the block had parameters takes a new value or name from
+-PARAMETERS and the Parameters Manager, and their Delete, ERASE or DELCONSTRAINT takes it out.
+
+**FIXED.** A distance constraint given a negative value keeps its side, as AutoCAD 2021: `d1` of a line from (0, 0) to
+(100, 0) set to -5 ends at (5, 0) and reads `d1=-5`. It turned the line the other way.
+
+**FIXED.** `edit_dynamic_block` and `make_dynamic_block` draw the constraint dimensions again after they move the
+geometry, and `edit_dynamic_block` renames a user parameter of a constant value (it was refused) without giving it the
+tag of an attribute of the block.
+
+**FIXED.** A name or a value BCPARAMETER refuses is asked again instead of ending the command and losing the picks, and a
+user parameter no longer takes the name of an attribute of the block.
+
+**CHANGED.** After an edit in the Block Editor the block is solved by GeometryHelper's `SolveConstraints`, which replaces
+the copy of it the app held.
+
 **FIXED.** A user parameter changed in BEDIT (`-PARAMETERS Edit`, the Parameters Manager, LISP) or renamed moves what it
 drives and rewrites the constraint dimensions: a line of 56 given `wide=64` is 64 long and reads `64`. It stayed 56, and a
 block with no constraint parameter refused the change.
@@ -25,6 +45,25 @@ index colour.
 
 **FIXED.** A table copied by SCALE with Copy, or exploded out of a scaled path array, has its margins scaled as SCALE scales
 them: 3 by 2 is 6, it stayed 3.
+
+**FIXED.** A table's rows and columns are sized by the margins each cell is drawn with, so that a kind of row whose table
+style gives it margins of its own (data rows of 2.5 by 4 under a title of 1 by 0.8) is as high as AutoCAD 2021 draws it.
+
+**FIXED.** NCOPY of a table out of an insert scales its words as its rows are scaled and leaves its margins, as AutoCAD
+2021: out of an insert at 1 by 3 a title of 6 is 18, it stayed 6. A row its words no longer fit is raised.
+
+**FIXED.** A word too long for its cell, broken between its letters, raises its row as AutoCAD 2021 does (40 M's 4.5 high
+in a column of 30 with margins of 1.5 make a row of 60, it stayed 9), and words turned a quarter in their cell no longer
+raise it when the table is edited. The editor of a cell is as wide as the cell less the cell's own margins.
+
+**FIXED.** With the GeometryHelper of this release, more of what AutoCAD 2021 does is done:
+
+- INSERT of a file with `*` keeps the drawing's value of a user variable of the same name and brings the other value under
+  a name of its own (`wide` as `wide1`), with no message, as AutoCAD.
+- A dynamic block brought into a drawing of AutoCAD 2000 to 2007 stays dynamic, where it came as a static copy.
+- A leader tied to an object stays tied to it when the two are pasted from the clipboard, at the new place, or made into a
+  block or written by WBLOCK.
+- 2D constraints on ellipses are kept in a DWG.
 
 **FIXED.** A table that nothing was edited in comes back from REFEDIT of a scaled reference with the text heights it took
 from its style, not with heights of its own.
@@ -97,7 +136,7 @@ read from a drawing older than R2010) and a table's block reference groups, as A
 **FIXED.** REFEDIT of a block keeps its associative arrays, dimensions and hatches tied while it is edited and after it is saved: an array in the working set was a plain block reference, and a dimension or hatch of the block was left tied to nothing by a save.
 
 **FIXED.** In a drawing opened from a DXF of AutoCAD 2000, the mask behind an MTEXT is set off in Properties, and MATCHPROP
-changes or takes it off too. That drawing gives a text without a mask no new one: Properties, TEXTEDIT and MTEXT say so.
+changes or takes it off too, and gives a text without one a new one, as Properties, TEXTEDIT and MTEXT do.
 A layout of a template or of another drawing, with a layer's colour, transparency or plot style set for a viewport, is now
 copied into a drawing that cannot keep it: the colour as the nearest of the index, the transparency (none in AutoCAD 2000)
 and the plot style (none in a drawing plotted by colour) left out.

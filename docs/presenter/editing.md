@@ -2737,7 +2737,10 @@ is written and drawn in about 50 ms.
 A table style keeps the true colours and book colours it has through every change that does not give another colour, and
 keeps the margins its kinds of rows have of their own unless the margins are changed. A cell's fill and borders take a true
 colour. A drawing of AutoCAD 2000 has no true colours: one typed or pasted there becomes the nearest colour of the index. A
-table copied by SCALE with Copy has its margins scaled, as SCALE scales them: margins of 3 are 6 at a factor of 2.
+table copied by SCALE with Copy has its margins scaled, as SCALE scales them: margins of 3 are 6 at a factor of 2. Rows and
+columns are sized by the margins each cell is drawn with, so a table style whose data rows have margins of their own (2.5 by
+4 under a title of 1 by 0.8) makes a data row of one line of 4.5 high 14, where the style's own margins would make 7.6. A row is raised for a word too long for its cell, broken
+between its letters, and not for words turned a quarter, which run up or down their cell.
 
 TABLEEXPORT (Export of a table's right-click menu) asks `Select a table:` (asked again, `Object selected is not a table.`,
 for any other object), then the file, by the window's Export Data dialog of Comma Delimited (*.csv) or, with FILEDIA 0 or
@@ -3537,6 +3540,14 @@ constraint of the block with a name, grips and a value set, which is a property 
 (`Specify first constraint point or [Object] <Object>:`), the circle or the arc, or the two lines of an angle
 (`[3Point]` takes its vertex and ends), the dimension line location, `Enter number of grips [0/1/2] <1>:` and
 `Enter value or name and value <d1=100>:`. Linear takes horizontal or vertical from where the dimension line stands.
+A point is an end of a line, an arc or a segment of a polyline, the middle of a line, an arc or a segment, or the centre
+of an arc, a circle or an arc segment. A name or a value that is refused (`12cm`, a name in use) is told and asked again,
+the points and the location kept; a refusal of the value offered ends the command, and so does one of the points (the
+constraints fix their distance already).
+`Convert` asks `Select dimensional constraints to convert:` and makes a parameter of one grip of each constraint picked,
+with its name, value or expression and description, its dimension gone, all in one undo step: `Wide=100` and `rad1=10`
+converted answer `2 dimensional constraints converted.`; one the library cannot convert is named and left as it is. In a
+block with none it says `0 dimensional constraints converted.` and asks nothing.
 A value typed other than the one measured moves the block's geometry, held by its geometric constraints: a plate of
 100 by 50 whose sides are held level and upright, given `Width=150` on its lower side, is 150 wide. The name,
 description, grips, expression and value set are set in Properties; the Parameters Manager lists them, and
@@ -3552,10 +3563,14 @@ an edit in place (REFEDIT) saved by REFCLOSE. -BLOCK over the name of a dynamic 
 The geometric constraint commands (GCHORIZONTAL and the rest) and DELCONSTRAINT work in a block that has parameters too,
 and move the objects that stand off a new constraint; Smooth cannot be added there. Once a block has parameters, the
 dimensional constraint commands (DCLINEAR and the others) are refused in it: use BCPARAMETER. A dimensional constraint
-made before the first parameter stays, and its value is no longer changed.
-Not yet: Convert (`0 dimensional constraints converted.`), an aligned parameter of a point and a line or of two
-lines, the middle of an arc (it cannot be picked; MCP takes it), the middle or the centre of a polyline segment, and a grip at
-the base point (two grips are kept in the file).
+made before the first parameter stays: -PARAMETERS and the Parameters Manager give it a new value or name (`Wide` set to
+140 moves the side and draws `Wide=140`), the Parameters Manager's Delete, -PARAMETERS Delete, ERASE and DELCONSTRAINT
+take it out, and it can be converted.
+The library solves the block after each edit; one it cannot solve is taken back with one line that says why, as `The
+constraints of the block PLATE hold an AcSymmetricConstraint, which OpenCAD2D does not work out.`
+No user parameter takes the tag of an attribute of the block: `A parameter with that name already exists in the block.`
+Not yet: an aligned parameter of a point and a line or of two lines, the middle of an arc and the points of a polyline
+with arcs for the three points of an angle, and a grip at the base point (two grips are kept in the file).
 
 BCONSTRUCTION makes construction geometry in the Block Editor: it asks `Select objects or [Show all/Hide all]:`, then
 `Enter an option [Convert/Revert] <Convert>:`. A converted object is drawn grey and dashed in the editor, in every
@@ -5454,8 +5469,10 @@ and works in the Block Editor. A command that opens a dialog in AutoCAD asks on 
   an insert that is inside a block or a reference comes as an attribute definition of its tag, its value the default and the
   prompt; one of an insert of the space itself is not copied: `1 objects were invalid for COPY`. A table and a multiline are
   picked on their lines and copied whole. A table comes out of an insert at the image of its point, along the image of its
-  direction and never mirrored, its columns and rows scaled as the insert scales them, its words scaled only where the insert
-  scales alike (as `SCALE` and `EXPLODE` of a scaled insert scale a table's words). A PDF underlay is copied out of an external reference and not out of a block
+  direction and never mirrored, its columns and rows scaled as the insert scales them, its words scaled as its rows are and
+  its margins left as they are, a row its words no longer fit raised (out of an insert at 1 by 3 a title of 6 is 18; at a
+  fifth, a title row of margins 1.5 comes to 4.6). Out of a sheared insert it comes square, along the image of its
+  direction, its columns and rows as long as the images of the ways along and across them. A PDF underlay is copied out of an external reference and not out of a block
   (`No valid objects selected for NCOPY.`), as AutoCAD 2021 does. `Settings` chooses Insert or Bind, kept for the session: from a reference `ref`, the
   layer `XL` is `XL` with Insert and `ref$0$XL` with Bind, the dimension style `DS` then `ref$0$DS` and its arrowhead
   block `NB` `$0$NB`; a multileader style keeps its name. NCOPY takes no object of the space itself and no selection made
