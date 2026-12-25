@@ -840,9 +840,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0, CadTableStyleEditor.CountUses(document.Database, null));
         }
 
-        // Row 87: CadTableStyleEditor.Apply refuses TrueColor (ByColor) before ApplyEdit instead of Fail(ArgumentException).
+        // Row 87: CadTableStyleEditor.Apply takes a true colour, as AutoCAD 2021 does; it was refused.
         [Fact]
-        public void Row87_TableStyleApplyWithTrueColor_ReturnsRefusedNotFail()
+        public void Row87_TableStyleApplyWithTrueColor_IsTaken()
         {
             CadDocument document = Blank();
             Assert.True(CadTableStyleEditor.AddStandard(document).Succeeded);
@@ -853,7 +853,7 @@ namespace OpenCAD2D.UnitTest
             settings.Data.TextColor = DxfColor.FromRgb(255, 0, 0);
 
             CadEditResult result = CadTableStyleEditor.Apply(document, "Standard", settings);
-            Assert.True(result.Refused, "Expected Refused for TrueColor TextColor, got: " + result.Message);
+            Assert.True(result.Succeeded, result.Message);
         }
     }
 }

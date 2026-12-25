@@ -241,6 +241,46 @@ namespace OpenCAD2D.Mcp.UnitTest
             );
         }
 
+        [Theory]
+        [InlineData("{'values': [45, 90, 135]}")]
+        [InlineData("{'minimum': 15, 'maximum': 90, 'increment': 15}")]
+        public async Task An_angle_of_a_list_or_of_steps_is_read_and_defined_again(string set)
+        {
+            await using McpHarness harness = await McpHarness.StartAsync(new McpOptions { File = Arm() });
+            await harness.CallAsync(
+                "define_dynamic_block",
+                ("block", "ARM"),
+                (
+                    "constraints",
+                    Json(
+                        "[{'type': 'coincident', 'on': [{'entity': 0, 'at': 'start'}, {'entity': 1, 'at': 'start'}]}, {'type': 'fix', 'on': [{'entity': 0, 'at': 'start'}]}, {'type': 'horizontal', 'on': [{'entity': 0}]}]"
+                    )
+                ),
+                (
+                    "constraintParameters",
+                    Json(
+                        "[{'type': 'angular', 'name': 'Turn', 'on': [{'entity': 0, 'at': 'start'}, {'entity': 0, 'at': 'end'}, {'entity': 1, 'at': 'end'}], 'valueSet': "
+                            + set
+                            + "}]"
+                    )
+                )
+            );
+            JsonNode read = (await harness.CallAsync("get_block", ("name", "ARM")))["dynamic"];
+            JsonNode held = read["constraintParameters"];
+            Assert.NotNull(held[0]["valueSet"]);
+
+            await harness.CallAsync(
+                "define_dynamic_block",
+                ("block", "ARM"),
+                ("constraints", read["constraints"].DeepClone()),
+                ("constraintParameters", held.DeepClone()),
+                ("replace", true)
+            );
+
+            JsonNode again = (await harness.CallAsync("get_block", ("name", "ARM")))["dynamic"]["constraintParameters"];
+            Assert.Equal(held.ToJsonString(), again.ToJsonString());
+        }
+
         [Fact]
         public async Task A_replace_of_a_block_whose_table_reads_a_parameter_keeps_its_sides_joined()
         {

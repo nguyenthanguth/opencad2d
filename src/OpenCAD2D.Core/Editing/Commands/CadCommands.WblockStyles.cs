@@ -234,7 +234,7 @@ namespace OpenCAD2D
 
                 if (made != null)
                 {
-                    CadTableStyleEditor.Write(made, settings);
+                    CadTableStyleEditor.Write(made, settings, CadTableStyleSettings.Of(made));
                 }
                 else
                 {

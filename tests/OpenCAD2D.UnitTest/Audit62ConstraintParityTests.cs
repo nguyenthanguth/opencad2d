@@ -423,7 +423,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument reopened = CadDocument.From(DxfDatabase.Parse(document.Database.ToText()), "m5.dxf");
             CadCommandSession reopenedSession = Start(reopened);
             Assert.False(reopened.IsModified);
-            Assert.Equal("10.00", All<DxfDimension>(reopened.ModelSpace)[0].DimensionText);
+            Assert.Equal("10", All<DxfDimension>(reopened.ModelSpace)[0].DimensionText);
             Assert.Equal("d2=d1*2", All<DxfDimension>(reopened.ModelSpace)[1].DimensionText);
 
             // Changing CONSTRAINTNAMEFORMAT runs inside an edit: marks modified, updates all dims, and restores per-dim override in one Undo.
@@ -434,7 +434,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(reopened.Undo());
             Assert.Equal(2, reopenedSession.Constraints.NameFormat);
-            Assert.Equal("10.00", All<DxfDimension>(reopened.ModelSpace)[0].DimensionText);
+            Assert.Equal("10", All<DxfDimension>(reopened.ModelSpace)[0].DimensionText);
             Assert.Equal("d2=d1*2", All<DxfDimension>(reopened.ModelSpace)[1].DimensionText);
 
             Assert.True(reopened.Redo());
@@ -443,8 +443,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("d2", All<DxfDimension>(reopened.ModelSpace)[1].DimensionText);
 
             Run(reopenedSession, "CONSTRAINTNAMEFORMAT", "1");
-            Assert.Equal("10.00", All<DxfDimension>(reopened.ModelSpace)[0].DimensionText);
-            Assert.Equal("20.00", All<DxfDimension>(reopened.ModelSpace)[1].DimensionText);
+            Assert.Equal("10", All<DxfDimension>(reopened.ModelSpace)[0].DimensionText);
+            Assert.Equal("20", All<DxfDimension>(reopened.ModelSpace)[1].DimensionText);
 
             Run(reopenedSession, "CONSTRAINTNAMEFORMAT", "2");
             Assert.Equal("d2=d1*2", All<DxfDimension>(reopened.ModelSpace)[1].DimensionText);

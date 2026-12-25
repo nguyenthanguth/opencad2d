@@ -301,8 +301,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Puts every dynamic property of the dynamic INSERTs among entities back to the block's own, as AutoCAD's RESETBLOCK:
-        /// each INSERT places its dynamic block again (<see cref="DxfBlockReference.ResetBlock"/>), keeping its place, scale and
-        /// attributes. One undo step.
+        /// each INSERT places its dynamic block again (<see cref="DxfBlockReference.ResetBlock"/>), keeping its place and scale and
+        /// the words of its attributes; an attribute whose definition has Lock position goes back to its place in the block, one
+        /// that a Width of 35 took to (35, 3) to (30, 3) again. One undo step.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="handles">The handles of the entities; those that are not INSERTs of a dynamic block are passed over.</param>
