@@ -876,6 +876,22 @@ namespace OpenCAD2D
             && dimension.DimBlock != null
             && dimension.DimBlock.IsAnonymous;
 
+        /// <summary>
+        /// A copy of an entity moved by a transformation, as the library gives one, but a table's margins are scaled with it, as
+        /// AutoCAD 2021's SCALE with Copy and EXPLODE of a scaled block scale them: a copy the library moves keeps them.
+        /// </summary>
+        internal static DxfEntity TransformedCopy(DxfEntity entity, GeoTransform3 transform)
+        {
+            if (!(entity is DxfTable))
+            {
+                return entity.GetTransformedCopy(transform);
+            }
+
+            DxfEntity copy = (DxfEntity)entity.Clone();
+            copy.TransformBy(transform);
+            return copy;
+        }
+
         private static DxfEntity AppendCopy(
             CadEditScope s,
             DxfEntity entity,
@@ -891,7 +907,7 @@ namespace OpenCAD2D
             {
                 DxfEntity copied = entity is DxfOle2Frame ole
                     ? CadOleFrames.TransformedCopy(ole, transform)
-                    : entity.GetTransformedCopy(transform);
+                    : TransformedCopy(entity, transform);
                 CadOwnerTag.Remove(copied);
 
                 if (entity is DxfTable table && copied is DxfTable scaled)

@@ -35,8 +35,8 @@ namespace OpenCAD2D.UnitTest
 
         [Theory]
         [InlineData(0, "d1")]
-        [InlineData(1, "10.00")]
-        [InlineData(2, "d1=10.00")]
+        [InlineData(1, "10")]
+        [InlineData(2, "d1=10")]
         public void ANewConstraint_ShowsTheWordsOfTheNameFormatSet(int format, string words)
         {
             CadDocument document = LineOfTen(format, out _);
@@ -81,7 +81,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.Undo());
             Assert.Equal("d1", DimensionOf(document).DimensionText);
             Assert.True(document.Undo());
-            Assert.Equal("d1=10.00", DimensionOf(document).DimensionText);
+            Assert.Equal("d1=10", DimensionOf(document).DimensionText);
         }
 
         [Fact]

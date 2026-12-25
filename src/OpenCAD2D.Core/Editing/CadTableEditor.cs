@@ -562,7 +562,8 @@ namespace OpenCAD2D
         /// <param name="document">The document.</param>
         /// <param name="handle">The table's handle.</param>
         /// <param name="range">The cells.</param>
-        /// <param name="color">The colour, of the index, by layer or by block; null for none.</param>
+        /// <param name="color">The colour, of the index, a true colour, by layer or by block; null for none. A drawing older than
+        /// AutoCAD 2004, which has no true colours, takes a true colour's nearest index.</param>
         /// <returns>What came of it.</returns>
         public static CadEditResult SetBackground(
             CadDocument document,
@@ -585,10 +586,12 @@ namespace OpenCAD2D
                 return refused;
             }
 
-            if (color != null && color.ColorMethod != DxfColorMethod.ByAci && !color.IsByBlock && !color.IsByLayer)
+            if (color != null && !CellTakes(color))
             {
-                return CadEditResult.Refuse("A cell is filled with a colour of AutoCAD's index.");
+                return CadEditResult.Refuse("A cell is filled with a colour of AutoCAD's index or a true colour.");
             }
+
+            color = color == null ? null : ColorFor(document.Database, color);
 
             return Edit(
                 document,
@@ -611,6 +614,15 @@ namespace OpenCAD2D
                     })
             );
         }
+
+        /// <summary>A colour as a drawing takes it: a true colour is its nearest index where the drawing is older than AutoCAD 2004.</summary>
+        internal static DxfColor ColorFor(DxfDatabase database, DxfColor color) =>
+            color != null && color.IsByColor && database?.File.TakesTrueColours == false
+                ? DxfColor.FromColorIndex(DxfColorMethod.ByAci, color.ColorIndex)
+                : color;
+
+        private static bool CellTakes(DxfColor color) =>
+            color.ColorMethod == DxfColorMethod.ByAci || color.IsByColor || color.IsByBlock || color.IsByLayer;
 
         /// <summary>
         /// Draws or hides lines of a range of cells, as the border buttons do: All borders, Outside borders, Inside borders, the
@@ -1526,7 +1538,10 @@ namespace OpenCAD2D
         /// <summary>
         /// Takes back what <see cref="ScaleStyledWords(DxfTable, DxfTable, GeoTransform3)"/> gave a copy of a table on its way
         /// into a scaled place and back: a cell that had no height of its own in the table copied, and comes back with the
-        /// height it would have without one, is left without one. A transformation that does not scale changes nothing.
+        /// height it would have without one, is left without one. The library also gives a table it scales the heights of its
+        /// kinds of rows as its own; where the table copied held nothing of its own over its style but a title or a header
+        /// left out, and the copy holds nothing but that and those heights, they are taken away again. A transformation that
+        /// does not scale changes nothing.
         /// </summary>
         internal static void UnscaleStyledWords(DxfTable original, DxfTable back, GeoTransform3 by)
         {
@@ -1558,7 +1573,25 @@ namespace OpenCAD2D
                     }
                 }
             }
+
+            if (
+                original.TableStyleOverrides().All(LeftOut)
+                && back.TableStyleOverrides().All(o => LeftOut(o) || RowHeightOfAKind(o))
+                && back.TableStyleOverrides().Any(RowHeightOfAKind)
+            )
+            {
+                back.ClearTableStyleOverrides(1);
+            }
         }
+
+        // What ClearTableStyleOverrides leaves a table.
+        private static bool LeftOut(DxfTableStyleOverride held) =>
+            held == DxfTableStyleOverride.TitleSuppressed || held == DxfTableStyleOverride.HeaderSuppressed;
+
+        private static bool RowHeightOfAKind(DxfTableStyleOverride held) =>
+            held == DxfTableStyleOverride.TitleRowTextHeight
+            || held == DxfTableStyleOverride.HeaderRowTextHeight
+            || held == DxfTableStyleOverride.DataRowTextHeight;
 
         /// <summary>
         /// <see cref="ScaleStyledWords(DxfTable, DxfTable, GeoTransform3)"/> for the tables among the pieces a block reference

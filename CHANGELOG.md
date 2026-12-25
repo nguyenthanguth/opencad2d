@@ -16,6 +16,29 @@ user parameter no longer takes the name of an attribute of the block.
 
 **CHANGED.** After an edit in the Block Editor the block is solved by GeometryHelper's `SolveConstraints`, which replaces
 the copy of it the app held.
+**FIXED.** A user parameter changed in BEDIT (`-PARAMETERS Edit`, the Parameters Manager, LISP) or renamed moves what it
+drives and rewrites the constraint dimensions: a line of 56 given `wide=64` is 64 long and reads `64`. It stayed 56, and a
+block with no constraint parameter refused the change.
+
+**FIXED.** EXPLODE of a constrained block, a constraint made in model space and a value changed write a constraint's value
+as AutoCAD 2021: a length by LUNITS, LUPREC and DIMZIN (`56.0000`, `56`, `.75`, `4'-8"`), an angle by AUNITS and AUPREC.
+They wrote the places of the dimension style.
+
+**FIXED.** BLOCK of constrained objects leaves no unused `*D` block behind for each constraint dimension.
+
+**FIXED.** An angular constraint parameter with a list or steps of values is defined by the MCP server's
+`define_dynamic_block` as `get_block` reads it; it said `A value set of an angle cannot be written yet.`
+
+**FIXED.** Table styles keep their true colours and book colours: TABLESTYLE, its dialog, MCP and LISP refused any change to
+a style that had one, and a change of margins wrote over the margins of kinds of rows that have their own. A cell's fill and
+borders take true colours. In a drawing of AutoCAD 2000, which has none, a true colour typed or pasted becomes the nearest
+index colour.
+
+**FIXED.** A table copied by SCALE with Copy, or exploded out of a scaled path array, has its margins scaled as SCALE scales
+them: 3 by 2 is 6, it stayed 3.
+
+**FIXED.** A table that nothing was edited in comes back from REFEDIT of a scaled reference with the text heights it took
+from its style, not with heights of its own.
 
 **FIXED.** BLOCK of constrained objects keeps the expressions of their lengths and brings the parameters they read, and
 the block shows a length as its value alone; EXPLODE shows it by CONSTRAINTNAMEFORMAT again (`d1=wide*8`), as AutoCAD 2021.
@@ -26,6 +49,7 @@ saved here keeps a table style's double lines: AutoCAD drew 11 lines of 28 of su
 **FIXED.** More properties of dynamic blocks are set as AutoCAD 2021 sets them, those that turn or scale other parameters
 too: 370 of 580 values tried on 48 real drawings, 194 before; most of the rest are refused by name. RESETBLOCK puts locked
 attributes back at their places in the block.
+
 **CHANGED.** ERASE of the path of an associative path array leaves the array an array that keeps the curve and no path, as
 AutoCAD 2021 does; it became a plain block reference.
 

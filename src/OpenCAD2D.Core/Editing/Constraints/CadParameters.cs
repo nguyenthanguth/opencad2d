@@ -54,16 +54,8 @@ namespace OpenCAD2D
             CadEditResult own = OfBlock(
                 document,
                 name,
-                (block, p) =>
-                {
-                    block.SetConstraintParameter(p, p.Name, p.Description, expression, p.ValueSet, p.Grips);
-                    CadConstraints.RedrawDimensions(document, document.WorkingSpace);
-                },
-                (block, p) =>
-                {
-                    block.SetUserParameter(p, p.Name, p.Description, expression);
-                    CadConstraints.RedrawDimensions(document, document.WorkingSpace);
-                }
+                (block, p) => block.SetConstraintParameter(p, p.Name, p.Description, expression, p.ValueSet, p.Grips),
+                (block, p) => SetUser(document, block, p, expression)
             ) ?? OfDimensional(document, name, null, expression);
 
             if (own != null)
@@ -190,7 +182,6 @@ namespace OpenCAD2D
                         p.ValueSet,
                         p.Grips
                     );
-                    CadConstraints.RedrawDimensions(document, document.WorkingSpace);
                 },
                 (block, p) =>
                 {
@@ -200,7 +191,6 @@ namespace OpenCAD2D
                         p.Description,
                         p.Expression.Length > 0 ? p.Expression : Convert.ToString(p.Value, CultureInfo.InvariantCulture)
                     );
-                    CadConstraints.RedrawDimensions(document, document.WorkingSpace);
                 }
             ) ?? OfDimensional(document, name, newName, null);
 
@@ -560,7 +550,6 @@ namespace OpenCAD2D
                     .ReadVariables()
                     .Find(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase));
                 block.SetDimensionalConstraint(name, newName ?? parameter.Name, held?.Description, typed);
-                CadConstraints.RedrawDimensions(document, document.WorkingSpace);
             });
         }
 

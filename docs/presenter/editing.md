@@ -2734,6 +2734,11 @@ fitted to its widened cell and does not widen it again; a column set to another 
 in the table's block is drawn at the scale and turn of the block. A cell written in a table of 100 rows of 20 columns
 is written and drawn in about 50 ms.
 
+A table style keeps the true colours and book colours it has through every change that does not give another colour, and
+keeps the margins its kinds of rows have of their own unless the margins are changed. A cell's fill and borders take a true
+colour. A drawing of AutoCAD 2000 has no true colours: one typed or pasted there becomes the nearest colour of the index. A
+table copied by SCALE with Copy has its margins scaled, as SCALE scales them: margins of 3 are 6 at a factor of 2.
+
 TABLEEXPORT (Export of a table's right-click menu) asks `Select a table:` (asked again, `Object selected is not a table.`,
 for any other object), then the file, by the window's Export Data dialog of Comma Delimited (*.csv) or, with FILEDIA 0 or
 no window, `Enter file name <file>:`, and writes the table as comma separated values: a line for each row ended by a
@@ -4387,6 +4392,12 @@ form = Dynamic` and asks which; `DCFORM` (and `DIMCONSTRAINT` -> `Form`) loops b
 line from (0, 0) to (10, 0) to (20, 0), as AutoCAD 2021 does), and parameters that name one another in a ring are refused. PARAMETERS
 shows the Parameters Manager palette (name, expression and value of each parameter, edited in the row, New User Parameter and
 Delete; PARAMETERSCLOSE closes it); each edit is one undo step through `CadParameters`.
+
+A user parameter changed or renamed in BEDIT moves what it drives and rewrites the constraint dimensions, with or without a
+constraint parameter in the block: a line of 56 given `wide=64` is 64 long and reads `64`. A constraint's value is written
+as AutoCAD 2021 writes it in EXPLODE, in model space and when the value changes: a length by LUNITS, LUPREC and DIMZIN
+(`56.0000`, `56` at DIMZIN 8, `.75` at 4, `4'-8"` in architectural units), whatever DIMDEC says, and an angle by AUNITS and
+AUPREC with its zeros kept.
 
 **Editing.** A constrained object edited by a grip, MOVE, STRETCH or Properties carries the others with it in the same undo step:
 the points or radius that the edit actually moved are pinned, the rest moves the least way that keeps the constraints, so that

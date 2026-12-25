@@ -69206,6 +69206,43 @@
             styles (3), then for the title, the header and the data its table format and its name.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfTableStyle.TextStyleHandle(GeometryHelper.Dxf.DxfRowType)">
+            <summary>The handle of the text style of a kind of row; "0" where the drawing has none of its name.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTableStyle.ChangeMap(System.Int32[],System.Action{System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},GeometryHelper.Dxf.DxfRowType})">
+            <summary>
+            Changes, where the style has a map of its cell styles, those of the title, the header and the data (ids 1 to 3)
+            whose kinds of row are among those given, by the model's index, and writes the map where anything changed.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTableStyle.MapColour(GeometryHelper.Dxf.DxfColor)">
+            <summary>The groups a map puts after a colour's index (62) for a true one: 420, and 430 for one of a book.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTableStyle.PutColour(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32,System.Int32,GeometryHelper.Dxf.DxfColor)">
+            <summary>Puts a colour in the place of the one whose index (62) stands at a place of a cell style of the map.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTableStyle.GridFormat(GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType)">
+            <summary>The GRIDFORMAT of a line of a kind of row, after its number (95), as the style's record gives its looks.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTableStyle.SetMapMargin(System.Int32,System.String)">
+            <summary>
+            Writes a margin set into the three cell styles of the map, where the style has one, as AutoCAD 2021's
+            <c>HorizontalCellMargin</c> and <c>VerticalCellMargin</c> set all three: of the six of CELLMARGIN, the first and
+            third are above and below (<paramref name="slot"/> 0), the second and fourth left and right (1).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTableStyle.SetMapCells(System.Int32[],System.Int32)">
+            <summary>
+            Writes into the cell styles of the map, where the style has one, what the record's group of a code now gives the
+            kinds of row: AutoCAD 2021 reads the looks of a style that has a map from the map.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTableStyle.SetMapLines(System.Int32[],System.Int32)">
+            <summary>
+            Writes the colour, lineweight and showing of lines of the kinds of row into the cell styles of the map, a line the
+            map does not list put in among the others by its number, as AutoCAD 2021 lists only those that have looks.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfTableStyle.#ctor">
             <summary>
             Initializes a table style in no file, of the values of AutoCAD's Standard in a drawing of millimetres: margins of 1.5,
@@ -69302,12 +69339,12 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTableStyle.SetColor(GeometryHelper.Dxf.DxfColor,GeometryHelper.Dxf.DxfRowType)">
             <summary>Sets the colour of the text of kinds of row, as AutoCAD's <c>SetColor(color, rowTypes)</c>.</summary>
-            <param name="color">The colour: of the index, by layer or by block.</param>
+            <param name="color">The colour: of the index, by layer, by block or a true colour, which may be one of a book.</param>
             <param name="rowTypes">The kinds, one or more of the three.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the colour is null.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when the colour is a true colour or none.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the colour is none.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the kinds are none or hold a flag none of the three has.</exception>
-            <exception cref="T:System.InvalidOperationException">Thrown when the style is erased.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the style is erased, or a true colour is set in a drawing older than R2004 (AC1018).</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTableStyle.BackgroundColor(GeometryHelper.Dxf.DxfRowType)">
             <summary>Gets the colour the cells of a kind of row are filled with (group 63), as AutoCAD's <c>BackgroundColor(rowType)</c>; 7 where the record gives none.</summary>
@@ -69317,12 +69354,12 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTableStyle.SetBackgroundColor(GeometryHelper.Dxf.DxfColor,GeometryHelper.Dxf.DxfRowType)">
             <summary>Sets the colour the cells of kinds of row are filled with and turns the fill on, as AutoCAD's <c>SetBackgroundColor(color, rowTypes)</c>.</summary>
-            <param name="color">The colour: of the index, by layer or by block.</param>
+            <param name="color">The colour: of the index, by layer, by block or a true colour, which may be one of a book.</param>
             <param name="rowTypes">The kinds, one or more of the three.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the colour is null.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when the colour is a true colour or none.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the colour is none.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the kinds are none or hold a flag none of the three has.</exception>
-            <exception cref="T:System.InvalidOperationException">Thrown when the style is erased.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the style is erased, or a true colour is set in a drawing older than R2004 (AC1018).</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTableStyle.IsBackgroundColorNone(GeometryHelper.Dxf.DxfRowType)">
             <summary>Gets whether the cells of a kind of row are left unfilled (group 283 of 0), as AutoCAD's <c>IsBackgroundColorNone(rowType)</c>; true where the record gives none.</summary>
@@ -69376,13 +69413,13 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTableStyle.SetGridColor(GeometryHelper.Dxf.DxfColor,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType)">
             <summary>Sets the colour of lines of kinds of row, as AutoCAD's <c>SetGridColor(color, borders, rowTypes)</c>.</summary>
-            <param name="color">The colour: of the index, by layer or by block.</param>
+            <param name="color">The colour: of the index, by layer, by block or a true colour, which may be one of a book.</param>
             <param name="borders">The lines, one or more of the six.</param>
             <param name="rowTypes">The kinds, one or more of the three.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the colour is null.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when the colour is a true colour or none.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the colour is none.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the lines or the kinds are none or hold a flag none of their own has.</exception>
-            <exception cref="T:System.InvalidOperationException">Thrown when the style is erased.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the style is erased, or a true colour is set in a drawing older than R2004 (AC1018).</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTableStyle.DataType(GeometryHelper.Dxf.DxfRowType)">
             <summary>
@@ -69452,6 +69489,9 @@
         <member name="M:GeometryHelper.Dxf.DxfTableStyle.Line(GeometryHelper.Dxf.DxfGridLineType,System.String)">
             <summary>The place of a line among the six: top, inside and bottom across, left, inside and right down.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfTableStyle.ColourOf(System.Int32,System.Int32,System.Int32)">
+            <summary>A colour of a kind of row, the true one where the record gives it; the index given where it names none.</summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfTableStyle.Model">
             <summary>
             The groups of a TABLESTYLE after its subclass marker: its own (the head), the cells of the data, the title and the
@@ -69473,6 +69513,12 @@
             version and the 280 after it whether the title is left out (kept as -280); each cell from its 7, or from its
             height (140) where AutoCAD 2021 wrote no 7 for it, up to the next one; what follows the third cell's groups of a cell as read.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTableStyle.Model.SetColour(System.Int32,System.Int32,System.String,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
+            <summary>Writes a colour of a kind's cell, the true colour and the name of the one it had taken out.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTableStyle.Model.WithColour(System.Int32,System.Int32)">
+            <summary>The true colour and the name of a colour of a kind's cell; null for none.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTableStyle.Model.Groups(System.Boolean)">
             <summary>
@@ -105515,16 +105561,17 @@
         <member name="M:GeometryHelper.Dxf.DxfTable.SetContentColor(System.Int32,System.Int32,GeometryHelper.Dxf.DxfColor)">
             <summary>
             Sets the colour of a cell's content, as AutoCAD's <c>SetContentColor(row, col, color)</c>: the cell's own (64, of the
-            index), its flag 0x08 set. A colour of the index, BYLAYER, BYBLOCK or the foreground (7). The block AutoCAD drew the
-            table with is not drawn anew.
+            index), its flag 0x08 set. A colour of the index, BYLAYER, BYBLOCK, the foreground (7) or a true colour, which may be one
+            of a book: 10,120,130 is written <c>64</c> of the index nearest it and <c>422</c>, the name of a book's <c>432</c>, as
+            AutoCAD 2021 writes it. The block AutoCAD drew the table with is not drawn anew.
             </summary>
             <param name="row">The row, from nought.</param>
             <param name="col">The column, from nought.</param>
             <param name="color">The colour.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the colour is null.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the cell is not one of the table's.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when the colour is a true colour or none, which the cell's group, of the index, does not hold.</exception>
-            <exception cref="T:System.InvalidOperationException">Thrown when the table is erased.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the colour is none.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the table is erased, or a true colour is set in a drawing older than R2004 (AC1018).</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.SetContentColor(System.Int32,System.Int32,System.Int32,GeometryHelper.Dxf.DxfColor)">
             <summary>Sets the colour of a content of a cell, as AutoCAD's <c>SetContentColor(row, column, contentIndex, color)</c>: of its one content, nought, as <see cref="M:GeometryHelper.Dxf.DxfTable.SetContentColor(System.Int32,System.Int32,GeometryHelper.Dxf.DxfColor)"/>.</summary>
@@ -105534,8 +105581,8 @@
             <param name="color">The colour.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the colour is null.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the cell is not one of the table's, or the content is not nought.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when the colour is a true colour or none.</exception>
-            <exception cref="T:System.InvalidOperationException">Thrown when the table is erased.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the colour is none.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the table is erased, or a true colour is set in a drawing older than R2004 (AC1018).</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.SetBackgroundColor(System.Int32,System.Int32,GeometryHelper.Dxf.DxfColor)">
             <summary>
@@ -105545,11 +105592,11 @@
             </summary>
             <param name="row">The row, from nought.</param>
             <param name="col">The column, from nought.</param>
-            <param name="color">The colour: of the index, BYLAYER, BYBLOCK or the foreground (7).</param>
+            <param name="color">The colour: of the index, BYLAYER, BYBLOCK, the foreground (7) or a true colour.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the colour is null.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the cell is not one of the table's.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when the colour is a true colour or none.</exception>
-            <exception cref="T:System.InvalidOperationException">Thrown when the table is erased.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the colour is none.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the table is erased, or a true colour is set in a drawing older than R2004 (AC1018).</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.SetBackgroundColorNone(System.Int32,System.Int32,System.Boolean)">
             <summary>
@@ -105683,7 +105730,7 @@
             <summary>A turn read as a quarter at a time: the quarter within a vector's tolerance of it; none of the four else.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.SetColour(System.Int32,System.Int32,System.Int32,GeometryHelper.Dxf.DxfColor,System.String)">
-            <summary>Writes a cell's colour of the index (63 or 64) where it differs from the one it has of its own.</summary>
+            <summary>Writes a cell's colour (63 or 64), a true one with its groups, where it differs from the one it has of its own.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.GetOverrides(System.Int32,System.Int32,System.Int32)">
             <summary>
@@ -105957,6 +106004,37 @@
             </summary>
             <returns>The cells, row by row.</returns>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.IsColourGroup(System.Int32)">
+            <summary>Whether a group is a colour's true colour (420 to 427) or name (430 to 437).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.ColourFrom(System.String,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
+            <summary>The colour of a group of the index and the groups that go with it; null where the index is not given.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.ColourTexts(GeometryHelper.Dxf.DxfColor,System.Int32,System.Boolean,System.String,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}@)">
+            <summary>
+            The text of the index a colour is written by and, for a true colour, the groups that go with it
+            (<paramref name="code"/> the group of the index); none and, in a drawing that has no true colours, a true colour
+            refused.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.ColourFor(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32)">
+            <summary>The groups of a true colour as they go with the index of a group <paramref name="code"/>, each line's its own.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.SameColour(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
+            <summary>Whether two colours of one index have the same groups with it: the same true colour and name, or neither.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.Paint(GeometryHelper.Dxf.DxfEntity,GeometryHelper.Dxf.DxfColor)">
+            <summary>Gives an entity of the picture its colour, with the name of a book's, which <see cref="P:GeometryHelper.Dxf.DxfEntity.Color"/> does not set.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfTable.PictureColours">
+            <summary>
+            The colours of the picture being made, each as a whole number its looks are compared by: an index as it is, a true
+            colour past them all, its place among those met.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.PictureColours.Text(GeometryHelper.Dxf.DxfColor)">
+            <summary>The number's text of a colour read already, as <see cref="M:GeometryHelper.Dxf.DxfTable.PictureColours.Text(System.String,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})"/> gives it.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfTable.NeedsContent">
             <summary>
             Whether AutoCAD 2021 builds a TABLECONTENT for the table when it reads the file: a table of a drawing of R2007 or later
@@ -106040,11 +106118,12 @@
         <member name="M:GeometryHelper.Dxf.DxfTable.IsDefaultLine(System.String[])">
             <summary>Whether a line holds no property that differs from the default: colour by block, lineweight by block, drawn. AutoCAD keeps no such line.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.LineBetweenKinds(GeometryHelper.Dxf.DxfTableStyle,GeometryHelper.Dxf.DxfRowType,GeometryHelper.Dxf.DxfRowType)">
+        <member name="M:GeometryHelper.Dxf.DxfTable.LineBetweenKinds(GeometryHelper.Dxf.DxfTableStyle,GeometryHelper.Dxf.DxfRowType,GeometryHelper.Dxf.DxfRowType,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}@)">
             <summary>
             The properties AutoCAD 2021 takes from the style for a line between the rows of two kinds where the cell below leaves
             them as its default (colour by block, lineweight by block, drawn): those of the bottom of the kind above where they
             are not. Each as the text of the colour, lineweight or showing (0) it gives; null for one the style leaves alone.
+            The groups of a true colour go with it in <paramref name="with"/>, in a drawing that takes them.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.MakeExtensionDictionary(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfItem,System.Boolean)">
@@ -106948,10 +107027,13 @@
             </summary>
             <remarks>
             A scale alike in every direction scales what the table holds of its own sizes: the heights of its rows, the widths of
-            its columns, its cell margins, and the text heights and block scales it and its cells override; and each cell that
-            has no text height of its own is given the height of its kind of row, the table's own or its table style's, scaled,
-            as AutoCAD keeps it. A table of rows 10, 8 and 8 high scaled by 2 has rows 20, 16 and 16 high, and, of AutoCAD's
-            Standard of millimetres, the cells of its title 12 high and the others 9. A mirror leaves the table readable, as AutoCAD 2021's
+            its columns, its cell margins and those of its cells, and the text heights and block scales it and its cells override;
+            and each cell that has no text height of its own is given the height of its kind of row, the table's own or its table
+            style's, scaled, as AutoCAD keeps it. A table that has no margins or no heights of its kinds of rows of its own takes
+            those of its style, scaled, as its own, as AutoCAD 2021's <c>SCALE</c> and <c>TransformBy</c> leave it: a table of
+            rows 10, 8 and 8 high scaled by 2 has rows 20, 16 and 16 high, and, of AutoCAD's Standard of millimetres, margins of
+            3 for 1.5, the cells of its title 12 high and the others 9. <see cref="M:GeometryHelper.Dxf.DxfEntity.GetTransformedCopy(GeometryHelper.Geometry.GeoTransform3)"/>
+            leaves the margins as they were, as AutoCAD 2021's does. A mirror leaves the table readable, as AutoCAD 2021's
             <c>TransformBy</c> leaves it: its normal the mirror's image of the normal, not turned round, its direction the image
             of its direction reversed, and its point the image of the far end of its top edge, so that it fills the box the
             mirror makes of it, its first column still first along its direction. The table at (300, -100, 0), 70 wide, mirrored
@@ -106964,11 +107046,35 @@
             which would make the table's cells other than the rectangles AutoCAD lays it out in.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the table is erased.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.ScaleSizes(GeometryHelper.Dxf.DxfTable.Layout,System.Double)">
+        <member name="M:GeometryHelper.Dxf.DxfTable.MoveCopy(GeometryHelper.Geometry.GeoTransform3)">
+            <summary>A copy moved by <see cref="M:GeometryHelper.Dxf.DxfEntity.GetTransformedCopy(GeometryHelper.Geometry.GeoTransform3)"/> keeps its margins, as AutoCAD 2021's does.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.Copied(GeometryHelper.Dxf.DxfEntity)">
+            <summary>A copy in no file remembers the table of a drawing it came from, for the looks its style gives it.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfTable.Styled">
+            <summary>The table whose style gives this one its looks: itself in a drawing, else the one it was copied from; null where neither is in a drawing.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.EffectiveMargins">
+            <summary>
+            The margins of the table, left and right and above and below: its own, else those its style gives; NaN for one of its
+            style where there is no drawing to read it from.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.OwnScaledSizes(GeometryHelper.Dxf.DxfTable.Layout,System.Double[],System.Double[],System.Double)">
+            <summary>
+            Gives the head of a scaled table the margins (40, 41, the bits 8 and 16 of 93) and the text heights of its kinds of
+            rows (140, the bits from 20 on) it has none of there, scaled, after its flags, where AutoCAD 2021 writes and reads
+            them: its <c>SCALE</c> of a table of a style of margins 1.5 by 2 left it with <c>93 7340056</c>, <c>40 3.0</c>,
+            <c>41 3.0</c> and three 140. One the table holds after its last cell, which AutoCAD does not read there, is given
+            to the head too.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.ScaleSizes(GeometryHelper.Dxf.DxfTable.Layout,System.Double,System.Boolean)">
             <summary>
             Scales the sizes the table holds of its own, each in its place: its rows' heights (141) and columns' widths (142); each
-            cell's text height (140) and block scale (144) outside its value; and its cell margins (40, 41) and text heights (140)
-            after its last cell, or in its head after its flags, where AutoCAD 2021 writes them.
+            cell's text height (140) and block scale (144) outside its value; and its cell margins (40, 41), where asked, and text
+            heights (140) after its last cell, or in its head after its flags, where AutoCAD 2021 writes them.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.ScaleStyleHeights(GeometryHelper.Dxf.DxfTable.Layout,System.Double)">
@@ -106981,8 +107087,10 @@
             title's, the header's, the data's), scaled with it, else its table style's scaled. The style is the one the table names (342), else the drawing's Standard, else
             AutoCAD's own Standard, which it makes where the drawing has none: the data and the header 4.5 and the title 6 in a
             drawing of millimetres (<c>$MEASUREMENT</c> 1), 0.18 and 0.25 in one of inches, as 43 drawings AutoCAD 2021 saved give
-            it. The heights are not written as the table's own: AutoCAD 2021 read those of a scaled table as 0.18 in every cell.
-            A table in no drawing has no style to read.
+            it. <see cref="M:GeometryHelper.Dxf.DxfTable.OwnScaledSizes(GeometryHelper.Dxf.DxfTable.Layout,System.Double[],System.Double[],System.Double)"/> makes them the table's own too, in its head: AutoCAD 2021 read those written after
+            the last cell of a scaled table as 0.18 in every cell.
+            A table in no drawing has its style read by the table it was copied from; one copied from none has no style to read.
+            Gives the three heights, scaled, NaN for one there is none of; null where there is no drawing to read them from.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.StyleTextHeights">
@@ -107739,6 +107847,30 @@
             flags say it overrides, else all it holds. Null where it gives nothing.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.ScaleContentMargins(System.Double,System.Double[])">
+            <summary>
+            Scales the margins the TABLECONTENT holds, those of cells, columns, rows and the table (the six 40 after each
+            CELLMARGIN_BEGIN), as AutoCAD 2021's <c>TransformBy</c> scales them: a cell of margins 0.7 and 0.4 scaled by 2 has
+            1.4 and 0.8. AutoCAD reads the margins of a table with a TABLECONTENT from it and not from the table's own (40, 41),
+            so a format of the table that holds none (<c>170 0</c>) is given the table's, scaled, and so is the format of a cell
+            whose kind of row the table's style gives margins of its own: a table of a style of margins 1 and 0.8 scaled by 2
+            read <c>40 2.0</c> with its words still 1 from the sides before. <paramref name="margins"/> are the table's before
+            scaling, left and right and above and below. Nothing for a table with no TABLECONTENT.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.GiveMargins(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Double,System.Double[])">
+            <summary>
+            Puts the margins, scaled, into each format of the TABLECONTENT that holds nothing and is to hold them: the table's
+            (after <c>100 AcDbFormattedTableData</c>), and a cell's where its row's kind has margins other than the table's in
+            its style. Gives the place of the first group changed; -1 where none was.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.MarginFormat(System.String,System.String,System.String,System.String)">
+            <summary>
+            A format that overrides the four margins (<c>91 15360</c>), as AutoCAD 2021 writes a table's own, from its 170 to
+            before its TABLEFORMAT_END.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.LinetypeNames">
             <summary>The names of the drawing's linetypes by their handles, the letters of a handle in either case.</summary>
         </member>
@@ -107753,7 +107885,7 @@
         <member name="M:GeometryHelper.Dxf.DxfTable.GetGridColor(System.Int32,System.Int32,GeometryHelper.Dxf.DxfGridLineType)">
             <summary>
             Gets the colour of a line of a cell, as AutoCAD's <c>GetGridColor(row, column, gridLineType)</c>: the own of the edge
-            that holds the line, its top (69), right (65), bottom (66) or left (68), of the index; null where it has none, its
+            that holds the line, its top (69), right (65), bottom (66) or left (68), a true colour where the cell gives one; null where it has none, its
             table's then. AutoCAD 2021 reads a line between two cells as the top or left edge of the one below or right of it
             where that cell holds the edge, its edge flag (172: 1 top, 2 right, 4 bottom, 8 left) set and one of the edge's
             overrides at least given with its flag, else as the bottom or right edge of the other where it holds it: the top
@@ -107848,11 +107980,11 @@
             <param name="row">The row, from nought.</param>
             <param name="column">The column, from nought.</param>
             <param name="gridLineType">The lines, one or more of the cell's four.</param>
-            <param name="color">The colour: of the index, BYLAYER or BYBLOCK.</param>
+            <param name="color">The colour: of the index, BYLAYER, BYBLOCK or a true colour, which may be one of a book.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the colour is null.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the cell is not one of the table's, or the lines hold a flag none of <see cref="T:GeometryHelper.Dxf.DxfGridLineType"/> has.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when the lines name none of the cell's four, or the colour is a true colour or none.</exception>
-            <exception cref="T:System.InvalidOperationException">Thrown when the table is erased.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the lines name none of the cell's four, or the colour is none.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the table is erased, or a true colour is set in a drawing older than R2004 (AC1018).</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.SetGridLineWeight(System.Int32,System.Int32,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfLineWeight)">
             <summary>
@@ -107894,8 +108026,8 @@
             <param name="gridProperty">The properties, those of its mask written.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the properties are null, or a colour named is null.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the cell is not one of the table's, the lines or the mask hold a flag none of their kind has, or a lineweight is none DXF writes.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when the lines name none of the cell's four, the mask names a property of no group, or a colour is a true colour or none.</exception>
-            <exception cref="T:System.InvalidOperationException">Thrown when the table is erased.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the lines name none of the cell's four, the mask names a property of no group, or a colour is none.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the table is erased, or a true colour is set in a drawing older than R2004 (AC1018).</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.SetGridProperty(GeometryHelper.Dxf.DxfCellRange,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfGridPropertyParameter)">
             <summary>
@@ -107910,8 +108042,8 @@
             <param name="gridProp">The properties, those of its mask written.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the range or the properties are null, or a colour named is null.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the range reaches past the table, the lines or the mask hold a flag none of their kind has, or a lineweight is none DXF writes.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when the lines name none of the block's, the mask names a property of no group, or a colour is a true colour or none.</exception>
-            <exception cref="T:System.InvalidOperationException">Thrown when the table is erased.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the lines name none of the block's, the mask names a property of no group, or a colour is none.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the table is erased, or a true colour is set in a drawing older than R2004 (AC1018).</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.GridColor(GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType)">
             <summary>
@@ -107962,13 +108094,13 @@
             blue bottom of a cell set on blue rows when the rows were set yellow. The block AutoCAD drew the table with is not
             drawn anew.
             </summary>
-            <param name="color">The colour: of the index, BYLAYER or BYBLOCK.</param>
+            <param name="color">The colour: of the index, BYLAYER, BYBLOCK or a true colour, which may be one of a book.</param>
             <param name="borders">The lines, one or more of the six.</param>
             <param name="rows">The rows, one or more of the title, the header and the data.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the colour is null.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the lines or the rows are none, or hold a flag none of their kind has.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when the colour is a true colour or none.</exception>
-            <exception cref="T:System.InvalidOperationException">Thrown when the table is erased.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the colour is none.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the table is erased, or a true colour is set in a drawing older than R2004 (AC1018).</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.SetGridLineWeight(GeometryHelper.Dxf.DxfLineWeight,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType)">
             <summary>
@@ -108019,13 +108151,19 @@
         <member name="M:GeometryHelper.Dxf.DxfTable.RowOf(GeometryHelper.Dxf.DxfRowType,System.String)">
             <summary>The place of a kind of rows among the flags of the table: the title's 0, the header's 1, the data's 2.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.IndexText(GeometryHelper.Dxf.DxfColor,System.String)">
-            <summary>A colour as a group of the index holds it; a true colour and none refused.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfTable.LineText(GeometryHelper.Dxf.DxfColor,System.String,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}@)">
+            <summary>A line's colour as its group of the index holds it, a true colour's other groups with it (<see cref="M:GeometryHelper.Dxf.DxfTable.ColourTexts(GeometryHelper.Dxf.DxfColor,System.Int32,System.Boolean,System.String,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}@)"/>).</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.PropertyTexts(GeometryHelper.Dxf.DxfGridPropertyParameter,System.String)">
+        <member name="M:GeometryHelper.Dxf.DxfTable.LineColour(System.Int32,System.Int32,System.Int32)">
+            <summary>The colour of a line of a cell (<see cref="M:GeometryHelper.Dxf.DxfTable.EdgeOverride(System.Int32,System.Int32,System.Int32,System.Int32)"/>), true where it is; null where it has none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.TableLineColour(System.Int32,System.Int32)">
+            <summary>The colour of the table's own line of the rows of a kind; null where it has none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.PropertyTexts(GeometryHelper.Dxf.DxfGridPropertyParameter,System.String,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}@)">
             <summary>The texts of the properties a mask names, colour, lineweight and showing; null for one not named.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.SetLines(GeometryHelper.Dxf.DxfCellRange,GeometryHelper.Dxf.DxfGridLineType,System.String[],System.String,System.String)">
+        <member name="M:GeometryHelper.Dxf.DxfTable.SetLines(GeometryHelper.Dxf.DxfCellRange,GeometryHelper.Dxf.DxfGridLineType,System.String[],System.String,System.String,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
             <summary>
             Writes the edges of the cells of a block that its lines name: each the cell's own override of each property given
             (its colour, lineweight, showing; null for one not given) with its flag, where it differs, and the edge in the cell's
@@ -108044,7 +108182,7 @@
             <summary>Writes the cells changed of those <see cref="M:GeometryHelper.Dxf.DxfTable.CellsToSet(GeometryHelper.Dxf.DxfTable.CellBytes@,System.Boolean@,GeometryHelper.Dxf.DxfTable.Layout@)"/> gave into the record.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.IsWritten(GeometryHelper.Dxf.DxfFile.Rec)">
-            <summary>Whether a record is the one <see cref="M:GeometryHelper.Dxf.DxfTable.SetLines(GeometryHelper.Dxf.DxfCellRange,GeometryHelper.Dxf.DxfGridLineType,System.String[],System.String,System.String)"/> wrote last, in its very bytes.</summary>
+            <summary>Whether a record is the one <see cref="M:GeometryHelper.Dxf.DxfTable.SetLines(GeometryHelper.Dxf.DxfCellRange,GeometryHelper.Dxf.DxfGridLineType,System.String[],System.String,System.String,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})"/> wrote last, in its very bytes.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.PlacesOf(GeometryHelper.Dxf.DxfTable.Layout)">
             <summary>
@@ -108055,7 +108193,7 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.SpliceLines(GeometryHelper.Dxf.DxfTable.Layout,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}[])">
             <summary>
-            Writes the cells <see cref="M:GeometryHelper.Dxf.DxfTable.SetLines(GeometryHelper.Dxf.DxfCellRange,GeometryHelper.Dxf.DxfGridLineType,System.String[],System.String,System.String)"/> changed into a record it wrote whole before, in the place of the bytes of the
+            Writes the cells <see cref="M:GeometryHelper.Dxf.DxfTable.SetLines(GeometryHelper.Dxf.DxfCellRange,GeometryHelper.Dxf.DxfGridLineType,System.String[],System.String,System.String,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})"/> changed into a record it wrote whole before, in the place of the bytes of the
             cells from the first changed to the last, the rest of the record copied as it is, and keeps the layout and the places
             of the groups for the record it makes: the lines of the cells of a table of 1 000 rows set one by one cost a copy
             of its bytes each, not a reading and a writing of every group of it. The bytes are those a writing of every group
@@ -108063,7 +108201,7 @@
             of the groups are not known.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.GiveAlongBlock(GeometryHelper.Dxf.DxfTable.ICells,System.Collections.Generic.Dictionary{System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}},System.Int32,System.Int32,System.Int32,System.String[],System.String[],System.Int32)">
+        <member name="M:GeometryHelper.Dxf.DxfTable.GiveAlongBlock(GeometryHelper.Dxf.DxfTable.ICells,System.Collections.Generic.Dictionary{System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}},System.Int32,System.Int32,System.Int32,System.String[],System.String[],System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
             <summary>
             Gives the cells along an edge of a block of merged cells the properties set on the edge of its top left cell, as
             AutoCAD 2021 reads a block from a file: the block's top (its top left cell's) over the cells of its first row, its
@@ -108077,11 +108215,12 @@
         <member name="M:GeometryHelper.Dxf.DxfTable.Now(GeometryHelper.Dxf.DxfTable.ICells,System.Collections.Generic.Dictionary{System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}},System.Int32,System.Int32)">
             <summary>A cell as it stands in the edit: its groups changed so far, else the record's.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.PutEdge(GeometryHelper.Dxf.DxfTable.ICells,System.Collections.Generic.Dictionary{System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}},System.Int32,System.Int32,System.Int32,System.String[],System.Int32)">
+        <member name="M:GeometryHelper.Dxf.DxfTable.PutEdge(GeometryHelper.Dxf.DxfTable.ICells,System.Collections.Generic.Dictionary{System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}},System.Int32,System.Int32,System.Int32,System.String[],System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
             <summary>
             Gives an edge of a cell the properties given (its colour, lineweight, showing; null for one not given), each its own
             override with its flag where it differs, and the edge in the cell's edge flags (172), where they do not name it;
-            the cell copied apart into the edit where it changes. Whether it changed.
+            the cell copied apart into the edit where it changes. A colour takes the groups of a true one with it
+            (<paramref name="colour"/>). Whether it changed.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.Splice(GeometryHelper.Dxf.DxfTable.Layout,System.Collections.Generic.IList{System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}})">
@@ -108096,7 +108235,13 @@
             it, else in its head, where AutoCAD 2021 writes it; null where it has none.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.SetTableLines(System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType)">
+        <member name="M:GeometryHelper.Dxf.DxfTable.OwnColour(GeometryHelper.Dxf.DxfTable.Layout,System.Int32)">
+            <summary>The true colour and the name of the colour of the table's own group of a rank; null for none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.OwnAt(GeometryHelper.Dxf.DxfTable.Layout,System.Int32)">
+            <summary>The place of the table's own group of a rank, as <see cref="M:GeometryHelper.Dxf.DxfTable.OwnText(GeometryHelper.Dxf.DxfTable.Layout,System.Int32)"/> finds it; -1 where it has none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.SetTableLines(System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
             <summary>
             Writes the table's own groups of the lines and the kinds of rows given, each in place where it has one, else put in
             its head after its flags (after its last cell where it holds its own there, or its head has no flags) in the order
@@ -108111,7 +108256,7 @@
             what the table gave each before; whether the table itself leaves its title and header out, and its table style's handle.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.FollowRows(System.Int32,System.String,GeometryHelper.Dxf.DxfTable.LinesSet)">
+        <member name="M:GeometryHelper.Dxf.DxfTable.FollowRows(System.Int32,System.String,GeometryHelper.Dxf.DxfTable.LinesSet,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
             <summary>
             Gives each edge of a cell that has a line of its rows as its own the text the line was set to (see
             <see cref="M:GeometryHelper.Dxf.DxfTable.SetGridColor(GeometryHelper.Dxf.DxfColor,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType)"/>). The top of a cell is the top line of its kind of
@@ -108137,17 +108282,17 @@
         <member name="M:GeometryHelper.Dxf.DxfTable.StyleLine(GeometryHelper.Dxf.DxfTableStyle,System.Int32,System.Int32,System.Int32)">
             <summary>What a table style gives one of the six lines of the rows of a kind; the default without a style.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.EditTableLines(GeometryHelper.Dxf.DxfDimGroups,System.Int32@,System.Int32@,System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType,GeometryHelper.Dxf.DxfTable.LinesSet)">
+        <member name="M:GeometryHelper.Dxf.DxfTable.EditTableLines(GeometryHelper.Dxf.DxfDimGroups,System.Int32@,System.Int32@,System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType,GeometryHelper.Dxf.DxfTable.LinesSet,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
             <summary>
             Gives the table's own groups of the lines and the kinds of rows given their texts, in the list of groups <paramref name="g"/>:
-            each in place where it has one, else put in with its flag as <see cref="M:GeometryHelper.Dxf.DxfTable.SetTableLines(System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType)"/> says. The head of the table
+            each in place where it has one, else put in with its flag as <see cref="M:GeometryHelper.Dxf.DxfTable.SetTableLines(System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})"/> says. The head of the table
             ends at <paramref name="headTo"/> and the cells at <paramref name="cellsEnd"/>, both moved on by the groups put into
             the head.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.SetTableLinesAlone(System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType,GeometryHelper.Dxf.DxfTable.LinesSet)">
+        <member name="M:GeometryHelper.Dxf.DxfTable.SetTableLinesAlone(System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType,GeometryHelper.Dxf.DxfTable.LinesSet,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
             <summary>
-            Writes the lines of the rows of a kind into a record this table wrote whole, as <see cref="M:GeometryHelper.Dxf.DxfTable.SetTableLines(System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType)"/> does, the
+            Writes the lines of the rows of a kind into a record this table wrote whole, as <see cref="M:GeometryHelper.Dxf.DxfTable.SetTableLines(System.Int32,System.String,GeometryHelper.Dxf.DxfGridLineType,GeometryHelper.Dxf.DxfRowType,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})"/> does, the
             groups of its head and of its own part after its cells changed in the place of their own bytes and the cells copied as
             they are: a call on a table of 931 cells costs the copy of its bytes, not a reading and a writing of every group of
             it. The groups are those a writing of every group would give, as those left as they are stand as the file writes
@@ -108665,7 +108810,7 @@
             gives the definition (<see cref="M:GeometryHelper.Dxf.DxfTable.GetBlockAttributeValue(System.Int32,System.Int32,GeometryHelper.Dxf.DxfAttributeDefinition)"/>) or the definition's own.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.GridLines(GeometryHelper.Dxf.DxfTable.Layout,System.Int32,System.Int32,System.Double[],System.Double[],System.Int32[],System.Int32[],System.Int32[],System.String[][][],System.String[][][],GeometryHelper.Dxf.DxfTable.CellFormat[],System.Func{System.Double,System.Double,GeometryHelper.Geometry.GeoPoint3})">
+        <member name="M:GeometryHelper.Dxf.DxfTable.GridLines(GeometryHelper.Dxf.DxfTable.Layout,System.Int32,System.Int32,System.Double[],System.Double[],System.Int32[],System.Int32[],System.Int32[],System.String[][][],System.String[][][],GeometryHelper.Dxf.DxfTable.CellFormat[],System.Func{System.Double,System.Double,GeometryHelper.Geometry.GeoPoint3},GeometryHelper.Dxf.DxfTable.PictureColours)">
             <summary>
             The lines of the grid: along each line across between rows (and down between columns), the run of cells' edges of one
             look drawn as one LINE, an edge inside a block of merged cells not drawn. The edge between two cells takes the lower (or
@@ -108701,12 +108846,13 @@
             place and ends where this begins.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.StyleLines">
+        <member name="M:GeometryHelper.Dxf.DxfTable.StyleColours">
             <summary>
             The lines the table style gives each kind of row, the title's, the header's and the data's, each its colours (0),
             lineweights (1) and showing (2) of the six lines, as the table's own are read; AutoCAD's Standard's, every line drawn
             by block, where the drawing has no style.
             </summary>
+            <summary>The fill (0) and the words' colour (1) the table style gives each kind of row; null without a style.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfTable.Edge">
             <summary>The look of an edge of a cell: whether it is drawn, its colour index, lineweight, linetype and, for a double line, half its spacing (nought for a single one).</summary>

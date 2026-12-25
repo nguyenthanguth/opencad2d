@@ -573,11 +573,17 @@ namespace OpenCAD2D
         /// the copy, would carry along or leave behind: as COPY gives a dimension one, its picture is copied. A table's copy that
         /// is only moved keeps the picture as it is (the library moves a shared one with the table's point); one the block turns
         /// back is drawn anew with the document's fonts at hand, its rows as they are (<see cref="CadTableEditor.RedrawKeepingRows"/>),
-        /// in a picture of its own that the turn then carries.
+        /// in a picture of its own that the turn then carries. A dimension the library gave a picture of its own, one not in
+        /// <paramref name="drawn"/> as it gives the dimension of a constraint, keeps it: a second one would be left unused.
         /// </summary>
-        private static void GiveOwnPicture(CadDocument document, DxfEntity copy, bool turns)
+        private static void GiveOwnPicture(CadDocument document, DxfEntity copy, bool turns, ICollection<string> drawn)
         {
-            if (copy is DxfDimension dimension && dimension.DimBlock != null && dimension.DimBlock.IsAnonymous)
+            if (
+                copy is DxfDimension dimension
+                && dimension.DimBlock != null
+                && dimension.DimBlock.IsAnonymous
+                && drawn.Contains(dimension.DimBlock.Name)
+            )
             {
                 CopyPicture(document.Database, dimension, dimension.DimBlock);
             }
@@ -848,6 +854,12 @@ namespace OpenCAD2D
                     // The block is defined from the base point, in the axes of the UCS: its objects moved and turned back.
                     GeoTransform3 into = placing?.Inverse(c.Session.Tolerance);
 
+                    // The pictures there are before the copies are made: a copy drawn by one of these shares it.
+                    var drawn = new HashSet<string>(
+                        s.Database.BlockTable.Select(b => b.Name),
+                        StringComparer.OrdinalIgnoreCase
+                    );
+
                     using (CadDefinitionWords.Measuring(s.Document, s.Database, entities))
                     {
                         copies = s.Database.CloneWithConstraints(entities, record, into, out brought);
@@ -857,7 +869,7 @@ namespace OpenCAD2D
 
                     foreach (DxfEntity copy in copies.Concat(brought))
                     {
-                        GiveOwnPicture(s.Document, copy, turns);
+                        GiveOwnPicture(s.Document, copy, turns, drawn);
 
                         if (into != null)
                         {

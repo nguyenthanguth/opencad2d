@@ -1882,7 +1882,7 @@ namespace OpenCAD2D
 
                 foreach (DxfEntity entity in sources)
                 {
-                    DxfEntity piece = entity.GetTransformedCopy(move);
+                    DxfEntity piece = CadCommands.TransformedCopy(entity, move);
 
                     if (entity is DxfTable table && piece is DxfTable scaled)
                     {
