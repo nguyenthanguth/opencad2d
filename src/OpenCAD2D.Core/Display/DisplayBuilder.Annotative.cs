@@ -469,6 +469,7 @@ namespace OpenCAD2D
                 }
             }
 
+            MoveLines(copy);
             return copy;
         }
 

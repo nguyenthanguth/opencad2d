@@ -1097,3 +1097,14 @@ a crossing, Esc dropping it (Window selection method, in Options › Selection, 
 - [Editing as AutoCAD does](editing.md): the selection is what MOVE, ERASE and Properties work on.
 - [Owners](owners.md): an entity whose owner keeps it read-only is still drawn, picked and selected.
 - [Reading DXF](https://github.com/nguyenthanguth/GeometryHelper/blob/main/src/GeometryHelper/docs/dxf/reader.md#reading-dxf): the shapes the display is made from.
+
+An attribute of several lines (`ATTDEF` Multiple lines) is drawn as the MTEXT it holds: its lines one under the other, wrapped by its width and held by its attachment, as `BURST` gives it. `ATTDISP` hides and shows it as any attribute.
+
+A referenced drawing is drawn as the drawing that shows it says, as AutoCAD 2021 draws it. Its annotative objects take
+that drawing's annotation scale: with CANNOSCALE 1:2 a TEXT of the reference 5 high at 1:1, shown at 1:2 too, is drawn
+10 high, and one shown at 1:1 alone is not drawn while ANNOALLVISIBLE is off. Its points, fills, words and frames follow
+that drawing's PDMODE, PDSIZE, FILLMODE, QTEXTMODE, IMAGEFRAME and WIPEOUTFRAME, as its linetypes follow its LTSCALE.
+
+A TEXT set to Fit or Aligned of a DXF is drawn from its first point to its second, its width factor or its height worked
+out by the drawing's fonts, whatever numbers the file gives, as AutoCAD 2021 computes them on opening it. The entity
+keeps its numbers, and a DWG is drawn as stored.
