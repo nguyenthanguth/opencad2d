@@ -654,6 +654,8 @@ answer also includes its updated `document` entry so `Name`, `Path`, `IsActive` 
 `SAVEAS` right away.
 `drawing.IsReadOnly` says that the app has the drawing [open read-only](app.md#drawings-in-use-and-read-only-drawings),
 and `drawing.ReadOnlyReason` why; `Save()` of such a drawing is refused, and `SaveAs` to another file makes it writable.
+`drawing.ReadLosses` lists what of the file the app could not read, a sentence each, as its command line says it: saving
+over the file loses it. It is empty for a file read whole.
 
 ## Asking the user to pick
 

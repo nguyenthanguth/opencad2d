@@ -4,6 +4,55 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** FLATTEN took apart a tilted block reference whose block holds a solid or another object an explode would lose,
+and so lost it; the reference is left as it is and said, as EXPLODE does.
+
+**FIXED.** A TEXT or attribute definition justified Aligned or Fit is no longer made annotative (CHPROP, the Properties
+palette, TEXT in an annotative style, vla-put-Alignment on an annotative one), as AutoCAD 2021 has no such object.
+-HATCHEDIT ANnotative now scales a hatch whose pattern is in no file.
+
+**FIXED.** A layer state AutoCAD saved in a drawing of named plot styles, which holds each layer's style by its handle,
+restored and exported without the plot styles.
+
+**FIXED.** The MCP server's `edit_viewport` and `set_viewport_scale` left a viewport at the annotation scale of its old
+scale; it takes that of the new one.
+
+**FIXED.** The footer of the Dimension Style Manager counted a child style (`ISO-25$0`) as a
+style of its own.
+
+**FIXED.** `Associative = No` on a hatch that is not, and `Closed = No` on a spline that cannot be opened, left an undo
+step that changed nothing. A grip taken while a line of AutoLISP waited at `(_>` dropped the line without a word; it is
+cancelled, `*Cancel*` written.
+
+**FIXED.** EXPLODE of a mirrored INSERT wrote a TEXT held on the left of its baseline backwards.
+
+**FIXED.** COPY, MIRROR and ARRAY dropped the field of a text, an attribute definition or a block's attribute, and INSERT
+that of an attribute definition whose default was taken.
+
+**FIXED.** REFEDIT of a leader picked without its note lost the leader's link to the note when the edit was saved.
+
+**FIXED.** `entdel` twice of a LEADER brought a second copy of its note; the leader is back on the note that stands. The
+frame polyline of a framed MTEXT in a drawing older than R2018 is no longer met by `entnext` and `entlast`, counted by
+data extraction or written by the JSON export.
+
+**CHANGED.** EXPLODE called by `command` takes one object, as AutoCAD 2021: `(command "_.EXPLODE" e)` needs no further
+Enter, and of a selection set the last member alone is exploded. **NEW.** The variable QAFLAGS; with 1, a routine's EXPLODE
+gathers objects until `""`, as before.
+
+**NEW.** The MCP server's `open_drawing` answers `notRead`, and a Remote drawing has `ReadLosses`: what of the file could
+not be read, which saving the drawing over it loses.
+
+**CHANGED.** PSOUT defines the outline of a letter once and places it where it stands: a drawing of thousands of
+Vietnamese texts gives an EPS of some megabytes, not a hundred.
+
+**FIXED.** A save of the settings keeps the keys a newer version wrote, a trusted folder written as one `%NAME%` that
+holds two folders stays written so, and a tenth damaged settings file replaces the oldest `.bad` copy, not the newest.
+
+**CHANGED.** A drawing whose file is of the other kind than Options' "Save as" (a DXF under a DWG type, the type a new
+installation holds, or a DWG under a DXF type) is saved by name as AutoCAD 2021 saves it: typed SAVE offers the name with
+that extension, SAVEAS offers that type for a DWG too, and QSAVE with FILEDIA 0 or from a script or a routine asks the
+format. Ctrl+S with FILEDIA 1 writes the drawing's own file as before.
+
 **NEW.** BCPARAMETER and -BCPARAMETER convert dimensional constraints into constraint parameters (`Select dimensional
 constraints to convert:`), with their names, values and one grip, and take the middle of an arc and the middle or the
 centre of a polyline's segment as points.

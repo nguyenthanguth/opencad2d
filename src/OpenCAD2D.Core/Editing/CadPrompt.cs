@@ -550,6 +550,16 @@ namespace OpenCAD2D
             return this;
         }
 
+        /// <summary>Whether the first object, pick or set taken ends the selection, as EXPLODE's from a routine.</summary>
+        internal bool OneSelection { get; private set; }
+
+        /// <summary>Ends the selection with what is taken first (<see cref="OneSelection"/>).</summary>
+        internal CadPrompt TakingOne()
+        {
+            OneSelection = true;
+            return this;
+        }
+
         /// <summary>
         /// Whether "Select objects:" takes objects alone: in the Block Editor neither ALL nor a click takes a parameter or
         /// an action, as at BVHIDE's and BVSHOW's.

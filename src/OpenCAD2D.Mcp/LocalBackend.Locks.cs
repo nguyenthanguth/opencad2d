@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace OpenCAD2D.Mcp
 {
@@ -6,6 +7,8 @@ namespace OpenCAD2D.Mcp
     internal sealed partial class LocalBackend
     {
         /// <summary>Why the drawing is open read-only; null where it is not.</summary>
+        public IReadOnlyList<string> ReadLosses => Document.ReadLosses;
+
         public string ReadOnlyReason =>
             Document.IsReadOnly ? Document.ReadOnlyReason ?? CadDrawingLock.WriteProtected : null;
 

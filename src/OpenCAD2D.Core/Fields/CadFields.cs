@@ -187,6 +187,31 @@ namespace OpenCAD2D
         /// <summary>Whether a TEXT or an MTEXT holds a field.</summary>
         internal static bool Has(DxfEntity entity) => GetFieldSafe(entity) != null;
 
+        /// <summary>
+        /// Gives a copy of a TEXT, an MTEXT or an attribute the field of the one it copies, and each attribute of a copied INSERT
+        /// that of its own, as AutoCAD's COPY keeps them: a copy the library moves brings none.
+        /// </summary>
+        internal static void Copy(DxfEntity from, DxfEntity to)
+        {
+            DxfField field = GetFieldSafe(from);
+
+            if (field != null && to.IsResident && to.Item.File.Supports(1018))
+            {
+                DxfField.WriteCopy(to.FieldDictionary(true), "TEXT", field);
+            }
+
+            if (from is DxfBlockReference insert && to is DxfBlockReference made)
+            {
+                List<DxfAttributeReference> own = insert.AttributeCollection.ToList();
+                List<DxfAttributeReference> copies = made.AttributeCollection.ToList();
+
+                for (int i = 0; i < own.Count && i < copies.Count; i++)
+                {
+                    Copy(own[i], copies[i]);
+                }
+            }
+        }
+
         // The mark AutoCAD keeps, with the value 1, in the text field of an attribute definition it draws by its tag.
         private const string TagMarkKey = "ACFD_FIELDTEXT_ATTDEF";
 

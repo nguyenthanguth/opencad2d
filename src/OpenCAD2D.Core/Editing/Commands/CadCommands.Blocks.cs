@@ -1069,6 +1069,12 @@ namespace OpenCAD2D
 
                 insert.AttributeCollection.AppendAttribute(attribute);
 
+                // The default taken as it is keeps the definition's field, as AutoCAD's INSERT does.
+                if (attribute.TextString == definition.TextString)
+                {
+                    CadFields.Copy(definition, attribute);
+                }
+
                 // The attribute starts where its value stands, not where the definition's tag does.
                 RealignMade(document, attribute);
                 i++;

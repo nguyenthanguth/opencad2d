@@ -70,6 +70,7 @@ namespace OpenCAD2D.Remote
             public bool IsActive;
             public bool IsModified;
             public string ReadOnlyReason = string.Empty;
+            public IReadOnlyList<string> ReadLosses = Array.Empty<string>();
         }
 
         // What each object read is the copy of: the drawing it came from, its handle there and the small drawing it lives in.
@@ -107,6 +108,9 @@ namespace OpenCAD2D.Remote
                 IsActive = entry.GetBool("active"),
                 IsModified = entry.GetBool("modified"),
                 ReadOnlyReason = entry.GetString("readOnlyReason") ?? string.Empty,
+                ReadLosses = entry.Get("readLosses") is JsonArray losses
+                    ? losses.OfType<string>().ToArray()
+                    : Array.Empty<string>(),
             };
         }
 
@@ -130,6 +134,12 @@ namespace OpenCAD2D.Remote
 
         /// <summary>Gets why the drawing is open read-only, as "D:\plan.dwg is currently in use by an.tran, OTHER-PC."; empty where it is not.</summary>
         public string ReadOnlyReason => _info.ReadOnlyReason;
+
+        /// <summary>
+        /// Gets what of the file the app opened the drawing from could not be read, a sentence each, as the app's command line
+        /// says it: saving the drawing over the file loses it. Empty where it was read whole, and from an app that does not say.
+        /// </summary>
+        public IReadOnlyList<string> ReadLosses => _info.ReadLosses;
 
         private JsonObject Ask(string op, Action<JsonObject> fill = null)
         {
