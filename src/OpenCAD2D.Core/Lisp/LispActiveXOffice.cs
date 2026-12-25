@@ -524,6 +524,7 @@ namespace OpenCAD2D.Lisp
                 db =>
                 {
                     DxfDimension dimension = WithDefaults(make(), db);
+                    UseCurrentDimStyle(db, style => dimension.DimensionStyle = style);
                     var picture = new DxfBlockTableRecord { Name = "*D" };
                     db.BlockTable.Add(picture);
                     dimension.DimBlock = picture;
@@ -531,5 +532,14 @@ namespace OpenCAD2D.Lisp
                 },
                 (s, space, dimension) => CadCommands.Redraw(dimension, s.Database)
             );
+
+        /// <summary>Gives the current dimension style of the drawing (<c>DIMSTYLE</c>), as the dimension commands take it.</summary>
+        private static void UseCurrentDimStyle(DxfDatabase database, Action<DxfDimStyleTableRecord> use)
+        {
+            if (!string.IsNullOrEmpty(database.Dimstyle) && database.DimStyleTable.Has(database.Dimstyle))
+            {
+                use(database.DimStyleTable[database.Dimstyle]);
+            }
+        }
     }
 }

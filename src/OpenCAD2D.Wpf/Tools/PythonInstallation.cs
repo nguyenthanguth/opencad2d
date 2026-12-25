@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
@@ -70,7 +71,9 @@ namespace OpenCAD2D.Wpf
             if (setting.Length == 0)
             {
                 found.FromRegistry(registered ?? new PythonRegistration[0]);
-                return found.IsUsable || bundledFolder == null ? found : found.FromBundled(bundledFolder);
+                return bundledFolder == null ? found
+                    : found.IsUsable ? found.OrBundledWhereItDoesNotRun(bundledFolder)
+                    : found.FromBundled(bundledFolder);
             }
 
             found.Source = "Options";
@@ -190,6 +193,52 @@ namespace OpenCAD2D.Wpf
             Version = version;
             Source = "Bundled with OpenCAD2D";
             Problem = null;
+            return this;
+        }
+
+        // The interpreters seen to run, by path and time of last write: each is run once for that in a session of the app.
+        private static readonly ConcurrentDictionary<string, bool> SeenToRun = new ConcurrentDictionary<string, bool>(
+            StringComparer.OrdinalIgnoreCase
+        );
+
+        /// <summary>
+        /// A registered <c>python.exe</c> is taken on its registry entry; where it does not run and the bundled one does, the
+        /// bundled one is taken and the other is named in <see cref="PassedOver"/>.
+        /// </summary>
+        private PythonInstallation OrBundledWhereItDoesNotRun(string folder)
+        {
+            string exe = Path.Combine(folder, "python.exe");
+
+            if (!File.Exists(exe))
+            {
+                return this;
+            }
+
+            string key =
+                Executable + "|" + File.GetLastWriteTimeUtc(Executable).Ticks.ToString(CultureInfo.InvariantCulture);
+
+            if (SeenToRun.ContainsKey(key))
+            {
+                return this;
+            }
+
+            string reason = Ask(Executable, out _);
+
+            if (reason == null)
+            {
+                SeenToRun[key] = true;
+                return this;
+            }
+
+            if (Ask(exe, out string version) != null)
+            {
+                return this;
+            }
+
+            _passedOver.Add(Version + ": " + reason.Replace("{path}", Executable));
+            Executable = Path.GetFullPath(exe);
+            Version = version;
+            Source = "Bundled with OpenCAD2D";
             return this;
         }
 

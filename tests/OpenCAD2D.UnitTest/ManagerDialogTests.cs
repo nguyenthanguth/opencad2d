@@ -377,6 +377,35 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("This drawing contains no attributed blocks.", session.History.Last());
         }
 
+        // AutoCAD's ATTEDIT is the Edit Attributes dialog over the block picked; EATTEDIT is the Enhanced Attribute Editor.
+        [Fact]
+        public void Attedit_ShowsTheEditAttributesDialogOfTheBlockPicked_OkWritingWhatIsTyped()
+        {
+            CadDocument document = Bubbles();
+            DxfBlockReference picked = document.ModelSpace.Block.OfType<DxfBlockReference>().First();
+            CadAttributeValuesRequest asked = null;
+            var answer = CadDialogAction.Ok;
+            CadCommandSession session = Answering(document, "ATTEDIT", e =>
+            {
+                asked = (CadAttributeValuesRequest)e.Payload;
+                asked.Rows[0].Value = answer == CadDialogAction.Ok ? "Q" : "Z";
+                asked.Action = answer;
+                return true;
+            });
+
+            Run(session, "ATTEDIT", new[] { picked.Handle });
+
+            Assert.False(session.IsRunning);
+            Assert.Equal("GB", asked.Block);
+            Assert.Equal(new[] { "GRID", "LEVEL" }, asked.Rows.Select(r => r.Tag));
+            Assert.Equal(new[] { "Grid letter", "Level name" }, asked.Rows.Select(r => r.Prompt));
+            Assert.Equal("Q", picked.AttributeCollection.First(a => a.Tag == "GRID").TextString);
+
+            answer = CadDialogAction.Cancel;
+            Run(session, "ATTEDIT", new[] { picked.Handle });
+            Assert.Equal("Q", picked.AttributeCollection.First(a => a.Tag == "GRID").TextString);
+        }
+
         [Fact]
         public void AttdiaOne_AsksTheValuesInTheEditAttributesDialog_ConstantsLeftOut_AndAVerifiedValueAskedOnce()
         {

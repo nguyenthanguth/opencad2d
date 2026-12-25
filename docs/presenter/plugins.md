@@ -293,6 +293,7 @@ none), written into the assembly as the SDK writes it.
 | `ImplicitUsings`, `UseWPF`, `UseWindowsForms` | the SDK's global usings: `System`, `System.Collections.Generic`, `System.IO`, `System.Linq`, `System.Net.Http`, `System.Threading` and `System.Threading.Tasks`, less `System.IO` and `System.Net.Http` for `UseWPF`, plus `System.Drawing` and `System.Windows.Forms` for `UseWindowsForms` |
 | `<Using Include="...">`, `<Using Remove="...">` | a global using; `Static="true"` and `Alias="..."` as in the SDK; `Remove` takes out an implicit using (`System.Net.Http`) and an `Include` of the same name before it |
 | `DefineConstants`, `AllowUnsafeBlocks` | as in the SDK |
+| a `.xaml` file in the folder | not compiled: `Stairs.csproj: XAML is not compiled (View.xaml): build the views in code.` is said, and the sources are built without it |
 | `<PackageReference>` to `OpenCAD2D.Core`, `OpenCAD2D.Remote`, `OpenCAD2D.Rendering`, `OpenCAD2D.Wpf` or `GeometryHelper` | the app's own: the plugin is built against the app's copy and nothing is downloaded, never asked of nuget.org. A version above the app's gives a line and the compile goes on against the app's: `Stairs was written for OpenCAD2D.Core 1.2.0; this app has 1.0.0.` |
 | any other `<PackageReference>` | a NuGet package, restored from nuget.org after asking (see *NuGet packages* below); one with `PrivateAssets="all"`, or an `IncludeAssets` with none of `compile`, `runtime` and `all` (an analyzer, `CSharpier.MsBuild`), is for the build alone and is skipped |
 | `<Reference Include="...">` | a name of the app's own (the five above, or an assembly of .NET or WPF) is the app's, and its `HintPath` is ignored, so a project that points at `C:\Program Files\OpenCAD2D\OpenCAD2D.Core.dll` loads unchanged; any other needs a `HintPath` to a .dll inside the plugin's folder |
@@ -892,11 +893,11 @@ void ShowPlan(CadPluginContext context)
   with discard.`; a drawing a command runs in (or a routine waits for the user in) is refused by every close, `The drawing
   A-101.dxf is busy with the command LINE: end it, then close the drawing again.`, and `CloseAndSave` saves nothing then.
   A drawing that is not open, or null, throws `ArgumentException` or `ArgumentNullException`.
-- **A command running.** Showing another drawing ends the command running in the one shown, as it does when the user clicks
-  another row: Esc until nothing runs, so a command that waits for a form of AutoLISP (`(+ 1` typed at the prompt of `LINE`, a
-  `(getpoint)`) ends with it, and an AutoLISP routine waiting in the drawing is ended too, rather than left holding its undo
-  step in a drawing that is not shown. Ctrl+S and a switch to another layout tab end them the same way. `Open`, `Add` and setting `Active` to another drawing are refused while a command runs there, so that a
-  plugin's command is not ended under its own body: `Cannot open a drawing. The drawing A-101.dxf is busy with the command
+- **A command running.** Showing another drawing leaves the command running in the one shown where it is, as when the user
+  clicks another row: it, and an AutoLISP routine waiting in the drawing, go on when the drawing is shown again
+  ([commands and drawings](app.md#a-command-and-the-other-drawings)). Ctrl+S and a switch to another layout tab still end them.
+  `Open`, `Add` and setting `Active` to another drawing are refused while a command runs there, so that the drawing shown is
+  not changed under a command's own body: `Cannot open a drawing. The drawing A-101.dxf is busy with the command
   NUMCIRCLES: end it, then open the drawing again.` They belong to a button's, a menu item's or a DRAWINGS row's callback,
   where no command runs. A command may read the list and close another drawing, and cannot close its own.
 - **After a call** that shows another drawing or closes the one shown, `context.Document` is still the drawing it was made

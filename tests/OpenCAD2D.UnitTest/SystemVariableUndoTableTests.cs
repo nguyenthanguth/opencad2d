@@ -102,6 +102,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "HPOBJWARNING", "77", 77, true };
             yield return new object[] { "HPINHERIT", "1", 1, true };
             yield return new object[] { "BLOCKEDITLOCK", "1", 1, true };
+            yield return new object[] { "BVMODE", "1", 1, true };
             yield return new object[] { "ATTIPE", "1", 1, true };
             yield return new object[] { "MAXSORT", "123", 123, true };
             yield return new object[] { "INSNAME", "QQ", "QQ", true };

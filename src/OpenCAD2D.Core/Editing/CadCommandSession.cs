@@ -1968,6 +1968,7 @@ namespace OpenCAD2D
 
             _windowWritten = false;
             var gathered = new List<string>(Document.WithGroups(found, out int groupCount));
+            List<string> leftOut = _lispFeeding ? LeaveOtherSpaces(gathered) : null;
 
             // With PICKADD 0 what is picked last replaces those gathered, and Shift adds to them, as AutoCAD's.
             if (Document.PickAdd == 0 && !_removing)
@@ -1983,7 +1984,7 @@ namespace OpenCAD2D
 
             if (remove || _removing)
             {
-                return Gather(gathered, true, groupCount);
+                return SayLeftOut(Gather(gathered, true, groupCount), leftOut);
             }
 
             // How they were taken, for ssnamex: the pick, the box, or what the set a routine hands over was taken by.
@@ -2040,7 +2041,45 @@ namespace OpenCAD2D
                 }
             }
 
-            return Gather(gathered, false, groupCount, how: fed == null ? _ => taken : h => HowOf(fed, h));
+            return SayLeftOut(
+                Gather(gathered, false, groupCount, how: fed == null ? _ => taken : h => HowOf(fed, h)),
+                leftOut
+            );
+        }
+
+        /// <summary>
+        /// Takes out of what a routine hands to "Select objects:" the objects of other spaces and the viewport of the sheet
+        /// itself, as AutoCAD 2021 does; gives the lines it says of them.
+        /// </summary>
+        private List<string> LeaveOtherSpaces(List<string> handles)
+        {
+            string current = Document.WorkingSpace.Name;
+            int elsewhere = handles.RemoveAll(h => Document.FindSpace(h) is CadSpace space && space.Name != current);
+            int sheet = handles.RemoveAll(h => Document.FindEntity(h) is DxfViewport viewport && viewport.Number == 1);
+            var said = new List<string>();
+
+            if (elsewhere > 0)
+            {
+                said.Add(
+                    elsewhere.ToString(CultureInfo.InvariantCulture)
+                        + (elsewhere == 1 ? " was" : " were")
+                        + " not in current space."
+                );
+            }
+
+            if (sheet > 0)
+            {
+                said.Add(sheet.ToString(CultureInfo.InvariantCulture) + " was the paper space viewport.");
+            }
+
+            return said;
+        }
+
+        /// <summary>Writes what <see cref="LeaveOtherSpaces"/> says, after the count of what was taken.</summary>
+        private bool SayLeftOut(bool took, List<string> said)
+        {
+            said?.ForEach(Write);
+            return took;
         }
 
         /// <summary>
@@ -3909,19 +3948,39 @@ namespace OpenCAD2D
                 return;
             }
 
-            _scriptFeeding = true;
+            // The session the lines are read in: this one, until OPEN, NEW or CLOSE of the script shows another drawing.
+            CadCommandSession at = this;
+            at._scriptFeeding = true;
 
             try
             {
                 for (int ran = 1; script != null; ran++)
                 {
-                    _scriptNext = null;
-                    RunScript(script);
-                    script = _scriptNext;
+                    at._scriptNext = null;
+                    at._scriptMovedTo = null;
+                    at.RunScript(script);
+                    CadCommandSession to = at._scriptMovedTo;
+
+                    if (to != null)
+                    {
+                        // The same script goes on in the drawing now shown, so it is not one more of a chain.
+                        script = at._scriptRest;
+                        to._lastScriptLines = at._lastScriptLines;
+                        to._lastScriptPath = at._lastScriptPath;
+                        at._scriptMovedTo = null;
+                        at._scriptRest = null;
+                        at._scriptFeeding = false;
+                        at = to;
+                        at._scriptFeeding = true;
+                        ran--;
+                        continue;
+                    }
+
+                    script = at._scriptNext;
 
                     if (script != null && ran >= ScriptChainLimit)
                     {
-                        Write(
+                        at.Write(
                             "Script stopped: more than "
                                 + ScriptChainLimit.ToString(CultureInfo.InvariantCulture)
                                 + " scripts, one calling the next."
@@ -3932,10 +3991,21 @@ namespace OpenCAD2D
             }
             finally
             {
-                _scriptFeeding = false;
-                _scriptNext = null;
+                at._scriptFeeding = false;
+                at._scriptNext = null;
             }
         }
+
+        /// <summary>
+        /// Gets or sets what a window does when a command read from a script ends: it does what the command left to be done
+        /// after it (OPEN opens the drawing) and returns the session of the drawing then shown, where the lines left are read,
+        /// or null where no drawing is left, which ends the script.
+        /// </summary>
+        internal Func<CadCommandSession> ScriptStepped { get; set; }
+
+        // The session of the drawing a script's command showed, and the lines left for it.
+        private CadCommandSession _scriptMovedTo;
+        private List<string> _scriptRest;
 
         // The most scripts that may follow one another, each calling the next with SCRIPT; AutoCAD 2021 has no fixed chain
         // limit (measured at 300 chained scripts in accoreconsole), and 100 is kept as a safety guard on this synchronous loop
@@ -3961,7 +4031,22 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (!FeedScriptLine(lines[i], false, out string remainder))
+                bool fed = FeedScriptLine(lines[i], false, out string remainder);
+
+                if (_scriptMovedTo != null)
+                {
+                    _scriptRest = new List<string>();
+
+                    if (remainder != null)
+                    {
+                        _scriptRest.Add(remainder);
+                    }
+
+                    _scriptRest.AddRange(lines.GetRange(i + 1, lines.Count - i - 1));
+                    return;
+                }
+
+                if (!fed)
                 {
                     var paused = new List<string>();
 
@@ -4124,6 +4209,27 @@ namespace OpenCAD2D
                     }
 
                     at += length;
+
+                    if (_scriptFeeding && !asTyped && !readOn && !IsRunning && !IsLispWaiting && ScriptStepped != null)
+                    {
+                        CadCommandSession shown = ScriptStepped();
+
+                        // No drawing is left: the script ends, an empty one taking its place.
+                        if (shown == null)
+                        {
+                            _scriptNext = new List<string>();
+                            return true;
+                        }
+
+                        if (shown != this)
+                        {
+                            _scriptMovedTo = shown;
+
+                            // The space or tab that ended the word was its Enter.
+                            remainder = at + 1 < line.Length ? line.Substring(at + 1) : null;
+                            return true;
+                        }
+                    }
 
                     if (at >= line.Length || _scriptNext != null)
                     {

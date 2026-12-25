@@ -39,8 +39,9 @@ the user switches tabs meanwhile: a drawing the user has closed makes the next c
 `The drawing A-101.dwg is no longer open.`, and no call ever falls through to another drawing. `app.Documents` lists the
 drawings (`Id`, `Name`, `Path`, `IsActive`), `app.Documents.Get("A-101.dwg")` finds one by its path or name, `app.Open(path)`
 returns the drawing at once where the app has the file open, and `drawing.Activate()` shows it as clicking its tab does.
-A request to a drawing that is not shown does not show it, except the ones that work on what the user sees: a command, a
-pick and the switch of a layout.
+A request to a drawing that is not shown does not show it, `Save` and `SaveAs` among them, except the ones that work on what
+the user sees: a command, a pick and the switch of a layout. A command the user had under way in the drawing left waits
+there and goes on when it is shown again ([commands and drawings](app.md#a-command-and-the-other-drawings)).
 
 ## Reading and writing
 
@@ -603,6 +604,9 @@ CadRemoteUndoResult back = drawing.Undo();      // takes both lines away: Done i
 CadRemoteUndoResult again = drawing.Redo();     // puts both back
 CadRemoteUndoResult none = drawing.Redo();      // Done is false: there was nothing taken back
 ```
+
+A redo puts back all that the undo before it took, as REDO after U does: after `Undo(3)` one `Redo()` puts the three steps
+back, and so does a `REDO` the user types.
 
 - **The answer.** `CadRemoteUndoResult.Done` is true where at least one step was taken, and false where the list had none to give
   (the first undo of a drawing just opened, a redo after nothing was undone): the app's own answer, not a reading of its command line.

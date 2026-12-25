@@ -143,6 +143,49 @@ namespace OpenCAD2D.Wpf.UnitTest
             );
         }
 
+        [Fact]
+        public void WhatWasSelectedBefore_Stays_ThroughCyclingAndAClickElsewhere()
+        {
+            OnCanvas(
+                (model, canvas) =>
+                {
+                    // One of the two that cross, selected by itself before cycling.
+                    Click(canvas, 20, 20);
+                    string before = Assert.Single(Selected(model));
+                    canvas.ArmCycling();
+
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Click(canvas, 50, 50);
+                        Assert.Contains(before, Selected(model));
+                    }
+
+                    // A click elsewhere starts over: what the cycling took stays taken.
+                    Click(canvas, 50, 50);
+                    string[] held = Selected(model);
+                    Assert.Equal(2, held.Length);
+                    Click(canvas, 200, 50);
+                    Assert.Equal(3, Selected(model).Length);
+                }
+            );
+        }
+
+        [Fact]
+        public void AtSelectObjects_AClickElsewhere_KeepsWhatTheCyclingTook()
+        {
+            OnCanvas(
+                (model, canvas) =>
+                {
+                    model.Session.Start("ERASE");
+                    canvas.ArmCycling();
+                    Click(canvas, 50, 50);
+                    Click(canvas, 200, 50);
+
+                    Assert.Equal(2, model.Session.Gathering.Count);
+                }
+            );
+        }
+
         [Theory]
         [InlineData(true)]
         [InlineData(false)]

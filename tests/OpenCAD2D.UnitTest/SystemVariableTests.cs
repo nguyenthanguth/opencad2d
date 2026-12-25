@@ -262,6 +262,7 @@ namespace OpenCAD2D.UnitTest
                     "BINDTYPE",
                     "BLIPMODE",
                     "BLOCKEDITLOCK",
+                    "BVMODE",
                     "CANNOSCALE",
                     "CANNOSCALEVALUE",
                     "CCONSTRAINTFORM",

@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using OpenCAD2D.Remote;
@@ -17,6 +18,7 @@ namespace OpenCAD2D.Mcp
     /// </summary>
     internal sealed partial class McpSession : IDisposable
     {
+        private readonly StrongBox<bool> _saveBackup = new StrongBox<bool>(true);
         private readonly object _gate = new object();
         private readonly McpFailures _failures = new McpFailures();
         private IDrawingBackend _file;
@@ -269,7 +271,21 @@ namespace OpenCAD2D.Mcp
 
                 if (chosen != null && !open.Any(d => d.Id == chosen.Id))
                 {
-                    _chosen = chosen = null;
+                    // Refused once, so that nothing is done to a drawing the agent did not choose; the next call works on it.
+                    _chosen = null;
+                    CadRemoteDocument shown = open.FirstOrDefault(d => d.IsActive);
+                    throw new McpException(
+                        "The drawing "
+                            + chosen.Name
+                            + ", which open_drawing or new_drawing chose, was closed in OpenCAD2D, so nothing was done. "
+                            + (
+                                shown == null
+                                    ? "The app has no drawing open: call open_drawing or new_drawing."
+                                    : "Call again to work on the drawing shown there, "
+                                        + shown.Name
+                                        + ", or choose another with open_drawing."
+                            )
+                    );
                 }
 
                 CadRemoteDocument document = chosen ?? open.FirstOrDefault(d => d.IsActive);
@@ -341,6 +357,7 @@ namespace OpenCAD2D.Mcp
             try
             {
                 opened = LocalBackend.Open(full);
+                opened.SaveBackup = _saveBackup;
             }
             finally
             {
@@ -370,6 +387,7 @@ namespace OpenCAD2D.Mcp
 
             EnsureCanReplace(discard);
             LocalBackend made = LocalBackend.New();
+            made.SaveBackup = _saveBackup;
 
             if (Locks)
             {

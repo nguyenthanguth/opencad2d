@@ -1145,7 +1145,10 @@ namespace OpenCAD2D
                     DxfEntity entity = items == null ? content[index] : null;
                     string handle = items == null ? HandleOf(entity) : HandleOf(item);
 
-                    if (hidden != null && handle != null && hidden.Contains(handle))
+                    // BVMODE 1: what the Block Editor's state hides is drawn all the same, greyed.
+                    bool greyed = hidden != null && handle != null && hidden.Contains(handle);
+
+                    if (greyed && !_document.ShowHiddenObjects)
                     {
                         continue;
                     }
@@ -1196,14 +1199,20 @@ namespace OpenCAD2D
 
                     list.CopyRuns(older, stretchFirst, stretchCount);
                     stretchCount = 0;
+                    int firstOfRun = list.Count;
                     DrawRun(
                         entity,
                         item,
                         handle,
                         root,
                         list,
-                        shown != null && handle != null && shown.Contains(handle)
+                        greyed || (shown != null && handle != null && shown.Contains(handle))
                     );
+
+                    if (greyed)
+                    {
+                        Grey(list, firstOfRun);
+                    }
                 }
 
                 list.CopyRuns(older, stretchFirst, stretchCount);
@@ -3615,6 +3624,16 @@ namespace OpenCAD2D
         }
 
         private const int ConstructionGrey = 0x8A94A3;
+
+        /// <summary>Draws the items added to a list from the one given on in grey, each with its own weight and dashes.</summary>
+        private static void Grey(DisplayList2 list, int first)
+        {
+            for (int i = first; i < list.Items.Count; i++)
+            {
+                DisplayStyle style = list.Items[i].Style;
+                list.Items[i].Restyle(new DisplayStyle(ConstructionGrey, style.LineWeight, style.Dashes));
+            }
+        }
 
         /// <summary>Draws an entity under a frame; <paramref name="shown"/> where its block has found it shown already, so that it is not read again.</summary>
         private void DrawEntity(DxfEntity entity, Frame frame, DisplayList2 list, string forcedHandle, bool shown)

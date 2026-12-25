@@ -27,6 +27,10 @@ namespace OpenCAD2D.Wpf
                 .ThenBy(d => d.FileName ?? string.Empty, StringComparer.Ordinal)
                 .ToList();
 
+        /// <summary>The file of an open drawing; null for a drawing the window does not hold.</summary>
+        private KnownFile OpenFileOf(CadDocument document) =>
+            document == null ? null : _files.Values.FirstOrDefault(f => f.Document == document);
+
         /// <summary>Gets the command session of an open drawing; null for a drawing the window does not hold.</summary>
         internal CadCommandSession SessionOfDocument(CadDocument document) =>
             document == null ? null : _files.Values.FirstOrDefault(f => f.Document == document)?.Session;
@@ -101,16 +105,20 @@ namespace OpenCAD2D.Wpf
                 );
         }
 
-        /// <summary>Saves an open drawing to its file, shown first.</summary>
-        /// <exception cref="InvalidOperationException">Thrown when the drawing cannot be shown or written; the message is what the command line said.</exception>
+        /// <summary>
+        /// Saves an open drawing to its file. One that is not shown is written where it is, as AutoCAD saves a document that is
+        /// not the active one: the view and the command the user is in are left alone.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">Thrown when the drawing is not open or cannot be written; the message is what the command line said.</exception>
         internal void SaveForRemote(CadDocument document)
         {
             long said = HistoryAdded;
+            KnownFile file = OpenFileOf(document);
             _savingForRemote = true;
 
             try
             {
-                if (!ShowDocument(document) || !Save())
+                if (file == null || !(file == _current ? Save() : SaveNotShown(file)))
                 {
                     throw new InvalidOperationException(SaidSince(said, "The drawing could not be saved."));
                 }
@@ -119,6 +127,34 @@ namespace OpenCAD2D.Wpf
             {
                 _savingForRemote = false;
             }
+        }
+
+        /// <summary>QSAVE of a drawing that is not shown and has a file, as a program asks it: what is said of a refusal is said on the command line shown.</summary>
+        private bool SaveNotShown(KnownFile file)
+        {
+            CadDocument document = file.Document;
+
+            if (document.BlockEditor != null)
+            {
+                Say(CadBlockEditor.NotAllowed);
+                return false;
+            }
+
+            document.CheckHold();
+
+            if (document.IsReadOnly)
+            {
+                Say(CadDrawingLock.WriteProtected);
+                return false;
+            }
+
+            if (document.NeedsSaveAs)
+            {
+                Say("The drawing was opened from a DXF of R12: save it with Save As.");
+                return false;
+            }
+
+            return SaveAs(document.FileName, null, null, null, file);
         }
 
         /// <summary>Saves an open drawing to a file in a version of AutoCAD, as Save Drawing As does with the type of that version chosen.</summary>
@@ -148,8 +184,19 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            if (!ShowDocument(document))
+            KnownFile file = OpenFileOf(document);
+
+            if (file == null)
             {
+                throw new InvalidOperationException(SaidSince(said, "The drawing could not be saved."));
+            }
+
+            // Written where it is when it is not shown, as SaveForRemote does.
+            KnownFile notShown = file == _current ? null : file;
+
+            if (notShown != null && document.BlockEditor != null)
+            {
+                Say(CadBlockEditor.NotAllowed);
                 throw new InvalidOperationException(SaidSince(said, "The drawing could not be saved."));
             }
 
@@ -166,9 +213,12 @@ namespace OpenCAD2D.Wpf
                         {
                             Description = string.Empty,
                             IsAccepted = true,
-                        }
+                        },
+                        null,
+                        notShown
                     )
-                    : SaveAs(path, type);
+                : notShown == null ? SaveAs(path, type)
+                : SaveAs(path, type, null, null, notShown);
 
             if (!saved)
             {

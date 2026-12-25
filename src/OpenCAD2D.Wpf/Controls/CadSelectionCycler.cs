@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Wpf
@@ -7,7 +8,8 @@ namespace OpenCAD2D.Wpf
     /// <summary>
     /// Selection cycling with Shift+Space, as AutoCAD's: once armed, each click at the same place selects the next of the
     /// objects that lie there, in place of the one before, the nearest first (of those as near, the one drawn on top) and
-    /// round again; a click elsewhere starts over at the first there. Esc disarms it.
+    /// round again; a click elsewhere starts over at the first there, and what was taken before stays. What was selected
+    /// before the cycling is never taken out. Esc disarms it.
     /// </summary>
     internal sealed class CadSelectionCycler
     {
@@ -61,13 +63,19 @@ namespace OpenCAD2D.Wpf
                 same = string.Equals(found[i], _found[i], StringComparison.OrdinalIgnoreCase);
             }
 
-            if (selecting && _chosen.Count > 0)
+            // Only a click at the same place takes back what the one before took.
+            Func<string, bool> held = selecting
+                ? new Func<string, bool>(h => session.Gathering.Contains(h))
+                : document.Selection.Contains;
+            string[] back = same ? _chosen.Where(held).ToArray() : Array.Empty<string>();
+
+            if (selecting && back.Length > 0)
             {
-                session.FeedSelection(_chosen, true);
+                session.FeedSelection(back, true);
             }
             else if (!selecting)
             {
-                document.Selection.Remove(_chosen);
+                document.Selection.Remove(back);
             }
 
             if (found.Count == 0)
@@ -82,10 +90,11 @@ namespace OpenCAD2D.Wpf
             _at = at;
 
             // The prompt takes the objects of a group and checks its own filter; at the Command prompt PICKADD 0 replaces.
-            _chosen = document.WithGroups(new[] { found[_index] });
+            IReadOnlyList<string> group = document.WithGroups(new[] { found[_index] });
 
             if (selecting)
             {
+                _chosen = group.Where(h => !held(h)).ToArray();
                 session.FeedSelection(new[] { found[_index] }, false);
             }
             else
@@ -95,7 +104,8 @@ namespace OpenCAD2D.Wpf
                     document.Selection.Clear();
                 }
 
-                document.Selection.Add(_chosen);
+                _chosen = group.Where(h => !held(h)).ToArray();
+                document.Selection.Add(group);
             }
 
             return found[_index];

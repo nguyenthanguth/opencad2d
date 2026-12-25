@@ -314,8 +314,8 @@ corner of a box from a first corner (ZOOM Window, the windows of PLOT, EXPORT an
 and IMAGECLIP, MVIEW, a unit cell) draws the rectangle of the two corners, in the rubber band's pen, and no line from
 the first corner to the cursor. A prompt that draws a preview of its own (RECTANG, MTEXT, TABLE) draws that alone.
 
-EXPLODE of a mirrored INSERT leaves its TEXT readable, as AutoCAD 2021 does at MIRRTEXT 0, a TEXT on the left of its
-baseline too. MIRROR follows the drawing's MIRRTEXT, as AutoCAD 2021 does. At 0, AutoCAD's default, a TEXT, an MTEXT and the attributes
+EXPLODE of a mirrored INSERT leaves its TEXT as MIRRTEXT says, as AutoCAD 2021 does: readable at 0, the justified ones
+and a TEXT on the left of its baseline too, and backwards at 1. MIRROR follows the drawing's MIRRTEXT, as AutoCAD 2021 does. At 0, AutoCAD's default, a TEXT, an MTEXT and the attributes
 of an INSERT stay readable: the box of their words is mirrored, and they read within the half of the circle they read in
 before. "ABC" 2.5 high turned 30 degrees at the origin, mirrored across the line y = 10, reads at 330 degrees from
 (-1.25, 17.835); turned 120 degrees and mirrored across an upright, it reads at 240. A text aligned between (0, 0) and
@@ -1495,7 +1495,7 @@ AutoCAD 2021 (measured in accoreconsole: DWGNAME stays), so that after `SAVE iss
 `master.dwg` and leaves `issue1.dwg` as it was saved; the copy leaves the drawing as modified as it was. A drawing with no file
 is known by the name afterwards, as after SAVEAS (which also asks the format). A name ending in .dwg is written in the
 drawing's current DWG version when it is a supported DWG version (such as R2010), else in the DWG type of Options' Save as,
-else AutoCAD 2018, and any other as a DXF. The copy is a save in its events (BeginSave, SaveComplete, vlr-beginSave), its fields, its save time stamp and the .bak of a file it replaces (ISAVEBAK 1). With a window and FILEDIA 1 it shows the Save Drawing As dialog, and another name chosen there is a copy in the same way, of the type chosen (a template type is saved as SAVEAS saves it). AutoCAD's dialog is not measured (the console has none); the typed form is.
+else AutoCAD 2018, and any other as a DXF. The copy is a save in its events (BeginSave, SaveComplete, vlr-beginSave), its fields, its save time stamp and the .bak of a file it replaces (ISAVEBAK 1). The fields worked out for the copy stay in the drawing too, as AutoCAD 2021's do: after SAVE of master.dwg as issue1.dwg a Filename field reads issue1.dwg, through REGEN, and the drawing is not marked as changed. With a window and FILEDIA 1 it shows the Save Drawing As dialog, and another name chosen there is a copy in the same way, of the type chosen (a template type is saved as SAVEAS saves it). AutoCAD's dialog is not measured (the console has none); the typed form is.
 **Viewports, filters, QuickCalc and Quick Properties (batch 4 of acad.pgp).**
 
 VPORTS (`VIEWPORTS`) shows the Viewports dialog in model space: New Viewports applies a standard configuration (Single, Two:
@@ -2474,6 +2474,13 @@ picture with it. The window hands the
 snap with its point through `CadCommandSession.Feed(CadSnapResult, bool)`; a point typed or fed with `Feed(GeoPoint2)` ties
 nothing.
 
+A LEADER tied to an object by a DIMASSOC, as AutoCAD 2021's QLEADER ties one, is followed too: with the line from (0, 0) to
+(100, 0) moved down by 10, the arrow at (0, 0) goes to (0, -10) and the other vertices stay. The object erased, or the
+leader moved without it, unties the leader, with `Dimension disassociated.` once for each. COPY, MIRROR, ROTATE with Copy
+and ARRAY tie the copy of a leader to the copy of its object, and one copied without it to nothing; REFEDIT keeps the tie. EXPLODE and INSERT * of a block tie the
+dimensions and leaders of the block to the objects they come apart into, as AutoCAD's do. The commands of OpenCAD2D do
+not tie a new leader.
+
 A point snapped on an object inside a block reference, or inside a reference nested in one, is tied to it as AutoCAD 2021
 ties it: DIMLINEAR, DIMALIGNED, DIMRADIUS, DIMDIAMETER, DIMANGULAR and DIMREASSOCIATE keep the chain of references and the
 object of the block definition, and the dimension follows a move, turn or scale of the reference, another value of a
@@ -3249,7 +3256,8 @@ click where two lines cross shows the list of both near the cursor, the one draw
 `Line · WALLS`, and the row chosen is taken as a click on that line alone; with 1 or 2, Shift+Space arms cycling, and each
 click at the crossing then takes the other line in place of the one before. It does so at the Command prompt and at
 "Select objects:", with the keyboard on the command line or elsewhere in the window; with PICKADD 0 the object taken
-replaces the selection at the Command prompt. A plain click there takes the line on top, as
+replaces the selection at the Command prompt. A click elsewhere starts over at the objects there and keeps what was taken
+before, and nothing selected before the cycling is taken out. A plain click there takes the line on top, as
 AutoCAD's does while SORTENTS holds its bit 1 (its default 127 does): of all the objects within the pickbox, the one last
 in the draw order wins, however much nearer the others lie, so a line sent to the back with DRAWORDER is no longer the one
 picked. Under SORTENTS without that bit the one drawn first wins. AutoCAD 2021's `(ssget pt)` on two level lines, one
@@ -3725,6 +3733,9 @@ state.`), nor the last one. BAUTHORPALETTE shows the Block Authoring Palettes, a
 Actions tabs, each tool starting BPARAMETER, BCPARAMETER or BACTION with its kind answered (BAUTHORPALETTECLOSE closes it); the Parameter and Action
 buttons of the Block Editor tab list the same kinds. BTESTBLOCK opens the block as it stands, saved or not, alone in a copy of
 the drawing, as the drawing `Test Block Window - DOOR`, to try its grips and properties; the block open is not changed.
+
+`BVMODE` of 1 draws the objects the state shown hides in grey, with their own weights and dashes, and they can be picked,
+as by BVSHOW; 0, its default, leaves them out. It is not saved with the drawing, and UNDO gives it back.
 
 REFEDIT edits a block reference in place, as AutoCAD 2021's: the objects of the reference's block are copied into the
 drawing where the reference draws them (the working set), every command works on them, and REFCLOSE writes them back into
@@ -5385,7 +5396,8 @@ AutoCAD's: the 278 aliases of AutoCAD 2021's acad.pgp for the commands the prese
 DIMLINEAR, `MV` MVIEW, `MS` MSPACE, `PS` PSPACE, `BE` BEDIT, `BS` BSAVE, `BC` BCLOSE, and the rest) and 35 keys (F1 HELP, F2 TEXTSCR, F3 OSNAP, F7 GRID, F8 ORTHO, F9 SNAP, F10 POLAR, F11 OTRACK, F12 DYN, Delete ERASE,
 Ctrl+Z U, Ctrl+Y MREDO 1, Ctrl+S QSAVE, Ctrl+1 PROPERTIES (shows or hides Properties), Ctrl+2 ADCENTER (shows or hides DesignCenter), Ctrl+3 TOOLPALETTES (shows or hides the tool palettes), Ctrl+4 SHEETSET (the Sheet Set Manager), Ctrl+8 QUICKCALC, Ctrl+B SNAP, Ctrl+F OSNAP, Ctrl+G GRID, Ctrl+L ORTHO, Ctrl+U POLAR, Ctrl+K HYPERLINK, Ctrl+Q QUIT, Ctrl+A SELECTALL, Ctrl+C COPYCLIP, Ctrl+X CUTCLIP, Ctrl+V PASTECLIP, Ctrl+Shift+C COPYBASE, Ctrl+Shift+V PASTEBLOCK, Ctrl+P PLOT, Ctrl+Shift+A PICKSTYLE, Ctrl+W SELECTIONCYCLING, Ctrl+Shift+P QPMODE (switches the Quick Properties panel)). A registry's `Shortcuts` is replaced, from
 [global settings](app.md#global-settings), by another set; letters of either case are the same, and a name wins over an
-alias of the same letters. A settings file written before an alias joined the defaults gets it once: the file lists the
+alias of the same letters. In an acad.pgp a command may carry the prefixes of a menu macro, which are taken off: `A, *_ARC`
+and `A, *.ARC` are `A, *ARC`. A settings file written before an alias joined the defaults gets it once: the file lists the
 default aliases it has seen (`knownDefaultAliases`, beside `knownDefaultKeys`), and one that is not on the list is added
 when the file has no alias of that name, so that an old file read now also has `1`, `2`, `22` and `3`, and an alias of the
 user's own with such a name, or one he cleared, is never overwritten or put back.
@@ -5718,7 +5730,8 @@ wholly inside a picture takes nothing of it, a window round it and a box or fenc
 is taken anywhere on it.
 
 A typed INT or APP where one polyline crosses itself, or at a vertex between two of its sides, takes that point at once,
-as AutoCAD 2021 does; an end of an open polyline, or a point of one side, asks for the second object.
+as AutoCAD 2021 does; an end of an open polyline, or a point of one side, asks for the second object. So it is for a
+polyline of the model that a layout viewport shows, and for two sides that cross inside one block.
 
 A typed INT answered by one object, and then another after ` and`, takes their crossing run on, at one height only: the line
 (0, 0) to (10, 0) and the line along x = 20 from y 5 to 15 give (20, 0), and where there are two crossings the one nearest
@@ -6001,7 +6014,10 @@ space" count of the Block Attribute Manager, a click or a double click in a cell
 space limits are", "Current space: Model space", the layout still named), Find's Zoom to such a hit, which zooms the
 viewport, and -VIEW Save, which saves the viewport's own
 view of model space (a viewport 80 by 40 showing model space 60 high saves a model view 120 by 60), not a view of the
-paper. PLOT and the sheet's own commands still work on the layout. Ctrl+R goes on to the next viewport (`NextViewport`). MSPACE and PSPACE typed are one undo step
+paper. Through a twisted viewport the view keeps the viewport's centre, target and twist, as AutoCAD 2021's: a viewport
+8.4 by 6.4 turned 30 degrees that shows 50 high about (100, 100) saves centre (0, 0), target (100, 100), 50 by 65.625,
+twist 30, and -VIEW Restore into a viewport turns it so again; on the Model tab, which does not turn, the box round the
+turned view is shown. PLOT and the sheet's own commands still work on the layout. Ctrl+R goes on to the next viewport (`NextViewport`). MSPACE and PSPACE typed are one undo step
 each, named for the command, that U takes back to the viewport worked through before or the paper, as AutoCAD 2021's console
 undoes them; so is one that only says "Already in model space.", "Already in paper space." or "There are no active Model space
 viewports.", an empty step (the console undid six commands, those three included, one U each). On the Model tab both say
@@ -6884,7 +6900,19 @@ outer command, as AutoCAD 2021 does.
 
 ## Layers
 
-CECOLOR, or the colour box of the Properties panel, sets the colour new objects take: ByLayer, ByBlock, a name or an index 1 to 255. A line drawn after CECOLOR red is red; a true colour is refused, because the header holds an index.
+`ATTEDIT` (`DDATTE`) asks `Select block reference:` and shows AutoCAD's Edit Attributes dialog with the value of each
+attribute of that block, OK writing them as one undo step; `EATTEDIT` opens the Enhanced Attribute Editor, which changes
+their text and properties too.
+
+The height `ZOOM` Center offers and the weight and fit tolerance `SPLINEDIT` offers show the decimals of LUPREC, as
+AutoCAD 2021's: `<100.00>` and `1.00E-10` at 2.
+
+CECOLOR, or the colour box of the Properties panel, sets the colour new objects take: ByLayer, ByBlock, a name, an
+index 1 to 255 or a true colour (`10,20,30` or `RGB:10,20,30` to CECOLOR and SETVAR, `-COLOR` `Truecolor` then
+`Red,Green,Blue:`). A line drawn after CECOLOR red is red; after `10,20,30` it has that colour and the index 168
+beside it, and `(getvar "CECOLOR")` is `"RGB:10,20,30"`. The colour books are not there. A DXF keeps the index only,
+as AutoCAD 2021 writes it; a DWG the colour. UNDO of a change from one true colour to another gives back the nearest
+index.
 
 Click a layer's colour in the Layer manager to choose it in Select Color: a colour of the index (1 to 255) or a true colour. A true colour is kept in the file as red, green and blue (group 420), with the nearest colour of the index beside it (group 62) for programs that read only the index. AREA after Add area keeps a total: a rectangle 100 by 50 added and a circle of radius 10 taken away leave `Total area = 4685.8407`. SCRIPT reads a .scr file as AutoCAD 2021 does: a space, a tab and the end of a line are each Enter, so `LINE 0,0 10,0 ` is LINE, two points and an Enter that ends it, two spaces in a row are two Enters, and a blank line is Enter. Where the prompt takes a line of text (the text of TEXT, -TEXT, -MTEXT, MLEADER and LEADER, dimension text, a description, an attribute's value, a scale's name, a parameter's name and expression, a text variable such as DIMPOST or POLARADDANG) or reads keys for `grread`, the rest of the line is taken whole with its spaces; a prompt for a name (including the block-name prompt of `-INSERT`, `-BLOCK`, `-BEDIT`, `MINSERT` and `LEADER`'s `Block` option), a file name, a list of names or `(getstring)` without `T` ends at a space in a `.scr` script as in AutoCAD, so `-LAYER N A B` makes the layer A and takes B as the next option, `-RENAME LA A B` renames A to B, `-INSERT B1 5,5 1 1 0` inserts `B1` at `(5, 5)`, and AutoLISP forms such as `-INSERT (strcat "A" "B") 5,5 1 1 0` and `-INSERT !blk 7,7 1 1 0` still evaluate at block-name prompts in a `.scr` script — whereas when typed on the command line (or supplied by the app, Remote or MCP), name prompts (`-LAYER`, `-RENAME`, `SETVAR CLAYER`, `-VIEW`, `LAYOUT`, and `-INSERT`/`-BLOCK`/`-BEDIT`/`MINSERT`/`LEADER` `Block`) take the rest of the line whole with spaces without evaluating AutoLISP (`-INSERT My Block` asks for `My Block`, app-fed block names starting with `(` or `!` such as `(A)` or `!A` are taken literally, while typed `-INSERT B1 5,5 1 1 0` looks for `"B1 5,5 1 1 0"`). A double-quoted token keeps its spaces and strips its surrounding quotes at non-space name and string prompts (`-LAYER N "My Layer"` creates layer `My Layer`, `-BLOCK "Spaced Scr" 0,0 L ` and `-INSERT "Spaced Scr" 15,15 1 1 0` create and insert `Spaced Scr`, and `(getstring "Q: ")` given `"ab cd"` returns `"ab cd"`); an empty pair of quotes `""` acts as an empty answer like Enter (keeping the current default in `SETVAR`, `-INSERT <last>`, `MINSERT <last>` and `LEADER` `Block`, writing `Invalid block name.` and ending in `-INSERT`/`MINSERT` or re-asking in `-BLOCK` when no default exists, and returning `""` in `(getstring)` without `T` while `(getstring T)` keeps `"\"\""`). A form of AutoLISP in parentheses (including `!(...)`) keeps its spaces and may run over lines; a parenthesised form at a waiting `getstring` also stays whole and writes `Can't reenter LISP.` before returning the form text (`(list 1 2)` gives `"(list 1 2)"`). A line whose first character is a semicolon is a comment, and a semicolon after a space is a word. It stops at the first word refused.
 

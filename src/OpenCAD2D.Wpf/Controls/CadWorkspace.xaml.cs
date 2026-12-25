@@ -1057,6 +1057,38 @@ namespace OpenCAD2D.Wpf
         {
             base.OnPreviewMouseDown(e);
             CanvasView.OnOtherInput();
+            LeaveBoxFor(e.OriginalSource as DependencyObject);
+        }
+
+        /// <summary>
+        /// A button takes no keyboard, so a press on one would leave a value of Properties or the name of a layout tab being
+        /// typed as it was, neither set nor left: the drawing takes the keyboard from the box, which sets it, before the button
+        /// acts.
+        /// </summary>
+        private void LeaveBoxFor(DependencyObject pressed)
+        {
+            if (
+                !(Keyboard.FocusedElement is TextBox box)
+                || !(box.Name == "Editor" || box.DataContext is SpaceTabViewModel)
+            )
+            {
+                return;
+            }
+
+            for (DependencyObject at = pressed; at != null; at = VisualTreeHelper.GetParent(at))
+            {
+                // The pick-point button of the row being edited works on the box, which keeps the keyboard.
+                if (ReferenceEquals(at, box) || (at is ButtonBase own && own.Name == "Pick"))
+                {
+                    return;
+                }
+
+                if (at is ButtonBase button && !button.Focusable)
+                {
+                    CanvasView.Focus();
+                    return;
+                }
+            }
         }
 
         /// <inheritdoc/>

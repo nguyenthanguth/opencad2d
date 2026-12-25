@@ -105,6 +105,30 @@ namespace OpenCAD2D.Wpf.UnitTest
             );
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void ADragFromASelectedObject_WithShiftHeld_DrawsTheLassoOrBoxThatTakesAway(bool lasso)
+        {
+            OnCanvas(
+                (model, canvas, column) =>
+                {
+                    canvas.LassoSelection = lasso;
+                    canvas.DragEndsBox = true;
+                    canvas.DragOnObject = true;
+                    Drag(canvas, Round(lasso));
+                    int all = model.Document.Selection.Handles.Count();
+                    Assert.Contains(column, model.Document.Selection.Handles);
+                    canvas.KeysHeld = () => System.Windows.Input.ModifierKeys.Shift;
+
+                    Drag(canvas, Round(lasso));
+
+                    // More than the object pressed on, which a Shift+click alone would take out.
+                    Assert.True(model.Document.Selection.Handles.Count() < all - 1);
+                }
+            );
+        }
+
         [Fact]
         public void ADragFromASelectedObject_IsHandedOutAsADragOfIt_WhereSomeoneTakesIt()
         {

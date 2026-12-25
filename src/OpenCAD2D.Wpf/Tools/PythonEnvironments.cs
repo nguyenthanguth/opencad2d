@@ -47,6 +47,10 @@ namespace OpenCAD2D.Wpf
         private readonly string _environments;
         private readonly string _base;
         private readonly string _appPython;
+
+        /// <summary>What is said where a tool asked for the app's own package, which its venv has without an install.</summary>
+        internal const string OwnPackageNote =
+            "opencad2d was not installed from the Python Package Index: a tool has the app's own copy.";
         private readonly string _wheels;
         private readonly string[] _pipOptions;
         private readonly object _lock = new object();
@@ -204,6 +208,9 @@ namespace OpenCAD2D.Wpf
                 return ask ? KeepOld(bad) : bad;
             }
 
+            // The app's own package is on a venv's path already: one from the index would hide it.
+            bool appsOwn = requirements.Any(r => IsAppPackage(NameOf(r.Written)));
+            requirements = requirements.Where(r => !IsAppPackage(NameOf(r.Written))).ToList();
             string key = Key(written, python);
 
             lock (_lock)
@@ -224,7 +231,9 @@ namespace OpenCAD2D.Wpf
 
                 try
                 {
-                    return KeepOld(Build(tool, folder, target, key, requirements, python, beforeSwap, installing));
+                    return KeepOld(
+                        Build(tool, folder, target, key, requirements, appsOwn, python, beforeSwap, installing)
+                    );
                 }
                 catch (Exception exception)
                     when (exception is IOException
@@ -256,6 +265,7 @@ namespace OpenCAD2D.Wpf
             string target,
             string key,
             IReadOnlyList<PythonRequirement> requirements,
+            bool appsOwn,
             PythonInstallation python,
             Action beforeSwap,
             Action installing
@@ -316,6 +326,10 @@ namespace OpenCAD2D.Wpf
                         resolution + "\n" + NotInstalled(tool, folder, python, target, true)
                     );
                 }
+
+                // A package of another's that asks for the app's own is installed without it: the install chooses no dependency.
+                appsOwn |= packages.Any(p => IsAppPackage(p.Name));
+                packages = packages.Where(p => !IsAppPackage(p.Name)).ToList();
 
                 bool approved;
 
@@ -380,8 +394,10 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            return PythonEnvironment.Ready(target, packages);
+            return PythonEnvironment.Ready(target, packages, appsOwn ? OwnPackageNote : null);
         }
+
+        private static bool IsAppPackage(string name) => SameName(name, "opencad2d");
 
         /// <summary>Builds the pip argument list for installing the approved exact-version package set into a tool's venv.</summary>
         internal string[] ApprovedInstallArguments(string venvPython, string requirementsFile) =>
@@ -801,9 +817,17 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the packages installed by this call, in the order they were asked about; none where the venv was ready already or the tool names none.</summary>
         public IReadOnlyList<PythonPackage> Installed { get; private set; } = new PythonPackage[0];
 
-        internal static PythonEnvironment Ready(string folder, IReadOnlyList<PythonPackage> installed) =>
+        /// <summary>Gets a line to say of a venv just made, ready as it is; null where there is none.</summary>
+        public string Note { get; private set; }
+
+        internal static PythonEnvironment Ready(
+            string folder,
+            IReadOnlyList<PythonPackage> installed,
+            string note = null
+        ) =>
             new PythonEnvironment
             {
+                Note = note,
                 Folder = folder,
                 Python = Path.Combine(folder, "Scripts", "python.exe"),
                 Installed = installed,

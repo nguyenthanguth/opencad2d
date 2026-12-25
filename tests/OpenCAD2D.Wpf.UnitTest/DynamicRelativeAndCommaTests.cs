@@ -107,6 +107,26 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Escape();
         }
 
+        [Theory]
+        [InlineData("10,20", 15.0, 25.0)]
+        [InlineData("#10,20", 10.0, 20.0)]
+        [InlineData("@10,20", 15.0, 25.0)]
+        public void ASecondPointTypedWithDynOn_IsFromTheFirstUnlessHashComesFirst(string typed, double x, double y)
+        {
+            MainViewModel model = Opened();
+            model.Execute("LINE");
+            model.Execute("5,5");
+            Cursor(model, 300, 400);
+
+            model.CommandText = typed;
+            model.SubmitCommand();
+
+            DxfLine line = model.Document.ModelSpace.Block.OfType<DxfLine>().Single();
+            Assert.Equal(x, line.EndPoint.X, 9);
+            Assert.Equal(y, line.EndPoint.Y, 9);
+            model.Escape();
+        }
+
         [Fact]
         public void AnAngleTypedKeepsTheLengthAndAngleFields()
         {

@@ -19,19 +19,108 @@ the font's "0" has at its right: A\S1/2;B in txt.shx is 2.667 text heights wide,
 **FIXED.** A text on a layer that is off enters EXTMIN, EXTMAX and ZOOM Extents by its letters, as AutoCAD 2021, not by
 the point it is placed at. The first of them after a change takes 0.19 s for 10 000 such texts (0.04 s before).
 
+**FIXED.** A hatch point picked among 20,000 block references that each hold a dimension takes 0.1 s where it took 2.5,
+and 0.1 s for 3.2 to 4 with a wipeout in each: only the references near the point are expanded first, and the words of the
+blocks are made only near the area found (a point on no area: 1.8 s for 2.4). Among 4,000 references that each hold a RAY
+it takes 0.7 s for 4.9, and among 20,000 it now ends, in 12 to 17 s. The areas found are the same.
+
+**FIXED.** A pan or a zoom through a layout's viewport no longer writes the whole drawing for its undo step: 6 ms for 18
+with 100,000 objects, and undoing it 0.2 ms for 33. `UNDO 10` reads the drawing once, not ten times (0.19 s for 1.2), and
+`Changed`, and with it the object events and reactors, is told once of the ten steps together, each object
+once, as of a U of a group. A DXF saved with options is copied once less (25 ms for 39), and a layer's description,
+plot style or plot setting no longer builds the display again (17 ms for 80). A selection over PROPOBJLIMIT is no longer
+sorted for the Properties palette (100,000 lines selected: 47 ms for 129).
+
+**CHANGED.** Several drawings open at once, as AutoCAD 2021: a command under way in a drawing waits while another is shown and
+goes on when its drawing is shown again, where showing another cancelled it. `Save` and `SaveAs` of Remote and MCP on a drawing
+that is not shown save it where it is: it is no longer shown first, so the user's command in the shown drawing goes on.
+
+**FIXED.** A variable set on a drawing that is not shown (Remote, MCP, a plugin) changed the drawing shown: ORTHOMODE,
+SNAPMODE, GRIDMODE, SNAPUNIT, GRIDUNIT, GRIDDISPLAY, SNAPBASE, SNAPANG, GRIDMAJOR, SNAPSTYL, SNAPISOPAIR and LWDISPLAY are
+now read and written in their own drawing.
+
+**FIXED.** MCP: once the drawing that `open_drawing` or `new_drawing` chose is closed in the app, the next call does nothing and
+says so, instead of working on the drawing shown there.
+
+**FIXED.** PUBLISH asks to save the other open drawings it plots that have changes, as AutoCAD 2021 does ("You must save changes
+before continuing with publish."), instead of plotting the files as last saved without a word; with no window to ask, or in a
+script, it says they are published as last saved. PUBLISHALLSHEETS 1 (the default) lists the sheets of every open drawing, 0
+those of the current one; the value was kept and never read.
+
+**FIXED.** A script goes on in the drawing that its OPEN, NEW, QNEW or CLOSE shows: `OPEN b.dxf LINE 0,0 10,0` drew the line in
+the drawing left and opened b.dxf after it. In the app too, where OPEN reads a drawing in the background, the script waits for
+it; a script that closes the last drawing ends there, where the lines left were run in the drawing closed.
+
+**FIXED.** `LWDISPLAY` and `XCLIPFRAME` set to the value shown are saved in a drawing that said nothing of them. A drawing
+with no `$LWDISPLAY` was shown with lineweights, `LWDISPLAY 1` wrote nothing, and AutoCAD 2021 opened the file with 0; it
+reads a missing `$XCLIPFRAME` as 2, where 1 is shown.
+
+**FIXED.** An acad.pgp line that names its command as a menu macro does, `A, *_ARC` or `A, *.ARC`, gave an alias that did
+nothing; the prefixes are taken off.
+
+**FIXED.** After a program's `Undo(3)` (Remote, MCP), `Redo()` or a typed REDO put back one step; it puts back all three, as
+REDO after U does.
+
+**FIXED.** `-VIEW Save` through a twisted viewport keeps its centre, target and twist, and `-VIEW Restore` gives them
+back to a viewport, as AutoCAD 2021's; a view that has a target is restored where it is.
+
+**FIXED.** A registered `python.exe` that does not run no longer stands in the way of the Python the setup ships.
+
+**CHANGED.** SAVE to another name leaves the fields worked out for the copy (its file name, the new SaveDate) in the drawing too, as AutoCAD 2021's.
+
+**FIXED.** A C# source plugin with a `.xaml` file says that XAML is not compiled.
+
+**FIXED.** `opencad2d` in a tool's `requirements.txt` is not installed from the index, where it hid the app's own copy.
+
+**NEW.** `ISAVEBAK` is set in the MCP server: 0 keeps no `.bak` when a drawing is saved over a file.
+
+**CHANGED.** A typed SAVE of a DXF asks its decimal places, as AutoCAD 2021's; Enter keeps 16.
+
+**FIXED.** EXPLODE of a mirrored block leaves its texts as MIRRTEXT says, as AutoCAD 2021's: readable at 0, where justified
+texts came out backwards, and backwards at 1.
+
+**NEW.** `BVMODE` of 1 shows in the Block Editor, greyed and to be picked, what the visibility state hides.
+
+**CHANGED.** `ATTEDIT` shows AutoCAD's Edit Attributes dialog over the block picked, not the Enhanced Attribute Editor
+(that is `EATTEDIT`).
+
+**FIXED.** The height ZOOM Center offers and the weight and fit tolerance of SPLINEDIT show the decimals of LUPREC.
+
+**NEW.** CECOLOR, SETVAR and `-COLOR` take a true colour for new objects, as AutoCAD 2021; `ssget`, `entmake` and the
+objects drawn take it. The colour books are not there.
+
+**NEW.** ActiveX: `AddSpline`, `AddHatch` with `AppendOuterLoop`, `AppendInnerLoop` and `Evaluate`, `AddLeader`,
+`AddMInsertBlock`, `Add3DPoly`, `Add3DFace`, `AddTable`, `AddMLine`, the angular, ordinate and arc length dimensions,
+`Documents`, `Dictionaries`, `Preferences` (`Files`, `Selection`, `Display`), and `Alignment` of attribute definitions.
+
+**FIXED.** `vla-AddDimAligned` and the other ActiveX dimensions are made in the current dimension style.
+
+**CHANGED.** `(ssget "_A")` takes the objects of every space, as AutoCAD 2021's, the viewport of each sheet among them,
+not only those of the current one. A selection set or entity name a routine hands to `Select objects:` leaves the objects
+of other spaces and the sheet's viewport out, and says so: `(command "_.ERASE" (ssget "_X") "")` erased the paper's
+objects from the Model tab.
+
+**FIXED.** NCOPY picks a table with words in it out of a sheared insert, as it picks an empty one.
+
+**FIXED.** A LEADER tied to an object follows it through STRETCH and SCALE too, and where the tie is a crossing or lies
+through a viewport; the object erased unties the leader (`Dimension disassociated.`), and COPY, MIRROR, ROTATE with Copy
+and ARRAY tie the copy to the copy of the object.
 **FIXED.** A click on a button of the quick access bar, the Drawings list, the head of Properties or a layout tab no
 longer takes the keyboard: Space or Enter after it pressed the button again (Save saved again) and repeated no command.
+A value being typed in Properties, or a layout tab being renamed, is set as such a button is pressed, before it acts.
 
 **FIXED.** Selection cycling with Shift+Space takes the next object at each click: the release of the mouse disarmed it
 before the click was read, so that each click took the object on top. It is armed with the keyboard on the command line
 too, where Shift+Space ran the last command, cycles at "Select objects:", takes one object of a viewport's pair only
-once, and replaces the selection with PICKADD 0.
+once, and replaces the selection with PICKADD 0. A click elsewhere keeps what was taken before, and what was selected
+before the cycling is never taken out.
 
 **FIXED.** INT and APP typed where a polyline crosses itself, or at a vertex between two of its sides, take the point at
-once, as AutoCAD 2021, where they asked for a second object and found none.
+once, as AutoCAD 2021, where they asked for a second object and found none; so does a polyline of the model seen
+through a layout viewport.
 
 **FIXED.** A press on a selected object, dragged, no longer draws a lasso or a box that changes the selection, as AutoCAD
-2021 takes it for a drag of the object.
+2021 takes it for a drag of the object. With Shift held it draws the one that takes away, as before.
 
 **FIXED.** TAN and PER, as AutoCAD 2021: an ellipse or a spline is no longer deferred on, its point being measured from the
 last point at once, where LINE, CIRCLE 2P and 3P found no answer for most pairs with one. On a layout the objects a
@@ -64,6 +153,17 @@ as the canvas draws it; they fell back to another font.
 OSNAP, UNION, PLOT, OPTIONS, SHEETSET, APPLOAD and others open the chapter that tells about them. The Help buttons of Grip
 Colors, Drawing Window Colors, Field Update Settings, Hidden Messages, Plot Style Table Settings and Right-Click
 Customization reach their own heading, and the UCS Manager's opens the chapter on user coordinate systems.
+**FIXED.** `OpenCAD2D.Viewer`: a drawing zoomed deep lies where its coordinates say. With the extents 1,000,000 wide at
+100 pixels a unit, lines were 8 pixels off; 10,000,000 wide at 1,000, 200 pixels (one stray object is enough).
+**FIXED.** `OpenCAD2D.Viewer`: the dashes of a hatch under half a pixel long are dots, as on the app's canvas, where
+they faded away, and the dots of a hatch are as large as the canvas's, where they were a third of that.
+**FIXED.** `OpenCAD2D.Viewer`: dashed lines keep their dashes where a drawing unit is many pixels. Past some 400 pixels
+a unit, as in a drawing in metres or inches zoomed in, a dash of 20 pixels was 50 at 1,000 and the line solid further
+in, in the control and in a group of `CadDrawing.ToWpf`.
+**FIXED.** `OpenCAD2D.Viewer`: a text style in bold or italic of a font file or family with no such face (Calibri Light
+by `calibril.ttf`, Arial Black italic) is drawn made bold or slanted, as AutoCAD 2021 draws it, where it was drawn plain.
+**FIXED.** Words in a named instance of a variable font (Sitka Small) are on the canvas and in plots as large as
+AutoCAD 2021 draws them: "Hamburgefonts" 10 high is 117.24 wide, where it was 121.27.
 
 ## 5.0.0 (2026-12-26)
 
@@ -386,6 +486,9 @@ step that changed nothing. A grip taken while a line of AutoLISP waited at `(_>`
 cancelled, `*Cancel*` written.
 
 **FIXED.** EXPLODE of a mirrored INSERT wrote a TEXT held on the left of its baseline backwards.
+
+**FIXED.** The attributes of an INSERT placed or synced (ATTSYNC) with a negative factor are readable and stand on their
+mirrored points, as AutoCAD 2021 places them, where they read backwards.
 
 **FIXED.** COPY, MIRROR and ARRAY dropped the field of a text, an attribute definition or a block's attribute, and INSERT
 that of an attribute definition whose default was taken. A field of a copy that reads an object copied with it reads the

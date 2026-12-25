@@ -545,7 +545,12 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForDistance("Enter fit tolerance", null, null, SplineNumber(currentTol));
+                        yield return CadPrompt.ForDistance(
+                            "Enter fit tolerance",
+                            null,
+                            null,
+                            SplineNumber(c, currentTol)
+                        );
 
                         if (c.Input.Kind == CadInputKind.Number)
                         {
@@ -576,11 +581,19 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>A number as the prompts of SPLINEDIT show a current value: four decimals, and a tiny one in powers of ten, 1.0000E-10.</summary>
-        private static string SplineNumber(double value) =>
-            value != 0.0 && Math.Abs(value) < 1E-4
-                ? value.ToString("0.0000E-00", CultureInfo.InvariantCulture)
-                : value.ToString("0.0000", CultureInfo.InvariantCulture);
+        /// <summary>
+        /// A number as the prompts of SPLINEDIT show a current value: the decimals of LUPREC, as AutoCAD 2021's, and a tiny one
+        /// in powers of ten, 1.0000E-10 at a LUPREC of 4 and 1.00E-10 at 2.
+        /// </summary>
+        private static string SplineNumber(CadCommandContext c, double value)
+        {
+            int places = c.Database.Luprec;
+            string format = places > 0 ? "0." + new string('0', places) : "0";
+            return value.ToString(
+                value != 0.0 && Math.Abs(value) < 1E-4 ? format + "E-00" : format,
+                CultureInfo.InvariantCulture
+            );
+        }
 
         /// <summary>
         /// The fewest fit points a spline keeps on Delete or Move collapse: 2 for an open spline, or 3 distinct points for a
@@ -1179,9 +1192,7 @@ namespace OpenCAD2D
 
                     yield return CadPrompt
                         .ForDistance(
-                            "Enter new weight (current = "
-                                + spline.WeightAt(index).ToString("0.0000", CultureInfo.InvariantCulture)
-                                + ")",
+                            "Enter new weight (current = " + SplineNumber(c, spline.WeightAt(index)) + ")",
                             null,
                             new[] { "Next", "Previous", "Select point", "eXit" },
                             "N"

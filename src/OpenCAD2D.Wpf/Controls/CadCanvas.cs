@@ -2550,7 +2550,8 @@ namespace OpenCAD2D.Wpf
                     _boxTo = p;
                     _boxing = false;
                     _pressOnObject = IsObjectAt(p);
-                    _pressOnSelected = _pressOnObject && SelectedAt(p);
+                    // With Shift held the drag takes away, so it starts a box or a lasso there as anywhere.
+                    _pressOnSelected = _pressOnObject && (Modifiers & ModifierKeys.Shift) == 0 && SelectedAt(p);
                     CaptureMouse();
                     PressInCell(p);
                 }

@@ -40,7 +40,7 @@ namespace OpenCAD2D
             );
             registry.AddVariable(
                 CadSystemVariable
-                    .Text("CECOLOR", true, s => ColorShown(s.Document.Database.Cecolor), CurrentColorTyped)
+                    .Text("CECOLOR", true, s => ColorShown(s.Document.Database.CurrentColor), CurrentColorTyped)
                     .Asking(CurrentColor)
             );
             registry.AddVariable(
@@ -924,7 +924,7 @@ namespace OpenCAD2D
                         0,
                         2,
                         s => s.Document.Database.XclipFrame,
-                        (c, v) => c.Database.XclipFrame = v,
+                        (c, v) => SetXclipFrame(c.Database, v),
                         "XCLIPFRAME",
                         (c, v) =>
                             string.CompareOrdinal(c.Database.Version ?? "AC1032", "AC1018") < 0
@@ -934,6 +934,11 @@ namespace OpenCAD2D
                     .Recorded(CadEditRecordKind.TableChanged)
                     .RedrawingFrames(CadFrameUsers.OfClippedReferences)
                     .Regenerating()
+                    // AutoCAD 2021 reads XCLIPFRAME 2 where the header gives none, 1 is shown here.
+                    .WrittenWhileAbsent(s =>
+                        s.Document.Database.GetHeader("$XCLIPFRAME") == null
+                        && string.CompareOrdinal(s.Document.Database.Version ?? "AC1032", "AC1018") >= 0
+                    )
             );
             registry.AddVariable(
                 CadSystemVariable.Whole(
@@ -1316,9 +1321,9 @@ namespace OpenCAD2D
             color.IsByLayer ? "BYLAYER"
             : color.IsByBlock ? "BYBLOCK"
             : color.IsByAci ? color.ColorIndex.ToString(CultureInfo.InvariantCulture)
-            : CadPropertyEditor.ColorName(color).ToLowerInvariant();
+            : "RGB:" + CadPropertyEditor.ColorName(color);
 
-        /// <summary>Parses a CECOLOR value: ByLayer/256, ByBlock/0, a name from red to white, or an index 1 to 255.</summary>
+        /// <summary>Parses a CECOLOR value: ByLayer/256, ByBlock/0, a name from red to white, an index 1 to 255, or a true colour as "10,20,30" or "RGB:10,20,30".</summary>
         private static string ParseCurrentColor(string typed, out DxfColor color)
         {
             if (string.Equals(typed, "0", StringComparison.Ordinal))
@@ -1333,46 +1338,18 @@ namespace OpenCAD2D
                 return null;
             }
 
-            string error = CadPropertyEditor.ParseColor(typed, out color);
-
-            if (error == null && color.IsByColor)
-            {
-                return "The drawing keeps the colour of new objects as an index: ByLayer, ByBlock or 1 to 255.";
-            }
-
-            return error;
+            return CadPropertyEditor.ParseColor(
+                typed.StartsWith("RGB:", StringComparison.OrdinalIgnoreCase) ? typed.Substring(4) : typed,
+                out color
+            );
         }
 
-        /// <summary>CECOLOR set by SETVAR: ByLayer, ByBlock, 0, 256, a name from red to white or an index 1 to 255, as CECOLOR takes it.</summary>
+        /// <summary>CECOLOR set by SETVAR: ByLayer, ByBlock, 0, 256, a name from red to white, an index 1 to 255 or a true colour, as CECOLOR takes it.</summary>
         private static string CurrentColorTyped(CadCommandContext c, string typed)
         {
-            string error = ParseCurrentColor(typed, out DxfColor color);
-
-            if (error != null)
-            {
-                return color != null && color.IsByColor ? error : "Cannot set CECOLOR to that value.";
-            }
-
-            DxfColor old = c.Database.Cecolor;
-
-            if (!color.Equals(old))
-            {
-                c.Apply(
-                    new[]
-                    {
-                        new CadEditRecord(
-                            CadEditRecordKind.SettingChanged,
-                            null,
-                            "$CECOLOR",
-                            ColorShown(old),
-                            CadPropertyEditor.ColorName(color)
-                        ),
-                    },
-                    s => s.Database.Cecolor = color
-                );
-            }
-
-            return null;
+            return ParseCurrentColor(typed, out DxfColor color) == null
+                ? SetCurrentColor(c, color)
+                : "Cannot set CECOLOR to that value.";
         }
 
         /// <summary>CELTYPE set by SETVAR: ByLayer, ByBlock or a linetype loaded, as CELTYPE takes it.</summary>
@@ -1710,6 +1687,18 @@ namespace OpenCAD2D
                     document.EnterViewport(target.Handle);
                 }
             }
+        }
+
+        private static void SetXclipFrame(DxfDatabase database, int value)
+        {
+            // The library writes a number only where it differs from the one read, 1 for a header that gives none: that
+            // header is written by way of another number.
+            if (database.GetHeader("$XCLIPFRAME") == null && value == database.XclipFrame)
+            {
+                database.XclipFrame = 0;
+            }
+
+            database.XclipFrame = value;
         }
 
         private static DxfRasterVariables ImageVariables(DxfDatabase database) =>

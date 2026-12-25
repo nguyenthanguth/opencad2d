@@ -127,7 +127,7 @@ namespace OpenCAD2D
             c.Write("_." + draw.Name.ToLowerInvariant());
             DxfDatabase database = c.Database;
             string layer = database.Clayer;
-            DxfColor color = database.Cecolor;
+            DxfColor color = database.CurrentColor;
             string linetype = database.Celtype;
             double scale = database.Celtscale;
             DxfLineWeight weight = database.Celweight;
@@ -142,8 +142,8 @@ namespace OpenCAD2D
                 }
 
                 DxfColor sourceColor = source.Color;
-                database.Cecolor =
-                    sourceColor.ColorMethod == DxfColorMethod.ByColor
+                database.CurrentColor =
+                    sourceColor.ColorMethod == DxfColorMethod.ByColor && !database.File.Supports(1018)
                         ? DxfColor.OfIndex(sourceColor.ColorIndex)
                         : sourceColor;
                 database.Celtype = source.Linetype;
@@ -167,7 +167,7 @@ namespace OpenCAD2D
             finally
             {
                 database.Clayer = layer;
-                database.Cecolor = color;
+                database.CurrentColor = color;
                 database.Celtype = linetype;
                 database.Celtscale = scale;
                 database.Celweight = weight;

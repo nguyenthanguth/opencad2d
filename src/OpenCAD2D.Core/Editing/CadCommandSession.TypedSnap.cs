@@ -433,13 +433,9 @@ namespace OpenCAD2D
                 {
                     // One object meets itself where it crosses itself, or at a vertex between two of its sides: taken only
                     // within the aperture, a point of one side asking for the second object as before.
-                    GeoPoint2? own = CadCalcSnap.Between(this, kind, objects[i], objects[i], point);
+                    GeoPoint2? own = CadCalcSnap.Itself(this, kind, objects[i], point, SnapAperture);
 
-                    if (
-                        own.HasValue
-                        && (own.Value - point).Length <= SnapAperture
-                        && Consider(own, point, ref best, ref nearest)
-                    )
+                    if (Consider(own, point, ref best, ref nearest))
                     {
                         bestHandle = objects[i];
                         bestSecondHandle = objects[i];

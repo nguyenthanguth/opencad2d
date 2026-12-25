@@ -51,6 +51,10 @@ namespace OpenCAD2D
         private bool _noUndo;
         private bool _selfRecorded;
         private bool _setsSameValue;
+        private Func<CadCommandSession, bool> _absent;
+
+        private bool IsAbsent(CadCommandSession session) => _absent != null && _absent(session);
+
         private bool _dictionaryBacked;
         private bool _customUndo;
         private bool _regenerates;
@@ -123,6 +127,17 @@ namespace OpenCAD2D
         internal CadSystemVariable SettingTheSameValue()
         {
             _setsSameValue = true;
+            return this;
+        }
+
+        /// <summary>
+        /// Marks a whole number or a switch a drawing may say nothing of while the value shown is a default: set to that value
+        /// all the same while <paramref name="absent"/> holds, so that the drawing says it, since AutoCAD's default for a
+        /// drawing that does not may be another.
+        /// </summary>
+        internal CadSystemVariable WrittenWhileAbsent(Func<CadCommandSession, bool> absent)
+        {
+            _absent = absent;
             return this;
         }
 
@@ -980,7 +995,7 @@ namespace OpenCAD2D
             variable.RaiseChanging(c);
             int old = get(c.Session);
 
-            if (value != old || variable._setsSameValue)
+            if (value != old || variable._setsSameValue || variable.IsAbsent(c.Session))
             {
                 bool stored = variable.Store(
                     c,
@@ -1102,7 +1117,8 @@ namespace OpenCAD2D
             bool value = number == 1;
             variable.RaiseChanging(c);
             bool old = get(c.Session);
-            bool store = shouldStore != null ? shouldStore(c.Session, value) : value != old;
+            bool store =
+                shouldStore != null ? shouldStore(c.Session, value) : value != old || variable.IsAbsent(c.Session);
 
             if (
                 store
@@ -1653,7 +1669,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (value != old || variable._setsSameValue)
+                if (value != old || variable._setsSameValue || variable.IsAbsent(c.Session))
                 {
                     if (
                         variable.Store(
@@ -2014,7 +2030,8 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                bool store = shouldStore != null ? shouldStore(c.Session, value) : value != old;
+                bool store =
+                    shouldStore != null ? shouldStore(c.Session, value) : value != old || variable.IsAbsent(c.Session);
 
                 if (
                     !store

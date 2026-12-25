@@ -287,7 +287,7 @@ default). It is one store with the old Select by dragging, which is PICKDRAG 1: 
 `support` › `systemVariables` and no longer with the flag. With 0 a box is only clicked at its two corners and a press and drag on
 nothing draws no lasso; with 1 a box is pressed at one corner and let go at the other, and a click on nothing
 starts none; with 2 a click on nothing opens a box that the next click ends, and a press and drag round objects draws a lasso.
-The lasso is also off with PICKAUTO's 4 off, and with 2 a press and drag then makes a box as the button is let go. A press on an object already selected, dragged while no command runs, is a drag of the selection and starts neither a lasso nor a box, whatever PICKAUTO's 2 says, as AutoCAD 2021's documentation has it (see [Dragging the selection](#dragging-the-selection)). PICKAUTO's 2 acts on a press on an object not selected. A lasso drawn clockwise is a window and counter-clockwise a crossing; Space while it is drawn
+The lasso is also off with PICKAUTO's 4 off, and with 2 a press and drag then makes a box as the button is let go. A press on an object already selected, dragged while no command runs, is a drag of the selection and starts neither a lasso nor a box, whatever PICKAUTO's 2 says, as AutoCAD 2021's documentation has it (see [Dragging the selection](#dragging-the-selection)). PICKAUTO's 2 acts on a press on an object not selected. With Shift held the drag from a selected object draws the lasso or the box that takes away, as anywhere. A lasso drawn clockwise is a window and counter-clockwise a crossing; Space while it is drawn
 turns it to the next of Window, Crossing and Fence, as in AutoCAD 2021, and the command line says which (`Fence Lasso  Press
 Spacebar to cycle options`). A fence is the dashed line drawn, not closed back, and takes what it crosses. **Object limit for Properties palette** (PROPOBJLIMIT, 0 to 32 767, 25 000 by default; 0 sets no
 limit): a selection of more objects shows its count in the selection box ("30 objects selected"), the limit in a line under it and
@@ -710,7 +710,9 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   rounded as AutoCAD 2021 rounds it, and kinds not measured in AutoCAD 2021, such as MPOLYGON, use OpenCAD2D's
   default rounding, while `$DWGCODEPAGE` bytes are preserved on R12/2000/2004), remembers the
   setting, and writes `Warning:  You have specified a lower precision for the DXF file, which may result in loss of
-  drawing accuracy.`. Then "Save
+  drawing accuracy.`. A typed SAVE of a DXF asks the same settings, after the file and before it asks to replace one that
+  is there, as AutoCAD 2021's: with 3 decimal places a line to x = 10.123456 is written as 10.123. A SAVE to a DWG asks
+  nothing. Then "Save
   drawing as &lt;Drawing1.dwg&gt;:" for the file, appending the chosen format's extension whenever the typed name does
   not already end in it (for example `test.dwg` under DXF becomes `test.dwg.dxf`). QSAVE of a drawing with no file
   asks the same.
@@ -858,6 +860,21 @@ With FILEDIA 0 a command asks on the command line for the file it would show a f
 | INSERT, the Blocks palette's Browse… | Enter name of drawing file: | the palette shown again on Other drawing with that drawing's blocks |
 | WBLOCK, the Write Block dialog's Browse… | Enter name of output file: | the dialog shown again with that file |
 
+## A command and the other drawings
+
+Each drawing keeps its own command, as in AutoCAD 2021. A command under way, or a routine of AutoLISP waiting for a point,
+stays as it is while another drawing is shown, and goes on when its drawing is shown again: `LINE` begun in `a.dxf` and left
+after its first point asks for the next point again when `a.dxf` comes back, and one `U` takes the whole line out. The other
+drawing is worked in meanwhile. Closing a drawing ends its command, shown or not.
+
+A variable that a drawing keeps (`ORTHOMODE`, `SNAPMODE`, `GRIDMODE`, `SNAPUNIT`, `GRIDUNIT`, `GRIDDISPLAY`, `SNAPBASE`,
+`SNAPANG`, `GRIDMAJOR`, `SNAPSTYL`, `SNAPISOPAIR`, `LWDISPLAY`) got or set through [Remote](remote.md) or MCP on a drawing
+that is not shown is that drawing's: the drawing shown, its status bar and its canvas stay as they are.
+
+A script goes on in the drawing its own line shows, as AutoCAD 2021's SCRIPT does: after `OPEN b.dxf`, `NEW`, `QNEW` or
+`CLOSE` the lines that follow are read in the drawing then shown, so `OPEN b.dxf LINE 0,0 10,0 ` draws the line in `b.dxf`.
+The script waits for the drawing it opens. Where `CLOSE` or `CLOSEALL` leaves no drawing open, the script ends there.
+
 ## Closing a drawing
 
 A drawing is closed by CLOSE on the command line or the x on its row in the file list. A command cannot close its own
@@ -901,7 +918,7 @@ tab that shows only while a plugin has added a panel to it (see [Command plugins
 | Key | Does |
 |---|---|
 | Esc | closes the AutoComplete list; then cancels the command; then clears the selection |
-| Space, Enter | runs the row chosen of the AutoComplete list; else ends a command or a prompt (the Space key types a space only at prompts that take spaces — `TEXT`, `-TEXT`, `-MTEXT`, descriptions, attribute values, free-text system variables and `(getstring T)` — while submitting or pasting a whole line follows AutoCAD 2021's typed-line rule shared with Remote and MCP: String prompts for text or names and the block-name prompts of `-INSERT`, `-BLOCK`, `-BEDIT`, `MINSERT` and `LEADER` (`Block`) keep the rest of the line whole — including one-line `TEXT 0,0 2.5 0 Room 101` and `-INSERT My Block` — while `(getstring)` without `T` splits at spaces, and double-quoted tokens such as `"My Layer"`, `"My Block"` or `"ab cd"` keep their spaces with surrounding quotes stripped); Enter alone runs the last command again; clicking any bracketed option keyword on the live prompt answers it directly (clearing any half-typed command text first; long prompts wrap up to three lines, shrinking the history box by the extra lines so the bar height stays unchanged, while history remains plain text). A click on a button of the window (quick access bar, Drawings list, Properties, layout tabs) leaves the keyboard where it was, so that Space or Enter after it repeats the last command and does not press the button again |
+| Space, Enter | runs the row chosen of the AutoComplete list; else ends a command or a prompt (the Space key types a space only at prompts that take spaces — `TEXT`, `-TEXT`, `-MTEXT`, descriptions, attribute values, free-text system variables and `(getstring T)` — while submitting or pasting a whole line follows AutoCAD 2021's typed-line rule shared with Remote and MCP: String prompts for text or names and the block-name prompts of `-INSERT`, `-BLOCK`, `-BEDIT`, `MINSERT` and `LEADER` (`Block`) keep the rest of the line whole — including one-line `TEXT 0,0 2.5 0 Room 101` and `-INSERT My Block` — while `(getstring)` without `T` splits at spaces, and double-quoted tokens such as `"My Layer"`, `"My Block"` or `"ab cd"` keep their spaces with surrounding quotes stripped); Enter alone runs the last command again; clicking any bracketed option keyword on the live prompt answers it directly (clearing any half-typed command text first; long prompts wrap up to three lines, shrinking the history box by the extra lines so the bar height stays unchanged, while history remains plain text). A click on a button of the window (quick access bar, Drawings list, Properties, layout tabs) leaves the keyboard where it was, so that Space or Enter after it repeats the last command and does not press the button again; a value being typed in Properties and a layout tab being renamed are set as the button is pressed |
 | Up, Down | move the row chosen of the AutoComplete list; with the list closed, recall what was typed before (the last 500 lines; an older one is let go, so a long session of Remote or script lines does not grow the list without end); pressed with the drawing holding the keyboard, they recall the same lines into the command line, which then takes the keys |
 | Ctrl+O | opens a DWG or DXF (see [DWG files](#dwg-files)) |
 | Ctrl+W | switches selection cycling on and off, as AutoCAD 2021 |
@@ -1856,8 +1873,8 @@ window comes to the front (restored first if it was minimized). The second start
 app and exits with 0, with no window of its own: from its start to its exit it took 121 to 153 ms in six runs on the built exe. A
 drawing already open is shown, not opened again. Two drawings selected in Explorer and opened at once open one after the
 other, in the order Windows starts them. While a dialog is open the drawing waits and opens when the dialog closes, and
-while another drawing is still opening it waits for that. A command running is escaped, as when another drawing's tab is
-clicked. `OpenCAD2D.exe` with no file starts a window of its own, as acad.exe from its icon starts a second AutoCAD, and
+while another drawing is still opening it waits for that. A command running in the drawing
+shown waits there, as when another drawing's tab is clicked ([commands and drawings](#a-command-and-the-other-drawings)). `OpenCAD2D.exe` with no file starts a window of its own, as acad.exe from its icon starts a second AutoCAD, and
 so does a start with a file where the running app does not answer within 4 seconds (1 to connect, 3 to answer). The running
 app is found by the app's name and the Windows session, not by its exe, so an installed copy and a copy run from another
 folder share it; the "Allow other programs to connect" setting of Options › OpenCAD2D › Other programs has no part in it. `--screenshot`, `--register` and

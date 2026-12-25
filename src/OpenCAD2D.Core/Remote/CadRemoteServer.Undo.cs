@@ -75,9 +75,10 @@ namespace OpenCAD2D
         private JsonObject UndoOrRedo(CadDocument document, JsonObject request, bool redo)
         {
             CadCommandSession session = _host.SessionOf(document);
-            long count = redo ? 1 : request.GetLong("count", 1);
+            // A redo puts back all that the undo before it took, as REDO after U 3 puts back three steps.
+            long count = redo ? Math.Max(1, document.LastUndoBatch) : request.GetLong("count", 1);
 
-            if (count < 1 || count > MostUndoSteps)
+            if (!redo && (count < 1 || count > MostUndoSteps))
             {
                 throw new Refusal("The steps to undo are from 1 to " + MostUndoSteps + ".");
             }
@@ -87,23 +88,34 @@ namespace OpenCAD2D
             var names = new List<string>();
             bool atGroupStart = false;
 
-            for (long i = 0; i < count; i++)
+            // The drawing is read once, after the last step, as UNDO 10 reads it.
+            document.TakeTogether(!redo, () =>
             {
-                // As U: nothing from before a group still open is taken back.
-                if (!redo && document.IsAtUndoGroupStart)
+                for (long i = 0; i < count; i++)
                 {
-                    atGroupStart = true;
-                    break;
+                    // As U: nothing from before a group still open is taken back.
+                    if (!redo && document.IsAtUndoGroupStart)
+                    {
+                        atGroupStart = true;
+                        break;
+                    }
+
+                    string name = redo ? document.NextRedoLabel : document.NextUndoLabel;
+
+                    if (name == null || !(redo ? document.Redo() : document.Undo()))
+                    {
+                        break;
+                    }
+
+                    names.Add(name);
                 }
+            });
 
-                string name = redo ? document.NextRedoLabel : document.NextUndoLabel;
-
-                if (name == null || !(redo ? document.Redo() : document.Undo()))
-                {
-                    break;
-                }
-
-                names.Add(name);
+            // What a redo, the program's or a typed REDO, puts back.
+            if (!redo && names.Count > 0)
+            {
+                document.LastUndoBatch = names.Count;
+                document.UndoTookNothingAt = -1;
             }
 
             // U's own telling that the list is at its beginning, as UndoSteps in the command makes it: after a step asked for that was
