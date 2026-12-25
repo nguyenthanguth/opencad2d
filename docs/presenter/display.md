@@ -48,6 +48,15 @@ back, and the box that holds them all. Each item carries the handle of the entit
 items of a drawing share the strings of its layer names and give back the room the list made by doubling left empty: a
 drawing of 100 000 entities (178 000 items, one in five a text) keeps 35.5 MB of display list where it kept 41.1 MB.
 
+The first call of a program costs more than the next. A drawing with any text needs the machine's TrueType fonts listed by
+their family, which opens every font file of the Fonts folder of Windows and of the user's, once a program; the rest is the
+.NET runtime compiling the code and the letters' own files being read. On a machine with 2 447 font files, a drawing of
+11 500 lines with Korean words in its title block took 0.28 s the first time on .NET Framework 4.8 (0.12 s of it the fonts)
+and 0.01 s again. The first time on a machine can take far longer: 13 s was reported once, not measured by us; most likely
+each file then waits on the disk and the virus scanner. A program that shows drawings calls
+[`CadTrueTypeFonts.WarmUp`](xref:OpenCAD2D.CadTrueTypeFonts.WarmUp) as it starts: the fonts are then read on a thread of
+their own, and a `GetDisplay` made before they are done waits for the same reading and does not start another.
+
 An attribute definition of a space (model space, paper space, the Block Editor, and REFEDIT where its definitions are
 displayed) is drawn by its **tag**, as AutoCAD 2021 draws it, a constant, an invisible and one with an empty default too:
 the definition tagged `WWWWWWWW` with the default `i`, 10 high in `txt`, is 103.33 wide, and is picked, snapped to and
