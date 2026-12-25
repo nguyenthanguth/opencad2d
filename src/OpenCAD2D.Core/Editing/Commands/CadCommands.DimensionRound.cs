@@ -108,6 +108,8 @@ namespace OpenCAD2D
         )
         {
             atPoint = false;
+            // A radius and a diameter have no line to part the words at \X: AutoCAD 2021 writes a second line there.
+            words = words.Replace("\\X", "\\P");
             Sizes(
                 style,
                 dimscale,
@@ -127,8 +129,10 @@ namespace OpenCAD2D
             // The words laid out as high as the font measures them, past the height their text is written with.
             double width = WordsWidth(style, words, height, out height);
             bool hasTicks = HasTicks(style);
-            string nearName = ArrowOf(style, DxfDimArrowFlag.FirstArrow);
-            string farName = ArrowOf(style, DxfDimArrowFlag.SecondArrow);
+            // AutoCAD 2021 draws the arrowhead of a radius, and that of a diameter at the point picked, with the second of the
+            // two (DIMBLK2 under DIMSAH).
+            string nearName = ArrowOf(style, DxfDimArrowFlag.SecondArrow);
+            string farName = ArrowOf(style, DxfDimArrowFlag.FirstArrow);
             double trim = hasTicks || CadArrowheads.TakesNoRoom(nearName) ? 0.0 : arrow;
             double farTrim = hasTicks || CadArrowheads.TakesNoRoom(farName) ? 0.0 : arrow;
 
@@ -156,6 +160,10 @@ namespace OpenCAD2D
                 );
             }
 
+            // Words turned to an angle of their own are laid out as level ones are, inside and outside, by their width as
+            // though they were not turned, as AutoCAD 2021 draws them: "R6" turned 30 degrees stands past a landing.
+            bool levelIn = style.Dimtih || turned;
+            bool levelOut = style.Dimtoh || turned;
             var words2 = new RoundWords(style, scale, height, gap, width, turned, stood);
             var lines = new List<KeyValuePair<GeoPoint2, GeoPoint2>>();
             bool arrowOut;
@@ -180,11 +188,11 @@ namespace OpenCAD2D
             // past two arrowheads outside the rim and inside it, where DIMTAD 0 and a line running up keep the two: "R20" of Arial
             // 0.18 high put 20.3 out straight down, level, DIMTAD 1, has its landing 20.5438 out.
             bool lower = (style.Dimtad == 1 || style.Dimtad == 4) && u.Y < -1E-9;
-            double beyond = style.Dimtoh && !flatLine ? 0.0 : words2.Beside;
+            double beyond = levelOut && !flatLine ? 0.0 : words2.Beside;
 
             // The room the words take along the line: their box grown by the gap, as long as the box reaches along the line where
             // they are kept level across it (DIMTIH), and as the line runs through the box's middle.
-            bool across = style.Dimtih && !flatLine;
+            bool across = levelIn && !flatLine;
             double boxWidth = width + 2.0 * gap;
             double reachAlong = across ? boxWidth * Math.Abs(u.X) + (height + 2.0 * gap) * Math.Abs(u.Y) : boxWidth;
             double chordAlong = across ? 2.0 * Chord(width, height, gap, Math.Atan2(u.Y, u.X)) : boxWidth;
@@ -210,7 +218,7 @@ namespace OpenCAD2D
                         along,
                         radius
                             + (arrowOut ? 2.0 * arrow : trim)
-                            + (style.Dimtoh && !flatLine ? (lower ? height : 0.0) : words2.Beside)
+                            + (levelOut && !flatLine ? (lower ? height : 0.0) : words2.Beside)
                     );
                 farArrow = diameter;
                 farOut = arrowOut;
@@ -229,7 +237,7 @@ namespace OpenCAD2D
                             along,
                             radius
                                 + (
-                                    style.Dimtoh && !flatLine
+                                    levelOut && !flatLine
                                         ? 2.0 * arrow + (lower ? height : 0.0)
                                         : 2.0 * arrow + words2.Beside
                                 )
@@ -260,7 +268,7 @@ namespace OpenCAD2D
                 tixOut = true;
                 at =
                     radius
-                    + (style.Dimtih && !flatLine ? 2.0 * arrow + (lower ? height : 0.0) : 2.0 * arrow + words2.Beside);
+                    + (levelIn && !flatLine ? 2.0 * arrow + (lower ? height : 0.0) : 2.0 * arrow + words2.Beside);
                 farArrow = diameter && style.Dimtofl;
                 farOut = true;
             }
@@ -273,7 +281,7 @@ namespace OpenCAD2D
                     along,
                     radius
                         - (
-                            style.Dimtih && !flatLine
+                            levelIn && !flatLine
                                 ? 2.0 * arrow + (lower ? height : 0.0)
                                 : 2.0 * arrow + gap + width / 2.0
                         )
@@ -289,7 +297,7 @@ namespace OpenCAD2D
                 // AutoCAD 2021 fits "R6" 4.03 wide in a radius of 6 and not "R5" in one of 5 (words kept level across a slanting line
                 // take the box's reach along it); on the line (DIMTAD 0) they need the arrowhead and two gaps more to stay in
                 // with the arrowhead going out, and three arrowheads past their chord to keep it in.
-                bool on = words2.On(style.Dimtih && !flatLine);
+                bool on = words2.On(levelIn && !flatLine);
                 double within = on ? chordAlong + trim + 2.0 * gap : reachAlong;
                 double inside = on ? Math.Max(within, chordAlong + 3.0 * trim) : reachAlong;
                 double fits = style.Dimatfit == 1 ? reachAlong : within;
@@ -314,7 +322,7 @@ namespace OpenCAD2D
                 bool both =
                     2.0 * radius
                     > (
-                        words2.On(style.Dimtih && !flatLine)
+                        words2.On(levelIn && !flatLine)
                             ? chordAlong + 2.0 * arrow + (needArrows > 0.0 ? 2.0 * gap : 0.0)
                             : Math.Max(reachAlong, needArrows)
                     ) + 1E-9;
@@ -326,7 +334,7 @@ namespace OpenCAD2D
             }
 
             // Words kept level on a line exactly level are the words that stand along it: no landing, as AutoCAD 2021 draws them.
-            bool level = (textOut && !tixOut ? style.Dimtoh : style.Dimtih) && !flatLine;
+            bool level = (textOut && !tixOut ? levelOut : levelIn) && !flatLine;
             GeoPoint2 knee = center + u * at;
             GeoPoint2 back = arrowOut ? (textOut || diameter ? chord + u * trim : chord) : chord - u * trim;
             GeoPoint2 wordsAt;
@@ -535,12 +543,12 @@ namespace OpenCAD2D
 
             if (nearArrow)
             {
-                AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, chord, arrowOut ? -u : u, arrow);
+                AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, chord, arrowOut ? -u : u, arrow);
             }
 
             if (farArrow)
             {
-                AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, far, farOut ? u : -u, arrow);
+                AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, far, farOut ? u : -u, arrow);
             }
 
             text.Location = P3(wordsAt);
@@ -738,11 +746,11 @@ namespace OpenCAD2D
 
             if (!bare)
             {
-                AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, chord, pushed ? -u : u, arrow);
+                AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, chord, pushed ? -u : u, arrow);
 
                 if (diameter)
                 {
-                    AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, far, pushed ? u : -u, arrow);
+                    AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, far, pushed ? u : -u, arrow);
                 }
             }
 
@@ -1019,6 +1027,7 @@ namespace OpenCAD2D
                 bool nearly = Math.Abs(way.Y) < Math.Sin(Math.PI / 12.0) - 1E-9;
                 bool inside =
                     level
+                    && !_turned
                     && !outside
                     && (_tad == 1 || _tad == 4)
                     && (leftTheLine || !double.IsPositiveInfinity(lineLength));
@@ -1700,6 +1709,7 @@ namespace OpenCAD2D
         )
         {
             wordsFirst = false;
+            words = words.Replace("\\X", "\\P");
             Sizes(
                 style,
                 dimscale,

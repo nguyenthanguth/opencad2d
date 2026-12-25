@@ -4,6 +4,23 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** The pictures of dimensions are nearer AutoCAD 2021, line for line (of 2,000 random dimensions, 1,836 now
+match within 0.01 mm, 1,254 before). An angular dimension has the definition points of its record on Defpoints; a radius
+or diameter dimension at its default place writes group 11 at its words and takes the arrowhead of its chord from DIMBLK2;
+words turned to an angle of their own on them are laid out as level ones are; a dimension of a turned UCS is laid out
+along its axes; an extension line of a point on the dimension line runs up or left of it; `\X` breaks the line on radius,
+diameter and angular dimensions; an ordinate dimension with a basic box stands its words another gap off.
+
+**CHANGED.** The arrowheads of AutoCAD's own blocks (`_ArchTick`, `_Dot`, `_Open30`, ...) are INSERTs of those blocks in a
+dimension's picture, as AutoCAD 2021 draws them, where they were shapes of lines and polylines.
+
+**FIXED.** A dimension off z = 0 keeps its height in the picture and in groups 10 and 11 when it is drawn again
+(-DIMSTYLE Apply, UPDATE, DIMREGEN, TEXTEDIT, grips, a style changed), in a UCS turned about X too.
+
+**CHANGED.** The DIM commands write their words at the DIMTXT of the current dimension style and write no override for
+the text height of Global settings, which is now the DIMTXT of the current style of a new drawing made from the built-in
+metric template. Drawings that hold the overrides of an earlier version keep them.
+
 **NEW.** BCPARAMETER and -BCPARAMETER convert dimensional constraints into constraint parameters (`Select dimensional
 constraints to convert:`), with their names, values and one grip, and take the middle of an arc and the middle or the
 centre of a polyline's segment as points.
