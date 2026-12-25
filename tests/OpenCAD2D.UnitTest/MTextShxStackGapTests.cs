@@ -73,5 +73,13 @@ namespace OpenCAD2D.UnitTest
         {
             Assert.Equal(WidthOf("I0I", widthFactor), WidthOf(@"I\S0/0;I", widthFactor), 6);
         }
+
+        [Theory]
+        [InlineData(1.0)]
+        [InlineData(2.0)]
+        public void TrackedTwiceAsWide_TheLettersAfterAStack_StandAsAfterALoneZero(double widthFactor)
+        {
+            Assert.Equal(WidthOf(@"\T2;I0I", widthFactor), WidthOf(@"\T2;I\S0/0;I", widthFactor), 6);
+        }
     }
 }

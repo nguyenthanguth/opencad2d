@@ -1531,29 +1531,53 @@ namespace OpenCAD2D
         }
 
         // The extents of an object on a layer that is off. The library gives a text the point it is placed at, so a text is
-        // drawn and taken by its letters, as one on a layer that is on.
-        private static GeoAabb3 OffLayerEntityExtents(CadDocument document, DxfEntity entity)
+        // drawn and taken by its letters, as one on a layer that is on: a constant definition of a block's INSERT by its value.
+        // A multileader is drawn too, its words being measured by the display alone.
+        private static GeoAabb3 OffLayerEntityExtents(CadDocument document, DxfEntity entity, bool inserted = false)
         {
-            GeoAabb3 extents = CadSolids.ExtentsOf(entity);
-
-            if (!(entity is DxfDBText) && !(entity is DxfMText))
+            if (!(entity is DxfDBText) && !(entity is DxfMText) && !(entity is DxfMLeader))
             {
-                return extents;
+                return CadSolids.ExtentsOf(entity);
             }
 
+            string handle = entity.Handle;
+
+            if (!string.IsNullOrEmpty(handle) && document.TryGetOffTextExtents(handle, out GeoAabb3 kept))
+            {
+                return kept;
+            }
+
+            // The library gives an ATTRIB and an ATTDEF no extents at all: each counts by its letters, or not where it has none.
+            bool shapeless = entity is DxfAttributeReference || entity is DxfAttributeDefinition;
+            GeoAabb3 extents = shapeless
+                ? new GeoAabb3(((DxfDBText)entity).Position, ((DxfDBText)entity).Position)
+                : CadSolids.ExtentsOf(entity);
             DisplayBox letters = DisplayBox.Empty;
 
-            foreach (DisplayItem2 item in document.BuildLoose(entity, onOffLayer: true))
+            foreach (DisplayItem2 item in document.BuildLoose(entity, onOffLayer: true, inserted))
             {
                 letters = letters.Union(CadTextExtents.Of(item));
             }
 
-            return letters.IsEmpty
-                ? extents
-                : new GeoAabb3(
+            if (letters.IsEmpty && shapeless)
+            {
+                return CadSolids.ExtentsOf(entity);
+            }
+
+            if (!letters.IsEmpty)
+            {
+                extents = new GeoAabb3(
                     new GeoPoint3(letters.MinX, letters.MinY, extents.Min.Z),
                     new GeoPoint3(letters.MaxX, letters.MaxY, extents.Max.Z)
                 );
+            }
+
+            if (!string.IsNullOrEmpty(handle))
+            {
+                document.KeepOffTextExtents(handle, extents);
+            }
+
+            return extents;
         }
 
         private static bool TryFastEntityBounds3(
@@ -1673,7 +1697,8 @@ namespace OpenCAD2D
 
             try
             {
-                GeoAabb3 extents = OffLayerEntityExtents(document, entity);
+                // Only a block's objects come here: each is drawn as its INSERT shows it.
+                GeoAabb3 extents = OffLayerEntityExtents(document, entity, inserted: true);
 
                 if (
                     !Guard.IsFinite(extents.Min.X)

@@ -980,6 +980,11 @@ through a layout viewport, in a turned UCS, in the Block Editor and in REFEDIT. 
 tool palettes open the drag is a drag of Windows from the start, so that it can be let go on a palette (it makes tools) or on
 the drawing (it moves or copies).
 
+A drag is dropped, and nothing moves, when what it was about goes: the selection changes or a command starts while the
+button is held (a script, a Remote client), or the canvas loses the mouse (Alt+Tab). A second button pressed before the drag
+distance is passed gives the press up, and a release over a window, a palette or the command line laid over the drawing moves
+nothing. In a viewport that is entered, a right drag that starts outside its frame takes nothing.
+
 Real-time PAN and ZOOM need a window: where none shows the drawing (a script, AutoLISP's `command`, a program feeding the session, the Remote and MCP servers) PAN asks the two points of -PAN, "Specify base point or displacement:", as `(command "_.PAN")` does in AutoCAD 2021, and Enter at ZOOM's first prompt leaves the view as it was and says so. -PAN asks two points everywhere.
 
 SHORTCUTMENU, set by SETVAR or typed alone and kept in the settings file as AutoCAD keeps it in the registry, chooses the

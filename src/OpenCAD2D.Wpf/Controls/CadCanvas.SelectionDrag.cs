@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -39,6 +41,23 @@ namespace OpenCAD2D.Wpf
         /// <summary>Opens the menu of a right-button drag; a test takes it instead.</summary>
         internal Action<ContextMenu> OpenDragMenu { get; set; } = menu => menu.IsOpen = true;
 
+        private Action _letGoOfMouse;
+        private Func<Point, bool> _coveredAt;
+
+        /// <summary>Lets go of the mouse as a pan ends; a test counts it instead.</summary>
+        internal Action LetGoOfMouse
+        {
+            get => _letGoOfMouse ?? ReleaseMouseCapture;
+            set => _letGoOfMouse = value;
+        }
+
+        /// <summary>Says whether something over the drawing covers a point of the canvas; replaceable in a test.</summary>
+        internal Func<Point, bool> CoveredAt
+        {
+            get => _coveredAt ?? UnderAnother;
+            set => _coveredAt = value;
+        }
+
         /// <summary>Gets whether objects selected are being dragged, or the menu where they were let go is open.</summary>
         internal bool IsDraggingSelection => _drag != null && _drag.Active;
 
@@ -55,13 +74,72 @@ namespace OpenCAD2D.Wpf
 
         private bool WithinCanvas(Point p) => new Rect(RenderSize).Contains(p);
 
+        // A second button: it does nothing while objects are dragged, and pressed before the drag distance is passed it gives
+        // up the first one's press, so that nothing is dragged by two.
+        private bool SecondButton(MouseButton button)
+        {
+            if (IsDraggingSelection)
+            {
+                return true;
+            }
+
+            bool right = _drag != null && button != MouseButton.Right;
+            bool left = button == MouseButton.Right && _pressOnSelected && _boxFrom.HasValue && !_boxOpen;
+
+            if (!right && !left)
+            {
+                return false;
+            }
+
+            DropSelectionDrag();
+            CancelGesture(false);
+            _swallowUp = button == MouseButton.Left;
+            return true;
+        }
+
+        // Whether a point of the canvas lies under a floating window, a popup or a part of the window laid over the drawing.
+        private bool UnderAnother(Point p)
+        {
+            if (!(PresentationSource.FromVisual(this) is HwndSource source) || !(source.RootVisual is UIElement root))
+            {
+                return false;
+            }
+
+            Point screen = PointToScreen(p);
+
+            if (WindowFromPoint(new ScreenPoint { X = (int)screen.X, Y = (int)screen.Y }) != source.Handle)
+            {
+                return true;
+            }
+
+            return !(root.InputHitTest(TranslatePoint(p, root)) is DependencyObject hit)
+                || (hit != this && !(hit is Visual visual && IsAncestorOf(visual)));
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ScreenPoint
+        {
+            public int X;
+            public int Y;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr WindowFromPoint(ScreenPoint point);
+
         /// <summary>
         /// A press of the right button on an object selected with no command running: held for a drag, the press doing nothing
         /// else, so that let go where it was pressed it is the right click it was.
         /// </summary>
         private void PressRightDrag(Point p)
         {
-            if (_drag != null || RealtimeMode != CadRealtimeMode.None || !SelectedAt(p) || InsideCell(p))
+            if (
+                _drag != null
+                || _gripPress.HasValue
+                || RealtimeMode != CadRealtimeMode.None
+                || (Through is DxfViewport through && !InsideFrame(through, p))
+                || !SelectedAt(p)
+                || InsideCell(p)
+            )
             {
                 return;
             }
@@ -190,7 +268,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            if (!WithinCanvas(p))
+            if (!WithinCanvas(p) || CoveredAt(p))
             {
                 DropSelectionDrag();
                 return true;

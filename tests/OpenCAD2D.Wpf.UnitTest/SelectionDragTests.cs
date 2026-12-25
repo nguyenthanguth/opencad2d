@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using OpenCAD2D.Wpf;
@@ -444,6 +446,240 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     Assert.InRange(wall.StartPoint.X, 1380.0, 1420.0);
                     Assert.InRange(wall.StartPoint.Y, 480.0, 520.0);
+                }
+            );
+        }
+
+        [Theory]
+        [InlineData(1, 2)]
+        [InlineData(0, 2)]
+        [InlineData(0, 0)]
+        public void SelectionCyclingAndPickAddLeaveADragAsItIs(int pickAdd, int cycling)
+        {
+            OnCanvas(
+                (model, canvas, bottom, column) =>
+                {
+                    model.Document.PickAdd = pickAdd;
+                    model.Document.SelectionCycling = cycling;
+                    model.Document.Selection.Set(new[] { bottom, column });
+                    Point from = At(canvas, 1000, 0);
+
+                    CanvasMouseTests.Drag(canvas, from, At(canvas, 1400, 800));
+
+                    Near(400, 800, Line(model, bottom), canvas);
+                    Assert.InRange(((DxfCircle)model.Document.FindEntity(column)).Center.Y, 2290.0, 2310.0);
+                }
+            );
+        }
+
+        [Fact]
+        public void TheSecondPressOfADoubleClick_DragsNothing()
+        {
+            OnCanvas(
+                (model, canvas, bottom, column) =>
+                {
+                    int edits = 0;
+                    canvas.ObjectDoubleClicked += (s, e) => edits++;
+                    (Point from, Point to) = Grab(model, canvas, bottom);
+
+                    CanvasViewportDoubleClickTests.DoubleClick(canvas, from);
+                    Move(canvas, to);
+
+                    Assert.Equal(1, edits);
+                    Assert.False(canvas.IsDraggingSelection);
+                    Assert.False(model.Document.CanUndo);
+                }
+            );
+        }
+
+        private static void LoseCapture(CadCanvas canvas)
+        {
+            canvas.RaiseEvent(
+                new MouseEventArgs(Mouse.PrimaryDevice, 0)
+                {
+                    RoutedEvent = Mouse.LostMouseCaptureEvent,
+                    Source = canvas,
+                }
+            );
+            var frame = new DispatcherFrame();
+            canvas.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+            Dispatcher.PushFrame(frame);
+        }
+
+        [Fact]
+        public void ADragThatLosesTheMouse_IsDroppedThoughTheButtonIsStillDown()
+        {
+            OnCanvas(
+                (model, canvas, bottom, column) =>
+                {
+                    (Point from, Point to) = Grab(model, canvas, bottom);
+                    canvas.LeftButtonHeld = () => true;
+                    Press(canvas, from);
+                    Move(canvas, to);
+
+                    // Alt+Tab with the button down: its release goes to the other program.
+                    LoseCapture(canvas);
+
+                    Assert.False(canvas.IsDraggingSelection);
+                    Press(canvas, to);
+                    Release(canvas, to);
+                    Near(0, 0, Line(model, bottom), canvas);
+                    Assert.False(model.Document.CanUndo);
+                }
+            );
+        }
+
+        [Fact]
+        public void APanOfTheMiddleButtonInADrag_KeepsTheMouse_AndTheDragGoesOn()
+        {
+            OnCanvas(
+                (model, canvas, bottom, column) =>
+                {
+                    (Point from, Point to) = Grab(model, canvas, bottom);
+                    int letGo = 0;
+                    canvas.LetGoOfMouse = () => letGo++;
+                    Press(canvas, from);
+                    Move(canvas, to);
+                    Press(canvas, to, MouseButton.Middle);
+                    Release(canvas, to, MouseButton.Middle);
+
+                    Assert.Equal(0, letGo);
+                    Assert.True(canvas.IsDraggingSelection);
+                    Release(canvas, to);
+                    Near(400, 800, Line(model, bottom), canvas);
+                }
+            );
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void WhatIsSelectedOtherwiseWhileItIsDragged_IsNotMoved(bool right)
+        {
+            OnCanvas(
+                (model, canvas, bottom, column) =>
+                {
+                    ContextMenu menu = null;
+                    canvas.OpenDragMenu = m => menu = m;
+                    MouseButton button = right ? MouseButton.Right : MouseButton.Left;
+                    (Point from, Point to) = Grab(model, canvas, bottom);
+                    Press(canvas, from, button);
+                    Move(canvas, to);
+
+                    // Remote, or a key, selects something else while the objects are held.
+                    model.Document.Selection.Set(new[] { column });
+
+                    Assert.False(canvas.IsDraggingSelection);
+                    Release(canvas, to, button);
+                    Assert.Null(menu);
+                    Assert.False(model.Document.CanUndo);
+                }
+            );
+        }
+
+        [Fact]
+        public void ACommandStartedWhileObjectsAreDragged_DropsTheDrag()
+        {
+            OnCanvas(
+                (model, canvas, bottom, column) =>
+                {
+                    (Point from, Point to) = Grab(model, canvas, bottom);
+                    Press(canvas, from);
+                    Move(canvas, to);
+
+                    model.Execute("LINE");
+
+                    Assert.False(canvas.IsDraggingSelection);
+                    model.Escape();
+                    Release(canvas, to);
+                    Near(0, 0, Line(model, bottom), canvas);
+                }
+            );
+        }
+
+        [Theory]
+        [InlineData(MouseButton.Left, MouseButton.Right)]
+        [InlineData(MouseButton.Right, MouseButton.Left)]
+        public void ASecondButtonPressedBeforeTheDragDistance_LeavesNoDrag(MouseButton first, MouseButton second)
+        {
+            OnCanvas(
+                (model, canvas, bottom, column) =>
+                {
+                    ContextMenu menu = null;
+                    canvas.OpenDragMenu = m => menu = m;
+                    (Point from, Point to) = Grab(model, canvas, bottom);
+
+                    Press(canvas, from, first);
+                    Press(canvas, from, second);
+                    Move(canvas, to);
+                    Assert.False(canvas.IsDraggingSelection);
+                    Release(canvas, to, first);
+                    Release(canvas, to, second);
+
+                    Assert.Null(menu);
+                    Assert.False(model.Document.CanUndo);
+                }
+            );
+        }
+
+        [Fact]
+        public void LetGoOverWhatCoversTheDrawing_MovesNothing()
+        {
+            OnCanvas(
+                (model, canvas, bottom, column) =>
+                {
+                    (Point from, Point to) = Grab(model, canvas, bottom);
+                    canvas.CoveredAt = p => p == to;
+
+                    CanvasMouseTests.Drag(canvas, from, to);
+
+                    Assert.False(canvas.IsDraggingSelection);
+                    Assert.False(model.Document.CanUndo);
+                }
+            );
+        }
+
+        [Fact]
+        public void ARightDragFromOutsideTheFrameEntered_TakesNothing()
+        {
+            DxfLine far = null;
+            CanvasViewportDoubleClickTests.OnLayout(
+                (db, viewport) =>
+                {
+                    far = new DxfLine(new GeoPoint3(-20000, 1000, 0), new GeoPoint3(20000, 1000, 0))
+                    {
+                        Layer = "WALLS",
+                    };
+                    db.ModelSpace.AppendEntity(far);
+                },
+                (model, canvas, viewport) =>
+                {
+                    model.ZoomExtents();
+                    CanvasViewportDoubleClickTests.DoubleClick(canvas, At(canvas, 150, 120));
+                    Assert.Equal(viewport, canvas.ThroughHandle);
+                    model.Document.Selection.Set(new[] { far.Handle });
+                    var through = (CadView)
+                        typeof(CadCanvas)
+                            .GetProperty("WorkView", BindingFlags.Instance | BindingFlags.NonPublic)
+                            .GetValue(canvas);
+                    double y = GripShapes.ToScreen(through, new GeoPoint2(0, 1000), canvas.PixelScale).Y;
+
+                    // On the paper left of the frame (50 to 250), where the line would be if the frame did not cut it off.
+                    var from = new Point(At(canvas, 30, 100).X, y);
+                    object picked = typeof(CadCanvas)
+                        .GetMethod("SelectedAt", BindingFlags.Instance | BindingFlags.NonPublic)
+                        .Invoke(canvas, new object[] { from });
+                    Assert.True((bool)picked, "the pick finds the line outside the frame");
+                    ContextMenu menu = null;
+                    canvas.OpenDragMenu = m => menu = m;
+                    Press(canvas, from, MouseButton.Right);
+                    var held = typeof(CadCanvas).GetField("_drag", BindingFlags.Instance | BindingFlags.NonPublic);
+                    Assert.Null(held.GetValue(canvas));
+                    Move(canvas, new Point(from.X, y - 60));
+                    Release(canvas, new Point(from.X, y - 60), MouseButton.Right);
+
+                    Assert.Null(menu);
+                    Assert.False(canvas.IsDraggingSelection);
                 }
             );
         }

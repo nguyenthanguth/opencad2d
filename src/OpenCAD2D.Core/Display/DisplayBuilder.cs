@@ -884,11 +884,14 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Draws one entity as <see cref="BuildLoose(IEnumerable{DxfEntity})"/> does, on a layer that is off too: the
-        /// extents of a drawing take what such a layer holds.
+        /// extents of a drawing take what such a layer holds. <paramref name="inserted"/> draws it as an INSERT of its block
+        /// shows it, a constant attribute definition by its value.
         /// </summary>
-        internal IReadOnlyList<DisplayItem2> BuildLooseOnOffLayer(DxfEntity entity)
+        internal IReadOnlyList<DisplayItem2> BuildLooseOnOffLayer(DxfEntity entity, bool inserted)
         {
             _drawHiddenLayers = true;
+            bool shown = ShowsAsInserted;
+            ShowsAsInserted = shown || inserted;
 
             try
             {
@@ -897,6 +900,7 @@ namespace OpenCAD2D
             finally
             {
                 _drawHiddenLayers = false;
+                ShowsAsInserted = shown;
             }
         }
 

@@ -12,12 +12,16 @@ MOVE's, COPY's and PASTEBLOCK's own code runs, one undo step, with the preview o
 of 0.09 are framed 0.36 by 0.36.
 
 **CHANGED.** The room between the two parts of a stacked fraction in an SHX font is that AutoCAD 2021 leaves, the room
-the font's "0" has at its right: A\S1/2;B in txt.shx is 2.667 text heights wide, not 2.476.
+the font's "0" has at its right: A\S1/2;B in txt.shx is 2.667 text heights wide, not 2.476. In a stack tracked wider (\T) the
+room grows with the tracking, as AutoCAD 2021's.
 
 **FIXED.** vla-getboundingbox of a framed multileader holds its frame where the text's font is not found.
 
 **FIXED.** A text on a layer that is off enters EXTMIN, EXTMAX and ZOOM Extents by its letters, as AutoCAD 2021, not by
-the point it is placed at. The first of them after a change takes 0.19 s for 10 000 such texts (0.04 s before).
+the point it is placed at. Attributes, constant attribute definitions and multileaders on such layers enter them by their
+words too. The first ZOOM Extents after the drawing is opened or a style changes measures the hidden texts: 0.2 to 0.3 s
+for 10 000 (under 0.06 before) and 1.4 to 3 s for 100 000 (0.2 to 1.2 before). The boxes are kept, so one after an edit takes
+2 ms for 10 000 and 20 ms for 100 000 (8 to 35 ms and 80 to 500 before).
 
 **FIXED.** A hatch point picked among 20,000 block references that each hold a dimension takes 0.1 s where it took 2.5,
 and 0.1 s for 3.2 to 4 with a wipeout in each: only the references near the point are expanded first, and the words of the

@@ -2081,20 +2081,26 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// A press of the left button that no longer holds the mouse and was not ended by a button-up: dropped. Where the left
-        /// button is still held (the capture went to a middle-button pan that ended) the press goes on.
+        /// button is still held (the capture went to a middle-button pan that ended) the press goes on. A drag of the objects
+        /// selected is dropped whatever is held: its own pan keeps the mouse for it, so something else has taken it, and a
+        /// release it never hears of would leave the objects to be moved by the next click.
         /// </summary>
         private void DropPressWithoutCapture()
         {
             if (
                 !IsMouseCaptured
-                && !LeftButtonHeld()
                 && (
-                    _gripPress.HasValue
-                    || (_boxFrom.HasValue && !_boxOpen)
-                    || _cellPress.HasValue
-                    || _cellDragging
-                    || _tableDragPress.HasValue
-                    || DragHoldsMouse
+                    DragHoldsMouse
+                    || (
+                        !LeftButtonHeld()
+                        && (
+                            _gripPress.HasValue
+                            || (_boxFrom.HasValue && !_boxOpen)
+                            || _cellPress.HasValue
+                            || _cellDragging
+                            || _tableDragPress.HasValue
+                        )
+                    )
                 )
             )
             {
@@ -2342,8 +2348,7 @@ namespace OpenCAD2D.Wpf
                 CloseGripMenu();
             }
 
-            // Another button pressed while objects are dragged does nothing; the middle one still pans.
-            if (IsDraggingSelection && e.ChangedButton != MouseButton.Middle)
+            if (e.ChangedButton != MouseButton.Middle && SecondButton(e.ChangedButton))
             {
                 e.Handled = true;
                 return;
@@ -2596,7 +2601,7 @@ namespace OpenCAD2D.Wpf
             {
                 e.Handled = true;
             }
-            else if (IsDraggingSelection && e.ChangedButton != _panButton)
+            else if (IsDraggingSelection && !(e.ChangedButton == _panButton && _panFrom.HasValue))
             {
                 e.Handled = true;
             }
@@ -2618,7 +2623,13 @@ namespace OpenCAD2D.Wpf
             else if (e.ChangedButton == _panButton && _panFrom.HasValue)
             {
                 EndPan();
-                ReleaseMouseCapture();
+
+                // A pan of the middle button in a drag of the objects selected leaves the drag the mouse it holds.
+                if (!DragHoldsMouse)
+                {
+                    LetGoOfMouse();
+                }
+
                 e.Handled = true;
             }
             else if (e.ChangedButton == MouseButton.Left && _gripPress.HasValue)
@@ -3147,6 +3158,8 @@ namespace OpenCAD2D.Wpf
 
         private void OnSelectionChanged(object sender, EventArgs e)
         {
+            // Other objects selected while these are held, by a key or a program: nothing is dragged.
+            DropSelectionDrag();
             CloseGripMenu();
             _markedDirty = true;
             RequestRender();
@@ -3177,6 +3190,12 @@ namespace OpenCAD2D.Wpf
         {
             CloseGripMenu();
             RefreshRealtime();
+
+            if (IsRunning)
+            {
+                DropSelectionDrag();
+            }
+
             _snapped = null;
             _ghost.Follow(Session);
             _markedDirty = true;
@@ -5799,7 +5818,7 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                if (far && !_boxOpen && _pressOnObject && TryDragObjects())
+                if (far && !_boxOpen && _pressOnObject && PastDragDistance(_boxFrom.Value, p) && TryDragObjects())
                 {
                     return;
                 }

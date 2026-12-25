@@ -989,7 +989,11 @@ namespace OpenCAD2D
 
                 int i = 0;
                 CadTextInk.Letter zero = atom.Ink.Next("0", ref i);
-                return zero.HasInk ? (zero.Advance - zero.Right) * atom.H * atom.Wf : atom.H * StackGapShx;
+                // Tracked wider, a stack is followed by the 0's added room too: "A\T2;\S1/2;B" in simplex.shx 9 high puts B
+                // 8.57, the 0's advance, further than the stack alone would. Tracked narrower is not measured.
+                return zero.HasInk
+                    ? ((zero.Advance * Math.Max(atom.Track, 1.0)) - zero.Right) * atom.H * atom.Wf
+                    : atom.H * StackGapShx;
             }
 
             /// <summary>A stack measured and set in itself, as the class says.</summary>
