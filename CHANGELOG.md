@@ -326,6 +326,9 @@ cancelled, `*Cancel*` written.
 
 **FIXED.** EXPLODE of a mirrored INSERT wrote a TEXT held on the left of its baseline backwards.
 
+**FIXED.** The attributes of an INSERT placed or synced (ATTSYNC) with a negative factor are readable and stand on their
+mirrored points, as AutoCAD 2021 places them, where they read backwards.
+
 **FIXED.** COPY, MIRROR and ARRAY dropped the field of a text, an attribute definition or a block's attribute, and INSERT
 that of an attribute definition whose default was taken. A field of a copy that reads an object copied with it reads the
 copy of that object, as AutoCAD 2021: the label of a room copied with the room shows the copy's area.
