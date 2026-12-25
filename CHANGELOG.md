@@ -26,6 +26,9 @@ as the canvas draws it; they fell back to another font.
 OSNAP, UNION, PLOT, OPTIONS, SHEETSET, APPLOAD and others open the chapter that tells about them. The Help buttons of Grip
 Colors, Drawing Window Colors, Field Update Settings, Hidden Messages, Plot Style Table Settings and Right-Click
 Customization reach their own heading, and the UCS Manager's opens the chapter on user coordinate systems.
+**FIXED.** Inherit Properties from an annotative hatch whose pattern is in no file, in a drawing AutoCAD saved at another
+annotation scale than the hatch was made at: the lines are taken at the scale they are of. Lines 5 apart, made at 1:50 and
+saved at 1:7, came 35 apart in a new hatch at 1:50 and now come 250 apart.
 
 **FIXED.** PICKDRAG, as AutoCAD 2021: with 2 and the lasso off (PICKAUTO's 4) a box dragged is made as the button is let go
 and no longer stays open; with 1 a click on nothing no longer starts a box. PICKAUTO's 2 lets a box or a lasso start on an
