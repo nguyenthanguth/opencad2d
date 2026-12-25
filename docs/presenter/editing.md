@@ -479,7 +479,7 @@ command is typed; the console does not clear it between lines as long as the lin
 | dimension | DIM (Angular, Baseline, Continue, Ordinate, aliGn, Distribute, Layer, Undo), DIMLINEAR (Mtext, Text, Angle, Horizontal, Vertical, Rotated), DIMALIGNED (Mtext, Text, Angle), DIMRADIUS (Mtext, Text, Angle), DIMDIAMETER (Mtext, Text, Angle), DIMANGULAR (Mtext, Text, Angle, Quadrant), DIMARC (Mtext, Text, Angle, Partial, Leader), DIMORDINATE (Xdatum, Ydatum, Mtext, Text, Angle), DIMCONTINUE, DIMBASELINE, QDIM, DIMEDIT, DIMTEDIT, DIMSPACE, DIMBREAK, DIMINSPECT, -DIMINSPECT (Add, Remove; Round, Angular, None), DIMJOGLINE (Remove), DIMJOGGED (Mtext, Text, Angle), DIMREASSOCIATE (Select object), DIMDISASSOCIATE, DIMREGEN, DIMCENTER, CENTERMARK, CENTERLINE, -DIMSTYLE (ANnotative, Save, Restore, STatus, Variables, Apply, ?), DIMUPDATE |
 | parametric | GCCOINCIDENT (Object, Autoconstrain), GCCOLLINEAR, GCEQUAL (Multiple), GCCONCENTRIC, GCPARALLEL, GCPERPENDICULAR, GCTANGENT, GCFIX (Object), GCHORIZONTAL, GCVERTICAL (2Points), GCSYMMETRIC (2Points), GCSMOOTH, GEOMCONSTRAINT, AUTOCONSTRAIN (Settings), CONSTRAINTBAR (Show, Hide, Reset), DELCONSTRAINT, DCLINEAR, DCHORIZONTAL, DCVERTICAL, DCALIGNED, DCANGULAR, DCRADIUS, DCDIAMETER, DIMCONSTRAINT, DCCONVERT, DCFORM, DCDISPLAY, -PARAMETERS (New, Edit, Rename, Delete, ?), PARAMETERS, PARAMETERSCLOSE, CONSTRAINTSETTINGS; the variables CCONSTRAINTFORM, CONSTRAINTBARDISPLAY, CONSTRAINTBARMODE, CONSTRAINTINFER, CONSTRAINTNAMEFORMAT, DYNCONSTRAINTMODE, CONSTRAINTSOLVEMODE, PARAMETERCOPYMODE, PARAMETERSSTATUS, CONSTRAINTRELAX (see Parametric constraints below) |
 | tables | TABLE, -TABLE (Style, Width, Height, data Link), TABLESTYLE, TABLEDIT, TABLEEXPORT, DATALINK, DATALINKUPDATE, DATAEXTRACTION, -DATAEXTRACTION |
-| express | NCOPY, FLATTEN, TCOUNT, TORIENT, BLOCKREPLACE, -BLOCKREPLACE, COPYM, BCOUNT (see [below](#ncopy-flatten-tcount-torient-blockreplace-copym-and-bcount)) |
+| express | NCOPY, FLATTEN, TCOUNT, TORIENT, BLOCKREPLACE, -BLOCKREPLACE, COPYM, BCOUNT (see [below](#ncopy-flatten-tcount-torient-blockreplace-copym-and-bcount)), TCASE, -TCASE, TCIRCLE, TEXTFIT, TEXTMASK, TEXTUNMASK, PSTSCALE, EXTRIM, MOCORO, BSCALE, PSBSCALE, ALIGNSPACE, CLIPIT, GETSEL, SSX, FASTSEL, FSMODE, QLATTACH, QLATTACHSET, QLDETACHSET, BREAKLINE, EXOFFSET, XLIST, -XLIST, DIMEX, DIMIM, BLOCKTOXREF, -BLOCKTOXREF, LAYOUTMERGE, -LAYOUTMERGE |
 | selection | SELECT, QSELECT, FILTER, FIND, DRAWORDER (Above objects, Under objects, Front, Back), TEXTTOFRONT, GROUP, -GROUP (?, Order, Add, Remove, Explode, REName, Selectable, Create), UNGROUP, CLASSICGROUP, GROUPEDIT (Name; Add objects, Remove objects, REName) |
 | OLE objects | INSERTOBJ (a bitmap or a PNG, as a static picture), OLEOPEN (an object's document in its application), OLERESET (a frame back to its size at 100 percent), and the variables OLEFRAME, OLEHIDE and OLEQUALITY (see OLE objects below) |
 | metafiles | WMFIN (Basepoint, Scale, X, Y, Z, Rotate, Explode, REpeat), and the variables WMFBKGND and WMFFOREGND (see WMFIN below) |
@@ -5563,7 +5563,7 @@ and works in the Block Editor. A command that opens a dialog in AutoCAD asks on 
   `Specify base point or [Displacement/Multiple]` as COPY does (after Multiple, `[Displacement]`; AutoCAD 2021 offers no
   mOde here). A pick takes the object nearest to the point: a circle of radius 100 picked on it is taken over a line 4
   away, a polyline 20 wide is picked on its border, 10 from its centre line, and the empty corner of a triangle's box picks
-  nothing. A fill counts as nearest anywhere inside it. What a frozen or off layer or an XCLIP hides is not taken. A line 10 long held by a block inserted at scale 2 is
+  nothing. A fill is taken anywhere inside it, a line within the aperture before it. What a frozen or off layer or an XCLIP hides is not taken. A line 10 long held by a block inserted at scale 2 is
   copied 20 long, a circle of radius 5 in a block scaled (2, 1, 1) comes as an ellipse of radii 10 and 5, and an object
   picked in any cell of a MINSERT is copied where the first cell has it, a layer 0 object keeping layer 0 there. An attribute of
   an insert that is inside a block or a reference comes as an attribute definition of its tag, its value the default and the
@@ -5601,6 +5601,80 @@ and works in the Block Editor. A command that opens a dialog in AutoCAD asks on 
   15 along 40 puts them at 15 and 30) and `Undo`. AutoCAD's dynamic `Array` option is not there.
 - **BCOUNT** lists how many references of each block the objects selected hold, or the whole space on Enter:
   `OLD.....2`. The layout of the list is our own: it is not measured in AutoCAD.
+
+### TCASE, -TCASE, TCIRCLE, TEXTFIT, TEXTMASK, TEXTUNMASK and PSTSCALE
+
+AutoCAD 2021's Express Tools for texts. A command that opens a dialog in AutoCAD asks on the command line.
+
+- **TCASE** and **-TCASE** ask `Select case [Sentence/Lower/Upper/Title/toGgle] <Upper>:` for the TEXT, MTEXT, attribute
+  definitions, dimensions and block references with attributes selected. Codes of MTEXT, and `%%u` and its like of TEXT,
+  stay. toGgle turns every letter; AutoCAD 2021 turns only A to Z that stand in capitals into small ones.
+- **TCIRCLE** puts a circle, slot or rectangle round each text, its box widened on each side by a factor of the text
+  height, on the current layer; Constant makes all of one size. The box of a TrueType text is the ink of its letters,
+  so a g reaches below the line; that of an SHX text runs from its line up to its height. An annotative text is
+  measured as the current annotation scale shows it, here and in TEXTFIT, TEXTMASK and PSTSCALE.
+- **TEXTFIT** sets the width factor of one TEXT so that it fills the distance to a point, from its start or from a new
+  one: `AB` 5 high in arial.ttf, 8.956 of ink, fitted over 20 has a width factor of 2.233.
+- **TEXTMASK** hides what lies behind texts, `Offset` times the text height round them (0.35 at first): a TEXT gets a
+  wipeout tied to it in an unnamed group, an MTEXT its own background mask (a factor of 5 at most). AutoCAD 2021 also
+  offers 3D face and solid masks and makes an MTEXT's mask a wipeout. Every masked text is drawn above every mask of
+  the pick, so that no mask hides the words of a neighbour. **TEXTUNMASK** takes the masks off.
+- **PSTSCALE** keeps a height on the sheet in a text's extended data (Set), and makes the text that high in the current
+  viewport (Set and Update) about `Existing`, `Start` or any justification point: a text set 2.5 high and updated in a
+  viewport at 1:50 is 125 high. A block reference with attributes is not taken, as AutoCAD 2021 changes nothing on one.
+
+### EXTRIM, MOCORO, BSCALE, PSBSCALE, ALIGNSPACE and CLIPIT
+
+- **EXTRIM** takes one object as the cutting edge, then a point on the side to trim: every curve that crosses the edge
+  loses its parts on that side; a curve on a layer that is off, frozen or locked stays. A block reference, a solid
+  and a 3D face are not taken as edges.
+- **MOCORO** moves, copies, rotates and scales one selection from one base point, step after step, each step an undo step
+  of its own, until Enter; `Base` picks another point and `Undo` takes back the last step.
+- **BSCALE** sets (Absolute) or multiplies (Relative) the scale factors of block references, each about its own
+  insertion point, its attributes carried with it. **PSBSCALE** keeps a scale relative to paper space in the block
+  reference (Set) and applies it for the current viewport: a block set at 1 and updated in a viewport at 1:50 is
+  inserted at 50.
+- **ALIGNSPACE** takes one or two points of model space through a viewport, then as many of the sheet: the view is
+  panned so that the first points meet, and with two also scaled and twisted so that the second ones do.
+- **CLIPIT** clips a block reference, external reference or image by the outline of a circle, arc, ellipse, polyline,
+  spline or text, curves flattened within the error distance asked for: a circle of radius 10 at an error of 0.1 is a
+  polygon of 32 corners. An xline, a ray and a leader are not taken. A wipeout cannot be clipped. An image keeps one
+  polygon.
+
+### GETSEL, SSX, FASTSEL, FSMODE, QLATTACH, QLATTACHSET and QLDETACHSET
+
+- **GETSEL** selects every object of the drawing on the layer of the first object picked and of the type of the second,
+  Enter standing for any. **SSX** takes a filter from an object picked, changes it option by option and selects what
+  passes it. Both make the Previous selection.
+- **FASTSEL** (`FS`) selects the objects that touch the one picked; with **FSMODE** ON also what touches those, and so
+  on. What is on a layer that is off or frozen is passed over.
+- **QLATTACH** makes an MTEXT, tolerance or block reference the annotation of a leader; **QLATTACHSET** gives each
+  selected leader that points to nothing the nearest selected annotation, the shortest distances first; **QLDETACHSET**
+  makes the selected leaders point to nothing.
+
+### BREAKLINE, EXOFFSET, XLIST, -XLIST, DIMEX, DIMIM, BLOCKTOXREF, -BLOCKTOXREF, LAYOUTMERGE, -LAYOUTMERGE and REVERT
+
+- **BREAKLINE** draws one polyline with a zigzag break symbol from a first to a second point, run past both by the
+  extension; size and extension are multiplied by DIMSCALE. The symbol is our own: AutoCAD's `Block` option is not there.
+- **EXOFFSET** offsets every curve selected by one distance or through points, with `Multiple`, `Options` (distance,
+  layer of the new curves, gap type) and `Undo`.
+- **XLIST** and **-XLIST** list an object inside a block reference or external reference on the command line: object,
+  block or style name, layer, colour and linetype.
+- **DIMEX** writes the dimension styles named, and the text styles they use, to a `.dim` file, and **DIMIM** reads it
+  back. The format is our own: a `.dim` file of AutoCAD 2021 is not read. A file that cannot be written or read says
+  why.
+- **BLOCKTOXREF** and **-BLOCKTOXREF** make every reference of a block a reference of a drawing file, attached under the
+  file's name; attributes go, an external reference having none. The path is saved as XATTACH saves it (REFPATHTYPE).
+  The drawing itself, a name another file's xref has and a nested name that a block of the drawing has are refused.
+  Not in the Block Editor or while a reference is edited.
+- **LAYOUTMERGE** and **-LAYOUTMERGE** move the paper objects and viewports of the layouts named (with commas, `*` for
+  all) onto one layout, made if need be, side by side a quarter of their diagonal apart, and delete the emptied layouts
+  on request. The first layout merged onto an empty one stays where it is; each next one is put by the lower left of its
+  objects. Not in the Block Editor or while a reference is edited. The named view AutoCAD 2021 keeps for each layout
+  merged is not made.
+- **REVERT** opens the drawing's file again and drops the changes, after `Abandon changes to plan.dwg? [Yes/No] <No>:`.
+  A drawing never saved, or whose file is gone, has nothing to go back to and keeps its changes; one opened read-only
+  is opened read-only again. AutoCAD 2021's SUPERHATCH is not there.
 
 ### Hatches: what bounds them, what moves them, origin and turned axes
 

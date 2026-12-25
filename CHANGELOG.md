@@ -249,6 +249,12 @@ round.
 **CHANGED.** Fitted and aligned texts of a DXF keep the factor they were measured by until the text, its style or the
 fonts change: 20,000 are drawn again in about 110 ms where each build took about 420 ms; the first build takes as long as
 before.
+**NEW.** The Express Tools AutoCAD 2021 has and the app had not: TCASE, TCIRCLE, TEXTFIT, TEXTMASK, TEXTUNMASK,
+PSTSCALE, EXTRIM, MOCORO, BSCALE, PSBSCALE, ALIGNSPACE, CLIPIT, GETSEL, SSX, FASTSEL (FS), FSMODE, QLATTACH,
+QLATTACHSET, QLDETACHSET, BREAKLINE, EXOFFSET, XLIST, DIMEX, DIMIM, BLOCKTOXREF, LAYOUTMERGE and REVERT, with their
+buttons on the Express Tools tab. A dialog of AutoCAD's is asked on the command line.
+
+**FIXED.** NCOPY picked inside a fill takes a line within the aperture before the fill, as AutoCAD 2021 does.
 
 ## 5.0.0 (2026-12-26)
 

@@ -16,7 +16,16 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// </summary>
     public class RibbonExpressTabTests
     {
-        private static readonly string[] Titles = { "Blocks", "Text", "Modify", "Layout", "Tools" };
+        private static readonly string[] Titles =
+        {
+            "Blocks",
+            "Text",
+            "Modify",
+            "Layout",
+            "Draw",
+            "Dimension",
+            "Tools",
+        };
 
         #region The tab's place
 
@@ -83,7 +92,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         #region The buttons
 
         [Fact]
-        public void TheTabHoldsItsFivePanels_AndEveryButtonRunsItsCommand()
+        public void TheTabHoldsItsSevenPanels_AndEveryButtonRunsItsCommand()
         {
             OnExpressTab(
                 (model, workspace, strip) =>
@@ -98,14 +107,28 @@ namespace OpenCAD2D.Wpf.UnitTest
                         {
                             "BURST",
                             "BLOCKREPLACE",
+                            "XLIST",
+                            "BLOCKTOXREF",
                             "NCOPY",
                             "BCOUNT",
                             "TXTEXP",
                             "TXT2MTXT",
                             "TCOUNT",
+                            "TCIRCLE",
+                            "TEXTMASK",
+                            "TEXTUNMASK",
                             "COPYM",
+                            "MOCORO",
                             "FLATTEN",
+                            "CLIPIT",
+                            "EXOFFSET",
+                            "ALIGNSPACE",
+                            "LAYOUTMERGE",
                             "VPSCALE",
+                            "BREAKLINE",
+                            "QLATTACH",
+                            "DIMIM",
+                            "DIMEX",
                             "ALIASEDIT",
                             "SYSVDLG",
                         },
@@ -128,14 +151,28 @@ namespace OpenCAD2D.Wpf.UnitTest
                         {
                             "Explode Attributes to Text (BURST)",
                             "Replace Block with Another Block (BLOCKREPLACE)",
+                            "List Nested Object Properties (XLIST)",
+                            "Convert Block to Xref (BLOCKTOXREF)",
                             "Copy Nested Objects (NCOPY)",
                             "Count Blocks (BCOUNT)",
                             "Explode Text (TXTEXP)",
                             "Convert Text to Mtext (TXT2MTXT)",
                             "Automatic Text Numbering (TCOUNT)",
+                            "Enclose Text in Object (TCIRCLE)",
+                            "Mask Text (TEXTMASK)",
+                            "Unmask Text (TEXTUNMASK)",
                             "Copy Multiple: Repeat, Array, Divide, Measure (COPYM)",
+                            "Move, Copy, Rotate and Scale (MOCORO)",
                             "Flatten Objects (FLATTEN)",
+                            "Extended Clip (CLIPIT)",
+                            "Extended Offset (EXOFFSET)",
+                            "Align Space (ALIGNSPACE)",
+                            "Merge Layouts (LAYOUTMERGE)",
                             "List Viewport Scale (VPSCALE)",
+                            "Break-line Symbol (BREAKLINE)",
+                            "Attach Leader to Annotation (QLATTACH)",
+                            "Import Dimension Style (DIMIM)",
+                            "Export Dimension Style (DIMEX)",
                             "Command Aliases (ALIASEDIT)",
                             "System Variables (SYSVDLG)",
                         },
@@ -150,23 +187,66 @@ namespace OpenCAD2D.Wpf.UnitTest
                         {
                             "Explode\nAttributes",
                             "Replace\nBlock",
+                            "List Properties",
+                            "Convert to Xref",
                             "Copy Nested Objects",
                             "Count Blocks",
                             "Modify\nText",
                             "Convert to Mtext",
                             "Auto Number",
+                            "Enclose in Object",
+                            "Text Mask",
+                            "Unmask Text",
                             "Copy Multiple",
+                            "Move Copy Rotate",
                             "Flatten Objects",
+                            "Extended Clip",
+                            "Extended Offset",
+                            "Align Space",
+                            "Merge Layouts",
                             "List Viewport Scale",
+                            "Break-line\nSymbol",
+                            "Attach Leader",
+                            "Import Style",
+                            "Export Style",
                             "Command\nAliases",
                             "System Variables",
                         },
                         controls.Select(c => (string)((ContentControl)c).Content)
                     );
 
-                    // Large: Explode Attributes, Replace Block, the split and Command Aliases; the others small.
+                    // Large: Explode Attributes, Replace Block, the split, Break-line Symbol and Command Aliases; the others
+                    // small.
                     Assert.Equal(
-                        new[] { 72, 72, 22, 22, 72, 22, 22, 22, 22, 22, 72, 22 },
+                        new[]
+                        {
+                            72,
+                            72,
+                            22,
+                            22,
+                            22,
+                            22,
+                            72,
+                            22,
+                            22,
+                            22,
+                            22,
+                            22,
+                            22,
+                            22,
+                            22,
+                            22,
+                            22,
+                            22,
+                            22,
+                            22,
+                            72,
+                            24,
+                            22,
+                            22,
+                            72,
+                            22,
+                        },
                         controls.Select(c => (int)Math.Round(LargeHeightOf(c)))
                     );
                 }
@@ -176,14 +256,28 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Theory]
         [InlineData("BURST")]
         [InlineData("BLOCKREPLACE")]
+        [InlineData("XLIST")]
+        [InlineData("BLOCKTOXREF")]
         [InlineData("NCOPY")]
         [InlineData("BCOUNT")]
         [InlineData("TXTEXP")]
         [InlineData("TXT2MTXT")]
         [InlineData("TCOUNT")]
+        [InlineData("TCIRCLE")]
+        [InlineData("TEXTMASK")]
+        [InlineData("TEXTUNMASK")]
         [InlineData("COPYM")]
+        [InlineData("MOCORO")]
         [InlineData("FLATTEN")]
+        [InlineData("CLIPIT")]
+        [InlineData("EXOFFSET")]
+        [InlineData("ALIGNSPACE")]
+        [InlineData("LAYOUTMERGE")]
         [InlineData("VPSCALE")]
+        [InlineData("BREAKLINE")]
+        [InlineData("QLATTACH")]
+        [InlineData("DIMIM")]
+        [InlineData("DIMEX")]
         public void AButtonStartsItsCommandOnTheCommandLine(string command)
         {
             OnExpressTab(
@@ -228,7 +322,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         #region The Modify Text split
 
         [Fact]
-        public void TheSplitHoldsExplodeRotateAndJustify_AndKeepsTheItemLastUsedOnTop()
+        public void TheSplitHoldsTheWaysToModifyText_AndKeepsTheItemLastUsedOnTop()
         {
             OnExpressTab(
                 (model, workspace, strip) =>
@@ -237,21 +331,24 @@ namespace OpenCAD2D.Wpf.UnitTest
                     ButtonBase arrow = SplitArrowOf(main);
                     Assert.NotNull(arrow);
                     Assert.Equal("Modify\nText▾", Label((System.Windows.DependencyObject)arrow));
-                    Assert.Equal("Modify Text: Explode, Rotate, Justify", arrow.ToolTip);
+                    Assert.Equal("Modify Text: Explode, Change Case, Rotate, Fit, Justify", arrow.ToolTip);
 
                     List<MenuItem> items = MenuOf(arrow);
-                    Assert.Equal(new[] { "Explode", "Rotate", "Justify" }, items.Select(Norm));
-                    Assert.Equal(new[] { "TXTEXP", "TORIENT", "JUSTIFYTEXT" }, items.Select(i => i.InputGestureText));
+                    Assert.Equal(new[] { "Explode", "Change Case", "Rotate", "Fit", "Justify" }, items.Select(Norm));
+                    Assert.Equal(
+                        new[] { "TXTEXP", "TCASE", "TORIENT", "TEXTFIT", "JUSTIFYTEXT" },
+                        items.Select(i => i.InputGestureText)
+                    );
                     PickEach(model, items);
 
                     object explodeIcon = items[0].Tag;
-                    Pick(items[1]);
+                    Pick(items[2]);
                     model.Escape();
                     Assert.Equal("Modify\nText", main.Content);
                     Assert.Equal("TORIENT", main.CommandParameter);
                     Assert.Equal("Rotate Text (TORIENT)", main.ToolTip);
                     Assert.Equal("Rotate Text (TORIENT)", AutomationProperties.GetName(main));
-                    Assert.Same(items[1].Tag, main.Tag);
+                    Assert.Same(items[2].Tag, main.Tag);
                     Assert.NotSame(explodeIcon, main.Tag);
 
                     int before = model.History.Count;
@@ -294,13 +391,13 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Layout(workspace, 1600);
                     RibbonStrip strip = StripOf(workspace, model.ExpressToolsTab.TabContent);
                     List<System.Windows.FrameworkElement> controls = Panels(strip).SelectMany(BodyControls).ToList();
-                    Assert.Equal(12, controls.Count);
+                    Assert.Equal(26, controls.Count);
                     Assert.Equal(new[] { "ALIASEDIT" }, controls.Where(c => c.IsEnabled).Select(CommandWord));
-                    Assert.False(SplitArrowOf((ButtonBase)controls[4]).IsEnabled);
+                    Assert.False(SplitArrowOf((ButtonBase)controls[6]).IsEnabled);
 
                     var asked = new List<string>();
                     model.SettingsRequested += (s, category) => asked.Add(category);
-                    Press((ButtonBase)controls[10]);
+                    Press((ButtonBase)controls[24]);
                     model.Execute("_.aliasedit");
                     model.Settings.SetShortcuts(
                         model.Settings.Aliases,
@@ -350,7 +447,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Layout(workspace, 960);
                     Pump(workspace);
                     Assert.Equal(960 - around, strip.ActualWidth, 0.5);
-                    Assert.Equal("FFFFF", Sizes(strip));
+                    // Narrow, the small buttons of Blocks, Modify, Layout and Dimension are their icons alone.
+                    Assert.Equal("MFMMFMF", Sizes(strip));
                     Assert.All(Panels(strip), p =>
                         Assert.True(Left(p, strip) + p.ActualWidth <= strip.ActualWidth + 0.5, p.Title)
                     );

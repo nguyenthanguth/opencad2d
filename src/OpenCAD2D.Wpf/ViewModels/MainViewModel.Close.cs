@@ -111,9 +111,9 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         /// <param name="document">The document; null for the one shown.</param>
         /// <returns>Whether it was closed; false where it was not open, or the question was cancelled, or saving failed.</returns>
-        public bool CloseDocument(CadDocument document = null) => Closing(() => CloseDocumentCore(document));
+        public bool CloseDocument(CadDocument document = null) => Closing(() => CloseDocumentCore(document, false));
 
-        private bool CloseDocumentCore(CadDocument document)
+        private bool CloseDocumentCore(CadDocument document, bool discard)
         {
             KnownFile file = document == null ? _current : _files.Values.FirstOrDefault(f => f.Document == document);
 
@@ -131,7 +131,8 @@ namespace OpenCAD2D.Wpf
 
             // The command waiting in the drawing is ended only once the close is certain: Cancel leaves it as it was.
             CadSaveChoice choice = CadSaveChoice.DontSave;
-            bool asked = false;
+            // REVERT has asked already, and throws the changes away.
+            bool asked = discard;
 
             while (true)
             {
@@ -645,6 +646,69 @@ namespace OpenCAD2D.Wpf
             }
 
             return Array.Empty<CadPrompt>();
+        }
+
+        /// <summary>
+        /// Raised by REVERT once its question is answered: the window reverts the document shown once the command has ended
+        /// (<see cref="RevertDocument"/>).
+        /// </summary>
+        public event EventHandler RevertRequested;
+
+        /// <summary>Closes the drawing shown without saving it and opens its file again, read-only where it was, as REVERT does.</summary>
+        /// <returns>True when the file is shown again; false for a drawing with no file or whose file is not there any more,
+        /// which stays open with its changes, or one that did not close or open.</returns>
+        public bool RevertDocument()
+        {
+            CadDocument document = _current?.Document;
+
+            if (document == null || !document.HasFile || !System.IO.File.Exists(document.FileName))
+            {
+                return false;
+            }
+
+            string path = document.FileName;
+            bool readOnly = document.IsReadOnly;
+            return Closing(() => CloseDocumentCore(document, true)) && Open(path, readOnly);
+        }
+
+        // REVERT: "Abandon changes to plan.dwg? [Yes/No] <No>:" where there are changes, then the window reopens the file.
+        private IEnumerable<CadPrompt> RevertCommandBody(CadCommandContext c)
+        {
+            if (!c.Document.HasFile)
+            {
+                c.Write("Drawing has never been saved.");
+                yield break;
+            }
+
+            // Nothing is dropped where there is nothing to open again.
+            if (!System.IO.File.Exists(c.Document.FileName))
+            {
+                c.Write("The drawing's file is not there: " + c.Document.FileName);
+                yield break;
+            }
+
+            if (c.Document.IsModified)
+            {
+                yield return CadPrompt.ForKeyword(
+                    "Abandon changes to " + c.Document.FileName + "?",
+                    new[] { "Yes", "No" },
+                    "No"
+                );
+
+                if (!c.Input.Is("Yes"))
+                {
+                    yield break;
+                }
+            }
+
+            if (RevertRequested == null)
+            {
+                c.Write("REVERT is done by the window.");
+            }
+            else
+            {
+                RevertRequested(this, EventArgs.Empty);
+            }
         }
     }
 }
