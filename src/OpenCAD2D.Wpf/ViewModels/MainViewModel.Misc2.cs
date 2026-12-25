@@ -16,6 +16,7 @@ namespace OpenCAD2D.Wpf
         // Which of the ribbon, Properties and the Drawings list were shown when the clean screen hid them; null while it is off.
         private bool[] _cleanScreenFrom;
         private bool _cleanScreenLeftProperties;
+        private bool _cleanScreenHidLayerManager;
 
         /// <summary>Gets or sets how the workspace shows Drawing Properties; the action it closed with is in its request.</summary>
         public Func<DrawingPropertiesViewModel, bool> ShowDrawingProperties { get; set; }
@@ -35,7 +36,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets what the window does to beep, as the system sound does: raised by a refusal of an answer while <see cref="GlobalSettings.BeepOnError"/> is on. Null for none, as in a test.</summary>
         public Action Beep { get; set; }
 
-        /// <summary>Gets whether CLEANSCREENON (Ctrl+0) has hidden the ribbon, Properties and the Drawings list, and CLEANSCREENOFF has not yet shown them again.</summary>
+        /// <summary>Gets whether CLEANSCREENON (Ctrl+0) has hidden the ribbon, the docked palettes and the Drawings list, and CLEANSCREENOFF has not yet shown them again.</summary>
         public bool IsCleanScreen => _cleanScreenFrom != null;
 
         /// <summary>A request of DWGPROPS or HYPERLINK: its dialog shown where the workspace shows it.</summary>
@@ -62,7 +63,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// CLEANSCREENON: the ribbon, Properties and the Drawings list hidden, each remembered as it was; the command line and the
+        /// CLEANSCREENON: the ribbon, Properties, the Drawings list and a docked Layer Properties Manager hidden, each remembered as it was; the command line and the
         /// status bar stay. A second CLEANSCREENON keeps what the first remembered.
         /// </summary>
         private void CleanScreenOn()
@@ -84,6 +85,13 @@ namespace OpenCAD2D.Wpf
             }
 
             IsFileListShown = false;
+            _cleanScreenHidLayerManager = IsLayerManagerDocked;
+
+            if (_cleanScreenHidLayerManager)
+            {
+                SetLayerManagerHidden(true);
+            }
+
             Raise(nameof(IsCleanScreen));
         }
 
@@ -106,6 +114,13 @@ namespace OpenCAD2D.Wpf
             }
 
             IsFileListShown = was[2] || IsFileListShown;
+
+            // One HIDEPALETTES has put away meanwhile is SHOWPALETTES' to bring back.
+            if (_cleanScreenHidLayerManager && _palettesHiddenFrom == null)
+            {
+                SetLayerManagerHidden(false);
+            }
+
             Raise(nameof(IsCleanScreen));
         }
 

@@ -456,12 +456,18 @@ namespace OpenCAD2D
             DxfEntity[] keptEntities = null;
             DxfEntity[] pristine = null;
 
+            // A long polyline of straight segments is drawn once, and only its hot vertices move after.
+            LongPolylineStretch longLine = null;
+            bool askedLongLine = false;
+
             return new CadPreview(c.Session, null, null, null, true)
             {
                 _forget = () =>
                 {
                     last = null;
                     kept = null;
+                    longLine = null;
+                    askedLongLine = false;
                 },
                 _drawn = input =>
                 {
@@ -480,6 +486,19 @@ namespace OpenCAD2D
                     }
 
                     CadDocument document = c.Document;
+
+                    if (!askedLongLine)
+                    {
+                        askedLongLine = true;
+                        longLine = LongPolylineStretch.Of(document, handles, hotIndices);
+                    }
+
+                    if (longLine != null)
+                    {
+                        drawn = longLine.Moved(offset);
+                        return drawn;
+                    }
+
                     List<KeyValuePair<string, DxfViewport>> viewports = null;
                     List<KeyValuePair<string, DxfEntity>> others = null;
 

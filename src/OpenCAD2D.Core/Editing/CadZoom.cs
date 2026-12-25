@@ -515,7 +515,8 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    entityBox = entityBox.Union(item.VisibleBounds);
+                    // A text by its letters, as the extents take it.
+                    entityBox = entityBox.Union(CadTextExtents.Of(item));
                 }
 
                 entityBox = entityBox.Union(index.List.HiddenBoundsOf(handle));

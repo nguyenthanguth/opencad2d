@@ -29,7 +29,9 @@ namespace OpenCAD2D.Mcp.UnitTest
         {
             if (mode == "file")
             {
-                McpHarness file = await McpHarness.StartAsync(new McpOptions { ReadOnly = readOnly });
+                McpHarness file = await McpHarness.StartAsync(
+                    new McpOptions { ReadOnly = readOnly, AllowScripts = scripts }
+                );
                 await file.CallAsync("new_drawing");
                 return new Bench(file, null);
             }

@@ -387,6 +387,63 @@ namespace OpenCAD2D.UnitTest
         [InlineData(2, false)]
         [InlineData(0.5, false)]
         [InlineData(2, true)]
+        public void ATableOfAScaledExternalReference_IsSavedWithTheCellsItHad(double scale, bool moved)
+        {
+            string folder = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "refedit-table-" + System.Guid.NewGuid().ToString("N")
+            );
+            System.IO.Directory.CreateDirectory(folder);
+
+            try
+            {
+                var site = new DxfDatabase("AC1027");
+                var table = new DxfTable(new GeoPoint3(0, 0, 0), 3, 2, 8, 30);
+                site.ModelSpace.AppendEntity(table);
+                table.SetTextHeight(1, 1, 3.5);
+                string file = System.IO.Path.Combine(folder, "site.dxf");
+                site.Save(file);
+                string before = Cells(
+                    CadDocument.Open(file),
+                    CadDocument.Open(file).ModelSpace.Block.OfType<DxfTable>().Single()
+                );
+
+                DxfDatabase host = CadTemplate.CreateMetric();
+                DxfBlockTableRecord xref = host.AttachXref(".\\site.dxf", "SITE");
+                host.ModelSpace.AppendEntity(
+                    new DxfBlockReference(new GeoPoint3(1000, 0, 0), xref)
+                    {
+                        ScaleFactors = new GeoVector3(scale, scale, scale),
+                    }
+                );
+                host.Save(System.IO.Path.Combine(folder, "host.dxf"));
+                CadDocument document = CadDocument.Open(System.IO.Path.Combine(folder, "host.dxf"));
+                string insert = document.ModelSpace.Block.OfType<DxfBlockReference>().Single().Handle;
+
+                Assert.True(document.OpenRefEdit(new[] { insert }, null).Succeeded);
+
+                if (moved)
+                {
+                    DxfTable open = document.ModelSpace.Block.OfType<DxfTable>().Single(e => !e.IsErased);
+                    Run(Session(document), "MOVE", new[] { open.Handle }, Enter, P(0, 0), P(0, 5 * scale));
+                }
+
+                Run(Session(document), "REFCLOSE", "S");
+
+                CadDocument written = CadDocument.Open(file);
+                DxfTable saved = written.ModelSpace.Block.OfType<DxfTable>().Single(e => !e.IsErased);
+                Assert.Equal(before, Cells(written, saved));
+            }
+            finally
+            {
+                System.IO.Directory.Delete(folder, true);
+            }
+        }
+
+        [Theory]
+        [InlineData(2, false)]
+        [InlineData(0.5, false)]
+        [InlineData(2, true)]
         public void ATableNothingEdited_HoldsNoMoreOfItsOwnThanItDid(double scale, bool ownMargin)
         {
             CadDocument document = Tabled(scale, scale, out DxfBlockTableRecord block, out string insert);

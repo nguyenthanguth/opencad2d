@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Windows.Threading;
@@ -80,40 +79,33 @@ namespace OpenCAD2D.Wpf.UnitTest
                 double y = 20000;
                 bool within = false;
 
+                // The thread's own cycles, not the time: under load the time of the large drawing was stretched by what else ran.
                 // Not counted: the first edits compile the code, and a slow small drawing would let a slow large one pass.
-                Milliseconds(small.Document, y);
-                Milliseconds(big.Document, y);
+                Cycles(small.Document, y);
+                Cycles(big.Document, y);
                 y += 100;
 
                 for (int run = 0; run < 5 && !within; run++)
                 {
-                    smallTimes.Add(Milliseconds(small.Document, y));
-                    bigTimes.Add(Milliseconds(big.Document, y));
+                    smallTimes.Add(Cycles(small.Document, y));
+                    bigTimes.Add(Cycles(big.Document, y));
                     y += 100;
-                    within = bigTimes.Min() < 2 * smallTimes.Min() + 30;
+                    within = bigTimes.Min() < 2.5 * smallTimes.Min();
                 }
 
                 Assert.True(
                     within,
                     "250 edits took "
-                        + SpeedGuard.Describe(bigTimes)
-                        + " on 50 000 entities and "
-                        + SpeedGuard.Describe(smallTimes)
+                        + string.Join(", ", bigTimes.Select(c => (c / 1e6).ToString("F0")))
+                        + " million cycles on 50 000 entities and "
+                        + string.Join(", ", smallTimes.Select(c => (c / 1e6).ToString("F0")))
                         + " on 500."
                 );
             }
         }
 
-        private static double Milliseconds(CadDocument document, double y)
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
-            var watch = Stopwatch.StartNew();
-            AddLines(document, 250, y);
-            watch.Stop();
-            return watch.Elapsed.TotalMilliseconds;
-        }
+        private static double Cycles(CadDocument document, double y) =>
+            SpeedGuard.Cycles(() => AddLines(document, 250, y));
 
         [Fact]
         public void TheEditsOfOneCommand_DoNotCountTheEntitiesOfTheDrawing()

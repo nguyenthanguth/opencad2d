@@ -663,7 +663,9 @@ namespace OpenCAD2D.Mcp
         public bool Undo()
         {
             CadUndoStep step = Document.NextUndo;
-            bool undone = Document.Undo();
+
+            // As U: nothing from before a group still open is taken back.
+            bool undone = !Document.IsAtUndoGroupStart && Document.Undo();
 
             if (undone)
             {

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Xunit;
 using Xunit.Sdk;
 
@@ -62,6 +63,74 @@ namespace GeometryHelper.UnitTest
                 ", ",
                 milliseconds.Select(t => (t / 1000.0).ToString("0.00", CultureInfo.InvariantCulture) + " s")
             );
+
+        /// <summary>
+        /// What the calling thread ran of the work, in processor cycles (QueryThreadCycleTime): a thread put aside for another
+        /// program, or waiting for a page, is not counted, so a ratio of two such numbers holds on a busy machine where a ratio of
+        /// times does not. The thread is held to the first processor meanwhile: a machine with fast and slow cores counted the
+        /// same work at 81 and at 130 million cycles by where it landed. Work handed to other threads is not counted. A full
+        /// collection runs before it, not counted either.
+        /// </summary>
+        /// <param name="work">The work.</param>
+        /// <returns>The cycles.</returns>
+        public static double Cycles(Action work)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            IntPtr free = SetThreadAffinityMask(GetCurrentThread(), (IntPtr)1);
+
+            try
+            {
+                QueryThreadCycleTime(GetCurrentThread(), out ulong before);
+                work();
+                QueryThreadCycleTime(GetCurrentThread(), out ulong after);
+                return after - before;
+            }
+            finally
+            {
+                if (free != IntPtr.Zero)
+                {
+                    SetThreadAffinityMask(GetCurrentThread(), free);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The cycles <see cref="Cycles"/> counts in a millisecond of work nothing interrupts, so that a limit in milliseconds
+        /// can be asked of cycles. It is the best of five waits of 10 ms spent working: one put aside counts fewer.
+        /// </summary>
+        /// <returns>The cycles of a millisecond.</returns>
+        public static double CyclesPerMillisecond()
+        {
+            double best = 0.0;
+
+            for (int i = 0; i < 5; i++)
+            {
+                double spent = 0.0;
+                double cycles = Cycles(() =>
+                {
+                    var watch = Stopwatch.StartNew();
+
+                    while (watch.Elapsed.TotalMilliseconds < 10.0) { }
+
+                    spent = watch.Elapsed.TotalMilliseconds;
+                });
+                best = Math.Max(best, cycles / spent);
+            }
+
+            return best;
+        }
+
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr GetCurrentThread();
+
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr SetThreadAffinityMask(IntPtr thread, IntPtr mask);
+
+        [DllImport("kernel32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool QueryThreadCycleTime(IntPtr thread, out ulong cycles);
 
         private static TimeSpan AssertWithin(double seconds, Func<Action> prepare, int attempts)
         {

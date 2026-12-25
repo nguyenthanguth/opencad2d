@@ -2432,6 +2432,66 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Unties each dimension from the objects that go to another space without it, or stay when it goes, as AutoCAD 2021's
+        /// CHSPACE does: a line taken to the paper without the dimension of its length leaves the dimension in model space
+        /// tied to nothing. Called before the objects move; returns AutoCAD's notice of each.
+        /// </summary>
+        /// <param name="s">The edit.</param>
+        /// <param name="moving">The entities about to be moved, all to one space.</param>
+        internal static List<string> UntieParted(CadEditScope s, IReadOnlyList<DxfEntity> moving)
+        {
+            var handles = new HashSet<string>(moving.Select(e => e.Handle), StringComparer.OrdinalIgnoreCase);
+            var dimensions = new SortedSet<string>(StringComparer.Ordinal);
+
+            foreach (DxfEntity entity in moving)
+            {
+                if (entity is DxfDimension)
+                {
+                    dimensions.Add(entity.Handle.ToUpperInvariant());
+                }
+
+                dimensions.UnionWith(Tied(s.Document, entity));
+            }
+
+            var notices = new List<string>();
+
+            foreach (string handle in dimensions)
+            {
+                if (!(s.Document.FindEntity(handle) is DxfDimension dimension) || dimension.DimAssoc == null)
+                {
+                    continue;
+                }
+
+                // Where each is after the move: the space it is in now, unless it is one of those that go.
+                string After(string of) => handles.Contains(of) ? "" : s.Document.FindSpace(of)?.Name;
+
+                IReadOnlyList<DxfOsnapPointRef> references = dimension.DimAssoc.PointReferences;
+                string at = After(dimension.Handle);
+                var kept = references.Where(r => TopsOf(r).All(top => After(top) == at)).ToList();
+                string notice = DisassociatedNotice(references.Count - kept.Count, kept.Count);
+
+                if (notice == null)
+                {
+                    continue;
+                }
+
+                SetAssoc(dimension, kept);
+                s.Record(
+                    new CadEditRecord(
+                        CadEditRecordKind.PropertyChanged,
+                        dimension.Handle,
+                        "Associative",
+                        null,
+                        "Untied"
+                    )
+                );
+                notices.Add(notice);
+            }
+
+            return notices;
+        }
+
+        /// <summary>
         /// The AutoCAD 2021 command-line notice when one or more associative ties are dropped from a dimension:
         /// <c>"Dimension disassociated."</c> when no ties remain, <c>"Dimension extension disassociated."</c> when one tie
         /// drops while others remain, or <c>"&lt;N&gt; dimension extensions disassociated."</c> when several drop while others
