@@ -77,7 +77,7 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="text">The MTEXT.</param>
         /// <exception cref="ArgumentNullException">Thrown when the MTEXT is null.</exception>
-        /// <exception cref="InvalidOperationException">Thrown when the MTEXT is in a file older than R2004, which has no background, but a DWG of R2000.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when the MTEXT is in a file older than R2000, which has no background.</exception>
         public void ApplyTo(DxfMText text)
         {
             if (text == null)

@@ -2737,7 +2737,10 @@ is written and drawn in about 50 ms.
 A table style keeps the true colours and book colours it has through every change that does not give another colour, and
 keeps the margins its kinds of rows have of their own unless the margins are changed. A cell's fill and borders take a true
 colour. A drawing of AutoCAD 2000 has no true colours: one typed or pasted there becomes the nearest colour of the index. A
-table copied by SCALE with Copy has its margins scaled, as SCALE scales them: margins of 3 are 6 at a factor of 2.
+table copied by SCALE with Copy has its margins scaled, as SCALE scales them: margins of 3 are 6 at a factor of 2. Rows and
+columns are sized by the margins each cell is drawn with, so a table style whose data rows have margins of their own (2.5 by
+4 under a title of 1 by 0.8) makes a data row of one line of 4.5 high 14, where the style's own margins would make 7.6. A row is raised for a word too long for its cell, broken
+between its letters, and not for words turned a quarter, which run up or down their cell.
 
 TABLEEXPORT (Export of a table's right-click menu) asks `Select a table:` (asked again, `Object selected is not a table.`,
 for any other object), then the file, by the window's Export Data dialog of Comma Delimited (*.csv) or, with FILEDIA 0 or
@@ -5466,8 +5469,10 @@ and works in the Block Editor. A command that opens a dialog in AutoCAD asks on 
   an insert that is inside a block or a reference comes as an attribute definition of its tag, its value the default and the
   prompt; one of an insert of the space itself is not copied: `1 objects were invalid for COPY`. A table and a multiline are
   picked on their lines and copied whole. A table comes out of an insert at the image of its point, along the image of its
-  direction and never mirrored, its columns and rows scaled as the insert scales them, its words scaled only where the insert
-  scales alike (as `SCALE` and `EXPLODE` of a scaled insert scale a table's words). A PDF underlay is copied out of an external reference and not out of a block
+  direction and never mirrored, its columns and rows scaled as the insert scales them, its words scaled as its rows are and
+  its margins left as they are, a row its words no longer fit raised (out of an insert at 1 by 3 a title of 6 is 18; at a
+  fifth, a title row of margins 1.5 comes to 4.6). Out of a sheared insert it comes square, along the image of its
+  direction, its columns and rows as long as the images of the ways along and across them. A PDF underlay is copied out of an external reference and not out of a block
   (`No valid objects selected for NCOPY.`), as AutoCAD 2021 does. `Settings` chooses Insert or Bind, kept for the session: from a reference `ref`, the
   layer `XL` is `XL` with Insert and `ref$0$XL` with Bind, the dimension style `DS` then `ref$0$DS` and its arrowhead
   block `NB` `$0$NB`; a multileader style keeps its name. NCOPY takes no object of the space itself and no selection made

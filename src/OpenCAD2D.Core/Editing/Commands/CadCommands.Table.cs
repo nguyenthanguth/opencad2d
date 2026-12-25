@@ -1109,8 +1109,7 @@ namespace OpenCAD2D
             GeoVector3 along = width > 1E-12 ? corners[0].GetVectorTo(corners[1]).Divide(width) : fallbackAlong;
             GeoVector3 down =
                 tall > 1E-12 ? corners[0].GetVectorTo(corners[3]).Divide(tall) : new GeoVector3(along.Y, -along.X, 0.0);
-            double h = table.HorizontalCellMargin;
-            double v = table.VerticalCellMargin;
+            table.CellMargins(row, column, out double h, out double v);
             int across = ((int)alignment - 1) % 3;
             int upDown = ((int)alignment - 1) / 3;
             double x =

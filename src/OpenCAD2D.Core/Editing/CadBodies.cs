@@ -115,6 +115,18 @@ namespace OpenCAD2D
             return going ?? handles;
         }
 
+        /// <summary>
+        /// Moves the points the tie of a copied dimension or leader keeps (its DIMASSOC) as the copy was moved, as
+        /// GeometryHelper's Insert moves them; nothing for another object, or for one tied to nothing.
+        /// </summary>
+        public static void MoveTie(DxfEntity copy, GeoTransform3 transform)
+        {
+            if (copy is DxfDimension || copy is DxfLeader)
+            {
+                DxfDimension.TransformDimAssoc(copy, transform);
+            }
+        }
+
         /// <summary>Says which objects a command left as they are (<see cref="Sentence"/>); nothing where it left none.</summary>
         /// <param name="c">The command.</param>
         /// <param name="left">The objects left.</param>
