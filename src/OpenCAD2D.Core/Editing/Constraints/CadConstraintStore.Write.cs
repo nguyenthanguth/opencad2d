@@ -373,6 +373,8 @@ namespace OpenCAD2D
         /// <summary>The nodes of one object or polyline segment.</summary>
         private sealed class Geometry
         {
+            // The helper line on the major axis of an ellipse, once a constraint of direction needs it.
+            internal Node Axis;
             internal Node Own;
             internal Node Start;
             internal Node End;
@@ -552,8 +554,11 @@ namespace OpenCAD2D
                 _geometry[key] = geometry;
                 CadCenterMarks.Gs g = geometry.Own.Body;
                 double[] v = shape.Values;
-                g.G(330, dependency);
-                g.G(90, 0);
+                if (!line)
+                {
+                    g.G(330, dependency);
+                    g.G(90, 0);
+                }
 
                 if (line)
                 {
@@ -565,14 +570,7 @@ namespace OpenCAD2D
                         shape.Kind == CadShapeKind.Text
                             ? new GeoPoint2(v[2], v[3])
                             : CadConstraintShapes.PointOf(shape, r.Of(CadPart.End)).Value;
-                    double length = Math.Sqrt((q.X - p.X) * (q.X - p.X) + (q.Y - p.Y) * (q.Y - p.Y));
-                    double dx = length > 1E-12 ? (q.X - p.X) / length : 1.0;
-                    double dy = length > 1E-12 ? (q.Y - p.Y) / length : 0.0;
-                    g.P(10, p.X, p.Y, 0.0);
-                    g.P(10, dx, dy, 0.0);
-                    g.G(290, 0);
-                    g.P(10, p.X, p.Y, 0.0);
-                    g.P(11, q.X, q.Y, 0.0);
+                    BoundedLine(g, dependency, p, q);
                 }
                 else if (shape.Kind == CadShapeKind.Ellipse)
                 {
@@ -635,8 +633,63 @@ namespace OpenCAD2D
                 return geometry;
             }
 
+            // What a constraint of direction ties: the object's node, and for an ellipse the line on its major axis, as
+            // AutoCAD 2021 writes it; tied to the ellipse's own node, AutoCAD drops the whole network.
+            private Node DirectionOf(CadRef r)
+            {
+                Geometry geometry = GeometryOf(r);
+                return geometry.Shape.Kind == CadShapeKind.Ellipse
+                    ? geometry.Axis ?? (geometry.Axis = AxisOf(r, geometry))
+                    : geometry.Own;
+            }
+
+            // The helper line from one end of the major axis to the other, held to the ellipse by a dependency of its own: each
+            // end is a point on the ellipse at a help parameter, pi at its start and 0 at its end.
+            private Node AxisOf(CadRef r, Geometry ellipse)
+            {
+                double[] v = ellipse.Shape.Values;
+                string dependency = AddGeomDependency(r, true);
+                var axis = new Geometry { Own = NewNode("AcConstrainedBoundedLine", 1) };
+                double mx = v[2] - v[0];
+                double my = v[3] - v[1];
+                BoundedLine(axis.Own.Body, dependency, new GeoPoint2(v[0] - mx, v[1] - my), new GeoPoint2(v[2], v[3]));
+                Node start = Implicit(axis, 0, "AcPointCurveConstraint", 0);
+                Node end = Implicit(axis, 1, "AcPointCurveConstraint", 0);
+
+                foreach ((Node point, double at) in new[] { (end, 0.0), (start, Math.PI) })
+                {
+                    Node held = NewNode("AcPointCurveConstraint", 0);
+                    held.Body.G(90, 0);
+                    held.Body.G(290, 1);
+                    held.Body.G(290, 0);
+                    Node parameter = NewNode("AcHelpParameter", 4);
+                    parameter.Body.G(40, at);
+                    parameter.Body.G(290, 1);
+                    Tie(held, point, ellipse.Own);
+                    parameter.Links.Add(ellipse.Own.Id);
+                    ellipse.Own.Links.Add(parameter.Id);
+                    Tie(held, parameter);
+                }
+
+                return axis.Own;
+            }
+
+            private static void BoundedLine(CadCenterMarks.Gs g, string dependency, GeoPoint2 p, GeoPoint2 q)
+            {
+                double length = Math.Sqrt((q.X - p.X) * (q.X - p.X) + (q.Y - p.Y) * (q.Y - p.Y));
+                double dx = length > 1E-12 ? (q.X - p.X) / length : 1.0;
+                double dy = length > 1E-12 ? (q.Y - p.Y) / length : 0.0;
+                g.G(330, dependency);
+                g.G(90, 0);
+                g.P(10, p.X, p.Y, 0.0);
+                g.P(10, dx, dy, 0.0);
+                g.G(290, 0);
+                g.P(10, p.X, p.Y, 0.0);
+                g.P(11, q.X, q.Y, 0.0);
+            }
+
             /// <summary>An implicit point of a geometry and the constraint that holds it to its object.</summary>
-            private Node Implicit(Geometry owner, int type, string holder)
+            private Node Implicit(Geometry owner, int type, string holder, int second = 1)
             {
                 Node point = NewNode("AcConstrainedImplicitPoint", 1);
                 point.Body.G(330, "0");
@@ -647,7 +700,7 @@ namespace OpenCAD2D
                 Node held = NewNode(holder, 0);
                 held.Body.G(90, 0);
                 held.Body.G(290, 1);
-                held.Body.G(290, 1);
+                held.Body.G(290, second);
                 Tie(held, point, owner.Own);
                 return point;
             }
@@ -802,11 +855,12 @@ namespace OpenCAD2D
 
                         if (c.Refs.Count == 1)
                         {
+                            Node tiedTo = DirectionOf(c.Refs[0]);
                             Node datum = Datum(horizontal);
                             Node n = NewNode(horizontal ? "AcHorizontalConstraint" : "AcVerticalConstraint", 0);
                             Plain(n, 0);
                             n.Body.G(90, datum.Id);
-                            Tie(n, GeometryOf(c.Refs[0]).Own);
+                            Tie(n, tiedTo);
                             break;
                         }
 
@@ -844,7 +898,7 @@ namespace OpenCAD2D
                             n,
                             points ? PointOf(c.Refs[0]) : GeometryOf(c.Refs[0]).Own,
                             points ? PointOf(c.Refs[1]) : GeometryOf(c.Refs[1]).Own,
-                            GeometryOf(c.Refs[2]).Own
+                            DirectionOf(c.Refs[2])
                         );
                         break;
                     }
@@ -886,9 +940,15 @@ namespace OpenCAD2D
                                 break;
                         }
 
+                        bool directions =
+                            c.Kind == CadGeoKind.Collinear
+                            || c.Kind == CadGeoKind.Parallel
+                            || c.Kind == CadGeoKind.Perpendicular;
+                        Node one = directions ? DirectionOf(c.Refs[0]) : GeometryOf(c.Refs[0]).Own;
+                        Node two = directions ? DirectionOf(c.Refs[1]) : GeometryOf(c.Refs[1]).Own;
                         Node n = NewNode(cls, 0);
                         Plain(n, 0);
-                        Tie(n, GeometryOf(c.Refs[0]).Own, GeometryOf(c.Refs[1]).Own);
+                        Tie(n, one, two);
                         break;
                     }
                 }
@@ -1017,7 +1077,7 @@ namespace OpenCAD2D
                 g.G(90, order);
             }
 
-            private string AddGeomDependency(CadRef r)
+            private string AddGeomDependency(CadRef r, bool majorAxis = false)
             {
                 DxfEntity entity = _entityOf(r.Handle);
 
@@ -1052,6 +1112,15 @@ namespace OpenCAD2D
                     g.G(90, 0);
                     g.G(90, ids[r.Segment]);
                     g.G(90, ids[(r.Segment + 1) % count]);
+                }
+                else if (majorAxis)
+                {
+                    // The major axis of an ellipse; -91 is its minor one.
+                    g.G(1, "AcDbAssocSimplePersSubentId");
+                    g.G(90, 1);
+                    g.G(90, 6);
+                    g.G(90, -90);
+                    g.G(290, 0);
                 }
                 else
                 {

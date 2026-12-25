@@ -93,6 +93,8 @@ namespace OpenCAD2D.Mcp
 
         public string ReadOnlyReason => Document.IsReadOnly ? Document.ReadOnlyReason : null;
 
+        public IReadOnlyList<string> ReadLosses => Document.ReadLosses;
+
         public string CurrentLayout => Document.CurrentLayout;
 
         public string CurrentLayer => Document.CurrentLayer;

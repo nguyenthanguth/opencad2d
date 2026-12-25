@@ -29,6 +29,7 @@ namespace OpenCAD2D
             internal double[] Cached;
             internal Raw Owner;
             internal int PointType;
+            internal bool Axis;
         }
 
         internal static CadConstraintSet Read(
@@ -554,6 +555,21 @@ namespace OpenCAD2D
             }
 
             node.Ref = new CadRef(handle, segment, CadPart.Whole);
+
+            // The helper line AutoCAD ties a constraint of direction to in an ellipse's place: it stands for the ellipse, and
+            // the numbers kept for the ellipse are those of its own node.
+            if (node.Class == "AcConstrainedBoundedLine" && shape.Kind == CadShapeKind.Ellipse)
+            {
+                if (SimpleSubent(g) == MinorAxisOfEllipse)
+                {
+                    Refuse(set, "a constraint on the minor axis of an ellipse");
+                    return false;
+                }
+
+                node.Axis = true;
+                return true;
+            }
+
             List<double[]> p = Points(node.Body);
             bool ellipse = node.Class == "AcConstrainedEllipse" || node.Class == "AcConstrainedBoundedEllipse";
 
@@ -603,6 +619,22 @@ namespace OpenCAD2D
 
             RecordCached(set, shape, segment, node.Cached);
             return true;
+        }
+
+        private const int MinorAxisOfEllipse = -91;
+
+        // The third number after AcDbAssocSimplePersSubentId: -90 an ellipse's major axis, -91 its minor one.
+        private static int SimpleSubent(IReadOnlyList<DxfTypedValue> g)
+        {
+            for (int i = 0; i + 3 < g.Count; i++)
+            {
+                if (g[i].TypeCode == 1 && g[i].Value.Trim() == "AcDbAssocSimplePersSubentId")
+                {
+                    return Whole(g[i + 3], out int subent) ? subent : 0;
+                }
+            }
+
+            return 0;
         }
 
         private static void RecordCached(CadConstraintSet set, CadShape shape, int segment, double[] cached)
@@ -721,6 +753,12 @@ namespace OpenCAD2D
             if (set.BlockParameters && part == CadPart.Mid && of.Class == "AcConstrainedArc")
             {
                 Refuse(set, "the middle of an arc");
+            }
+
+            // An end of the helper line of an ellipse is no point of the ellipse: nothing of the user's can be tied to it.
+            if (of.Axis)
+            {
+                return true;
             }
 
             node.Owner = of;

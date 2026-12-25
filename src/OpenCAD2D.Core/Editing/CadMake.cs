@@ -771,8 +771,32 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 center = at.Count == 2 ? new GeoPoint2(at[0], at[1]) : viewport.ViewCenter;
-            Check(document.SetViewportView(handle, center, viewHeight, "MVIEW"));
-            return new[] { handle };
+            return InOneStep(document, "MVIEW", () =>
+            {
+                Check(document.SetViewportView(handle, center, viewHeight, "MVIEW"));
+                FollowAnnotationScale(document, handle);
+                return new[] { handle };
+            });
+        }
+
+        // A viewport keeps the annotation scale it was given beside its scale: set to another, it is given the scale of the
+        // drawing's list that matches, as add_viewport gives it, so that annotative objects show at the new size.
+        private static void FollowAnnotationScale(CadDocument document, string handle)
+        {
+            var viewport = (DxfViewport)document.FindEntity(handle);
+            string matching = CadAnnotationScale.MatchScaleName(document.Database, viewport.CustomScale);
+
+            if (
+                matching != null
+                && !string.Equals(
+                    matching,
+                    CadAnnotationScale.ViewportScaleName(document.Database, viewport),
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
+            {
+                Check(CadPropertyEditor.Set(document, new[] { handle }, "Annotation scale", matching));
+            }
         }
 
         private static IReadOnlyList<string> ViewportFreeze(CadDocument document, CadMakeArgs args)
@@ -948,6 +972,11 @@ namespace OpenCAD2D
                     }
 
                     Check(document.SetViewportView(handle, center, height, "MVIEW"));
+
+                    if (scale.HasValue)
+                    {
+                        FollowAnnotationScale(document, handle);
+                    }
                 }
 
                 if (freeze.Count != 0)

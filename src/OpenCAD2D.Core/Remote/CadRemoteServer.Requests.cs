@@ -393,7 +393,7 @@ namespace OpenCAD2D
         private JsonObject Info(CadDocument document)
         {
             CadDocument active = _host.ActiveDocument;
-            return new JsonObject()
+            JsonObject info = new JsonObject()
                 .Set("id", (long)IdOf(document))
                 .Set("name", document.Title)
                 .Set(
@@ -406,6 +406,21 @@ namespace OpenCAD2D
                     "readOnlyReason",
                     document.IsReadOnly ? document.ReadOnlyReason ?? CadDrawingLock.WriteProtected : string.Empty
                 );
+
+            // Left out where the file was read whole, so that the answer is as it was.
+            if (document.ReadLosses.Count > 0)
+            {
+                var losses = new JsonArray();
+
+                foreach (string line in document.ReadLosses)
+                {
+                    losses.Add(line);
+                }
+
+                info.Set("readLosses", losses);
+            }
+
+            return info;
         }
 
         private JsonArray Documents()

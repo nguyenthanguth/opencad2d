@@ -628,8 +628,18 @@ namespace OpenCAD2D
             HatchEditApply(c, hatches, (s, h) =>
             {
                 CadHatchSettings own = HatchSettingsOf(h, s.Document);
+
+                // A pattern in no file is laid from the hatch's own lines, taken before the change and scaled with it.
+                CarriedPattern carried = own.Annotative == annotative ? null : CarriedOf(h, own);
                 own.Annotative = annotative;
-                fault = ApplyEditedSettings(s, h.Handle, own) ?? fault;
+                fault = ApplyEditedSettings(
+                    s,
+                    h.Handle,
+                    own,
+                    carried == null || carried.IsEmpty
+                        ? (Action<DxfHatch>)null
+                        : lines => carried.LayOn(lines, own.OriginX, own.OriginY)
+                ) ?? fault;
             });
 
             if (fault != null)

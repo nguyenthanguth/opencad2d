@@ -348,7 +348,8 @@ namespace OpenCAD2D
 
                 foreach (DxfEntity entity in space.Block)
                 {
-                    if (!entity.IsErased)
+                    // The border polyline of a framed MTEXT is part of the text and no entity of its own.
+                    if (!entity.IsErased && !CadTextBorders.IsBorder(entity))
                     {
                         walker.Top(entity);
                     }
