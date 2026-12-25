@@ -942,7 +942,7 @@ ends. The first argument gives it a mode:
 | Mode | The set |
 |---|---|
 | `"X"` or `"_X"` | the whole drawing, every space, the newest object first |
-| `"A"` or `"_A"` | all objects of every space whose layer is not frozen (nor, in model space through a viewport, frozen in that viewport), excluding paper viewport 1, the newest object first |
+| `"A"` or `"_A"` | all objects of every space whose layer is not frozen (nor, in model space through a viewport, frozen in that viewport), the viewport of each sheet (69 = 1) among them, the newest object first. A command given such a set at `Select objects:` leaves the objects of other spaces (`1 was not in current space.`) and the sheet's viewport (`1 was the paper space viewport.`) |
 | `"W"`, `"C"` | the window or crossing of two points (limited to the current view when one is open): `(ssget "W" '(-1 -1) '(11 1))` |
 | `"WP"`, `"CP"`, `"F"` | a window polygon (limited to the current view when one is open), a crossing polygon or a fence through a list of points (crossing polygons and fences are not held to the current view, matching AutoCAD 2021) |
 | `"L"`, `"P"` | the last selectable object (skipping off/frozen/viewport-frozen layers and paper viewport 1, keeping hidden objects), the previous selection |

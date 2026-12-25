@@ -38,13 +38,16 @@ objects drawn take it. The colour books are not there.
 
 **FIXED.** `vla-AddDimAligned` and the other ActiveX dimensions are made in the current dimension style.
 
-**CHANGED.** `(ssget "_A")` takes the objects of every space, as AutoCAD 2021's, not only those of the current one.
+**CHANGED.** `(ssget "_A")` takes the objects of every space, as AutoCAD 2021's, the viewport of each sheet among them,
+not only those of the current one. A selection set or entity name a routine hands to `Select objects:` leaves the objects
+of other spaces and the sheet's viewport out, and says so: `(command "_.ERASE" (ssget "_X") "")` erased the paper's
+objects from the Model tab.
 
 **FIXED.** NCOPY picks a table with words in it out of a sheared insert, as it picks an empty one.
 
 **FIXED.** A LEADER tied to an object follows it through STRETCH and SCALE too, and where the tie is a crossing or lies
-through a viewport; the object erased unties the leader, and COPY, MIRROR, ROTATE with Copy and ARRAY tie the copy to the
-copy of the object.
+through a viewport; the object erased unties the leader (`Dimension disassociated.`), and COPY, MIRROR, ROTATE with Copy
+and ARRAY tie the copy to the copy of the object.
 
 **FIXED.** Inherit Properties from an annotative hatch whose pattern is in no file, in a drawing AutoCAD saved at another
 annotation scale than the hatch was made at: the lines are taken at the scale they are of. Lines 5 apart, made at 1:50 and

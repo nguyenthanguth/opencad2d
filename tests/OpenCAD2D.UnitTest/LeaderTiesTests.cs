@@ -281,6 +281,102 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(expected, State(document.Database));
         }
 
+        private static void TieTo(DxfLeader leader, DxfEntity entity, DxfOsnapType snap, double near, GeoPoint3 at) =>
+            typeof(DxfDimension)
+                .GetMethod("Tie", BindingFlags.NonPublic | BindingFlags.Static)
+                .Invoke(
+                    null,
+                    new object[]
+                    {
+                        leader,
+                        new List<DxfOsnapPointRef> { new DxfOsnapPointRef(0, snap, entity.Handle, 0, near, at, null) },
+                    }
+                );
+
+        // AutoCAD 2021 writes "Dimension disassociated." once for each leader the erased object unties.
+        [Fact]
+        public void AnErasedObjectSaysSoOnceForEachLeaderItUnties()
+        {
+            CadDocument document = Tied(out DxfDatabase db, out string line, out _, out _);
+            var second = new DxfLeader();
+            second.AppendVertex(new GeoPoint3(100, 0, 0));
+            second.AppendVertex(new GeoPoint3(120, 20, 0));
+            db.ModelSpace.AppendEntity(second);
+            var drawn = (DxfLine)document.FindEntity(line);
+            TieTo(second, drawn, DxfOsnapType.Endpoint, 1.0, drawn.EndPoint);
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "ERASE", new[] { line }, Enter);
+
+            Assert.All(Leaders(db), pair => Assert.Null(pair.Value));
+            Assert.Equal(2, session.History.Count(said => said == "Dimension disassociated."));
+        }
+
+        // STRETCH takes the arrow, tied to the middle of the line, and only the start of the line: AutoCAD 2021 puts the
+        // arrow back on the middle, (50, -5), and keeps the tie.
+        [Fact]
+        public void AnArrowStretchedOffItsObjectWithTheObjectGoesBackToIt()
+        {
+            var db = new DxfDatabase("AC1032");
+            var line = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0));
+            db.ModelSpace.AppendEntity(line);
+            var leader = new DxfLeader();
+            leader.AppendVertex(new GeoPoint3(50, 0, 0));
+            leader.AppendVertex(new GeoPoint3(20, 20, 0));
+            db.ModelSpace.AppendEntity(leader);
+            TieTo(leader, line, DxfOsnapType.Midpoint, 0.5, new GeoPoint3(50, 0, 0));
+            CadDocument document = CadDocument.From(db, "led.dxf");
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "STRETCH", "C", P(-10, -10), P(60, 10), Enter, P(0, 0), P(0, -10));
+
+            Assert.Equal(50, leader.FirstVertex.X, 6);
+            Assert.Equal(-5, leader.FirstVertex.Y, 6);
+            Assert.NotNull(Assert.Single(Leaders(db)).Value);
+        }
+
+        // A circle of radius 50 and a leader tied to its quadrant at (50, 0), both edited together: AutoCAD 2021 puts the
+        // arrow back on the quadrant to the right of the centre.
+        [Theory]
+        [InlineData("ROTATE", 50, 0)]
+        [InlineData("SCALE", 90, 0)]
+        [InlineData("MIRROR", 60, 0)]
+        public void AnArrowOnAQuadrantStaysOnThatQuadrantWhenBothAreTurned(string command, double x, double y)
+        {
+            var db = new DxfDatabase("AC1032");
+            var circle = new DxfCircle { Center = new GeoPoint3(0, 0, 0), Radius = 50 };
+            db.ModelSpace.AppendEntity(circle);
+            var leader = new DxfLeader();
+            leader.AppendVertex(new GeoPoint3(50, 0, 0));
+            leader.AppendVertex(new GeoPoint3(80, 20, 0));
+            db.ModelSpace.AppendEntity(leader);
+            TieTo(leader, circle, DxfOsnapType.Quadrant, 0.0, new GeoPoint3(50, 0, 0));
+            CadDocument document = CadDocument.From(db, "led.dxf");
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            string[] both = { circle.Handle, leader.Handle };
+
+            switch (command)
+            {
+                case "ROTATE":
+                    Run(session, command, both, Enter, P(0, 0), "45");
+                    break;
+                case "SCALE":
+                    Run(session, command, both, Enter, P(10, 0), "2");
+                    break;
+                default:
+                    Run(session, command, both, Enter, P(5, 0), P(5, 10), "Yes");
+                    break;
+            }
+
+            Assert.False(session.IsRunning, string.Join("\n", session.History));
+            Assert.Equal(x, leader.FirstVertex.X, 6);
+            Assert.Equal(y, leader.FirstVertex.Y, 6);
+            Assert.NotNull(Assert.Single(Leaders(db)).Value);
+        }
+
         [Fact]
         public void ADimensionExplodedWithItsLineIsTiedToTheExplodedLine()
         {

@@ -413,7 +413,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row15_SelectLastAndSsgetL_IncludeHiddenObjects_AndSsgetASkipsVpFrozenAndViewport1()
+        public void Row15_SelectLastAndSsgetL_IncludeHiddenObjects_AndSsgetASkipsVpFrozenAndTakesViewport1()
         {
             var db = new DxfDatabase("AC1027");
             db.LayerTable.Add(new DxfLayerTableRecord { Name = "L_OFF", IsOff = true });
@@ -438,7 +438,7 @@ namespace OpenCAD2D.UnitTest
                 LispEntityTests.Value(session, "(cdr (assoc 5 (entget (ssname (ssget \"_L\") 0))))")
             );
 
-            // (ssget "_A") skips VP-frozen layers and Paper Viewport 1.
+            // (ssget "_A") skips VP-frozen layers and takes Paper Viewport 1.
             db.LayerTable.Add(new DxfLayerTableRecord { Name = "VP_F" });
             var vpFrozenLine = new DxfLine(new GeoPoint3(0, 20, 0), new GeoPoint3(10, 20, 0)) { Layer = "VP_F" };
             db.ModelSpace.AppendEntity(vpFrozenLine);
@@ -452,12 +452,12 @@ namespace OpenCAD2D.UnitTest
             var paperLine = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(50, 0, 0));
             layout.Block.AppendEntity(paperLine);
 
-            // In Paper Space: (ssget "_A") must NOT include Paper Viewport 1.
+            // AutoCAD 2021, accoreconsole: (ssget "_A") and "_X" hold the viewport 69 = 1 of each layout.
             string paperHandles = LispEntityTests.Value(
                 session,
                 "(progn (setq s (ssget \"_A\") i 0 out \"\") (while (< i (sslength s)) (setq out (strcat out \",\" (cdr (assoc 5 (entget (ssname s i)))))) (setq i (1+ i))) out)"
             );
-            Assert.DoesNotContain(vp1.Handle, paperHandles);
+            Assert.Contains(vp1.Handle, paperHandles);
             Assert.Contains(paperLine.Handle, paperHandles);
 
             // In Model Space through vp2: (ssget "_A") must NOT include VP-frozen layer VP_F.

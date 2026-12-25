@@ -2076,6 +2076,7 @@ namespace OpenCAD2D
             )
             {
                 DxfDimension.Release(leader, assoc);
+                notices?.Add(DisassociatedNotice(1, 0));
                 return "Untied";
             }
 
@@ -2224,16 +2225,16 @@ namespace OpenCAD2D
             {
                 if (one.Value is DxfLeader leader)
                 {
-                    DxfOsnapPointRef onto = Onto(one.Key.PointReferences[0], 0, leader.FirstVertex, copies);
+                    // TieCopies has tied it; its arrow is brought back to its object.
+                    DxfOsnapPointRef onto = DxfDimension.AssocOf(leader)?.PointReferences.FirstOrDefault();
 
-                    if (onto != null && LiveEntity(s.Document, onto.ObjectHandle) is DxfEntity of)
+                    if (
+                        onto != null
+                        && LiveEntity(s.Document, onto.ObjectHandle) is DxfEntity of
+                        && Evaluate(onto, of) is GeoPoint3 at
+                    )
                     {
-                        DxfDimension.Tie(leader, new List<DxfOsnapPointRef> { onto });
-
-                        if (Evaluate(onto, of) is GeoPoint3 at)
-                        {
-                            leader.SetVertexAt(0, at);
-                        }
+                        leader.SetVertexAt(0, at);
                     }
                 }
                 else if (one.Value is DxfDimension dimension)

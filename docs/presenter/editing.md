@@ -2465,8 +2465,8 @@ nothing.
 
 A LEADER tied to an object by a DIMASSOC, as AutoCAD 2021's QLEADER ties one, is followed too: with the line from (0, 0) to
 (100, 0) moved down by 10, the arrow at (0, 0) goes to (0, -10) and the other vertices stay. The object erased, or the
-leader moved without it, unties the leader. COPY, MIRROR, ROTATE with Copy and ARRAY tie the copy of a leader to the copy
-of its object, and one copied without it to nothing; REFEDIT keeps the tie. EXPLODE and INSERT * of a block tie the
+leader moved without it, unties the leader, with `Dimension disassociated.` once for each. COPY, MIRROR, ROTATE with Copy
+and ARRAY tie the copy of a leader to the copy of its object, and one copied without it to nothing; REFEDIT keeps the tie. EXPLODE and INSERT * of a block tie the
 dimensions and leaders of the block to the objects they come apart into, as AutoCAD's do. The commands of OpenCAD2D do
 not tie a new leader.
 
