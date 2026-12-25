@@ -504,7 +504,9 @@ of the em. PSOUT writes its text in Helvetica, Times or Courier, and sizes it by
 
 A TEXT held by its bottom has the font's descent below the baseline down to its point (2.96 of a height of 10 in
 arial.ttf, 3.33 in txt.shx), and one held by Middle has the middle of the ink of its own words there ("Hgpx" of arial.ttf
-10 high has its baseline 3.53 below the point, "HHH" 5). A TEXT on a tilted plane is drawn as the plane is seen in plan.
+10 high has its baseline 3.53 below the point, "HHH" 5). The snap Insertion takes the point the text is held by, not the
+start of its baseline. A TEXT on a tilted plane is drawn as the plane is seen in plan; on a plane seen edge on, as a line
+as long as the text.
 
 A TCVN font (`.VnTimeH`, `.VnArialH`, Hatien) holds its letters at the TCVN codes, so a Vietnamese word typed in it is
 stored as other letters: "Mã" is M and the middle dot U+00B7. These fonts have no U+00B7 and keep the glyph of that code

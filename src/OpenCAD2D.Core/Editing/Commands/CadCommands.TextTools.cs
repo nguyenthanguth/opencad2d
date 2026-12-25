@@ -391,7 +391,8 @@ namespace OpenCAD2D
         /// puts them: they are apart by how far the ink of the words reaches, the text is scaled so that its advance fills
         /// that, and the middle of the ink stays where it was. "Hgpx " of arial.ttf 10 high, its ink reaching 32.51 and its
         /// advance 36.49, is Aligned 8.908 high from (101.835, 100.385) to (134.346, 100.385), or fitted with a width factor
-        /// of 0.8908. A text mirrored, upside down, stacked down a column or on a tilted plane keeps its advance.
+        /// of 0.8908. A text written upside down is taken by the ink as it hangs; one written backwards, stacked down a column
+        /// or on a tilted plane keeps its advance.
         /// </summary>
         private static void SpanInk(CadDocument document, DxfDBText dbText, GeoPoint3 start)
         {
@@ -400,7 +401,6 @@ namespace OpenCAD2D
             if (
                 document == null
                 || dbText.IsMirroredInX
-                || dbText.IsMirroredInY
                 || document.IsVerticalShxText(dbText)
                 || Math.Abs(normal.X) > 1E-9
                 || Math.Abs(normal.Y) > 1E-9
@@ -412,6 +412,7 @@ namespace OpenCAD2D
                     out double right,
                     out double bottom,
                     out double top,
+                    out double span,
                     out double advance
                 )
             )
@@ -420,7 +421,6 @@ namespace OpenCAD2D
             }
 
             double lean = Math.Tan(dbText.Oblique);
-            double span = right + Math.Max(lean * bottom, lean * top);
 
             if (!(advance > 1E-9) || !(span > 1E-9))
             {
@@ -433,7 +433,7 @@ namespace OpenCAD2D
             double middleX = (left + right) / 2.0;
             double middleY = (bottom + top) / 2.0;
             double dx = (middleX * (1.0 - sx)) + (lean * middleY * (1.0 - sy));
-            double dy = middleY * (1.0 - sy);
+            double dy = (dbText.IsMirroredInY ? -middleY : middleY) * (1.0 - sy);
             double cos = Math.Cos(dbText.Rotation);
             double sin = Math.Sin(dbText.Rotation);
             var first = new GeoPoint3(start.X + (dx * cos) - (dy * sin), start.Y + (dx * sin) + (dy * cos), start.Z);
@@ -450,9 +450,12 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The box of the ink of a text's words from the start of its baseline, leaning not counted: in drawing units, at its
-        /// height and width factor. The spaces before the words of a TrueType text are not counted in the ink, as AutoCAD's
-        /// textbox does not count them; <paramref name="advance"/> is how far all of the words move the pen. False where the
-        /// words are not measured or have no ink.
+        /// height and width factor; <paramref name="reach"/> is how far to the right the leaned letters go, an SHX text by the
+        /// points of its strokes and a TrueType one by its box, as AutoCAD 2021 takes them. The spaces before the words of a TrueType text are not counted in the ink, as AutoCAD's
+        /// textbox does not count them; <paramref name="advance"/> is how far all of the words move the pen, and for an SHX
+        /// text how far apart its two points stand, as the library measures it: AutoCAD 2021 counts the gap after the last
+        /// letter only where blanks end the words. False where the words are not measured or have no ink, and for SHX words
+        /// underlined or overlined, whose lines are not measured here.
         /// </summary>
         private static bool TryInk(
             CadDocument document,
@@ -461,17 +464,20 @@ namespace OpenCAD2D
             out double right,
             out double bottom,
             out double top,
+            out double reach,
             out double advance
         )
         {
             advance = 0.0;
+            reach = double.MinValue;
             left = bottom = double.MaxValue;
             right = top = double.MinValue;
             DisplayText2 words = null;
 
             foreach (DisplayItem2 item in document.BuildLoose(dbText))
             {
-                if (item is DisplayText2 text && text.Parts == null && text.LineCount == 1)
+                // An underlined text comes with its lines as parts: its words are still the whole's.
+                if (item is DisplayText2 text && text.LineCount == 1)
                 {
                     words = text;
                 }
@@ -482,9 +488,14 @@ namespace OpenCAD2D
                 return false;
             }
 
-            CadFontFace face = CadSpatialIndex.FaceNamed(words.FontName ?? string.Empty);
+            // The style's face, which holds the SHX font the words are drawn in; a face made by its name holds none.
+            CadFontFace face = new DisplayBuilder(document.Database, document).FaceOf(dbText.TextStyleName);
 
-            if (!DisplayBuilder.HasOwnLetters(face, words.IsBold, words.IsItalic))
+            if (
+                face == null
+                || !DisplayBuilder.HasOwnLetters(face, words.IsBold, words.IsItalic)
+                || (face.Shx != null && DisplayBuilder.HasLineCodes(dbText.TextString))
+            )
             {
                 return false;
             }
@@ -500,9 +511,11 @@ namespace OpenCAD2D
                 before += ink.Next(words.Text, ref i).Advance;
             }
             int at = 0;
+            double lean = Math.Tan(dbText.Oblique) / dbText.WidthFactor;
 
             while (at < said.Length)
             {
+                int from = at;
                 CadTextInk.Letter letter = ink.Next(said, ref at);
 
                 if (letter.HasInk)
@@ -511,6 +524,14 @@ namespace OpenCAD2D
                     right = Math.Max(right, pen + letter.Right);
                     bottom = Math.Min(bottom, letter.Bottom);
                     top = Math.Max(top, letter.Top);
+
+                    if (face.Shx != null)
+                    {
+                        double leanedLeft = letter.Left;
+                        double leanedRight = letter.Right;
+                        ink.Lean(said, from, lean, ref leanedLeft, ref leanedRight);
+                        reach = Math.Max(reach, pen + leanedRight);
+                    }
                 }
 
                 pen += letter.Advance;
@@ -522,11 +543,13 @@ namespace OpenCAD2D
             }
 
             double across = dbText.Height * dbText.WidthFactor;
-            advance = (before + pen) * across;
+            advance = face.Shx == null ? (before + pen) * across : dbText.Position.DistanceTo(dbText.AlignmentPoint);
             left *= across;
             right *= across;
             bottom *= dbText.Height;
             top *= dbText.Height;
+            double slant = Math.Tan(dbText.Oblique);
+            reach = face.Shx != null ? reach * across : right + Math.Max(slant * bottom, slant * top);
             return true;
         }
 

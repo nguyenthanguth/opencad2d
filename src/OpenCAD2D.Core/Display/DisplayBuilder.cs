@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -3340,7 +3341,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>What a text style is drawn in: its SHX font found, else the name of its typeface or file the canvas takes; with the document's fonts off, the typeface it names, else the file of its font, the name null where it has neither.</summary>
-        private CadFontFace FaceOf(string styleName) => Style(styleName).Face;
+        internal CadFontFace FaceOf(string styleName) => Style(styleName).Face;
 
         /// <summary>The slant of a text style's letters in radians.</summary>
         private double ObliqueOf(string styleName) => Style(styleName).Oblique;
@@ -3812,17 +3813,17 @@ namespace OpenCAD2D
                         textCtx = resolvedText;
                     }
 
-                    DrawText(text, frame, list, style, handle, layerName, textFactor, textCtx);
+                    GeoPoint2 held = DrawText(text, frame, list, style, handle, layerName, textFactor, textCtx);
                     MarkField(text, before, list);
 
                     // A TEXT of the space and an ATTRIB shown give the snap Insertion the point they are placed by.
                     if (
                         (text is DxfAttributeReference || (frame.RootHandle == null && forcedHandle == null))
                         && list.Count > before
-                        && list.Items[list.Count - 1] is DisplayText2 drawn
+                        && list.Items[list.Count - 1] is DisplayText2
                     )
                     {
-                        list.AddInsertionPoint(handle, drawn.X, drawn.Y);
+                        list.AddInsertionPoint(handle, held.X, held.Y);
                     }
 
                     return;
@@ -5852,7 +5853,8 @@ namespace OpenCAD2D
             }
         }
 
-        private void DrawText(
+        // Draws a TEXT and gives the point it is held by, as it stands on the page: what Insertion snaps to.
+        private GeoPoint2 DrawText(
             DxfDBText text,
             Frame frame,
             DisplayList2 list,
@@ -5877,7 +5879,7 @@ namespace OpenCAD2D
 
             if (string.IsNullOrWhiteSpace(value) || !(read.Height > 0.0) || double.IsInfinity(read.Height))
             {
-                return;
+                return default;
             }
 
             DxfTextHorizontalMode horizontalMode =
@@ -6008,7 +6010,14 @@ namespace OpenCAD2D
             {
                 // A TEXT on a tilted plane is seen as the plane's axes are seen in plan: its turn is measured in the plane, and
                 // the letters are squeezed and leaned as the plane is.
-                var axes = new DxfOcsTransform.Axes(normal);
+                // Seen edge on, the plane has no area in plan, and the letters none either: AutoCAD shows the text as a line as
+                // long as it, which a hair of area keeps.
+                double flat = GeometryHelper.Tolerance.Default.EqualVector;
+                var axes = new DxfOcsTransform.Axes(
+                    Math.Abs(normal.Z) < flat
+                        ? new GeoVector3(normal.X, normal.Y, normal.Z < 0.0 ? -flat : flat)
+                        : normal
+                );
                 GeoVector3 right = axes.ToWorld(GeoVector3.XAxis);
                 GeoVector3 up = axes.ToWorld(GeoVector3.YAxis);
                 m = new Affine2(
@@ -6052,8 +6061,9 @@ namespace OpenCAD2D
             bool middleOfWords =
                 horizontalMode == DxfTextHorizontalMode.TextMid && read.VerticalMode == DxfTextVerticalMode.TextBase;
 
+            // An SHX font's letters are set down to its depth below the baseline already, where they are held by the bottom.
             if (
-                (vertical == 1 || middleOfWords)
+                (middleOfWords || (vertical == 1 && face.Shx == null))
                 && !IsVerticalShx(textStyle)
                 && Rise(face, face.Bold, face.Italic, value, middleOfWords) is double heights
             )
@@ -6064,7 +6074,8 @@ namespace OpenCAD2D
                 double upY = Math.Cos(textRotation) * rise;
                 anchorX += m.A * upX + m.C * upY;
                 anchorY += m.B * upX + m.D * upY;
-                vertical = middleOfWords ? 0 : vertical;
+                // The anchor is on the baseline now; left at bottom, a text with a measured depth would be raised by it again.
+                vertical = vertical == 1 && value.IndexOf('\n') >= 0 ? 1 : 0;
             }
 
             DisplayText2 shown = Text(
@@ -6093,14 +6104,15 @@ namespace OpenCAD2D
 
             shown.IsQuick = _quick;
             list.Add(shown);
+            return new GeoPoint2(frame.Matrix.X(at.X, at.Y), frame.Matrix.Y(at.X, at.Y));
         }
 
         /// <summary>
         /// How far above the point it is held by the baseline of a TEXT held by its bottom or by the middle of its words is,
         /// in heights: as AutoCAD 2021 holds them, the bottom of a TrueType text is the font's descent below the baseline
-        /// (0.296 of the height for arial.ttf), and of an SHX text the depth of the font's letters below it, a third of the
-        /// height for txt.shx; Middle is the middle of the ink of the words themselves, "Hgpx" of arial.ttf 10 high having its
-        /// baseline 3.53 below the point and "HHH" 5. Null where the style's letters are not read, neither a loaded SHX font
+        /// (0.296 of the height for arial.ttf; the strokes of an SHX text are set the font's depth up already, so this is not
+        /// asked of one held by its bottom); Middle is the middle of the ink of the words themselves, "Hgpx" of arial.ttf 10
+        /// high having its baseline 3.53 below the point and "HHH" 5. Null where the style's letters are not read, neither a loaded SHX font
         /// nor a TrueType file of the name: the words of the face drawn in its place are then held as their box is.
         /// </summary>
         internal static double? Rise(CadFontFace face, bool bold, bool italic, string words, bool middleOfWords)
@@ -6131,17 +6143,18 @@ namespace OpenCAD2D
                 return high < low ? -0.5 : -(low + high) / 2.0;
             }
 
-            if (face.Shx != null)
-            {
-                return face.Shx.Above > 0 ? (double)face.Shx.Below / face.Shx.Above : 0.0;
-            }
-
             return CadTextInk.Cell(face.Name, bold, italic, out _, out double descent) ? descent : 0.0;
         }
 
-        /// <summary>Which font names are of TrueType files the machine has, by name, bold and italic.</summary>
-        private static readonly ConcurrentDictionary<(string Name, bool Bold, bool Italic), bool> OwnLetters =
-            new ConcurrentDictionary<(string Name, bool Bold, bool Italic), bool>();
+        // Which font names are of TrueType files the machine has: one table for each of regular, bold, italic and both, as
+        // CadTextInk keeps its sizes, since on .NET Framework a key of the three together costs several times a string's.
+        private static readonly ConcurrentDictionary<string, bool>[] OwnLetters =
+        {
+            new ConcurrentDictionary<string, bool>(),
+            new ConcurrentDictionary<string, bool>(),
+            new ConcurrentDictionary<string, bool>(),
+            new ConcurrentDictionary<string, bool>(),
+        };
 
         /// <summary>
         /// Whether a face's letters are read: an SHX font that is loaded, or a TrueType file found by its name. An SHX font that
@@ -6161,14 +6174,27 @@ namespace OpenCAD2D
                 return false;
             }
 
-            // Kept by name: every TEXT held by its bottom asks, and a name that is a path asks the disk.
-            return OwnLetters.GetOrAdd((name, bold, italic), key =>
+            // Kept by name: every TEXT held by its bottom asks, and a name that is a path asks the disk. A path with no file
+            // yet is not kept, so that the file is found once it is there.
+            ConcurrentDictionary<string, bool> own = OwnLetters[(bold ? 1 : 0) + (italic ? 2 : 0)];
+
+            if (own.TryGetValue(name, out bool kept))
             {
-                string extension = CadTrueTypeFonts.SafeExtension(key.Name);
-                return extension != ".shx"
-                    && !(string.IsNullOrEmpty(extension) && CadCommands.IsKnownAutoCadShx(key.Name))
-                    && CadTrueTypeFonts.FaceFileOf(key.Name, key.Bold, key.Italic, out _) != null;
-            });
+                return kept;
+            }
+
+            string extension = CadTrueTypeFonts.SafeExtension(name);
+            bool found =
+                extension != ".shx"
+                && !(string.IsNullOrEmpty(extension) && CadCommands.IsKnownAutoCadShx(name))
+                && CadTrueTypeFonts.FaceFileOf(name, bold, italic, out _) != null;
+
+            if (found || !CadTrueTypeFonts.IsTrueTypePath(name) || !Path.IsPathRooted(name))
+            {
+                own[name] = found;
+            }
+
+            return found;
         }
 
         /// <summary>
@@ -6920,6 +6946,13 @@ namespace OpenCAD2D
                 frameX1,
                 frameY1
             );
+        }
+
+        /// <summary>Whether words of a TEXT are lined under, over or through, by <c>%%u</c>, <c>%%o</c> or <c>%%k</c>.</summary>
+        internal static bool HasLineCodes(string words)
+        {
+            DecodeDbText(words, out byte[] marks);
+            return marks != null && HasAnyMark(marks);
         }
 
         private static bool HasAnyMark(byte[] marks)
