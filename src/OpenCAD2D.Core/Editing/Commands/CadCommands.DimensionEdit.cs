@@ -1317,7 +1317,10 @@ namespace OpenCAD2D
                     break;
             }
 
+            // Put by hand even where the words stand at the point already: the library sets the flag only when the point
+            // changes, and words of two lines are recorded at the very point between them.
             dimension.TextPosition = P3(at);
+            dimension.UsingDefaultTextPosition = false;
         }
 
         /// <summary>The point of a linear dimension's line, where its second extension line meets it, once the line runs through a point.</summary>

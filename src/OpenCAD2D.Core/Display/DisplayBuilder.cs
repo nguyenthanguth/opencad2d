@@ -283,14 +283,16 @@ namespace OpenCAD2D
                 _msLtScale = true;
             }
 
-            // How points are drawn and whether fills are, read once as LTSCALE is: a change of PDMODE, PDSIZE or FILLMODE makes a new builder.
+            // How points are drawn and whether fills and words are, read once as LTSCALE is: a change of PDMODE, PDSIZE,
+            // FILLMODE or QTEXTMODE makes a new builder. A referenced drawing is drawn by those of the drawing that shows it, as
+            // AutoCAD draws it.
             try
             {
-                _pdmode = database.Pdmode;
-                double pdsize = database.Pdsize;
+                _pdmode = host == null ? database.Pdmode : host._pdmode;
+                double pdsize = host == null ? database.Pdsize : host._pdsize;
                 _pdsize = double.IsNaN(pdsize) || double.IsInfinity(pdsize) ? 0.0 : pdsize;
-                _fill = database.Fillmode;
-                _quick = database.Qtextmode;
+                _fill = host == null ? database.Fillmode : host._fill;
+                _quick = host == null ? database.Qtextmode : host._quick;
             }
             catch (Exception)
             {
@@ -311,6 +313,16 @@ namespace OpenCAD2D
             foreach (DxfLayerTableRecord layer in database.LayerTable)
             {
                 _layers[Prefixed(layer.Name)] = new LayerState(layer, _defaultWeight, _resolveAlpha);
+            }
+
+            if (host != null)
+            {
+                _imageFrames = host._imageFrames;
+                _imageFramesNotPlotted = host._imageFramesNotPlotted;
+                _imageDraft = host._imageDraft;
+                _wipeoutFrames = host._wipeoutFrames;
+                _wipeoutFramesNotPlotted = host._wipeoutFramesNotPlotted;
+                return;
             }
 
             try
@@ -672,11 +684,16 @@ namespace OpenCAD2D
             return _annotationScale;
         }
 
+        // Whether a frame is that of the entities of a space itself, those of a referenced drawing's model space in one
+        // included: the annotation scale is theirs, and not a block's.
+        private static bool AtSpaceLevel(Frame frame) =>
+            frame.IsReferencedSpace || (frame.Depth == 0 && frame.RootHandle == null);
+
         private bool Annotated(DxfEntity entity, Frame frame, out double factor)
         {
             factor = 1.0;
 
-            if (_annotationScale == null || frame.Depth != 0 || frame.RootHandle != null)
+            if (_annotationScale == null || !AtSpaceLevel(frame))
             {
                 return true;
             }
@@ -700,7 +717,7 @@ namespace OpenCAD2D
         /// </summary>
         private bool AnnotativeVisible(DxfEntity entity, Frame frame)
         {
-            if (_annotationScale == null || frame.Depth != 0 || frame.RootHandle != null)
+            if (_annotationScale == null || !AtSpaceLevel(frame))
             {
                 return true;
             }
@@ -773,6 +790,7 @@ namespace OpenCAD2D
             _sampled.Clear();
             _lastBlock = null;
             _lastContent = null;
+            _fitFontPath = null;
 
             foreach (DisplayBuilder referenced in _referenced.Values)
             {
@@ -2719,6 +2737,12 @@ namespace OpenCAD2D
             /// <summary>The builder whose linetype table owns <see cref="BlockLinetype"/>; null for the builder drawing the entity.</summary>
             public DisplayBuilder BlockLinetypeSource { get; set; }
 
+            /// <summary>
+            /// Whether this is the frame of the model space of a referenced drawing inserted in a space, directly or through
+            /// other references: AutoCAD draws its annotative objects at the scale of the space, as the space's own.
+            /// </summary>
+            public bool IsReferencedSpace { get; set; }
+
             /// <summary>The frame of the block this one stands in; null on the frame of the entities of the space itself.</summary>
             public Frame Parent { get; private set; }
 
@@ -3699,7 +3723,7 @@ namespace OpenCAD2D
                     // An annotative dimension of the space is drawn by the picture of the scale of the space, as AutoCAD draws it.
                     DxfBlockTableRecord picture = dimension.DimBlock;
 
-                    if (_annotationScale != null && frame.Depth == 0 && frame.RootHandle == null)
+                    if (_annotationScale != null && AtSpaceLevel(frame))
                     {
                         _sawAnnotative |=
                             dimension.Item.File.ExtensionDictionaryOf(dimension.Item) != null
@@ -3792,6 +3816,43 @@ namespace OpenCAD2D
                     // An INSERT shows the values of its ATTRIBs, not the definitions of its block, as AutoCAD shows it; a constant
                     // definition, which has no ATTRIB, shows its value.
                     return;
+                case DxfAttributeDefinition definition
+                    when definition.Constant
+                        && (frame.RootHandle != null && !frame.IsReferencedSpace || ShowsAsInserted)
+                        && !(_attmode == 2 || (_attmode == 1 && !definition.Invisible)):
+                    // ATTDISP hides a constant definition of an inserted block as it hides an ATTRIB.
+                    return;
+                case DxfDBText several when LinesOfAttribute(several, frame) is DxfMText lines:
+                {
+                    // An attribute of several lines is the MTEXT it holds, its words laid out as that is.
+                    int before = list.Count;
+
+                    if (!Annotated(several, frame, out double linesFactor))
+                    {
+                        return;
+                    }
+
+                    if (linesFactor != 1.0)
+                    {
+                        lines.TextHeight *= linesFactor;
+                        lines.Width *= linesFactor;
+                    }
+
+                    DrawMText(lines, frame, list, style, handle, layerName);
+                    MarkField(several, before, list);
+
+                    if (
+                        several is DxfAttributeReference
+                        && list.Count > before
+                        && list.Items[list.Count - 1] is DisplayText2 first
+                    )
+                    {
+                        list.AddInsertionPoint(handle, first.X, first.Y);
+                    }
+
+                    return;
+                }
+
                 case DxfDBText text:
                 {
                     int before = list.Count;
@@ -3805,8 +3866,7 @@ namespace OpenCAD2D
 
                     if (
                         _annotationScale != null
-                        && frame.Depth == 0
-                        && frame.RootHandle == null
+                        && AtSpaceLevel(frame)
                         && TryReadTextContext(text, _annotationScale, _allVisible, out TextContextOverride resolvedText)
                     )
                     {
@@ -3839,7 +3899,7 @@ namespace OpenCAD2D
                     }
 
                     DxfMText words =
-                        _annotationScale != null && frame.Depth == 0 && frame.RootHandle == null
+                        _annotationScale != null && AtSpaceLevel(frame)
                             ? MTextAtScale(mtext, _annotationScale, _allVisible, wordsFactor)
                             : mtext;
 
@@ -3867,7 +3927,7 @@ namespace OpenCAD2D
 
                     DxfHatch lines = hatch;
 
-                    if (_annotationScale != null && frame.Depth == 0 && frame.RootHandle == null)
+                    if (_annotationScale != null && AtSpaceLevel(frame))
                     {
                         bool hasContext =
                             hatch.Item != null
@@ -3912,7 +3972,7 @@ namespace OpenCAD2D
                     // An annotative multileader of the space is drawn by the context data of the scale of the space, as AutoCAD draws it.
                     DxfMLeader drawn = mleader;
 
-                    if (_annotationScale != null && frame.Depth == 0 && frame.RootHandle == null)
+                    if (_annotationScale != null && AtSpaceLevel(frame))
                     {
                         _sawAnnotative |=
                             mleader.Item.File.ExtensionDictionaryOf(mleader.Item) != null
@@ -4322,7 +4382,7 @@ namespace OpenCAD2D
             // attributes out from its point, multiplied by the default's scale over that one.
             double scaled = 1.0;
 
-            if (!read && _annotationScale != null && frame.Depth == 0 && frame.RootHandle == null)
+            if (!read && _annotationScale != null && AtSpaceLevel(frame))
             {
                 bool hasCopied = reference.Item.CopiedContexts != null;
                 bool blockPaperOriented =
@@ -4739,6 +4799,7 @@ namespace OpenCAD2D
                 }
 
                 builder.Cancellation = Cancellation;
+                TakeScaleTo(builder);
 
                 // The drawing's base point comes to the insertion point, in place of the origin of the block that names it.
                 GeoPoint3 origin = block.Origin;
@@ -4773,6 +4834,7 @@ namespace OpenCAD2D
                         )
                     );
                 ApplyChildZ(frame, inner, placed, xrefZOffset, insertZScale, xref3D);
+                inner.IsReferencedSpace = AtSpaceLevel(frame);
                 IReadOnlyList<GeoPoint2> clip = ClipOf(reference);
                 IReadOnlyList<GeoPoint2> section = clip;
                 DxfSpatialFilter.Slab planes = null;
@@ -4840,8 +4902,27 @@ namespace OpenCAD2D
             }
             finally
             {
+                if (_referenced.TryGetValue(block.Name + "|" + content.FullPath, out DisplayBuilder drawn))
+                {
+                    _sawAnnotative |= drawn._sawAnnotative;
+                }
+
                 xrefs.Leave();
             }
+        }
+
+        // Gives the builder of a referenced drawing what the space being drawn takes its annotative objects and points at: the
+        // scale of the referenced drawing that is named as this one (where it has none, this one, which nothing there is shown
+        // at), ANNOALLVISIBLE, and the height of the view.
+        private void TakeScaleTo(DisplayBuilder builder)
+        {
+            builder._annotationScale =
+                _annotationScale == null
+                    ? null
+                    : DxfObjectContextCollection.Find(builder._database, _annotationScale.Name) ?? _annotationScale;
+            builder._allVisible = _allVisible;
+            builder._pointViewHeight = _pointViewHeight;
+            builder._sawAnnotative = false;
         }
 
         /// <summary>Marks the items added to a list from the one given on as standing in a block reference or an external reference on a layer.</summary>
@@ -5270,15 +5351,12 @@ namespace OpenCAD2D
 
                         DxfAttributeReference shownAttribute;
                         DxfAnnotationScale attrScale =
-                            _annotationScale != null && frame.Depth == 0 && frame.RootHandle == null
-                                ? ScaleForEntity(attribute)
-                                : null;
+                            _annotationScale != null && AtSpaceLevel(frame) ? ScaleForEntity(attribute) : null;
                         double attrFactor = 1.0;
 
                         if (
                             _annotationScale != null
-                            && frame.Depth == 0
-                            && frame.RootHandle == null
+                            && AtSpaceLevel(frame)
                             && (
                                 attrScale != null
                                     ? attribute.TryFactorAt(attrScale, _allVisible, out attrFactor)
@@ -5320,6 +5398,26 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The MTEXT an attribute of several lines holds where it is drawn: of an ATTRIB, and of a constant definition shown
+        /// by an INSERT of its block; null for one of one line, and for a definition that shows its tag.
+        /// </summary>
+        private DxfMText LinesOfAttribute(DxfDBText text, Frame frame)
+        {
+            if (text is DxfAttributeReference reference)
+            {
+                return reference.IsMTextAttribute ? reference.MTextAttribute : null;
+            }
+
+            return
+                text is DxfAttributeDefinition definition
+                && definition.IsMTextAttributeDefinition
+                && definition.Constant
+                && (frame.RootHandle != null || ShowsAsInserted)
+                ? definition.MTextAttributeDefinition
+                : null;
+        }
+
+        /// <summary>
         /// An attribute of an INSERT of an annotative block as it stands at another scale: a copy whose point is moved out from the
         /// INSERT's by the factor and whose height is multiplied by it, as AutoCAD 2021 moves an attribute: (300, 1003) of an INSERT at
         /// (300, 1000) is at (300, 1150) at 1:50 for one that stands at 1:1.
@@ -5352,7 +5450,17 @@ namespace OpenCAD2D
             }
 
             copy.Height = attribute.Height * factor;
+            MoveLines(copy);
             return copy;
+        }
+
+        /// <summary>Puts the MTEXT of a copy of an attribute of several lines where its text now stands.</summary>
+        private static void MoveLines(DxfAttributeReference copy)
+        {
+            if (copy.IsMTextAttribute)
+            {
+                copy.UpdateMTextAttribute();
+            }
         }
 
         private void DrawBlock(
@@ -6003,6 +6111,28 @@ namespace OpenCAD2D
                 }
             }
 
+            if (
+                !contextOverride.HasValue
+                && (
+                    horizontalMode == DxfTextHorizontalMode.TextAlign || horizontalMode == DxfTextHorizontalMode.TextFit
+                )
+                && read.VerticalMode == DxfTextVerticalMode.TextBase
+                && heightFactor == 1.0
+                && TryFitToPoints(text, out double fit, out double direction)
+            )
+            {
+                if (horizontalMode == DxfTextHorizontalMode.TextAlign)
+                {
+                    textHeight *= fit;
+                }
+                else
+                {
+                    widthFactor *= fit;
+                }
+
+                textRotation = direction;
+            }
+
             bool upsideDown = read.IsMirroredInY;
             GeoVector3 normal = read.Normal;
 
@@ -6105,6 +6235,64 @@ namespace OpenCAD2D
             shown.IsQuick = _quick;
             list.Add(shown);
             return new GeoPoint2(frame.Matrix.X(at.X, at.Y), frame.Matrix.Y(at.X, at.Y));
+        }
+
+        private string _fitFontPath;
+
+        // A TEXT set to Fit or Aligned of a DXF as AutoCAD 2021 computes it on opening, whatever height and width factor its
+        // groups give: the factor the one or the other is multiplied by to bring the words from the first point to the second,
+        // by the measure the library fits a text with (that of a copy, so that nothing of the drawing changes), and their turn.
+        // False for a DWG, which AutoCAD opens as stored, and where there is nothing to fit: a definition, a mirrored or a
+        // vertical text, two points at one place, and words the drawing's fonts do not measure.
+        private bool TryFitToPoints(DxfDBText text, out double factor, out double direction)
+        {
+            factor = 1.0;
+            direction = 0.0;
+
+            if (
+                _document == null
+                || CadDrawingFile.IsDwgName(_document.FileName)
+                || text is DxfAttributeDefinition
+                || text.IsDefaultAlignment
+                || text.IsMirroredInX
+                || text.IsMirroredInY
+                || IsVerticalShx(Style(text.TextStyleName))
+            )
+            {
+                return false;
+            }
+
+            var axes = new DxfOcsTransform.Axes(text.Normal);
+            GeoPoint3 first = text.Position;
+            GeoPoint3 second = text.AlignmentPoint;
+            GeoVector3 from = axes.FromWorld(new GeoVector3(first.X, first.Y, first.Z));
+            GeoVector3 to = axes.FromWorld(new GeoVector3(second.X, second.Y, second.Z));
+
+            if (!(Math.Sqrt((to.X - from.X) * (to.X - from.X) + (to.Y - from.Y) * (to.Y - from.Y)) > 1E-9))
+            {
+                return false;
+            }
+
+            // The folders are put together once for a build: a drawing may hold thousands of such texts.
+            _fitFontPath = _fitFontPath ?? Lisp.LispActiveX.MeasuringScope.PathOf(_document);
+
+            using (new Lisp.LispActiveX.MeasuringScope(_document, _database, _fitFontPath))
+            {
+                if (!text.IsMeasured)
+                {
+                    return false;
+                }
+
+                var fitted = (DxfDBText)text.Clone();
+                fitted.Realign(inNoFile: true);
+                factor =
+                    text.HorizontalMode == DxfTextHorizontalMode.TextAlign
+                        ? fitted.Height / text.Height
+                        : fitted.WidthFactor / text.WidthFactor;
+            }
+
+            direction = Math.Atan2(to.Y - from.Y, to.X - from.X);
+            return factor > 0.0 && !double.IsInfinity(factor);
         }
 
         /// <summary>
@@ -7973,6 +8161,12 @@ namespace OpenCAD2D
 
                 double estimate = 0.0;
 
+                // For a flat hatch the lines of a family cross the box of its area by how far it reaches square to them, and
+                // each runs no further than the longest chord of the box that way: a band 30000 by 150 is 150 across a level
+                // family and 30000 along it, and 173 along a family at 60 degrees, not its diagonal both ways. A tilted one
+                // is judged by the diagonal.
+                bool flat = dz <= diagonal * 1E-9;
+
                 for (int i = 0; i < definitions; i++)
                 {
                     DxfPatternDefinition definition = hatch.GetPatternDefinitionAt(i);
@@ -7999,6 +8193,13 @@ namespace OpenCAD2D
                         return HatchPattern.Solid;
                     }
 
+                    double cos = Math.Abs(Math.Cos(definition.Angle));
+                    double sin = Math.Abs(Math.Sin(definition.Angle));
+                    double across = flat ? dx * sin + dy * cos : diagonal;
+                    // The longest chord a line of the family has across the box.
+                    double along = flat
+                        ? Math.Min(cos > 0.0 ? dx / cos : diagonal, sin > 0.0 ? dy / sin : diagonal)
+                        : diagonal;
                     double perLine = 1.0;
                     IReadOnlyList<double> dashes = definition.GetDashes();
 
@@ -8022,12 +8223,10 @@ namespace OpenCAD2D
                         }
 
                         perLine =
-                            period <= diagonal * 1E-9
-                                ? double.PositiveInfinity
-                                : (diagonal / period + 1.0) * dashes.Count;
+                            period <= diagonal * 1E-9 ? double.PositiveInfinity : (along / period + 1.0) * dashes.Count;
                     }
 
-                    estimate += (diagonal / spacing + 1.0) * perLine;
+                    estimate += (across / spacing + 1.0) * perLine;
                 }
 
                 if (double.IsNaN(estimate))

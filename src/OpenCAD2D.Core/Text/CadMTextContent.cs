@@ -1051,25 +1051,12 @@ namespace OpenCAD2D
 
             private void Percent()
             {
-                char code = char.ToLowerInvariant(_text[_at + 2]);
-                string shown;
-
-                // AutoCAD 2021 MTEXT: %%d=°, %%p=±, %%c=∅ (U+2205); %%% is three literal percent signs, not a single %.
-                switch (code)
+                // AutoCAD 2021 MTEXT: %%% is three literal percent signs, not a single %.
+                if (!(Sign(_text[_at + 2]) is string shown))
                 {
-                    case 'd':
-                        shown = "°";
-                        break;
-                    case 'p':
-                        shown = "±";
-                        break;
-                    case 'c':
-                        shown = "\u2205";
-                        break;
-                    default:
-                        Letter("%");
-                        _at++;
-                        return;
+                    Letter("%");
+                    _at++;
+                    return;
                 }
 
                 Symbol(shown, _text.Substring(_at, 3));
@@ -1166,8 +1153,50 @@ namespace OpenCAD2D
                 }
             }
 
-            upper = top.ToString();
-            lower = bottom.ToString();
+            upper = Percents(top.ToString());
+            lower = Percents(bottom.ToString());
+        }
+
+        // %%d, %%p and %%c of a half of a stack, shown as those of the words around it (AutoCAD 2021).
+        private static string Percents(string half)
+        {
+            if (half.IndexOf("%%", StringComparison.Ordinal) < 0)
+            {
+                return half;
+            }
+
+            var shown = new StringBuilder(half.Length);
+
+            for (int i = 0; i < half.Length; i++)
+            {
+                if (half[i] == '%' && i + 2 < half.Length && half[i + 1] == '%' && Sign(half[i + 2]) is string sign)
+                {
+                    shown.Append(sign);
+                    i += 2;
+                }
+                else
+                {
+                    shown.Append(half[i]);
+                }
+            }
+
+            return shown.ToString();
+        }
+
+        // What %% and a letter stand for in MTEXT: ° for d, ± for p and ∅ (U+2205) for c; null for any other letter.
+        private static string Sign(char code)
+        {
+            switch (char.ToLowerInvariant(code))
+            {
+                case 'd':
+                    return "°";
+                case 'p':
+                    return "±";
+                case 'c':
+                    return "\u2205";
+                default:
+                    return null;
+            }
         }
     }
 }

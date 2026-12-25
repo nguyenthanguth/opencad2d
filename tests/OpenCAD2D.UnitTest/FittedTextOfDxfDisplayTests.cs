@@ -1,0 +1,78 @@
+using System;
+using System.IO;
+using System.Linq;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+using Xunit;
+
+namespace OpenCAD2D.UnitTest
+{
+    /// <summary>
+    /// A TEXT set to Fit or Aligned of a DXF another program wrote, whose height and width factor do not fill its two points,
+    /// is drawn between them as AutoCAD 2021 computes it on opening: "ABC" 5 high from (0, 0) to (100, 0) set to Fit is
+    /// opened with a width factor of 7.5, and set to Aligned from (0, 20) to (100, 120) 53.033 high at 45 degrees.
+    /// </summary>
+    public sealed class FittedTextOfDxfDisplayTests : IDisposable
+    {
+        private readonly string _folder = Path.Combine(Path.GetTempPath(), "d1-fit-" + Guid.NewGuid().ToString("N"));
+
+        public FittedTextOfDxfDisplayTests() => Directory.CreateDirectory(_folder);
+
+        public void Dispose() => Directory.Delete(_folder, true);
+
+        // "ABC" set to the mode between the two points, its numbers worked out by the fonts as AutoCAD saves them, and, where
+        // asked for, its height and width factor put back to 5 and 1 as another program leaves them.
+        private DisplayText2 Shown(DxfTextHorizontalMode mode, GeoPoint3 from, GeoPoint3 to, bool asAnotherProgram)
+        {
+            DxfDatabase database = CadTemplate.CreateMetric();
+            database.FontSearchPath = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+            database.TextStyleTable["Standard"].FileName = "arial.ttf";
+            var text = new DxfDBText
+            {
+                Position = from,
+                TextString = "ABC",
+                Height = 5.0,
+            };
+            database.ModelSpace.AppendEntity(text);
+            text.HorizontalMode = mode;
+            text.AlignmentPoint = to;
+            text.Position = from;
+
+            if (asAnotherProgram)
+            {
+                database.FontSearchPath = string.Empty;
+                text.Height = 5.0;
+                text.WidthFactor = 1.0;
+            }
+            else
+            {
+                Assert.True(text.Height > 40.0 || text.WidthFactor > 2.0, text.Height + " " + text.WidthFactor);
+            }
+
+            string path = Path.Combine(_folder, Guid.NewGuid().ToString("N") + ".dxf");
+            database.Save(path);
+            CadDocument document = CadDocument.Open(path);
+
+            return new DisplayBuilder(document.Database, document)
+                .Build(document.Database.ModelSpace, true)
+                .Items.OfType<DisplayText2>()
+                .Single();
+        }
+
+        [Theory]
+        [InlineData(DxfTextHorizontalMode.TextFit, 100.0, 0.0)]
+        [InlineData(DxfTextHorizontalMode.TextAlign, 100.0, 100.0)]
+        public void ItIsDrawnBetweenItsTwoPoints(DxfTextHorizontalMode mode, double x, double y)
+        {
+            var from = new GeoPoint3(0, 0, 0);
+            var to = new GeoPoint3(x, y, 0);
+            DisplayText2 expected = Shown(mode, from, to, false);
+            DisplayText2 shown = Shown(mode, from, to, true);
+
+            Assert.Equal(expected.Height, shown.Height, 3);
+            Assert.Equal(expected.Rotation, shown.Rotation, 9);
+            Assert.Equal(expected.Bounds.MaxX, shown.Bounds.MaxX, 3);
+            Assert.Equal(expected.Bounds.MaxY, shown.Bounds.MaxY, 3);
+        }
+    }
+}

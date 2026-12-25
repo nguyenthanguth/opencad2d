@@ -308,14 +308,20 @@ namespace OpenCAD2D
 
                 if (text.BackgroundFill)
                 {
-                    DisplayStyle mask = text.UseBackgroundColor
-                        ? plain
-                        : PlainStyleOf(
-                            SafeRgb(text.BackgroundFillColor),
-                            style.LineWeight,
-                            IndexOfColor(text.BackgroundFillColor),
-                            style.Alpha
+                    DisplayStyle mask = plain;
+
+                    if (!text.UseBackgroundColor)
+                    {
+                        // ByLayer takes the layer's colour and ByBlock the block's, as the mask of a dimension's words does.
+                        ResolveColor(
+                            text.BackgroundFillColor,
+                            frame,
+                            LayerNamed(layerName),
+                            out int fillRgb,
+                            out int fillIndex
                         );
+                        mask = PlainStyleOf(fillRgb, style.LineWeight, fillIndex, style.Alpha);
+                    }
 
                     // A fill of its own for each column: the rings of one fill would cancel where two columns' masks overlap.
                     foreach (double[] box in layout.MaskBoxes)

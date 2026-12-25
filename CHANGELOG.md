@@ -8,6 +8,51 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 control `CadViewer` (WPF, usable in Windows Forms through `ElementHost`) with pan, zoom and zoom to extents, and
 `CadDrawing.ToWpf`, a display list as a frozen `DrawingGroup`. It needs `OpenCAD2D.Core` alone, no SkiaSharp. 100,000
 lines: the `DrawingGroup` is made in 0.2 s.
+**FIXED.** The mask behind words whose background colour is ByLayer or ByBlock, as that of a dimension under DIMTFILL 2,
+takes the colour of the layer or the block, as AutoCAD 2021 plots it, where it was drawn black.
+
+**FIXED.** A dimension with one of its two dimension lines suppressed (DIMSD1, DIMSD2) is drawn as AutoCAD 2021 draws it:
+with the arrowheads outside, the line between the extension lines is kept as far as the words over it reach; a jogged
+radius under DIMSD1 keeps the line from the back of its jog alone, not the jog and the arrowhead.
+
+**FIXED.** A right, centre or decimal tab of an MTEXT places every word to the next tab, spaces and all, as AutoCAD 2021
+places them: after \pxtr50; "A", a tab and "Steel Beam" end at the stop, where "Steel" alone did.
+
+**FIXED.** %%d, %%p and %%c in stacked words of an MTEXT are drawn as the signs, not as written.
+
+**FIXED.** TXTEXP draws the Chinese, Japanese and Korean letters of a Latin font from the fonts of Windows, where they
+were dropped.
+
+**FIXED.** A TEXT set to Fit or Aligned of a DXF another program wrote is drawn between its two points, as AutoCAD 2021
+computes it on opening: "ABC" 5 high with a width factor of 1 fitted over 100 units was drawn 13 wide. The drawing is
+not changed, and a DWG is drawn as stored.
+
+**FIXED.** A constant attribute definition of an inserted block follows ATTDISP as AutoCAD 2021 draws it: none under OFF,
+the visible ones under Normal, the invisible ones too under ON; it was drawn whatever ATTDISP said.
+
+**FIXED.** An attached drawing is drawn as the drawing that shows it says, as AutoCAD 2021 draws it: its annotative
+objects at the CANNOSCALE (or the viewport's scale) and ANNOALLVISIBLE of the drawing, not at the size they were saved at,
+and its points, wide lines, words, image and wipeout frames by the drawing's PDMODE, PDSIZE, FILLMODE, QTEXTMODE,
+IMAGEFRAME and WIPEOUTFRAME, not by those it was saved with.
+
+**FIXED.** An attribute of several lines is drawn as the MTEXT it holds, its lines one under the other, and not as one
+flat line of its words: on screen, in the plot, in its box, pick and snap, as EXPLODE, BURST and ATTDISP take it.
+
+**FIXED.** A pattern hatch of a long thin area is drawn by its lines, not solid: AR-CONC at scale 1 over 30000 by 150
+needs 77,000 lines (under the 250,000 drawn), where the count was judged by the area's diagonal both ways.
+
+**FIXED.** The DIM commands write group 51 in a turned UCS, as AutoCAD 2021 does, and lay the picture out along its
+axes: in a UCS turned 160 degrees the words of a new dimension read at 160, where they stood at 340.
+
+**FIXED.** The two lines of `\X` words on linear and aligned dimensions stand as AutoCAD 2021 puts them once they have a
+place of their own or the fit moves them out: the point of the words is the middle between the lines, one above the
+dimension line and one below (words put at (1700, 500) on a line there stand at y 580 and 420, not on the line and 160
+above it). The two are fitted and boxed as one block, a leader's words start at its end, and words turned to an angle
+are one text of two lines. A tolerance or limits keep their alignment on both lines.
+
+**FIXED.** DIMTEDIT that puts the words of a linear or aligned dimension at the point they stand at marks them put by
+hand, as AutoCAD 2021 does.
+
 **FIXED.** Inherit Properties from an annotative hatch whose pattern is in no file, in a drawing AutoCAD saved at another
 annotation scale than the hatch was made at: the lines are taken at the scale they are of. Lines 5 apart, made at 1:50 and
 saved at 1:7, came 35 apart in a new hatch at 1:50 and now come 250 apart.
