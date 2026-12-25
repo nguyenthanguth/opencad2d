@@ -36,11 +36,24 @@ namespace OpenCAD2D.Wpf
             _chosen = Array.Empty<string>();
         }
 
-        /// <summary>A click with it armed and no command running: the next object at the place selected in place of the last.</summary>
+        /// <summary>
+        /// A click with it armed, at the Command prompt or "Select objects:": the next object at the place selected, or taken
+        /// by the prompt, in place of the last.
+        /// </summary>
         /// <returns>The handle selected; null where nothing lies there.</returns>
-        public string Next(CadDocument document, CadSpace space, GeoPoint2 at, double aperture)
+        public string Next(
+            CadDocument document,
+            CadSpace space,
+            GeoPoint2 at,
+            double aperture,
+            CadCommandSession session = null
+        )
         {
-            IReadOnlyList<string> found = document.GetPickIndex(space).Pick(at.X, at.Y, aperture);
+            IReadOnlyList<string> found = CadViewportClips.WithoutPartners(
+                document,
+                document.GetPickIndex(space).Pick(at.X, at.Y, aperture)
+            );
+            bool selecting = session != null && session.IsRunning;
             bool same = _index >= 0 && (at - _at).Length <= aperture && found.Count == _found.Count;
 
             for (int i = 0; same && i < found.Count; i++)
@@ -48,7 +61,14 @@ namespace OpenCAD2D.Wpf
                 same = string.Equals(found[i], _found[i], StringComparison.OrdinalIgnoreCase);
             }
 
-            document.Selection.Remove(_chosen);
+            if (selecting && _chosen.Count > 0)
+            {
+                session.FeedSelection(_chosen, true);
+            }
+            else if (!selecting)
+            {
+                document.Selection.Remove(_chosen);
+            }
 
             if (found.Count == 0)
             {
@@ -60,8 +80,24 @@ namespace OpenCAD2D.Wpf
             _index = same ? (_index + 1) % found.Count : 0;
             _found = found;
             _at = at;
+
+            // The prompt takes the objects of a group and checks its own filter; at the Command prompt PICKADD 0 replaces.
             _chosen = document.WithGroups(new[] { found[_index] });
-            document.Selection.Add(_chosen);
+
+            if (selecting)
+            {
+                session.FeedSelection(new[] { found[_index] }, false);
+            }
+            else
+            {
+                if (document.PickAdd == 0)
+                {
+                    document.Selection.Clear();
+                }
+
+                document.Selection.Add(_chosen);
+            }
+
             return found[_index];
         }
     }

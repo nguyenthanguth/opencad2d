@@ -299,47 +299,16 @@ namespace OpenCAD2D
         )
         {
             CadDocument document = session.Document;
-            CadSpace space = document.WorkingSpace;
             double aperture = Math.Max(session.SnapAperture, 1E-9);
             var found = new List<GeoPoint2>();
 
-            if (space == null || space.IsModel)
+            foreach (Shown under in ShownAt(document, point, aperture))
             {
-                return found;
-            }
-
-            PickIndex model = null;
-
-            foreach (DxfViewport viewport in document.EnterableViewports)
-            {
-                if (
-                    !viewport.On
-                    || !(viewport.Height > 0.0)
-                    || !(viewport.ViewHeight > 0.0)
-                    || !Reaches(document, viewport, point, aperture)
-                )
-                {
-                    continue;
-                }
-
-                model = model ?? document.GetPickIndex(document.ModelSpace);
-                double scale = viewport.Height / viewport.ViewHeight;
-                ISet<string> hidden = FrozenIn(viewport);
-                GeoPoint2 at = CadViewports.ToModel(viewport, point);
+                DxfViewport viewport = under.Viewport;
+                PickIndex model = under.Model;
+                GeoPoint2 at = under.At;
                 GeoPoint2? fromModel = from.HasValue ? CadViewports.ToModel(viewport, from.Value) : (GeoPoint2?)null;
-                var near = new List<string>();
-
-                foreach (string handle in model.Pick(at.X, at.Y, aperture / scale))
-                {
-                    DxfEntity entity = document.FindEntity(handle);
-
-                    if (entity != null && (hidden == null || !hidden.Contains(entity.Layer)))
-                    {
-                        near.Add(handle);
-                    }
-                }
-
-                near.Sort(StringComparer.Ordinal);
+                IReadOnlyList<string> near = under.Handles;
                 var shown = new List<GeoPoint2?>();
 
                 if (kind == CadSnapKind.Intersection || kind == CadSnapKind.ApparentIntersection)
@@ -375,6 +344,77 @@ namespace OpenCAD2D
             }
 
             return found;
+        }
+
+        /// <summary>The model space one viewport shows about a point of the sheet, and the objects of it under the point.</summary>
+        internal sealed class Shown
+        {
+            public DxfViewport Viewport;
+            public PickIndex Model;
+
+            /// <summary>The viewport's scale, sheet units to a model unit.</summary>
+            public double Scale;
+
+            /// <summary>The point, in model space.</summary>
+            public GeoPoint2 At;
+
+            /// <summary>The handles of the objects within the aperture, in ordinal order, those on frozen layers left out.</summary>
+            public List<string> Handles;
+        }
+
+        /// <summary>
+        /// What the viewports of the layout worked in show within an aperture of a point of the sheet, viewport by viewport;
+        /// nothing in model space.
+        /// </summary>
+        internal static IEnumerable<Shown> ShownAt(CadDocument document, GeoPoint2 point, double aperture)
+        {
+            CadSpace space = document.WorkingSpace;
+
+            if (space == null || space.IsModel)
+            {
+                yield break;
+            }
+
+            PickIndex model = null;
+
+            foreach (DxfViewport viewport in document.EnterableViewports)
+            {
+                if (
+                    !viewport.On
+                    || !(viewport.Height > 0.0)
+                    || !(viewport.ViewHeight > 0.0)
+                    || !Reaches(document, viewport, point, aperture)
+                )
+                {
+                    continue;
+                }
+
+                model = model ?? document.GetPickIndex(document.ModelSpace);
+                double scale = viewport.Height / viewport.ViewHeight;
+                ISet<string> hidden = FrozenIn(viewport);
+                GeoPoint2 at = CadViewports.ToModel(viewport, point);
+                var near = new List<string>();
+
+                foreach (string handle in model.Pick(at.X, at.Y, aperture / scale))
+                {
+                    DxfEntity entity = document.FindEntity(handle);
+
+                    if (entity != null && (hidden == null || !hidden.Contains(entity.Layer)))
+                    {
+                        near.Add(handle);
+                    }
+                }
+
+                near.Sort(StringComparer.Ordinal);
+                yield return new Shown
+                {
+                    Viewport = viewport,
+                    Model = model,
+                    Scale = scale,
+                    At = at,
+                    Handles = near,
+                };
+            }
         }
 
         private static bool IsObject(CadSnapKind kind) =>

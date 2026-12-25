@@ -403,6 +403,9 @@ namespace OpenCAD2D.Wpf
         private bool _boxing;
         private bool _boxOpen;
         private bool _pressOnObject;
+
+        // The press was on an object selected, with no command running: dragged, it drags that object.
+        private bool _pressOnSelected;
         private bool _swallowUp;
         private Point? _pointDown;
         private GeoPoint2? _cursor;
@@ -1954,7 +1957,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Stops a pan, a box being dragged, or turns the grips Shift made hot cold, as the first Esc does.</summary>
         /// <returns>Whether there was one to stop.</returns>
-        public bool CancelGesture()
+        public bool CancelGesture() => CancelGesture(true);
+
+        // The click that ends a press keeps selection cycling armed, for it is what the cycling takes; Esc disarms it.
+        private bool CancelGesture(bool disarm)
         {
             // Esc in the middle of a drag of real-time pan or zoom ends the drag and, not counted here, goes on to end the command.
             bool realtimeDrag =
@@ -1969,7 +1975,11 @@ namespace OpenCAD2D.Wpf
                 || _cellPress.HasValue;
             CancelTableGesture();
             CloseGripMenu();
-            _cycler.Disarm();
+
+            if (disarm)
+            {
+                _cycler.Disarm();
+            }
 
             if (_panFrom.HasValue)
             {
@@ -2524,6 +2534,7 @@ namespace OpenCAD2D.Wpf
                     _boxTo = p;
                     _boxing = false;
                     _pressOnObject = IsObjectAt(p);
+                    _pressOnSelected = _pressOnObject && SelectedAt(p);
                     CaptureMouse();
                     PressInCell(p);
                 }
@@ -2662,7 +2673,7 @@ namespace OpenCAD2D.Wpf
                 {
                     // An object pressed is the one picked, wherever the button is let go. With a box only dragged (PICKDRAG
                     // 1) a click on nothing is a click on nothing: no box is left open.
-                    CancelGesture();
+                    CancelGesture(false);
                     Click(_pressOnObject ? pressed : at, shift);
                 }
                 else
@@ -2679,7 +2690,7 @@ namespace OpenCAD2D.Wpf
                     // A "Select objects:" that takes no window (ssget ":E", ":E:S") answers a click on nothing itself: nil at once for ":E:S", "0 found" for ":E".
                     if (Session != null && !Session.StartWindow(corner))
                     {
-                        CancelGesture();
+                        CancelGesture(false);
                         Click(at, shift);
                     }
                     else
@@ -3978,7 +3989,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            if (!(ObjectAt(_boxFrom.Value) is string pressed) || !document.Selection.Handles.Contains(pressed))
+            if (!SelectedAt(_boxFrom.Value))
             {
                 return false;
             }
@@ -3990,6 +4001,10 @@ namespace OpenCAD2D.Wpf
             ObjectsDragged(this, new CadObjectsEventArgs(handles));
             return true;
         }
+
+        // Whether the object at a point is one selected, with no command running.
+        private bool SelectedAt(Point p) =>
+            !IsRunning && ObjectAt(p) is string handle && Document.Selection.Handles.Contains(handle);
 
         private bool IsObjectAt(Point p)
         {
@@ -5789,6 +5804,7 @@ namespace OpenCAD2D.Wpf
                     && !SelectByDragging
                     && LassoSelection
                     && (!_pressOnObject || (DragOnObject && DragEndsBox))
+                    && !_pressOnSelected
                     && TakesBox
                 )
                 {
@@ -5817,7 +5833,10 @@ namespace OpenCAD2D.Wpf
                 // A press on an object picks it unless a box may be dragged.
                 bool wasBoxing = _boxing;
                 _boxing |=
-                    ImpliedWindowNow && far && (!_pressOnObject || ((SelectByDragging || DragEndsBox) && DragOnObject));
+                    ImpliedWindowNow
+                    && far
+                    && !_pressOnSelected
+                    && (!_pressOnObject || ((SelectByDragging || DragEndsBox) && DragOnObject));
 
                 if (_boxing)
                 {
@@ -6472,9 +6491,12 @@ namespace OpenCAD2D.Wpf
             }
 
             // Shift+Space armed: each click at one place takes the next object there, as AutoCAD's cycling.
-            if (_cycler.IsArmed && (Session == null || !Session.IsRunning))
+            if (
+                _cycler.IsArmed
+                && (Session == null || !Session.IsRunning || Session.Prompt?.Kind == CadPromptKind.Selection)
+            )
             {
-                _cycler.Next(document, WorkSpace, at, aperture);
+                _cycler.Next(document, WorkSpace, at, aperture, Session);
                 SelectionChanged?.Invoke(this, EventArgs.Empty);
                 InvalidateVisual();
                 return;
@@ -6691,6 +6713,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Arms selection cycling, as Shift+Space does in AutoCAD: each click at one place then takes the next object there.</summary>
         public void ArmCycling() => _cycler.Arm();
+
+        /// <summary>Whether Shift+Space armed selection cycling and nothing disarmed it since.</summary>
+        internal bool IsCyclingArmed => _cycler.IsArmed;
 
         /// <summary>A box ended: its first corner kept in drawing units and shown at <paramref name="a"/>, its second at <paramref name="b"/>.</summary>
         private void SelectBox(GeoPoint2 corner, Point a, Point b, bool remove)

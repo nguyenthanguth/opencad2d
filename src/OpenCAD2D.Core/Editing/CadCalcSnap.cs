@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -549,71 +550,269 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Finds the nearest object under <paramref name="pick"/> that supports deferred <paramref name="kind"/>
-        /// (Perpendicular or Tangent), returning its handle and closest point on the object.
+        /// What TAN or PER takes where it defers (LINE's first point, CIRCLE 2P and 3P, and the point after a deferred one):
+        /// the nearest object under the pick, on the sheet or in model space a viewport of the layout shows. A line, an arc or a
+        /// circle is held (<see cref="CadSnapResult.DeferredSnap"/>), or, after <paramref name="first"/>, solved with it
+        /// (<see cref="CadSnapResult.DeferredStart"/>). An ellipse or a spline is never deferred, as AutoCAD 2021 defers none:
+        /// its point is measured from the last point at once (<see cref="CadSnapResult.FromLastPoint"/>), from (200, 200) the
+        /// tangent of an ellipse 20 by 10 about (60, 0) picked at its top being (41.456, 3.745). Null where nothing is found.
         /// </summary>
-        internal static bool FindDeferredTarget(
+        /// <param name="session">The session.</param>
+        /// <param name="kind">Perpendicular or Tangent.</param>
+        /// <param name="first">The deferred object of the preceding point; null for none.</param>
+        /// <param name="handles">The objects of the space worked in under the pick.</param>
+        /// <param name="pick">The point typed or clicked.</param>
+        /// <param name="aperture">How near an object a viewport shows must lie, on the sheet.</param>
+        internal static CadSnapResult DeferredAt(
             CadCommandSession session,
             CadSnapKind kind,
+            CadDeferredSnap first,
             IReadOnlyList<string> handles,
             GeoPoint2 pick,
-            out string bestHandle,
-            out GeoPoint2 bestPoint
+            double aperture
         )
         {
-            bestHandle = null;
-            bestPoint = default;
-            double nearest = double.MaxValue;
-            PickIndex whole = session.Document.GetPickIndex(session.Document.WorkingSpace);
+            List<DeferredObject> under = ObjectsUnder(session, handles, pick, aperture);
             bool ignoreHatch = IgnoreHatchObjects(session);
+
+            // A stable sort: of two as near, the one picked first.
+            foreach (DeferredObject found in under.OrderBy(o => o.Distance))
+            {
+                if (IsCurve(found.Item))
+                {
+                    GeoPoint2? on = SnapDeferred(session, kind, found.Handle, found.Viewport, pick, session.CurveFrom);
+
+                    if (on.HasValue)
+                    {
+                        return new CadSnapResult(kind, on.Value, found.Handle)
+                        {
+                            ViewportHandle = found.Viewport?.Handle,
+                            FromLastPoint = true,
+                        };
+                    }
+
+                    continue;
+                }
+
+                if (first != null)
+                {
+                    break;
+                }
+
+                bool tangentLine =
+                    kind == CadSnapKind.Tangent
+                    && session.Prompt?.DeferredTangentTakesLines == true
+                    && (found.Item is DisplayRay2 || (found.Item is DisplayPolyline2 straight && !straight.IsSampled));
+
+                if (tangentLine || ItemSupportsDeferred(found.Item, kind, ignoreHatch))
+                {
+                    GeoPoint2 on = SnapDeferred(session, CadSnapKind.Nearest, found.Handle, found.Viewport, pick, null)
+                        ?? pick;
+                    return new CadSnapResult(kind, on, found.Handle)
+                    {
+                        ViewportHandle = found.Viewport?.Handle,
+                        DeferredSnap = new CadDeferredSnap(kind, found.Handle, pick, found.Viewport?.Handle),
+                    };
+                }
+            }
+
+            if (
+                first != null
+                && ResolveDeferredPair(
+                    session,
+                    first,
+                    kind,
+                    under.Select(o => (o.Handle, o.Viewport?.Handle)).Distinct().ToList(),
+                    pick,
+                    out GeoPoint2 start,
+                    out GeoPoint2 end,
+                    out string paired
+                )
+            )
+            {
+                return new CadSnapResult(kind, end, paired) { DeferredStart = start };
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// <see cref="Snap(CadCommandSession, CadSnapKind, string, GeoPoint2, GeoPoint2?, PickIndex)"/> of an object of the space
+        /// worked in, or, through a viewport, of model space: the points given and got are the sheet's.
+        /// </summary>
+        internal static GeoPoint2? SnapDeferred(
+            CadCommandSession session,
+            CadSnapKind kind,
+            string handle,
+            string viewportHandle,
+            GeoPoint2 pick,
+            GeoPoint2? from
+        ) =>
+            SnapDeferred(
+                session,
+                kind,
+                handle,
+                viewportHandle == null ? null : session.Document.FindEntity(viewportHandle) as DxfViewport,
+                pick,
+                from
+            );
+
+        private static GeoPoint2? SnapDeferred(
+            CadCommandSession session,
+            CadSnapKind kind,
+            string handle,
+            DxfViewport viewport,
+            GeoPoint2 pick,
+            GeoPoint2? from
+        )
+        {
+            if (viewport == null)
+            {
+                return Snap(session, kind, handle, pick, from);
+            }
+
+            GeoPoint2? seen = Snap(
+                session,
+                kind,
+                handle,
+                CadViewports.ToModel(viewport, pick),
+                from.HasValue ? CadViewports.ToModel(viewport, from.Value) : (GeoPoint2?)null,
+                session.Document.GetPickIndex(session.Document.ModelSpace)
+            );
+            return seen.HasValue ? CadViewports.ToPaper(viewport, seen.Value) : (GeoPoint2?)null;
+        }
+
+        // An object TAN or PER may take: its drawing item, in the space it lies in, and how far from the pick on the sheet.
+        private sealed class DeferredObject
+        {
+            public DisplayItem2 Item;
+            public string Handle;
+            public DxfViewport Viewport;
+            public double Distance;
+        }
+
+        // The items of the objects under the pick: those of the space worked in, then, on a layout, those the viewports show.
+        private static List<DeferredObject> ObjectsUnder(
+            CadCommandSession session,
+            IReadOnlyList<string> handles,
+            GeoPoint2 pick,
+            double aperture
+        )
+        {
+            var found = new List<DeferredObject>();
+            PickIndex whole = session.Document.GetPickIndex(session.Document.WorkingSpace);
 
             foreach (string handle in handles)
             {
-                foreach (DisplayItem2 item in whole.List.Items)
+                foreach (DisplayItem2 item in ItemsOf(whole, handle))
                 {
-                    if (
-                        !string.Equals(item.Handle, handle, StringComparison.Ordinal)
-                        || item.IsClipFrame
-                        || item.IsIsoline
-                    )
+                    found.Add(
+                        new DeferredObject
+                        {
+                            Item = item,
+                            Handle = handle,
+                            Distance = item.DistanceTo(pick.X, pick.Y),
+                        }
+                    );
+                }
+            }
+
+            foreach (
+                CadViewportSnap.Shown shown in CadViewportSnap.ShownAt(session.Document, pick, Math.Max(aperture, 1E-9))
+            )
+            {
+                foreach (string handle in shown.Handles)
+                {
+                    foreach (DisplayItem2 item in ItemsOf(shown.Model, handle))
                     {
-                        continue;
-                    }
-
-                    bool tangentLine =
-                        kind == CadSnapKind.Tangent
-                        && session.Prompt?.DeferredTangentTakesLines == true
-                        && (item is DisplayRay2 || (item is DisplayPolyline2 straight && !straight.IsSampled));
-
-                    if (!tangentLine && !ItemSupportsDeferred(item, kind, ignoreHatch))
-                    {
-                        continue;
-                    }
-
-                    double d = item.DistanceTo(pick.X, pick.Y);
-
-                    if (d < nearest)
-                    {
-                        nearest = d;
-                        bestHandle = handle;
-                        GeoPoint2? on = Snap(session, CadSnapKind.Nearest, handle, pick, null);
-                        bestPoint = on ?? pick;
+                        found.Add(
+                            new DeferredObject
+                            {
+                                Item = item,
+                                Handle = handle,
+                                Viewport = shown.Viewport,
+                                Distance = item.DistanceTo(shown.At.X, shown.At.Y) * shown.Scale,
+                            }
+                        );
                     }
                 }
             }
 
-            return bestHandle != null;
+            return found;
+        }
+
+        private static IEnumerable<DisplayItem2> ItemsOf(PickIndex space, string handle) =>
+            space.List.Items.Where(item =>
+                string.Equals(item.Handle, handle, StringComparison.Ordinal) && !item.IsClipFrame && !item.IsIsoline
+            );
+
+        private static bool IsCurve(DisplayItem2 item) =>
+            item is DisplayPolyline2 poly && (poly.SnapMeta?.Ellipse != null || poly.SnapMeta?.Spline != null);
+
+        // The circle, line or straight chain a viewport shows an object of model space as; other items are left out, as they
+        // make no pair.
+        private static DisplayItem2 OnSheet(DisplayItem2 item, DxfViewport viewport)
+        {
+            double scale = viewport.Height / viewport.ViewHeight;
+
+            GeoPoint2 To(double x, double y) => CadViewports.ToPaper(viewport, new GeoPoint2(x, y));
+
+            if (item is DisplayArc2 arc)
+            {
+                GeoPoint2 center = To(arc.Cx, arc.Cy);
+                arc.PointAt(arc.Start, out double x, out double y);
+                GeoPoint2 from = To(x, y);
+                return new DisplayArc2(
+                    center.X,
+                    center.Y,
+                    arc.Radius * scale,
+                    Math.Atan2(from.Y - center.Y, from.X - center.X),
+                    arc.Sweep,
+                    arc.Style,
+                    arc.Handle,
+                    arc.Layer
+                );
+            }
+
+            if (item is DisplayRay2 ray)
+            {
+                GeoPoint2 origin = To(ray.X, ray.Y);
+                GeoPoint2 along = To(ray.X + ray.Dx, ray.Y + ray.Dy);
+                return new DisplayRay2(
+                    origin.X,
+                    origin.Y,
+                    along.X - origin.X,
+                    along.Y - origin.Y,
+                    ray.IsBothWays,
+                    ray.Style,
+                    ray.Handle,
+                    ray.Layer
+                );
+            }
+
+            if (item is DisplayPolyline2 poly && !poly.IsSampled)
+            {
+                IReadOnlyList<double> xy = poly.Xy;
+                var moved = new double[2 * poly.Count];
+
+                for (int i = 0; i < poly.Count; i++)
+                {
+                    GeoPoint2 at = To(xy[2 * i], xy[2 * i + 1]);
+                    moved[2 * i] = at.X;
+                    moved[2 * i + 1] = at.Y;
+                }
+
+                return new DisplayPolyline2(moved, poly.Closed, poly.Style, poly.Handle, poly.Layer);
+            }
+
+            return null;
         }
 
         private static bool ItemSupportsDeferred(DisplayItem2 item, CadSnapKind kind, bool ignoreHatch)
         {
             if (kind == CadSnapKind.Tangent)
             {
-                return item is DisplayArc2
-                    || (
-                        item is DisplayPolyline2 poly
-                        && (poly.SnapMeta?.Ellipse != null || poly.SnapMeta?.Spline != null)
-                    );
+                return item is DisplayArc2;
             }
 
             if (kind == CadSnapKind.Perpendicular)
@@ -636,13 +835,14 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Solves a two-object deferred Perpendicular/Tangent pair (e.g. LINE _TAN -> _TAN, _TAN -> _PER, _PER -> _TAN,
-        /// _PER -> _PER on a circle/arc) and picks the solution closest to the two pick points.
+        /// _PER -> _PER on a circle/arc) and picks the solution closest to the two pick points; an object seen through a
+        /// viewport is solved where the viewport shows it.
         /// </summary>
         internal static bool ResolveDeferredPair(
             CadCommandSession session,
             CadDeferredSnap first,
             CadSnapKind secondKind,
-            IReadOnlyList<string> secondHandles,
+            IReadOnlyList<(string Handle, string Viewport)> seconds,
             GeoPoint2 secondPick,
             out GeoPoint2 resolvedStart,
             out GeoPoint2 resolvedEnd,
@@ -653,24 +853,26 @@ namespace OpenCAD2D
             GeoPoint2 foundEnd = default;
             string foundHandle = null;
             double bestScore = double.MaxValue;
-            PickIndex whole = session.Document.GetPickIndex(session.Document.WorkingSpace);
-            var firstItems = new List<DisplayItem2>();
 
-            foreach (DisplayItem2 item in whole.List.Items)
+            List<DisplayItem2> Items(string handle, string viewportHandle)
             {
-                if (
-                    string.Equals(item.Handle, first.Handle, StringComparison.Ordinal)
-                    && !item.IsClipFrame
-                    && !item.IsIsoline
-                )
-                {
-                    firstItems.Add(item);
-                }
+                DxfViewport viewport =
+                    viewportHandle == null ? null : session.Document.FindEntity(viewportHandle) as DxfViewport;
+                PickIndex space = session.Document.GetPickIndex(
+                    viewport == null ? session.Document.WorkingSpace : session.Document.ModelSpace
+                );
+                IEnumerable<DisplayItem2> items = ItemsOf(space, handle);
+                return viewport == null
+                    ? items.ToList()
+                    : items.Select(item => OnSheet(item, viewport)).Where(item => item != null).ToList();
             }
 
-            void ConsiderPair(GeoPoint2 p1, GeoPoint2 p2, string handle)
+            List<DisplayItem2> firstItems = Items(first.Handle, first.ViewportHandle);
+
+            void ConsiderPair(GeoPoint2 p1, GeoPoint2 p2, string handle, bool firstFollows, bool secondFollows)
             {
-                double score = (p1 - first.Pick).Length + (p2 - secondPick).Length;
+                double score =
+                    (firstFollows ? 0.0 : (p1 - first.Pick).Length) + (secondFollows ? 0.0 : (p2 - secondPick).Length);
 
                 if (score < bestScore)
                 {
@@ -681,23 +883,20 @@ namespace OpenCAD2D
                 }
             }
 
-            foreach (string handle2 in secondHandles)
+            foreach ((string handle2, string viewport2) in seconds)
             {
-                foreach (DisplayItem2 item2 in whole.List.Items)
+                foreach (DisplayItem2 item2 in Items(handle2, viewport2))
                 {
-                    if (
-                        !string.Equals(item2.Handle, handle2, StringComparison.Ordinal)
-                        || item2.IsClipFrame
-                        || item2.IsIsoline
-                    )
-                    {
-                        continue;
-                    }
-
                     foreach (DisplayItem2 item1 in firstItems)
                     {
+                        // PER on a line beside an arc or a circle is the foot of the other end: where the line was picked chooses
+                        // nothing, as AutoCAD 2021 chooses by the pick on the circle alone.
+                        bool firstFollows =
+                            first.Kind == CadSnapKind.Perpendicular && !(item1 is DisplayArc2) && item2 is DisplayArc2;
+                        bool secondFollows =
+                            secondKind == CadSnapKind.Perpendicular && !(item2 is DisplayArc2) && item1 is DisplayArc2;
                         SolveItemPair(item1, first.Kind, item2, secondKind, session.Tolerance, (p1, p2) =>
-                            ConsiderPair(p1, p2, handle2)
+                            ConsiderPair(p1, p2, handle2, firstFollows, secondFollows)
                         );
                     }
                 }
@@ -958,11 +1157,12 @@ namespace OpenCAD2D
     /// <summary>Deferred Perpendicular or Tangent constraint captured at the first point of a command like LINE.</summary>
     internal sealed class CadDeferredSnap
     {
-        public CadDeferredSnap(CadSnapKind kind, string handle, GeoPoint2 pick)
+        public CadDeferredSnap(CadSnapKind kind, string handle, GeoPoint2 pick, string viewportHandle = null)
         {
             Kind = kind;
             Handle = handle;
             Pick = pick;
+            ViewportHandle = viewportHandle;
         }
 
         public CadSnapKind Kind { get; }
@@ -970,5 +1170,8 @@ namespace OpenCAD2D
         public string Handle { get; }
 
         public GeoPoint2 Pick { get; }
+
+        /// <summary>The viewport the object of model space was taken through; null for one of the space worked in.</summary>
+        public string ViewportHandle { get; }
     }
 }

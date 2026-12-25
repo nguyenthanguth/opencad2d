@@ -4,6 +4,25 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A click on a button of the quick access bar, the Drawings list, the head of Properties or a layout tab no
+longer takes the keyboard: Space or Enter after it pressed the button again (Save saved again) and repeated no command.
+
+**FIXED.** Selection cycling with Shift+Space takes the next object at each click: the release of the mouse disarmed it
+before the click was read, so that each click took the object on top. It is armed with the keyboard on the command line
+too, where Shift+Space ran the last command, cycles at "Select objects:", takes one object of a viewport's pair only
+once, and replaces the selection with PICKADD 0.
+
+**FIXED.** INT and APP typed where a polyline crosses itself, or at a vertex between two of its sides, take the point at
+once, as AutoCAD 2021, where they asked for a second object and found none.
+
+**FIXED.** A press on a selected object, dragged, no longer draws a lasso or a box that changes the selection, as AutoCAD
+2021 takes it for a drag of the object.
+
+**FIXED.** TAN and PER, as AutoCAD 2021: an ellipse or a spline is no longer deferred on, its point being measured from the
+last point at once, where LINE, CIRCLE 2P and 3P found no answer for most pairs with one. On a layout the objects a
+viewport shows are now deferred on, in LINE, CIRCLE 2P, 3P and Ttr, and solved on the sheet. PER on a line beside a circle
+takes the answer by the pick on the circle alone.
+
 **FIXED.** Inherit Properties from an annotative hatch whose pattern is in no file, in a drawing AutoCAD saved at another
 annotation scale than the hatch was made at: the lines are taken at the scale they are of. Lines 5 apart, made at 1:50 and
 saved at 1:7, came 35 apart in a new hatch at 1:50 and now come 250 apart.

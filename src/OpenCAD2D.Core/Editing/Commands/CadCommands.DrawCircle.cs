@@ -42,7 +42,7 @@ namespace OpenCAD2D
                     bool touching = tangent;
                     asked.Previewing(CadPreview.MakingOne(c, input =>
                         {
-                            DxfEntity under = touching ? TouchedAt(c, input.Point) : null;
+                            DxfEntity under = touching ? TouchedAt(c, input.Point, (CadDeferredSnap)null) : null;
                             return touching && under == null
                                 ? null
                                 : preview(new Touch(message, input.Point, under, PointElevation(c, input)));
@@ -55,6 +55,8 @@ namespace OpenCAD2D
                     asked.WithDeferredSnap(true);
                 }
 
+                // The last point as it is before this answer takes its place.
+                GeoPoint2 lastBefore = c.Session.CurveFrom;
                 yield return asked;
 
                 if (c.Input.Kind == CadInputKind.Text && !prefixed)
@@ -90,7 +92,7 @@ namespace OpenCAD2D
                 if (c.Input.Snap?.DeferredSnap is CadDeferredSnap taken)
                 {
                     // The object lies under the point the snap gave; the pick chooses among the circles.
-                    DxfEntity under = TouchedAt(c, pick, taken.Handle);
+                    DxfEntity under = TouchedAt(c, pick, taken);
                     square = taken.Kind == CadSnapKind.Perpendicular;
 
                     // AutoCAD 2021 takes PER on a line only: its circle has its centre on the line.
@@ -114,7 +116,15 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                DxfEntity touched = TouchedAt(c, pick);
+                DxfEntity touched = TouchedAt(c, pick, (CadDeferredSnap)null);
+
+                // TAN typed on an ellipse or a spline gives a point of it, measured from the last point, to CIRCLE 3P.
+                if (touched == null && !tangentOnly && TangentOfCurve(c, pick, lastBefore) is GeoPoint2 on)
+                {
+                    c.Session.SetLastPoint(P3(on, DrawingElevation(c)));
+                    touches.Add(new Touch(message, on, null, DrawingElevation(c)));
+                    yield break;
+                }
 
                 if (touched == null)
                 {
@@ -130,13 +140,109 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// <see cref="TouchedAt(CadCommandContext, GeoPoint2, string)"/> on the sheet, or, where nothing of it is there, in
+        /// model space a viewport shows, the line, arc or circle taken to the sheet. With <paramref name="taken"/>, of the
+        /// object TAN or PER has taken alone.
+        /// </summary>
+        private static DxfEntity TouchedAt(CadCommandContext c, GeoPoint2 at, CadDeferredSnap taken)
+        {
+            DxfEntity own = taken?.ViewportHandle == null ? TouchedAt(c, at, taken?.Handle) : null;
+
+            if (own != null)
+            {
+                return own;
+            }
+
+            foreach (CadViewportSnap.Shown shown in CadViewportSnap.ShownAt(c.Document, at, c.Session.PickAperture))
+            {
+                if (taken?.ViewportHandle != null && taken.ViewportHandle != shown.Viewport.Handle)
+                {
+                    continue;
+                }
+
+                DxfEntity seen = TouchedAmong(c, shown.Handles, shown.At, taken?.Handle);
+
+                if (seen != null)
+                {
+                    return OnSheet(seen, shown.Viewport);
+                }
+            }
+
+            return null;
+        }
+
+        // The tangent point, from a point, of the ellipse or spline under the pick; null for none.
+        private static GeoPoint2? TangentOfCurve(CadCommandContext c, GeoPoint2 pick, GeoPoint2 from)
+        {
+            foreach (string handle in c.Document.GetPickIndex(c.Space).Pick(pick.X, pick.Y, c.Session.PickAperture))
+            {
+                DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (
+                    (entity is DxfEllipse || entity is DxfSpline)
+                    && CadCalcSnap.Snap(c.Session, CadSnapKind.Tangent, handle, pick, from) is GeoPoint2 on
+                )
+                {
+                    return on;
+                }
+            }
+
+            return null;
+        }
+
+        // A line, arc or circle of model space as a viewport shows it, to be touched: not one of the drawing.
+        private static DxfEntity OnSheet(DxfEntity entity, DxfViewport viewport)
+        {
+            GeoPoint2 To(GeoPoint2 model) => CadViewports.ToPaper(viewport, model);
+            double scale = viewport.Height / viewport.ViewHeight;
+
+            if (entity is DxfLine line)
+            {
+                return new DxfLine(P3(To(P2(line.StartPoint)), 0.0), P3(To(P2(line.EndPoint)), 0.0));
+            }
+
+            if (entity is DxfCircle circle)
+            {
+                return new DxfCircle(P3(To(P2(circle.Center)), 0.0), Up, circle.Radius * scale);
+            }
+
+            var arc = (DxfArc)entity;
+            GeoPoint2 middle = P2(arc.Center);
+            GeoPoint2 center = To(middle);
+            bool down = arc.Normal.Z < 0.0;
+
+            // The angle the sheet shows an end of the arc at.
+            double Shown(double angle)
+            {
+                GeoPoint2 on = To(middle + new GeoVector2(Math.Cos(angle), Math.Sin(angle)) * arc.Radius);
+                return Math.Atan2(on.Y - center.Y, on.X - center.X);
+            }
+
+            return new DxfArc(
+                P3(center, 0.0),
+                arc.Radius * scale,
+                Shown(down ? Math.PI - arc.EndAngle : arc.StartAngle),
+                Shown(down ? Math.PI - arc.StartAngle : arc.EndAngle)
+            );
+        }
+
+        /// <summary>
         /// The line, arc or circle of the plan nearest a point within the pick aperture; null where there is none. The side of a
         /// polyline of the plan is its side nearest the point (<see cref="SideAt"/>: a RECTANG's four sides are four lines).
         /// With <paramref name="only"/>, of the object of that handle alone, one TAN or PER has already taken.
         /// </summary>
-        private static DxfEntity TouchedAt(CadCommandContext c, GeoPoint2 at, string only = null)
+        private static DxfEntity TouchedAt(CadCommandContext c, GeoPoint2 at, string only) =>
+            TouchedAmong(c, c.Document.GetPickIndex(c.Space).Pick(at.X, at.Y, c.Session.PickAperture), at, only);
+
+        // TouchedAt among the objects of these handles.
+        private static DxfEntity TouchedAmong(
+            CadCommandContext c,
+            IEnumerable<string> handles,
+            GeoPoint2 at,
+            string only
+        )
         {
-            foreach (string handle in c.Document.GetPickIndex(c.Space).Pick(at.X, at.Y, c.Session.PickAperture))
+            foreach (string handle in handles)
             {
                 if (only != null && !string.Equals(handle, only, StringComparison.OrdinalIgnoreCase))
                 {

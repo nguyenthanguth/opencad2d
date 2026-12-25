@@ -1033,6 +1033,27 @@ namespace OpenCAD2D.Wpf
             TakeUnhandledKey(e);
         }
 
+        /// <summary>
+        /// Shift+Space arms selection cycling, as AutoCAD's: each click at one place then takes the next object there, at the
+        /// Command prompt and at "Select objects:". Elsewhere it is the Space it looks like.
+        /// </summary>
+        private bool ArmCyclingWith(KeyEventArgs e)
+        {
+            if (
+                e.Key != Key.Space
+                || Modifiers != ModifierKeys.Shift
+                || _model.Document == null
+                || _model.Document.SelectionCycling < 1
+                || (_model.Session.IsRunning && _model.Session.Prompt?.Kind != CadPromptKind.Selection)
+            )
+            {
+                return false;
+            }
+
+            CanvasView.ArmCycling();
+            return true;
+        }
+
         /// <summary>Backspace, Space and Enter that nothing took, from the window or from a floating palette.</summary>
         private void TakeUnhandledKey(KeyEventArgs e)
         {
@@ -1067,15 +1088,8 @@ namespace OpenCAD2D.Wpf
 
                 e.Handled = true;
             }
-            else if (
-                e.Key == Key.Space
-                && Modifiers == ModifierKeys.Shift
-                && _model.Document != null
-                && _model.Document.SelectionCycling >= 1
-            )
+            else if (ArmCyclingWith(e))
             {
-                // Shift+Space arms selection cycling, as AutoCAD's: each click at one place then takes the next object there.
-                CanvasView.ArmCycling();
                 e.Handled = true;
             }
             else if (e.Key == Key.Space || e.Key == Key.Enter)
@@ -2607,6 +2621,13 @@ namespace OpenCAD2D.Wpf
                         e.Handled = true;
                         return;
                 }
+            }
+
+            // On the empty command line, where Space would end the line.
+            if (CommandBox.Text.Length == 0 && ArmCyclingWith(e))
+            {
+                e.Handled = true;
+                return;
             }
 
             switch (e.Key)

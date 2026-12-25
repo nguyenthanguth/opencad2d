@@ -3236,7 +3236,9 @@ aperture still wins. With no base point, as LINE's first point, `<30` is not a p
 With SELECTIONCYCLING 2, AutoCAD's default, a
 click where two lines cross shows the list of both near the cursor, the one drawn on top first, `Line · 0` and
 `Line · WALLS`, and the row chosen is taken as a click on that line alone; with 1 or 2, Shift+Space arms cycling, and each
-click at the crossing then takes the other line in place of the one before. A plain click there takes the line on top, as
+click at the crossing then takes the other line in place of the one before. It does so at the Command prompt and at
+"Select objects:", with the keyboard on the command line or elsewhere in the window; with PICKADD 0 the object taken
+replaces the selection at the Command prompt. A plain click there takes the line on top, as
 AutoCAD's does while SORTENTS holds its bit 1 (its default 127 does): of all the objects within the pickbox, the one last
 in the draw order wins, however much nearer the others lie, so a line sent to the back with DRAWORDER is no longer the one
 picked. Under SORTENTS without that bit the one drawn first wins. AutoCAD 2021's `(ssget pt)` on two level lines, one
@@ -5668,23 +5670,36 @@ in Core as well as the window (a session with no window has an `OSMODE` that sta
 a mode list is entered; `STATUS` prints bit `1024` as `Gcenter` and matches AutoCAD 2021's formatting when bit `16384`
 is set.
 
-TAN and PER taken on an object before the point they are measured from is known are deferred, as AutoCAD 2021's: at LINE's
-first point, and at every point of CIRCLE 2P and 3P, clicked or typed after the override or given by a running snap.
-LINE TAN then TAN on circles of 10 about (0, 0) and of 20 about (50, 0), picked at their tops, is the common tangent from
-(-2, 9.798) to (46, 19.596). CIRCLE 2P ends its diameter square on each object taken (TAN and PER alike): the two circles
-picked at (10, 0) and (30, 0) give the circle of 10 about (20, 0). CIRCLE 3P takes TAN as touching the object and PER on a
-line as the circle that has its centre on it. PLINE defers nothing, as AutoCAD 2021 defers nothing there: TAN and PER at its
-start are measured from the last point.
+TAN and PER taken on a circle, an arc or a line before the point they are measured from is known are deferred, as AutoCAD
+2021's: at LINE's first point, and at every point of CIRCLE 2P and 3P, clicked or typed after the override or given by a
+running snap. LINE TAN then TAN on circles of 10 about (0, 0) and of 20 about (50, 0), picked at their tops, is the common
+tangent from (-2, 9.798) to (46, 19.596). CIRCLE 2P ends its diameter square on each object taken (TAN and PER alike): the
+two circles picked at (10, 0) and (30, 0) give the circle of 10 about (20, 0). CIRCLE 3P takes TAN as touching the object
+and PER on a line as the circle that has its centre on it. PER on a line beside a circle is the foot of the other end, so
+the pick on the circle alone chooses among the answers. PLINE defers nothing, as AutoCAD 2021 defers nothing there: TAN
+and PER at its start are measured from the last point.
+
+An ellipse and a spline are never deferred on, as AutoCAD 2021 defers none: TAN or PER on one is measured at once from the
+last point, a deferred point not counted as one, and the point found is a plain point of the curve. After the last point
+(200, 200), TAN on an ellipse 20 by 10 about (60, 0) picked at (60, 10) gives (41.456, 3.745); LINE ends there, and a
+deferred circle or line given before or after it is solved to that point, as CIRCLE 2P and 3P do. CIRCLE Ttr takes no
+ellipse or spline.
+
+On a layout the objects of model space that a viewport shows are deferred on too, and solved on the sheet where the
+viewport shows them, at the viewport's scale; objects on layers frozen in the viewport are not taken. Through a viewport at
+1:1 showing circles of 10 about (70, 100) and of 20 about (130, 100) of the sheet, LINE TAN (70, 110) TAN (130, 120) runs
+from (68.333, 109.860) to (126.667, 119.720), and CIRCLE Ttr touches the objects it shows.
 
 A second point that gives no answer is refused and asked again, the object still held: a point inside the circle of a
 deferred TAN, or a second TAN on a circle within the first, writes `No tangent possible`. CIRCLE 2P with TAN at both ends
-on two lines writes `Diameter can't be tangent to two lines.` A deferred TAN or PER is taken on an object of the current
-space only: on a layout, an object seen through a viewport is not deferred on (AutoCAD 2021 defers on it); a later point
-with TAN or PER is measured through a viewport.
+on two lines writes `Diameter can't be tangent to two lines.`
 
 A raster image is selected by its frame, as AutoCAD 2021 selects it: a click, a crossing box, a fence or a crossing polygon
 wholly inside a picture takes nothing of it, a window round it and a box or fence meeting an edge take it. An OLE object
 is taken anywhere on it.
+
+A typed INT or APP where one polyline crosses itself, or at a vertex between two of its sides, takes that point at once,
+as AutoCAD 2021 does; an end of an open polyline, or a point of one side, asks for the second object.
 
 A typed INT answered by one object, and then another after ` and`, takes their crossing run on, at one height only: the line
 (0, 0) to (10, 0) and the line along x = 20 from y 5 to 15 give (20, 0), and where there are two crossings the one nearest

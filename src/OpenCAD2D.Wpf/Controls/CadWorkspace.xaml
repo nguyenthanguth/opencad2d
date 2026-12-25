@@ -6151,6 +6151,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                 </Popup>
                 <StackPanel Orientation="Horizontal" Margin="14,0,0,0">
                     <Button
+                        Focusable="False"
                         Style="{StaticResource GhFlatButton}"
                         Command="{Binding NewCommand}"
                         ToolTip="New: a drawing from the default template (QNEW)"
@@ -6161,6 +6162,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                         <local:IconView Size="16" Icon="{StaticResource GhIconNew.Color}" />
                     </Button>
                     <Button
+                        Focusable="False"
                         Style="{StaticResource GhFlatButton}"
                         Command="{Binding OpenCommand}"
                         ToolTip="Open (Ctrl+O)"
@@ -6171,6 +6173,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                         <local:IconView Size="16" Icon="{StaticResource GhIconOpen.Color}" />
                     </Button>
                     <Button
+                        Focusable="False"
                         Style="{StaticResource GhFlatButton}"
                         IsEnabled="{Binding HasDocument}"
                         Command="{Binding SaveCommand}"
@@ -6182,6 +6185,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                         <local:IconView Size="16" Icon="{StaticResource GhIconSave.Color}" />
                     </Button>
                     <Button
+                        Focusable="False"
                         Style="{StaticResource GhFlatButton}"
                         IsEnabled="{Binding HasDocument}"
                         Command="{Binding SaveAsCommand}"
@@ -6193,6 +6197,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                         <local:IconView Size="16" Icon="{StaticResource GhIconSaveAs.Color}" />
                     </Button>
                     <Button
+                        Focusable="False"
                         Style="{StaticResource GhFlatButton}"
                         IsEnabled="{Binding HasDocument}"
                         Command="{Binding UndoCommand}"
@@ -6204,6 +6209,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                         <local:IconView Size="16" Icon="{StaticResource GhIconUndo.Color}" />
                     </Button>
                     <Button
+                        Focusable="False"
                         Style="{StaticResource GhFlatButton}"
                         IsEnabled="{Binding HasDocument}"
                         Command="{Binding RedoCommand}"
@@ -9513,6 +9519,7 @@ widths are those of the content: no panel has a floor of its own.
                             >
                                 <DockPanel>
                                     <Button
+                                        Focusable="False"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource GhFlatButton}"
                                         Width="20"
@@ -9529,6 +9536,7 @@ widths are those of the content: no panel has a floor of its own.
                                         />
                                     </Button>
                                     <Button
+                                        Focusable="False"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource GhFlatButton}"
                                         Width="20"
@@ -9546,6 +9554,7 @@ widths are those of the content: no panel has a floor of its own.
                                     </Button>
                                     <!-- Open drawings only (DrawingsShowOpenOnly), left of Open: pressed, #1F4E79 behind a light icon. -->
                                     <ToggleButton
+                                        Focusable="False"
                                         x:Name="OpenOnlyToggle"
                                         DockPanel.Dock="Right"
                                         Width="20"
@@ -9695,17 +9704,20 @@ widths are those of the content: no panel has a floor of its own.
                                 Visibility="{Binding HasDocument, Converter={StaticResource Shown}}"
                             >
                                 <RadioButton
+                                    Focusable="False"
                                     Style="{StaticResource GhChip}"
                                     Content="{Binding AllChipText}"
                                     IsChecked="{Binding FilterAll}"
                                     Margin="0,0,6,0"
                                 />
                                 <RadioButton
+                                    Focusable="False"
                                     Style="{StaticResource GhChip}"
                                     Content="{Binding DxfChipText}"
                                     IsChecked="{Binding FilterDxf}"
                                 />
                                 <RadioButton
+                                    Focusable="False"
                                     Style="{StaticResource GhChip}"
                                     Content="{Binding OwnChipText}"
                                     IsChecked="{Binding FilterOwn}"
@@ -9713,6 +9725,7 @@ widths are those of the content: no panel has a floor of its own.
                                     Visibility="{Binding HasOwnFiles, Converter={StaticResource Shown}}"
                                 />
                                 <RadioButton
+                                    Focusable="False"
                                     Style="{StaticResource GhChip}"
                                     Content="{Binding OutOfDateChipText}"
                                     IsChecked="{Binding FilterOutOfDate}"
@@ -9781,6 +9794,7 @@ widths are those of the content: no panel has a floor of its own.
                                                                 Visibility="Collapsed"
                                                             />
                                                             <Button
+                                                                Focusable="False"
                                                                 DockPanel.Dock="Right"
                                                                 Style="{StaticResource GhFlatButton}"
                                                                 Width="18"
@@ -9980,6 +9994,7 @@ widths are those of the content: no panel has a floor of its own.
                             >
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="6,0,0,0">
                                     <ToggleButton
+                                        Focusable="False"
                                         Width="26"
                                         Height="26"
                                         Margin="0,0,2,0"
@@ -10007,6 +10022,7 @@ widths are those of the content: no panel has a floor of its own.
                                         />
                                     </ToggleButton>
                                     <Button
+                                        Focusable="False"
                                         Width="26"
                                         Height="26"
                                         Margin="0,0,2,0"
@@ -10024,6 +10040,7 @@ widths are those of the content: no panel has a floor of its own.
                                         />
                                     </Button>
                                     <Button
+                                        Focusable="False"
                                         Width="26"
                                         Height="26"
                                         Style="{StaticResource GhFlatButton}"
@@ -10076,6 +10093,7 @@ widths are those of the content: no panel has a floor of its own.
                                         <DataTemplate>
                                             <StackPanel>
                                                 <ToggleButton
+                                                    Focusable="False"
                                                     x:Name="Expander"
                                                     Style="{StaticResource GhFlatButton}"
                                                     IsChecked="True"
@@ -11866,6 +11884,7 @@ widths are those of the content: no panel has a floor of its own.
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type local:SpaceTabViewModel}">
                                             <Button
+                                                Focusable="False"
                                                 Margin="0,0,2,0"
                                                 Height="22"
                                                 VerticalAlignment="Bottom"
@@ -12105,6 +12124,7 @@ widths are those of the content: no panel has a floor of its own.
                             </Button>
                         </Grid>
                         <Button
+                            Focusable="False"
                             x:Name="NewLayoutButton"
                             Grid.Column="1"
                             Style="{StaticResource GhFlatButton}"

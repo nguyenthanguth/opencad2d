@@ -466,7 +466,26 @@ namespace OpenCAD2D
         public CadCommandOutcome? LastOutcome { get; private set; }
 
         /// <summary>Gets the last point given to a prompt, which a typed @dx,dy is measured from (AutoCAD's LASTPOINT).</summary>
-        public GeoPoint2 LastPoint { get; internal set; } = GeoPoint2.Origin;
+        public GeoPoint2 LastPoint
+        {
+            get => _lastPoint2d;
+            internal set
+            {
+                _lastPoint2d = value;
+                _beforeDeferred = null;
+            }
+        }
+
+        private GeoPoint2 _lastPoint2d = GeoPoint2.Origin;
+
+        // The last point as it stood before points TAN or PER deferred took its place.
+        private GeoPoint2? _beforeDeferred;
+
+        /// <summary>
+        /// The point TAN and PER on an ellipse or a spline are measured from where the others defer: the last point given, a
+        /// deferred one not counted, as AutoCAD 2021 leaves LASTPOINT where it was for it.
+        /// </summary>
+        internal GeoPoint2 CurveFrom => _beforeDeferred ?? LastPoint;
 
         /// <summary>The world Z coordinate of <see cref="LastPoint"/>, kept alongside it for 3D typed points, ID and LASTPOINT.</summary>
         internal double LastPointZ { get; set; }
@@ -3230,8 +3249,14 @@ namespace OpenCAD2D
 
             if (point.HasValue)
             {
+                GeoPoint2 before = CurveFrom;
                 LastPoint = point.Value;
                 LastPointZ = CadCommands.PointElevation(this, input);
+
+                if (input.Snap?.DeferredSnap != null)
+                {
+                    _beforeDeferred = before;
+                }
             }
 
             AngleOverride = null;
