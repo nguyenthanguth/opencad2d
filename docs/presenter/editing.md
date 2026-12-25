@@ -5471,7 +5471,7 @@ through it to the edge of the view and the tip by the cursor says `Polar: 183.84
 LUPREC and the angle in AUNITS and AUPREC from the X axis of the UCS, or `Relative Polar: 100.0000 < 90°`, counted from
 the last segment, where POLARMODE 1 counts from one. AUTOSNAP's bits are AutoCAD's: 1 the marker, 2 the snap's name by the cursor, 4 the magnet (off, the rubber
 band stays at the cursor while the marker shows the snap, which a click still takes), 8 POLAR, 16 OTRACK, 32 the tip
-of ortho, polar and tracking, accepting `-32768` to `32767` and preserving any higher or sign bits on readback; the marker, tips and magnet are kept for the session of the window. OSNAPCOORD (`0` to `2`, `2` by default) controls whether running object snaps override typed or scripted coordinates (`0` snaps all entered coordinates, `1` never snaps entered coordinates, `2` snaps coordinates entered by scripts and AutoLISP `command` calls while typed keyboard input wins), and OSOPTIONS (`0` to `7`, `7` by default) suppresses object snaps on hatch pattern lines when bit `1` is set (`SOLID` hatches never snap). Both are undone by `U`, as in AutoCAD 2021. FILEDIA 0 makes PNGOUT,
+of ortho, polar and tracking, accepting `-32768` to `32767` and preserving any higher or sign bits on readback; the marker, tips and magnet are kept for the session of the window. OSNAPCOORD (`0` to `2`, `2` by default) controls whether running object snaps override typed or scripted coordinates (`0` snaps all entered coordinates, `1` never snaps entered coordinates, `2` snaps coordinates entered by scripts and AutoLISP `command` calls while typed keyboard input wins), and OSOPTIONS (`0` to `7`, `3` by default) suppresses object snaps on hatch pattern lines when bit `1` is set (`SOLID` hatches never snap). Both are undone by `U`, as in AutoCAD 2021. FILEDIA 0 makes PNGOUT,
 JPGOUT, BMPOUT and the window's SAVEAS ask for the file on the command line, as in a script; CMDDIA 0 makes PLOT ask
 -PLOT's prompts, and either 0 makes TEXTEDIT ask an attribute definition's tag, prompt and default. Both are kept by the session, as ATTREQ. ATTDIA 1 makes INSERT ask the attribute values in
 the Edit Attributes dialog, as ATTREQ 1 asks them.
@@ -5625,6 +5625,16 @@ LINE TAN then TAN on circles of 10 about (0, 0) and of 20 about (50, 0), picked 
 picked at (10, 0) and (30, 0) give the circle of 10 about (20, 0). CIRCLE 3P takes TAN as touching the object and PER on a
 line as the circle that has its centre on it. PLINE defers nothing, as AutoCAD 2021 defers nothing there: TAN and PER at its
 start are measured from the last point.
+
+A second point that gives no answer is refused and asked again, the object still held: a point inside the circle of a
+deferred TAN, or a second TAN on a circle within the first, writes `No tangent possible`. CIRCLE 2P with TAN at both ends
+on two lines writes `Diameter can't be tangent to two lines.` A deferred TAN or PER is taken on an object of the current
+space only: on a layout, an object seen through a viewport is not deferred on (AutoCAD 2021 defers on it); a later point
+with TAN or PER is measured through a viewport.
+
+A raster image is selected by its frame, as AutoCAD 2021 selects it: a click, a crossing box, a fence or a crossing polygon
+wholly inside a picture takes nothing of it, a window round it and a box or fence meeting an edge take it. An OLE object
+is taken anywhere on it.
 
 A typed INT answered by one object, and then another after ` and`, takes their crossing run on, at one height only: the line
 (0, 0) to (10, 0) and the line along x = 20 from y 5 to 15 give (20, 0), and where there are two crossings the one nearest

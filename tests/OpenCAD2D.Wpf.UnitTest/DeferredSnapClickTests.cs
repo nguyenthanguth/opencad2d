@@ -84,5 +84,21 @@ namespace OpenCAD2D.Wpf.UnitTest
             DxfCircle made = document.ModelSpace.Block.OfType<DxfCircle>().Last();
             Assert.Equal(11.77051, made.Radius, 4);
         }
+
+        [Fact]
+        public void LineClickedTanThenTanOnACircleInside_IsRefused()
+        {
+            CadDocument document = Scene(out CadCommandSession session);
+            session.Feed("CIRCLE");
+            session.Feed("0,0");
+            session.Feed("3");
+            session.Feed("LINE");
+
+            Click(document, session, CadSnapModes.Tangent, 0, 10);
+            Click(document, session, CadSnapModes.Tangent, 0, 3);
+
+            Assert.Contains(session.History, line => line.EndsWith("No tangent possible"));
+            Assert.Empty(document.ModelSpace.Block.OfType<DxfLine>());
+        }
     }
 }

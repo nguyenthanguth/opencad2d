@@ -158,5 +158,98 @@ namespace OpenCAD2D.UnitTest
             DxfLine line = All<DxfLine>(session.Document.ModelSpace).Last();
             Near(new GeoPoint2(-7.7178, 6.3589), new GeoPoint2(line.StartPoint.X, line.StartPoint.Y), 1E-4);
         }
+
+        [Fact]
+        public void CircleTwoPoints_WithPerThroughAViewportAtTheSecondPoint_EndsTheDiameterAtTheFoot()
+        {
+            // A layout whose viewport shows the model's line from (0, 0) to (100, 0) along y = 57.5 of the sheet.
+            DxfDatabase database = CadTemplate.CreateMetric();
+            database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)));
+            var sheet = new DxfLayout { LayoutName = "L" };
+            sheet.AddToLayoutDictionary(database, null);
+            sheet.Initialize();
+            var viewport = new DxfViewport
+            {
+                CenterPoint = new GeoPoint3(120, 70, 0),
+                Width = 200,
+                Height = 100,
+            };
+            sheet.BlockTableRecord.AppendEntity(viewport);
+            viewport.ViewCenter = new GeoPoint2(50, 25);
+            viewport.ViewHeight = 200;
+            viewport.On = true;
+            CadDocument document = CadDocument.From(database, "sheet.dxf");
+            document.CurrentSpace = document.Spaces.Single(s => s.Name == "L");
+            CadCommandSession session = Session(document);
+            session.SnapAperture = 1.0;
+
+            Run(session, "CIRCLE", "2P", "120,97.5");
+            Snap(session, CadSnapModes.Perpendicular, "130,57.5");
+
+            DxfCircle made = document.CurrentSpace.Block.OfType<DxfCircle>().Single();
+            Assert.Equal(120.0, made.Center.X, 6);
+            Assert.Equal(77.5, made.Center.Y, 6);
+            Assert.Equal(20.0, made.Radius, 6);
+        }
+
+        [Fact]
+        public void Line_ASecondPointInsideTheCircleOfTheTan_IsRefusedAndTheTanStaysDeferred()
+        {
+            CadCommandSession session = Scene("LINE");
+            Snap(session, CadSnapModes.Tangent, "0,10");
+            Run(session, "5,0");
+
+            Assert.Contains(session.History, line => line.EndsWith("No tangent possible"));
+            Assert.Single(All<DxfLine>(session.Document.ModelSpace));
+
+            Run(session, "20,40", Enter);
+            DxfLine made = All<DxfLine>(session.Document.ModelSpace).Last();
+            Near(new GeoPoint2(-7.7178, 6.3589), new GeoPoint2(made.StartPoint.X, made.StartPoint.Y), 1E-4);
+        }
+
+        [Fact]
+        public void Line_PerAtALineAndAPointBeyondItsEnd_RunsTheLineOn()
+        {
+            CadCommandSession session = Scene("LINE");
+            Snap(session, CadSnapModes.Perpendicular, "20,-40");
+            Run(session, "200,40", Enter);
+
+            DxfLine made = All<DxfLine>(session.Document.ModelSpace).Last();
+            Near(new GeoPoint2(200, -40), new GeoPoint2(made.StartPoint.X, made.StartPoint.Y), 1E-6);
+        }
+
+        [Fact]
+        public void Line_UndoneBeforeItsSecondPointAndContinued_ForgetsTheDeferredObject()
+        {
+            CadCommandSession session = Scene("LINE");
+            Snap(session, CadSnapModes.Tangent, "0,10");
+            Run(session, "U", Enter, "20,40", Enter);
+
+            DxfLine made = All<DxfLine>(session.Document.ModelSpace).Last();
+            Near(new GeoPoint2(80, -40), new GeoPoint2(made.StartPoint.X, made.StartPoint.Y), 1E-6);
+        }
+
+        [Fact]
+        public void CircleTwoPoints_WithTanAtTwoLines_SaysADiameterCannotBe()
+        {
+            CadCommandSession session = Scene();
+            Run(session, "LINE", "-30,-40", "-30,40", Enter, "CIRCLE", "2P");
+            Snap(session, CadSnapModes.Tangent, "20,-40");
+            Snap(session, CadSnapModes.Tangent, "-30,10");
+
+            Assert.Contains(session.History, line => line.EndsWith("Diameter can't be tangent to two lines."));
+            Assert.Equal(2, All<DxfCircle>(session.Document.ModelSpace).Count());
+        }
+
+        [Fact]
+        public void CircleThreePoints_WithTanOnACircleBesideALineDrawnLater_TouchesTheCircle()
+        {
+            CadCommandSession session = Scene();
+            Run(session, "LINE", "10.4,-5", "10.4,5", Enter, "CIRCLE", "3P");
+            Snap(session, CadSnapModes.Tangent, "9.9,0");
+            Run(session, "20,10", "30,-10");
+
+            Is(session, 21.7082, -1.6459, 11.77051);
+        }
     }
 }

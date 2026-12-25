@@ -34,6 +34,12 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void TheDefaultIsThree_SoEndTakesTheOriginEndUntilBit4IsSet()
+        {
+            Assert.Equal(3, Blank().OsnapOptions);
+        }
+
+        [Fact]
         public void WithBit4_EndTakesNoOriginEnd_ButTheFarEndAndTheMiddle()
         {
             // The end nearest is at the origin: no end of the dimension is taken, as AutoCAD 2021's (osnap) gives nil.

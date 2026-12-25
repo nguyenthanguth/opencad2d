@@ -1355,7 +1355,7 @@ namespace OpenCAD2D
         private static bool IsSolidArea(DisplayItem2 item) =>
             (item is DisplayFill2 fill && !fill.IsDisplayOnly && !fill.IsOutlineOnly)
             || (item is DisplayText2 text && text.Parts == null)
-            || item is DisplayImage2;
+            || (item is DisplayImage2 image && image.IsPickedInside);
 
         private static bool AreaContains(DisplayItem2 item, double x, double y)
         {
@@ -1365,7 +1365,7 @@ namespace OpenCAD2D
                     return fill.Contains(x, y);
                 case DisplayText2 text when text.Parts == null:
                     return text.Contains(x, y);
-                case DisplayImage2 image:
+                case DisplayImage2 image when image.IsPickedInside:
                     return image.Contains(x, y);
                 default:
                     return false;
@@ -1382,7 +1382,7 @@ namespace OpenCAD2D
                 case DisplayText2 text when text.Parts == null:
                     rings = new[] { text.Corners() };
                     return true;
-                case DisplayImage2 image:
+                case DisplayImage2 image when image.IsPickedInside:
                     rings = image.OutlineRings();
                     return true;
                 default:

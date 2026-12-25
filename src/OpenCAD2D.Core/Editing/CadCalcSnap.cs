@@ -142,7 +142,7 @@ namespace OpenCAD2D
         {
             CadSystemVariable variable = session?.Registry.FindVariable("OSOPTIONS");
             double[] numbers = variable?.GetNumbers(session);
-            return numbers != null && numbers.Length > 0 ? (int)numbers[0] : 7;
+            return numbers != null && numbers.Length > 0 ? (int)numbers[0] : 3;
         }
 
         /// <summary>

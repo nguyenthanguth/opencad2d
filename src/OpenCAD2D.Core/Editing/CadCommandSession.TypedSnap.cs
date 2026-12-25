@@ -400,7 +400,11 @@ namespace OpenCAD2D
 
             if (kind == CadSnapKind.Perpendicular || kind == CadSnapKind.Tangent)
             {
-                if (Prompt != null && Prompt.SupportsDeferredSnap)
+                // With a base point and nothing under the pick in this space, the snap is measured from it below, where a
+                // layout's viewports are looked through: CIRCLE 2P's second point on a line of the model.
+                from = Prompt?.BasePoint ?? Prompt?.SnapFrom;
+
+                if (Prompt != null && Prompt.SupportsDeferredSnap && (near.Count > 0 || !from.HasValue))
                 {
                     if (
                         CadCalcSnap.FindDeferredTarget(
@@ -425,8 +429,6 @@ namespace OpenCAD2D
 
                     return TypedSnapResult.Missing;
                 }
-
-                from = Prompt?.BasePoint ?? Prompt?.SnapFrom;
 
                 if (!from.HasValue)
                 {

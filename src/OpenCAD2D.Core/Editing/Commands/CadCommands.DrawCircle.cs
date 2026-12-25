@@ -90,7 +90,7 @@ namespace OpenCAD2D
                 if (c.Input.Snap?.DeferredSnap is CadDeferredSnap taken)
                 {
                     // The object lies under the point the snap gave; the pick chooses among the circles.
-                    DxfEntity under = TouchedAt(c, pick);
+                    DxfEntity under = TouchedAt(c, pick, taken.Handle);
                     square = taken.Kind == CadSnapKind.Perpendicular;
 
                     // AutoCAD 2021 takes PER on a line only: its circle has its centre on the line.
@@ -132,11 +132,17 @@ namespace OpenCAD2D
         /// <summary>
         /// The line, arc or circle of the plan nearest a point within the pick aperture; null where there is none. The side of a
         /// polyline of the plan is its side nearest the point (<see cref="SideAt"/>: a RECTANG's four sides are four lines).
+        /// With <paramref name="only"/>, of the object of that handle alone, one TAN or PER has already taken.
         /// </summary>
-        private static DxfEntity TouchedAt(CadCommandContext c, GeoPoint2 at)
+        private static DxfEntity TouchedAt(CadCommandContext c, GeoPoint2 at, string only = null)
         {
             foreach (string handle in c.Document.GetPickIndex(c.Space).Pick(at.X, at.Y, c.Session.PickAperture))
             {
+                if (only != null && !string.Equals(handle, only, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 DxfEntity entity = c.Document.FindEntity(handle);
 
                 if (entity is DxfPolyline polyline && Flat(polyline))

@@ -126,18 +126,28 @@ namespace OpenCAD2D
                         }
                         else
                         {
-                            GeoPoint2? resolved = CadCalcSnap.Snap(
-                                c.Session,
-                                deferred.Kind,
-                                deferred.Handle,
-                                deferred.Pick,
-                                P2(next)
-                            );
+                            // A TAN or PER clicked on a second object that forms no pair with the first has no line.
+                            bool unpaired =
+                                c.Input.Snap?.Kind == CadSnapKind.Tangent
+                                || c.Input.Snap?.Kind == CadSnapKind.Perpendicular;
+                            GeoPoint2? resolved = unpaired
+                                ? null
+                                : CadCalcSnap.Snap(c.Session, deferred.Kind, deferred.Handle, deferred.Pick, P2(next));
 
                             if (resolved.HasValue)
                             {
                                 last = P3(resolved.Value, last.Z);
                                 points[points.Count - 1] = last;
+                            }
+                            else if (unpaired || deferred.Kind == CadSnapKind.Tangent)
+                            {
+                                // As AutoCAD 2021 answers a point inside the circle: asked again, the object still held.
+                                c.Write(
+                                    deferred.Kind == CadSnapKind.Tangent
+                                        ? "No tangent possible"
+                                        : "Line specification not valid"
+                                );
+                                continue;
                             }
                         }
 
@@ -152,6 +162,7 @@ namespace OpenCAD2D
                     {
                         c.Write("All segments already undone.");
                         points.Clear();
+                        deferred = null;
                         continue;
                     }
 
@@ -323,7 +334,10 @@ namespace OpenCAD2D
                         )
                     )
                     {
-                        c.Write("Circle does not exist.");
+                        bool lines =
+                            TouchedAt(c, first.Pick, first.Handle) is DxfLine
+                            && TouchedAt(c, second.Pick, second.Handle) is DxfLine;
+                        c.Write(lines ? "Diameter can't be tangent to two lines." : "Circle does not exist.");
                         yield break;
                     }
                 }

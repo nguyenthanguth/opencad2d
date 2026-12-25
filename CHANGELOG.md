@@ -33,6 +33,16 @@ PLINE measures TAN and PER at its start from the last point.
 
 **FIXED.** OSOPTIONS 4 (Options, Ignore dimension extension lines) is obeyed: END takes no origin end of an extension line.
 
+**FIXED.** A raster image is selected by its outline, as AutoCAD 2021: a crossing box, fence or crossing polygon wholly
+inside a picture took it (a click already did not).
+
+**CHANGED.** OSOPTIONS starts at 3, AutoCAD's initial value, in place of 7: END takes the origin end of a dimension's
+extension line until **Ignore dimension extension lines** is ticked. A value kept in the settings stays.
+
+**FIXED.** LINE after a deferred TAN refuses a second point with no tangent (`No tangent possible`) and asks again, where it
+drew from the point picked on the circle; CIRCLE 2P with TAN on two lines says `Diameter can't be tangent to two lines.`;
+CIRCLE 3P's TAN touches the object picked, not another one beside it.
+
 **FIXED.** A wipeout is selected by its outline, as AutoCAD 2021: a click inside one took it, and so did a crossing box,
 fence or polygon wholly inside it.
 

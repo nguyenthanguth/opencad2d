@@ -1987,7 +1987,15 @@ namespace OpenCAD2D.Wpf
             _path = null;
             _boxing = false;
             _boxOpen = false;
+
+            // A grip held pressed holds the mouse too: let go of it, Esc ending the press before the button is up.
+            bool gripPressed = _gripPress.HasValue;
             _gripPress = null;
+
+            if (gripPressed)
+            {
+                ReleaseMouseCapture();
+            }
 
             if (clearingPreview)
             {

@@ -2907,5 +2907,32 @@ namespace OpenCAD2D
 
             return InParallelogram(x, y) ? 0.0 : double.PositiveInfinity;
         }
+
+        /// <summary>
+        /// Gets whether a crossing box takes the picture: an IMAGE where an edge of its outline meets the box, so that a box
+        /// wholly inside a picture 200 by 100 takes nothing, as AutoCAD 2021's; an OLE frame where its bounds do.
+        /// </summary>
+        /// <param name="box">The box.</param>
+        /// <returns>True when the box takes it.</returns>
+        public override bool Touches(DisplayBox box)
+        {
+            if (IsPickedInside)
+            {
+                return base.Touches(box);
+            }
+
+            foreach (double[] ring in OutlineRings())
+            {
+                for (int i = 0, j = ring.Length - 2; i + 1 < ring.Length; j = i, i += 2)
+                {
+                    if (SegmentTouchesBox(ring[j], ring[j + 1], ring[i], ring[i + 1], box))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
     }
 }
