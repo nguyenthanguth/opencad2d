@@ -1353,7 +1353,7 @@ namespace OpenCAD2D
         private static bool IsDisplayOnlyFill(DisplayItem2 item) => item is DisplayFill2 fill && fill.IsDisplayOnly;
 
         private static bool IsSolidArea(DisplayItem2 item) =>
-            (item is DisplayFill2 fill && !fill.IsDisplayOnly)
+            (item is DisplayFill2 fill && !fill.IsDisplayOnly && !fill.IsOutlineOnly)
             || (item is DisplayText2 text && text.Parts == null)
             || item is DisplayImage2;
 
@@ -1361,7 +1361,7 @@ namespace OpenCAD2D
         {
             switch (item)
             {
-                case DisplayFill2 fill when !fill.IsDisplayOnly:
+                case DisplayFill2 fill when !fill.IsDisplayOnly && !fill.IsOutlineOnly:
                     return fill.Contains(x, y);
                 case DisplayText2 text when text.Parts == null:
                     return text.Contains(x, y);
@@ -1376,7 +1376,7 @@ namespace OpenCAD2D
         {
             switch (item)
             {
-                case DisplayFill2 fill when !fill.IsDisplayOnly:
+                case DisplayFill2 fill when !fill.IsDisplayOnly && !fill.IsOutlineOnly:
                     rings = fill.Rings;
                     return true;
                 case DisplayText2 text when text.Parts == null:

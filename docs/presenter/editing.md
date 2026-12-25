@@ -1578,7 +1578,7 @@ lists them; a file that does not read says `Syntax error in Named Filter List fi
 [`LoadNfl`](xref:OpenCAD2D.CadSelectionFilter.LoadNfl*)). Apply writes `Applying filter to selection.`, asks
 `Select objects:`, says how many `were filtered out`, and keeps what passed as the Previous set, so the next command takes it
 with P, then `Exiting filtered selection.`. Invoked transparently (`'FILTER` or `'FI`) at another command's `Select objects:`
-prompt, the filtered set joins the parent selection before the parent command resumes (with no window, it writes the dialog
+prompt, each pick is filtered as it is made (`1 found`, then `1 was filtered out`), and what passed joins the parent selection before the parent command resumes (with no window, it writes the dialog
 message and resumes the parent; invoking `'FILTER` nested inside an active `FILTER` is refused with `** That command may not be invoked transparently **`). A Text Value takes a text's words as written as well as a pattern, with the case kept and the spaces at its ends
 (`room*` takes `room 2` and not `ROOM 1`), as AutoCAD 2021's selection by filter does, so Add Selected Object on the text
 `ROOM #1` selects it (and `ROOM 51`, which the `#` matches); AutoLISP's `ssget` with a group 1 filter does the same. A layer,
@@ -4138,6 +4138,10 @@ WIPEOUTFRAME is 1 or 2 and left out at 0; "Display but not plot" (2) shows the f
 WIPEOUTFRAME is read from `AcDbVariableDictionary` first (falling back to `ACAD_WIPEOUT_VARS` when absent), and writing keeps
 both `AcDbVariableDictionary` and `ACAD_WIPEOUT_VARS` in step (matching AutoCAD 2021, restored across UNDO and REDO).
 
+A wipeout is selected by its outline, as AutoCAD 2021 selects it at every value of WIPEOUTFRAME, 0 too: a click inside one
+100 by 100 takes nothing of it (and takes the line it hides), a click within the pick box of its edge takes it, and so
+do a window round it and a crossing box, lasso or fence that meets its edge; a crossing box wholly inside it takes nothing.
+
 OOPS brings back the objects the last ERASE, BLOCK or WBLOCK took out, with no question and no message, in the space they
 were erased from, one undo step. Only the last set comes back: a second OOPS does nothing, and neither does one after an
 erase that UNDO took back. They come back as the same objects with their own handles, as AutoCAD brings them (a LINE 155 in a group of two, erased and
@@ -5597,6 +5601,19 @@ later-drawn object, and `ID` and AutoLISP `(osnap)` report the snapped entity's 
 in Core as well as the window (a session with no window has an `OSMODE` that starts at 0, so that typed points stay exact, and `'-OSNAP` runs inside another command), accepting `OFF` or empty Enter to clear `OSMODE` to `0` and clearing bit `16384` whenever
 a mode list is entered; `STATUS` prints bit `1024` as `Gcenter` and matches AutoCAD 2021's formatting when bit `16384`
 is set.
+
+TAN and PER taken on an object before the point they are measured from is known are deferred, as AutoCAD 2021's: at LINE's
+first point, and at every point of CIRCLE 2P and 3P, clicked or typed after the override or given by a running snap.
+LINE TAN then TAN on circles of 10 about (0, 0) and of 20 about (50, 0), picked at their tops, is the common tangent from
+(-2, 9.798) to (46, 19.596). CIRCLE 2P ends its diameter square on each object taken (TAN and PER alike): the two circles
+picked at (10, 0) and (30, 0) give the circle of 10 about (20, 0). CIRCLE 3P takes TAN as touching the object and PER on a
+line as the circle that has its centre on it. PLINE defers nothing, as AutoCAD 2021 defers nothing there: TAN and PER at its
+start are measured from the last point.
+
+A typed INT answered by one object, and then another after ` and`, takes their crossing run on, at one height only: the line
+(0, 0) to (10, 0) and the line along x = 20 from y 5 to 15 give (20, 0), and where there are two crossings the one nearest
+the second point. With OSOPTIONS 4, END takes no end of a dimension's extension line at its origin, the point DIMEXO from the
+point dimensioned; the far end, the middle and the nearest point of the line are taken still.
 
 An XLINE and a RAY snap along their whole length, as AutoCAD's do: Nearest, Perpendicular and Intersection (with lines,
 arcs, circles and other xlines and rays) however far from their base points, and none behind the base point of a ray. The

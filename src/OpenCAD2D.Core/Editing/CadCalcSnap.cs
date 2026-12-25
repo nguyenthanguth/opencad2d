@@ -136,12 +136,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether hatch pattern lines are ignored by object snaps (OSOPTIONS bit 1, default on).</summary>
-        internal static bool IgnoreHatchObjects(CadCommandSession session)
+        internal static bool IgnoreHatchObjects(CadCommandSession session) => (OsnapOptions(session) & 1) != 0;
+
+        private static int OsnapOptions(CadCommandSession session)
         {
             CadSystemVariable variable = session?.Registry.FindVariable("OSOPTIONS");
             double[] numbers = variable?.GetNumbers(session);
-            int flags = numbers != null && numbers.Length > 0 ? (int)numbers[0] : 7;
-            return (flags & 1) != 0;
+            return numbers != null && numbers.Length > 0 ? (int)numbers[0] : 7;
         }
 
         /// <summary>
@@ -172,6 +173,7 @@ namespace OpenCAD2D
                 HiddenLayers = space == null ? CadViewportSnap.FrozenIn(session.Document.ActiveViewport) : null,
                 EntityOf = session.Document.FindEntity,
                 IgnoreHatchObjects = IgnoreHatchObjects(session),
+                IgnoreExtensionLines = (OsnapOptions(session) & 4) != 0,
             };
             CadSnapResult found = snap.SnapToObjects(whole, at, aperture, from, null);
             return found != null && found.Kind != CadSnapKind.None ? found : null;
@@ -316,6 +318,7 @@ namespace OpenCAD2D
                 HiddenLayers = space == null ? CadViewportSnap.FrozenIn(session.Document.ActiveViewport) : null,
                 EntityOf = session.Document.FindEntity,
                 IgnoreHatchObjects = IgnoreHatchObjects(session),
+                IgnoreExtensionLines = (OsnapOptions(session) & 4) != 0,
             };
             CadSnapResult found = snap.Snap(index, pick, aperture, from);
             return found != null && found.Kind == kind ? found : null;
@@ -363,6 +366,8 @@ namespace OpenCAD2D
                 HiddenLayers = space == null ? CadViewportSnap.FrozenIn(session.Document.ActiveViewport) : null,
                 EntityOf = session.Document.FindEntity,
                 IgnoreHatchObjects = IgnoreHatchObjects(session),
+                IgnoreExtensionLines = (OsnapOptions(session) & 4) != 0,
+                ExtendedIntersections = kind == CadSnapKind.Intersection,
             };
             // Extended/apparent intersections between two picked objects can lie far outside their bounding boxes.
             double searchAperture = Math.Max(aperture, 1E9);
@@ -575,7 +580,12 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    if (!ItemSupportsDeferred(item, kind, ignoreHatch))
+                    bool tangentLine =
+                        kind == CadSnapKind.Tangent
+                        && session.Prompt?.DeferredTangentTakesLines == true
+                        && (item is DisplayRay2 || (item is DisplayPolyline2 straight && !straight.IsSampled));
+
+                    if (!tangentLine && !ItemSupportsDeferred(item, kind, ignoreHatch))
                     {
                         continue;
                     }
@@ -818,6 +828,23 @@ namespace OpenCAD2D
                 return;
             }
 
+            // PER (arc/circle) + PER (line): through the centre, square to the line, as AutoCAD 2021 draws LINE from _per on a
+            // circle to _per on a line; either way round.
+            if (kind1 == CadSnapKind.Perpendicular && kind2 == CadSnapKind.Perpendicular)
+            {
+                if (item1 is DisplayArc2 first && !(item2 is DisplayArc2))
+                {
+                    AcrossToLine(first, item2, emit);
+                    return;
+                }
+
+                if (item2 is DisplayArc2 second && !(item1 is DisplayArc2))
+                {
+                    AcrossToLine(second, item1, (onArc, onLine) => emit(onLine, onArc));
+                    return;
+                }
+            }
+
             // PER (arc/circle) + PER (arc/circle): line joining centers.
             if (
                 kind1 == CadSnapKind.Perpendicular
@@ -857,6 +884,30 @@ namespace OpenCAD2D
                     }
                 }
             }
+        }
+
+        // The segments from a point of an arc to the foot on a line, square to both: along the line's normal through the centre.
+        private static void AcrossToLine(DisplayArc2 arc, DisplayItem2 line, Action<GeoPoint2, GeoPoint2> emit)
+        {
+            EachLineOf(line, (origin, unitDir) =>
+            {
+                double normal = Math.Atan2(unitDir.Y, unitDir.X) + Math.PI / 2.0;
+
+                foreach (double theta in new[] { normal, normal + Math.PI })
+                {
+                    if (!ArcCovers(arc, theta))
+                    {
+                        continue;
+                    }
+
+                    arc.PointAt(theta, out double x, out double y);
+                    double along = (x - origin.X) * unitDir.X + (y - origin.Y) * unitDir.Y;
+                    emit(
+                        new GeoPoint2(x, y),
+                        new GeoPoint2(origin.X + along * unitDir.X, origin.Y + along * unitDir.Y)
+                    );
+                }
+            });
         }
 
         private static bool ArcCovers(DisplayArc2 arc, double angle)

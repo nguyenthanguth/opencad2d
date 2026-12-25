@@ -393,6 +393,10 @@ namespace OpenCAD2D.Wpf
         private GeoPoint2 _boxCorner;
         private List<GeoPoint2> _lasso;
 
+        // What Space has made the lasso being drawn; null until then, the way it winds deciding. Whether its kind has been said.
+        private CadLassoKind? _lassoKind;
+        private bool _lassoSaid;
+
         // The freehand path of a press on nothing dragged at the prompt of TRIM or EXTEND in Quick mode, in drawing units.
         private List<GeoPoint2> _path;
         private Point _boxTo;
@@ -949,10 +953,19 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets or sets whether a box can also be dragged, pressed at one corner and released at the other, as AutoCAD's
-        /// PICKDRAG 1: off by default, when a box is only clicked at one corner and then at the other, as PICKDRAG 0. Either
-        /// way a click on nothing starts a box that the next click ends.
+        /// PICKDRAG 1: off by default, when a box is only clicked at one corner and then at the other, as PICKDRAG 0. Off, a
+        /// click on nothing starts a box that the next click ends; on, a box is only dragged, and a click on nothing starts
+        /// none.
         /// </summary>
         public bool SelectByDragging { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether, with <see cref="SelectByDragging"/> off, a box dragged is made as the button is let go, a
+        /// box clicked at its two corners being made as well: AutoCAD's PICKDRAG 2 where it draws no lasso
+        /// (<see cref="LassoSelection"/> off). Off by default, when the box dragged stays open for the click that ends it, as
+        /// PICKDRAG 0. A press on an object dragged starts a box or a lasso too where <see cref="DragOnObject"/> is on.
+        /// </summary>
+        public bool DragEndsBox { get; set; }
 
         /// <summary>
         /// Gets or sets whether a press and drag on nothing, with no box dragged (<see cref="SelectByDragging"/> off), draws a lasso: on
@@ -974,7 +987,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets or sets whether a press that begins on an object, dragged, draws a selection window where <see cref="SelectByDragging"/>
-        /// is on, as PICKAUTO's 2: on until set, as the canvas always was; the window's settings give it PICKAUTO's own, off by default.
+        /// or <see cref="DragEndsBox"/> is on, as PICKAUTO's 2: on until set, as the canvas always was; the window's settings give
+        /// it PICKAUTO's own, off by default.
         /// </summary>
         public bool DragOnObject { get; set; } = true;
 
@@ -2611,18 +2625,19 @@ namespace OpenCAD2D.Wpf
                     Session.FeedPath(path);
                     SelectionChanged?.Invoke(this, EventArgs.Empty);
                 }
-                else if (lasso != null && CadPicking.IsLoop(lasso))
+                else if (lasso != null && CadPicking.TakesLasso(lasso, _lassoKind))
                 {
-                    // A lasso drawn clockwise takes what it holds whole, counter-clockwise what it touches.
+                    // A lasso drawn clockwise takes what it holds whole, counter-clockwise what it touches, unless Space has
+                    // made it a window, a crossing or a fence.
                     CancelGesture();
 
                     if (Document != null && WorkSpace != null)
                     {
-                        CadPicking.LassoDone(Document, WorkSpace, Session, lasso, shift);
+                        CadPicking.LassoDone(Document, WorkSpace, Session, lasso, shift, _lassoKind);
                         SelectionChanged?.Invoke(this, EventArgs.Empty);
                     }
                 }
-                else if (boxing && SelectByDragging && ImpliedWindowNow)
+                else if (boxing && (SelectByDragging || DragEndsBox) && ImpliedWindowNow)
                 {
                     // An object snap override waiting snaps the corner the drag began at, as it snaps the first corner of a box
                     // clicked, and is spent there: the corner the button is let go at is taken as it lies.
@@ -2634,9 +2649,10 @@ namespace OpenCAD2D.Wpf
                     CancelGesture();
                     SelectBox(corner, from, at, shift);
                 }
-                else if (_pressOnObject || !TakesBox || !ImpliedWindowNow)
+                else if (_pressOnObject || !TakesBox || !ImpliedWindowNow || SelectByDragging)
                 {
-                    // An object pressed is the one picked, wherever the button is let go.
+                    // An object pressed is the one picked, wherever the button is let go. With a box only dragged (PICKDRAG
+                    // 1) a click on nothing is a click on nothing: no box is left open.
                     CancelGesture();
                     Click(_pressOnObject ? pressed : at, shift);
                 }
@@ -5594,7 +5610,8 @@ namespace OpenCAD2D.Wpf
                     cursor,
                     aperture,
                     session.Prompt.BasePoint,
-                    session.Prompt.SnapFrom
+                    session.Prompt.SnapFrom,
+                    session
                 );
             }
 
@@ -5736,11 +5753,13 @@ namespace OpenCAD2D.Wpf
                     && !_boxOpen
                     && !SelectByDragging
                     && LassoSelection
-                    && !_pressOnObject
+                    && (!_pressOnObject || (DragOnObject && DragEndsBox))
                     && TakesBox
                 )
                 {
                     _lasso = new List<GeoPoint2> { _boxCorner };
+                    _lassoKind = null;
+                    _lassoSaid = false;
                 }
 
                 if (_lasso != null)
@@ -5750,6 +5769,11 @@ namespace OpenCAD2D.Wpf
                         _lasso.Add(cursor);
                     }
 
+                    if (!_lassoSaid && CadPicking.IsLoop(_lasso))
+                    {
+                        SayLasso();
+                    }
+
                     RequestRender();
                     InvalidateVisual();
                     return;
@@ -5757,7 +5781,8 @@ namespace OpenCAD2D.Wpf
 
                 // A press on an object picks it unless a box may be dragged.
                 bool wasBoxing = _boxing;
-                _boxing |= ImpliedWindowNow && far && (!_pressOnObject || (SelectByDragging && DragOnObject));
+                _boxing |=
+                    ImpliedWindowNow && far && (!_pressOnObject || ((SelectByDragging || DragEndsBox) && DragOnObject));
 
                 if (_boxing)
                 {
@@ -5784,7 +5809,8 @@ namespace OpenCAD2D.Wpf
                         cursor,
                         aperture,
                         session.Prompt.BasePoint,
-                        session.Prompt.SnapFrom
+                        session.Prompt.SnapFrom,
+                        session
                     );
                 }
 
@@ -5917,7 +5943,8 @@ namespace OpenCAD2D.Wpf
                 at,
                 _restAperture,
                 session.Prompt.BasePoint,
-                session.Prompt.SnapFrom
+                session.Prompt.SnapFrom,
+                session
             );
             InvalidateVisual();
             return true;
@@ -6230,13 +6257,13 @@ namespace OpenCAD2D.Wpf
 
             if (hasLasso)
             {
-                if (!CadPicking.IsLoop(_lasso))
+                if (!CadPicking.TakesLasso(_lasso, _lassoKind))
                 {
                     Options.Preview = Array.Empty<string>();
                     return;
                 }
 
-                candidates = CadPicking.LassoHandles(document, WorkSpace, _lasso, includeGroups: true);
+                candidates = CadPicking.LassoHandles(document, WorkSpace, _lasso, includeGroups: true, _lassoKind);
             }
             else
             {
@@ -6591,6 +6618,40 @@ namespace OpenCAD2D.Wpf
             menu.HorizontalOffset = placed.X;
             menu.VerticalOffset = placed.Y;
             return menu;
+        }
+
+        /// <summary>
+        /// Turns the lasso being drawn to the next of Window, Crossing and Fence, as Space does in AutoCAD 2021; a fence is the
+        /// line drawn, not closed back.
+        /// </summary>
+        /// <returns>Whether a lasso is being drawn.</returns>
+        internal bool CycleLasso()
+        {
+            if (_lasso == null)
+            {
+                return false;
+            }
+
+            _lassoKind = (CadLassoKind)(((int)LassoKindNow + 1) % 3);
+            SayLasso();
+            RequestRender();
+            InvalidateVisual();
+            return true;
+        }
+
+        private CadLassoKind LassoKindNow =>
+            _lassoKind ?? (CadPicking.SignedArea(_lasso) > 0.0 ? CadLassoKind.Crossing : CadLassoKind.Window);
+
+        // "Window Lasso  Press Spacebar to cycle options", as AutoCAD 2021 writes it.
+        private void SayLasso()
+        {
+            _lassoSaid = true;
+
+            if (Session != null)
+            {
+                Session.Write(LassoKindNow + " Lasso  Press Spacebar to cycle options");
+                HistoryWritten?.Invoke(this, EventArgs.Empty);
+            }
         }
 
         /// <summary>Arms selection cycling, as Shift+Space does in AutoCAD: each click at one place then takes the next object there.</summary>
@@ -7603,7 +7664,10 @@ namespace OpenCAD2D.Wpf
             dc.DrawGeometry(null, BoxPen(true), geometry);
         }
 
-        /// <summary>The lasso being drawn, closed back to its start: solid blue drawn clockwise, a window; dashed green the other way, a crossing.</summary>
+        /// <summary>
+        /// The lasso being drawn: a window, solid blue, or a crossing, dashed green, closed back to its start; a fence, the
+        /// dashed green line drawn.
+        /// </summary>
         private void DrawLasso(DrawingContext dc, CadView view, double scale)
         {
             if (_lasso.Count < 2)
@@ -7611,12 +7675,13 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            bool crossing = CadPicking.SignedArea(_lasso) > 0.0;
+            bool fence = LassoKindNow == CadLassoKind.Fence;
+            bool crossing = LassoKindNow != CadLassoKind.Window;
             var geometry = new StreamGeometry();
 
             using (StreamGeometryContext context = geometry.Open())
             {
-                context.BeginFigure(ToScreen(view, _lasso[0], scale), true, true);
+                context.BeginFigure(ToScreen(view, _lasso[0], scale), !fence, !fence);
 
                 for (int i = 1; i < _lasso.Count; i++)
                 {
@@ -7625,7 +7690,13 @@ namespace OpenCAD2D.Wpf
             }
 
             geometry.Freeze();
-            dc.DrawGeometry(crossing ? CrossingFill : WindowFill, BoxPen(crossing), geometry);
+            dc.DrawGeometry(
+                fence ? null
+                    : crossing ? CrossingFill
+                    : WindowFill,
+                BoxPen(crossing),
+                geometry
+            );
         }
 
         /// <summary>

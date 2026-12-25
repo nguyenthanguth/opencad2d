@@ -4,6 +4,38 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** PICKDRAG, as AutoCAD 2021: with 2 and the lasso off (PICKAUTO's 4) a box dragged is made as the button is let go
+and no longer stays open; with 1 a click on nothing no longer starts a box. PICKAUTO's 2 lets a box or a lasso start on an
+object with 2 as with 1.
+
+**FIXED.** With GRIPBLOCK 1, the clip corners of an image or an underlay inside a block move the block, as every grip inside
+it: dragging one reshaped the block's own clip boundary, or was refused. The clip arrow and a spline's method triangle of an
+object inside are no longer shown.
+
+**FIXED.** Faster where the same work was done over and over, with the same results: a window over 8,000 clipped references
+whose frames are not shown (XCLIPFRAME 0) took 328 ms and takes 7; GCE over a block of 600 open polylines under the cursor
+took 68 ms a snap and takes under 1; an apparent intersection of two objects at different heights drawn early among
+100,000 reads two places, not the whole list.
+
+**FIXED.** One object far from the rest no longer slows picking, hover, selection boxes and object snaps: with 100,000
+lines in a square 6,320 wide and one point at 1e9, 300 picks took 1,058 ms and now take under 1 ms, as without the point.
+
+**NEW.** Space while a lasso is drawn turns it to the next of Window, Crossing and Fence, as AutoCAD 2021, the command line
+saying which.
+
+**FIXED.** 'FILTER at a command's "Select objects:" filters each pick as it is made, not only when Enter ends it.
+
+**FIXED.** TAN or PER clicked at LINE's first point, or at a point of CIRCLE 2P or 3P, takes the object, as AutoCAD 2021's
+Deferred Tangent: a click gave the point under the cursor. At the second point it takes the common tangent or perpendicular.
+PLINE measures TAN and PER at its start from the last point.
+
+**FIXED.** A typed INT given one object and then another after " and" finds where they would cross run on.
+
+**FIXED.** OSOPTIONS 4 (Options, Ignore dimension extension lines) is obeyed: END takes no origin end of an extension line.
+
+**FIXED.** A wipeout is selected by its outline, as AutoCAD 2021: a click inside one took it, and so did a crossing box,
+fence or polygon wholly inside it.
+
 **FIXED.** A TrueType TEXT held by its bottom, and a TrueType or SHX TEXT justified Middle, are drawn where AutoCAD 2021
 draws them: the bottom of arial.ttf is its descent, 2.96 of a height of 10, below the baseline (the text was drawn that much
 low), and Middle is the middle of the ink of the words ("Hgpx" of arial.ttf has its baseline 3.53 below the point, "HHH" 5).

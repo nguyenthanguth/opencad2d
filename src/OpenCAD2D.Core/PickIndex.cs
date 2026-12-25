@@ -253,6 +253,9 @@ namespace OpenCAD2D
 
         // The places of the items of each handle, made the first time a window or a highlight asks; looked up only, never enumerated.
         private Dictionary<string, List<int>> _byHandle;
+
+        // The places of the hidden clip frames of each handle, made the first time they are asked; looked up only, never enumerated.
+        private Dictionary<string, List<int>> _hiddenFramesByHandle;
         private RunsByHandle _runs;
 
         /// <summary>Indexes a display list.</summary>
@@ -265,10 +268,11 @@ namespace OpenCAD2D
             _initialBounds = bounds;
             _slotCount = list.Count;
             _n = Math.Max(1, Math.Min(512, (int)Math.Sqrt(Math.Max(1, list.Count))));
-            _x0 = bounds.IsEmpty ? 0.0 : bounds.MinX;
-            _y0 = bounds.IsEmpty ? 0.0 : bounds.MinY;
-            _cellW = Math.Max(bounds.Width / _n, 1E-9);
-            _cellH = Math.Max(bounds.Height / _n, 1E-9);
+            DisplayBox grid = GridExtent(list, bounds);
+            _x0 = grid.IsEmpty ? 0.0 : grid.MinX;
+            _y0 = grid.IsEmpty ? 0.0 : grid.MinY;
+            _cellW = Math.Max(grid.Width / _n, 1E-9);
+            _cellH = Math.Max(grid.Height / _n, 1E-9);
             _cellStart = new int[_n * _n + 1];
 
             // Counted first and then filled, so that the cells take one array between them and none grows as it fills.
@@ -389,6 +393,87 @@ namespace OpenCAD2D
                 _rayLines[4 * k + 2] = ray.Dx;
                 _rayLines[4 * k + 3] = ray.Dy;
             }
+        }
+
+        /// <summary>
+        /// The box the cells part: the bounds of the list, but where they reach far past nearly all of its items, those
+        /// items' own box. One point at 1e9 beside 100,000 lines in a square 6,320 wide would else put every line in one
+        /// cell. An item or a box asked about outside the grid goes to its border cells (<see cref="ClampCell"/>), so the
+        /// extent changes what is looked at, never what is found. About a thousand items, evenly spaced in the list, say
+        /// where the items are; the hundredth of them furthest out on each side is left out.
+        /// </summary>
+        private static DisplayBox GridExtent(DisplayList2 list, DisplayBox bounds)
+        {
+            const int Sample = 1024;
+            IReadOnlyList<DisplayItem2> items = list.Items;
+
+            if (bounds.IsEmpty || items.Count < Sample)
+            {
+                return bounds;
+            }
+
+            int step = items.Count / Sample;
+            var minX = new List<double>(2 * Sample);
+            var minY = new List<double>(2 * Sample);
+            var maxX = new List<double>(2 * Sample);
+            var maxY = new List<double>(2 * Sample);
+
+            for (int i = 0; i < items.Count; i += step)
+            {
+                DisplayBox box = BinBox(items[i]);
+
+                if (box.IsEmpty || double.IsInfinity(box.Width) || double.IsInfinity(box.Height))
+                {
+                    continue;
+                }
+
+                minX.Add(box.MinX);
+                minY.Add(box.MinY);
+                maxX.Add(box.MaxX);
+                maxY.Add(box.MaxY);
+            }
+
+            int count = minX.Count;
+
+            if (count < 100)
+            {
+                return bounds;
+            }
+
+            minX.Sort();
+            minY.Sort();
+            maxX.Sort();
+            maxY.Sort();
+
+            int cut = count / 100;
+            double lowX = minX[cut];
+            double lowY = minY[cut];
+            double highX = maxX[count - 1 - cut];
+            double highY = maxY[count - 1 - cut];
+
+            // Items all in one row or column have no spread across it: the other spread stands in.
+            double spread = Math.Max(highX - lowX, highY - lowY);
+            double spanX = highX > lowX ? highX - lowX : spread;
+            double spanY = highY > lowY ? highY - lowY : spread;
+
+            double x0 = bounds.MinX;
+            double y0 = bounds.MinY;
+            double x1 = bounds.MaxX;
+            double y1 = bounds.MaxY;
+
+            if (spanX > 0.0 && bounds.Width > 8.0 * spanX)
+            {
+                x0 = Math.Max(x0, lowX - spanX / 20.0);
+                x1 = Math.Min(x1, highX + spanX / 20.0);
+            }
+
+            if (spanY > 0.0 && bounds.Height > 8.0 * spanY)
+            {
+                y0 = Math.Max(y0, lowY - spanY / 20.0);
+                y1 = Math.Min(y1, highY + spanY / 20.0);
+            }
+
+            return new DisplayBox(x0, y0, x1, y1);
         }
 
         /// <summary>The box used to bin and cull an item: its <see cref="DisplayItem2.VisibleBounds"/> when clipped, else <see cref="DisplayItem2.Bounds"/>.</summary>
@@ -591,6 +676,7 @@ namespace OpenCAD2D
             }
 
             _byHandle = null;
+            _hiddenFramesByHandle = null;
             _list = next;
             _totalEdits += ops;
             return true;
@@ -1117,6 +1203,7 @@ namespace OpenCAD2D
 
             _runs = null;
             _byHandle = null;
+            _hiddenFramesByHandle = null;
             _list = next;
             _totalEdits += ops;
             return true;
@@ -1598,23 +1685,46 @@ namespace OpenCAD2D
 
         private int HiddenFrameRun(string handle, bool last)
         {
+            List<int> frames = HiddenFramesOf(handle);
+            return frames.Count == 0 ? -1 : _list.HiddenClipFrameRun(frames[last ? frames.Count - 1 : 0]);
+        }
+
+        /// <summary>The places of the hidden clip frames (XCLIPFRAME 0) of an entity, ascending.</summary>
+        private List<int> HiddenFramesOf(string handle)
+        {
             int count = _list.HiddenClipFrameCount;
-            int found = -1;
 
-            for (int f = 0; f < count; f++)
+            if (count == 0)
             {
-                if (string.Equals(_list.HiddenClipFrameAt(f).Handle, handle, StringComparison.OrdinalIgnoreCase))
-                {
-                    found = _list.HiddenClipFrameRun(f);
-
-                    if (!last)
-                    {
-                        return found;
-                    }
-                }
+                return NoPlaces;
             }
 
-            return found;
+            if (_hiddenFramesByHandle == null)
+            {
+                var byHandle = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+
+                for (int f = 0; f < count; f++)
+                {
+                    string owner = _list.HiddenClipFrameAt(f).Handle;
+
+                    if (string.IsNullOrEmpty(owner))
+                    {
+                        continue;
+                    }
+
+                    if (!byHandle.TryGetValue(owner, out List<int> places))
+                    {
+                        places = new List<int>();
+                        byHandle.Add(owner, places);
+                    }
+
+                    places.Add(f);
+                }
+
+                _hiddenFramesByHandle = byHandle;
+            }
+
+            return _hiddenFramesByHandle.TryGetValue(handle, out List<int> frames) ? frames : NoPlaces;
         }
 
         /// <summary>Gets the entities drawn wholly inside a box, as a window selection takes them.</summary>
@@ -1708,14 +1818,9 @@ namespace OpenCAD2D
 
                 if (all && hiddenFrames > 0)
                 {
-                    for (int f = 0; f < hiddenFrames; f++)
+                    foreach (int f in HiddenFramesOf(handle))
                     {
                         DisplayPolyline2 frame = _list.HiddenClipFrameAt(f);
-
-                        if (!string.Equals(frame.Handle, handle, StringComparison.OrdinalIgnoreCase))
-                        {
-                            continue;
-                        }
 
                         if (frame.BlockClip != null)
                         {

@@ -604,6 +604,13 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            // Space while a lasso is drawn turns it to the next of Window, Crossing and Fence, and is no Enter.
+            if (e.Key == Key.Space && Modifiers == ModifierKeys.None && CanvasView.CycleLasso())
+            {
+                e.Handled = true;
+                return;
+            }
+
             // A key of the input pressed with the history holding the keyboard goes to the input, which the window then treats as
             // it does any key of the input.
             bool toInput = TakeHistoryKey(e);
@@ -2204,6 +2211,7 @@ namespace OpenCAD2D.Wpf
             // PICKDRAG 0 is a box clicked at its two corners: a press and drag draws no lasso. So is PICKAUTO's 4 off.
             CanvasView.LassoSelection =
                 settings.SavedWhole("PICKDRAG", 2) != 0 && (settings.SavedWhole("PICKAUTO", 5) & 4) != 0;
+            CanvasView.DragEndsBox = settings.SavedWhole("PICKDRAG", 2) == 2;
             CanvasView.ImpliedWindow = (settings.SavedWhole("PICKAUTO", 5) & 1) != 0;
             CanvasView.DragOnObject = (settings.SavedWhole("PICKAUTO", 5) & 2) != 0;
             CanvasView.DoubleClickEdit = settings.SavedWhole("DBLCLKEDIT", 1) != 0;

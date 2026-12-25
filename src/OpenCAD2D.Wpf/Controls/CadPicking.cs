@@ -5,6 +5,14 @@ using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Wpf
 {
+    /// <summary>What a lasso is made by Space, in the order it cycles.</summary>
+    internal enum CadLassoKind
+    {
+        Window,
+        Crossing,
+        Fence,
+    }
+
     /// <summary>
     /// What a click and a box do, as AutoCAD does with PICKADD on. With no command running: a click on an entity adds it,
     /// Shift+click adds or removes it, a click on nothing clears the selection; a box adds what it takes, and with Shift held
@@ -138,7 +146,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Gets the point a click at the cursor takes, snapped from the prompt's base point (perpendicular and tangent from
         /// <paramref name="drawnFrom"/> where it has none, <see cref="CadPrompt.SnapFrom"/>), the grid, ortho and polar along the
-        /// space's UCS; null where no snap is given.
+        /// space's UCS; null where no snap is given. With <paramref name="session"/>, TAN and PER take the object where the
+        /// prompt defers them (LINE's first point, CIRCLE 2P and 3P), as AutoCAD 2021's Deferred Tangent does.
         /// </summary>
         public static CadSnapResult Snap(
             CadDocument document,
@@ -147,7 +156,8 @@ namespace OpenCAD2D.Wpf
             GeoPoint2 cursor,
             double aperture,
             GeoPoint2? basePoint,
-            GeoPoint2? drawnFrom = null
+            GeoPoint2? drawnFrom = null,
+            CadCommandSession session = null
         )
         {
             if (snap == null)
@@ -155,13 +165,15 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
-            return WithSnapContext(document, space, snap, () =>
+            CadSnapResult result = WithSnapContext(document, space, snap, () =>
             {
                 CadSnapResult own = snap.Snap(document.GetPickIndex(space), cursor, aperture, basePoint, drawnFrom);
 
                 // On the paper, the model space a viewport shows is snapped to as well, where it lies nearer the cursor.
                 return CadViewportSnap.Through(document, space, snap, own, cursor, aperture, basePoint, drawnFrom);
             });
+            CadSnapModes modes = snap.Override ?? (snap.IsOn ? snap.Modes : CadSnapModes.None);
+            return session == null ? result : session.DeferredSnapAt(result, modes, cursor, aperture);
         }
 
         /// <summary>The cursor has rested at a point prompt: a point is acquired or let go for Extension, Parallel and tracking (<see cref="ObjectSnap.Acquire"/>).</summary>
@@ -197,6 +209,7 @@ namespace OpenCAD2D.Wpf
             snap.Document = document;
             snap.EntityOf = document.FindEntity;
             snap.IgnoreHatchObjects = (document.OsnapOptions & 1) != 0;
+            snap.IgnoreExtensionLines = (document.OsnapOptions & 4) != 0;
 
             try
             {
@@ -248,7 +261,8 @@ namespace OpenCAD2D.Wpf
                         cursor,
                         aperture,
                         session.Prompt.BasePoint,
-                        session.Prompt.SnapFrom
+                        session.Prompt.SnapFrom,
+                        session
                     );
 
                     // A click on the object an Extended Apparent Intersection offers picks it as the first of two, and takes no point.
@@ -330,13 +344,29 @@ namespace OpenCAD2D.Wpf
             CadSpace space,
             IReadOnlyList<GeoPoint2> ring,
             bool includeGroups
+        ) => LassoHandles(document, space, ring, includeGroups, null);
+
+        /// <summary>As the public one, the lasso made a window, a crossing or a fence; null for the way it winds.</summary>
+        internal static IReadOnlyList<string> LassoHandles(
+            CadDocument document,
+            CadSpace space,
+            IReadOnlyList<GeoPoint2> ring,
+            bool includeGroups,
+            CadLassoKind? kind
         )
         {
             PickIndex index = document.GetPickIndex(space);
             IReadOnlyList<string> found =
-                SignedArea(ring) > 0.0 ? index.CrossingPolygon(ring) : index.WindowPolygon(ring);
+                kind == CadLassoKind.Fence ? index.Fence(ring)
+                : kind == CadLassoKind.Crossing || (kind == null && SignedArea(ring) > 0.0)
+                    ? index.CrossingPolygon(ring)
+                : index.WindowPolygon(ring);
             return includeGroups ? document.WithGroups(found) : found;
         }
+
+        // Whether a lasso let go selects: a fence needs two points, a window or a crossing an area.
+        internal static bool TakesLasso(IReadOnlyList<GeoPoint2> ring, CadLassoKind? kind) =>
+            kind == CadLassoKind.Fence ? ring.Count >= 2 : IsLoop(ring);
 
         /// <summary>A window (left to right) or crossing (right to left) box dragged over the drawing.</summary>
         /// <returns>The handles the box took.</returns>
@@ -412,6 +442,16 @@ namespace OpenCAD2D.Wpf
             CadCommandSession session,
             IReadOnlyList<GeoPoint2> ring,
             bool shift
+        ) => LassoDone(document, space, session, ring, shift, null);
+
+        /// <summary>As the public one, the lasso made a window, a crossing or a fence; null for the way it winds.</summary>
+        internal static IReadOnlyList<string> LassoDone(
+            CadDocument document,
+            CadSpace space,
+            CadCommandSession session,
+            IReadOnlyList<GeoPoint2> ring,
+            bool shift,
+            CadLassoKind? kind
         )
         {
             bool running = session != null && session.IsRunning;
@@ -421,7 +461,7 @@ namespace OpenCAD2D.Wpf
                 return new string[0];
             }
 
-            IReadOnlyList<string> found = LassoHandles(document, space, ring, includeGroups: !running);
+            IReadOnlyList<string> found = LassoHandles(document, space, ring, includeGroups: !running, kind);
 
             if (running)
             {
