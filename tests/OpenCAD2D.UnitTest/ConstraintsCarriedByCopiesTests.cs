@@ -171,6 +171,88 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        // AutoCAD 2021's WBLOCK command writes the parameters the expressions read into the file beside the constraints.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void WblockOfObjectsOrOfABlock_BringsTheParametersTheExpressionsRead(bool byName)
+        {
+            CadDocument source = Constrained(out string line);
+            Run(Session(source), "-PARAMETERS", "New", "Wide", "7", "eXit");
+            Run(Session(source), "-PARAMETERS", "New", "Deep", "Wide*2", "eXit");
+            Run(Session(source), "-PARAMETERS", "New", "Unread", "3", "eXit");
+            Run(Session(source), "-PARAMETERS", "Edit", "d1", "Deep*4");
+            string file = File_("wblock-parameters");
+
+            try
+            {
+                if (byName)
+                {
+                    Run(Session(source), "-BLOCK", "B", P(0, 0), new[] { line }, Enter);
+                    Run(Session(source), "-WBLOCK", file, "B");
+                }
+                else
+                {
+                    Run(Session(source), "-WBLOCK", file, Enter, P(0, 0), new[] { line }, Enter);
+                }
+
+                CadDocument written = CadDocument.From(DxfDatabase.Open(file), "written.dxf");
+                CadConstraintSet set = Set(written, "*Model_Space");
+
+                Assert.Equal(
+                    "Deep=Wide*2;Wide=7;d1=Deep*4",
+                    string.Join(
+                        ";",
+                        set.Parameters.Select(p => p.Name + "=" + p.Expression).OrderBy(p => p, StringComparer.Ordinal)
+                    )
+                );
+                Assert.Equal(56.0, Assert.Single(written.ModelSpace.Block.OfType<DxfLine>()).Length, 6);
+
+                // A parameter set in the file written moves its line.
+                Run(Session(written), "-PARAMETERS", "Edit", "Wide", "9");
+                Assert.Equal(72.0, Assert.Single(written.ModelSpace.Block.OfType<DxfLine>()).Length, 6);
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
+        // AutoCAD 2021's XBIND of a block brings the block's constraints, its expressions and the parameters they read.
+        [Fact]
+        public void XbindOfABlock_BringsItsConstraintsAndParameters()
+        {
+            CadDocument source = Constrained(out string line);
+            Run(Session(source), "-PARAMETERS", "New", "Wide", "7", "eXit");
+            Run(Session(source), "-PARAMETERS", "Edit", "d1", "Wide*8");
+            Run(Session(source), "-BLOCK", "B", P(0, 0), new[] { line }, Enter);
+            string folder = Path.Combine(Path.GetTempPath(), "xbind-constraints-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                string file = Path.Combine(folder, "grid.dxf");
+                source.Database.Save(file);
+                CadDocument host = CadDocument.From(CadTemplate.CreateMetric(), Path.Combine(folder, "host.dxf"));
+                CadCommandSession session = Session(host);
+                Run(session, "-XREF", "A", file, P(0, 0), "1", "1", "0");
+
+                Run(session, "-XBIND", "B", "grid|B");
+
+                CadConstraintSet set = Set(host, "grid$0$B");
+                Assert.Single(set.Geometric);
+                Assert.Single(set.Dimensional);
+                Assert.Equal("Wide*8", set.Parameter("d1").Expression);
+                Assert.Equal(7.0, set.Parameter("Wide").Value, 9);
+                Assert.True(host.Undo());
+                Assert.False(host.Database.BlockTable.Has("grid$0$B"));
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
         [Fact]
         public void BsaveAs_CarriesTheConstraintsOfTheBlock()
         {
@@ -196,16 +278,17 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void EntmodToAnotherSpace_TakesTheConstraintsAlong()
+        public void EntmodToAnotherSpace_LeavesTheConstraintsAndTheirDimensionBehind()
         {
             CadDocument document = Constrained(out string line);
             CadCommandSession session = Session(document);
 
             Run(session, "(entmod (list (cons -1 (handent \"" + line + "\")) '(67 . 1) '(410 . \"Layout1\")))");
 
-            AssertCarried(document, document.Database.PaperSpace.Name, P(0, 0));
-            AssertNone(document);
-            Assert.DoesNotContain(document.ModelSpace.Block.OfType<DxfDimension>(), d => !d.IsErased);
+            // AutoCAD 2021 keeps the line's handle and leaves the dimension and the constraints in model space.
+            Assert.False(document.FindSpace(line).IsModel);
+            Assert.Single(document.ModelSpace.Block.OfType<DxfDimension>(), d => !d.IsErased);
+            Assert.DoesNotContain(document.Database.PaperSpace.OfType<DxfDimension>(), d => !d.IsErased);
         }
 
         [Fact]

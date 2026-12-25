@@ -1044,7 +1044,8 @@ namespace OpenCAD2D
             List<KeyValuePair<string, IReadOnlyList<DxfEntity>>> parts,
             Dictionary<string, string> styles,
             int disassociatedHatches,
-            int widePolylines = 0
+            int widePolylines = 0,
+            ICollection<DxfEntity> added = null
         )
         {
             var planned = new List<CadEditRecord>(parts.Count);
@@ -1074,7 +1075,7 @@ namespace OpenCAD2D
 
                     IReadOnlyList<DxfEntity> pieces = pair.Value;
                     CadConstraints.Exploding held = entity is DxfBlockReference reference
-                        ? CadConstraints.ReadExploded(s.Database, reference, ref pieces)
+                        ? CadConstraints.ReadExploded(s.Database, reference, ref pieces, added)
                         : null;
 
                     foreach (DxfEntity piece in pieces)

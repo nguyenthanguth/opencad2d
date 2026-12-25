@@ -50,6 +50,8 @@ namespace OpenCAD2D
         /// <param name="entities">The entities.</param>
         /// <param name="owner">The block they go into, of the drawing copied into.</param>
         /// <param name="move">What the caller moves the copies by afterwards; null where they stay.</param>
+        /// <param name="withParameters">Whether every parameter the expressions of the constraints read comes too, as AutoCAD's
+        /// WBLOCK command brings them: a line of d1=Wide*8 takes Wide into the file it is written to.</param>
         /// <param name="brought">What came along beside the copies, constraint dimensions among it, not yet moved.</param>
         /// <returns>The copies of what went.</returns>
         public static IReadOnlyList<DxfEntity> CloneLeavingOut(
@@ -57,6 +59,7 @@ namespace OpenCAD2D
             IReadOnlyList<DxfEntity> entities,
             DxfBlockTableRecord owner,
             GeoTransform3 move,
+            bool withParameters,
             out IReadOnlyList<DxfEntity> brought
         )
         {
@@ -67,7 +70,13 @@ namespace OpenCAD2D
 
             try
             {
-                IReadOnlyList<DxfEntity> copies = from.CloneWithConstraints(entities, owner, move, out brought);
+                IReadOnlyList<DxfEntity> copies = from.CloneWithConstraints(
+                    entities,
+                    owner,
+                    move,
+                    withParameters,
+                    out brought
+                );
                 done = true;
                 return copies;
             }

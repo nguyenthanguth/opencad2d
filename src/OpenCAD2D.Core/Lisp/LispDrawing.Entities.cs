@@ -1812,6 +1812,7 @@ namespace OpenCAD2D.Lisp
             }
 
             DefaultRadius(lisp, item.Type, changes);
+            TurnObliquing(item.Type, changes);
 
             List<KeyValuePair<int, object>> listedLines = null;
             Placement solid = null;
@@ -1890,7 +1891,6 @@ namespace OpenCAD2D.Lisp
             }
 
             CadSpace targetSpace = owner == null && !inBlock ? TargetSpaceOf(document, handle, given) : null;
-            string movedHandle = null;
             string failure = null;
             session.OpenLispStep();
             session.HoldLispStep();
@@ -1904,7 +1904,12 @@ namespace OpenCAD2D.Lisp
                         RedrawsUsersOfBlock = !string.IsNullOrEmpty(blockName),
                         KeepsNames = !CadBlockNaming.CanName(item.Type),
                     }
-                : targetSpace != null ? new CadEditRecord(CadEditRecordKind.Erased, handle)
+                : targetSpace != null
+                    ? new CadEditRecord(CadEditRecordKind.Erased, handle)
+                    {
+                        ReplacesObject = true,
+                        LeavesConstraints = true,
+                    }
                 : new CadEditRecord(CadEditRecordKind.Reshaped, owner?.Handle ?? handle);
             CadEditResult result = session.Apply(
                 "ENTMOD",
@@ -2016,47 +2021,9 @@ namespace OpenCAD2D.Lisp
 
                     if (targetSpace != null)
                     {
-                        DxfFile file = s.Database.File;
-                        string keptExtension = file.HoldsObjects ? file.ExtensionDictionaryOf(target.Item) : null;
-
-                        if (keptExtension != null)
-                        {
-                            file.SetExtensionDictionary(target.Item, null);
-                        }
-
-                        IReadOnlyList<DxfEntity> copies = s.Database.CloneWithConstraints(
-                            new[] { target },
-                            targetSpace.Block,
-                            null,
-                            out IReadOnlyList<DxfEntity> brought
-                        );
-
-                        if (copies.Count == 0 || string.IsNullOrEmpty(copies[0].Handle) || copies[0].IsErased)
-                        {
-                            if (keptExtension != null)
-                            {
-                                file.SetExtensionDictionary(target.Item, keptExtension);
-                            }
-
-                            failure = "The entity could not be moved to the target space.";
-                            return;
-                        }
-
-                        DxfEntity copy = copies[0];
-                        s.Added(targetSpace, copy);
-
-                        foreach (DxfEntity came in brought)
-                        {
-                            s.Added(targetSpace, came);
-                        }
-
-                        if (keptExtension != null)
-                        {
-                            GiveExtensionBack(copy.Item, target.Handle, keptExtension);
-                        }
-
-                        movedHandle = copy.Handle;
-                        target.Erase();
+                        // As AutoCAD 2021 does, the entity keeps its handle, and what is tied to it keeps its tie.
+                        targetSpace.Block.AssumeOwnershipOf(new[] { target });
+                        s.AddedAgain(targetSpace, target);
                     }
                 },
                 deferNotices: true
@@ -2065,11 +2032,6 @@ namespace OpenCAD2D.Lisp
             if (result.Succeeded && failure == null)
             {
                 session.DeferLispNotices(result.Notices);
-
-                if (movedHandle != null)
-                {
-                    state.Rename(handle, movedHandle);
-                }
 
                 return list;
             }
@@ -2139,7 +2101,8 @@ namespace OpenCAD2D.Lisp
         // by any list. Of an entity with a body of its own, and of a block's attribute and its definition, the marker
         // (100 . "AcDbEntity") alone is no list of the entity. With no marker an entity with a body of its own takes the groups
         // every entity has and xdata, not a transparency (440) nor any other group; a DIMENSION takes none of 41, 42, 44, 45,
-        // 71, 72 and 280.
+        // 71, 72 and 280, and none with a marker given twice. With no marker an entity of a kind that came after R12 takes no
+        // xdata beside groups of its own, and one of the older kinds no plot style (390) (console, 2026-12-25).
         private static bool RefusedByMarkers(string type, List<KeyValuePair<int, object>> given)
         {
             if (type == "VIEWPORT")
@@ -2151,6 +2114,11 @@ namespace OpenCAD2D.Lisp
 
             if (given.Exists(p => p.Key == 100))
             {
+                if (type == "DIMENSION" && HasRepeatedMarker(given))
+                {
+                    return true;
+                }
+
                 return (body || type is "ATTRIB" or "ATTDEF")
                     && given.TrueForAll(p =>
                         p.Key != 100
@@ -2158,11 +2126,41 @@ namespace OpenCAD2D.Lisp
                     );
             }
 
-            return body
-                ? !given.TrueForAll(p =>
+            if (body)
+            {
+                return !given.TrueForAll(p =>
                     p.Key != 440 && (p.Key == -3 || IsCommonGroup(p.Key) || IsOfEveryEntity(p.Key))
-                )
-                : type == "DIMENSION" && given.Exists(p => p.Key is 41 or 42 or 44 or 45 or 71 or 72 or 280);
+                );
+            }
+
+            if (NeedsEntityMarker(type))
+            {
+                return given.Exists(p => p.Key == -3)
+                    && !given.TrueForAll(p => p.Key == -3 || IsCommonGroup(p.Key) || IsOfEveryEntity(p.Key));
+            }
+
+            return given.Exists(p => p.Key == 390)
+                || (type == "DIMENSION" && given.Exists(p => p.Key is 41 or 42 or 44 or 45 or 71 or 72 or 280));
+        }
+
+        private static bool HasRepeatedMarker(List<KeyValuePair<int, object>> given)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            return given.Exists(p => p.Key == 100 && p.Value is string marker && !seen.Add(marker));
+        }
+
+        /// <summary>The obliquing angle (51) of a TEXT brought into one turn: 90 radians is 2.03541, -1 is 5.28319 (AutoCAD 2021).</summary>
+        private static void TurnObliquing(string type, List<KeyValuePair<int, object>> groups)
+        {
+            int at = type == "TEXT" ? groups.FindLastIndex(p => p.Key == 51) : -1;
+
+            if (at < 0 || !TryReal(groups[at].Value, out double angle))
+            {
+                return;
+            }
+
+            angle %= 2.0 * Math.PI;
+            groups[at] = LispEntityData.Pair(51, angle < 0.0 ? angle + 2.0 * Math.PI : angle);
         }
 
         private static bool HasBodyOfItsOwn(string type) =>
@@ -2373,6 +2371,36 @@ namespace OpenCAD2D.Lisp
             changes.RemoveAll(p => p.Key == 42);
             changes.Add(LispEntityData.Pair(42, end));
             return true;
+        }
+
+        /// <summary>A whole ellipse made with no normal or parameters has them as entget lists one drawn: 210 (0 0 1), 41 0 and 42 a turn (AutoCAD 2021).</summary>
+        private static void DefaultEllipse(string type, List<KeyValuePair<int, object>> groups)
+        {
+            if (type != "ELLIPSE")
+            {
+                return;
+            }
+
+            // Listed in AutoCAD's order: 210, 40, 41, 42.
+            var tail = new List<KeyValuePair<int, object>>(4);
+
+            foreach (int code in new[] { 210, 40, 41, 42 })
+            {
+                int at = groups.FindLastIndex(p => p.Key == code);
+
+                if (at >= 0)
+                {
+                    tail.Add(groups[at]);
+                }
+                else if (code != 40)
+                {
+                    object value = code == 210 ? new[] { 0.0, 0.0, 1.0 } : (object)(code == 41 ? 0.0 : 2.0 * Math.PI);
+                    tail.Add(LispEntityData.Pair(code, value));
+                }
+            }
+
+            groups.RemoveAll(p => p.Key == 210 || (p.Key >= 40 && p.Key <= 42));
+            groups.AddRange(tail);
         }
 
         private static double RealGroupOf(List<KeyValuePair<int, object>> groups, int code, double fallback)
@@ -3022,6 +3050,8 @@ namespace OpenCAD2D.Lisp
             TakeLinetypeAndColour(session.Document.Database, groups);
 
             DefaultRadius(lisp, type, groups);
+            DefaultEllipse(type, groups);
+            TurnObliquing(type, groups);
             DefaultInsertScales(lisp, type, groups);
             List<KeyValuePair<int, string>> lineGroups =
                 lines == null ? null : LineGroups(session.Document, type, groups, lines);

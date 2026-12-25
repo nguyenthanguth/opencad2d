@@ -163,6 +163,8 @@ namespace OpenCAD2D
             if (
                 EditorBlock(document) is DxfBlockTableRecord open
                 && UserOf(open, name) != null
+                // Another case of its own name takes no name it did not have.
+                && !string.Equals(name, newName, StringComparison.OrdinalIgnoreCase)
                 && TakenByAttribute(open, newName)
             )
             {

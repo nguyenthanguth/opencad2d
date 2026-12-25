@@ -487,6 +487,16 @@ namespace OpenCAD2D.Wpf.UnitTest
                     model.ShortcutMenu().First(m => m.Header == "Background Fill…").Command.Execute(null);
                     Assert.Equal("Color 8", model.TableCell.Fill.Name);
 
+                    // A true colour is shown as its parts, in the list of the box.
+                    Assert.True(
+                        CadTableEditor
+                            .SetBackground(model.Document, handle, model.TableCell.Range, DxfColor.FromRgb(10, 20, 30))
+                            .Succeeded
+                    );
+                    model.TableCell.Refresh();
+                    Assert.Equal("10,20,30", model.TableCell.Fill.Name);
+                    Assert.Contains(model.TableCell.Fill, model.TableCell.FillChoices);
+
                     // Merge › By Row on A3:B4 merges each row, one undo step for both.
                     Assert.True(model.TableCellKey("Down", true));
                     Assert.Equal("A3:B4", model.TableCell.CellName);

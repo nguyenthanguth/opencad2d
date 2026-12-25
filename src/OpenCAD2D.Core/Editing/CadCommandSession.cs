@@ -3650,9 +3650,11 @@ namespace OpenCAD2D
 
             JoinTypedFormsToCommand();
 
-            // Any completed command other than U/UNDO/REDO/MREDO clears pending redo, as AutoCAD 2021 does (ID, DIST, REGEN, ZOOM P).
+            // Any completed command other than U/UNDO/REDO/MREDO clears pending redo, as AutoCAD 2021 does (ID, DIST, REGEN, ZOOM P);
+            // one refused as it started (CHSPACE on the Model tab) was not run, and REDO still brings back what U took.
             if (
                 outcome == CadCommandOutcome.Completed
+                && !_startRefused
                 && Current != null
                 && !ReferenceEquals(Current, _lispCommand)
                 // The implied window of the Command prompt is a selection, not a command: it leaves what REDO would bring back.

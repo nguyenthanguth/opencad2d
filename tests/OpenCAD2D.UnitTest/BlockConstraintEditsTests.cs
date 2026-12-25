@@ -350,6 +350,26 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AUserParameter_BesideAnAttributeOfItsName_IsRenamedInCaseAlone()
+        {
+            CadCommandSession session = Plate(out CadDocument document);
+            Run(session, "-PARAMETERS", "New", "Mark", "10");
+            Block(document)
+                .AppendEntity(
+                    new DxfAttributeDefinition
+                    {
+                        Tag = "MARK",
+                        Prompt = "p",
+                        TextString = "A",
+                    }
+                );
+
+            Run(session, "-PARAMETERS", "Rename", "Mark", "MARK");
+
+            Assert.Equal("MARK", Assert.Single(Block(document).UserParameters).Name);
+        }
+
+        [Fact]
         public void AUserParameter_TakesNoNameAnAttributeHas()
         {
             CadCommandSession session = Plate(out CadDocument document);

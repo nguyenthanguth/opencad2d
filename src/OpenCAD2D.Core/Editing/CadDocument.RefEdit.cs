@@ -2072,6 +2072,15 @@ namespace OpenCAD2D
                         }
                     }
 
+                    // A table scaled back where it stands keeps no words of the scale it was opened at.
+                    foreach (KeyValuePair<string, DxfEntity> pair in CopiesOf(pairs, originals, hostEntities, copies))
+                    {
+                        if (originals[pair.Key] is DxfTable was && pair.Value is DxfTable now)
+                        {
+                            CadTableEditor.UnscaleStyledWords(was, now, inverse);
+                        }
+                    }
+
                     notes.AddRange(hostEntities.Count == 0 ? Array.Empty<string>() : file.CopyWarnings);
                     CadArrays.FollowCopies(file, copies);
                     GiveOwnNames(file, copies.Concat(brought).ToList(), before);
@@ -3293,10 +3302,12 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The names of the blocks redefined since the drawing was opened: the hatches of their references read their loops
-        /// anew when a reference is next modified.
+        /// The names of the blocks redefined since the drawing was opened, each with how many redefinitions of it stand (UNDO
+        /// takes one back, REDO puts it again): the hatches of their references read their loops anew when a reference is next
+        /// modified.
         /// </summary>
-        internal HashSet<string> RedefinedBlocks { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        internal Dictionary<string, int> RedefinedBlocks { get; } =
+            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// The block a reference in place edits: the one the INSERT places, or for one that places a *U block of a dynamic

@@ -1574,9 +1574,18 @@ namespace OpenCAD2D
                 }
             }
 
+            // A margin scaling wrote and scaling back left at what the table showed, as of a table scaled where it stands.
+            bool MarginAsStyled(DxfTableStyleOverride held) =>
+                held == DxfTableStyleOverride.HorizontalCellMargin
+                    && Math.Abs(back.HorizontalCellMargin - original.HorizontalCellMargin)
+                        <= 1E-9 * original.HorizontalCellMargin
+                || held == DxfTableStyleOverride.VerticalCellMargin
+                    && Math.Abs(back.VerticalCellMargin - original.VerticalCellMargin)
+                        <= 1E-9 * original.VerticalCellMargin;
+
             if (
                 original.TableStyleOverrides().All(LeftOut)
-                && back.TableStyleOverrides().All(o => LeftOut(o) || RowHeightOfAKind(o))
+                && back.TableStyleOverrides().All(o => LeftOut(o) || RowHeightOfAKind(o) || MarginAsStyled(o))
                 && back.TableStyleOverrides().Any(RowHeightOfAKind)
             )
             {

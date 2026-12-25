@@ -101,7 +101,8 @@ namespace OpenCAD2D
         private static void AddItems(
             DxfBlockTableRecord block,
             DxfBlockTableRecord source,
-            IReadOnlyList<CadArrayItem> items
+            IReadOnlyList<CadArrayItem> items,
+            IReadOnlyDictionary<CadArrayItem, DxfBlockReference> moved = null
         )
         {
             foreach (CadArrayItem item in items)
@@ -113,6 +114,17 @@ namespace OpenCAD2D
                 }
 
                 DxfBlockTableRecord itemSource = item.ReplacementBlock ?? source;
+
+                if (moved != null && moved.TryGetValue(item, out DxfBlockReference drawn))
+                {
+                    var kept = (DxfBlockReference)drawn.GetTransformedCopy(GeoTransform3.Identity);
+                    CadOwnerTag.Remove(kept);
+                    kept.BlockTableRecord = itemSource;
+                    block.AppendEntity(kept);
+                    item.Handle = kept.Handle;
+                    continue;
+                }
+
                 var one = new DxfBlockReference(GeoPoint3.Origin, itemSource)
                 {
                     Color = DxfColor.ByBlock,
@@ -175,26 +187,30 @@ namespace OpenCAD2D
                 }
             }
 
-            for (int i = 0; i < count; i++)
+            // The lists of the networks are written once for all the copies.
+            using (CadCenterMarks.Gather(database.File))
             {
-                if (
-                    originals[i] is DxfBlockReference original
-                    && copies[i] is DxfBlockReference copy
-                    && copy.IsResident
-                    && Find(database, original, false) is Record record
-                )
+                for (int i = 0; i < count; i++)
                 {
-                    DxfCurve path = null;
-
                     if (
-                        record.PathHandle != null
-                        && Rigid(copy.BlockTransform * original.BlockTransform.Inverse(Tolerance.Default), out _)
+                        originals[i] is DxfBlockReference original
+                        && copies[i] is DxfBlockReference copy
+                        && copy.IsResident
+                        && Find(database, original, false) is Record record
                     )
                     {
-                        paths.TryGetValue(record.PathHandle, out path);
-                    }
+                        DxfCurve path = null;
 
-                    Reassociate(database, space, original, copy, path);
+                        if (
+                            record.PathHandle != null
+                            && Rigid(copy.BlockTransform * original.BlockTransform.Inverse(Tolerance.Default), out _)
+                        )
+                        {
+                            paths.TryGetValue(record.PathHandle, out path);
+                        }
+
+                        Reassociate(database, space, original, copy, path);
+                    }
                 }
             }
         }
@@ -254,7 +270,7 @@ namespace OpenCAD2D
         {
             Record record = Find(database, original);
             List<CadArrayItem> items = null;
-            CadAssocArray array = record == null ? null : ReadArray(database, record, out items);
+            CadAssocArray array = record == null ? null : ReadArray(database, record, out items, keepMoved: true);
 
             if (array == null)
             {
@@ -281,6 +297,22 @@ namespace OpenCAD2D
                 item.ReplacementBlock = clonedRep;
             }
 
+            // An item moved by itself is drawn where the original draws it, not at its place.
+            var moved = new Dictionary<CadArrayItem, DxfBlockReference>();
+
+            foreach (CadArrayItem item in items.Where(i => i.Own != null && !i.Erased))
+            {
+                if (
+                    original
+                        .BlockTableRecord.OfType<DxfBlockReference>()
+                        .FirstOrDefault(r => string.Equals(r.Handle, item.Handle, StringComparison.OrdinalIgnoreCase))
+                    is DxfBlockReference drawn
+                )
+                {
+                    moved[item] = drawn;
+                }
+            }
+
             var block = new DxfBlockTableRecord
             {
                 Name = "*U",
@@ -288,7 +320,7 @@ namespace OpenCAD2D
                 BlockScaling = DxfBlockScaling.Uniform,
             };
             database.BlockTable.AddAnonymous(block);
-            AddItems(block, source, items);
+            AddItems(block, source, items, moved);
             copy.BlockTableRecord = block;
 
             if (array.Kind == CadArrayKind.Path)
@@ -364,67 +396,71 @@ namespace OpenCAD2D
 
             bool indexed = false;
 
-            foreach (string handle in handles)
+            // The lists of the networks are written once for all the copies.
+            using (CadCenterMarks.Gather(database.File))
             {
-                if (
-                    !copies.TryGetValue(handle, out DxfEntity made)
-                    || !(made is DxfBlockReference insert)
-                    || !(s.Document.FindEntity(handle) is DxfBlockReference original)
-                    || !(Find(database, original, false) is Record source)
-                    || source.PathHandle == null
-                    || !copies.TryGetValue(source.PathHandle, out DxfEntity path)
-                    || !(path is DxfCurve curve)
-                )
+                foreach (string handle in handles)
                 {
-                    continue;
-                }
+                    if (
+                        !copies.TryGetValue(handle, out DxfEntity made)
+                        || !(made is DxfBlockReference insert)
+                        || !(s.Document.FindEntity(handle) is DxfBlockReference original)
+                        || !(Find(database, original, false) is Record source)
+                        || source.PathHandle == null
+                        || !copies.TryGetValue(source.PathHandle, out DxfEntity path)
+                        || !(path is DxfCurve curve)
+                    )
+                    {
+                        continue;
+                    }
 
-                // The copies are not in the index of handles yet.
-                if (!indexed)
-                {
-                    s.Document.InvalidateHandles();
-                    indexed = true;
-                }
+                    // The copies are not in the index of handles yet.
+                    if (!indexed)
+                    {
+                        s.Document.InvalidateHandles();
+                        indexed = true;
+                    }
 
-                Record record = Find(database, insert);
-                List<CadArrayItem> items = null;
-                CadAssocArray array = record == null ? null : ReadArray(database, record, out items);
+                    Record record = Find(database, insert);
+                    List<CadArrayItem> items = null;
+                    CadAssocArray array = record == null ? null : ReadArray(database, record, out items);
 
-                if (array == null)
-                {
-                    continue;
-                }
+                    if (array == null)
+                    {
+                        continue;
+                    }
 
-                if (!rigid)
-                {
-                    // Tied as it lay before the scaling, which the library then gives the array.
-                    array.PathUnlinked = false;
-                    array.PathEntity = curve;
-                    array.PathBefore = (DxfCurve)s.Document.FindEntity(source.PathHandle);
-                    Rewrite(database, record, array, insert, items);
-                    continue;
-                }
+                    if (!rigid)
+                    {
+                        // Tied as it lay before the scaling, which the library then gives the array.
+                        array.PathUnlinked = false;
+                        array.PathEntity = curve;
+                        array.PathBefore = (DxfCurve)s.Document.FindEntity(source.PathHandle);
+                        Rewrite(database, record, array, insert, items);
+                        continue;
+                    }
 
-                if (turned)
-                {
+                    if (turned)
+                    {
+                        TieTo(array, curve, insert);
+                        Rewrite(database, record, array, insert, items);
+                        continue;
+                    }
+
+                    insert.BlockTransform = StoredTransform(source);
                     TieTo(array, curve, insert);
-                    Rewrite(database, record, array, insert, items);
-                    continue;
+                    array.PathLength = CurveLength(array.Path);
+
+                    double turn = array.SourceTurn();
+
+                    if (!array.Align && array.Tangent == CadPathTangent.Path && items.Count > 0)
+                    {
+                        GeoTransform3 m = items[0].Matrix;
+                        turn = -Math.Atan2(m[1, 0], m[0, 0]);
+                    }
+
+                    Rebuild(s.Document, record, array, insert, turn);
                 }
-
-                insert.BlockTransform = StoredTransform(source);
-                TieTo(array, curve, insert);
-                array.PathLength = CurveLength(array.Path);
-
-                double turn = array.SourceTurn();
-
-                if (!array.Align && array.Tangent == CadPathTangent.Path && items.Count > 0)
-                {
-                    GeoTransform3 m = items[0].Matrix;
-                    turn = -Math.Atan2(m[1, 0], m[0, 0]);
-                }
-
-                Rebuild(s.Document, record, array, insert, turn);
             }
 
             if (!rigid)
@@ -713,12 +749,15 @@ namespace OpenCAD2D
         /// them. Null where the INSERT is no array, or its parameters are not ones this reads (a kind it does not know).
         /// When <paramref name="readItems"/> is false, rectangular and polar arrays skip reading individual item records
         /// (O(1) parameter read) and path arrays read only the handful of items needed to place path parameter grips.
+        /// An item moved by itself makes the array null unless <paramref name="keepMoved"/> is set, as it is to copy the array:
+        /// what edits an array writes its items from their places and would put the item back.
         /// </summary>
         internal static CadAssocArray ReadArray(
             DxfDatabase database,
             Record record,
             out List<CadArrayItem> items,
-            bool readItems = true
+            bool readItems = true,
+            bool keepMoved = false
         )
         {
             items = new List<CadArrayItem>();
@@ -798,10 +837,11 @@ namespace OpenCAD2D
                     // The second bit says that the INSERT was turned or mirrored with the path.
                     array.FromEnd = ((int)Math.Round(Number("PathDirection", 1.0)) & 1) == 0;
 
+                    // Looked up among the entities only: TryGetObject, not finding an erased path there, indexes the whole drawing
+                    // again after every edit.
                     DxfCurve path =
                         record.PathHandle != null
-                        && database.TryGetObject(record.PathHandle, out DxfDBObject foundPath)
-                        && foundPath is DxfCurve foundCurve
+                        && database.EntityByHandle(record.PathHandle) is DxfCurve foundCurve
                         && !foundCurve.IsErased
                             ? foundCurve
                             : null;
@@ -917,11 +957,11 @@ namespace OpenCAD2D
                 }
 
                 int flags = WholeAt(groups, i + 5);
-                const int KnownItemFlags = 1 | 4 | 8 | 16;
+                int knownFlags = 1 | 4 | 8 | 16 | (keepMoved ? 2 : 0);
 
-                if (readItems && ((flags & 8) == 0 || (flags & ~KnownItemFlags) != 0))
+                if (readItems && ((flags & 8) == 0 || (flags & ~knownFlags) != 0))
                 {
-                    // An item AutoCAD changed in a way not read here (such as bit 2, an item moved or transformed on its own): refuse rather than silently dropping the override.
+                    // An item moved by itself (bit 2) where the array is edited, or one changed in a way not read here: refuse rather than silently dropping the override.
                     return null;
                 }
 
@@ -953,6 +993,18 @@ namespace OpenCAD2D
                 }
 
                 item.Matrix = new GeoTransform3(m);
+
+                if ((flags & 2) != 0)
+                {
+                    var own = new List<double>(16);
+
+                    while (own.Count < 16 && k < groups.Count && groups[k].TypeCode == 40)
+                    {
+                        own.Add(RealAt(groups, k++));
+                    }
+
+                    item.Own = own.ToArray();
+                }
 
                 if (k < groups.Count && groups[k].TypeCode == 330)
                 {
@@ -1403,7 +1455,7 @@ namespace OpenCAD2D
                 file.RemoveRecord(record.Action);
             }
 
-            if (network != null && !network.IsRemoved && CadCenterMarks.ActionsOf(network).Count == 0)
+            if (network != null && !network.IsRemoved && CadCenterMarks.Listed(network) == 0)
             {
                 CadCenterMarks.ReleaseNetwork(database, file, network);
             }
@@ -1938,6 +1990,11 @@ namespace OpenCAD2D
                             moved.Add(record.Handle);
                             changed.Add(record.Handle);
                             break;
+                        case CadEditRecordKind.Erased when record.ReplacesObject:
+                            // CHSPACE and entmod move it to another space under its handle: moved, not erased.
+                            moved.Add(record.Handle);
+                            changed.Add(record.Handle);
+                            break;
                         case CadEditRecordKind.Erased:
                             erased.Add(record.Handle);
                             break;
@@ -1978,73 +2035,83 @@ namespace OpenCAD2D
                 }
             }
 
-            foreach (Record record in records2.Values)
+            // The lists of the networks are written once for all the arrays.
+            using (CadCenterMarks.Gather(file))
             {
-                string space = document.FindSpace(record.InsertHandle)?.Name;
-
-                if (erased.Contains(record.InsertHandle))
+                foreach (Record record in records2.Values)
                 {
-                    Release(document, record);
-                    continue;
-                }
+                    string space = document.FindSpace(record.InsertHandle)?.Name;
 
-                if (record.PathHandle != null && erased.Contains(record.PathHandle))
-                {
-                    KeepCurve(document, record);
-                    continue;
-                }
+                    if (erased.Contains(record.InsertHandle))
+                    {
+                        Release(document, record);
+                        continue;
+                    }
 
-                if (!(document.FindEntity(record.InsertHandle) is DxfBlockReference insert))
-                {
-                    continue;
-                }
+                    if (record.PathHandle != null && erased.Contains(record.PathHandle))
+                    {
+                        KeepCurve(document, record);
+                        continue;
+                    }
 
-                // A path the constraints brought back after the array was kept with it is followed as any other.
-                if (
-                    kept != null
-                    && kept.Contains(insert.Handle)
-                    && (
-                        record.PathHandle == null
-                        || WentWith(record, document.FindEntity(record.PathHandle) as DxfCurve, GeoTransform3.Identity)
+                    if (!(document.FindEntity(record.InsertHandle) is DxfBlockReference insert))
+                    {
+                        continue;
+                    }
+
+                    // A path the constraints brought back after the array was kept with it is followed as any other.
+                    if (
+                        kept != null
+                        && kept.Contains(insert.Handle)
+                        && (
+                            record.PathHandle == null
+                            || WentWith(
+                                record,
+                                document.FindEntity(record.PathHandle) as DxfCurve,
+                                GeoTransform3.Identity
+                            )
+                        )
                     )
-                )
-                {
-                    // Its items may have moved in their block, and not the INSERT.
-                    followed.Add(new CadEditRecord(CadEditRecordKind.Reshaped, insert.Handle) { Space = space });
-                    continue;
-                }
+                    {
+                        // Its items may have moved in their block, and not the INSERT.
+                        followed.Add(new CadEditRecord(CadEditRecordKind.Reshaped, insert.Handle) { Space = space });
+                        continue;
+                    }
 
-                bool pathMoved = record.PathHandle != null && moved.Contains(record.PathHandle);
+                    bool pathMoved = record.PathHandle != null && moved.Contains(record.PathHandle);
 
-                if (
-                    record.PathHandle != null
-                    && moved.Contains(record.InsertHandle)
-                    && !(pathMoved && OnlyMoved(document, record))
-                )
-                {
-                    FollowInsert(document.Database, record, insert);
-                    continue;
-                }
+                    if (
+                        record.PathHandle != null
+                        && moved.Contains(record.InsertHandle)
+                        && !(pathMoved && OnlyMoved(document, record))
+                    )
+                    {
+                        FollowInsert(document.Database, record, insert);
+                        continue;
+                    }
 
-                if (pathMoved)
-                {
-                    // Moved with its path, the INSERT goes back to the transformation its items are written from.
+                    if (pathMoved)
+                    {
+                        // Moved with its path, the INSERT goes back to the transformation its items are written from.
+                        if (moved.Contains(record.InsertHandle))
+                        {
+                            insert.BlockTransform = StoredTransform(record);
+                        }
+
+                        if (FollowPath(document, record, insert))
+                        {
+                            followed.Add(
+                                new CadEditRecord(CadEditRecordKind.Reshaped, insert.Handle) { Space = space }
+                            );
+                        }
+
+                        continue;
+                    }
+
                     if (moved.Contains(record.InsertHandle))
                     {
-                        insert.BlockTransform = StoredTransform(record);
+                        KeepTransform(file, record, insert);
                     }
-
-                    if (FollowPath(document, record, insert))
-                    {
-                        followed.Add(new CadEditRecord(CadEditRecordKind.Reshaped, insert.Handle) { Space = space });
-                    }
-
-                    continue;
-                }
-
-                if (moved.Contains(record.InsertHandle))
-                {
-                    KeepTransform(file, record, insert);
                 }
             }
 

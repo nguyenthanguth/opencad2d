@@ -565,7 +565,7 @@ namespace OpenCAD2D
                 // said, the rest pasted.
                 using (CadDefinitionWords.Measuring(c.Document, c.Database, held))
                 {
-                    copies = CadBodies.CloneLeavingOut(fragment, held, c.Space.Block, transform, out brought);
+                    copies = CadBodies.CloneLeavingOut(fragment, held, c.Space.Block, transform, false, out brought);
                     notPasted = s.Database.CopyWarnings;
                 }
 

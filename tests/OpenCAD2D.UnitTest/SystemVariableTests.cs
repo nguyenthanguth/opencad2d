@@ -496,6 +496,7 @@ namespace OpenCAD2D.UnitTest
                     "MAXSORT",
                     "MEASUREMENT",
                     "MENUECHO",
+                    "MILLISECS",
                     "MIRRHATCH",
                     "MIRRTEXT",
                     "MLEADERSCALE",

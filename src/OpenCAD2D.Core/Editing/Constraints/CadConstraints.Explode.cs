@@ -36,10 +36,12 @@ namespace OpenCAD2D
         /// <param name="database">The drawing.</param>
         /// <param name="insert">The reference, not yet erased.</param>
         /// <param name="pieces">What the explode makes of it.</param>
+        /// <param name="added">The pieces that are no object of the block, as the texts BURST makes of attributes; null for none.</param>
         internal static Exploding ReadExploded(
             DxfDatabase database,
             DxfBlockReference insert,
-            ref IReadOnlyList<DxfEntity> pieces
+            ref IReadOnlyList<DxfEntity> pieces,
+            ICollection<DxfEntity> added = null
         )
         {
             DxfBlockTableRecord block = insert.BlockTableRecord;
@@ -64,11 +66,18 @@ namespace OpenCAD2D
             }
 
             Func<DxfEntity, bool> kept = CadConstructionGeometry.KeptByExploding(insert);
-            List<DxfEntity> definitions = block.Where(e => !e.IsErased && kept(e)).ToList();
+
+            // Attribute definitions hold no constraint, and BURST makes a text of one or nothing: both lists are read without them.
+            List<DxfEntity> definitions = block
+                .Where(e => !e.IsErased && kept(e) && !(e is DxfAttributeDefinition))
+                .ToList();
+            List<DxfEntity> of = pieces
+                .Where(p => !(p is DxfAttributeDefinition) && added?.Contains(p) != true)
+                .ToList();
 
             if (
-                definitions.Count != pieces.Count
-                || definitions.Zip(pieces, (d, p) => d.GetType() != p.GetType()).Any(differs => differs)
+                definitions.Count != of.Count
+                || definitions.Zip(of, (d, p) => d.GetType() != p.GetType()).Any(differs => differs)
             )
             {
                 return null;
@@ -80,7 +89,7 @@ namespace OpenCAD2D
             for (int i = 0; i < definitions.Count; i++)
             {
                 own[definitions[i].Handle] = definitions[i];
-                made[definitions[i].Handle] = pieces[i];
+                made[definitions[i].Handle] = of[i];
             }
 
             CadConstraintSet set = CadConstraintStore.Read(database, block, h =>

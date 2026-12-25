@@ -4,6 +4,59 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** `entmod` answers `nil` as AutoCAD 2021 does to a list without its subclass markers that carries xdata beside
+groups of its own (SPLINE, LWPOLYLINE, MTEXT and the other kinds after R12), to a plot style (390) so given on the older
+kinds, and to a DIMENSION list with a marker twice; a TEXT's obliquing is brought into one turn by `entmake` and `entmod`.
+
+**FIXED.** The Modify Table Style dialog and the Table Cell tab show a colour that is not in their list, a true colour as
+`10,20,30` or an index as `Color 42`, where the box was blank or showed another colour.
+
+**NEW.** `(getvar "MILLISECS")`, the milliseconds since Windows started, as AutoCAD 2021.
+
+**FIXED.** `entget` of a whole ellipse made by `entmake` lists its normal and parameters (210, 41, 42), as AutoCAD 2021.
+
+**FIXED.** The MCP `undo` tool and the Remote `Undo` call (Python's too) stop at the start of a group that UNDO BEgin left
+open, as U and AutoCAD 2021 do: they took back what stood before it.
+
+**FIXED.** A command refused as it starts (`** Command not allowed in Model Tab **`) leaves REDO able to bring back what U
+took, as AutoCAD 2021: it forgot it.
+
+**FIXED.** A dimensional constraint takes a distance of 0 (a line becomes a point) and a radius or diameter below 0 (-5 is 5)
+as AutoCAD 2021, where they were refused, and a parameter renamed only in case (`MARK` to `Mark`) is renamed beside an
+attribute of its name.
+
+**FIXED.** `entmod` of group 67 keeps the entity's handle, as AutoCAD 2021: dimensions, arrays and paths stay tied to it
+(it got a new handle), and the constraints and their dimensions stay in the first space.
+
+**FIXED.** CHSPACE scales associative arrays as SCALE does and unties a dimension parted from what it measures (`Dimension
+disassociated.`), and -ARRAY ties the copy of a dimension to the copies of what it measures, as AutoCAD 2021.
+
+**FIXED.** COPY of an associative array with an item moved on its own makes an array with the item moved (it made a plain
+block reference), and UNDO of a redefined block no longer leaves its hatches read anew on the next move.
+
+**FIXED.** Two columns named Width and one named `Width (2)` of a block properties table each keep their own default.
+
+**CHANGED.** The Property Lookup Table of 200 rows opens in 0.33 s instead of 0.70 s after the first time.
+
+**FIXED.** REFEDIT of an external reference inserted scaled saves a table of its file with the cells and margins it had:
+opened at a scale of 2 it was written with text heights, row heights and margins of its own.
+
+**CHANGED.** COPY and ERASE of thousands of associative arrays are many times faster: with 4,000 arrays COPY took 21 s and
+takes 3 s (path arrays copied with their paths, 107 s and 26 s), and ERASE of their paths 37 s and 2 s.
+
+**FIXED.** BURST brings a block's constraints into the drawing as EXPLODE does, also where the block has attributes, and
+XBIND brings the constraints of the blocks it binds with their parameters, as AutoCAD 2021's XBIND.
+
+**CHANGED.** A change of LUNITS, LUPREC, AUNITS or AUPREC writes the words of the constraint dimensions again
+(`d1=50.5000` becomes `d1=50.50` with LUPREC 2), as AutoCAD 2021. DIMZIN alone rewrites nothing until then, as there.
+
+**FIXED.** WBLOCK and -WBLOCK write the parameters the constraints' expressions read into the file, as AutoCAD 2021: with
+d1 = Wide*8 the file has Wide. It had the value alone (d1 = 56).
+
+**FIXED.** CENTERMARK and CENTERLINE in a drawing of R2010 write their associative edges as AutoCAD 2021 reads them; a
+DXF saved with center marks in it was discarded on opening (`Premature end of object`). A drawing of R2010 saved with
+those edges, or with an array along an arc or an ellipse written by an older version, is put right when it is opened.
+
 **NEW.** BCPARAMETER and -BCPARAMETER convert dimensional constraints into constraint parameters (`Select dimensional
 constraints to convert:`), with their names, values and one grip, and take the middle of an arc and the middle or the
 centre of a polyline's segment as points.
