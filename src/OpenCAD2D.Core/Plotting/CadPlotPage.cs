@@ -303,7 +303,8 @@ namespace OpenCAD2D
         )
         {
             isBlank = false;
-            DisplayBox extents = document.GetDisplay(space).ExtentsBounds;
+            // With the objects of layers that are off, as AutoCAD's EXTMIN and EXTMAX hold them.
+            DisplayBox extents = CadZoom.ObjectsExtents(document, space);
 
             switch (settings.Area)
             {

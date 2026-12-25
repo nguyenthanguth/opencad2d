@@ -3576,7 +3576,7 @@ namespace OpenCAD2D
 
             // The viewport shows all of model space, as AutoCAD's MVIEW zooms a new viewport to the extents (or to
             // LIMMIN..LIMMAX when model space is empty), unless an explicit view (NEw/NAmed) was supplied.
-            DisplayBox model = c.Document.GetDisplay(c.Document.ModelSpace).Bounds;
+            DisplayBox model = c.Document.GetDisplay(c.Document.ModelSpace).ExtentsBounds;
 
             if (model.IsEmpty)
             {

@@ -1301,7 +1301,7 @@ namespace OpenCAD2D
 
         private static GeoPoint2 ModelMiddle(CadDocument document)
         {
-            DisplayBox model = document.GetDisplay(document.ModelSpace).Bounds;
+            DisplayBox model = document.GetDisplay(document.ModelSpace).ExtentsBounds;
             return model.IsEmpty
                 ? new GeoPoint2(0.0, 0.0)
                 : new GeoPoint2((model.MinX + model.MaxX) / 2.0, (model.MinY + model.MaxY) / 2.0);

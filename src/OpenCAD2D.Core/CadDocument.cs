@@ -297,7 +297,7 @@ namespace OpenCAD2D
                 // A layout whose plot settings cannot be read is given the paper of what it draws.
             }
 
-            DisplayBox drawn = _document.GetDisplay(this).Bounds;
+            DisplayBox drawn = _document.GetDisplay(this).ExtentsBounds;
             return drawn.Inflate(Math.Max(drawn.Width, drawn.Height) * 0.02);
         }
 
