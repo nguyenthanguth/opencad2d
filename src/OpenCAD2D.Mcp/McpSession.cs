@@ -269,7 +269,21 @@ namespace OpenCAD2D.Mcp
 
                 if (chosen != null && !open.Any(d => d.Id == chosen.Id))
                 {
-                    _chosen = chosen = null;
+                    // Refused once, so that nothing is done to a drawing the agent did not choose; the next call works on it.
+                    _chosen = null;
+                    CadRemoteDocument shown = open.FirstOrDefault(d => d.IsActive);
+                    throw new McpException(
+                        "The drawing "
+                            + chosen.Name
+                            + ", which open_drawing or new_drawing chose, was closed in OpenCAD2D, so nothing was done. "
+                            + (
+                                shown == null
+                                    ? "The app has no drawing open: call open_drawing or new_drawing."
+                                    : "Call again to work on the drawing shown there, "
+                                        + shown.Name
+                                        + ", or choose another with open_drawing."
+                            )
+                    );
                 }
 
                 CadRemoteDocument document = chosen ?? open.FirstOrDefault(d => d.IsActive);

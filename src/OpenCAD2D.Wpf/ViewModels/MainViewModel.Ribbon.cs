@@ -807,6 +807,22 @@ namespace OpenCAD2D.Wpf
             after?.Invoke();
         }
 
+        /// <summary>
+        /// What a command of a script left to be done is done before the next line is read, as AutoCAD 2021's SCRIPT goes on in
+        /// the drawing that OPEN, NEW or CLOSE shows: gives the session of the drawing then shown.
+        /// </summary>
+        private CadCommandSession ShownAfterScriptStep(CadCommandSession session)
+        {
+            if (_afterCommand == null)
+            {
+                return session;
+            }
+
+            SyncHistory();
+            RunAfterCommand();
+            return _current?.Session ?? session;
+        }
+
         /// <summary>Shows the tabs of the spaces again where the document's spaces changed, as LAYOUT New or its undo changes them.</summary>
         private void SyncSpaceTabs()
         {

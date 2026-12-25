@@ -772,6 +772,12 @@ menu's Print, Batch Plot start it. The window's Publish dialog is over a list of
 row; one with `< > / \ " : ? * |` in it, or that another sheet has (letters of either case the same), is told and not taken,
 and a sheet added twice from files of one name is numbered (`plan-level2-Model (2)`).
 
+With `PUBLISHALLSHEETS` 1, as AutoCAD starts, the list holds the sheets of every open drawing, those of the drawing PUBLISH
+was typed in first, the others after them by file name; 0 lists that drawing's alone. A sheet of another open drawing with changes not saved is asked about
+before anything is published, as AutoCAD 2021 asks ("Save changes to annex.dxf?"): saved, its sheets are of the saved file;
+not saved, the command line says `You must save changes before continuing with publish.` and nothing is published. A script,
+or a host with no question to show, publishes the file as last saved and says so.
+
 - **Add Sheets…** asks drawing files (DWG or DXF, several at once), reads each with the presenter's own readers and lists its
   Model and layouts. The drawing that is open is used as it stands, with its edits not saved; a file that is not there, or
   cannot be read, says so under the list (`Drawing not found`, `Drawing failed to load: …`) and the others are added.

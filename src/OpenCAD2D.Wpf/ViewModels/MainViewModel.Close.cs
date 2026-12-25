@@ -591,6 +591,11 @@ namespace OpenCAD2D.Wpf
             {
                 c.Write("CLOSE is done by the window; the x on the row of the drawing closes it.");
             }
+            else if (c.Session.IsScriptRunning)
+            {
+                // The lines of the script that follow are read in the drawing shown after this one: closed as the command ends.
+                _afterCommand = () => CloseDocument();
+            }
             else
             {
                 CloseRequested(this, EventArgs.Empty);

@@ -3884,19 +3884,39 @@ namespace OpenCAD2D
                 return;
             }
 
-            _scriptFeeding = true;
+            // The session the lines are read in: this one, until OPEN, NEW or CLOSE of the script shows another drawing.
+            CadCommandSession at = this;
+            at._scriptFeeding = true;
 
             try
             {
                 for (int ran = 1; script != null; ran++)
                 {
-                    _scriptNext = null;
-                    RunScript(script);
-                    script = _scriptNext;
+                    at._scriptNext = null;
+                    at._scriptMovedTo = null;
+                    at.RunScript(script);
+                    CadCommandSession to = at._scriptMovedTo;
+
+                    if (to != null)
+                    {
+                        // The same script goes on in the drawing now shown, so it is not one more of a chain.
+                        script = at._scriptRest;
+                        to._lastScriptLines = at._lastScriptLines;
+                        to._lastScriptPath = at._lastScriptPath;
+                        at._scriptMovedTo = null;
+                        at._scriptRest = null;
+                        at._scriptFeeding = false;
+                        at = to;
+                        at._scriptFeeding = true;
+                        ran--;
+                        continue;
+                    }
+
+                    script = at._scriptNext;
 
                     if (script != null && ran >= ScriptChainLimit)
                     {
-                        Write(
+                        at.Write(
                             "Script stopped: more than "
                                 + ScriptChainLimit.ToString(CultureInfo.InvariantCulture)
                                 + " scripts, one calling the next."
@@ -3907,10 +3927,20 @@ namespace OpenCAD2D
             }
             finally
             {
-                _scriptFeeding = false;
-                _scriptNext = null;
+                at._scriptFeeding = false;
+                at._scriptNext = null;
             }
         }
+
+        /// <summary>
+        /// Gets or sets what a window does when a command read from a script ends: it does what the command left to be done
+        /// after it (OPEN opens the drawing) and returns the session of the drawing then shown, where the lines left are read.
+        /// </summary>
+        internal Func<CadCommandSession> ScriptStepped { get; set; }
+
+        // The session of the drawing a script's command showed, and the lines left for it.
+        private CadCommandSession _scriptMovedTo;
+        private List<string> _scriptRest;
 
         // The most scripts that may follow one another, each calling the next with SCRIPT; AutoCAD 2021 has no fixed chain
         // limit (measured at 300 chained scripts in accoreconsole), and 100 is kept as a safety guard on this synchronous loop
@@ -3936,7 +3966,22 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (!FeedScriptLine(lines[i], false, out string remainder))
+                bool fed = FeedScriptLine(lines[i], false, out string remainder);
+
+                if (_scriptMovedTo != null)
+                {
+                    _scriptRest = new List<string>();
+
+                    if (remainder != null)
+                    {
+                        _scriptRest.Add(remainder);
+                    }
+
+                    _scriptRest.AddRange(lines.GetRange(i + 1, lines.Count - i - 1));
+                    return;
+                }
+
+                if (!fed)
                 {
                     var paused = new List<string>();
 
@@ -4099,6 +4144,20 @@ namespace OpenCAD2D
                     }
 
                     at += length;
+
+                    if (_scriptFeeding && !asTyped && !readOn && !IsRunning && !IsLispWaiting && ScriptStepped != null)
+                    {
+                        CadCommandSession shown = ScriptStepped();
+
+                        if (shown != this)
+                        {
+                            _scriptMovedTo = shown;
+
+                            // The space or tab that ended the word was its Enter.
+                            remainder = at + 1 < line.Length ? line.Substring(at + 1) : null;
+                            return true;
+                        }
+                    }
 
                     if (at >= line.Length || _scriptNext != null)
                     {
