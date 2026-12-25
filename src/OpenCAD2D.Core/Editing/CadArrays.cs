@@ -532,7 +532,11 @@ namespace OpenCAD2D
             body.G(90, item.Row);
             body.G(90, item.Level);
             bool hasMatrix = !item.IsTranslation;
-            int flags = (hasMatrix ? 12 : 8) | (item.Erased ? 1 : 0) | (item.ModifyBodyHandle != null ? 16 : 0);
+            int flags =
+                (hasMatrix ? 12 : 8)
+                | (item.Erased ? 1 : 0)
+                | (item.Own != null ? 2 : 0)
+                | (item.ModifyBodyHandle != null ? 16 : 0);
             body.G(90, flags);
 
             if (!hasMatrix)
@@ -542,6 +546,11 @@ namespace OpenCAD2D
             else
             {
                 Matrix(body, item.Matrix);
+            }
+
+            foreach (double value in item.Own ?? Array.Empty<double>())
+            {
+                body.G(40, value);
             }
 
             body.G(330, item.Handle ?? "0");
@@ -965,7 +974,7 @@ namespace OpenCAD2D
         }
 
         // What closes an arc or an ellipse of a curve after R2010.
-        private static void Nought(CadCenterMarks.Gs g, bool r2010)
+        internal static void Nought(CadCenterMarks.Gs g, bool r2010)
         {
             if (!r2010)
             {

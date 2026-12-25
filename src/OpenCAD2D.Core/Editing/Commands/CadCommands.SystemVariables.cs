@@ -1154,6 +1154,12 @@ namespace OpenCAD2D
                     CadDocumentTimes.Julian(s.Document.Times.Clock())
                 )
             );
+            // The milliseconds since Windows started, a whole number that passes its largest after 24.9 days, as AutoCAD's.
+            registry.AddVariable(
+                CadSystemVariable.ReadOnly("MILLISECS", CadVariableKind.Integer, s =>
+                    Environment.TickCount.ToString(CultureInfo.InvariantCulture)
+                )
+            );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly("CDATE", CadVariableKind.Real, s =>
                     s.Document.Times.Clock().ToString("yyyyMMdd.HHmmssfff", CultureInfo.InvariantCulture)

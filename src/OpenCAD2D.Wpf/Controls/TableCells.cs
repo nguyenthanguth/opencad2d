@@ -15,6 +15,31 @@ namespace OpenCAD2D.Wpf
     {
         private readonly List<Control[]> _rows = new List<Control[]>();
 
+        private ContextMenu _rowMenu;
+
+        /// <summary>
+        /// The menu of the rows, one for every cell and its row read off the cell it is opened on: a menu of its own for each
+        /// of the 400 cells of a table of 200 rows took 0.3 s of the dialog's opening.
+        /// </summary>
+        internal ContextMenu RowMenu(CellTableViewModel model)
+        {
+            if (_rowMenu != null)
+            {
+                return _rowMenu;
+            }
+
+            var menu = new ContextMenu();
+            int Row() => (((int Row, int Column))((Control)menu.PlacementTarget).Tag).Row;
+            Item(menu, "Insert row", () => model.InsertRow(Row()));
+            Item(menu, "Delete row", () => model.DeleteRow(Row()));
+            Item(menu, "Clear contents", () => model.ClearRow(Row()));
+            menu.Items.Add(new Separator());
+            Item(menu, "Move up", () => model.MoveRow(Row(), -1));
+            Item(menu, "Move down", () => model.MoveRow(Row(), 1));
+            _rowMenu = menu;
+            return menu;
+        }
+
         /// <summary>The number of rows of cells made.</summary>
         internal int Count => _rows.Count;
 

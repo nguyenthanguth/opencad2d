@@ -25,6 +25,7 @@ namespace OpenCAD2D
             }
 
             var parts = new List<KeyValuePair<string, IReadOnlyList<DxfEntity>>>();
+            var texts = new HashSet<DxfEntity>();
             int minserted = 0;
             int xrefs = 0;
             int nonUniform = 0;
@@ -70,7 +71,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                IReadOnlyList<DxfEntity> pieces = BurstPieces(c, insert);
+                IReadOnlyList<DxfEntity> pieces = BurstPieces(c, insert, texts);
 
                 if (pieces == null)
                 {
@@ -88,7 +89,13 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            ApplyExplodedParts(c, parts, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), 0);
+            ApplyExplodedParts(
+                c,
+                parts,
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+                0,
+                added: texts
+            );
         }
 
         /// <summary>
@@ -96,7 +103,11 @@ namespace OpenCAD2D
         /// explodes into, a constant attribute definition made a text and a variable one left out, the look of the reference
         /// given to what is on layer 0 or ByBlock; null where the block cannot be exploded.
         /// </summary>
-        private static IReadOnlyList<DxfEntity> BurstPieces(CadCommandContext c, DxfBlockReference insert)
+        private static IReadOnlyList<DxfEntity> BurstPieces(
+            CadCommandContext c,
+            DxfBlockReference insert,
+            HashSet<DxfEntity> texts
+        )
         {
             if (
                 insert.BlockTableRecord != null
@@ -151,13 +162,17 @@ namespace OpenCAD2D
                 made.Add(TextOfAttribute(attribute));
             }
 
+            texts.UnionWith(made);
+
             foreach (DxfEntity piece in exploded)
             {
                 if (piece is DxfAttributeDefinition definition)
                 {
                     if (definition.Constant)
                     {
-                        made.Add(TextOfAttribute(definition));
+                        DxfEntity constant = TextOfAttribute(definition);
+                        texts.Add(constant);
+                        made.Add(constant);
                     }
 
                     continue;

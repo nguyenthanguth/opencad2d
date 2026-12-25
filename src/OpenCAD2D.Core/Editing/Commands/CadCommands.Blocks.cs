@@ -1930,7 +1930,7 @@ namespace OpenCAD2D
 
             if (source.Count > 0)
             {
-                CadBodies.CloneLeavingOut(other, source, record, null, out _);
+                CadBodies.CloneLeavingOut(other, source, record, null, false, out _);
             }
         }
 
@@ -3404,6 +3404,7 @@ namespace OpenCAD2D
                                     entities,
                                     target.ModelSpace,
                                     move,
+                                    true,
                                     out brought
                                 );
                                 notWritten = target.CopyWarnings;

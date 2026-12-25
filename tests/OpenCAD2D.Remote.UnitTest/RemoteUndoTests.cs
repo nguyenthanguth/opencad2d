@@ -70,6 +70,24 @@ namespace OpenCAD2D.Remote.UnitTest
         }
 
         [Fact]
+        public void UndoStopsAtTheStartOfAnOpenGroup_AsUDoes()
+        {
+            using (var scene = new Scene())
+            {
+                scene.AddLine(20);
+                scene.Remote.BeginUndoGroup();
+                scene.AddLine(40);
+
+                Assert.True(scene.Remote.Undo().Done);
+                Assert.False(scene.Remote.Undo().Done);
+                Assert.Equal(2, scene.Lines.Length);
+
+                scene.Remote.EndUndoGroup();
+                Assert.True(scene.Remote.Undo().Done);
+            }
+        }
+
+        [Fact]
         public void UndoTakesBackTheLastCommit_AndRedoPutsItAgain_WithNothingOnTheCommandLine()
         {
             using (var scene = new Scene())
