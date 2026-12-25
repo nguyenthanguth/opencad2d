@@ -662,7 +662,10 @@ namespace OpenCAD2D
             string value = CadBlockAuthoring.Plain(measured);
             string blockName = editor.Name;
 
-            // A name or a value refused is told and asked again, the picks kept; a refusal of what was offered ends.
+            // A name or a value refused is told and asked again, the picks kept; a refusal of what was offered ends, as does
+            // one of the points, which the library throws as an invalid operation: the constraints fix their value already.
+            bool fixedAlready = false;
+
             while (true)
             {
                 yield return CadPrompt.ForString("Enter value or name and value", name + "=" + value).AllowingSpaces();
@@ -681,21 +684,31 @@ namespace OpenCAD2D
                 );
                 CadEditResult made = ChangeBlock(c, blockName, type + " constraint parameter", block =>
                 {
-                    CadBlockAuthoring.AddConstraintParameter(
-                        block,
-                        type,
-                        typedName,
-                        null,
-                        refs.Select(r => CadBlockAuthoring.ReferenceOf(c.Document.FindEntity(r.Handle), r)).ToList(),
-                        offset,
-                        null,
-                        grips,
-                        typed
-                    );
-                    CadConstraints.RedrawDimensions(c.Document, c.Space);
+                    try
+                    {
+                        CadBlockAuthoring.AddConstraintParameter(
+                            block,
+                            type,
+                            typedName,
+                            null,
+                            refs.Select(r => CadBlockAuthoring.ReferenceOf(c.Document.FindEntity(r.Handle), r))
+                                .ToList(),
+                            offset,
+                            null,
+                            grips,
+                            typed
+                        );
+                    }
+                    catch (InvalidOperationException refused) when (refused.InnerException is InvalidOperationException)
+                    {
+                        fixedAlready = true;
+                        throw;
+                    }
+
+                    CadConstraints.RedrawDimensions(c.Document, c.Space.Block);
                 });
 
-                if (made.Succeeded || c.Input.IsNone)
+                if (made.Succeeded || fixedAlready || c.Input.IsNone)
                 {
                     yield break;
                 }

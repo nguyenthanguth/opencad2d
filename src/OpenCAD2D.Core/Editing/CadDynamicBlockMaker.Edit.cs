@@ -41,6 +41,7 @@ namespace OpenCAD2D
                 {
                     DxfBlockTableRecord target = s.Database.BlockTable[name];
                     Apply(target, changes);
+                    CadConstraints.RedrawDimensions(document, target);
 
                     if (dynamic && !target.IsDynamicBlock)
                     {

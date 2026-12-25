@@ -96,11 +96,12 @@ namespace OpenCAD2D
         /// Draws the dimensions of the dimensional constraints of a block again, after the library changed a value or moved
         /// the geometry: it leaves them at the points and with the words they had.
         /// </summary>
-        internal static void RedrawDimensions(CadDocument document, CadSpace space)
+        internal static void RedrawDimensions(CadDocument document, DxfBlockTableRecord block)
         {
-            if (CadConstraintStore.NetworkOf(space.Block) != null)
+            if (CadConstraintStore.NetworkOf(block) != null)
             {
-                RefreshDimensions(Open(document, space, true));
+                var own = block.ToDictionary(e => e.Handle, StringComparer.OrdinalIgnoreCase);
+                RefreshDimensions(Open(document, new CadSpace(document, block.Name, true, block, null), true, own));
             }
         }
 

@@ -275,6 +275,11 @@ namespace OpenCAD2D
                 return own;
             }
 
+            if (Beside(document, name, out _) != null)
+            {
+                return BlockEdit(document, name, block => block.RemoveDimensionalConstraint(name));
+            }
+
             CadConstraints.Work work = Begin(document, out CadEditResult refusal);
 
             if (work == null)
@@ -484,25 +489,36 @@ namespace OpenCAD2D
                 .OfType<DxfAttributeDefinition>()
                 .Any(a => string.Equals(a.Tag, name, StringComparison.OrdinalIgnoreCase));
 
-        // A new value or name of a dimensional constraint DIMCONSTRAINT made in a block that has since been given
-        // parameters, whose network the library writes; null where the name is no such constraint of the block open.
-        private static CadEditResult OfDimensional(CadDocument document, string name, string newName, string expression)
+        // A dimensional constraint DIMCONSTRAINT made in a block that has since been given parameters, whose network the
+        // library writes; null where the name is no such constraint of the block open.
+        private static CadParameter Beside(CadDocument document, string name, out CadConstraints.Work work)
         {
+            work = null;
+
             if (EditorBlock(document) == null || name == null || !CadConstraints.HoldsAny(document.Database))
             {
                 return null;
             }
 
-            CadConstraints.Work work = CadConstraints.Open(document, document.WorkingSpace);
+            work = CadConstraints.Open(document, document.WorkingSpace);
             CadParameter parameter = work.Set.Parameter(name);
 
-            if (
-                !work.Set.BlockParameters
-                || parameter == null
-                || !work.Set.Dimensional.Exists(d =>
+            return
+                work.Set.BlockParameters
+                && parameter != null
+                && work.Set.Dimensional.Exists(d =>
                     string.Equals(d.Name, parameter.Name, StringComparison.OrdinalIgnoreCase)
                 )
-            )
+                ? parameter
+                : null;
+        }
+
+        // A new value or name of such a constraint; null where the name is none.
+        private static CadEditResult OfDimensional(CadDocument document, string name, string newName, string expression)
+        {
+            CadParameter parameter = Beside(document, name, out CadConstraints.Work work);
+
+            if (parameter == null)
             {
                 return null;
             }

@@ -3539,7 +3539,8 @@ constraint of the block with a name, grips and a value set, which is a property 
 `Enter value or name and value <d1=100>:`. Linear takes horizontal or vertical from where the dimension line stands.
 A point is an end of a line, an arc or a segment of a polyline, the middle of a line, an arc or a segment, or the centre
 of an arc, a circle or an arc segment. A name or a value that is refused (`12cm`, a name in use) is told and asked again,
-the points and the location kept; a refusal of the value offered ends the command.
+the points and the location kept; a refusal of the value offered ends the command, and so does one of the points (the
+constraints fix their distance already).
 `Convert` asks `Select dimensional constraints to convert:` and makes a parameter of one grip of each constraint picked,
 with its name, value or expression and description, its dimension gone, all in one undo step: `Wide=100` and `rad1=10`
 converted answer `2 dimensional constraints converted.`; one the library cannot convert is named and left as it is. In a
@@ -3560,7 +3561,8 @@ The geometric constraint commands (GCHORIZONTAL and the rest) and DELCONSTRAINT 
 and move the objects that stand off a new constraint; Smooth cannot be added there. Once a block has parameters, the
 dimensional constraint commands (DCLINEAR and the others) are refused in it: use BCPARAMETER. A dimensional constraint
 made before the first parameter stays: -PARAMETERS and the Parameters Manager give it a new value or name (`Wide` set to
-140 moves the side and draws `Wide=140`), ERASE and DELCONSTRAINT take it out, and it can be converted.
+140 moves the side and draws `Wide=140`), the Parameters Manager's Delete, -PARAMETERS Delete, ERASE and DELCONSTRAINT
+take it out, and it can be converted.
 The library solves the block after each edit; one it cannot solve is taken back with one line that says why, as `The
 constraints of the block PLATE hold an AcSymmetricConstraint, which OpenCAD2D does not work out.`
 No user parameter takes the tag of an attribute of the block: `A parameter with that name already exists in the block.`

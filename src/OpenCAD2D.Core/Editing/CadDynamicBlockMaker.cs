@@ -208,6 +208,7 @@ namespace OpenCAD2D
 
                     Write(target, spec, EntitiesOf(target));
                     WriteTable(target, spec.Table, "The table");
+                    CadConstraints.RedrawDimensions(document, target);
                     UpdateAnonymous(target);
                 }
             );
