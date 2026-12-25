@@ -15,8 +15,20 @@ namespace OpenCAD2D
     /// </summary>
     internal static class CadTextOutlines
     {
-        // The faces a letter the font lacks is looked for in, in this order, as the canvas does (CadGlyphFallback).
-        private static readonly CadFontFace[] Fallbacks = new[] { "Arial", "Segoe UI", "Tahoma", "Times New Roman" }
+        // The faces a letter the font lacks is looked for in, in this order: those of the canvas (CadGlyphFallback), then
+        // the fonts of Windows the canvas is given for Chinese, Japanese and Korean, whose letters none of the four has.
+        private static readonly CadFontFace[] Fallbacks = new[]
+        {
+            "Arial",
+            "Segoe UI",
+            "Tahoma",
+            "Times New Roman",
+            "Microsoft YaHei",
+            "Malgun Gothic",
+            "MS Gothic",
+            "Microsoft JhengHei",
+            "SimSun",
+        }
             .Select(name => new CadFontFace(name, null, null, null))
             .ToArray();
 

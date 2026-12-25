@@ -48,6 +48,15 @@ back, and the box that holds them all. Each item carries the handle of the entit
 items of a drawing share the strings of its layer names and give back the room the list made by doubling left empty: a
 drawing of 100 000 entities (178 000 items, one in five a text) keeps 35.5 MB of display list where it kept 41.1 MB.
 
+The first call of a program costs more than the next. A drawing with any text needs the machine's TrueType fonts listed by
+their family, which opens every font file of the Fonts folder of Windows and of the user's, once a program; the rest is the
+.NET runtime compiling the code and the letters' own files being read. On a machine with 2 447 font files, a drawing of
+11 500 lines with Korean words in its title block took 0.28 s the first time on .NET Framework 4.8 (0.12 s of it the fonts)
+and 0.01 s again. The first time on a machine can take far longer: 13 s was reported once, not measured by us; most likely
+each file then waits on the disk and the virus scanner. A program that shows drawings calls
+[`CadTrueTypeFonts.WarmUp`](xref:OpenCAD2D.CadTrueTypeFonts.WarmUp) as it starts: the fonts are then read on a thread of
+their own, and a `GetDisplay` made before they are done waits for the same reading and does not start another.
+
 An attribute definition of a space (model space, paper space, the Block Editor, and REFEDIT where its definitions are
 displayed) is drawn by its **tag**, as AutoCAD 2021 draws it, a constant, an invisible and one with an empty default too:
 the definition tagged `WWWWWWWW` with the default `i`, 10 high in `txt`, is 103.33 wide, and is picked, snapped to and
@@ -1091,6 +1100,19 @@ document.Selection.Changed += (s, e) => { /* Properties and grips follow */ };
 `Add`, `Remove`, `Toggle`, `Set` and `Clear` raise `Changed` only when the set changes. On the canvas a click picks within the
 pickbox, Shift+click toggles, and a click on nothing starts a box that the next click ends: left to right a window, right to left
 a crossing, Esc dropping it (Window selection method, in Options › Selection, set to Press and drag, lets it be dragged too) (see [Settings, autosave and the window](app.md#the-keys-and-the-mouse)).
+
+## What an attribute, a referenced drawing and a fitted TEXT are drawn by
+
+An attribute of several lines (`ATTDEF` Multiple lines) is drawn as the MTEXT it holds: its lines one under the other, wrapped by its width and held by its attachment, as `BURST` gives it. `ATTDISP` hides and shows it as any attribute.
+
+A referenced drawing is drawn as the drawing that shows it says, as AutoCAD 2021 draws it. Its annotative objects take
+that drawing's annotation scale: with CANNOSCALE 1:2 a TEXT of the reference 5 high at 1:1, shown at 1:2 too, is drawn
+10 high, and one shown at 1:1 alone is not drawn while ANNOALLVISIBLE is off. Its points, fills, words and frames follow
+that drawing's PDMODE, PDSIZE, FILLMODE, QTEXTMODE, IMAGEFRAME and WIPEOUTFRAME, as its linetypes follow its LTSCALE.
+
+A TEXT set to Fit or Aligned of a DXF is drawn from its first point to its second, its width factor or its height worked
+out by the drawing's fonts, whatever numbers the file gives, as AutoCAD 2021 computes them on opening it. The entity
+keeps its numbers, and a DWG is drawn as stored.
 
 ## See also
 
