@@ -22,6 +22,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)));
             database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(50, -50, 0), new GeoPoint3(50, 50, 0)));
             database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(150, -50, 0), new GeoPoint3(150, 50, 0)));
+            database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 80, 0), new GeoPoint3(100, 80, 0)));
             var model = new MainViewModel();
             model.OpenDocument(CadDocument.From(database, "lines.dxf"));
             model.Toggles.Single(t => t.Name == "SNAP").IsOn = false;
@@ -64,6 +65,20 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void IntClickedOnTwoObjectsApart_GivesWhereTheyCrossRunOn()
+        {
+            MainViewModel model = Open();
+            model.StartCommand("LINE");
+            model.Execute("INT");
+            model.ClickAt(new GeoPoint2(20, 0.5), 2.0);
+
+            model.ClickAt(new GeoPoint2(150.5, 30), 2.0);
+
+            Assert.Equal(150.0, model.Session.LastPoint.X, 9);
+            Assert.Equal(0.0, model.Session.LastPoint.Y, 9);
+        }
+
+        [Fact]
         public void IntClickedWhereTwoObjectsCross_GivesTheCrossingAtOnce_AskingNothing()
         {
             MainViewModel model = Open();
@@ -78,14 +93,14 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void TheSecondClick_OnNoCrossingObject_SaysNoIntersectionFound_AndAsksThePromptAgain()
+        public void TheSecondClick_OnAParallelObject_SaysNoIntersectionFound_AndAsksThePromptAgain()
         {
             MainViewModel model = Open();
             model.StartCommand("LINE");
             model.Execute("INT");
             model.ClickAt(new GeoPoint2(20, 0.5), 2.0);
 
-            model.ClickAt(new GeoPoint2(150.5, 30), 2.0);
+            model.ClickAt(new GeoPoint2(30, 80.5), 2.0);
 
             Assert.Contains("No Intersection found for specified point.", model.History);
             Assert.Equal("Specify first point:", model.Prompt);
