@@ -198,10 +198,14 @@ namespace OpenCAD2D.UnitTest
             Run(Session(document), "DLI", P(0, 0), P(300, 0), P(150, -30));
 
             DxfRotatedDimension dimension = Assert.Single(All<DxfRotatedDimension>(document.ModelSpace));
-            List<DxfPolyline> dots = dimension.DimBlock.OfType<DxfPolyline>().ToList();
+            // AutoCAD 2021 inserts its block _Dot at each end, DIMASZ 4 times as large: a ring 0.5 wide in the block.
+            List<DxfBlockReference> dots = dimension.DimBlock.OfType<DxfBlockReference>().ToList();
             Assert.Equal(2, dots.Count);
             double scale = document.Database.DimStyleTable[style].Dimscale;
-            Assert.All(dots, d => Assert.Equal(0.5 * 4.0 * (scale > 0.0 ? scale : 1.0), d.ConstantWidth, 12));
+            Assert.All(dots, d => Assert.Equal("_Dot", d.Name));
+            Assert.All(dots, d => Assert.Equal(4.0 * (scale > 0.0 ? scale : 1.0), d.ScaleFactors.X, 12));
+            DxfPolyline ring = Assert.Single(document.Database.BlockTable["_Dot"].OfType<DxfPolyline>());
+            Assert.Equal(0.5, ring.ConstantWidth, 12);
             AssertReopens(document);
         }
 

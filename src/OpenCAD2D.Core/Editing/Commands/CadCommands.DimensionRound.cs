@@ -108,7 +108,9 @@ namespace OpenCAD2D
         )
         {
             atPoint = false;
-            // A radius and a diameter have no line to part the words at \X: AutoCAD 2021 writes a second line there.
+            // AutoCAD 2021 writes a second line at \X, and stands words parted so on their line, not above it; where it places
+            // them itself along a line outside the circle it writes them as two, one over the line and one under it.
+            bool parted = TrySplitDimensionX(words, out string over, out string under);
             words = words.Replace("\\X", "\\P");
             Sizes(
                 style,
@@ -127,6 +129,7 @@ namespace OpenCAD2D
             double aligned = Readable(Math.Atan2(u.Y, u.X));
             DxfMText text = (DxfMText)Words(style, default, aligned, height, words, scale);
             // The words laid out as high as the font measures them, past the height their text is written with.
+            double written = height;
             double width = WordsWidth(style, words, height, out height);
             bool hasTicks = HasTicks(style);
             // AutoCAD 2021 draws the arrowhead of a radius, and that of a diameter at the point picked, with the second of the
@@ -551,10 +554,29 @@ namespace OpenCAD2D
                 AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, far, farOut ? u : -u, arrow);
             }
 
+            if (parted)
+            {
+                wordsAt = words2.Standing;
+            }
+
             text.Location = P3(wordsAt);
             text.Rotation = angle < 0.0 ? angle + 2.0 * Math.PI : angle;
             picture.Add(text);
             AddFrame(picture, style, wordsAt, angle, width, height, gap);
+
+            if (parted && !placed && textOut && !level)
+            {
+                var up = new GeoVector2(-Math.Sin(angle), Math.Cos(angle));
+                WordsWidth(style, over, written, out double overHeight);
+                WordsWidth(style, under, written, out double underHeight);
+                text.Contents = BlockWords(style, over);
+                text.Location = P3(wordsAt + up * (gap + overHeight / 2.0));
+                var second = (DxfMText)Words(style, default, angle, written, under, scale);
+                second.Location = P3(wordsAt - up * (gap + underHeight / 2.0));
+                picture.Add(second);
+                // The record holds the point of the line between the two.
+                RecordWordsBy(text, wordsAt);
+            }
 
             // AutoCAD 2021 records words standing off their line by the point of the line they stand by: "R20" above a
             // radius's line put 40 out at 30 degrees under DIMTAD 1 writes (34.641, 20) as group 11, its middle 0.18 above.
@@ -1709,6 +1731,8 @@ namespace OpenCAD2D
         )
         {
             wordsFirst = false;
+            // Words parted by \X stand on the arc, not above it, as AutoCAD 2021 draws them.
+            bool parted = TrySplitDimensionX(words, out _, out _);
             words = words.Replace("\\X", "\\P");
             Sizes(
                 style,
@@ -2040,7 +2064,9 @@ namespace OpenCAD2D
             double textAngle;
             int tad = style.Dimtad == 0 && Math.Abs(style.Dimtvp) >= 0.7 ? 1 : style.Dimtad;
             double lift =
-                tad != style.Dimtad ? style.Dimtvp * height : gap + height / 2.0 + (style.Dimgap < 0.0 ? gap : 0.0);
+                parted ? 0.0
+                : tad != style.Dimtad ? style.Dimtvp * height
+                : gap + height / 2.0 + (style.Dimgap < 0.0 ? gap : 0.0);
             double onOffset = tad == 0 ? style.Dimtvp * height : 0.0;
             GeoVector2 away = Heading(from + sweep / 2.0) * radius - measured;
             double middle = from + sweep / 2.0;
@@ -2651,6 +2677,13 @@ namespace OpenCAD2D
                 }
             }
 
+            // DIMSD1 and DIMSD2 take their own side away where the words stand between the extension lines, or were put by hand
+            // with the arrowheads in; where the fit moved the words out, and with the arrowheads out under words put by hand,
+            // only the two together take anything, as AutoCAD 2021 draws it.
+            bool sided = textInside ? arrowsInside || !placed.HasValue : arrowsInside && placed.HasValue;
+            bool dropFirst = style.Dimsd1 && (style.Dimsd2 || sided);
+            bool dropSecond = style.Dimsd2 && (style.Dimsd1 || sided);
+
             if (arrowsLeftOut)
             {
                 // DIMSOXD leaves out the arrowheads that do not fit, and the arc with them.
@@ -2659,8 +2692,8 @@ namespace OpenCAD2D
             {
                 double a = from + (trim1 > 0.0 ? ChordTurn(radius, trim1) : 0.0);
                 double b = to - (trim2 > 0.0 ? ChordTurn(radius, trim2) : 0.0);
-                bool keepFirst = !style.Dimsd1;
-                bool keepSecond = !style.Dimsd2;
+                bool keepFirst = !dropFirst;
+                bool keepSecond = !dropSecond;
 
                 if (!keepFirst && !keepSecond)
                 {
@@ -2717,16 +2750,16 @@ namespace OpenCAD2D
             else
             {
                 // The arrowheads outside on arcs of their own, back to back with them, and the arc between by DIMTOFL, or always
-                // under words over the arc, as AutoCAD 2021 draws it. With arrowheads outside, AutoCAD 2021 suppresses them only
-                // when both DIMSD1 and DIMSD2 are on (a single DIMSD1/DIMSD2 keeps both arrows, both tails, and the DIMTOFL arc).
+                // under words over the arc, as AutoCAD 2021 draws it. A side DIMSD1 or DIMSD2 takes away (dropFirst,
+                // dropSecond) has no arc and no arrowhead; the arc between goes only with both.
                 if (!(style.Dimsd1 && style.Dimsd2))
                 {
-                    if (turn > 1E-12 && !hasTicks && !CadArrowheads.TakesNoRoom(firstName))
+                    if (!dropFirst && turn > 1E-12 && !hasTicks && !CadArrowheads.TakesNoRoom(firstName))
                     {
                         arcs.Add(new KeyValuePair<double, double>(from - 2.0 * turn, from - turn));
                     }
 
-                    if (turn > 1E-12 && !hasTicks && !CadArrowheads.TakesNoRoom(secondName))
+                    if (!dropSecond && turn > 1E-12 && !hasTicks && !CadArrowheads.TakesNoRoom(secondName))
                     {
                         arcs.Add(new KeyValuePair<double, double>(to + turn, to + 2.0 * turn));
                     }
@@ -2785,15 +2818,12 @@ namespace OpenCAD2D
                         ? new GeoVector2(-Math.Sin(to), Math.Cos(to)) * sign
                         : UnitOf(end2 - (vertex + Heading(to - sign * turn) * radius));
 
-                bool suppressFirst = arrowsInside ? style.Dimsd1 : (style.Dimsd1 && style.Dimsd2);
-                bool suppressSecond = arrowsInside ? style.Dimsd2 : (style.Dimsd1 && style.Dimsd2);
-
-                if (!suppressFirst)
+                if (!dropFirst)
                 {
                     AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, start2, firstWay, arrow, allowTicks: false);
                 }
 
-                if (!suppressSecond)
+                if (!dropSecond)
                 {
                     AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, end2, secondWay, arrow, allowTicks: false);
                 }

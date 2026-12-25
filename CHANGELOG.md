@@ -8,8 +8,18 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 match within 0.01 mm, 1,254 before). An angular dimension has the definition points of its record on Defpoints; a radius
 or diameter dimension at its default place writes group 11 at its words and takes the arrowhead of its chord from DIMBLK2;
 words turned to an angle of their own on them are laid out as level ones are; a dimension of a turned UCS is laid out
-along its axes; an extension line of a point on the dimension line runs up or left of it; `\X` breaks the line on radius,
-diameter and angular dimensions; an ordinate dimension with a basic box stands its words another gap off.
+along its axes; an extension line of a point on the dimension line runs up or left of it; `\X` writes a second line on
+radius, diameter and angular dimensions, the words standing on their line or arc (along a line outside the circle, at
+their default place, one line above it and one below); an ordinate dimension with a basic box stands its words another gap
+off.
+
+**FIXED.** The words of a dimension whose text style has a height of its own are that high, as AutoCAD 2021 writes them: a
+style 3 mm high gives words 3 mm high under DIMSCALE 2, not 6 mm or twice DIMTXT, and an annotative dimension takes the
+height times its scale (150 mm at 1:50). The jog of DIMJOGLINE is sized by the same height.
+
+**FIXED.** DIMSD1 and DIMSD2 of angular and arc length dimensions follow AutoCAD 2021 where the arrowheads are outside:
+one of the two takes its own tail and arrowhead away while the words stand between the extension lines, and takes nothing
+where the fit moved the words out (an angle of 4 degrees 10 out with DIMSD1 keeps the second arrowhead only).
 
 **CHANGED.** The arrowheads of AutoCAD's own blocks (`_ArchTick`, `_Dot`, `_Open30`, ...) are INSERTs of those blocks in a
 dimension's picture, as AutoCAD 2021 draws them, where they were shapes of lines and polylines.

@@ -178,7 +178,7 @@ namespace OpenCAD2D
             }
 
             DxfDimStyleTableRecord data = dimension.GetDimstyleData();
-            double height = data.Dimtxt * (data.Dimscale > 0.0 ? data.Dimscale : 1.0);
+            double height = WordsHeight(data, data.Dimtxt, data.Dimscale > 0.0 ? data.Dimscale : 1.0);
             GeoPoint2 middle = P2(dimension.PicturePlacing(block).Transform(words.Location));
             double t = (middle - q1).X * along.X + (middle - q1).Y * along.Y;
             double near = Math.Abs(t) - WordsWidth(data, words.Contents, height, out _) / 2.0;
@@ -304,7 +304,7 @@ namespace OpenCAD2D
                 }
             }
 
-            return factor * textHeight * (style.Dimscale > 0.0 ? style.Dimscale : 1.0);
+            return factor * WordsHeight(style, textHeight, style.Dimscale > 0.0 ? style.Dimscale : 1.0);
         }
     }
 }

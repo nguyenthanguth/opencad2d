@@ -195,6 +195,70 @@ namespace OpenCAD2D.UnitTest
             Assert.True(dimension.DimLinePoint.DistanceTo(onLine) < 1E-6);
         }
 
+        private static CadCommandSession FixedHeight(Action<DxfDimStyleTableRecord> set = null)
+        {
+            CadCommandSession session = Metric();
+            DxfDatabase database = session.Document.Database;
+            var tall = new DxfTextStyleTableRecord { Name = "H3", TextSize = 3.0 };
+            database.TextStyleTable.Add(tall);
+            DxfDimStyleTableRecord style = database.DimStyleTable["Standard"];
+            style.Dimtxsty = tall;
+            style.Dimscale = 2.0;
+            set?.Invoke(style);
+            StandardCurrent(database);
+            return session;
+        }
+
+        [Fact]
+        public void ATextStyleOfAHeightOfItsOwnGivesTheWordsThatHeightAtAnyDimscale()
+        {
+            // AutoCAD 2021: a style 3 high under DIMSCALE 2 writes the words 3 high, not 6 and not twice DIMTXT.
+            CadCommandSession session = FixedHeight();
+            Run(session, "DIMLINEAR", P(200, 0), P(240, 0), P(220, 8));
+
+            DxfDimension dimension = Made(session);
+
+            Assert.Equal(3.0, Parts(dimension).OfType<DxfMText>().Single().TextHeight, 9);
+            Assert.Equal(3.0, Parts(Redrawn(dimension)).OfType<DxfMText>().Single().TextHeight, 9);
+        }
+
+        [Fact]
+        public void TheJogOfALineIsSizedByTheHeightOfTheTextStyle()
+        {
+            // AutoCAD 2021: DIMJOGLINE under a style 3 high and DIMSCALE 2 reaches from 5.75 to 10.25 about a line at 8.
+            CadCommandSession session = FixedHeight();
+            Run(session, "DIMLINEAR", P(400, 0), P(480, 0), P(440, 8));
+            string handle = Made(session).Handle;
+
+            Run(session, "DIMJOGLINE", new[] { handle }, P(415, 16));
+
+            List<double> heights = Parts(Made(session))
+                .OfType<DxfLine>()
+                .SelectMany(l => new[] { l.StartPoint, l.EndPoint })
+                .Where(p => p.X > 410 && p.X < 420)
+                .Select(p => p.Y)
+                .ToList();
+            Assert.Equal(5.75, heights.Min(), 6);
+            Assert.Equal(10.25, heights.Max(), 6);
+        }
+
+        [Fact]
+        public void AnAnnotativeDimensionTakesTheHeightOfItsTextStyleByItsScale()
+        {
+            // AutoCAD 2021: an annotative dimension writes the height times its scale, 3 high at 1:2 as 6, at 1:50 as 150.
+            CadDocument document = AnnotativeDimensionTests.Scaled();
+            DxfDatabase database = document.Database;
+            var tall = new DxfTextStyleTableRecord { Name = "H3", TextSize = 3.0 };
+            database.TextStyleTable.Add(tall);
+            database.DimStyleTable["Annotative"].Dimtxsty = tall;
+            database.SetDimstyleData(database.DimStyleTable["Annotative"]);
+
+            DxfDimension dimension = AnnotativeDimensionTests.Linear(document);
+
+            Assert.Equal(150.0, Parts(dimension).OfType<DxfMText>().Single().TextHeight, 9);
+            Assert.Equal(150.0, Parts(Redrawn(dimension)).OfType<DxfMText>().Single().TextHeight, 9);
+        }
+
         private static List<double> Lengths(DxfDimension dimension) =>
             Parts(dimension)
                 .OfType<DxfLine>()

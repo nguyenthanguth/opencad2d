@@ -1569,7 +1569,7 @@ namespace OpenCAD2D
             return WordsWidth(
                 data,
                 Formatted(dimension, measured, DimensionPrefix(dimension)),
-                data.Dimtxt * scale,
+                WordsHeight(data, data.Dimtxt, scale),
                 out _
             );
         }

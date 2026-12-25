@@ -133,7 +133,12 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("_ArchTick", record.Dimblk.Name);
             Assert.Equal(3.0, record.Dimasz);
             dimension = Entity<DxfRotatedDimension>(document, handle);
-            Assert.Equal(2, dimension.DimBlock.OfType<DxfPolyline>().Count(p => p.ConstantWidth > 0.0));
+            // AutoCAD 2021 inserts _ArchTick at each end, DIMASZ 3 times as large, in place of the two arrowheads.
+            List<DxfBlockReference> ticks = dimension.DimBlock.OfType<DxfBlockReference>().ToList();
+            Assert.Equal(2, ticks.Count);
+            Assert.All(ticks, t => Assert.Equal("_ArchTick", t.Name));
+            Assert.All(ticks, t => Assert.Equal(3.0 * Scale(record), t.ScaleFactors.X, 9));
+            Assert.Empty(dimension.DimBlock.OfType<DxfSolid>());
             Assert.Equal(2, solids);
             DxfLine line = dimension
                 .DimBlock.OfType<DxfLine>()

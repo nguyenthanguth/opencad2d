@@ -2014,10 +2014,14 @@ namespace OpenCAD2D
             }
 
             DxfDimStyleTableRecord drawn = CadDimStyleEditor.KindData(c.Database, style, kind);
-            drawn.Keep(
-                DxfDimVariable.Named("Dimscale"),
-                AnnotationDimscale(c, drawn) ?? LeaderScale(c, drawn.Dimscale)
-            );
+            double? annotation = AnnotationDimscale(c, drawn);
+            drawn.Keep(DxfDimVariable.Named("Dimscale"), annotation ?? LeaderScale(c, drawn.Dimscale));
+
+            if (annotation.HasValue)
+            {
+                DrawnAnnotative(drawn);
+            }
+
             return drawn;
         }
 
@@ -2152,7 +2156,8 @@ namespace OpenCAD2D
             CadView view = c.Session.View;
             GeoPoint2 at = c.Session.Cursor
                 ?? (view != null ? new GeoPoint2(view.CenterX, view.CenterY) : new GeoPoint2(0.0, 0.0));
-            double height = style != null ? TextHeight(c, style) * DrawnScale(c, style) : c.Database.Dimtxt;
+            double height =
+                style != null ? WordsHeight(style, TextHeight(c, style), DrawnScale(c, style)) : c.Database.Dimtxt;
             var edit = new CadInPlaceEdit(
                 CadInPlaceKind.MText,
                 null,
@@ -4197,11 +4202,44 @@ namespace OpenCAD2D
         {
             scale = dimscale > 0.0 ? dimscale : 1.0;
             arrow = ArrowSize(style, scale);
-            height = textHeight * scale;
+            height = WordsHeight(style, textHeight, scale);
             gap = Math.Abs(style.Dimgap) * scale;
             offset = style.Dimexo * scale;
             beyond = style.Dimexe * scale;
         }
+
+        /// <summary>
+        /// The height of the words of a dimension in drawing units: the text style's own height where it has one, which
+        /// AutoCAD 2021 writes as it is under any DIMSCALE (3 under DIMSCALE 2) and times the annotation scale of an
+        /// annotative style (6 at 1:2); else <paramref name="textHeight"/> times the scale.
+        /// </summary>
+        private static double WordsHeight(DxfDimStyleTableRecord style, double textHeight, double scale)
+        {
+            double own = 0.0;
+
+            try
+            {
+                own = style.Dimtxsty?.TextSize ?? 0.0;
+            }
+            catch (Exception)
+            {
+                // A style that names a text style that cannot be read has no height of its own.
+            }
+
+            if (!(own > 0.0))
+            {
+                return textHeight * scale;
+            }
+
+            return AnnotativeData.TryGetValue(style, out _) ? own * scale : own;
+        }
+
+        // The variables a dimension is drawn by are a copy of its style that does not say whether the style is annotative,
+        // and the copy, in no drawing, cannot be told: those of an annotative one are kept here for WordsHeight.
+        private static readonly ConditionalWeakTable<DxfDimStyleTableRecord, object> AnnotativeData =
+            new ConditionalWeakTable<DxfDimStyleTableRecord, object>();
+
+        private static void DrawnAnnotative(DxfDimStyleTableRecord data) => AnnotativeData.GetValue(data, _ => data);
 
         /// <summary>
         /// Where an extension line starts, as a distance along it from the point it is drawn from, the dimension line or arc
@@ -4574,10 +4612,13 @@ namespace OpenCAD2D
             if (dimension.UsingDefaultTextPosition)
             {
                 // A radius or a diameter at its default place is recorded by the middle of its words, as its command records
-                // it, not by the point of the line they stand by.
+                // it, not by the point of the line they stand by; words parted in two by \X are recorded by that point.
                 GeoPoint3? recorded =
-                    dimension is DxfRadialDimension || dimension is DxfDiametricDimension
-                        ? (picture.Find(e => e is DxfMText) as DxfMText)?.Location
+                    (dimension is DxfRadialDimension || dimension is DxfDiametricDimension)
+                    && picture.FindAll(e => e is DxfMText).Count == 1
+                        ? picture.Find(e => e is DxfMText) is DxfMText one
+                            ? one.Location
+                            : (GeoPoint3?)null
                         : RecordedPoint(picture);
 
                 if (recorded.HasValue)
