@@ -8,7 +8,7 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// HELP, 'HELP and F1 as AutoCAD 2021's: the window is asked to open the guide, at the page of the command running where
-    /// the guide has one and at its index where it has not, and the command running goes on.
+    /// the guide has one and at the list of the commands where it has not, and the command running goes on.
     /// </summary>
     public sealed class HelpCommandTests
     {
@@ -30,14 +30,14 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Help_AsksTheWindowToOpenTheIndexOfTheGuide_AndEndsAtOnce()
+        public void Help_AsksTheWindowToOpenTheListOfTheGuide_AndEndsAtOnce()
         {
             CadCommandSession session = Session(Blank());
             List<string> opened = Opened(session);
 
             Run(session, "HELP");
 
-            Assert.Equal(new[] { Guide + "index.html" }, opened);
+            Assert.Equal(new[] { Guide + "editing.html#the-commands" }, opened);
             Assert.False(session.IsRunning);
         }
 
@@ -49,8 +49,8 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "HELP");
 
-            Assert.Equal(new[] { Guide + "index.html" }, opened);
-            Assert.Equal("The guide is at " + Guide + "index.html.", session.History.Last());
+            Assert.Equal(new[] { Guide + "editing.html#the-commands" }, opened);
+            Assert.Equal("The guide is at " + Guide + "editing.html#the-commands.", session.History.Last());
         }
 
         [Fact]
@@ -65,7 +65,7 @@ namespace OpenCAD2D.UnitTest
             string address = Assert.Single(opened);
             Assert.StartsWith(Guide, address, StringComparison.Ordinal);
             Assert.Equal(CadHelp.AddressFor("LINE"), address);
-            Assert.NotEqual(Guide + "index.html", address);
+            Assert.Equal(CadHelp.Index, address);
             Assert.False(session.IsTransparent);
             Assert.Equal("LINE", session.Current.Name);
             Assert.Equal("Resuming LINE command.", session.History.Last());
@@ -102,10 +102,10 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ACommandTheGuideHasNoPageFor_OpensTheIndex()
+        public void ACommandTheGuideHasNoPageFor_OpensTheListOfCommands()
         {
-            Assert.Equal(Guide + "index.html", CadHelp.AddressFor("NOSUCHCOMMAND"));
-            Assert.Equal(Guide + "index.html", CadHelp.AddressFor(null));
+            Assert.Equal(Guide + "editing.html#the-commands", CadHelp.AddressFor("NOSUCHCOMMAND"));
+            Assert.Equal(Guide + "editing.html#the-commands", CadHelp.AddressFor(null));
         }
 
         [Fact]

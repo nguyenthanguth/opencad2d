@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D.Wpf
@@ -1404,6 +1406,75 @@ namespace OpenCAD2D.Wpf
             : !CadTrueTypeFonts.IsFontFileName(fontName) ? fontName
             : CadTrueTypeFonts.FamilyOf(fontName) ?? CadTrueTypeFonts.SafeFileNameWithoutExtension(fontName);
 
+        // By the file's path, each read once: the editors ask for the family at every frame.
+        private static readonly ConcurrentDictionary<string, FontFamily> FileFamilies = new ConcurrentDictionary<
+            string,
+            FontFamily
+        >(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The family the editors write a font in. A TrueType file that lies outside the Fonts folders of Windows, such as
+        /// <c>D:\Fonts\ghonsola.ttf</c> of a folder added in Options' Files, is read from that file, as the canvas draws it,
+        /// since Windows knows no family of it; everything else is taken by its name (<see cref="FamilyOf"/>).
+        /// </summary>
+        /// <param name="fontName">The font as a drawn text names it: a family, a file name or a full path; null for none.</param>
+        /// <returns>The family.</returns>
+        internal static FontFamily FontFamilyOf(string fontName) =>
+            IsFileOfAFolder(fontName)
+                ? FileFamilies.GetOrAdd(fontName, path => FamilyInFile(path) ?? new FontFamily(FamilyOf(path)))
+                : new FontFamily(FamilyOf(fontName));
+
+        /// <summary>Whether a font's name is the full path of a TrueType file that is there and is none of Windows's own.</summary>
+        internal static bool IsFileOfAFolder(string fontName)
+        {
+            if (
+                fontName == null
+                || !CadTrueTypeFonts.IsTrueTypePath(fontName)
+                || !System.IO.File.Exists(fontName)
+                || !System.IO.Path.IsPathRooted(fontName)
+            )
+            {
+                return false;
+            }
+
+            string folder = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(fontName));
+            return !string.Equals(
+                    folder,
+                    Environment.GetFolderPath(Environment.SpecialFolder.Fonts),
+                    StringComparison.OrdinalIgnoreCase
+                )
+                && !string.Equals(
+                    folder,
+                    System.IO.Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "Microsoft",
+                        "Windows",
+                        "Fonts"
+                    ),
+                    StringComparison.OrdinalIgnoreCase
+                );
+        }
+
+        // Null where the file is no font WPF reads.
+        private static FontFamily FamilyInFile(string path)
+        {
+            try
+            {
+                return Fonts.GetFontFamilies(path).FirstOrDefault();
+            }
+            catch (Exception exception)
+                when (exception is System.IO.IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is System.IO.FileFormatException
+                )
+            {
+                GeometryHelperLog.Warn("CadMTextEditBox: the font " + path + " could not be read.", exception);
+                return null;
+            }
+        }
+
         /// <summary>
         /// Whether a font is one of TCVN codes, which has the glyph of U+00B7 at U+2219 alone
         /// (<see cref="CadTextInk.DrawnDot"/>): WPF draws a letter such a font lacks as its empty box.
@@ -1427,7 +1498,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            string family = FamilyOf(text.FontName);
+            string family = IsFileOfAFolder(text.FontName) ? text.FontName : FamilyOf(text.FontName);
             double size =
                 text.Height * _pixelsPerUnit * CadTextInk.EmPerHeight(text.FontName, text.IsBold, text.IsItalic);
 
@@ -1452,7 +1523,7 @@ namespace OpenCAD2D.Wpf
             )
             {
                 var typeface = new Typeface(
-                    new FontFamily(family),
+                    FontFamilyOf(text.FontName),
                     text.IsItalic ? FontStyles.Italic : FontStyles.Normal,
                     text.IsBold ? FontWeights.Bold : FontWeights.Normal,
                     FontStretches.Normal

@@ -486,6 +486,10 @@ command is typed; the console does not clear it between lines as long as the lin
 | references and images | CLIP, ADJUST, XATTACH, IMAGEATTACH, PDFATTACH, -PDFATTACH (Unit), PDFIMPORT, -PDFIMPORT (File, Polygonal, All, Settings), PDFADJUST, -PDFADJUST (Fade, Contrast, Monochrome), PDFCLIP (ON, OFF, Delete, New boundary), PDFLAYERS, -PDFUNDERLAY (?, Detach, Path, Reload, Unload), XREF, EXTERNALREFERENCES, IMAGE, -XREF (?, Bind, Detach, Path, pathType, Unload, Reload, Overlay, Attach — preserving typed 3D insertion Z), XOPEN, XBIND, -XBIND (Block, Dimstyle, LAyer, LType, Style), -IMAGE (?, Detach, Path, Reload, Unload, Attach), IMAGECLIP (ON, OFF, Delete, New boundary), IMAGEQUALITY (High, Draft), IMAGEADJUST, -IMAGEADJUST (Contrast, Fade, Brightness), XCLIP (ON, OFF, Clipdepth, Delete, generate Polyline, New boundary), TRANSPARENCY |
 | housekeeping | PURGE, -PURGE (Blocks, DEtailviewstyles, Dimstyles, Groups, LAyers, LTypes, MAterials, MUltileaderstyles, Plotstyles, SHapes, textSTyles, Mlinestyles, SEctionviewstyles, Tablestyles, Visualstyles, Regapps, Zero-length geometry, Empty text objects, Orphaned data, All), RENAME, -RENAME (Block, dEtailviewstyle, Dimstyle, LAyer, LType, Material, multileadeRstyle, seCtionviewstyle, Style, Tablestyle, Ucs, VIew, VPort) |
 | properties and links | DWGPROPS (the Drawing Properties dialog), HYPERLINK, -HYPERLINK (Remove, Insert: Area, Object) (see [Drawing properties, hyperlinks, GROUPEDIT, ATTREDEF and MEASUREGEOM Quick](#drawing-properties-hyperlinks-groupedit-attredef-and-measuregeom-quick)) |
+| files and drawings | NEW, QNEW, OPEN, CLOSE, CLOSEALL, SAVEALL, SAVEAS, DXFOUT, RECOVER, AUDIT, DRAWINGRECOVERY, FILETAB, FILETABCLOSE, QVDRAWING, QVDRAWINGCLOSE, QVLAYOUT, QVLAYOUTCLOSE, QUIT (see [Settings, autosave and the window](app.md)) |
+| the window | RIBBON, RIBBONCLOSE, PROPERTIESCLOSE, HIDEPALETTES, SHOWPALETTES, COMMANDLINE, COMMANDLINEHIDE, CLEANSCREENON, CLEANSCREENOFF, WORKSPACE, WSSAVE, -WSSAVE, WSSETTINGS, CUI, ALIASEDIT, INPUTSEARCHOPTIONS, -INPUTSEARCHOPTIONS, GRID, SNAP, ISOPLANE |
+| programs and tools | APPLOAD, LISPLOAD, SHAREDOWNLOAD (see [AutoLISP](lisp.md)) |
+| styles and more | DIMSTYLE, STYLE, -STYLE, LINETYPE, -LINETYPE, -PAGESETUP, CONVERTCTB, CONVERTPSTYLES, OBJECTSCALE, -OBJECTSCALE, AIOBJECTSCALEADD, AIOBJECTSCALEREMOVE, ARRAYCLOSE, -ARRAYCLOSE, DTEXT, EDITTABLECELL, MATCHCELL, MREDO, PTYPE, XPLODE, PICKPOINT, DISPLAYVIEW, SHEETLISTTABLE |
 
 **-ATTDEF, -BLOCK, -INSERT, AUDIT and prompts of two lines.**
 
@@ -925,7 +929,14 @@ pastes them (a line from (100, 200) to (300, 200) copied with Ctrl+Shift+C by th
 (1000, 500) runs from (1000, 500) to (1200, 500)); PASTEBLOCK makes one
 block named `A$C` and eight hexadecimal digits and inserts it there; PASTEORIG puts the objects where they were in AutoCAD. Layers,
 linetypes, text and dimension styles and blocks come along, those of the drawing keeping their own where the name exists, and the
-objects are scaled by the temporary drawing's INSUNITS as objects copied here are. Where the clipboard holds objects copied here
+objects are scaled by the temporary drawing's INSUNITS as objects copied here are.
+
+The base point has a height as well as a place. PASTECLIP and PASTEBLOCK put it at the insertion point in all three
+coordinates: a line at Z 50 copied with COPYCLIP (whose base point is at Z 0) and pasted at `1000,500,30` is at Z 80,
+and the same line copied with COPYBASE by the base point `0,0,50` and pasted at `1000,500,80` is at Z 80. After
+COPYCLIP, PASTECLIP at a point typed with no Z and not snapped leaves the objects at their own heights.
+
+Where the clipboard holds objects copied here
 too, they are pasted, not AutoCAD's. Where AutoCAD's temporary drawing has gone or cannot be read, or the record is not one
 this reads, the command line says so (`The drawing AutoCAD copied the objects to, ..., is gone: copy the objects in AutoCAD
 again.`) and PASTECLIP then pastes the words the clipboard holds beside them as an MTEXT, or else its picture as an OLE object
@@ -4229,26 +4240,34 @@ where it is if you have scrolled up to read. F2 or Esc inside it closes it. With
 
 ### HELP and F1
 
-HELP opens the guide in the browser, at `https://nguyenthanguth.github.io/opencad2d/guides/presenter/index.html`, and F1 does
-the same, as AutoCAD 2021's do. While a command runs, F1 and the transparent `'HELP` open the page that tells about that
-command, and the command goes on: with LINE waiting at `Specify next point or [Undo]:`, F1 opens `editing.html#the-commands`
-(LINE has no heading of its own) and the prompt is the same after it; with MATCHPROP running, F1 opens
-`editing.html#matchprop`. F1 writes nothing on the command line; `'HELP` echoes itself and ends with `Resuming LINE
-command.`, as any transparent command does. F1 works at a prompt for text too (TEXT's `Enter text:`), where `'HELP` cannot be
-typed. HELP typed at the Command prompt, F1 there, and a command the guides have no page for (a plugin's, for one) open the index; F1 at
-the Command prompt writes nothing and is not a command run, so Enter after it does not repeat HELP. With no drawing open, HELP and the ? button at the right of the title bar open the index too (the button's arrow also offers Check for Updates, see [Updates](app.md#updates)).
+HELP opens the user's guide in the browser and F1 does the same, as AutoCAD 2021's do. While a command runs, F1 and the
+transparent `'HELP` open the page that tells about that command, and the command goes on: with LINE waiting at
+`Specify next point or [Undo]:`, F1 opens `editing.html#the-commands` (LINE has no heading of its own) and the prompt is
+the same after it; with UCS running, F1 opens `editing.html#user-coordinate-systems`. F1 writes nothing on the command
+line; `'HELP` echoes itself and ends with `Resuming LINE command.`, as any transparent command does. F1 works at a prompt
+for text too (TEXT's `Enter text:`), where `'HELP` cannot be typed. HELP typed at the Command prompt, F1 there, and a
+command the guides have no page for (a plugin's, for one) open [the list of the commands](#the-commands),
+`https://nguyenthanguth.github.io/opencad2d/guides/presenter/editing.html#the-commands`; F1 at the Command prompt writes
+nothing and is not a command run, so Enter after it does not repeat HELP. With no drawing open, HELP and the ? button at
+the right of the title bar open the list too (the button's arrow also offers Check for Updates, see
+[Updates](app.md#updates)). The guides' `index.html` is the page of the packages, for developers, and HELP does not open
+it.
 
 The page of each command is not written by hand. The file `help-pages.txt`, built into OpenCAD2D.Core, has a line for each
-command with the page and heading of the guides that tell about it (`PUBLISH plot.html#publish-and--publish`): the first
-heading of editing.md, plot.md, sheet-sets.md or sheet-sets-dialogs.md that names the command, else the table of
-[the commands](#the-commands) above. Of the 400 commands, 40 have a heading of their own, 330 open the table of the
-commands and 30 (HELP and 29 more) open the index. The anchor is the one docfx gives the heading: lower case, spaces as
-hyphens, any mark but `-` and `_` dropped (a dot too: `The .NET names` is `the-net-names`). A test, `HelpPagesTests`,
-runs the same rules over these guides and fails with the text the file should have when a heading is renamed or a
-command moves, and when an anchor of the file is no heading. The window opens the address through
-`MainViewModel.OpenGuide`, which hands it to the one rule every Help entry shares, the online page or the copy in the `help` folder beside the exe
-(see [Help, online or on this machine](app.md#help-online-or-on-this-machine)), and starts the browser as the Help buttons of the plot dialogs do; with none, HELP writes
-`The guide is at <address>.` on the command line.
+command, the window's own among them, with the page and heading of the guides that tell about it
+(`PUBLISH plot.html#publish-and--publish`): the first heading of editing.md, plot.md, sheet-sets.md,
+sheet-sets-dialogs.md, lisp.md, python.md or app.md that names the command, else the table of
+[the commands](#the-commands) above. A few commands whose chapter does not name them in its heading are listed in the
+test itself, as `OPEN app.html#opening-a-drawing` and `PLOT plot.html#the-page-setup`, where the Help button of the
+command's dialog goes. Of the 498 commands with a line, 85 open a chapter of their own and 413 the table of the commands.
+The anchor is the one docfx gives the heading: lower case, spaces as hyphens, any mark but `-` and `_` dropped (a dot
+too: `The .NET names` is `the-net-names`). A test, `HelpPagesTests`, runs the same rules over these guides and fails with
+the text the file should have when a heading is renamed or a command moves, when an anchor of the file is no heading, when
+a command is in no list, and when the Help button of a dialog names a heading that is not there. The window opens the
+address through `MainViewModel.OpenGuide`, which hands it to the one rule every Help entry shares, the online page or the
+copy in the `help` folder beside the exe (see
+[Help, online or on this machine](app.md#help-online-or-on-this-machine)), and starts the browser as the Help buttons of
+the plot dialogs do; with none, HELP writes `The guide is at <address>.` on the command line.
 
 ### Associative arrays and ARRAYEDIT
 
@@ -5390,13 +5409,13 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 | the window's [workspaces](app.md#workspaces) | WSCURRENT (a name; switches the arrangement), WSAUTOSAVE (0 or 1), RIBBONSTATE (read only), WORKSPACELABEL (0 or 1), MENUBAR (0 or 1) | kept in the settings file, the drawing not changed; SETVAR typed is a step U names, as any command is |
 | the window's toggles and snap of the drawing shown | ORTHOMODE, SNAPMODE, GRIDMODE, SNAPUNIT, GRIDUNIT, GRIDDISPLAY, SNAPBASE, SNAPANG, GRIDMAJOR, SNAPSTYL, SNAPISOPAIR | written into the drawing, as AutoCAD saves them there, and one undo step that keeps no copy of the drawing (see below) |
 | the window's lineweight toggle (`LWT` on the status bar, right-click for `Lineweight Settings…`) | LWDISPLAY | one lightweight undo step (no drawing copy, marks the drawing modified); written into the drawing |
-| read only | CANNOSCALEVALUE (numeric paper-to-drawing ratio of the current `CANNOSCALE`), DIMSTYLE, EXTMIN, EXTMAX, PSTYLEMODE (1 colour-dependent CTB or 0 named STB, from `$PSTYLEMODE`), TEXTJUSTIFY (kept in the drawing's `AcDbVariableDictionary`, `"."` until set by `TEXT`/`-TEXT` `Justify`, writable as a string via AutoLISP `setvar`, undone by `U`), UCSNAME, UCSORG, DWGNAME, DWGPREFIX, DATE, CDATE, MILLISECS (milliseconds since Windows started), TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG, TDUSRTIMER, CLISTATE | |
+| read only | CANNOSCALEVALUE (numeric paper-to-drawing ratio of the current `CANNOSCALE`), DIMSTYLE, EXTMIN, EXTMAX, PSTYLEMODE (1 colour-dependent CTB or 0 named STB, from `$PSTYLEMODE`), TEXTJUSTIFY (kept in the drawing's `AcDbVariableDictionary`, `"."` until set by `TEXT`/`-TEXT` `Justify`, writable as a string via AutoLISP `setvar`, undone by `U`), UCSNAME, UCSORG, DWGCODEPAGE, DWGNAME, DWGPREFIX, DATE, CDATE, MILLISECS (milliseconds since Windows started), TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG, TDUSRTIMER, CLISTATE | |
 | the header or drawing dictionary, too | LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR, INSUNITS, MEASUREMENT, UNITMODE, PLINEWID, PLINEGEN, PELLIPSE, FILLMODE, ELEVATION, THICKNESS, LIMCHECK, SPLFRAME, QTEXTMODE, ATTMODE, SPLINETYPE, SPLINESEGS, USERI1 to USERI5, USERR1 to USERR5, TRACEWID (the width TRACE starts with; 0 or above, 0.05 in an imperial drawing and 1 in a metric one), SKETCHINC, SKPOLY (2 survives DXF only; DWG keeps one bit), SKTOLERANCE, MIRRHATCH, REVCLOUDAPPROXARCLEN, DIMLAYER, HPLAYER, TEXTLAYER, OLEFRAME, PDFFRAME | one undo step |
 | the document or the session, too | HPNAME, HPSCALE, HPANG, HPSPACE, HPORIGIN, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION, HPISLANDDETECTIONMODE, HPORIGINMODE, HPDLGMODE, HPBOUND, HPBOUNDRETAIN, HPSEPARATE, HPDRAWORDER, HPTRANSPARENCY, HPBACKGROUNDCOLOR, HPANNOTATIVE, HPCOLOR, GFANG, GFCLR1, GFCLR2, GFCLRLUM, GFCLRSTATE, GFNAME, GFSHIFT (the hatch, boundary and gradient settings), HPMAXLINES (a whole number from 100 to 10000000, default 100000; kept by the app), HPOBJWARNING (1 or more, default 10000), HPINHERIT (0 or 1, default 0: the origin HATCH's Inherit Properties takes, the origin set or the origin of the hatch picked) and BLOCKEDITLOCK (0 or 1, default 0), ATTIPE (0 or 1 or OFF and ON, default OFF; kept by the app), MAXSORT (0 to 32767, default 1000; kept by the app), INSNAME (the block -INSERT offers, which an insert sets; a period is none, a name with a less-than or greater-than sign, slash, backslash, quote, colon, semicolon, question mark, star (but one at its start), bar, comma, equals sign or backquote is refused with `Cannot set INSNAME to that value.` and `*Invalid*`; of the six before it (HPMAXLINES to MAXSORT) HPINHERIT is read by HATCH's Inherit Properties and the other five are values kept as AutoCAD 2021 keeps them, with no command acting on them), CIRCLERAD, POLYSIDES, DONUTID, DONUTOD, TRIMEXTENDMODE, DELOBJ, EDGEMODE, PROJMODE, EXPLMODE (0 or 1, default 1; 0 blocks exploding non-uniformly or negatively scaled block references in EXPLODE and XPLODE), CMDECHO, RE-INIT (0 to 31, reads back as 0; bit 16 reloads `acad.pgp`), EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, LASTPOINT, ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged) except ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE (not undone in AutoCAD 2021) |
-| the window's Options, too | ARRAYASSOCIATIVITY, SAVETIME, ZOOMFACTOR, ISAVEBAK (1, the start, keeps the file QSAVE, SAVEAS and SAVE replace as `plan.bak`; 0 keeps none) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged); kept in the settings file |
+| the window's Options, too | FONTALT, FONTMAP (see [fonts](app.md#global-settings)), ARRAYASSOCIATIVITY, SAVETIME, ZOOMFACTOR, ISAVEBAK (1, the start, keeps the file QSAVE, SAVEAS and SAVE replace as `plan.bak`; 0 keeps none) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged); kept in the settings file |
 | the session and the settings file, as AutoCAD keeps them in the registry | DRAGMODE (0 to 2, 2 at the start; 0 draws no ghost of the objects MOVE, COPY, ROTATE, SCALE, MIRROR, a grip edit and the block INSERT carry, and 1, AutoCAD's "only when DRAG is typed", draws none either, as OpenCAD2D has no DRAG keyword), COMMANDPREVIEW (0 or 1, 1; 0 draws no preview of the result of TRIM and EXTEND (a fence, a crossing box and a dragged path included), BREAK, LENGTHEN DElta, Percent and Total, OFFSET, FILLET, CHAMFER and BLEND), DRAGP1 (0 to 32767, 5000), DRAGP2 (0 to 32767, 10), SELECTIONEFFECT (0 or 1, 1), SELECTIONAREA (0 or 1, 1), SELECTIONAREAOPACITY (0 to 100, 25), PREVIEWCREATIONTRANSPARENCY (0 to 90, 60), DYNPIFORMAT (0 or 1, 0), DYNPICOORDS (0 or 1, 0), DYNPIVIS (0 to 2, 1), DYNDIVIS (0 to 2, 1), DYNDIGRIP (0 to 31, 31), DYNTOOLTIPS (0 or 1, 1), DYNINFOTIPS (0 or 1, 1); the start and the range of each are AutoCAD 2021's, measured in its console, and a value outside is refused in its words, `Requires an integer between 0 and 2.` or `Requires 0 or 1 only.`. DRAGMODE and COMMANDPREVIEW change what is drawn, and DYNDIGRIP and DYNDIVIS what dynamic input shows while a grip is stretched (see [Dynamic input](app.md)); the others keep their value for a routine that reads or sets them. PREVIEWEFFECT is not a variable: AutoCAD 2021 gives nil for `(getvar "PREVIEWEFFECT")` and "Unknown variable name." for SETVAR | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged); kept in the settings file |
 | the `*Active` VPORT and each layout or floating viewport's VIEWPORT entity | UCSICON (group 74 in `*Active` / group 90 bits 0x20/0x40 in VIEWPORT; 0 to 3 per space and per layout viewport; 3 at first in model space, 1 in paper space, inherited from model space on new layout viewports), UCSVP (group 65 per `*Active` model tile / group 71 per layout sheet and floating VIEWPORT; 1 by default and on new `MVIEW` viewports), UCSFOLLOW (group 71 bit 8 per `*Active` model tile / group 90 bit 8 per layout sheet and floating VIEWPORT; 0 by default, copied from the active model-space tile on new `MVIEW` viewports); read on open and written on save, creating `*Active` when a minimal DXF had none | one undo step (`UCSICON` shares the UCSICON command's record and marks the drawing modified; `UCSFOLLOW` marks the drawing modified, while `UCSVP` set alone leaves a clean drawing unmodified except on a layout that has no paper-space viewport 1 yet (where creating viewport 1 modifies the drawing) — model-space undo, `UCSFOLLOW` giving `DBMOD = 4` and `UCSVP` alone leaving `DBMOD = 0` are measured in AutoCAD 2021, while undo inside a layout viewport is the presenter's reading as the 2021 console did not take it back); any transparent command that records a variable change, edit or view move (`'SETVAR`, `'VARNAME`, `'ZOOM`, `'PAN`, `'-LAYER`, etc.) lazily opens and joins the running command's single undo step as AutoCAD 2021 does (read-only transparent commands open no group, `UNDO` count/`Back` and `TEXTEDIT`'s `Undo` cancel any transparent change recorded at their own prompt while `UNDO` `Mark`/`BEgin`/`End`/`Control` keep it, and a save typed after a transparent change at one of its prompts writes the file and keeps the change) |
-| read only, too | DISTANCE, AREA, PERIMETER, VIEWCTR, VIEWSIZE | |
+| read only, too | DISTANCE, AREA, PERIMETER, VIEWCTR, VIEWSIZE, DWGCODEPAGE | |
 
 The units variables are the header's and what UNITS sets, so that LUPREC 2 writes the points of Recent Input to two places;
 LUNITS takes 1 to 5, LUPREC and AUPREC 0 to 8, AUNITS 0 to 4, INSUNITS 0 to 24 (a drawing of R12 has no `$INSUNITS` or
@@ -5493,7 +5512,7 @@ through it to the edge of the view and the tip by the cursor says `Polar: 183.84
 LUPREC and the angle in AUNITS and AUPREC from the X axis of the UCS, or `Relative Polar: 100.0000 < 90°`, counted from
 the last segment, where POLARMODE 1 counts from one. AUTOSNAP's bits are AutoCAD's: 1 the marker, 2 the snap's name by the cursor, 4 the magnet (off, the rubber
 band stays at the cursor while the marker shows the snap, which a click still takes), 8 POLAR, 16 OTRACK, 32 the tip
-of ortho, polar and tracking, accepting `-32768` to `32767` and preserving any higher or sign bits on readback; the marker, tips and magnet are kept for the session of the window. OSNAPCOORD (`0` to `2`, `2` by default) controls whether running object snaps override typed or scripted coordinates (`0` snaps all entered coordinates, `1` never snaps entered coordinates, `2` snaps coordinates entered by scripts and AutoLISP `command` calls while typed keyboard input wins), and OSOPTIONS (`0` to `7`, `3` by default) suppresses object snaps on hatch pattern lines when bit `1` is set (`SOLID` hatches never snap). Both are undone by `U`, as in AutoCAD 2021. FILEDIA 0 makes PNGOUT,
+of ortho, polar and tracking, accepting `-32768` to `32767` and preserving any higher or sign bits on readback; the marker, tips and magnet are kept for the session of the window. OSNAPCOORD (`0` to `2`, `2` by default) controls whether running object snaps override typed or scripted coordinates (`0` snaps all entered coordinates, `1` never snaps entered coordinates, `2` snaps coordinates entered by scripts and AutoLISP `command` calls while typed keyboard input wins; a point that only says which object CIRCLE touches, after `_tan` or at Ttr's prompts, takes no running snap), and OSOPTIONS (`0` to `7`, `3` by default) suppresses object snaps on hatch pattern lines when bit `1` is set (`SOLID` hatches never snap). Both are undone by `U`, as in AutoCAD 2021. FILEDIA 0 makes PNGOUT,
 JPGOUT, BMPOUT and the window's SAVEAS ask for the file on the command line, as in a script; CMDDIA 0 makes PLOT ask
 -PLOT's prompts, and either 0 makes TEXTEDIT ask an attribute definition's tag, prompt and default. Both are kept by the session, as ATTREQ. ATTDIA 1 makes INSERT ask the attribute values in
 the Edit Attributes dialog, as ATTREQ 1 asks them.

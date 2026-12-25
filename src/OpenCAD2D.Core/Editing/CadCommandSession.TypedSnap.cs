@@ -570,7 +570,7 @@ namespace OpenCAD2D
             int osnapcoord = coordVals != null && coordVals.Length > 0 ? (int)coordVals[0] : 2;
             bool apply = osnapcoord == 0 || (osnapcoord == 2 && (_lispFeeding || _scriptFeeding));
 
-            if (!apply)
+            if (!apply || Prompt?.TouchesOnly == true)
             {
                 return;
             }

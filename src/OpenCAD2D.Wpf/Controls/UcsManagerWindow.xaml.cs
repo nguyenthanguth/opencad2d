@@ -15,7 +15,8 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public partial class UcsManagerWindow : Window
     {
-        private const string HelpPage = "https://nguyenthanguth.github.io/opencad2d/guides/presenter/editing.html";
+        private const string HelpPage =
+            "https://nguyenthanguth.github.io/opencad2d/guides/presenter/editing.html#user-coordinate-systems";
 
         // A click on a row already selected renames it after the time of a double click, which a second click cancels.
         private readonly DispatcherTimer _renameTimer = new DispatcherTimer

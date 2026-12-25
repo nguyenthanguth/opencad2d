@@ -23,6 +23,32 @@ last point at once, where LINE, CIRCLE 2P and 3P found no answer for most pairs 
 viewport shows are now deferred on, in LINE, CIRCLE 2P, 3P and Ttr, and solved on the sheet. PER on a line beside a circle
 takes the answer by the pick on the circle alone.
 
+**FIXED.** CIRCLE's Tan, Tan, Tan and Ttr take no running object snap for the point that says which object is touched,
+after `_tan` or at Ttr's prompts, as AutoCAD 2021: with Endpoint on, `(command "_CIRCLE" "3P" "_tan" '(50 0) ...)` took
+the end of a line for the point given on it and drew another circle or none.
+
+**FIXED.** PASTECLIP puts the base point at the insertion point in all three coordinates, as PASTEBLOCK does: objects keep
+their heights above a point typed or snapped with a Z (it was left out), and a COPYBASE base point keeps its height.
+
+**NEW.** The timed autosave says what it wrote on the command line, as AutoCAD: `Automatic save to ...`.
+
+**CHANGED.** A new profile starts with OSMODE 4133, as AutoCAD: Endpoint, Center, Intersection and Extension (it started
+with every object snap but Nearest). Settings already saved keep the snaps they have.
+
+**NEW.** FONTALT, FONTMAP and DWGCODEPAGE are system variables, as AutoCAD 2021's. FONTALT and FONTMAP are Options'
+Replacement font and Font mapping file; a font or a file that is not found is refused, and U puts FONTALT back.
+DWGCODEPAGE is read only: the system's code page, as ANSI_1252.
+
+**FIXED.** The text editors write in a TrueType font of a folder of your own (Options, Files) that Windows does not have,
+as the canvas draws it; they fell back to another font.
+
+**FIXED.** The Up and Down arrows on the drawing bring back the lines typed before, as at the command line.
+
+**FIXED.** HELP, F1 and the Help buttons open the user's guide. With no command running they open the list of the commands
+(they opened the developers' page of the packages), and so does a command with no page of its own. NEW, OPEN, CLOSE, UCS,
+OSNAP, UNION, PLOT, OPTIONS, SHEETSET, APPLOAD and others open the chapter that tells about them. The Help buttons of Grip
+Colors, Drawing Window Colors, Field Update Settings, Hidden Messages, Plot Style Table Settings and Right-Click
+Customization reach their own heading, and the UCS Manager's opens the chapter on user coordinate systems.
 **FIXED.** Inherit Properties from an annotative hatch whose pattern is in no file, in a drawing AutoCAD saved at another
 annotation scale than the hatch was made at: the lines are taken at the scale they are of. Lines 5 apart, made at 1:50 and
 saved at 1:7, came 35 apart in a new hatch at 1:50 and now come 250 apart.
