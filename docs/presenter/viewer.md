@@ -140,9 +140,15 @@ small to read is drawn as letters, where the app draws bars. In a viewport whose
 (PSLTSCALE 1), the words and shapes of a complex linetype are left out. Entity transparency is not shown on the screen,
 as the app does not show it.
 
-WPF draws in single precision. Where the extents are 1 000 000 units wide (1 km in millimetres), a line may be drawn
-0.1 unit off, which shows once a unit is some tens of pixels; where they are 10 000 000 wide, as with one stray object
-far from the rest, deep zooms break up.
+WPF draws in single precision, which the control makes up for: where the extents times the scale pass some two million
+pixels (a drawing 10 000 units wide at 200 pixels a unit, or one stray object 10 000 000 units away at 0.2), it draws
+what lies round the view from the view's own place, in double precision. Lines stay within half a pixel of their
+coordinates at every zoom. That part is made again as the view leaves it or the scale doubles or halves. A `DrawingGroup`
+of `ToWpf` has no view to go by: in it a line may be off by about the drawing's size in units times `pixelsPerUnit`,
+divided by ten million, pixels.
+
+The fonts of Windows are read once in a process, as the app reads them: a font installed while your program runs is used
+from its next start.
 
 To draw a picture of a drawing with no window at all, on a server for example, use the renderer of the app instead (the
 Python package's `render_png`).

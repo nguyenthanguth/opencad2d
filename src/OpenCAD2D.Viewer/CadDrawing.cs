@@ -100,7 +100,12 @@ namespace OpenCAD2D.Viewer
                 throw new ArgumentOutOfRangeException(nameof(pixelsPerUnit));
             }
 
-            var scene = new ViewerScene(drawing, ViewerScene.RgbOf(background), showLineWeights);
+            var scene = new ViewerScene(
+                drawing,
+                ViewerScene.RgbOf(background),
+                showLineWeights,
+                ViewerScene.UnitFor(pixelsPerUnit)
+            );
             var group = new DrawingGroup();
 
             // The rays are drawn as far as the extents and a twentieth round them.
@@ -119,7 +124,10 @@ namespace OpenCAD2D.Viewer
 
             using (DrawingContext context = group.Open())
             {
+                // Drawn in finer units where the pens of the drawing's own would be too thin for WPF to dash.
+                context.PushTransform(new ScaleTransform(1.0 / scene.Unit, 1.0 / scene.Unit));
                 scene.Draw(context, pixelsPerUnit, reach);
+                context.Pop();
             }
 
             group.Freeze();

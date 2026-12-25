@@ -49,7 +49,16 @@ namespace OpenCAD2D.Viewer
             )
         );
 
+        // What the scene of the whole drawing may hand WPF, in pixels: single precision is 0.25 pixels at twice this.
+        internal const double MostPixels = 2097152.0;
+
+        // How far a window reaches beyond the view on each side, in views.
+        private const double WindowViews = 1.5;
+
         private ViewerScene _scene;
+
+        // The scene of the part around the view, made where the whole one would be drawn off its place.
+        private ViewerScene _near;
         private bool _fit;
         private Point _last;
         private bool _dragging;
@@ -133,12 +142,16 @@ namespace OpenCAD2D.Viewer
 
             double scale = View.PixelsPerUnit;
             Affine2 m = View.DrawingToScreen;
-            double x = _scene.OriginX;
-            double y = _scene.OriginY;
+            ViewerScene scene = SceneAt(scale, View.VisibleBox);
+            double x = scene.OriginX;
+            double y = scene.OriginY;
 
-            // The scene is laid out from its upper left corner with y down, the view from the drawing's own origin with y up.
-            drawingContext.PushTransform(new MatrixTransform(m.A, m.B, -m.C, -m.D, m.X(x, y), m.Y(x, y)));
-            _scene.Draw(drawingContext, scale, View.VisibleBox);
+            // The scene is laid out from its origin with y down, the view from the drawing's own origin with y up.
+            double u = scene.Unit;
+            drawingContext.PushTransform(
+                new MatrixTransform(m.A / u, m.B / u, -m.C / u, -m.D / u, m.X(x, y), m.Y(x, y))
+            );
+            scene.Draw(drawingContext, scale, View.VisibleBox);
             drawingContext.Pop();
         }
 
@@ -224,8 +237,32 @@ namespace OpenCAD2D.Viewer
             _dragging = false;
         }
 
+        // The scene of the whole drawing, or at a deep zoom that of the window round the view.
+        private ViewerScene SceneAt(double scale, DisplayBox visible)
+        {
+            if (!(_scene.Reach * scale > MostPixels))
+            {
+                _near = null;
+                return _scene;
+            }
+
+            if (_near == null || !_near.Serves(visible, scale))
+            {
+                double x = WindowViews * visible.Width;
+                double y = WindowViews * visible.Height;
+                var window = new ViewerWindow(
+                    new DisplayBox(visible.MinX - x, visible.MinY - y, visible.MaxX + x, visible.MaxY + y),
+                    scale
+                );
+                _near = new ViewerScene(Drawing, ViewerScene.RgbOf(BackgroundColor), ShowLineWeights, window);
+            }
+
+            return _near;
+        }
+
         private void Rebuild(bool fit)
         {
+            _near = null;
             _scene =
                 Drawing == null ? null : new ViewerScene(Drawing, ViewerScene.RgbOf(BackgroundColor), ShowLineWeights);
             _fit |= fit;

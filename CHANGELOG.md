@@ -4,6 +4,18 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** `OpenCAD2D.Viewer`: a drawing zoomed deep lies where its coordinates say. With the extents 1,000,000 wide at
+100 pixels a unit, lines were 8 pixels off; 10,000,000 wide at 1,000, 200 pixels (one stray object is enough).
+**FIXED.** `OpenCAD2D.Viewer`: the dashes of a hatch under half a pixel long are dots, as on the app's canvas, where
+they faded away, and the dots of a hatch are as large as the canvas's, where they were a third of that.
+**FIXED.** `OpenCAD2D.Viewer`: dashed lines keep their dashes where a drawing unit is many pixels. Past some 400 pixels
+a unit, as in a drawing in metres or inches zoomed in, a dash of 20 pixels was 50 at 1,000 and the line solid further
+in, in the control and in a group of `CadDrawing.ToWpf`.
+**FIXED.** `OpenCAD2D.Viewer`: a text style in bold or italic of a font file or family with no such face (Calibri Light
+by `calibril.ttf`, Arial Black italic) is drawn made bold or slanted, as AutoCAD 2021 draws it, where it was drawn plain.
+**FIXED.** Words in a named instance of a variable font (Sitka Small) are on the canvas and in plots as large as
+AutoCAD 2021 draws them: "Hamburgefonts" 10 high is 117.24 wide, where it was 121.27.
+
 ## 5.0.0 (2026-12-26)
 
 A major version for two changes that break, marked **BREAKING.** below. Needs GeometryHelper 15.0.0.
