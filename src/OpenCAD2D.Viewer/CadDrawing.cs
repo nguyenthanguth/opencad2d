@@ -1,5 +1,7 @@
 using System;
+using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Windows;
 using System.Windows.Media;
 
 namespace OpenCAD2D.Viewer
@@ -66,7 +68,8 @@ namespace OpenCAD2D.Viewer
         /// Draws a display list as a frozen <see cref="DrawingGroup"/>, which may be shown on any thread. Its units are
         /// drawing units with y down: the upper left corner of the drawing's extents is (0, 0), so a line from (10, 20) to
         /// (110, 20) of a drawing 0 to 200 by 0 to 100 runs from (10, 80) to (110, 80). Lines keep the width they have on a
-        /// screen, so they are made for one scale: <paramref name="pixelsPerUnit"/>.
+        /// screen, so they are made for one scale: <paramref name="pixelsPerUnit"/>. Past some 400 pixels a unit, where
+        /// the drawing is drawn in finer units for its dashes, the group is cut to the extents, 16 pixels round them.
         /// </summary>
         /// <param name="drawing">The list, of model space or of a layout.</param>
         /// <param name="pixelsPerUnit">
@@ -122,12 +125,39 @@ namespace OpenCAD2D.Viewer
                 );
             }
 
+            // Drawn in finer units where the pens of the drawing's own would be too thin for WPF to dash.
+            bool finer = scene.Unit != 1.0;
+
             using (DrawingContext context = group.Open())
             {
-                // Drawn in finer units where the pens of the drawing's own would be too thin for WPF to dash.
-                context.PushTransform(new ScaleTransform(1.0 / scene.Unit, 1.0 / scene.Unit));
+                if (finer)
+                {
+                    context.PushTransform(new ScaleTransform(1.0 / scene.Unit, 1.0 / scene.Unit));
+                }
+
                 scene.Draw(context, pixelsPerUnit, reach);
-                context.Pop();
+
+                if (finer)
+                {
+                    context.Pop();
+                }
+            }
+
+            // WPF finds the bounds of a thin line through such a scale too large, up to the scale's own factor: the group is
+            // cut to the extents, a few pixels round them for the widths of its lines, or to the rays' reach where it has any.
+            if (finer && !scene.Extents.IsEmpty)
+            {
+                DisplayBox box = drawing.Items.Any(item => item is DisplayRay2)
+                    ? reach
+                    : scene.Extents.Inflate(16.0 / pixelsPerUnit);
+                var clip = new RectangleGeometry(
+                    new Rect(
+                        new Point(box.MinX - scene.OriginX, scene.OriginY - box.MaxY),
+                        new Point(box.MaxX - scene.OriginX, scene.OriginY - box.MinY)
+                    )
+                );
+                clip.Freeze();
+                group.ClipGeometry = clip;
             }
 
             group.Freeze();

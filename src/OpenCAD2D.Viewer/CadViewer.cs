@@ -254,7 +254,7 @@ namespace OpenCAD2D.Viewer
                     new DisplayBox(visible.MinX - x, visible.MinY - y, visible.MaxX + x, visible.MaxY + y),
                     scale
                 );
-                _near = new ViewerScene(Drawing, ViewerScene.RgbOf(BackgroundColor), ShowLineWeights, window);
+                _near = new ViewerScene(Drawing, ViewerScene.RgbOf(BackgroundColor), ShowLineWeights, window, _scene);
             }
 
             return _near;

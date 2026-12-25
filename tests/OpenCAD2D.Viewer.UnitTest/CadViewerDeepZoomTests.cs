@@ -1,5 +1,9 @@
 using System;
+using System.IO;
+using System.Linq;
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -223,6 +227,25 @@ namespace OpenCAD2D.Viewer.UnitTest
             });
         }
 
+        // A host fits and prints the group by its bounds: those of a drawing in metres, 200 wide, at 1 000 pixels a unit.
+        [Fact]
+        public void TheBoundsOfAGroupInFinerUnitsAreTheDrawings()
+        {
+            Sta.Run(() =>
+            {
+                var white = new DisplayStyle(0xFFFFFF, 0.25, null);
+                var list = new DisplayList2();
+                var ring = new[] { 20.0, 40.0, 200.0, 40.0, 200.0, 100.0 };
+                list.Add(new DisplayFill2(new[] { ring }, false, white, "1", "0"));
+                list.Add(new DisplayPolyline2(ring, true, white, "2", "0"));
+
+                Rect bounds = CadDrawing.ToWpf(list, 1000.0, Colors.Black).Bounds;
+
+                Assert.InRange(bounds.Width, 179.9, 180.1);
+                Assert.InRange(bounds.Height, 59.9, 60.1);
+            });
+        }
+
         // Paper with a viewport a hundredth of the model's size, the model 10 000 000 units from nought, the paper zoomed to
         // 1 000 pixels a unit.
         [Fact]
@@ -304,6 +327,83 @@ namespace OpenCAD2D.Viewer.UnitTest
                 viewer.UpdateLayout();
                 Assert.InRange(viewer.View.PixelsPerUnit, 0.0, 1e-4);
             });
+        }
+
+        // The box of a text in the display is a guess of 0.6 of its height a letter; a W of Arial is 1.3 of its height wide,
+        // so the end of a line of them lies far past its box.
+        [Fact]
+        public void TheEndOfALineOfWideLettersIsShownAtADeepZoom()
+        {
+            Sta.Run(() =>
+            {
+                var white = new DisplayStyle(0xFFFFFF, 0.25, null);
+                var list = new DisplayList2();
+                list.Add(new DisplayPolyline2(new[] { 1e7, 1e7 }, false, white, "1", "0"));
+                list.Add(
+                    new DisplayText2(new string('W', 80), 0.0, 0.0, 10.0, 0.0, 1.0, 0, 0, white, "2", "0", "Arial", 0.0)
+                );
+
+                // 100 units about x = 950: the box ends at 480, the letters past 1 000.
+                Picture picture = Shown(list, 950.0, 5.0, 4.0);
+                picture.Save("deep-long-text");
+
+                Assert.True(picture.Count(c => c != 0x212830) > 1000);
+            });
+        }
+
+        // The viewer keeps what it drew of the list: a picture's file may be gone when the view goes deep.
+        [Fact]
+        public void APictureIsReadOnceAndKeptForADeepZoom()
+        {
+            Sta.Run(() =>
+            {
+                string path = Path.Combine(Path.GetTempPath(), "viewer-" + Guid.NewGuid().ToString("N") + ".png");
+                byte[] red = { 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 255 };
+
+                using (FileStream file = File.Create(path))
+                {
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(
+                        BitmapFrame.Create(BitmapSource.Create(2, 2, 96, 96, PixelFormats.Bgr24, null, red, 6))
+                    );
+                    encoder.Save(file);
+                }
+
+                var white = new DisplayStyle(0xFFFFFF, 0.25, null);
+                var list = new DisplayList2();
+                list.Add(new DisplayPolyline2(new[] { 1e7, 1e7 }, false, white, "1", "0"));
+                list.Add(new DisplayImage2(0, 0, 100, 0, 0, 100, null, false, path, "a.png", white, "2", "0"));
+                var viewer = new CadViewer { Drawing = list };
+
+                try
+                {
+                    viewer.Measure(new Size(Width, Height));
+                    viewer.Arrange(new Rect(0, 0, Width, Height));
+                    Picture.Of(Width, Height, viewer);
+                }
+                finally
+                {
+                    File.Delete(path);
+                }
+
+                Picture picture = Shown(list, 50.0, 50.0, 10.0, viewer);
+                Assert.Equal(0xFF0000, picture[200, 150]);
+            });
+        }
+
+        // A circle of 1 000 000 000 at 1 000 000 000 pixels a unit: a chord of the angle that keeps it to a tenth of a pixel
+        // is 2 000 000 units long, and WPF would not hold its ends.
+        [Fact]
+        public void TheChordsOfAHugeArcEndNearTheWindow()
+        {
+            const double radius = 1e9;
+            var window = new ViewerWindow(new DisplayBox(-1e-6, -1e-6, 1e-6, 1e-6), 1e9);
+            var arc = new DisplayArc2(0.0, -radius, radius, Math.PI / 2.0 - 1e-6, 2e-6, null, "1", "0");
+
+            double[][] pieces = window.ArcPieces(arc, 0.0).ToArray();
+
+            Assert.NotEmpty(pieces);
+            Assert.All(pieces.SelectMany(p => p), v => Assert.InRange(v, -1e-5, 1e-5));
         }
     }
 }

@@ -106,24 +106,26 @@ namespace OpenCAD2D.Viewer
                 }
             }
 
+            // The runs follow one another along the line, so each is looked for on from the one before.
+            int at = 0;
+
             foreach ((double from, double to) in runs)
             {
                 var piece = new List<double>();
-                int i = 0;
 
-                while (i < segments - 1 && along[i + 1] <= from)
+                while (at < segments - 1 && along[at + 1] <= from)
                 {
-                    i++;
+                    at++;
                 }
 
-                Add(piece, xy, count, along, i, from);
+                Add(piece, xy, count, along, at, from);
 
-                for (; i < segments - 1 && along[i + 1] < to; i++)
+                for (; at < segments - 1 && along[at + 1] < to; at++)
                 {
-                    Add(piece, xy, count, along, i, along[i + 1]);
+                    Add(piece, xy, count, along, at, along[at + 1]);
                 }
 
-                Add(piece, xy, count, along, i, to);
+                Add(piece, xy, count, along, at, to);
                 yield return piece.ToArray();
             }
         }
@@ -184,7 +186,11 @@ namespace OpenCAD2D.Viewer
                     arc.PointAt(angle, out piece[2 * i], out piece[2 * i + 1]);
                 }
 
-                yield return piece;
+                // A chord of a huge arc ends millions of pixels past the window, further than WPF holds: cut as a line is.
+                foreach (double[] cut in Pieces(piece, false, period))
+                {
+                    yield return cut;
+                }
             }
         }
 

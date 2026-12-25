@@ -29,17 +29,24 @@ namespace OpenCAD2D.Viewer
         // Null for a scene of the whole list, laid out from the corner of its extents.
         private readonly ViewerWindow _window;
 
+        // The bitmaps of the images, read once: those of a scene of a window are the whole scene's. Looked up only.
+        private readonly Dictionary<DisplayImage2, BitmapSource> _pictures;
+
         // WPF sets the dashes of a pen under 0.0025 units thick as if it were that thick (50 pixels for 20 at 1 000 pixels a
         // unit): the units of a scene are fine enough that no pen it is drawn with comes under that.
         private const double LeastPen = 1.0 / 400.0;
 
         /// <summary>Makes a scene of the whole list.</summary>
         public ViewerScene(DisplayList2 list, int background, bool lineWeights, double unit = 0.0)
-            : this(list, background, lineWeights, null, 1.0, null, unit) { }
+            : this(list, background, lineWeights, null, 1.0, null, unit, new Dictionary<DisplayImage2, BitmapSource>())
+        { }
 
-        /// <summary>Makes a scene of the window of the list alone, its units the pixels of the window's scale.</summary>
-        public ViewerScene(DisplayList2 list, int background, bool lineWeights, ViewerWindow window)
-            : this(list, background, lineWeights, null, 1.0, window, window.Scale) { }
+        /// <summary>
+        /// Makes a scene of the window of the list alone, its units the pixels of the window's scale; its images are those
+        /// <paramref name="whole"/>, the scene of the whole list on the same ground, read.
+        /// </summary>
+        public ViewerScene(DisplayList2 list, int background, bool lineWeights, ViewerWindow window, ViewerScene whole)
+            : this(list, background, lineWeights, null, 1.0, window, window.Scale, whole._pictures) { }
 
         // The model space a viewport shows is a scene of its own, without its frozen layers, its patterns at the viewport's factor.
         private ViewerScene(
@@ -49,10 +56,12 @@ namespace OpenCAD2D.Viewer
             ISet<string> frozen,
             double dashFactor,
             ViewerWindow window,
-            double unit
+            double unit,
+            Dictionary<DisplayImage2, BitmapSource> pictures
         )
         {
             _window = window;
+            _pictures = pictures;
             _background = background;
             _lineWeights = lineWeights;
             _dashFactor = dashFactor;
@@ -123,22 +132,19 @@ namespace OpenCAD2D.Viewer
             && scale >= 0.5 * _window.Scale
             && (!_window.ScaleBound || scale == _window.Scale);
 
-        // A text's box is measured by its words, so it is asked to lie a height of its own further off; a ray has none.
+        // A ray has no box. The box of a text is a guess of 0.6 of its height a letter: one outside by it is measured by its
+        // letters, as the extents take it, and asked to lie a height of its own further off.
         private static bool IsOutside(DisplayItem2 item, DisplayBox window)
         {
             DisplayBox box = item.Bounds;
 
-            if (item is DisplayRay2 || box.IsEmpty)
+            if (item is DisplayRay2 || box.IsEmpty || box.Intersects(window))
             {
                 return false;
             }
 
-            if (item is DisplayText2 text)
-            {
-                box = box.Inflate(2.0 * Math.Abs(text.Height));
-            }
-
-            return !box.Intersects(window);
+            return !(item is DisplayText2 text)
+                || !CadTextExtents.Of(text).Union(box).Inflate(2.0 * Math.Abs(text.Height)).Intersects(window);
         }
 
         public static int RgbOf(Color color) => (color.R << 16) | (color.G << 8) | color.B;
@@ -439,8 +445,14 @@ namespace OpenCAD2D.Viewer
         {
             IReadOnlyList<double> xy = segments.Xy;
             DisplayStyle style = segments.Style;
-            // The canvas strokes a square a pixel wide for a dot: round, a pixel more across than its lines are wide.
-            var dots = new DotsOp(BrushOf(segments), 1.0 + PixelsOf(segments), Unit, true);
+            // The canvas strokes a square a pixel wide for a dot, round, a pixel more across than its lines are wide: a square
+            // of the same area here, which WPF draws far quicker than 40 000 circles.
+            var dots = new DotsOp(
+                BrushOf(segments),
+                Math.Sqrt(Math.PI / 4.0) * (1.0 + PixelsOf(segments)),
+                Unit,
+                false
+            );
             var lines = new StrokeOp(
                 BrushOf(segments),
                 PixelsOf(segments),
@@ -680,7 +692,8 @@ namespace OpenCAD2D.Viewer
                     viewport.FrozenLayers,
                     ViewportDashes.FactorOf(viewport),
                     window,
-                    Unit * viewport.Scale
+                    Unit * viewport.Scale,
+                    _pictures
                 );
                 Reach = Math.Max(Reach, model.Reach * viewport.Scale);
 
@@ -738,7 +751,11 @@ namespace OpenCAD2D.Viewer
 
         private void AddPicture(DisplayImage2 picture)
         {
-            BitmapSource image = ViewerPictures.Read(picture, RgbOf(BrushOf(picture).Color), _background);
+            if (!_pictures.TryGetValue(picture, out BitmapSource image))
+            {
+                image = ViewerPictures.Read(picture, RgbOf(BrushOf(picture).Color), _background);
+                _pictures.Add(picture, image);
+            }
 
             if (image == null)
             {
