@@ -85,6 +85,11 @@ taken from a template keep it too.
 
 **FIXED.** A plot upside down on a sheet whose margins differ put the plot off the printable area, cutting part of it.
 
+**FIXED.** A sheet turned on the plotter whose margins differ stands in its layout, and is plotted, by the margins AutoCAD
+2021 brings to its left and bottom: the top and left ones at a quarter turn, the right and top at half a turn, the bottom
+and right at three quarters. SuperB 305 by 487 with a bottom margin of 4.4 alone, turned a quarter, began its plot 4.4 from
+the left edge and now begins at it.
+
 **FIXED.** After SAVEAS a Filename field (and `$(getvar,dwgname)`) still named the file before, in the drawing and in the new file;
 a copy (SAVE) and a WBLOCK now name their own file too.
 

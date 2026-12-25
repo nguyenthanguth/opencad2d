@@ -249,8 +249,14 @@ namespace OpenCAD2D
             }
             else
             {
-                double left = ((turned ? margins.MinPoint.Y : margins.MinPoint.X) + origin.X) / divisor;
-                double bottom = ((turned ? margins.MinPoint.X : margins.MinPoint.Y) + origin.Y) / divisor;
+                // The margins the turn brings to the left and to the bottom, as AutoCAD 2021 stands the sheet.
+                (double atLeft, double atBottom) =
+                    layout.PlotRotation == DxfPlotRotation.Degrees090 ? (margins.MaxPoint.Y, margins.MinPoint.X)
+                    : layout.PlotRotation == DxfPlotRotation.Degrees180 ? (margins.MaxPoint.X, margins.MaxPoint.Y)
+                    : layout.PlotRotation == DxfPlotRotation.Degrees270 ? (margins.MinPoint.Y, margins.MaxPoint.X)
+                    : (margins.MinPoint.X, margins.MinPoint.Y);
+                double left = (atLeft + origin.X) / divisor;
+                double bottom = (atBottom + origin.Y) / divisor;
                 minX = -left;
                 minY = -bottom;
                 maxX = width - left;

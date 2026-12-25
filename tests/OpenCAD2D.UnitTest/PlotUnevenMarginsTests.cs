@@ -19,6 +19,9 @@ namespace OpenCAD2D.UnitTest
         // Side margins that differ, by the same rule (the measured sheet had none): 5 left and 25 right.
         [InlineData(false, true, 5.0, 4.4, 25.0, 0.0, 270.0, 467.0)]
         [InlineData(true, true, 5.0, 4.4, 25.0, 0.0, 472.6, 260.0)]
+        // Turned a quarter, the top margin comes to the left and the left one to the bottom.
+        [InlineData(true, false, 0.0, 4.4, 0.0, 0.0, 10.0, 20.0)]
+        [InlineData(true, false, 5.0, 4.4, 25.0, 7.0, 17.0, 25.0)]
         public void ThePointLandsWhereAutoCadPutsIt(
             bool landscape,
             bool upsideDown,

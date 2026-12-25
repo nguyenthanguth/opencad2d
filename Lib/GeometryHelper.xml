@@ -48822,8 +48822,8 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocValue(System.Int32)">
             <summary>
-            A value an association keeps (an AcDbEvalVariant): a kind (none, a text, a real of 40, a whole number of 90 or a
-            short one of 70) and the value under the code that names its kind, left out for none.
+            A value an association keeps (an AcDbEvalVariant): a kind (none, a text, a real of 40, a whole number of 90, a
+            short one of 70 or an object of 330) and the value under the code that names its kind, left out for none.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocVariable">
@@ -48907,6 +48907,12 @@
             <summary>
             Reads a standalone ACDBASSOCACTION (associative arrays): base action fields, dependencies with ownership bits,
             and from version 2 (R2013+) the owned action parameters and value action parameters.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocSmartCenterActionBody">
+            <summary>
+            Reads the body of a center mark's or a center line's action (AcDbCenterMarkActionBody,
+            AcDbCenterLineActionBody): its version, the parameters it holds before R2013, and a number.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocArrayActionBody(System.Boolean)">
@@ -50024,6 +50030,24 @@
             <summary>
             Writes the owned action parameter list and value action parameter list shared between ACDBASSOCACTION (R2013+)
             and ACDBASSOCARRAYACTIONBODY's AcDbAssocParamBasedActionBody (pre-R2013).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.IsObjectValue(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32,System.Boolean)">
+            <summary>
+            Whether the value of a parameter at <paramref name="at"/> is an object (a center mark's CenterDepId), and not the
+            object a value of none comes from: another pointer follows it, and after the last value one more after that.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteAssocSmartCenterActionBody">
+            <summary>
+            Writes the body of a center mark's or a center line's action: its version, before R2013 the parameters it holds
+            (those of its record, or of its action where the record is of a later form), and its number.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteActionBodyHead">
+            <summary>
+            Writes the version of an action body that holds parameters before R2013, and there the parameters: those of its own
+            record, or those of the action that owns it.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteAssocArrayActionBody">
@@ -60130,8 +60154,9 @@
         <member name="M:GeometryHelper.Dxf.DxfDatabase.OtherByHandle(System.String)">
             <summary>
             A record of a table of the drawing, or the table, or a record that follows an entity (a VERTEX or an ATTRIB), of a
-            handle; null where there is none. They are found by handle in one walk, made again once the records change, under
-            the lock <see cref="M:GeometryHelper.Dxf.DxfDatabase.ItemByHandle(System.String)"/> takes, as several threads may look them up at once.
+            handle; null where there is none. They are found by handle in one walk, made again once the records change otherwise
+            than by an entity erased, under the lock <see cref="M:GeometryHelper.Dxf.DxfDatabase.ItemByHandle(System.String)"/> takes, as several threads may look them up at
+            once.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.IndexOthers">
@@ -60158,8 +60183,9 @@
             The entity of a handle among those of model space, paper space and every block, letters of either case the same; null
             where the drawing has none of that handle, or it is erased. The entities are found by handle in one walk of the
             drawing, and those appended since are taken in as they are asked for: an entity appended between two questions costs
-            no walk, so that a loop that appends to a drawing and to a group stays linear. A handle found erased is looked for
-            again by a walk, once for each change of the records, as an entity converted keeps its handle in a record of its own.
+            no walk, so that a loop that appends to a drawing and to a group stays linear. An entity converted keeps its handle
+            in a record of its own, which is taken in the same way, so that a handle found erased costs no walk either: only one
+            the drawing gave to two entities is looked for again, once for each change of the records.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.ItemByHandle(System.String)">
@@ -66432,10 +66458,12 @@
             <summary>
             The limits made the sheet about its plotted area, as ezdxf's <c>reset_paper_limits</c> makes them after its
             <c>page_setup</c>: the corner of the plotted area, the left and bottom margins and the plot's origin in from the
-            sheet's corner, at (0, 0), in the units of <see cref="P:GeometryHelper.Dxf.DxfPlotSettings.PlotPaperUnits"/>; the sheet lying across, its
-            width and height and its left and bottom margins changing places, where the plot is turned a quarter or three
-            quarters, as the viewer draws its paper. Model keeps its limits, which are those of model space, and a layout whose
-            sheet has no size keeps its own.
+            sheet's corner, at (0, 0), in the units of <see cref="P:GeometryHelper.Dxf.DxfPlotSettings.PlotPaperUnits"/>. A plot turned brings another
+            margin there, as AutoCAD 2021's -PLOT sets the limits: a quarter turn the top margin to the left and the left one to
+            the bottom, half a turn the right and the top, three quarters the bottom and the right; the sheet lies across at a
+            quarter and at three, its width and height changing places. Margins 1, 2, 3 and 4 (left, bottom, right, top) of a
+            sheet 420 by 594 give limits from (-4, -1) to (590, 419) at a quarter turn. Model keeps its limits, which are those
+            of model space, and a layout whose sheet has no size keeps its own.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfLayout.ToString">
@@ -72875,8 +72903,11 @@
         <member name="M:GeometryHelper.Dxf.DxfDimFormat.Decimal(System.Double,System.Int32,System.Int32,System.Char)">
             <summary>A decimal of a number of 0 to 8 places, DIMZIN's 4 leaving out the nought before the point and its 8 the noughts after the last figure.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDimFormat.Scientific(System.Double,System.Int32,System.Int32,System.Char)">
-            <summary>A number as 1.5500E+01: one figure before the point, the places after it, the power of ten of two figures at least, 1.0E-20 and 1.0E+300 alike.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfDimFormat.Scientific(System.Double,System.Int32,System.Char)">
+            <summary>
+            A number as 1.5500E+01: one figure before the point, the places after it, the power of ten of two figures at least,
+            1.0E-20 and 1.0E+300 alike. Its noughts stay whatever DIMZIN says, as AutoCAD 2021 writes 1.20E+01 under DIMZIN 8.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimFormat.Engineering(System.Double,System.Int32,System.Int32,System.Char)">
             <summary>Feet and decimal inches, 1'-3.50": the whole rounded to the places in inches first, so that 11.9999 inches to two places is 1'.</summary>
@@ -76163,6 +76194,13 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.IsOfTable(System.String)">
             <summary>Whether a record of the type has the colours of a table's cells: the table, its content, a style.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.HasActionsOfR2013">
+            <summary>
+            Whether an action of an association, or an edge, a path or a point it works from, is in the form of R2013: an
+            ACDBASSOCACTION at the version 2, or a parameter with the numbers R2013 adds
+            (<see cref="M:GeometryHelper.Dxf.DxfVersionConverter.ActionsOfBefore2013(GeometryHelper.Dxf.DxfFile)"/>).
+            </summary>
         </member>
         <member name="F:GeometryHelper.Dxf.DxfFile.LastSeed">
             <summary>
@@ -79502,6 +79540,9 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.EditCount">
             <summary>How many changes the records have had, so that what is worked out of them all is kept until the next.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.EditCountButErasures">
+            <summary>The changes of <see cref="P:GeometryHelper.Dxf.DxfFile.EditCount"/> that are no removal of an entity: what an index that a removal leaves good goes by.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Joined(GeometryHelper.Dxf.DxfItem)">
             <summary>Notes an entity that joined a space, for <see cref="M:GeometryHelper.Dxf.DxfFile.TakeJoined"/>; nothing until that is first called.</summary>
@@ -84071,6 +84112,20 @@
             or a cell style map, and loses the first cell style of a table style. Null where there is none.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ActionsOfBefore2013(GeometryHelper.Dxf.DxfFile)">
+            <summary>
+            A drawing of before R2013 with the actions of its associations that are in the form of R2013 given that of its
+            version: the action at version 1, the parameters and values of an array's or a center mark's action in its body,
+            the edges and vertices they work from without the numbers R2013 adds. What made them wrote one form for every
+            version; AutoCAD 2021 refuses that in a drawing of R2010. Null where there is none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.IsActionParameter(System.String)">
+            <summary>Whether a record is an edge, a path or a point an action works from.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.IsParameterOfR2013(System.String,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfTypedValue})">
+            <summary>Whether <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.ActionParameter(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Boolean)"/> would change the parameter of these groups going before R2013.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.RepairR12(GeometryHelper.Dxf.DxfFile)">
             <summary>
             The drawing of R12 with what AutoCAD 2021 refuses it without: the extended data of ACAD MVIEW given to each
@@ -85242,6 +85297,14 @@
             <summary>
             Puts the values of a record that holds some (a TABLECONTENT, or a data link with its custom data) in the form of R2004 and
             before, as <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.ContentDown(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Collections.Generic.List{System.Action})"/> says.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.FieldDown(GeometryHelper.Dxf.DxfVersionConverter.Record)">
+            <summary>
+            A FIELD in the form of R2004 and before, which AutoCAD 2021 reads no field of another in: each of its values (after
+            a 6 and its name, or 7 <c>ACFD_FIELD_VALUE</c>) its type and value alone, as a table's are
+            (<see cref="M:GeometryHelper.Dxf.DxfVersionConverter.ValuesDown(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Collections.Generic.List{System.Action})"/>), and the format of its own value in a 4 before the 91 of its options. What is not of a
+            shape that is known is left as it is.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.LinkDown(GeometryHelper.Dxf.DxfVersionConverter.Record)">
@@ -89438,6 +89501,32 @@
             then, as AutoCAD reads it.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBText.ExplodeBy(GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            Moves the text out of an INSERT whose three axes are not scaled alike, or that is mirrored, as AutoCAD 2021's EXPLODE
+            does, which is not as <see cref="M:GeometryHelper.Dxf.DxfEntity.TransformBy(GeometryHelper.Geometry.GeoTransform3)"/> moves it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBText.ExplodedByUnscaledWords(GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            Shifts a text a mirrored INSERT scaled alike has turned over, as AutoCAD 2021's EXPLODE leaves it: the second point
+            of one centred, right or not on its baseline is worked out from its first by the words before the scale. Words 28.72
+            wide, justified right, out of an INSERT scaled (-2, 2, 2) end 28.72 short of where their mirror image ends. A text
+            held by its middle or by one point on its left is not shifted. One aligned or fitted keeps its first point, and its
+            second stands as far from it as before the scale, its height or width factor worked out from the two: aligned on
+            points 41.23 apart out of the same INSERT, its points are 41.23 apart still.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBText.ExplodedGroups(GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            The groups EXPLODE gives a text of an INSERT not scaled alike, as AutoCAD 2021 wrote them. Its height is that of its
+            leaning upright across the new baseline: a text 10 high leaning 15 degrees, scaled (2, 1, 1), is 9.659258 high, 2.070552
+            wide and leans 0.491952 rad, and one scaled (2, 2, 1), which does not stretch the letters, 19.318517 high and 1.035276
+            wide, the cosine of its lean taken off its height. The second point of a justified text is carried, and the first worked
+            out from it by the new width and height. A mirrored one keeps its normal, is written upside down instead (flag 4 of
+            group 71 turned), and keeps the lean it had; none is turned over to be read.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.TextContexts">
             <summary>The contexts of an annotative text, attribute or definition, as AutoCAD 2021 reads it; null for one of none.</summary>
         </member>
@@ -90640,7 +90729,9 @@
             <summary>
             Moves the entities of the block that draws the dimension by a transformation seen from the dimension's system: taken
             from the system of the old normal into the world, moved, and taken into the system of the new, as the block's entities
-            stand in the system of the dimension's normal.
+            stand in the system of the dimension's normal. The move along the normal is left out: the block stands at no height of
+            its own, the dimension's elevation (the z of its group 11) lifting it where it is drawn, as AutoCAD 2021 keeps a
+            block's lines at z 0 when the dimension is moved up 7.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.Frame(GeometryHelper.Geometry.GeoVector3,System.Boolean)">
@@ -92233,7 +92324,7 @@
             <exception cref="T:System.NotSupportedException">Thrown for a <see cref="T:GeometryHelper.Dxf.DxfUnknownEntity"/> given another transformation than
             the identity, where <see cref="M:GeometryHelper.Dxf.DxfEntity.TransformBy(GeometryHelper.Geometry.GeoTransform3)"/> refuses it.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfEntity.TransformedCopy(GeometryHelper.Geometry.GeoTransform3,System.Boolean,System.Nullable{System.Boolean})">
+        <member name="M:GeometryHelper.Dxf.DxfEntity.TransformedCopy(GeometryHelper.Geometry.GeoTransform3,System.Boolean,System.Nullable{System.Boolean},System.Boolean)">
             <summary>
             A copy of the entity moved by a transformation, as <see cref="M:GeometryHelper.Dxf.DxfEntity.GetTransformedCopy(GeometryHelper.Geometry.GeoTransform3)"/> gives one where
             <paramref name="shownAlone"/> is true; where it is false, every context of an annotative text moved with it, as its
@@ -97171,6 +97262,13 @@
             on the right of the line, the tip, and its corner on the left, as AutoCAD 2021 gives them.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfMLeader.Mask(GeometryHelper.Dxf.DxfMText,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
+            <summary>
+            Gives the words of a multileader their mask as AutoCAD 2021 explodes them: the flags (90) the fill (292) and the
+            colour of the drawing's background (291), and with a fill the context's colour (91), scale (141) and transparency
+            (92).
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfMLeader.Colour(GeometryHelper.Dxf.DxfEntity,System.String,System.Int32,System.Nullable{System.Int32})">
             <summary>
             Gives a part a colour as the multileader writes one (a raw colour): of the index or true; BYBLOCK and BYLAYER the
@@ -99650,6 +99748,12 @@
             Makes a change to the mask where the drawing keeps it: where that is in the extended data (<see cref="P:GeometryHelper.Dxf.DxfMText.MaskInData"/>),
             those are turned into the groups of R2004 (<see cref="M:GeometryHelper.Dxf.DxfMText.TakeForm(GeometryHelper.Dxf.DxfFile,System.Boolean,System.Int32)"/>), changed, and turned back. A text of no mask is
             given one so, as AutoCAD 2021 gives one.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.TakeMask(System.Int32,GeometryHelper.Dxf.DxfColor,System.String,System.String)">
+            <summary>
+            Writes the groups of a mask as another record holds it: the flags (90), and where they fill it (1), the colour (63,
+            and 421 for a true one), the scale (45) and the transparency (441).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMText.Background(System.Int32)">
