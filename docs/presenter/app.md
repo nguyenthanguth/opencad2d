@@ -872,7 +872,9 @@ document while it runs, so CLOSE raises `CloseRequested` and the window closes t
 - With changes not saved the window asks "Save changes to plan.dxf?", and Save saves it (asking where, for a drawing with no
   file), Don't save closes it, and Cancel keeps it open. A save that fails keeps it open too.
 - A command running or waiting in the drawing is ended once the answer is not Cancel, as Esc would end it. Cancel, of one
-  drawing or of Close All, leaves every command as it was.
+  drawing or of Close All, leaves every command as it was. A save ends the command of the drawing it writes: a drawing that
+  cannot be written at all (read-only) keeps its command, and one whose Save As is cancelled, or whose file the disk refuses,
+  has lost it, as after Ctrl+S. Close All that stops at such a save leaves the commands of the drawings not saved yet.
 - The command line of the drawing lets its plugins go, and the extensions are told it is closed.
 - The file stays in the file list where it is on disk; the next drawing open is shown, or the start screen where none is left.
 - Closing the window asks once, for all the drawings not saved. Where it goes on, each drawing is let go as CLOSE lets it go:
@@ -883,7 +885,7 @@ document while it runs, so CLOSE raises `CloseRequested` and the window closes t
   already wait for it); if Windows ends the session (logoff, shutdown or restart) meanwhile, OpenCAD2D asks whether to wait for the
   publish to finish, cancel it, or keep open.
 
-CLOSEALL closes every drawing the window has open, as Close All Drawings of the file list does: the commands running are ended, and
+CLOSEALL closes every drawing the window has open, as Close All Drawings of the file list does:
 where drawings have changes not saved the window asks once for all of them (one asked alone gets its own question). Save
 saves each in turn, Don't save closes them as they are, and Cancel, or a save that fails, closes none. SAVEALL saves every open
 drawing that has changes, each to its file in the order of the files (a drawing with no file asks its Save As), leaves the drawing that

@@ -2695,7 +2695,8 @@ namespace OpenCAD2D
         /// <summary>
         /// The drawing as it stood before the open group of edits, read anew from what the undo list holds, the drawing and its
         /// group left as they are: for the autosave of a drawing whose command waits. Null where no group has written anything,
-        /// the drawing as it stands being that one.
+        /// the drawing as it stands being that one. A header variable set by a step that kept no drawing of its own
+        /// (<c>ORTHOMODE</c>) has its value, and a viewport VPMAX has maximized is as it was before, as a save writes it.
         /// </summary>
         internal DxfDatabase StateBeforeGroup()
         {
@@ -2704,8 +2705,13 @@ namespace OpenCAD2D
                 return null;
             }
 
-            byte[] bytes = _states[_position].Bytes.Unpack();
-            return DxfDatabase.Open(bytes, bytes.Length);
+            KeptState state = _states[_position];
+            byte[] bytes = state.Bytes.Unpack();
+            DxfDatabase before = DxfDatabase.Open(bytes, bytes.Length);
+            before.UnreadState = state.Unread;
+            CopySettingsRun(before);
+            MinimizeCopy(before);
+            return before;
         }
 
         /// <summary>

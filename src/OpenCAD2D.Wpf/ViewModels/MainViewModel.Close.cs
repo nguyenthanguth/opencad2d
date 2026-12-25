@@ -157,6 +157,14 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
 
+                // Saving shows the drawing, as Ctrl+S does; the drawing shown before comes back, whether or not it was saved. The
+                // save ends the command itself once it is sure to write: one refused (read-only) leaves it waiting.
+                if (choice == CadSaveChoice.Save && !SaveFile(file))
+                {
+                    ShowAgain(shown, file);
+                    return false;
+                }
+
                 EndCommands(file.Session);
 
                 // A routine's *error* may change a drawing that had no change as it is ended: it is asked about then.
@@ -164,13 +172,6 @@ namespace OpenCAD2D.Wpf
                 {
                     break;
                 }
-            }
-
-            // Saving shows the drawing, as Ctrl+S does; the drawing shown before comes back, whether or not it was saved.
-            if (choice == CadSaveChoice.Save && !SaveFile(file))
-            {
-                ShowAgain(shown, file);
-                return false;
             }
 
             ShowAgain(shown, file);
@@ -373,15 +374,43 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            // The commands waiting in the drawings are ended only now: Cancel above leaves them as they were.
-            foreach (KnownFile file in open)
-            {
-                EndCommands(file.Session);
-            }
-
-            // Each save shows its drawing, as Ctrl+S does; the drawing shown before comes back, whether or not they all saved.
+            // Each save shows its drawing, as Ctrl+S does; the drawing shown before comes back, whether or not they all saved. A
+            // save ends the command of its own drawing only; the others are ended once every save went through.
             List<CadDocument> failed =
                 choice == CadSaveChoice.Save ? SaveEach(unsaved, stopAtCancel: true) : new List<CadDocument>();
+
+            if (failed.Count == 0)
+            {
+                foreach (KnownFile file in open)
+                {
+                    EndCommands(file.Session);
+                }
+
+                // A routine's *error* may change a drawing that had no change as it is ended: it is asked about then.
+                List<KnownFile> changed = open.Where(f => f.Document?.IsModified == true && !unsaved.Contains(f))
+                    .ToList();
+
+                if (changed.Count > 0)
+                {
+                    CadSaveChoice then =
+                        changed.Count == 1
+                            ? Question(() => AskSaveChanges?.Invoke(changed[0].Document)) ?? CadSaveChoice.Cancel
+                            : Question(() => AskSaveAll?.Invoke(changed.Select(f => f.Document).ToList()))
+                                ?? CadSaveChoice.Cancel;
+
+                    if (then == CadSaveChoice.Cancel)
+                    {
+                        ShowAgain(shown, null);
+                        return false;
+                    }
+
+                    if (then == CadSaveChoice.Save)
+                    {
+                        failed = SaveEach(changed, stopAtCancel: true);
+                    }
+                }
+            }
+
             ShowAgain(shown, null);
 
             if (failed.Count > 0)

@@ -786,10 +786,9 @@ namespace OpenCAD2D
                     }
                 }
 
-                if (target != null && _ids.TryGetValue(target, out Known known))
-                {
-                    known.LeftWaiting = running || session.IsLispWaiting ? session.History.Count : -1;
-                }
+                // Kept for each drawing by its own command line: a script leaves its command waiting in the drawing it went on in.
+                NoteLeftWaiting(target, session);
+                NoteLeftWaiting(followed, follows);
 
                 if (target != null && _host.Documents.Contains(target))
                 {
@@ -808,7 +807,18 @@ namespace OpenCAD2D
             return skipped == 0 ? answer : answer.Set("skipped", (long)skipped);
         }
 
-        /// <summary>The command-line history written since <paramref name="before"/>, plus the live prompt while a command is still waiting.</summary>
+        /// <summary>Notes on a drawing still open whether a program's text has left a command waiting in it.</summary>
+        private void NoteLeftWaiting(CadDocument document, CadCommandSession session)
+        {
+            if (document != null && _host.Documents.Contains(document))
+            {
+                IdOf(document);
+                _ids.TryGetValue(document, out Known known);
+                known.LeftWaiting = session.IsRunning || session.IsLispWaiting ? session.History.Count : -1;
+            }
+        }
+
+        /// <summary>The command-line history written since<paramref name="before"/>, plus the live prompt while a command is still waiting.</summary>
         private static JsonArray OutputSince(CadCommandSession session, int before, bool running)
         {
             var output = new JsonArray();

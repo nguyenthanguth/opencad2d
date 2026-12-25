@@ -7,8 +7,8 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 **CHANGED.** Remote and MCP: a command typed for a drawing that is not shown and has a command of the user waiting is refused,
 and the drawing is not shown; it typed into that command. A command the program left waiting itself is answered as before.
 
-**FIXED.** With several drawings open: Close and Close All, cancelled, leave the commands waiting in those drawings as they
-were (they were ended before the question); an object snap typed for one point (`END`) is still on after another drawing was
+**FIXED.** With several drawings open: Close and Close All, cancelled or stopped by a drawing that cannot be saved, leave
+the commands waiting in the drawings not saved as they were (they were ended before the question); an object snap typed for one point (`END`) is still on after another drawing was
 shown; and a drawing not shown whose command waits is autosaved as it stood before that command, where it was not saved
 until the command ended.
 
