@@ -4,6 +4,27 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** Remote and MCP: a command typed for a drawing that is not shown and has a command of the user waiting is refused,
+and the drawing is not shown; it typed into that command. A command the program left waiting itself is answered as before.
+
+**FIXED.** With several drawings open: Close and Close All, cancelled, leave the commands waiting in those drawings as they
+were (they were ended before the question); an object snap typed for one point (`END`) is still on after another drawing was
+shown; and a drawing not shown whose command waits is autosaved as it stood before that command, where it was not saved
+until the command ended.
+
+**FIXED.** Remote: the answer of `SendCommand` whose script goes on in another drawing (`OPEN`) holds what was written there,
+and it is waited for there. MCP `server_status` after the chosen drawing was closed says so and leaves the one refusal for
+the next tool that would change a drawing, where it used it up.
+
+**FIXED.** PUBLISH with another open drawing that has changes and cannot be saved, read-only or opened from a DXF of R12,
+names it and publishes the file as last saved, where it asked to save it and then refused.
+
+**FIXED.** Under a raised UCS, PASTECLIP at a 2D point puts the objects on the plane of the UCS as PASTEBLOCK does, where it
+left them at their height; and PASTEBLOCK of objects copied under that UCS no longer raises them a second time.
+
+**FIXED.** The floating command line in a drawing area narrower than 260 takes its width, where its right end was cut off;
+the width kept is as before.
+
 **CHANGED.** Several drawings open at once, as AutoCAD 2021: a command under way in a drawing waits while another is shown and
 goes on when its drawing is shown again, where showing another cancelled it. `Save` and `SaveAs` of Remote and MCP on a drawing
 that is not shown save it where it is: it is no longer shown first, so the user's command in the shown drawing goes on.

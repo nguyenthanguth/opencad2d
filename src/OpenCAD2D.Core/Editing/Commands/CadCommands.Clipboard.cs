@@ -75,13 +75,14 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The objects of a drawing copied as the clipboard holds them: a DXF of the drawing's version with copies of them and
-        /// what they need, its base point the point given or the lower left corner of their extents, and the words of the
-        /// TEXTs and MTEXTs among them as plain text, one a line.
+        /// what they need, its base point the point given or the lower left corner of their extents, at the height given, and the
+        /// words of the TEXTs and MTEXTs among them as plain text, one a line.
         /// </summary>
         internal static CadClipboardData CopyToClipboard(
             CadDocument document,
             IReadOnlyList<string> handles,
-            GeoPoint2? basePoint
+            GeoPoint2? basePoint,
+            double baseElevation = 0.0
         )
         {
             var entities = new List<DxfEntity>();
@@ -144,7 +145,7 @@ namespace OpenCAD2D
 
             document.Database.CloneWithConstraints(entities, into, null, out _);
             GeoPoint2 corner = basePoint ?? (box.IsEmpty ? GeoPoint2.Origin : new GeoPoint2(box.Min.X, box.Min.Y));
-            fragment.Insbase = new GeoPoint3(corner.X, corner.Y, 0.0);
+            fragment.Insbase = new GeoPoint3(corner.X, corner.Y, baseElevation);
             string plain = words.Count == 0 ? null : string.Join("\r\n", words);
             return new CadClipboardData(
                 fragment.ToText(),
@@ -199,13 +200,15 @@ namespace OpenCAD2D
             GeoPoint3 corner = basePoint.HasValue
                 ? new GeoPoint3(basePoint.Value.X, basePoint.Value.Y, 0.0)
                 : GeoPoint3.Origin;
+
             c.Session.RaiseWblockNotice();
             c.Session.RaiseDeepCloneBegins(copied, true);
             c.Session.RaiseWblockBegins(CadWriteBlockSource.Objects, null, null, copied, corner);
 
             try
             {
-                data = CopyToClipboard(c.Document, copied, basePoint);
+                // The base point is on the plane of the UCS, which a paste takes to that of its own.
+                data = CopyToClipboard(c.Document, copied, basePoint, c.Session.Ucs.Origin.Z);
 
                 if (data != null)
                 {
@@ -516,10 +519,15 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            // The base point goes to the point picked, on the plane of the UCS: what was drawn on the plane copied from is on it.
             var move =
                 mode == PasteMode.Original
                     ? new GeoVector3(0.0, 0.0, 0.0)
-                    : new GeoVector3(at.X - basePoint.X * unitScale, at.Y - basePoint.Y * unitScale, 0.0);
+                    : new GeoVector3(
+                        at.X - basePoint.X * unitScale,
+                        at.Y - basePoint.Y * unitScale,
+                        c.Session.Ucs.Origin.Z - basePoint.Z * unitScale
+                    );
             bool told = c.Session.HearsDeepClone;
             var made = told ? new List<string>() : null;
             IReadOnlyList<string> notPasted = Array.Empty<string>();
@@ -542,7 +550,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                bool moved = Math.Abs(move.X) > 1E-12 || Math.Abs(move.Y) > 1E-12;
+                bool moved = Math.Abs(move.X) > 1E-12 || Math.Abs(move.Y) > 1E-12 || Math.Abs(move.Z) > 1E-12;
                 GeoTransform3 transform = null;
 
                 if (scaled && moved)

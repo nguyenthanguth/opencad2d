@@ -914,6 +914,10 @@ on the Windows clipboard (a bitmap another application copied, read as a PNG) ma
 objects and no text, as AutoCAD pastes words as an MTEXT before a picture; PASTESPEC offers it as Image (PNG), and PASTEBLOCK and
 PASTEORIG refuse it.
 
+Under a UCS raised above the world, a paste puts what was drawn on the plane copied from on the plane of the UCS: a line at
+height 0 copied and pasted by PASTECLIP at a 2D point under a UCS 100 up is at height 100, and one copied and pasted under the
+same UCS stays at its height. PASTEBLOCK puts its block the same way, at the height of a typed or snapped point where one is given.
+
 Objects copied in AutoCAD (Ctrl+C, COPYCLIP, or Ctrl+Shift+C, COPYBASE) are pasted here by PASTECLIP (Ctrl+V), PASTEBLOCK (Ctrl+Shift+V)
 and PASTEORIG, as AutoCAD pastes them between two of its own windows. AutoCAD puts no objects on the Windows clipboard: it writes
 them with WBLOCK to a temporary drawing (`A$C1B2C3D4E.DWG` in the temp folder) and puts a record that names the file under a format

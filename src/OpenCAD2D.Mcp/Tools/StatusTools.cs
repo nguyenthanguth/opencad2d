@@ -380,7 +380,7 @@ namespace OpenCAD2D.Mcp
 
                 try
                 {
-                    IDrawingBackend drawing = _session.Backend;
+                    IDrawingBackend drawing = _session.Drawing(spendRefusal: false);
                     var info = Describe(drawing);
                     string layout = drawing.CurrentLayout;
                     string layer = drawing.CurrentLayer;

@@ -109,6 +109,110 @@ namespace OpenCAD2D.Remote.UnitTest
             }
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ACommandOfTheUserWaitingInADrawingNotShown_IsNotTypedInto_AndTheDrawingIsNotShown(bool strict)
+        {
+            using (var harness = new Harness())
+            {
+                var host = new TestHost();
+                CadDocument first = host.Add(Blank("A-101.dxf"));
+                CadDocument second = host.Add(Blank("B-202.dxf"));
+                CadCommandSession waiting = host.SessionOf(first);
+                waiting.Feed("LINE");
+                waiting.Feed("0,0");
+                int history = waiting.History.Count;
+                harness.Serve(host);
+                CadRemoteDocument other = harness.Connect().Documents.Get("A-101.dxf");
+
+                CadRemoteException refused = Assert.Throws<CadRemoteException>(() =>
+                {
+                    if (strict)
+                    {
+                        other.TypeScript("CIRCLE\n", false);
+                    }
+                    else
+                    {
+                        other.SendCommand("100,0\n\n");
+                    }
+                });
+
+                Assert.Contains("A command is running", refused.Message);
+                Assert.Same(second, host.ActiveDocument);
+                Assert.Equal(history, waiting.History.Count);
+                Assert.True(waiting.IsRunning);
+                Assert.Empty(first.Database.ModelSpace);
+            }
+        }
+
+        [Fact]
+        public void ACommandAProgramLeftWaiting_IsAnsweredByItAfterAnotherDrawingIsShown_UntilTheUserAnswersIt()
+        {
+            using (var harness = new Harness())
+            {
+                var host = new TestHost();
+                CadDocument first = host.Add(Blank("A-101.dxf"));
+                CadDocument second = host.Add(Blank("B-202.dxf"));
+                harness.Serve(host);
+                CadRemoteDocument other = harness.Connect().Documents.Get("A-101.dxf");
+                other.SendCommand("LINE 0,0", TimeSpan.FromMilliseconds(100));
+                host.Activate(second);
+
+                Assert.False(other.SendCommand("50,0\n", TimeSpan.FromMilliseconds(100)).Completed);
+                Assert.Same(first, host.ActiveDocument);
+                Assert.Single(first.Database.ModelSpace);
+
+                // The user answers the prompt in the window: the command is theirs from then on.
+                host.SessionOf(first).Feed("50,50");
+                host.Activate(second);
+                Assert.Throws<CadRemoteException>(() => other.SendCommand("0,50\n"));
+                Assert.Same(second, host.ActiveDocument);
+                Assert.Equal(2, first.Database.ModelSpace.Count());
+
+                // Esc is how a program ends it all the same.
+                Assert.True(other.SendCommand("\u001b\n").Completed);
+                Assert.False(host.SessionOf(first).IsRunning);
+            }
+        }
+
+        [Fact]
+        public void TheAnswerOfAScriptThatShowsAnotherDrawing_HoldsWhatIsWrittenThere()
+        {
+            string script = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".scr");
+            System.IO.File.WriteAllText(script, "LINE 0,0 1,0 \nCIRCLE 5,5 2\nLINE 0,1 1,1 \n");
+
+            try
+            {
+                using (var harness = new Harness())
+                {
+                    var host = new TestHost();
+                    CadDocument first = host.Add(Blank("A-101.dxf"));
+                    CadDocument second = host.Add(Blank("B-202.dxf"));
+                    host.Activate(first);
+                    // As the window does for OPEN in a script: the lines left are read in the drawing then shown.
+                    host.SessionOf(first).ScriptStepped = () =>
+                    {
+                        host.Activate(second);
+                        return host.SessionOf(second);
+                    };
+                    harness.Serve(host);
+                    CadRemoteDocument drawing = harness.Connect().Documents.Get("A-101.dxf");
+
+                    CadRemoteCommandResult result = drawing.SendCommand("SCRIPT\n" + script + "\n");
+
+                    Assert.Single(second.Database.ModelSpace.OfType<DxfCircle>());
+                    Assert.Contains(result.Output, l => l.IndexOf("CIRCLE", StringComparison.Ordinal) >= 0);
+                    Assert.True(result.Completed);
+                    Assert.Single(second.Database.ModelSpace.OfType<DxfLine>());
+                }
+            }
+            finally
+            {
+                System.IO.File.Delete(script);
+            }
+        }
+
         [Fact]
         public void ACommandForADrawingThatIsNotActive_ShowsItFirst_AndRunsOnIt()
         {

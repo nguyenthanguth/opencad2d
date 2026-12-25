@@ -129,28 +129,41 @@ namespace OpenCAD2D.Wpf
                 KeepOpenTextEditor();
             }
 
-            EndCommands(file.Session);
+            // The command waiting in the drawing is ended only once the close is certain: Cancel leaves it as it was.
             CadSaveChoice choice = CadSaveChoice.DontSave;
+            bool asked = false;
 
-            if (file.Document.IsModified)
+            while (true)
             {
-                choice = Question(() => AskSaveChanges?.Invoke(file.Document)) ?? CadSaveChoice.Cancel;
+                if (!asked && file.Document.IsModified)
+                {
+                    asked = true;
+                    choice = Question(() => AskSaveChanges?.Invoke(file.Document)) ?? CadSaveChoice.Cancel;
 
-                if (choice == CadSaveChoice.Cancel)
+                    if (choice == CadSaveChoice.Cancel)
+                    {
+                        return false;
+                    }
+
+                    // Closed meanwhile by the question's own message loop (work another program sent): nothing is left to save or let go.
+                    if (file.Document == null)
+                    {
+                        return true;
+                    }
+                }
+
+                if (IsDocumentBeingPublished(file.Document) && !ResolvePublishBeforeClose(false, file.Document.Title))
                 {
                     return false;
                 }
 
-                // Closed meanwhile by the question's own message loop (work another program sent): nothing is left to save or let go.
-                if (file.Document == null)
-                {
-                    return true;
-                }
-            }
+                EndCommands(file.Session);
 
-            if (IsDocumentBeingPublished(file.Document) && !ResolvePublishBeforeClose(false, file.Document.Title))
-            {
-                return false;
+                // A routine's *error* may change a drawing that had no change as it is ended: it is asked about then.
+                if (asked || !file.Document.IsModified)
+                {
+                    break;
+                }
             }
 
             // Saving shows the drawing, as Ctrl+S does; the drawing shown before comes back, whether or not it was saved.
@@ -337,11 +350,6 @@ namespace OpenCAD2D.Wpf
                 KeepOpenTextEditor();
             }
 
-            foreach (KnownFile file in open)
-            {
-                EndCommands(file.Session);
-            }
-
             List<KnownFile> unsaved = open.Where(f => f.Document.IsModified).ToList();
             CadSaveChoice choice =
                 unsaved.Count == 0 ? CadSaveChoice.DontSave
@@ -363,6 +371,12 @@ namespace OpenCAD2D.Wpf
             if (published != null && !ResolvePublishBeforeClose(false, published.Document.Title))
             {
                 return false;
+            }
+
+            // The commands waiting in the drawings are ended only now: Cancel above leaves them as they were.
+            foreach (KnownFile file in open)
+            {
+                EndCommands(file.Session);
             }
 
             // Each save shows its drawing, as Ctrl+S does; the drawing shown before comes back, whether or not they all saved.

@@ -41,7 +41,10 @@ drawings (`Id`, `Name`, `Path`, `IsActive`), `app.Documents.Get("A-101.dwg")` fi
 returns the drawing at once where the app has the file open, and `drawing.Activate()` shows it as clicking its tab does.
 A request to a drawing that is not shown does not show it, `Save` and `SaveAs` among them, except the ones that work on what
 the user sees: a command, a pick and the switch of a layout. A command the user had under way in the drawing left waits
-there and goes on when it is shown again ([commands and drawings](app.md#a-command-and-the-other-drawings)).
+there and goes on when it is shown again ([commands and drawings](app.md#a-command-and-the-other-drawings)). Such a command
+is not typed into: `SendCommand` for a drawing that is not shown and has a command waiting is refused (`The app is busy with a
+command of the user: LINE. ... Nothing was typed.`) and the drawing is not shown. The command a program's own `SendCommand`
+left waiting is answered by its next one, until something is typed or picked there; Esc (`"\u001b\n"`) ends either.
 
 ## Reading and writing
 

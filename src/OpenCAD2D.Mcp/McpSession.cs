@@ -244,56 +244,64 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>Gets the drawing the tools work on: the open file, or the chosen or active drawing of the app.</summary>
         /// <exception cref="McpException">Thrown when none is open, or the app is not there.</exception>
-        public IDrawingBackend Backend
+        public IDrawingBackend Backend => Drawing(spendRefusal: true);
+
+        /// <summary>
+        /// The drawing of <see cref="Backend"/>. Where the chosen drawing was closed it is refused; without
+        /// <paramref name="spendRefusal"/> the refusal is left for the next tool that asks, for one that only tells how things
+        /// stand.
+        /// </summary>
+        internal IDrawingBackend Drawing(bool spendRefusal)
         {
-            get
+            if (PlanDrawing != null)
             {
-                if (PlanDrawing != null)
-                {
-                    return PlanDrawing;
-                }
-
-                if (!Options.Attach)
-                {
-                    return _file
-                        ?? throw new McpException(
-                            "No drawing is open: call open_drawing with a path, or new_drawing, first. To work on the drawing open in the OpenCAD2D app instead, start the server with --attach."
-                        );
-                }
-
-                // Walking the app's drawings asks it again: a drawing the user closed is dropped, and the facts of the rest
-                // (modified, active) are as the app has them now.
-                List<CadRemoteDocument> open = Live(out _);
-                Snapshots.DropExcept(open.Select(RemoteBackend.KeyOf));
-                CadRemoteDocument chosen = _chosen;
-
-                if (chosen != null && !open.Any(d => d.Id == chosen.Id))
-                {
-                    // Refused once, so that nothing is done to a drawing the agent did not choose; the next call works on it.
-                    _chosen = null;
-                    CadRemoteDocument shown = open.FirstOrDefault(d => d.IsActive);
-                    throw new McpException(
-                        "The drawing "
-                            + chosen.Name
-                            + ", which open_drawing or new_drawing chose, was closed in OpenCAD2D, so nothing was done. "
-                            + (
-                                shown == null
-                                    ? "The app has no drawing open: call open_drawing or new_drawing."
-                                    : "Call again to work on the drawing shown there, "
-                                        + shown.Name
-                                        + ", or choose another with open_drawing."
-                            )
-                    );
-                }
-
-                CadRemoteDocument document = chosen ?? open.FirstOrDefault(d => d.IsActive);
-                return new RemoteBackend(
-                    document ?? throw new McpException("The app has no drawing open: call open_drawing or new_drawing.")
-                )
-                {
-                    InPlan = PlanOpen,
-                };
+                return PlanDrawing;
             }
+
+            if (!Options.Attach)
+            {
+                return _file
+                    ?? throw new McpException(
+                        "No drawing is open: call open_drawing with a path, or new_drawing, first. To work on the drawing open in the OpenCAD2D app instead, start the server with --attach."
+                    );
+            }
+
+            // Walking the app's drawings asks it again: a drawing the user closed is dropped, and the facts of the rest
+            // (modified, active) are as the app has them now.
+            List<CadRemoteDocument> open = Live(out _);
+            Snapshots.DropExcept(open.Select(RemoteBackend.KeyOf));
+            CadRemoteDocument chosen = _chosen;
+
+            if (chosen != null && !open.Any(d => d.Id == chosen.Id))
+            {
+                // Refused once, so that nothing is done to a drawing the agent did not choose; the next call works on it.
+                if (spendRefusal)
+                {
+                    _chosen = null;
+                }
+
+                CadRemoteDocument shown = open.FirstOrDefault(d => d.IsActive);
+                throw new McpException(
+                    "The drawing "
+                        + chosen.Name
+                        + ", which open_drawing or new_drawing chose, was closed in OpenCAD2D, so nothing was done. "
+                        + (
+                            shown == null
+                                ? "The app has no drawing open: call open_drawing or new_drawing."
+                                : "Call again to work on the drawing shown there, "
+                                    + shown.Name
+                                    + ", or choose another with open_drawing."
+                        )
+                );
+            }
+
+            CadRemoteDocument document = chosen ?? open.FirstOrDefault(d => d.IsActive);
+            return new RemoteBackend(
+                document ?? throw new McpException("The app has no drawing open: call open_drawing or new_drawing.")
+            )
+            {
+                InPlan = PlanOpen,
+            };
         }
 
         /// <summary>Opens a drawing file as the drawing the tools work on: in this process, or in the app for <c>--attach</c>.</summary>

@@ -42,6 +42,10 @@ namespace OpenCAD2D
             public int Id;
             public WeakReference<CadDocument> Document;
             public string Name;
+
+            // The length of the command line's history as a program's command was left waiting; -1 where none was. While it
+            // is the same, nothing has been typed or picked there since, and the command waiting is still the program's.
+            public int LeftWaiting = -1;
         }
 
         // The drawings the server has given an id: touched only on the dispatcher's thread.
@@ -614,6 +618,11 @@ namespace OpenCAD2D
             CadDocument target = null;
             int before = 0;
 
+            // The drawing a script of the text went on in (OPEN, NEW, CLOSE), and how long each command line was before the text.
+            CadDocument followed = null;
+            CadCommandSession follows = null;
+            var lengths = new Dictionary<CadDocument, int>();
+
             // A client that has the command's whole script (the MCP server) asks for no line to be typed once the command has ended:
             // a word typed with no command running starts one.
             bool strict = request.GetBool("strict");
@@ -633,25 +642,34 @@ namespace OpenCAD2D
                     document.LastDryRunRefusal = null;
                 }
 
-                if (!ReferenceEquals(document, _host.ActiveDocument))
-                {
-                    _host.Activate(document);
-                }
-
                 session = _host.SessionOf(document);
                 before = session.History.Count;
 
                 // The client looked before it sent this, and a command may have started since: a script that starts a command is
                 // refused here, in the dispatch that would type it, whose first line would be an answer to the user's command.
-                if (
-                    strict
-                    && !continuing
-                    && session.IsRunning
-                    && Lines(text).FirstOrDefault() is string first
-                    && first != EscapeLine
-                )
+                // So is any text for a command of the user waiting in a drawing that is not shown, which the program cannot
+                // see. Both before the drawing is shown.
+                if (!continuing && Lines(text).FirstOrDefault() is string first && first != EscapeLine)
                 {
-                    throw new Refusal(BusyWordsOf(session, "Nothing was typed."));
+                    bool hidden =
+                        !ReferenceEquals(document, _host.ActiveDocument)
+                        && (session.IsRunning || session.IsLispWaiting)
+                        && !(_ids.TryGetValue(document, out Known left) && left.LeftWaiting == before);
+
+                    if (hidden || (strict && session.IsRunning))
+                    {
+                        throw new Refusal(BusyWordsOf(session, "Nothing was typed."));
+                    }
+                }
+
+                if (!ReferenceEquals(document, _host.ActiveDocument))
+                {
+                    _host.Activate(document);
+                }
+
+                foreach (CadDocument open in _host.Documents)
+                {
+                    lengths[open] = _host.SessionOf(open).History.Count;
                 }
 
                 int index = 0;
@@ -704,12 +722,20 @@ namespace OpenCAD2D
                     }
                 }
 
+                // A script the text started may have gone on in another drawing: the answer is waited for and read there too.
+                if (_host.ActiveDocument is CadDocument shown && !ReferenceEquals(shown, document))
+                {
+                    followed = shown;
+                    follows = _host.SessionOf(shown);
+                }
+
                 return 0;
             });
 
             DateTime end = Deadline(timeout);
+            CadCommandSession waitedFor = follows ?? session;
 
-            while (Dispatch(() => session.IsRunning) && DateTime.UtcNow < end && !_stopping)
+            while (Dispatch(() => waitedFor.IsRunning) && DateTime.UtcNow < end && !_stopping)
             {
                 Thread.Sleep(CommandPoll);
             }
@@ -731,8 +757,39 @@ namespace OpenCAD2D
                     throw new Refusal(refused);
                 }
 
-                running = session.IsRunning;
-                output = OutputSince(session, before, running);
+                running = waitedFor.IsRunning;
+                output = OutputSince(session, before, running && follows == null);
+
+                if (follows != null)
+                {
+                    // What a script wrote in the drawings it went through, the one it ended in last, with its prompt.
+                    foreach (CadDocument open in _host.Documents)
+                    {
+                        if (ReferenceEquals(open, target) || ReferenceEquals(open, followed))
+                        {
+                            continue;
+                        }
+
+                        lengths.TryGetValue(open, out int length);
+
+                        foreach (object line in OutputSince(_host.SessionOf(open), length, false))
+                        {
+                            output.Add(line);
+                        }
+                    }
+
+                    lengths.TryGetValue(followed, out int from);
+
+                    foreach (object line in OutputSince(follows, from, running))
+                    {
+                        output.Add(line);
+                    }
+                }
+
+                if (target != null && _ids.TryGetValue(target, out Known known))
+                {
+                    known.LeftWaiting = running || session.IsLispWaiting ? session.History.Count : -1;
+                }
 
                 if (target != null && _host.Documents.Contains(target))
                 {

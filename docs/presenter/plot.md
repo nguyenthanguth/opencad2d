@@ -776,7 +776,9 @@ With `PUBLISHALLSHEETS` 1, as AutoCAD starts, the list holds the sheets of every
 was typed in first, the others after them by file name; 0 lists that drawing's alone. A sheet of another open drawing with changes not saved is asked about
 before anything is published, as AutoCAD 2021 asks ("Save changes to annex.dxf?"): saved, its sheets are of the saved file;
 not saved, the command line says `You must save changes before continuing with publish.` and nothing is published. A script,
-or a host with no question to show, publishes the file as last saved and says so.
+or a host with no question to show, publishes the file as last saved and says so. A drawing that no save can write is not
+asked about: one opened read-only (`annex.dxf is read-only and cannot be saved: its sheets are published as last saved.`), or
+one opened from a DXF of R12, which a save does not write over; the publish goes on with the file as last saved.
 
 - **Add Sheets…** asks drawing files (DWG or DXF, several at once), reads each with the presenter's own readers and lists its
   Model and layouts. The drawing that is open is used as it stands, with its edits not saved; a file that is not there, or
