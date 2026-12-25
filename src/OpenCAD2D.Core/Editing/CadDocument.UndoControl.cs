@@ -636,13 +636,15 @@ namespace OpenCAD2D
         /// <summary>The words for one step: its name, or for a step of a routine's command the routine's word and GROUP, in the order U writes them and the reverse for REDO; GROUP first both ways where the command changed nothing (AutoCAD 2021: a routine's DIST is "GROUP TE" for U and for REDO).</summary>
         private static string RoutineLabel(CadUndoStep step, bool redo) =>
             step.Routine == null ? step.Name
+            : step.WordedAsGroup ? "GROUP"
             : redo || step.IsEmpty ? "GROUP " + step.Routine
             : step.Routine + " GROUP";
 
         /// <summary>Adds a step of a group to the words U and REDO write for it; the step of a group with nothing in it has none.</summary>
         private static void AddName(List<string> names, CadUndoStep step)
         {
-            if (!step.IsEmpty || step.Name != EmptyGroupStep)
+            // What AutoLISP changed has no word of its own in a group (AutoCAD 2021: "GROUP" and the commands' words).
+            if (!step.OfLisp && (!step.IsEmpty || step.Name != EmptyGroupStep))
             {
                 names.Add(step.Routine ?? step.Name);
             }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 namespace OpenCAD2D
 {
@@ -199,13 +200,15 @@ namespace OpenCAD2D
         /// <param name="parameter">The value of a parameter by name, a length or an angle in degrees; null for none.</param>
         /// <param name="weight">The weight of each number of each object; null for 1 everywhere.</param>
         /// <param name="keepLengths">Optional temporary segment lengths to preserve while positioning a newly applied constraint.</param>
+        /// <param name="turnLoneAngles">Whether the second line of an angle's constraint that nothing else is tied to is turned about the crossing before the solve (<see cref="TurnLoneAngle"/>).</param>
         /// <returns>The result: the numbers solved, or why there are none.</returns>
         internal static CadSolveResult Solve(
             CadConstraintSet set,
             IReadOnlyDictionary<string, CadShape> shapes,
             Func<string, double?> parameter,
             Weighter weight,
-            IReadOnlyList<KeyValuePair<CadRef, double>> keepLengths = null
+            IReadOnlyList<KeyValuePair<CadRef, double>> keepLengths = null,
+            bool turnLoneAngles = false
         )
         {
             var result = new CadSolveResult();
@@ -294,6 +297,17 @@ namespace OpenCAD2D
                         AddRow(problem, VarsOf(seg.P, seg.Q), v =>
                             Math.Sqrt(Sq(seg.Q.X(v) - seg.P.X(v)) + Sq(seg.Q.Y(v) - seg.P.Y(v))) - targetLength
                         );
+                    }
+                }
+            }
+
+            if (turnLoneAngles)
+            {
+                foreach (CadDimConstraint constraint in set.Dimensional)
+                {
+                    if (!constraint.IsReference && constraint.Kind == CadDimKind.Angular && constraint.Refs.Count == 2)
+                    {
+                        TurnLoneAngle(problem, set, constraint, parameter(constraint.Name).Value);
                     }
                 }
             }
@@ -615,6 +629,63 @@ namespace OpenCAD2D
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Turns the second line of an angle's constraint about the point where the two lines cross, its length kept, to meet
+        /// the angle, where no other constraint is tied to that line: AutoCAD 2021 keeps the first picked line as it is (of
+        /// lines from (0, 0) to (100, 0) and to (70, 70), ang1 = 30 moves the end of the second to (85.73, 49.50)). Parallel
+        /// lines cross nowhere and are left to the solve.
+        /// </summary>
+        private static void TurnLoneAngle(Problem problem, CadConstraintSet set, CadDimConstraint angle, double degrees)
+        {
+            CadRef second = angle.Refs[1];
+
+            if (
+                string.Equals(second.Handle, angle.Refs[0].Handle, StringComparison.OrdinalIgnoreCase)
+                || problem.Shapes[second.Handle].Kind != CadShapeKind.Line
+                || set.Geometric.Any(c => c.Refs.Any(r => Same(r)))
+                || set.Dimensional.Any(c => c != angle && !c.IsReference && c.Refs.Any(r => Same(r)))
+                || !TrySeg(problem, angle.Refs[0], out Seg a)
+                || !TrySeg(problem, second, out Seg b)
+            )
+            {
+                return;
+            }
+
+            double[] v = problem.X.ToArray();
+            double ux = a.Q.X(v) - a.P.X(v);
+            double uy = a.Q.Y(v) - a.P.Y(v);
+            double wx = b.Q.X(v) - b.P.X(v);
+            double wy = b.Q.Y(v) - b.P.Y(v);
+            double cross = ux * wy - uy * wx;
+
+            if (Math.Abs(cross) <= 1E-9 * Math.Sqrt((ux * ux + uy * uy) * (wx * wx + wy * wy)))
+            {
+                return;
+            }
+
+            double along = ((b.P.X(v) - a.P.X(v)) * wy - (b.P.Y(v) - a.P.Y(v)) * wx) / cross;
+            double cx = a.P.X(v) + along * ux;
+            double cy = a.P.Y(v) + along * uy;
+
+            // How far the second line is from the angle: the first turned by it, against the second.
+            double radians = degrees * Math.PI / 180.0;
+            double rx = ux * Math.Cos(radians) - uy * Math.Sin(radians);
+            double ry = ux * Math.Sin(radians) + uy * Math.Cos(radians);
+            double turn = -Math.Atan2(rx * wy - ry * wx, rx * wx + ry * wy);
+            double cos = Math.Cos(turn);
+            double sin = Math.Sin(turn);
+
+            foreach (Pt point in new[] { b.P, b.Q })
+            {
+                double x = point.X(v) - cx;
+                double y = point.Y(v) - cy;
+                problem.X[point.A] = cx + x * cos - y * sin;
+                problem.X[point.A + 1] = cy + x * sin + y * cos;
+            }
+
+            bool Same(CadRef r) => string.Equals(r.Handle, second.Handle, StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool TrySeg(Problem problem, CadRef r, out Seg seg)

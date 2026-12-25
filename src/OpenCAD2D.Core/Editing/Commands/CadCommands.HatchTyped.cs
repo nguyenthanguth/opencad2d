@@ -53,6 +53,8 @@ namespace OpenCAD2D
         {
             CadHatchSettings settings = c.Document.HatchSettings.Clone();
             var picks = new List<IReadOnlyList<CadBoundaryLoop>>();
+            // The area the objects selected make, which the next selection takes the place of.
+            IReadOnlyList<CadBoundaryLoop> selected = null;
             var run = new HatchRun();
 
             while (true)
@@ -177,6 +179,15 @@ namespace OpenCAD2D
                         );
                     }
 
+                    // AutoCAD 2021 hatches what is selected last, with the points picked: a selection of a rectangle, then one
+                    // of the text in it, hatches nothing and says so.
+                    if (c.Input.Handles.Count > 0)
+                    {
+                        picks.Remove(selected);
+                        selected = loops.Count > 0 ? loops : null;
+                        run.Unfilled |= loops.Count == 0 && AnyWords(c);
+                    }
+
                     if (loops.Count > 0)
                     {
                         picks.Add(loops);
@@ -284,6 +295,10 @@ namespace OpenCAD2D
                 KeepStrayPolylines(c, run);
             }
         }
+
+        // Whether a selection took a text, an MTEXT or an attribute definition.
+        private static bool AnyWords(CadCommandContext c) =>
+            c.Input.Handles.Any(h => c.Document.FindEntity(h) is DxfDBText or DxfMText);
 
         private static string UnableToFill(bool fill) =>
             fill ? "Unable to fill the boundary with solid." : "Unable to hatch the boundary.";

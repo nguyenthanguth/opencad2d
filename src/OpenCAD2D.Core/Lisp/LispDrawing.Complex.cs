@@ -498,7 +498,6 @@ namespace OpenCAD2D.Lisp
             }
 
             session.OpenLispStep();
-            session.HoldLispStep();
 
             if (!Put(session, complex.Space, place, out DxfEntity created))
             {
@@ -846,7 +845,6 @@ namespace OpenCAD2D.Lisp
 
             bool exists = !anonymous && database.BlockTable.Has(name);
             session.OpenLispStep();
-            session.HoldLispStep();
 
             if (exists)
             {

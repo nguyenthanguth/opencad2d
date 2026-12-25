@@ -547,8 +547,16 @@ namespace OpenCAD2D.Wpf
         /// <returns>The document.</returns>
         public CadDocument NewDrawing()
         {
-            string template = FindQnewTemplate();
-            return (template == null ? null : NewDrawingFrom(template)) ?? NewDrawingWithNoTemplate(true);
+            string template = FindQnewTemplate(out string missing);
+            CadDocument made = (template == null ? null : NewDrawingFrom(template)) ?? NewDrawingWithNoTemplate(true);
+
+            // Said once the drawing is shown, on whose command line it belongs.
+            if (missing != null)
+            {
+                Say(missing);
+            }
+
+            return made;
         }
 
         /// <summary>

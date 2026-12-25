@@ -132,7 +132,7 @@ namespace OpenCAD2D
                     LineWeight = DxfLineWeight.ByBlock,
                     Transparency = DxfTransparency.ByBlock,
                 };
-                one.TransformBy(item.Matrix);
+                one.TransformBy(item.Placed);
                 block.AppendEntity(one);
                 item.Handle = one.Handle;
             }
@@ -749,8 +749,9 @@ namespace OpenCAD2D
         /// them. Null where the INSERT is no array, or its parameters are not ones this reads (a kind it does not know).
         /// When <paramref name="readItems"/> is false, rectangular and polar arrays skip reading individual item records
         /// (O(1) parameter read) and path arrays read only the handful of items needed to place path parameter grips.
-        /// An item moved by itself makes the array null unless <paramref name="keepMoved"/> is set, as it is to copy the array:
-        /// what edits an array writes its items from their places and would put the item back.
+        /// An item moved by itself makes a path array null unless <paramref name="keepMoved"/> is set, as it is to copy the
+        /// array: how AutoCAD draws such an item of one is not measured. One flagged as moved with no matrix to say by how much
+        /// makes any array null.
         /// </summary>
         internal static CadAssocArray ReadArray(
             DxfDatabase database,
@@ -957,11 +958,11 @@ namespace OpenCAD2D
                 }
 
                 int flags = WholeAt(groups, i + 5);
-                int knownFlags = 1 | 4 | 8 | 16 | (keepMoved ? 2 : 0);
+                int knownFlags = 1 | 2 | 4 | 8 | 16;
 
                 if (readItems && ((flags & 8) == 0 || (flags & ~knownFlags) != 0))
                 {
-                    // An item moved by itself (bit 2) where the array is edited, or one changed in a way not read here: refuse rather than silently dropping the override.
+                    // An item changed in a way not read here: refuse rather than silently dropping the override.
                     return null;
                 }
 
@@ -1001,6 +1002,12 @@ namespace OpenCAD2D
                     while (own.Count < 16 && k < groups.Count && groups[k].TypeCode == 40)
                     {
                         own.Add(RealAt(groups, k++));
+                    }
+
+                    // Not read: no matrix to say by how much, or an item of a path array where the array is edited.
+                    if (readItems && (own.Count < 16 || (array.Kind == CadArrayKind.Path && !keepMoved)))
+                    {
+                        return null;
                     }
 
                     item.Own = own.ToArray();
@@ -1713,6 +1720,7 @@ namespace OpenCAD2D
             }
 
             Dictionary<string, DxfBlockTableRecord> keptReplacements = null;
+            var keptMoved = new Dictionary<string, double[]>(StringComparer.Ordinal);
             HashSet<string> keptErased = null;
             var priorReplacementBlocks = new List<DxfBlockTableRecord>();
             var seenPriorReplacements = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1732,6 +1740,11 @@ namespace OpenCAD2D
                 }
 
                 string key = ItemKey(prior.Index, prior.Row, prior.Level);
+
+                if (prior.Own != null)
+                {
+                    keptMoved[key] = prior.Own;
+                }
 
                 if (prior.Erased)
                 {
@@ -1792,6 +1805,15 @@ namespace OpenCAD2D
             }
 
             List<CadArrayItem> items = array.MakeItems();
+
+            // An item moved by itself stays off its new place by the same amount.
+            foreach (CadArrayItem item in items)
+            {
+                if (keptMoved.TryGetValue(ItemKey(item.Index, item.Row, item.Level), out double[] own))
+                {
+                    item.Own = own;
+                }
+            }
 
             if (!reset && (keptReplacements != null || keptErased != null))
             {
@@ -1930,7 +1952,7 @@ namespace OpenCAD2D
                     item.ReplacementBlock != null
                         ? item.ReplacementBlock.Where(e => !e.IsErased).ToList()
                         : defaultSources;
-                GeoTransform3 move = world * item.Matrix;
+                GeoTransform3 move = world * item.Placed;
 
                 foreach (DxfEntity entity in sources)
                 {

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -654,10 +655,26 @@ namespace OpenCAD2D.UnitTest
 
         /// <summary>The groups of each edge argument, as "code=value": those of a circle or an arc, then of a line.</summary>
         private static List<List<string>> EdgeArguments(CadDocument document) =>
-            Objects(document)
+            Objects(Saved(document))
                 .Where(r => r.Type == "ACDBASSOCEDGEACTIONPARAM")
                 .Select(r => r.Groups.Select(g => g.Key + "=" + g.Value).ToList())
                 .ToList();
+
+        /// <summary>The text of the drawing saved as a DXF of its own version.</summary>
+        private static string Saved(CadDocument document)
+        {
+            string path = Path.Combine(Path.GetTempPath(), "mark-" + Guid.NewGuid().ToString("N") + ".dxf");
+
+            try
+            {
+                document.SaveAs(path, document.Database.Version, null);
+                return File.ReadAllText(path);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
 
         /// <summary>A drawing of a version with a center mark on an arc and a center line between two lines.</summary>
         private static CadDocument MarkedArcAndLines(string version)
@@ -689,13 +706,13 @@ namespace OpenCAD2D.UnitTest
         }
 
         // The app wrote the edge arguments of R2013 into drawings of R2010, which AutoCAD 2021 then discards: they are given the
-        // form of R2010 when the drawing is opened.
+        // form of R2010 when the drawing is saved.
         [Fact]
-        public void EdgeArgumentsOfR2013InADrawingOfR2010_AreGivenTheFormOfR2010WhenItIsOpened()
+        public void EdgeArgumentsOfR2013InADrawingOfR2010_AreSavedInTheFormOfR2010()
         {
             CadDocument document = MarkedArcAndLines("AC1024");
             List<List<string>> good = EdgeArguments(document);
-            List<string> lines = document.Database.ToText().Replace("\r", string.Empty).Split('\n').ToList();
+            List<string> lines = Saved(document).Replace("\r", string.Empty).Split('\n').ToList();
 
             // Code and value by turns: in each edge argument a 1 put at the head, and a nought after the three reals of the arc.
             for (int i = 0; i + 1 < lines.Count; i += 2)
@@ -723,9 +740,47 @@ namespace OpenCAD2D.UnitTest
             byte[] bytes = System.Text.Encoding.UTF8.GetBytes(string.Join("\r\n", lines));
             CadDocument read = CadDocument.Open(new System.IO.MemoryStream(bytes), "old.dxf");
 
-            Assert.Equal(good, EdgeArguments(read));
             Assert.False(read.IsModified);
+            Assert.Equal(good, EdgeArguments(read));
         }
+
+        // A save of R2010 writes the sizes of a mark into its action body: read again, the mark still follows its circle and
+        // keeps them.
+        [Theory]
+        [InlineData("AC1024")]
+        [InlineData("AC1032")]
+        public void AMarkReadAgain_FollowsItsCircle(string version)
+        {
+            var db = new DxfDatabase(version);
+            db.ModelSpace.AppendEntity(new DxfCircle(new GeoPoint3(50, 50, 0), new GeoVector3(0, 0, 1), 20));
+            CadDocument made = CadDocument.From(db, "followed.dxf");
+            // An extension of 9, the drawing's own being 3.5: the lines reach 29 from the centre.
+            CadCommandSession session = Session(made);
+            Run(session, "CENTEREXE", "9");
+            Run(session, "CENTERMARK", P(70, 50), Enter);
+            Assert.Equal(29.0, Reach(made), 6);
+
+            byte[] bytes = System.Text.Encoding.UTF8.GetBytes(Saved(made));
+            CadDocument read = CadDocument.Open(new System.IO.MemoryStream(bytes), "followed.dxf");
+            // Picked off the lines of the mark, on the circle alone.
+            double off = 20 * Math.Sqrt(0.5);
+            Run(Session(read), "MOVE", P(50 - off, 50 - off), Enter, P(0, 0), P(30, 0));
+            Run(Session(read), "SCALE", P(80 + off, 50 + off), Enter, P(80, 50), "1.5");
+
+            DxfBlockReference mark = read.ModelSpace.Block.OfType<DxfBlockReference>().Single(e => !e.IsErased);
+            Assert.Equal(80.0, mark.Position.X, 6);
+            Assert.Equal(39.0, Reach(read), 6);
+        }
+
+        // How far from its centre the lines of the only mark go.
+        private static double Reach(CadDocument document) =>
+            document
+                .ModelSpace.Block.OfType<DxfBlockReference>()
+                .Single(e => !e.IsErased)
+                .BlockTableRecord.OfType<DxfLine>()
+                .Where(l => !l.IsErased)
+                .SelectMany(l => new[] { l.StartPoint, l.EndPoint })
+                .Max(p => Math.Max(Math.Abs(p.X), Math.Abs(p.Y)));
 
         /// <summary>One record of the OBJECTS section: its type, handle and groups.</summary>
         internal sealed class Rec
@@ -736,9 +791,12 @@ namespace OpenCAD2D.UnitTest
         }
 
         /// <summary>The records of the OBJECTS section of the drawing as it would be saved.</summary>
-        internal static List<Rec> Objects(CadDocument document)
+        internal static List<Rec> Objects(CadDocument document) => Objects(document.Database.ToText());
+
+        /// <summary>The records of the OBJECTS section of the text of a DXF.</summary>
+        internal static List<Rec> Objects(string text)
         {
-            string[] lines = document.Database.ToText().Replace("\r", string.Empty).Split('\n');
+            string[] lines = text.Replace("\r", string.Empty).Split('\n');
             var records = new List<Rec>();
             Rec current = null;
             bool inObjects = false;

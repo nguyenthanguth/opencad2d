@@ -649,7 +649,6 @@ namespace OpenCAD2D.Lisp
                     };
 
             session.OpenLispStep();
-            session.HoldLispStep();
             var made = new CadEditRecord(CadEditRecordKind.TableChanged, null, "New " + type, null, name)
             {
                 // A layer made draws nothing, unless an entity already drawn named it (see CadDocument.Changed).

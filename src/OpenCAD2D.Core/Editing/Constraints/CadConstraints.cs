@@ -272,7 +272,15 @@ namespace OpenCAD2D
                 return mild ? Math.Pow(w, Mild) : w;
             };
 
-            return CadConstraintSolver.Solve(work.Set, work.Shapes, parameter, weight, keepLengths);
+            return CadConstraintSolver.Solve(
+                work.Set,
+                work.Shapes,
+                parameter,
+                weight,
+                keepLengths,
+                // A line an edit placed stays where it was put.
+                turnLoneAngles: (pinned == null || pinned.Count == 0) && pinnedVars == null
+            );
         }
 
         /// <summary>

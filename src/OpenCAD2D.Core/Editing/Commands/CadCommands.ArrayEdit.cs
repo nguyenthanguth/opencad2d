@@ -767,7 +767,7 @@ namespace OpenCAD2D
             CadArrayItem firstItem = items.FirstOrDefault(it => it.Index == 0 && it.Row == 0 && it.Level == 0)
                 ?? (items.Count > 0 ? items[0] : null);
             GeoTransform3 firstWorld =
-                insert.BlockTransform * (firstItem != null ? firstItem.Matrix : GeoTransform3.Identity);
+                insert.BlockTransform * (firstItem != null ? firstItem.Placed : GeoTransform3.Identity);
             return P2(firstWorld.Transform(P3(localHit)));
         }
 
@@ -884,7 +884,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                GeoPoint2 itemOrigin = P2((blockWorld * item.Matrix).Transform(GeoPoint3.Origin));
+                GeoPoint2 itemOrigin = P2((blockWorld * item.Placed).Transform(GeoPoint3.Origin));
                 double dist = itemOrigin.DistanceTo(pick);
 
                 if (dist <= aperture && dist < bestDist)
@@ -948,7 +948,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                GeoTransform3 itemWorld = blockWorld * item.Matrix;
+                GeoTransform3 itemWorld = blockWorld * item.Placed;
 
                 if (!itemWorld.TryGetInverse(out GeoTransform3 inv))
                 {
