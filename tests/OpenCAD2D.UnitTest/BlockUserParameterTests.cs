@@ -231,15 +231,11 @@ namespace OpenCAD2D.UnitTest
 
         [Theory]
         [InlineData(0, 0, 0, "45")]
-        [InlineData(0, 2, 8, "45.00")]
+        [InlineData(0, 2, 0, "45.00")]
+        [InlineData(0, 2, 8, "45")]
         [InlineData(1, 4, 0, "45d0'0\"")]
         [InlineData(3, 4, 0, "0.7854r")]
-        public void AnAnglesValue_IsShownByAunitsAndAuprec_DimzinLeftOut(
-            int aunits,
-            int auprec,
-            int dimzin,
-            string shown
-        )
+        public void AnAnglesValue_IsShownByAunitsAuprecAndDimzin(int aunits, int auprec, int dimzin, string shown)
         {
             CadDocument document = Blank();
             document.Database.Aunits = (short)aunits;

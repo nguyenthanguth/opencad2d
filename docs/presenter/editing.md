@@ -4386,8 +4386,8 @@ Delete; PARAMETERSCLOSE closes it); each edit is one undo step through `CadParam
 A user parameter changed or renamed in BEDIT moves what it drives and rewrites the constraint dimensions, with or without a
 constraint parameter in the block: a line of 56 given `wide=64` is 64 long and reads `64`. A constraint's value is written
 as AutoCAD 2021 writes it in EXPLODE, in model space and when the value changes: a length by LUNITS, LUPREC and DIMZIN
-(`56.0000`, `56` at DIMZIN 8, `.75` at 4, `4'-8"` in architectural units), whatever DIMDEC says, and an angle by AUNITS and
-AUPREC with its zeros kept.
+(`56.0000`, `56` at DIMZIN 8, `.75` at 4, `4'-8"` in architectural units), whatever DIMDEC says, and an angle by AUNITS,
+AUPREC and DIMZIN: 30 degrees at AUPREC 2 is `30.00` at DIMZIN 0 and `30` at DIMZIN 8.
 
 **Editing.** A constrained object edited by a grip, MOVE, STRETCH or Properties carries the others with it in the same undo step:
 the points or radius that the edit actually moved are pinned, the rest moves the least way that keeps the constraints, so that

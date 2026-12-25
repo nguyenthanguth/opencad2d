@@ -9,13 +9,14 @@ drives and rewrites the constraint dimensions: a line of 56 given `wide=64` is 6
 block with no constraint parameter refused the change.
 
 **FIXED.** EXPLODE of a constrained block, a constraint made in model space and a value changed write a constraint's value
-as AutoCAD 2021: a length by LUNITS, LUPREC and DIMZIN (`56.0000`, `56`, `.75`, `4'-8"`), an angle by AUNITS and AUPREC.
-They wrote the places of the dimension style.
+as AutoCAD 2021: a length by LUNITS, LUPREC and DIMZIN (`56.0000`, `56`, `.75`, `4'-8"`), an angle by AUNITS, AUPREC and
+DIMZIN (30 degrees at AUPREC 2 is `30.00`, at DIMZIN 8 `30`). They wrote the places of the dimension style.
 
 **FIXED.** BLOCK of constrained objects leaves no unused `*D` block behind for each constraint dimension.
 
 **FIXED.** An angular constraint parameter with a list or steps of values is defined by the MCP server's
-`define_dynamic_block` as `get_block` reads it; it said `A value set of an angle cannot be written yet.`
+`define_dynamic_block` as `get_block` reads it; it said `A value set of an angle cannot be written yet.` Properties in
+BEDIT gives it the Value set rows too (`Angle type` None, List or Increment, the values in degrees).
 
 **FIXED.** Table styles keep their true colours and book colours: TABLESTYLE, its dialog, MCP and LISP refused any change to
 a style that had one, and a change of margins wrote over the margins of kinds of rows that have their own. A cell's fill and
