@@ -433,6 +433,15 @@ namespace OpenCAD2D
                     if (parameter != null)
                     {
                         parameter.Value = CadCommands.Measured(work, constraint.Kind, constraint.Refs, out _);
+
+                        // An angle is read in the sector it was read in.
+                        if (constraint.Kind == CadDimKind.Angular && constraint.Direction != 1)
+                        {
+                            double turned =
+                                (parameter.Value - CadDimConstraint.AngleBetween(constraint.Direction, 0.0))
+                                * Math.Sign(constraint.Direction);
+                            parameter.Value = (turned % 360.0 + 360.0) % 360.0;
+                        }
                     }
                 }
 

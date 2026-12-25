@@ -2017,7 +2017,12 @@ namespace OpenCAD2D.Lisp
                         written.AddRange(lines);
                     }
 
-                    written = WrittenGroups(s.Document, target.Item.Type, written);
+                    written = WrittenGroups(
+                        s.Document,
+                        target.Item,
+                        LispEntityData.ToGroups(target.Item.Type, recordBefore),
+                        written
+                    );
 
                     if (written == null)
                     {

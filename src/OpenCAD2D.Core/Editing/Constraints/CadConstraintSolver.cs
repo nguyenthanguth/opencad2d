@@ -670,7 +670,7 @@ namespace OpenCAD2D
             double cy = a.P.Y(v) + along * uy;
 
             // How far the second line is from the angle: the first turned by it, against the second.
-            double radians = degrees * Math.PI / 180.0;
+            double radians = CadDimConstraint.AngleBetween(angle.Direction, degrees) * Math.PI / 180.0;
             double rx = ux * Math.Cos(radians) - uy * Math.Sin(radians);
             double ry = ux * Math.Sin(radians) + uy * Math.Cos(radians);
             double turn = -Math.Atan2(rx * wy - ry * wx, rx * wx + ry * wy);
@@ -1602,7 +1602,7 @@ namespace OpenCAD2D
 
                 case CadDimKind.Angular:
                 {
-                    double radians = target * Math.PI / 180.0;
+                    double radians = CadDimConstraint.AngleBetween(c.Direction, target) * Math.PI / 180.0;
                     double cosTarget = Math.Cos(radians);
                     double sinTarget = Math.Sin(radians);
 

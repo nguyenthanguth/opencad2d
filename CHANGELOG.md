@@ -26,9 +26,13 @@ xdata alone, as AutoCAD 2021 does.
 
 **NEW.** `entmake` and `entmakex` make a FIELD (with a value of text or none) and a SORTENTSTABLE, as AutoCAD 2021 does.
 
-**FIXED.** `entget` of a table in an R2000 or R2004 drawing lists the cells with their values, from `301 CELL_VALUE` to `304 ACVALUE_END`, as AutoCAD 2021 does (a table of 4 rows and 3 columns: 251 groups, where it listed 163), and `entmod` of the list writes it back.
+**FIXED.** `entget` of a table in an R2000 or R2004 drawing lists the cells with their values, from `301 CELL_VALUE` to `304 ACVALUE_END`, as AutoCAD 2021 does (a table of 4 rows and 3 columns: 251 groups, where it listed 163), and `entmod` of the list writes it back, what it does not change (a field, a block in a cell) staying as it was.
 
 **FIXED.** An angle constraint between two lines that no other constraint holds turns the second line about the point where the two cross and keeps its length, as AutoCAD 2021 does: lines from (0, 0) to (100, 0) and to (70, 70) with ang1 = 30 move the end of the second to (85.73, 49.50), where both lines moved.
+
+**FIXED.** An angle constraint of an AutoCAD drawing kept at another sector (a line drawn against the angle, or the slanting
+line picked first: 45 standing as -45 or 135) keeps its lines where they are when the drawing is solved, and a new value
+turns two such lines as AutoCAD 2021 does; MOVE of both lines of such a drawing distorted them.
 
 **CHANGED.** What an AutoLISP routine changes outside any command (`entmake`, `entmod`, `setvar`, an object function) is
 taken back by U with the step before it, as AutoCAD 2021 does: with the command before the routine where it runs none

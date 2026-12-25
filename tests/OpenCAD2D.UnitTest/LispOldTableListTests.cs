@@ -29,12 +29,13 @@ namespace OpenCAD2D.UnitTest
 
         private const string Get = "(setq e (ssname (ssget \"_X\" '((0 . \"ACAD_TABLE\"))) 0) el (entget e))";
 
-        private CadCommandSession Start(string version)
+        private CadCommandSession Start(string version, Action<CadDocument, DxfTable> fill = null)
         {
             CadDocument made = Blank();
             var table = new DxfTable(new GeoPoint3(0, 0, 0), 3, 2, 10, 40);
             made.Database.ModelSpace.AppendEntity(table);
             table.SetTextString(1, 0, "abc");
+            fill?.Invoke(made, table);
             string path = Path.Combine(_folder, version + ".dxf");
             made.Database.Save(path, version);
             CadCommandSession session = Session(CadDocument.From(DxfDatabase.Open(path), path));
@@ -110,6 +111,38 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "U");
             Assert.Equal("abc", Table(session).GetTextString(1, 0, 0));
+        }
+
+        // A block and a field are held beside the table, in its extension dictionary and the objects it names: the list given back
+        // as it was, or with another cell's words, keeps them.
+        [Theory]
+        [InlineData("AC1015")]
+        [InlineData("AC1018")]
+        public void EntmodOfATableWithAFieldAndABlock_KeepsThem(string version)
+        {
+            CadCommandSession session = Start(version, (document, table) =>
+            {
+                var block = new DxfBlockTableRecord { Name = "sym" };
+                document.Database.BlockTable.Add(block);
+                block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(5, 5, 0)));
+                table.SetBlockTableRecord(2, 0, block, true);
+                table.SetFieldCode(2, 1, 0, "%<\\AcVar Filename>%");
+            });
+            string[] before = Stored(session);
+            string field = Table(session).GetFieldCode(2, 1, 0);
+
+            Assert.NotEqual("nil", Value(session, "(if (entmod el) T)"));
+
+            Assert.Equal(before, Stored(session));
+            Assert.Equal(field, Table(session).GetFieldCode(2, 1, 0));
+
+            session.Feed(
+                "(entmod (mapcar '(lambda (p) (if (and (member (car p) '(1 302)) (equal (cdr p) \"abc\")) (cons (car p) \"xyz\") p)) el))"
+            );
+
+            Assert.Equal("xyz", Table(session).GetTextString(1, 0, 0));
+            Assert.Equal(field, Table(session).GetFieldCode(2, 1, 0));
+            Assert.Contains(Stored(session), l => l == "{ACAD_XDICTIONARY");
         }
     }
 }
