@@ -86821,12 +86821,12 @@
             <exception cref="T:System.ArgumentException">Thrown when the transformation flattens the text.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the attribute is erased.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfAttributeReference.PlaceBy(GeometryHelper.Geometry.GeoTransform3)">
+        <member name="M:GeometryHelper.Dxf.DxfAttributeReference.PlaceBy(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase)">
             <summary>
             Places the attribute, filled and still where the block has it, by the block's transformation. A mirror places it not as
             <see cref="M:GeometryHelper.Dxf.DxfEntity.TransformBy(GeometryHelper.Geometry.GeoTransform3)"/> does but as AutoCAD 2021's <c>SetAttributeFromBlock</c> did in the
             drawing's plane: its points mirrored, its justification kept, its words turned to read from the left or upwards from
-            the top down (an angle of 90 up to 270 degrees turned by 180), and top and bottom changed where that leaves the
+            the top down (an angle of 90 up to 270 degrees turned by 180), its normal carried as a direction, and top and bottom changed where that leaves the
             letters' upright the other way. An aligned or fitted one goes from its first point to its second, whichever way that
             reads. One of several lines is mirrored as TransformBy mirrors it.
             </summary>
@@ -89873,6 +89873,9 @@
             so too, by its own second point, height, turn and horizontal mode. An aligned text (72 of 3) is given the height,
             and a fitted one (5) the width factor, its two points apart over the box's right gives the one it has.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBText.MeasureIn(GeometryHelper.Dxf.DxfDatabase)">
+            <summary><see cref="M:GeometryHelper.Dxf.DxfDBText.Realign(System.Boolean)"/> for a text in no file, measured in the fonts and the style of a drawing.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.RealignWherePointsMeet">
             <summary>
