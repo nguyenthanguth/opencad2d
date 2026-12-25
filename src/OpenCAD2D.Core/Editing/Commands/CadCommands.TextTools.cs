@@ -125,15 +125,28 @@ namespace OpenCAD2D
             /// <summary>Whether the way up is to the right of the way along, as of words mirrored in the plan.</summary>
             public bool Below { get; set; }
 
+            /// <summary>How high from the baseline the point a TEXT held by its bottom is, as the display draws it; null for an
+            /// MTEXT and for words stacked down a column.</summary>
+            public double? Bottom { get; set; }
+
+            /// <summary>How high from the baseline the point a TEXT justified Middle is held by is; null as <see cref="Bottom"/>.</summary>
+            public double? Middle { get; set; }
+
             /// <summary>The point of the box an option holds: across 0, 1, 2 of its width, level 0 the baseline, 1 the bottom, 2 the middle, 3 the top.</summary>
             public GeoPoint2 At(int across, int level)
             {
-                double x = Width * across / 2.0;
                 double y =
                     level == 0 ? 0.0
                     : level == 1 ? -Descent
                     : level == 2 ? Height / 2.0
                     : Height;
+                return Raised(across, y);
+            }
+
+            /// <summary>The point across the width of the box, 0, 1 or 2, and <paramref name="y"/> above its baseline.</summary>
+            public GeoPoint2 Raised(int across, double y)
+            {
+                double x = Width * across / 2.0;
 
                 if (Below)
                 {
@@ -254,12 +267,15 @@ namespace OpenCAD2D
                     Width = x1 - x0,
                     Height = item.Height,
                     Descent = line - (sign > 0.0 ? -y1 : y0),
+                    Bottom = -Rise(item, false),
+                    Middle = -Rise(item, true),
                     Below = true,
                 };
             }
 
             // The first line's capitals reach up to the height, so the baseline is that far below the top of the box.
             double baseline = y1 - item.Height;
+            double flip = entity is DxfDBText over && over.IsMirroredInY ? -1.0 : 1.0;
             return new TextFrame
             {
                 StartX = item.X + x0 * cos - baseline * sin,
@@ -269,7 +285,17 @@ namespace OpenCAD2D
                 Width = x1 - x0,
                 Height = item.Height,
                 Descent = baseline - y0,
+                Bottom = -Rise(item, false) * flip,
+                Middle = -Rise(item, true) * flip,
             };
+        }
+
+        /// <summary>How far above the point it is held by the display draws the baseline of a text held by its bottom or by
+        /// the middle of its words, in drawing units.</summary>
+        private static double? Rise(DisplayText2 item, bool middleOfWords)
+        {
+            CadFontFace face = CadSpatialIndex.FaceNamed(item.FontName ?? string.Empty);
+            return DisplayBuilder.Rise(face, item.IsBold, item.IsItalic, item.Text, middleOfWords) * item.Height;
         }
 
         /// <summary>
@@ -345,13 +371,163 @@ namespace OpenCAD2D
                 start = dbText.Position;
             }
 
+            bool spans = !IsSpanned(dbText);
             HoldDbText(document, dbText, target, start, drawn, 0.0);
+
+            if (spans && IsSpanned(dbText))
+            {
+                SpanInk(document, dbText, start);
+            }
 
             if (target != DxfAttachmentPoint.BaseLeft && !IsSpanned(dbText))
             {
                 dbText.AlignmentPoint = dbText.AlignmentPoint + (start - dbText.Position);
                 dbText.Position = start;
             }
+        }
+
+        /// <summary>
+        /// Puts the two points of a text just made Aligned or Fit from <paramref name="start"/> where AutoCAD 2021's JUSTIFYTEXT
+        /// puts them: they are apart by how far the ink of the words reaches, the text is scaled so that its advance fills
+        /// that, and the middle of the ink stays where it was. "Hgpx " of arial.ttf 10 high, its ink reaching 32.51 and its
+        /// advance 36.49, is Aligned 8.908 high from (101.835, 100.385) to (134.346, 100.385), or fitted with a width factor
+        /// of 0.8908. A text mirrored, upside down, stacked down a column or on a tilted plane keeps its advance.
+        /// </summary>
+        private static void SpanInk(CadDocument document, DxfDBText dbText, GeoPoint3 start)
+        {
+            GeoVector3 normal = dbText.Normal;
+
+            if (
+                document == null
+                || dbText.IsMirroredInX
+                || dbText.IsMirroredInY
+                || document.IsVerticalShxText(dbText)
+                || Math.Abs(normal.X) > 1E-9
+                || Math.Abs(normal.Y) > 1E-9
+                || normal.Z < 0.0
+                || !TryInk(
+                    document,
+                    dbText,
+                    out double left,
+                    out double right,
+                    out double bottom,
+                    out double top,
+                    out double advance
+                )
+            )
+            {
+                return;
+            }
+
+            double lean = Math.Tan(dbText.Oblique);
+            double span = right + Math.Max(lean * bottom, lean * top);
+
+            if (!(advance > 1E-9) || !(span > 1E-9))
+            {
+                return;
+            }
+
+            // The text shrinks or grows by sx along its baseline, and by sy up it where it is Aligned; its letters lean as before.
+            double sx = span / advance;
+            double sy = dbText.HorizontalMode == DxfTextHorizontalMode.TextAlign ? sx : 1.0;
+            double middleX = (left + right) / 2.0;
+            double middleY = (bottom + top) / 2.0;
+            double dx = (middleX * (1.0 - sx)) + (lean * middleY * (1.0 - sy));
+            double dy = middleY * (1.0 - sy);
+            double cos = Math.Cos(dbText.Rotation);
+            double sin = Math.Sin(dbText.Rotation);
+            var first = new GeoPoint3(start.X + (dx * cos) - (dy * sin), start.Y + (dx * sin) + (dy * cos), start.Z);
+
+            // Where the fonts are on, the two points set the height or the width factor themselves, to these; where they are
+            // off, nothing else does.
+            double height = dbText.Height * sy;
+            double widthFactor = dbText.WidthFactor * sx / sy;
+            dbText.Position = first;
+            dbText.AlignmentPoint = new GeoPoint3(first.X + (span * cos), first.Y + (span * sin), first.Z);
+            dbText.Height = height;
+            dbText.WidthFactor = widthFactor;
+        }
+
+        /// <summary>
+        /// The box of the ink of a text's words from the start of its baseline, leaning not counted: in drawing units, at its
+        /// height and width factor. The spaces before the words of a TrueType text are not counted in the ink, as AutoCAD's
+        /// textbox does not count them; <paramref name="advance"/> is how far all of the words move the pen. False where the
+        /// words are not measured or have no ink.
+        /// </summary>
+        private static bool TryInk(
+            CadDocument document,
+            DxfDBText dbText,
+            out double left,
+            out double right,
+            out double bottom,
+            out double top,
+            out double advance
+        )
+        {
+            advance = 0.0;
+            left = bottom = double.MaxValue;
+            right = top = double.MinValue;
+            DisplayText2 words = null;
+
+            foreach (DisplayItem2 item in document.BuildLoose(dbText))
+            {
+                if (item is DisplayText2 text && text.Parts == null && text.LineCount == 1)
+                {
+                    words = text;
+                }
+            }
+
+            if (words == null)
+            {
+                return false;
+            }
+
+            CadFontFace face = CadSpatialIndex.FaceNamed(words.FontName ?? string.Empty);
+
+            if (!DisplayBuilder.HasOwnLetters(face, words.IsBold, words.IsItalic))
+            {
+                return false;
+            }
+
+            CadTextInk ink = CadTextInk.Of(face, words.IsBold, words.IsItalic);
+            string said = face.Shx == null ? words.Text.TrimStart(' ') : words.Text;
+            double pen = 0.0;
+            double before = 0.0;
+            int spaces = words.Text.Length - said.Length;
+
+            for (int i = 0; i < spaces; )
+            {
+                before += ink.Next(words.Text, ref i).Advance;
+            }
+            int at = 0;
+
+            while (at < said.Length)
+            {
+                CadTextInk.Letter letter = ink.Next(said, ref at);
+
+                if (letter.HasInk)
+                {
+                    left = Math.Min(left, pen + letter.Left);
+                    right = Math.Max(right, pen + letter.Right);
+                    bottom = Math.Min(bottom, letter.Bottom);
+                    top = Math.Max(top, letter.Top);
+                }
+
+                pen += letter.Advance;
+            }
+
+            if (right < left)
+            {
+                return false;
+            }
+
+            double across = dbText.Height * dbText.WidthFactor;
+            advance = (before + pen) * across;
+            left *= across;
+            right *= across;
+            bottom *= dbText.Height;
+            top *= dbText.Height;
+            return true;
         }
 
         /// <summary>
@@ -418,7 +594,14 @@ namespace OpenCAD2D
             }
 
             TextHold(DTextJustifications[Array.IndexOf(TextPoints, dbText.Justify)], out int across, out int level);
-            GeoPoint2 point = drawn.At(across, level);
+            bool ofWords =
+                dbText.HorizontalMode == DxfTextHorizontalMode.TextMid
+                && dbText.VerticalMode == DxfTextVerticalMode.TextBase;
+            double? raised =
+                ofWords ? drawn.Middle
+                : level == 1 ? drawn.Bottom
+                : null;
+            GeoPoint2 point = raised is double y ? drawn.Raised(across, y) : drawn.At(across, level);
             GeoPoint2 first = drawn.At(0, 0);
             GeoPoint3 held = dbText.AlignmentPoint;
             dbText.Position = new GeoPoint3(held.X - (point.X - first.X), held.Y - (point.Y - first.Y), held.Z);

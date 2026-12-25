@@ -4,6 +4,20 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A TrueType or SHX TEXT held by its bottom or by the middle of its words is drawn where AutoCAD 2021 draws it:
+the bottom of arial.ttf is its descent, 2.96 of a height of 10, below the baseline, and Middle is the middle of the ink of
+the words ("Hgpx" 3.53 above the baseline, "HHH" 5). Both were drawn 1.47 to 2.96 lower.
+
+**FIXED.** A TEXT on a tilted plane is drawn as the plane is seen in plan, turned, squeezed and leaned as it is.
+
+**FIXED.** JUSTIFYTEXT Align and Fit keep the ink of the words where it was, as AutoCAD 2021: "Hgpx " of arial.ttf 10
+high becomes 8.908 high from (101.835, 100.385) to (134.346, 100.385).
+
+**FIXED.** A grip stretch of a long polyline follows the pointer: the preview of a vertex of 100,000 takes 1 ms a move in
+place of 350 ms (a polyline with no widths, arcs or dashes made segment by segment).
+
+**FIXED.** The faces of a TrueType collection (`.ttc`) share one copy of the file's bytes in memory.
+
 **NEW.** BCPARAMETER and -BCPARAMETER convert dimensional constraints into constraint parameters (`Select dimensional
 constraints to convert:`), with their names, values and one grip, and take the middle of an arc and the middle or the
 centre of a polyline's segment as points.

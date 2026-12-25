@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -6001,10 +6002,27 @@ namespace OpenCAD2D
             }
 
             bool upsideDown = read.IsMirroredInY;
+            GeoVector3 normal = read.Normal;
 
+            if (Math.Abs(normal.X) > 1E-9 || Math.Abs(normal.Y) > 1E-9)
+            {
+                // A TEXT on a tilted plane is seen as the plane's axes are seen in plan: its turn is measured in the plane, and
+                // the letters are squeezed and leaned as the plane is.
+                var axes = new DxfOcsTransform.Axes(normal);
+                GeoVector3 right = axes.ToWorld(GeoVector3.XAxis);
+                GeoVector3 up = axes.ToWorld(GeoVector3.YAxis);
+                m = new Affine2(
+                    m.A * right.X + m.C * right.Y,
+                    m.B * right.X + m.D * right.Y,
+                    m.A * up.X + m.C * up.Y,
+                    m.B * up.X + m.D * up.Y,
+                    m.E,
+                    m.F
+                );
+            }
             // A TEXT seen from below, normal (0, 0, -1), as MIRROR and EXPLODE leave a mirrored one: its turn is measured from
             // the negative X axis, clockwise, and its letters stand to the right of the way they run.
-            if (CadMTextEdit.FacesDown(read.Normal))
+            else if (CadMTextEdit.FacesDown(normal))
             {
                 textRotation = Math.PI - textRotation;
                 upsideDown = !upsideDown;
@@ -6028,11 +6046,32 @@ namespace OpenCAD2D
             );
             TextFont textStyle = Style(read.TextStyleName);
             CadFontFace face = textStyle.Face;
+            // The point is in world coordinates: placed by the block's matrix, not by the plane's.
+            double anchorX = frame.Matrix.X(at.X, at.Y);
+            double anchorY = frame.Matrix.Y(at.X, at.Y);
+            bool middleOfWords =
+                horizontalMode == DxfTextHorizontalMode.TextMid && read.VerticalMode == DxfTextVerticalMode.TextBase;
+
+            if (
+                (vertical == 1 || middleOfWords)
+                && !IsVerticalShx(textStyle)
+                && Rise(face, face.Bold, face.Italic, value, middleOfWords) is double heights
+            )
+            {
+                // How far above the point held by the baseline is.
+                double rise = heights * textHeight * (upsideDown ? -1.0 : 1.0);
+                double upX = -Math.Sin(textRotation) * rise;
+                double upY = Math.Cos(textRotation) * rise;
+                anchorX += m.A * upX + m.C * upY;
+                anchorY += m.B * upX + m.D * upY;
+                vertical = middleOfWords ? 0 : vertical;
+            }
+
             DisplayText2 shown = Text(
                 face,
                 value,
-                m.X(at.X, at.Y),
-                m.Y(at.X, at.Y),
+                anchorX,
+                anchorY,
                 textHeight * heightScale,
                 turn,
                 widthFactor * widthRatio,
@@ -6054,6 +6093,82 @@ namespace OpenCAD2D
 
             shown.IsQuick = _quick;
             list.Add(shown);
+        }
+
+        /// <summary>
+        /// How far above the point it is held by the baseline of a TEXT held by its bottom or by the middle of its words is,
+        /// in heights: as AutoCAD 2021 holds them, the bottom of a TrueType text is the font's descent below the baseline
+        /// (0.296 of the height for arial.ttf), and of an SHX text the depth of the font's letters below it, a third of the
+        /// height for txt.shx; Middle is the middle of the ink of the words themselves, "Hgpx" of arial.ttf 10 high having its
+        /// baseline 3.53 below the point and "HHH" 5. Null where the style's letters are not read, neither a loaded SHX font
+        /// nor a TrueType file of the name: the words of the face drawn in its place are then held as their box is.
+        /// </summary>
+        internal static double? Rise(CadFontFace face, bool bold, bool italic, string words, bool middleOfWords)
+        {
+            if (!HasOwnLetters(face, bold, italic))
+            {
+                return null;
+            }
+
+            if (middleOfWords)
+            {
+                CadTextInk ink = CadTextInk.Of(face, bold, italic);
+                double low = double.MaxValue;
+                double high = double.MinValue;
+                int at = 0;
+
+                while (at < words.Length)
+                {
+                    CadTextInk.Letter letter = ink.Next(words, ref at);
+
+                    if (letter.HasInk)
+                    {
+                        low = Math.Min(low, letter.Bottom);
+                        high = Math.Max(high, letter.Top);
+                    }
+                }
+
+                return high < low ? -0.5 : -(low + high) / 2.0;
+            }
+
+            if (face.Shx != null)
+            {
+                return face.Shx.Above > 0 ? (double)face.Shx.Below / face.Shx.Above : 0.0;
+            }
+
+            return CadTextInk.Cell(face.Name, bold, italic, out _, out double descent) ? descent : 0.0;
+        }
+
+        /// <summary>Which font names are of TrueType files the machine has, by name, bold and italic.</summary>
+        private static readonly ConcurrentDictionary<(string Name, bool Bold, bool Italic), bool> OwnLetters =
+            new ConcurrentDictionary<(string Name, bool Bold, bool Italic), bool>();
+
+        /// <summary>
+        /// Whether a face's letters are read: an SHX font that is loaded, or a TrueType file found by its name. An SHX font that
+        /// is not loaded is not, though Windows may hold a TrueType file of its name, "txt" among them.
+        /// </summary>
+        internal static bool HasOwnLetters(CadFontFace face, bool bold, bool italic)
+        {
+            if (face.Shx != null)
+            {
+                return true;
+            }
+
+            string name = face.Name;
+
+            if (string.IsNullOrEmpty(name))
+            {
+                return false;
+            }
+
+            // Kept by name: every TEXT held by its bottom asks, and a name that is a path asks the disk.
+            return OwnLetters.GetOrAdd((name, bold, italic), key =>
+            {
+                string extension = CadTrueTypeFonts.SafeExtension(key.Name);
+                return extension != ".shx"
+                    && !(string.IsNullOrEmpty(extension) && CadCommands.IsKnownAutoCadShx(key.Name))
+                    && CadTrueTypeFonts.FaceFileOf(key.Name, key.Bold, key.Italic, out _) != null;
+            });
         }
 
         /// <summary>

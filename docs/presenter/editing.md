@@ -5040,8 +5040,10 @@ says `1 non-annotative objects ignored` of the rest. The base point and the heig
 JUSTIFYTEXT asks "Enter a justification option [Left/Align/Fit/Center/Middle/Right/TL/TC/TR/ML/MC/MR/BL/BC/BR] <Left>:" and
 gives every text that justification without moving it on the page: the text keeps its first point, and is held by the point
 the option names of the words as the fonts measure them, Right by the end of its baseline ("Plate 10" 5 high in arial.ttf
-from (0, 100) is held by (25.631, 100)), TL by its top left; Align and Fit by the end of the baseline too. With the fonts off
-the box drawn is measured instead. An MTEXT is attached by the matching corner of its words (Left, Align and Fit the
+from (0, 100) is held by (25.631, 100)), TL by its top left; Align and Fit by the end of the baseline too. For Align and
+Fit, as AutoCAD 2021, the two points are apart by how far the ink of the words reaches and the text is scaled into that,
+the middle of the ink staying put: "Hgpx " of arial.ttf 10 high becomes 8.908 high from (101.835, 100.385) to
+(134.346, 100.385), or with Fit takes a width factor of 0.891. With the fonts off the box drawn is measured instead. An MTEXT is attached by the matching corner of its words (Left, Align and Fit the
 bottom left, Center the bottom middle, Middle the centre, Right the bottom right), its location moved to that corner. A text
 justified Middle (BaseMid) is drawn about the middle of its height, as AutoCAD draws it. For a vertical SHX text, SCALETEXT,
 and JUSTIFYTEXT set the point along the vertical column axis (for `txt.shx` `"AB1"` height `10` at
