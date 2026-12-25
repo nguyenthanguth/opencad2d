@@ -41,7 +41,9 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            var start = new GeoPoint2(text.Position.X, text.Position.Y);
+            // Of an annotative text the words shown are the ones fitted.
+            DxfDBText shown = ShownText(c.Document, text);
+            var start = new GeoPoint2(shown.Position.X, shown.Position.Y);
             yield return CadPrompt.ForPoint("Specify end point", start, new[] { "Start point" });
 
             if (c.Input.Is("Start point"))
@@ -78,27 +80,40 @@ namespace OpenCAD2D
             }
 
             double factor = (text.WidthFactor > 0.0 ? text.WidthFactor : 1.0) * length / frame.Width;
-            double z = text.Position.Z;
+            double z = shown.Position.Z;
             c.Apply(new[] { new CadEditRecord(CadEditRecordKind.PropertyChanged, text.Handle, "Width factor") }, s =>
             {
-                text.WidthFactor = factor;
-                text.Position = new GeoPoint3(start.X, start.Y, z);
-
-                if (!text.IsDefaultAlignment)
+                void Fit(DxfEntity entity)
                 {
-                    text.AlignmentPoint = new GeoPoint3(end.X, end.Y, z);
+                    var words = (DxfDBText)entity;
+                    words.WidthFactor = factor;
+                    words.Position = new GeoPoint3(start.X, start.Y, z);
+
+                    if (!words.IsDefaultAlignment)
+                    {
+                        words.AlignmentPoint = new GeoPoint3(end.X, end.Y, z);
+                    }
+
+                    if (
+                        words.HorizontalMode == DxfTextHorizontalMode.TextAlign
+                        || words.HorizontalMode == DxfTextHorizontalMode.TextFit
+                    )
+                    {
+                        RefitSpanned(s.Document, words);
+                    }
+                    else
+                    {
+                        RealignMade(s.Document, words);
+                    }
                 }
 
-                if (
-                    text.HorizontalMode == DxfTextHorizontalMode.TextAlign
-                    || text.HorizontalMode == DxfTextHorizontalMode.TextFit
-                )
+                if (CadPropertyEditor.PlaceShownText(s.Document, text, Fit))
                 {
-                    RefitSpanned(s.Document, text);
+                    text.WidthFactor = factor;
                 }
                 else
                 {
-                    RealignMade(s.Document, text);
+                    Fit(text);
                 }
             });
         }

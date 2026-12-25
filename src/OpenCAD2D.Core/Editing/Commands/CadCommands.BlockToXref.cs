@@ -14,6 +14,7 @@ namespace OpenCAD2D
         /// BLOCKTOXREF: every reference of a block of the drawing made a reference of an external reference of a drawing file
         /// that exists, attached under the file's name, the old block purged on request. A block DOOR replaced with door.dwg
         /// is renamed DOOR-OLD1 first, so that the xref takes its name; attributes of the references go, an xref having none.
+        /// The drawing itself, a name an xref of another file has and a nested name a block of the drawing has are refused.
         /// </summary>
         private static IEnumerable<CadPrompt> BlockToXref(CadCommandContext c)
         {
@@ -40,16 +41,50 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            typed = Path.HasExtension(typed) ? typed : typed + ".dwg";
-            string file =
-                Path.IsPathRooted(typed) || !c.Document.HasFile
-                    ? typed
-                    : Path.Combine(Path.GetDirectoryName(c.Document.FileName) ?? string.Empty, typed);
+            // Found, refused where it is the drawing itself and saved with the path as XATTACH does.
+            string file = FileOf(c, typed, ".dwg");
+
+            if (IsThisDrawing(c.Document, file))
+            {
+                c.Write("Possible circular reference to current drawing.");
+                yield break;
+            }
+
             DxfDatabase referenced = File.Exists(file) ? c.Document.Xrefs.Read(file).Database : null;
 
             if (referenced == null)
             {
                 c.Write("Xref operation failed.");
+                yield break;
+            }
+
+            DxfDatabase database = c.Database;
+            string name = Path.GetFileNameWithoutExtension(file);
+
+            if (!IsBlockName(name))
+            {
+                c.Write("Invalid xref name \"" + name + "\".");
+                yield break;
+            }
+
+            if (
+                database.BlockTable.Has(name)
+                && database.BlockTable[name] is DxfBlockTableRecord existing
+                && existing.IsFromExternalReference
+                && !string.Equals(c.Document.Xrefs.Locate(existing.PathName), file, StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                c.Write("Xref \"" + name + "\" names another file: give this one a name of its own, as name=path.");
+                yield break;
+            }
+
+            if (c.Document.Xrefs.FindNestedBlockConflict(referenced, Path.GetDirectoryName(file)) is string nested)
+            {
+                c.Write(
+                    "** Error: Name conflict between nested Xref \""
+                        + nested
+                        + "\" and a normal block in the current drawing."
+                );
                 yield break;
             }
 
@@ -61,8 +96,10 @@ namespace OpenCAD2D
             }
 
             bool purge = !c.Input.Is("No");
-            DxfDatabase database = c.Database;
-            string name = Path.GetFileNameWithoutExtension(file);
+            string saved = new CadAttachRequest(c.Document, CadAttachKind.Xref, c.Session)
+            {
+                FileName = file,
+            }.SavedPath;
             string from = block;
 
             // The xref takes the block's own name: the block is moved out of its way.
@@ -113,7 +150,7 @@ namespace OpenCAD2D
 
                     DxfBlockTableRecord xref = s.Database.BlockTable.Has(name)
                         ? s.Database.BlockTable[name]
-                        : s.Database.AttachXref(file, name);
+                        : s.Database.AttachXref(saved, name);
                     CadXrefLayers.Bring(
                         s.Database,
                         name,

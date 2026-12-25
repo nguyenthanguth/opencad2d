@@ -357,7 +357,8 @@ namespace OpenCAD2D.UnitTest
             Assert.All(All<DxfLine>(document.ModelSpace), l =>
                 Assert.True(l.Length < (closed ? 11 : 11.5), l.Length.ToString())
             );
-            Assert.True(took < 2000, took + " ms");
+            // 1.1 s on a free machine; one of every side by every line takes over 20.
+            Assert.True(took < 6000, took + " ms");
         }
     }
 }

@@ -8,8 +8,8 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// EXTRIM, the Express Tools command: one object is picked as the cutting edge, then the side to trim on, and every curve
-    /// that crosses the edge loses its parts on that side. Picking a circle and then a point outside it keeps of each line
-    /// through the circle only the chord inside.
+    /// that crosses the edge, on a layer shown and not locked, loses its parts on that side. Picking a circle and then a
+    /// point outside it keeps of each line through the circle only the chord inside.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -63,7 +63,8 @@ namespace OpenCAD2D
                 }
 
                 if (
-                    c.Unlocked(new[] { curve.Handle }, out _, true).Count == 0
+                    !IsShownLayer(c, curve)
+                    || c.Unlocked(new[] { curve.Handle }, out _, true).Count == 0
                     || TrimmedOnSide(c, curve, sides, sideIsWithin) is not List<DxfCurve> kept
                 )
                 {
@@ -76,6 +77,11 @@ namespace OpenCAD2D
                 );
             }
         }
+
+        // Whether an object's layer is on and thawed, here and in the viewport worked through: a fence selects no other.
+        private static bool IsShownLayer(CadCommandContext c, DxfEntity entity) =>
+            !c.Document.IsLayerFrozenInWorkingSpace(entity.Layer)
+            && !(c.Database.LayerTable.Has(entity.Layer) && c.Database.LayerTable[entity.Layer].IsOff);
 
         /// <summary>The curve an object cuts by: itself, or for a text or an image the frame round it; null for another object.</summary>
         private static DxfCurve EdgeOf(CadCommandContext c, DxfEntity picked)

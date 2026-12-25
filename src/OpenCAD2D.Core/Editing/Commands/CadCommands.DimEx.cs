@@ -54,7 +54,7 @@ namespace OpenCAD2D
             {
                 File.WriteAllText(file, DimStylesText(c.Database, styles), new UTF8Encoding(false));
             }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            catch (Exception e) when (IsFileFault(e))
             {
                 failed = e.Message;
             }
@@ -76,13 +76,21 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            List<KeyValuePair<string, List<KeyValuePair<int, string>>>> records = File.Exists(file)
-                ? DimRecords(File.ReadAllLines(file))
-                : null;
+            List<KeyValuePair<string, List<KeyValuePair<int, string>>>> records = null;
+            string failed = File.Exists(file) ? "Not a dimension style file of OpenCAD2D." : "File not found: " + file;
+
+            try
+            {
+                records = File.Exists(file) ? DimRecords(File.ReadAllLines(file)) : null;
+            }
+            catch (Exception e) when (IsFileFault(e))
+            {
+                failed = e.Message;
+            }
 
             if (records == null)
             {
-                c.Write(File.Exists(file) ? "Not a dimension style file of OpenCAD2D." : "File not found: " + file);
+                c.Write(failed);
                 yield break;
             }
 
@@ -134,6 +142,13 @@ namespace OpenCAD2D
 
             c.Write(imported + " dimension style(s) imported.");
         }
+
+        // What a file that cannot be read or written throws: a*b is not a name, a file may be held or refused.
+        private static bool IsFileFault(Exception e) =>
+            e is IOException
+            || e is UnauthorizedAccessException
+            || e is ArgumentException
+            || e is NotSupportedException;
 
         // The file of the answer: the one offered for Enter, .dim given where there is no extension, beside the drawing
         // where it has no folder; null where there is none.

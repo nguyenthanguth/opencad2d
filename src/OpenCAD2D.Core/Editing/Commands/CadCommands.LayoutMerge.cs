@@ -88,45 +88,23 @@ namespace OpenCAD2D
 
             if (delete)
             {
-                HashSet<string> deleted = c.Document.CopyOfDeletedLayoutNames();
-
-                foreach (string name in sources)
-                {
-                    DxfLayout layout = FindLayout(c, name)?.Layout;
-
-                    if (
-                        layout == null
-                        || !c.Apply(
-                            new[]
-                            {
-                                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layout", name, null)
-                                {
-                                    ChangesLayouts = true,
-                                },
-                            },
-                            s => RemoveLayout(s.Database, layout, deleted)
-                        ).Succeeded
-                    )
-                    {
-                        continue;
-                    }
-
-                    c.Document.NoteLayoutDeleted(name);
-                }
+                CadLayouts.DeleteLayouts(c.Document, sources);
             }
 
             c.Write(sources.Count.ToString(CultureInfo.InvariantCulture) + " layouts merged.");
         }
 
-        // Each source's paper objects moved past what the destination holds, in the order of the tabs.
+        // Each source's paper objects moved past what the destination holds, in the order of the tabs: the lower left of a
+        // source's objects goes a quarter of the diagonal of what was last placed to its right, at its height. The first of
+        // them onto an empty layout stays where it was.
         private static void MergeLayouts(CadCommandContext c, List<string> sources, CadSpace onto)
         {
-            var at = new GeoVector3(0.0, 0.0, 0.0);
+            GeoPoint3? at = null;
             var held = PaperObjects(onto);
 
             if (TryExtentsOf(held, out GeoAabb3 before))
             {
-                at = new GeoVector3(before.Max.X + 0.25 * Diagonal(before), before.Min.Y, 0.0);
+                at = new GeoPoint3(before.Max.X + 0.25 * Diagonal(before), before.Min.Y, 0.0);
             }
 
             foreach (string name in sources)
@@ -139,7 +117,11 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                GeoTransform3 shift = GeoTransform3.Translation(at);
+                GeoTransform3 shift = GeoTransform3.Translation(
+                    at is GeoPoint3 to && TryExtentsOf(moved, out GeoAabb3 own)
+                        ? new GeoVector3(to.X - own.Min.X, to.Y - own.Min.Y, 0.0)
+                        : new GeoVector3(0.0, 0.0, 0.0)
+                );
                 c.Apply(
                     moved
                         .Select(e => new CadEditRecord(CadEditRecordKind.Erased, e.Handle) { ReplacesObject = true })
@@ -163,7 +145,7 @@ namespace OpenCAD2D
 
                 if (TryExtentsOf(moved, out GeoAabb3 after))
                 {
-                    at = new GeoVector3(after.Max.X + 0.25 * Diagonal(after), after.Min.Y, 0.0);
+                    at = new GeoPoint3(after.Max.X + 0.25 * Diagonal(after), after.Min.Y, 0.0);
                 }
             }
         }

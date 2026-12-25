@@ -605,19 +605,21 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public event EventHandler RevertRequested;
 
-        /// <summary>Closes the drawing shown without saving it and opens its file again, as REVERT does.</summary>
-        /// <returns>True when the file is shown again; false for a drawing with no file, or one that did not close or open.</returns>
+        /// <summary>Closes the drawing shown without saving it and opens its file again, read-only where it was, as REVERT does.</summary>
+        /// <returns>True when the file is shown again; false for a drawing with no file or whose file is not there any more,
+        /// which stays open with its changes, or one that did not close or open.</returns>
         public bool RevertDocument()
         {
             CadDocument document = _current?.Document;
 
-            if (document == null || !document.HasFile)
+            if (document == null || !document.HasFile || !System.IO.File.Exists(document.FileName))
             {
                 return false;
             }
 
             string path = document.FileName;
-            return Closing(() => CloseDocumentCore(document, true)) && Open(path);
+            bool readOnly = document.IsReadOnly;
+            return Closing(() => CloseDocumentCore(document, true)) && Open(path, readOnly);
         }
 
         // REVERT: "Abandon changes to plan.dwg? [Yes/No] <No>:" where there are changes, then the window reopens the file.
@@ -626,6 +628,13 @@ namespace OpenCAD2D.Wpf
             if (!c.Document.HasFile)
             {
                 c.Write("Drawing has never been saved.");
+                yield break;
+            }
+
+            // Nothing is dropped where there is nothing to open again.
+            if (!System.IO.File.Exists(c.Document.FileName))
+            {
+                c.Write("The drawing's file is not there: " + c.Document.FileName);
                 yield break;
             }
 

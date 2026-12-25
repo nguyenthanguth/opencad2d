@@ -10,7 +10,7 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// TCIRCLE, the Express Tools command: its boxes and shapes against AutoCAD 2021's console, texts of Arial 5 high and an
-    /// offset factor of 0.35 (its acettxt.lsp run there). Ink of TrueType letters agrees within 0.15.
+    /// offset factor of 0.35. Ink of TrueType letters agrees within 0.15.
     /// </summary>
     public class TCircleTests
     {

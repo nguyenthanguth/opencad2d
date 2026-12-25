@@ -7,8 +7,8 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// TCASE, the Express Tools command: the case of texts, attributes and dimension words, by the rules of AutoCAD 2021's
-    /// tcaseSup.lsp. Toggle turns every letter over, where AutoCAD's turns only A to Z down and everything else up.
+    /// TCASE, the Express Tools command: the case of texts, attributes and dimension words, as AutoCAD 2021 does it.
+    /// Toggle turns every letter over, where AutoCAD's turns only A to Z down and everything else up.
     /// </summary>
     public class TCaseTests
     {

@@ -35,7 +35,20 @@ namespace OpenCAD2D
 
                 edge = c.Document.FindEntity(c.Input.Handles[0]);
 
-                if (!(edge is DxfCurve && !(edge is DxfLine) || edge is DxfDBText || edge is DxfMText))
+                // The curves that bound an area, and texts: a line, ray, xline or leader has no outline to clip by.
+                if (
+                    !(
+                        edge is DxfCircle
+                        || edge is DxfArc
+                        || edge is DxfEllipse
+                        || edge is DxfPolyline
+                        || edge is DxfPolyline2d
+                        || edge is DxfPolyline3d
+                        || edge is DxfSpline
+                        || edge is DxfDBText
+                        || edge is DxfMText
+                    )
+                )
                 {
                     edge = null;
                 }

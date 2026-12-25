@@ -74,7 +74,12 @@ namespace OpenCAD2D
             {
                 foreach (string handle in Touching(c, index, c.Document.FindEntity(found[at]), gap))
                 {
-                    if (FsKinds.Contains(c.Document.FindEntity(handle)?.DxfName ?? string.Empty) && seen.Add(handle))
+                    if (
+                        c.Document.FindEntity(handle) is DxfEntity near
+                        && FsKinds.Contains(near.DxfName)
+                        && IsShownLayer(c, near)
+                        && seen.Add(handle)
+                    )
                     {
                         found.Add(handle);
                     }

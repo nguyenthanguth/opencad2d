@@ -5611,6 +5611,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                         ContentTemplate="{StaticResource BigSplitLabelInline}"
                                         IsEnabled="{Binding Model.HasDocument}"
                                         Click="OnRibbonMenu"
+                                        AutomationProperties.Name="Modify Text: Explode, Change Case, Rotate, Fit, Justify"
                                         ToolTip="Modify Text: Explode, Change Case, Rotate, Fit, Justify"
                                     >
                                         <Button.ContextMenu>

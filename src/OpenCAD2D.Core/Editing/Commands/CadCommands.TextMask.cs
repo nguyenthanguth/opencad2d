@@ -76,11 +76,35 @@ namespace OpenCAD2D
                 {
                     MaskBackground(c, words, factor);
                 }
-                else
-                {
-                    MaskByWipeout(c, (DxfDBText)text, factor);
-                }
             }
+
+            // As one edit, and the draw order set once for all: a move for each text looks through the whole drawing, and 1 000
+            // texts in a drawing of 20 000 objects take 40 s so.
+            c.ApplyTogether(() =>
+            {
+                var wipeouts = new List<DxfEntity>();
+                var masked = new List<DxfEntity>();
+
+                foreach (DxfDBText text in texts.OfType<DxfDBText>())
+                {
+                    if (MaskByWipeout(c, text, factor) is DxfWipeout wipeout)
+                    {
+                        wipeouts.Add(wipeout);
+                        masked.Add(text);
+                    }
+                }
+
+                if (masked.Count > 0)
+                {
+                    // All the texts above all the masks, so that no mask hides the words of a neighbour.
+                    c.Apply(null, s =>
+                    {
+                        DxfDrawOrderTable order = c.Space.Block.CreateDrawOrderTable();
+                        order.MoveToTop(wipeouts.ToArray());
+                        order.MoveToTop(masked.ToArray());
+                    });
+                }
+            });
         }
 
         /// <summary>
@@ -183,12 +207,12 @@ namespace OpenCAD2D
                 }
             );
 
-        // A wipeout on the text's layer above all else drawn, the text above it.
-        private static void MaskByWipeout(CadCommandContext c, DxfDBText text, double offset)
+        // A wipeout on the text's layer, tied to the text in a group; null where none is made.
+        private static DxfWipeout MaskByWipeout(CadCommandContext c, DxfDBText text, double offset)
         {
             if (!TryWordBox(c.Document, text, out WordBox frame))
             {
-                return;
+                return null;
             }
 
             double beyond = offset * frame.Height;
@@ -196,22 +220,17 @@ namespace OpenCAD2D
 
             if (wipeout == null)
             {
-                return;
+                return null;
             }
 
             wipeout.Layer = text.Layer;
-            CadEditResult drawn = c.Apply(null, s =>
+            if (!c.Apply(null, s => s.Append(c.Space, wipeout)).Succeeded)
             {
-                s.Append(c.Space, wipeout);
-                DxfDrawOrderTable order = c.Space.Block.CreateDrawOrderTable();
-                order.MoveToTop(new DxfEntity[] { wipeout });
-                order.MoveToTop(new DxfEntity[] { text });
-            });
-
-            if (drawn.Succeeded)
-            {
-                MakeGroup(c, null, TextMaskGroup, new[] { wipeout.Handle, text.Handle }, announce: false);
+                return null;
             }
+
+            MakeGroup(c, null, TextMaskGroup, new[] { wipeout.Handle, text.Handle }, announce: false);
+            return wipeout;
         }
     }
 }

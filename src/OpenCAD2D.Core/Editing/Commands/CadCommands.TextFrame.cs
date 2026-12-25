@@ -69,13 +69,15 @@ namespace OpenCAD2D
             }
         }
 
-        // The frame of a text's words; false where it has none (no words, no height).
+        // The frame of a text's words as the current annotation scale shows them; false where it has none (no words, no height).
         private static bool TryWordBox(CadDocument document, DxfEntity entity, out WordBox frame)
         {
             frame = default;
 
-            if (entity is DxfMText words)
+            if (entity is DxfMText held)
             {
+                DxfMText words = ShownWords(document, held);
+
                 // The box as the Properties and the alignment commands take it: from its lower left, along its direction.
                 TextFrame laid = string.IsNullOrWhiteSpace(words.Contents) ? null : FrameOf(document, words);
 
@@ -98,9 +100,26 @@ namespace OpenCAD2D
                 return true;
             }
 
+            if (!(entity is DxfDBText record))
+            {
+                return false;
+            }
+
+            DxfDBText text = ShownText(document, record);
+
+            // Words written backward or upside down are measured as written forward, then turned over the text's point.
+            bool backward = text.IsMirroredInX;
+            bool upsideDown = text.IsMirroredInY;
+
+            if (backward || upsideDown)
+            {
+                text = (DxfDBText)text.Clone();
+                text.IsMirroredInX = false;
+                text.IsMirroredInY = false;
+            }
+
             if (
-                !(entity is DxfDBText text)
-                || !Lisp.LispActiveX.TryMeasureTextLocalBox(
+                !Lisp.LispActiveX.TryMeasureTextLocalBox(
                     document,
                     text,
                     out GeoAabb3 ink,
@@ -115,7 +134,7 @@ namespace OpenCAD2D
 
             // textbox gives the ink of a TrueType text from side to side, not the run of its pen: "AB" of arial.ttf 5 high is
             // -0.01 to 8.95 in AutoCAD 2021, its pen's run 0 to 9.32.
-            if (!text.IsMirroredInX && document.TextInk(text, out _, out double left, out double right) && right > left)
+            if (document.TextInk(text, out _, out double left, out double right) && right > left)
             {
                 ink = new GeoAabb3(
                     new GeoPoint3(pivot.X + left, ink.Min.Y, ink.Min.Z),
@@ -123,8 +142,29 @@ namespace OpenCAD2D
                 );
             }
 
+            if (backward || upsideDown)
+            {
+                double minX = backward ? 2.0 * pivot.X - ink.Max.X : ink.Min.X;
+                double maxX = backward ? 2.0 * pivot.X - ink.Min.X : ink.Max.X;
+                double minY = upsideDown ? 2.0 * pivot.Y - ink.Max.Y : ink.Min.Y;
+                double maxY = upsideDown ? 2.0 * pivot.Y - ink.Min.Y : ink.Max.Y;
+                ink = new GeoAabb3(new GeoPoint3(minX, minY, ink.Min.Z), new GeoPoint3(maxX, maxY, ink.Max.Z));
+            }
+
             frame = new WordBox(pivot, angle, ink, height, text.Position.Z);
             return true;
+        }
+
+        // An annotative MTEXT as the current annotation scale shows it: a copy of that height and place, else itself.
+        private static DxfMText ShownWords(CadDocument document, DxfMText words)
+        {
+            DxfAnnotationScale scale =
+                words.Annotative == DxfAnnotativeStates.True
+                    ? DxfObjectContextCollection.Find(document.Database, CadAnnotationScale.CurrentScaleName(document))
+                    : null;
+            return scale != null && words.TryFactorAt(scale, true, out double factor)
+                ? DisplayBuilder.MTextAtScale(words, scale, true, factor)
+                : words;
         }
     }
 }

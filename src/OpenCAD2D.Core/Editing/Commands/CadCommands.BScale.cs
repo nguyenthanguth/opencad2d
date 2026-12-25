@@ -315,7 +315,10 @@ namespace OpenCAD2D
                     ?.Where(v => v.TypeCode == 1041)
                     .Select(v => (DxfTypedValue?)v)
                     .FirstOrDefault();
-                double now = text is DxfMText words ? words.TextHeight : ((DxfDBText)text).Height;
+                // Of an annotative text the height the sheet sees is that of the words shown; the scaling moves every scale.
+                double now = text is DxfMText words
+                    ? ShownWords(c.Document, words).TextHeight
+                    : ShownText(c.Document, (DxfDBText)text).Height;
 
                 if (stored == null || !(now > 0.0))
                 {
