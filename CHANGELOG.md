@@ -4,6 +4,13 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** PDFIMPORT and -PDFIMPORT draw forms nested up to 100 deep (12 before: of 30 forms one in another, what lay
+deeper was left out), and a clip path that crosses itself, a pentagram or a bow tie, cuts nothing, as in AutoCAD 2021
+(a pentagram cut to a pentagon).
+
+**FIXED.** MATCHPROP of a pattern onto an annotative hatch that was solid or a gradient writes the lines at every
+annotation scale, each at its size, where the other scales were left with none.
+
 **FIXED.** A hatch point picked among 20,000 block references that each hold a dimension takes 0.1 s where it took 2.5,
 and 0.1 s for 3.2 to 4 with a wipeout in each: only the references near the point are expanded first, and the words of the
 blocks are made only near the area found (a point on no area: 1.8 s for 2.4). Among 4,000 references that each hold a RAY
