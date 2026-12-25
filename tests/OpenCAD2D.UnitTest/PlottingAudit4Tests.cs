@@ -62,13 +62,19 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0xFFFFFF, resolver.PenFor(0xFF0000, null, null).Rgb);
         }
 
-        // Round 2 #2 (reverts #15): PrintableOf and CadSpace.PaperBounds agree across rotations 0/90/180/270 with unequal margins.
+        // Round 2 #2 (reverts #15): PrintableOf and CadSpace.PaperBounds agree across rotations 0/90/180/270 with unequal margins
+        // (left 5, bottom 10, right 20, top 30). The margin each turn brings to the left and to the bottom of the layout, as
+        // AutoCAD 2021's -PLOT sets its limits.
         [Theory]
-        [InlineData(DxfPlotRotation.Degrees000)]
-        [InlineData(DxfPlotRotation.Degrees090)]
-        [InlineData(DxfPlotRotation.Degrees180)]
-        [InlineData(DxfPlotRotation.Degrees270)]
-        public void TurnedLayout_PlotOrigin_MatchesPaperBoundsAcrossAllRotations(DxfPlotRotation rotation)
+        [InlineData(DxfPlotRotation.Degrees000, 5.0, 10.0)]
+        [InlineData(DxfPlotRotation.Degrees090, 30.0, 5.0)]
+        [InlineData(DxfPlotRotation.Degrees180, 20.0, 30.0)]
+        [InlineData(DxfPlotRotation.Degrees270, 10.0, 20.0)]
+        public void TurnedLayout_PlotOrigin_MatchesPaperBoundsAcrossAllRotations(
+            DxfPlotRotation rotation,
+            double left,
+            double bottom
+        )
         {
             DxfDatabase db = CadTemplate.CreateMetric();
             DxfLayout layout = db
@@ -94,16 +100,19 @@ namespace OpenCAD2D.UnitTest
             CadPlotSettings settings = CadPlotSettings.Read(doc, layoutSpace);
             CadPlotPage page = CadPlotPage.Compute(doc, layoutSpace, settings, DisplayBox.Empty);
 
-            Assert.Equal(-paperBounds.MinX, page.Printable.MinX, 6);
-            Assert.Equal(-paperBounds.MinY, page.Printable.MinY, 6);
+            Assert.Equal(-left, paperBounds.MinX, 6);
+            Assert.Equal(-bottom, paperBounds.MinY, 6);
             Assert.Equal(paperBounds.Width, page.SheetWidth, 6);
             Assert.Equal(paperBounds.Height, page.SheetHeight, 6);
 
-            if (!settings.UpsideDown)
-            {
-                Assert.Equal(-paperBounds.MinX, page.DrawingToSheet.X(0.0, 0.0), 6);
-                Assert.Equal(-paperBounds.MinY, page.DrawingToSheet.Y(0.0, 0.0), 6);
-            }
+            // Upside down, the layout's left and bottom are the sheet's right and top.
+            bool down = settings.UpsideDown;
+            double x = down ? page.SheetWidth - left : left;
+            double y = down ? page.SheetHeight - bottom : bottom;
+            Assert.Equal(x, down ? page.Printable.MaxX : page.Printable.MinX, 6);
+            Assert.Equal(y, down ? page.Printable.MaxY : page.Printable.MinY, 6);
+            Assert.Equal(x, page.DrawingToSheet.X(0.0, 0.0), 6);
+            Assert.Equal(y, page.DrawingToSheet.Y(0.0, 0.0), 6);
         }
 
         // #16: PSOUT with Latin-1 characters re-encodes the font to ISOLatin1Encoding.

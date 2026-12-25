@@ -530,9 +530,18 @@ namespace OpenCAD2D
                 hasTicks ? chord + u * (side * dle)
                 : CadArrowheads.TakesNoRoom(arrowName) ? chord
                 : chord - u * (side * arrow);
+            // DIMSD1 alone takes the arrowhead, the jog and the line to the centre drawn: AutoCAD 2021 leaves the line from the
+            // back of the jog to the chord point alone.
+            bool first = style.Dimsd1 && !style.Dimsd2;
+
+            if (first)
+            {
+                arrowBack = chord;
+            }
+
             var lines = new List<KeyValuePair<GeoPoint2, GeoPoint2>>();
 
-            if ((front - back).Length > 1E-9)
+            if (!first && (front - back).Length > 1E-9)
             {
                 if ((front - over).Length > 1E-9)
                 {
@@ -541,7 +550,7 @@ namespace OpenCAD2D
 
                 lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(front, back));
             }
-            else if ((back - over).Length > 1E-9)
+            else if (!first && (back - over).Length > 1E-9)
             {
                 lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(over, back));
             }
@@ -655,12 +664,12 @@ namespace OpenCAD2D
                 }
             }
 
-            if (!bare)
+            if (!bare && !first)
             {
                 AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, chord, u * side, arrow);
             }
 
-            if (hasTicks && !bare)
+            if (hasTicks && !bare && !first)
             {
                 AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, tick2, -u * side, arrow);
             }

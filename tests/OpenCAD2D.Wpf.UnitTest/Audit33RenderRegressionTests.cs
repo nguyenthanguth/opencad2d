@@ -250,7 +250,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void Row42_RingsArea_ComputesExactEvenOddAreaWithNestedHolesAndIsland()
         {
-            MethodInfo ringsArea = typeof(SkiaCanvasRenderer).GetMethod(
+            MethodInfo ringsArea = typeof(DisplayRules).GetMethod(
                 "RingsArea",
                 BindingFlags.Static | BindingFlags.NonPublic
             );

@@ -1182,6 +1182,9 @@ namespace OpenCAD2D
                 // How far the stacks of ~ set in the line moved the pen past their widths: AutoCAD 2021 breaks as if they had not.
                 double moved = 0.0;
 
+                // The tab whose field did not fit the width whole, and is placed word by word.
+                int parted = -1;
+
                 while (i < atoms.Count)
                 {
                     Atom a = atoms[i];
@@ -1215,10 +1218,29 @@ namespace OpenCAD2D
                         tab != null ? Stop(format, pen) : default(KeyValuePair<double, char>);
                     char separator = "., ".IndexOf(stop.Value) >= 0 ? stop.Value : '.';
 
+                    // A right, centre or decimal stop places all that follows its tab, to the next tab or the end of the
+                    // paragraph, spaces between words and all, as AutoCAD 2021 does; a left one needs the first word alone.
+                    bool whole = tab != null && stop.Value != 'l' && parted != i;
+                    int end = j;
+
+                    while (whole && end < atoms.Count && atoms[end].Kind != Kind.Tab)
+                    {
+                        end++;
+                    }
+
+                    while (end > j && atoms[end - 1].Kind == Kind.Spaces)
+                    {
+                        end--;
+                    }
+
                     while (
                         k < atoms.Count
-                        && (atoms[k].Kind == Kind.Word || atoms[k].Kind == Kind.Stack)
-                        && (k == j || atoms[k].Joins)
+                        && (
+                            whole
+                                ? k < end
+                                : (atoms[k].Kind == Kind.Word || atoms[k].Kind == Kind.Stack)
+                                    && (k == j || atoms[k].Joins)
+                        )
                     )
                     {
                         Atom w = atoms[k];
@@ -1277,6 +1299,16 @@ namespace OpenCAD2D
                             : stop.Value == 'r' ? stop.Key - inkRight
                             : "., ".IndexOf(stop.Value) >= 0 ? stop.Key - (double.IsNaN(point) ? advance : point)
                             : stop.Key - inkLeft;
+                    }
+
+                    if (
+                        whole
+                        && wraps
+                        && !((start - origin - moved) + (inkRight - inkLeft) <= right - line.Left + 1E-9)
+                    )
+                    {
+                        parted = i;
+                        continue;
                     }
 
                     // A word that ends on the width fits, as "with end" 21.62 wide in opencad2d 4.5 high stays one line in AutoCAD 2021 (21.615 gives two).

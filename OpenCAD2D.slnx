@@ -4,6 +4,7 @@
         <Project Path="src/OpenCAD2D.Mcp/OpenCAD2D.Mcp.csproj" />
         <Project Path="src/OpenCAD2D.Remote/OpenCAD2D.Remote.csproj" />
         <Project Path="src/OpenCAD2D.Rendering/OpenCAD2D.Rendering.csproj" />
+        <Project Path="src/OpenCAD2D.Viewer/OpenCAD2D.Viewer.csproj" />
         <Project Path="src/OpenCAD2D.Wpf/OpenCAD2D.Wpf.csproj" />
         <Project Path="src/OpenCAD2D.Core/OpenCAD2D.Core.csproj" />
     </Folder>
@@ -18,6 +19,7 @@
         <Project Path="tests/OpenCAD2D.SamplePlugin/OpenCAD2D.SamplePlugin.csproj" />
         <Project Path="tests/OpenCAD2D.SampleUiPlugin/OpenCAD2D.SampleUiPlugin.csproj" />
         <Project Path="tests/OpenCAD2D.UnitTest/OpenCAD2D.UnitTest.csproj" />
+        <Project Path="tests/OpenCAD2D.Viewer.UnitTest/OpenCAD2D.Viewer.UnitTest.csproj" />
         <Project Path="tests/OpenCAD2D.Wpf.UnitTest/OpenCAD2D.Wpf.UnitTest.csproj" />
     </Folder>
     <Folder Name="/tools/">

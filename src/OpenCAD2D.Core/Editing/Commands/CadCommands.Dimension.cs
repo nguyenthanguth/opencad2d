@@ -2525,6 +2525,10 @@ namespace OpenCAD2D
             return false;
         }
 
+        // Whether words begin with an alignment code, \A0; to \A2;.
+        private static bool HasAlignmentCode(string words) =>
+            words.Length >= 4 && words.StartsWith("\\A", StringComparison.Ordinal) && words[3] == ';';
+
         /// <summary>
         /// The picture of a linear dimension: the extension lines (each left out where DIMSE1 or DIMSE2 says), the dimension
         /// line (each half left out where DIMSD1 or DIMSD2 says, run on by DIMDLE past ticks), two arrowheads of the style and
@@ -2583,6 +2587,21 @@ namespace OpenCAD2D
             string aboveWords = null;
             string belowWords = null;
             bool splitX = !suppressedWords && TrySplitDimensionX(words, out aboveWords, out belowWords);
+
+            // Words turned to an angle of their own are one text of two lines, "a\Pb", as AutoCAD 2021 writes them.
+            if (splitX && turned.HasValue)
+            {
+                words = aboveWords + "\\P" + belowWords;
+                splitX = false;
+            }
+
+            // The words of a tolerance or of limits begin with the alignment code of DIMTOLJ; AutoCAD 2021 writes it before
+            // the second line too.
+            if (splitX && HasAlignmentCode(aboveWords) && !HasAlignmentCode(belowWords))
+            {
+                belowWords = aboveWords.Substring(0, 4) + belowWords;
+            }
+
             double textDrawHeight = height;
             double aboveHeight = height;
             double belowHeight = height;
@@ -2601,7 +2620,10 @@ namespace OpenCAD2D
                     ? 0.0
                     : WordsWidth(style, belowWords, textDrawHeight, out belowHeight);
                 width = Math.Max(aw, bw);
-                height = aboveHeight;
+
+                // The two lines are laid out as one block, one over the other with the gap each side of the line between them:
+                // AutoCAD 2021 clears, breaks and boxes by the height of the block.
+                height = aboveHeight + belowHeight + 2.0 * Math.Abs(gap);
             }
             else
             {
@@ -2640,7 +2662,8 @@ namespace OpenCAD2D
                 arrow,
                 beyond,
                 placed,
-                turned
+                turned,
+                splitX
             );
 
             if (suppressedWords)
@@ -2718,7 +2741,18 @@ namespace OpenCAD2D
             {
                 segments.Add(layout.SuppressedSpanLine.Value);
             }
-            else if (layout.ArrowsInside || (style.Dimtofl && !(style.Dimsd1 || style.Dimsd2)))
+            else if (
+                layout.ArrowsInside
+                || (style.Dimtofl && !(style.Dimsd1 || style.Dimsd2))
+                || (
+                    style.Dimtofl
+                    && style.Dimsd1 != style.Dimsd2
+                    && !suppressedWords
+                    && layout.Break <= 0.0
+                    && layout.OverExtension == 0
+                    && Between(layout.At, q1, along, span)
+                )
+            )
             {
                 GeoPoint2? splitFirst = null;
                 GeoPoint2? splitSecond = null;
@@ -2915,14 +2949,26 @@ namespace OpenCAD2D
                 {
                     var textUp = new GeoVector2(-Math.Sin(layout.Angle), Math.Cos(layout.Angle));
                     double step = Math.Abs(gap);
-                    GeoPoint2 center =
-                        placed.HasValue || layout.Start.HasValue ? layout.At : q1 + along * Dot(layout.At - q1, along);
-                    mtext.Location = P3(center + textUp * (step + aboveHeight / 2.0));
+                    // The point of the words is the middle between the two lines (the words are not lifted off the line, see
+                    // LayOut). Words at the end of a leader start at its end, each line on its own.
+                    GeoVector2 Aligned(string line)
+                    {
+                        if (!layout.LeaderWay.HasValue)
+                        {
+                            return new GeoVector2(0.0, 0.0);
+                        }
+
+                        double own = string.IsNullOrEmpty(line) ? 0.0 : WordsWidth(style, line, textDrawHeight, out _);
+                        return layout.LeaderWay.Value * ((own - width) / 2.0);
+                    }
+
+                    GeoPoint2 center = layout.At;
+                    mtext.Location = P3(center + Aligned(aboveWords) + textUp * (step + aboveHeight / 2.0));
                     picture.Add(mtext);
 
                     var belowText = (DxfMText)Words(
                         style,
-                        center - textUp * (step + belowHeight / 2.0),
+                        center + Aligned(belowWords) - textUp * (step + belowHeight / 2.0),
                         layout.Angle,
                         textDrawHeight,
                         belowWords,
@@ -2939,8 +2985,16 @@ namespace OpenCAD2D
                 {
                     WordsStarts.Add(mtext, new StrongBox<GeoPoint3>(P3(layout.Start.Value)));
                 }
+                else if (splitX)
+                {
+                    // Two lines are recorded (group 11) by the point between them, not by the middle of the first.
+                    WordsStarts.Add(mtext, new StrongBox<GeoPoint3>(P3(layout.At)));
+                }
 
-                AddFrame(picture, style, layout.At, mtext.Rotation, width, height, gap);
+                // The box round two lines is round them as they stand, whose lines need not be as high as each other.
+                var rise = new GeoVector2(-Math.Sin(mtext.Rotation), Math.Cos(mtext.Rotation));
+                GeoPoint2 boxed = splitX ? layout.At + rise * ((aboveHeight - belowHeight) / 2.0) : layout.At;
+                AddFrame(picture, style, boxed, mtext.Rotation, width, height, gap);
             }
 
             picture.Add(Definition(p1));
@@ -3063,6 +3117,12 @@ namespace OpenCAD2D
             /// <summary>Whether each arrowhead outside has its short line (an arrowhead long) among <see cref="Outside"/>, where it is not the line run on to words.</summary>
             public bool[] Tailed { get; } = new bool[2];
 
+            /// <summary>
+            /// For words at the end of a leader, the way they run from its end (a unit vector); null for words held by their
+            /// middle. Each line of two-line words starts at that end.
+            /// </summary>
+            public GeoVector2? LeaderWay { get; set; }
+
             /// <summary>The lines outside the extension lines: those the arrowheads stand on, and the line run on to words there.</summary>
             public List<KeyValuePair<GeoPoint2, GeoPoint2>> Outside { get; } =
                 new List<KeyValuePair<GeoPoint2, GeoPoint2>>();
@@ -3110,7 +3170,8 @@ namespace OpenCAD2D
             double arrow,
             double beyond,
             GeoPoint2? placed,
-            double? wordsAngle
+            double? wordsAngle,
+            bool split
         )
         {
             var layout = new LinearLayout { Angle = angle };
@@ -3203,6 +3264,15 @@ namespace OpenCAD2D
 
             // Words above the line stand clear of it by the gap, and a box round them (DIMGAP below nought) by the gap again.
             double lift = tad != style.Dimtad ? style.Dimtvp * height : gap + height / 2.0 + (box ? gap : 0.0);
+
+            // Two lines (\X) stand one each side of the line: their point is on it, whatever would lift one line off it. Where the
+            // arrowheads are judged they still count as words off the line, as AutoCAD 2021 keeps them in under DIMTMOVE 0 and 1.
+            double judged = tad == 0 ? raised : lift;
+
+            if (split)
+            {
+                lift = 0.0;
+            }
             int outerSide = just == 1 || style.Dimsd2 ? 1 : 2;
             double outward2 = style.Dimtoh || wordsAngle.HasValue ? 0.0 : angle;
 
@@ -3233,6 +3303,10 @@ namespace OpenCAD2D
             // Off the line words stand above it by the gap and half their height, or as DIMTAD puts them; on it (DIMTAD 0) only by
             // DIMTVP.
             double offLine = tad == 0 ? raised : Side(tad, above, p1, p2, middle) * lift;
+            double judgedOffLine = tad == 0 ? raised : Side(tad, above, p1, p2, middle) * judged;
+
+            // Two lines on a line are broken about only where one line would be: DIMTAD 2 and 3 leave the line whole.
+            bool breaks = !split || tad == 0 || tad == 1 || tad == 4;
 
             // Turned words stand on the line, but where DIMTVP is not nought they are lifted off it: by DIMTVP times their height for
             // DIMTAD 0, else (to the side DIMTAD says) by the reach of their turned box across the line where they stand between the
@@ -3259,7 +3333,7 @@ namespace OpenCAD2D
                     layout.Angle = inside;
                     layout.At = q1 + along * put;
                     layout.Middle = layout.At;
-                    layout.Break = half;
+                    layout.Break = breaks ? half : 0.0;
                     return layout;
                 }
 
@@ -3297,7 +3371,8 @@ namespace OpenCAD2D
                     !ticks,
                     beyond,
                     wordsAngle.HasValue ? half : (double?)null,
-                    inside
+                    inside,
+                    split ? judgedOffLine : (double?)null
                 );
 
                 // Words moved free of their line (DIMTMOVE 2) are levelled by DIMTIH between the extension lines and near the
@@ -3449,6 +3524,7 @@ namespace OpenCAD2D
                         + upward * offLine
                     : knee + landing * (start2 + width / 2.0) + upward * offLine;
                 layout.Start = knee + landing * start2 + upward * offLine;
+                layout.LeaderWay = wordsAngle.HasValue ? (GeoVector2?)null : landing;
 
                 if (arrowsOut)
                 {
@@ -3519,8 +3595,9 @@ namespace OpenCAD2D
                 else
                 {
                     // Level words off a slanting line stand clear of it by DIMGAP, their box square to it.
-                    double off = level
-                        ? lift
+                    double off =
+                        split ? 0.0
+                        : level ? lift
                         : (width / 2.0 + gap) * Math.Abs(Math.Sin(inside - angle))
                             + (height / 2.0 + gap) * Math.Abs(Math.Cos(inside - angle));
                     layout.At = on + above * (Side(tad, above, p1, p2, middle) * off);
@@ -3736,7 +3813,8 @@ namespace OpenCAD2D
             bool arrowheads,
             double beyond,
             double? turnedHalf = null,
-            double turnedAngle = 0.0
+            double turnedAngle = 0.0,
+            double? judgedOffLine = null
         )
         {
             double t = (at - q1).X * along.X + (at - q1).Y * along.Y;
@@ -3829,7 +3907,8 @@ namespace OpenCAD2D
             {
                 // Words on the line, between the extension lines and in the zone, turn the arrowheads out (and leave the line
                 // whole under 1 and 2); words above it, clear of the arrowheads, do not.
-                double centre = move == 0 ? offLine : across + (move == 1 ? offLine : 0.0);
+                double judged = judgedOffLine ?? offLine;
+                double centre = move == 0 ? judged : across + (move == 1 ? judged : 0.0);
 
                 if (chord || Math.Abs(centre) < height / 2.0 + gap - NearZero)
                 {
@@ -3990,6 +4069,7 @@ namespace OpenCAD2D
                         + (backward != (away.X < -NearZero) ? -turn : turn) * (width / 2.0)
                         + new GeoVector2(0.0, offLine)
                     : at + (backward ? -away : away) * (width / 2.0) + above * offLine;
+                layout.LeaderWay = turnedHalf.HasValue ? (GeoVector2?)null : (backward ? -away : away);
                 return;
             }
 
@@ -4367,6 +4447,14 @@ namespace OpenCAD2D
             }
         }
 
+        // Whether words stand between the two extension lines: where they do over the line, AutoCAD 2021 keeps the line of a
+        // dimension that has one of its two halves suppressed and its arrowheads outside, as far as the words reach.
+        private static bool Between(GeoPoint2 words, GeoPoint2 q1, GeoVector2 along, double span)
+        {
+            double t = Dot(Foot(words, q1, along, 0.0) - q1, along);
+            return t >= -1E-9 && t <= span + 1E-9;
+        }
+
         /// <summary>
         /// The dimension line between its two ends: whole, or the half of each end DIMSD1 or DIMSD2 leaves; run on past an end
         /// by DIMDLE where that end is a tick, as AutoCAD runs it. Where the arrowheads stand inside, the line starts at the back
@@ -4418,7 +4506,8 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 stop = splitFirst ?? middle;
-                double limit = Dot(b - fromFirst, along);
+                // The words may reach past where the suppressed arrowhead would have stood, as AutoCAD 2021 lets them.
+                double limit = Dot(q2 - fromFirst, along);
                 double run = Math.Min(Dot(stop - fromFirst, along), limit);
 
                 if (run > 1E-12)
@@ -4436,12 +4525,12 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 start = splitSecond ?? middle;
-                double limit = Dot(toSecond - a, along);
-                double from = Math.Max(Dot(start - a, along), 0.0);
+                double limit = Dot(toSecond - q1, along);
+                double from = Math.Max(Dot(start - q1, along), 0.0);
 
                 if (limit - from > 1E-12)
                 {
-                    segments.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(a + along * from, toSecond));
+                    segments.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(q1 + along * from, toSecond));
                 }
             }
         }
@@ -4591,7 +4680,7 @@ namespace OpenCAD2D
                     words.UseBackgroundColor = true;
                     words.BackgroundFillColor = DxfColor.OfRgb(0xC8C8C8, null, 9);
                 }
-                else if (colour != null && colour.IsByAci)
+                else if (colour != null && !colour.IsByBlock)
                 {
                     words.BackgroundFillColor = colour;
                 }
@@ -4906,6 +4995,7 @@ namespace OpenCAD2D
                     always
                 );
                 Recorded(dimension, picture);
+                TurnWithUcs(c, s.Database, dimension);
                 MakeAnnotativeAsStyled(c, dimension, named);
 
                 if (!string.IsNullOrEmpty(dimension.DimensionText) && dimension.DimensionText.Contains("%<\\"))
@@ -4915,6 +5005,31 @@ namespace OpenCAD2D
 
                 s.Added(space, dimension);
             });
+        }
+
+        /// <summary>
+        /// Writes group 51 of a dimension made in a turned UCS, as AutoCAD 2021 writes it, and draws its picture again along
+        /// that system's axes, so that its words read as they do there: a UCS turned 160 degrees writes 200. The words' turn of
+        /// DIMTEDIT Angle (53), given in the UCS, keeps the direction it is drawn in. An ordinate dimension writes its own.
+        /// </summary>
+        private static void TurnWithUcs(CadCommandContext c, DxfDatabase database, DxfDimension dimension)
+        {
+            CadUcs ucs = c.Session.Ucs;
+
+            if (dimension is DxfOrdinateDimension || !ucs.IsPlanar || Math.Abs(Math.Sin(ucs.Angle / 2.0)) <= 1E-9)
+            {
+                return;
+            }
+
+            double horizontal = WholeTurnRadians(-ucs.Angle);
+
+            if (dimension.TextRotation != 0.0)
+            {
+                dimension.TextRotation = WholeTurnRadians(dimension.TextRotation + horizontal);
+            }
+
+            dimension.HorizontalRotation = horizontal;
+            Redraw(dimension, database);
         }
 
         /// <summary>

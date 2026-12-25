@@ -1103,13 +1103,14 @@ namespace OpenCAD2D.UnitTest
                 409.99,
                 277.01
             );
-            // onenote_letter: asymmetric margins (bottom=0.375", left=0.375", top=0.2917", right=0.2917" after 90 deg)
+            // onenote_letter: asymmetric margins (bottom=0.375", left=0.375", top=0.2917", right=0.2917" after 90 deg; the
+            // console stores 9.525 left, 7.40833 bottom, 7.40834 right and 9.52499 top)
             // centres on full sheet (-0.375, -0.375)..(10.625, 8.125) -> 8.993 at (5.125, 3.875).
             AssertSessionSetup(
                 "Letter_(215.90_x_279.40_MM)",
                 DxfPlotPaperUnit.Inches,
                 DxfPlotRotation.Degrees090,
-                new DxfExtents2d(new GeoPoint2(9.525, 9.525), new GeoPoint2(7.40834, 7.40833)),
+                new DxfExtents2d(new GeoPoint2(9.525, 7.40833), new GeoPoint2(7.40834, 9.52499)),
                 new GeoPoint2(0.0, 0.0),
                 8.993,
                 5.125,
