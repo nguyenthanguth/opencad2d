@@ -783,6 +783,13 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the model-space linetype scale factor (1 / CANNOSCALEVALUE when MSLTSCALE is on, else 1) baked into this list's dashes.</summary>
         internal double ModelSpaceLinetypeScale { get; set; } = 1.0;
 
+        /// <summary>
+        /// Gets or sets, for a list of words set again for a viewport (<see cref="LinetypeTextsAt"/>), the place in the list they
+        /// were set from of the item each word belongs to, in ascending order: a word is drawn right after that item, so that what
+        /// is drawn later, a wipeout among it, covers it. Null for any other list.
+        /// </summary>
+        internal List<int> WordsAfter { get; set; }
+
         /// <summary>The most factors whose words of the complex linetypes <see cref="LinetypeTextsAt"/> keeps for a list.</summary>
         internal const int MostLinetypeTextFactors = 4;
 
@@ -2397,6 +2404,27 @@ namespace OpenCAD2D
 
         /// <summary>Gets the model-space items the viewport shows.</summary>
         public DisplayList2 Model { get; }
+
+        // The words of the complex linetypes set for this viewport's factor. Kept here too, as a layout of more factors than
+        // the model list keeps (DisplayList2.MostLinetypeTextFactors) would set them anew at every frame.
+        private Tuple<long, DisplayList2> _words;
+
+        /// <summary>The words of the model list for this viewport's <paramref name="factor"/> (<see cref="DisplayList2.LinetypeTextsAt"/>), made once while it stays the factor.</summary>
+        /// <param name="factor">What the patterns are multiplied by in the viewport.</param>
+        /// <param name="make">Sets the words.</param>
+        internal DisplayList2 LinetypeTextsAt(double factor, Func<DisplayList2> make)
+        {
+            long key = BitConverter.DoubleToInt64Bits(factor);
+            Tuple<long, DisplayList2> kept = _words;
+
+            if (kept == null || kept.Item1 != key)
+            {
+                kept = Tuple.Create(key, Model.LinetypeTextsAt(factor, make));
+                _words = kept;
+            }
+
+            return kept.Item2;
+        }
 
         /// <summary>Gets whether the viewport has a scale and a frame to show model space through: all of them finite and above nought.</summary>
         internal bool ShowsModel =>

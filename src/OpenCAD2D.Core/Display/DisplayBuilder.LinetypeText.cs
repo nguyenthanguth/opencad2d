@@ -320,13 +320,16 @@ namespace OpenCAD2D
                 return null;
             }
 
-            var texts = new DisplayList2();
+            var texts = new DisplayList2 { WordsAfter = new List<int>() };
             var tolerance = s_dashTolerance;
             double[] lastDashes = null;
             bool lastHasText = false;
 
-            foreach (DisplayItem2 item in source.Items)
+            IReadOnlyList<DisplayItem2> items = source.Items;
+
+            for (int i = 0; i < items.Count; i++)
             {
+                DisplayItem2 item = items[i];
                 DisplayStyle style = item.Style;
                 DashSpan span = style?.Span;
 
@@ -375,6 +378,11 @@ namespace OpenCAD2D
                         DashPlacement.Settle(layout.Phase, DashPlacement.PeriodOf(dashes)),
                         false
                     );
+
+                    while (texts.WordsAfter.Count < texts.Count)
+                    {
+                        texts.WordsAfter.Add(i);
+                    }
                 }
             }
 

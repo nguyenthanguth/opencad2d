@@ -3673,11 +3673,16 @@ namespace OpenCAD2D
             if (entity is DxfPolyline polyline)
             {
                 // Only a polyline that has a width is drawn by its own code, as the last case below does.
+                Affine2 wideUnder =
+                    frame.Depth > 0 && frame.Transform3D != null && IsFlat(polyline.Normal)
+                        ? LiftedMatrix(frame.Transform3D, polyline.Elevation, frame.Matrix)
+                        : frame.Matrix;
+
                 if (
                     polyline.HasWidth
                     && AddWide(
                         polyline,
-                        frame.Matrix,
+                        wideUnder,
                         frame.Depth == 0 ? _projection : null,
                         list,
                         style,
@@ -4158,12 +4163,21 @@ namespace OpenCAD2D
                 under = Affine2.Identity;
             }
 
+            // The shapes of a block tilted out of the plan, or of one seen through a 3D view, stand off by their heights.
+            GeoTransform3 lifting = frame.Depth > 0 ? frame.Transform3D : null;
+
             int beforeShapes = list.Count;
 
             // The items of an entity with dashes are kept off the list until the pattern is laid out along them.
             bool placeDashes = style.Dashes != null && DashesPlaced(entity);
 
-            if (placeDashes && shapes == null && entity is DxfLine && Projected(one, projection) is GeoLine3 placedLine)
+            if (
+                placeDashes
+                && shapes == null
+                && entity is DxfLine
+                && lifting == null
+                && Projected(one, projection) is GeoLine3 placedLine
+            )
             {
                 NoteShapeZ(one, frame);
                 AddPlacedLine(placedLine, under, list, style, handle, layerName);
@@ -4184,14 +4198,19 @@ namespace OpenCAD2D
                 if (shapes == null)
                 {
                     NoteShapeZ(one, frame);
-                    AddShape(Projected(one, projection), under, list, style, handle, layerName, fill, mask);
+                    Affine2 at = under;
+                    object drawn = lifting == null ? Projected(one, projection) : Lifted(one, lifting, ref at);
+                    AddShape(drawn, at, list, style, handle, layerName, fill, mask);
                 }
                 else
                 {
                     for (int i = 0; i < shapes.Count; i++)
                     {
                         NoteShapeZ(shapes[i], frame);
-                        AddShape(Projected(shapes[i], projection), under, list, style, handle, layerName, fill, mask);
+                        Affine2 at = under;
+                        object drawn =
+                            lifting == null ? Projected(shapes[i], projection) : Lifted(shapes[i], lifting, ref at);
+                        AddShape(drawn, at, list, style, handle, layerName, fill, mask);
                     }
                 }
             }
@@ -4542,11 +4561,29 @@ namespace OpenCAD2D
                     // tilted out of the block's plane shows the block where its prism cuts the plane, and the frame stands over
                     // the boundary itself.
                     DisplayClipRegion before = null;
-                    DisplayClip2 frameRing = clip == null ? null : WorldRing(clip, placed.Then(frame.Matrix));
-                    bool tilted = !ReferenceEquals(section, clip);
+                    GeoTransform3 cell3D =
+                        insertTransform3D == null ? null
+                        : shiftX == 0.0 && shiftY == 0.0 && shiftZ == 0.0 ? insertTransform3D
+                        : GeoTransform3.Translation(new GeoVector3(shiftX, shiftY, shiftZ)).Multiply(insertTransform3D);
+                    GeoTransform3 heighted =
+                        clip == null
+                            ? null
+                            : HeightedPlacing(frame, placed, insertZScale, insertZOffset + shiftZ, cell3D);
+                    Affine2 clipPlacing = heighted == null ? placed.Then(frame.Matrix) : PlanOf(heighted, 0.0);
+                    DisplayClip2 frameRing = clip == null ? null : WorldRing(clip, clipPlacing);
+
+                    // Seen through a 3D view, or in a tilted block, the boundary stands off by the height of what it cuts.
+                    bool tilted = !ReferenceEquals(section, clip) || heighted != null;
                     DisplayClip2 ring = tilted ? null : frameRing;
                     SectionLevels levels = tilted
-                        ? new SectionLevels(reference, reference.DrawnFilter, placed.Then(frame.Matrix), frameRing)
+                        ? new SectionLevels(
+                            reference,
+                            reference.DrawnFilter,
+                            clipPlacing,
+                            frameRing,
+                            heighted,
+                            ReferenceEquals(section, clip) ? clip : null
+                        )
                         : null;
 
                     if (ring != null)
@@ -4570,12 +4607,6 @@ namespace OpenCAD2D
                         }
                         else
                         {
-                            GeoTransform3 cell3D =
-                                insertTransform3D == null ? null
-                                : shiftX == 0.0 && shiftY == 0.0 && shiftZ == 0.0 ? insertTransform3D
-                                : GeoTransform3
-                                    .Translation(new GeoVector3(shiftX, shiftY, shiftZ))
-                                    .Multiply(insertTransform3D);
                             DrawBlock(
                                 block,
                                 placed,
@@ -4874,12 +4905,20 @@ namespace OpenCAD2D
                 // Clipped (XCLIP), the drawing shows inside the boundary alone, and the frame of the boundary is drawn over it. The
                 // boundary is in the drawing's own coordinates, so it is placed as its content is: with the drawing's base point
                 // at the insertion point, and goes with the content when that base point changes.
-                Affine2 world = placed.Then(frame.Matrix);
+                GeoTransform3 heighted = HeightedPlacing(frame, placed, insertZScale, xrefZOffset, xref3D);
+                Affine2 world = heighted == null ? placed.Then(frame.Matrix) : PlanOf(heighted, 0.0);
                 DisplayClip2 frameRing = WorldRing(clip, world);
-                bool tilted = !ReferenceEquals(section, clip);
+                bool tilted = !ReferenceEquals(section, clip) || heighted != null;
                 DisplayClip2 ring = tilted ? null : frameRing;
                 SectionLevels levels = tilted
-                    ? new SectionLevels(reference, reference.DrawnFilter, world, frameRing)
+                    ? new SectionLevels(
+                        reference,
+                        reference.DrawnFilter,
+                        world,
+                        frameRing,
+                        heighted,
+                        ReferenceEquals(section, clip) ? clip : null
+                    )
                     : null;
                 DisplayClipRegion before = ring != null ? list.PushClip(ring) : null;
 
@@ -6316,6 +6355,54 @@ namespace OpenCAD2D
         // by the measure the library fits a text with (that of a copy, so that nothing of the drawing changes), and their turn.
         // False for a DWG, which AutoCAD opens as stored, and where there is nothing to fit: a definition, a mirrored or a
         // vertical text, two points at one place, and words the drawing's fonts do not measure.
+        /// <summary>
+        /// Writes into the fitted and aligned TEXT of a drawing opened from a DXF the width factor or the height that fills
+        /// its two points, where they are not so already, as AutoCAD 2021 does on opening: "Steel column" in txt.shx, 5 high
+        /// from (0, 0) to (100, 0) set to Fit with a width factor of 1 is saved with 1.875. Only a text whose letters are
+        /// read is measured; one in a font that is not found keeps what the file says.
+        /// </summary>
+        /// <param name="document">The document opened.</param>
+        /// <param name="cancellationToken">What stops the opening.</param>
+        internal static void FitTextsAsRead(CadDocument document, System.Threading.CancellationToken cancellationToken)
+        {
+            var builder = new DisplayBuilder(document.Database, document);
+            int seen = 0;
+
+            foreach (DxfBlockTableRecord record in document.Database.BlockTable)
+            {
+                foreach (DxfEntity entity in record)
+                {
+                    if ((++seen & 4095) == 0)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                    }
+
+                    if (
+                        !(entity is DxfDBText text)
+                        || (
+                            text.HorizontalMode != DxfTextHorizontalMode.TextAlign
+                            && text.HorizontalMode != DxfTextHorizontalMode.TextFit
+                        )
+                        || text.VerticalMode != DxfTextVerticalMode.TextBase
+                        || !builder.TryFitToPoints(text, out double fit, out _)
+                        || Math.Abs(fit - 1.0) <= 1E-9
+                    )
+                    {
+                        continue;
+                    }
+
+                    if (text.HorizontalMode == DxfTextHorizontalMode.TextAlign)
+                    {
+                        text.Height *= fit;
+                    }
+                    else
+                    {
+                        text.WidthFactor *= fit;
+                    }
+                }
+            }
+        }
+
         private bool TryFitToPoints(DxfDBText text, out double factor, out double direction)
         {
             factor = 1.0;

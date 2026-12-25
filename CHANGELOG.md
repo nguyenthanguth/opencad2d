@@ -17,6 +17,22 @@ the parts take the current linetype, colour and lineweight, and in a turned UCS 
 **FIXED.** A second annotation scale added to a dimension in a plane seen from below has its picture the right way
 round.
 
+**FIXED.** Dimensions: DIMSD1 and DIMSD2 of linear and aligned dimensions whose words were moved or stand past the ends
+keep the line AutoCAD 2021 keeps; words of a dimension are parted at the first `\\X`, even `\\\\X`, and a second `\\X` is
+printed as typed, in an MTEXT too.
+
+**FIXED.** MTEXT tab stops set past the width are passed over, and a tab that starts its line stays alone where the word
+after it does not fit, as AutoCAD 2021 lays them.
+
+**FIXED.** Drawing: the words of complex linetypes in a scaled viewport are covered by what is drawn later, a wipeout among
+it; a layout of five or more viewport scales no longer sets them anew at every frame (6 viewports, 10,000 `GAS_LINE`
+lines: 76 ms to 2 ms); lines, arcs and circles at a height in tilted blocks, and clipped references in a viewport with a
+3D view, are drawn where AutoCAD 2021 draws them; a decomposed letter in `opencad2d.shx` is drawn composed; the preview
+of HATCH with a corner origin and several areas is phased as the hatch made.
+
+**CHANGED.** Opening a DXF writes into each fitted or aligned TEXT the width factor or height that fills its two points,
+as AutoCAD 2021 saves it, where the letters of its font are read.
+
 **CHANGED.** Fitted and aligned texts of a DXF keep the factor they were measured by until something it was measured
 from changes: 20,000 are drawn again in about 190 ms where each build took 410-440 ms.
 ## 5.0.0 (2026-12-26)

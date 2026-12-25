@@ -2489,41 +2489,14 @@ namespace OpenCAD2D
             }
         }
 
+        // The words of a dimension parted at the first \X, whatever stands before it: AutoCAD 2021 parts "a\\Xb" too, into
+        // "a\" and "b", and prints a second \X as it is typed.
         private static bool TrySplitDimensionX(string words, out string above, out string below)
         {
-            above = words;
-            below = null;
-
-            if (string.IsNullOrEmpty(words))
-            {
-                return false;
-            }
-
-            for (int i = 0; i + 1 < words.Length; i++)
-            {
-                if (words[i] != '\\')
-                {
-                    continue;
-                }
-
-                int run = 0;
-
-                while (i + run < words.Length && words[i + run] == '\\')
-                {
-                    run++;
-                }
-
-                if (run % 2 == 1 && i + run < words.Length && words[i + run] == 'X')
-                {
-                    above = words.Substring(0, i + run - 1);
-                    below = words.Substring(i + run + 1);
-                    return true;
-                }
-
-                i += run - 1;
-            }
-
-            return false;
+            int at = words == null ? -1 : words.IndexOf("\\X", StringComparison.Ordinal);
+            above = at < 0 ? words : words.Substring(0, at);
+            below = at < 0 ? null : words.Substring(at + 2);
+            return at >= 0;
         }
 
         // Whether words begin with an alignment code, \A0; to \A2;.
@@ -2848,6 +2821,11 @@ namespace OpenCAD2D
                 jogTo = segments.Count;
             }
 
+            if (!suppressedWords && !flipFirst && !flipSecond && jogHeight <= 0.0 && !turned.HasValue)
+            {
+                segments = SuppressedPieces(style, layout, q1, q2, along, width, gap, arrow) ?? segments;
+            }
+
             // An arrowhead flipped (Flip Arrow of the grip menu, groups 74 and 75) stands on the other side of its extension line,
             // as AutoCAD 2021 draws it (probed in its console on dimensions of 100, 12, 1 and 0.3 with DIMASZ 0.18): from inside,
             // outside with a line an arrowhead long beyond it, the dimension line drawn from its tip to where it would have
@@ -3105,6 +3083,27 @@ namespace OpenCAD2D
             /// </summary>
             public KeyValuePair<GeoPoint2, GeoPoint2>? SuppressedSpanLine { get; set; }
 
+            /// <summary>Where words put by hand stand along the line from its first end; null for words placed by the fit.</summary>
+            public double? Put { get; set; }
+
+            /// <summary>The line run on from an end to words past it, one of <see cref="Outside"/>; null for none.</summary>
+            public KeyValuePair<GeoPoint2, GeoPoint2>? Leader { get; set; }
+
+            /// <summary>Whether the fit moved the words past an extension line.</summary>
+            public bool FitOutside { get; set; }
+
+            /// <summary>Whether the fit moved the words over the line, as DIMTMOVE 1 and 2 have it.</summary>
+            public bool Over { get; set; }
+
+            /// <summary>Whether the words stand on a level landing.</summary>
+            public bool Landed { get; set; }
+
+            /// <summary>Whether the words put by hand stand off the line, over or under it.</summary>
+            public bool Lifted { get; set; }
+
+            /// <summary>Whether words put by hand near an end turned the arrowheads out.</summary>
+            public bool TurnedOut { get; set; }
+
             /// <summary>The point of the line the words stand centred on, and half the length taken out of the line for them; nought for none.</summary>
             public GeoPoint2 Middle { get; set; }
 
@@ -3348,6 +3347,8 @@ namespace OpenCAD2D
                 // Words put between the extension lines under DIMTIH stand level on the line, which is broken a gap clear of
                 // them, as AutoCAD 2021 draws them after DIMTEDIT Left and Right on a slanted line.
                 double put = (placed.Value - q1).X * along.X + (placed.Value - q1).Y * along.Y;
+                layout.Put = put;
+                layout.Lifted = tad != 0;
 
                 if (style.Dimtmove == 0 && !level && !wordsAngle.HasValue && put >= -1E-9 && put <= length + 1E-9)
                 {
@@ -3368,6 +3369,7 @@ namespace OpenCAD2D
                     layout.Outside.Add(
                         new KeyValuePair<GeoPoint2, GeoPoint2>(landing.Bend, landing.Bend + landing.Way * run)
                     );
+                    layout.Landed = true;
                     return layout;
                 }
 
@@ -3413,7 +3415,8 @@ namespace OpenCAD2D
                         : levelled ? Chord(width, height, gap, -angle)
                         : (double?)null,
                     levelled ? 0.0 : inside,
-                    split ? judgedOffLine : (double?)null
+                    split ? judgedOffLine : (double?)null,
+                    style.Dimsd1 || style.Dimsd2
                 );
 
                 if (flat && style.Dimtmove != 0)
@@ -3427,6 +3430,9 @@ namespace OpenCAD2D
 
                 return layout;
             }
+
+            layout.Over = over;
+            layout.FitOutside = !textInside;
 
             if (over)
             {
@@ -3660,7 +3666,7 @@ namespace OpenCAD2D
             GeoVector2 away = outerSide == 1 ? -along : along;
             bool outerSuppressed = (outerSide == 1 && style.Dimsd1) || (outerSide == 2 && style.Dimsd2);
             bool otherSuppressed = (outerSide == 1 && style.Dimsd2) || (outerSide == 2 && style.Dimsd1);
-            bool suppressedBackLine = !outerSuppressed && otherSuppressed && Dot(away, readable) > 1E-9;
+            bool suppressedBackLine = !outerSuppressed && otherSuppressed && outerSide == (along.Y < -1E-9 ? 1 : 2);
             double keptTrim =
                 arrowsInside
                 && !hasTicks
@@ -3808,12 +3814,11 @@ namespace OpenCAD2D
             }
             else if (!outerSuppressed)
             {
-                layout.Outside.Add(
-                    new KeyValuePair<GeoPoint2, GeoPoint2>(
-                        start + away * (arrowsOut ? arrow : 0.0),
-                        start + away * reach
-                    )
+                layout.Leader = new KeyValuePair<GeoPoint2, GeoPoint2>(
+                    start + away * (arrowsOut ? arrow : 0.0),
+                    start + away * reach
                 );
+                layout.Outside.Add(layout.Leader.Value);
             }
 
             return layout;
@@ -3862,7 +3867,8 @@ namespace OpenCAD2D
             double beyond,
             double? turnedHalf = null,
             double turnedAngle = 0.0,
-            double? judgedOffLine = null
+            double? judgedOffLine = null,
+            bool suppressed = false
         )
         {
             double t = (at - q1).X * along.X + (at - q1).Y * along.Y;
@@ -3938,9 +3944,9 @@ namespace OpenCAD2D
             }
 
             // Turned words too wide for the line, that take both ends of it between the arrowheads, leave them and the line as they are, as
-            // AutoCAD 2021 draws them.
+            // AutoCAD 2021 draws them, and so do level words with a suppressed half of the line (DIMSD1, DIMSD2).
             bool covers =
-                turnedHalf.HasValue
+                (turnedHalf.HasValue || suppressed)
                 && zoned
                 && 2.0 * half > length
                 && Takes(t, half, arrow)
@@ -3961,6 +3967,7 @@ namespace OpenCAD2D
                 if (chord || Math.Abs(centre) < height / 2.0 + gap - NearZero)
                 {
                     turnedOut = true;
+                    layout.TurnedOut = true;
 
                     // Turned words on the middle of a short slanting line under DIMTMOVE 1 that turn its arrowheads out: AutoCAD 2021
                     // draws the line between the extension lines twice, on top of itself (a line of 7.2 at 30 degrees, "100" turned
@@ -3995,12 +4002,14 @@ namespace OpenCAD2D
                 // The line runs on to words past an end only where they stand clear of the arrowhead's length from it.
                 if (t > length && t + reach > length && (!zoned || t - half * slant >= length + arrow - NearZero))
                 {
-                    layout.Outside.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(q2, q1 + along * (t + reach)));
+                    layout.Leader = new KeyValuePair<GeoPoint2, GeoPoint2>(q2, q1 + along * (t + reach));
+                    layout.Outside.Add(layout.Leader.Value);
                     layout.Slide = turnedHalf.HasValue ? Slide(along, along, half) : 0.0;
                 }
                 else if (t < 0.0 && t - reach < 0.0 && (!zoned || t + half * slant <= -arrow + NearZero))
                 {
-                    layout.Outside.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(q1 + along * (t - reach), q1));
+                    layout.Leader = new KeyValuePair<GeoPoint2, GeoPoint2>(q1 + along * (t - reach), q1);
+                    layout.Outside.Add(layout.Leader.Value);
                     layout.Slide = turnedHalf.HasValue ? Slide(-along, along, half) : 0.0;
                 }
 
@@ -4136,11 +4145,13 @@ namespace OpenCAD2D
 
                 if (t > length && t + reachEnd > length && (!zoned || t - half > length + arrow + NearZero))
                 {
-                    layout.Outside.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(q2, q1 + along * (t + reachEnd)));
+                    layout.Leader = new KeyValuePair<GeoPoint2, GeoPoint2>(q2, q1 + along * (t + reachEnd));
+                    layout.Outside.Add(layout.Leader.Value);
                 }
                 else if (t < 0.0 && t - reachEnd < 0.0 && (!zoned || t + half < -arrow - NearZero))
                 {
-                    layout.Outside.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(q1 + along * (t - reachEnd), q1));
+                    layout.Leader = new KeyValuePair<GeoPoint2, GeoPoint2>(q1 + along * (t - reachEnd), q1);
+                    layout.Outside.Add(layout.Leader.Value);
                 }
             }
 
@@ -4512,6 +4523,231 @@ namespace OpenCAD2D
         {
             double t = Dot(Foot(words, q1, along, 0.0) - q1, along);
             return t >= -1E-9 && t <= span + 1E-9;
+        }
+
+        /// <summary>
+        /// The lines of a linear dimension with DIMSD1 or DIMSD2 set whose words were put by hand or stand past an extension
+        /// line, where they are not the halves <see cref="DimensionLine"/> leaves; null where those are right. AutoCAD 2021
+        /// draws them so (measured on dimensions of 3400, 600, 250 and 100 with arrowheads of 50, under DIMTAD 0 and 1 and
+        /// DIMTMOVE 0 to 2). Of a line 3400 long with words put past the second extension line and the line run on to them,
+        /// DIMSD2 leaves one line from 50 to the words; DIMSD1 leaves the line run on and a piece from 3300 to 3350. With words
+        /// off the line under DIMTMOVE 1 or 2, DIMSD1 leaves a piece from 3350 to 3400 and DIMSD2 the line from 50 to 3400.
+        /// Both set leave no line at all. Ticks and arrowheads that take no room, level words on a landing and DIMJUST 1 to 4
+        /// are left as they were. <paramref name="layout"/>'s lines outside are taken into what is returned.
+        /// </summary>
+        private static List<KeyValuePair<GeoPoint2, GeoPoint2>> SuppressedPieces(
+            DxfDimStyleTableRecord style,
+            LinearLayout layout,
+            GeoPoint2 q1,
+            GeoPoint2 q2,
+            GeoVector2 along,
+            double width,
+            double gap,
+            double arrow
+        )
+        {
+            bool first = style.Dimsd1;
+            bool second = style.Dimsd2;
+
+            if (
+                !(first || second)
+                || style.Dimjust == 1
+                || style.Dimjust > 2
+                || layout.Landed
+                || layout.ArrowsSuppressed
+                || Ticked(style)
+                || CadArrowheads.TakesNoRoom(ArrowOf(style, DxfDimArrowFlag.FirstArrow))
+                || CadArrowheads.TakesNoRoom(ArrowOf(style, DxfDimArrowFlag.SecondArrow))
+            )
+            {
+                return null;
+            }
+
+            var pieces = new List<KeyValuePair<GeoPoint2, GeoPoint2>>();
+            double length = (q2 - q1).Length;
+            double? t = layout.Put;
+
+            void Add(double from, double to) =>
+                pieces.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(q1 + along * from, q1 + along * to));
+
+            // Whether a line outside is the short one an arrowhead turned out stands on.
+            bool Tail(KeyValuePair<GeoPoint2, GeoPoint2> line)
+            {
+                double from = Dot(line.Key - q1, along);
+                double to = Dot(line.Value - q1, along);
+                return Math.Abs(Cross(line.Key - q1, along)) <= 1E-6
+                    && Math.Abs(Cross(line.Value - q1, along)) <= 1E-6
+                    && (
+                        (Math.Abs(from + arrow) <= 1E-6 && Math.Abs(to + 2.0 * arrow) <= 1E-6)
+                        || (Math.Abs(from - length - arrow) <= 1E-6 && Math.Abs(to - length - 2.0 * arrow) <= 1E-6)
+                    );
+            }
+
+            // What stands outside but those, which the pieces are made of anew.
+            void Keep()
+            {
+                foreach (KeyValuePair<GeoPoint2, GeoPoint2> line in layout.Outside)
+                {
+                    if (!Tail(line))
+                    {
+                        pieces.Add(line);
+                    }
+                }
+            }
+
+            // A leader, or the line run on to words past an end.
+            bool run = layout.Outside.Exists(line => !Tail(line));
+            // Words over the line by their point, between the extension lines and held by no leader.
+            bool under =
+                t.HasValue
+                && layout.Lifted
+                && style.Dimtmove != 2
+                && layout.Break <= 0.0
+                && layout.ArrowsInside
+                && !run
+                && t.Value >= -NearZero
+                && t.Value <= length + NearZero;
+            // Words break the line only between its ends.
+            bool breaks = layout.Break > 0.0 && t >= -NearZero && t <= length + NearZero;
+            bool free = layout.Over || (t.HasValue && style.Dimtmove != 0 && !under && !layout.TurnedOut && !breaks);
+            bool placedPast = t.HasValue && style.Dimtmove == 0 && (t.Value < 0.0 || t.Value > length);
+            bool fitPast = !t.HasValue && !layout.Over && layout.FitOutside && layout.ArrowsInside;
+
+            if (first && second)
+            {
+                // Nothing at all.
+            }
+            else if (t.HasValue && !layout.ArrowsInside && !layout.TurnedOut)
+            {
+                // Words put by hand on a line too short for its arrowheads are left as they were.
+                return null;
+            }
+            else if (free)
+            {
+                bool past = t.HasValue && t.Value > length + NearZero;
+                bool before = !t.HasValue || t.Value < -NearZero;
+                double tip = layout.ArrowsInside ? 0.0 : 2.0 * arrow;
+
+                if (first && layout.ArrowsInside)
+                {
+                    Add(length - (past ? 2.0 * arrow : arrow), length - (past ? arrow : 0.0));
+                }
+                else if (first)
+                {
+                    Add(length, length + tip);
+                    Add(length + arrow, length + 2.0 * arrow);
+                }
+                else if (layout.ArrowsInside)
+                {
+                    Add(arrow, length);
+
+                    if (before)
+                    {
+                        Add(0.0, 2.0 * arrow);
+                    }
+                }
+                else
+                {
+                    Add(-arrow, 0.0);
+                    Add(0.0, length + tip);
+                }
+
+                // Under DIMTMOVE 1 the line is drawn whole again for the leader.
+                if (
+                    style.Dimtmove == 1
+                    && run
+                    && !layout.Outside.Exists(l => (l.Key - q1).Length <= 1E-6 && (l.Value - q2).Length <= 1E-6)
+                )
+                {
+                    Add(0.0, length);
+                }
+
+                // The line run on to words past an end goes with that end's half.
+                if (
+                    layout.Leader.HasValue && (Dot(layout.Leader.Value.Key - q1, along) > length / 2.0 ? second : first)
+                )
+                {
+                    layout.Outside.Remove(layout.Leader.Value);
+                }
+
+                Keep();
+            }
+            else if (layout.TurnedOut)
+            {
+                if (first)
+                {
+                    Add(-2.0 * arrow, length);
+                    Add(length + arrow, length + 2.0 * arrow);
+                }
+                else
+                {
+                    Add(-2.0 * arrow, -arrow);
+                }
+            }
+            else if (placedPast || fitPast)
+            {
+                if (!layout.Leader.HasValue)
+                {
+                    return null;
+                }
+
+                KeyValuePair<GeoPoint2, GeoPoint2> leader = layout.Leader.Value;
+                double a = Dot(leader.Key - q1, along);
+                double b = Dot(leader.Value - q1, along);
+                bool atSecond = Math.Max(a, b) > length;
+                double far = atSecond ? Math.Max(a, b) : Math.Min(a, b);
+                bool own = atSecond ? second : first;
+
+                // The words' own end suppressed: one line from the other arrowhead on to them. Past the first extension line
+                // where the arrowheads fit the words' side is the first: a fitted dimension of DIMSD1 alone never gets here.
+                if (own)
+                {
+                    Add(atSecond ? arrow : length - arrow, far);
+                }
+                else if (fitPast && atSecond)
+                {
+                    return null;
+                }
+                else
+                {
+                    pieces.Add(leader);
+                    Add(atSecond ? length - 2.0 * arrow : arrow, atSecond ? length - arrow : 2.0 * arrow);
+                }
+            }
+            else if (!t.HasValue && !layout.FitOutside && !layout.ArrowsInside && layout.Break > 0.0)
+            {
+                // Words between the extension lines with the arrowheads turned out.
+                if (first)
+                {
+                    Add(length, length + 2.0 * arrow);
+                    Add(length + arrow, length + 2.0 * arrow);
+                }
+                else
+                {
+                    Add(-2.0 * arrow, -arrow);
+                }
+            }
+            else if (under)
+            {
+                // The half left reaches under the words, past an arrowhead's tip where they do.
+                double reach = width / 2.0 + gap;
+
+                if (first)
+                {
+                    Add(t.Value - reach, length - arrow);
+                }
+                else
+                {
+                    Add(arrow, t.Value + reach);
+                }
+            }
+            else
+            {
+                return null;
+            }
+
+            layout.Outside.Clear();
+            return pieces;
         }
 
         /// <summary>

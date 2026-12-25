@@ -776,6 +776,12 @@ namespace OpenCAD2D
 
             document.ReadLosses = lost.Concat(CadSolids.Opened(document.Database, cancellationToken)).ToArray();
 
+            // AutoCAD 2021 measures a fitted or aligned TEXT of a DXF anew on opening it, and saves what it measured.
+            if (!isDwg && !asStored)
+            {
+                DisplayBuilder.FitTextsAsRead(document, cancellationToken);
+            }
+
             // A template opened to be edited keeps its description: QSAVE writes it again, and Save As shows it.
             if (isDwg && CadDrawingFile.IsTemplateName(fileName))
             {

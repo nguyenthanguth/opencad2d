@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -611,6 +612,111 @@ namespace OpenCAD2D
 
             list.Add(new DisplayPolyline2(Sampled(shape, true, m), false, style, handle, layer) { IsSampled = true });
         }
+
+        /// <summary>
+        /// A shape of a block that stands in a tilted block or is seen through a 3D view, as drawn at its height: the frame's
+        /// matrix maps the block's plan alone, where a point z up stands off by z along the block's own Z, and through a 3D
+        /// view the block's origin stands off by its height too. A shape all at one height, whatever its curves, is drawn by the
+        /// matrix of the whole transform at that height; a point, a line or a 3D polyline is taken through the transform and
+        /// drawn by its first two. A shape the frame's matrix draws right is drawn as it was, and so is one of no one height.
+        /// </summary>
+        private static object Lifted(object shape, GeoTransform3 world, ref Affine2 under)
+        {
+            double z;
+            bool plain = IsSame(PlanOf(world, 0.0), under);
+
+            switch (shape)
+            {
+                case GeoPoint3 point when !plain || Math.Abs(point.Z) > 1E-9:
+                    under = Affine2.Identity;
+                    return world.Transform(point);
+                case GeoLine3 line
+                    when !plain || Math.Abs(line.StartPoint.Z) > 1E-9 || Math.Abs(line.EndPoint.Z) > 1E-9:
+                    under = Affine2.Identity;
+                    return new GeoLine3(world.Transform(line.StartPoint), world.Transform(line.EndPoint));
+                case GeoPolyline3 polyline when !plain || polyline.Vertices.Any(v => Math.Abs(v.Z) > 1E-9):
+                    under = Affine2.Identity;
+                    return polyline.TransformBy(world);
+                case GeoCircle3 circle when IsFlat(circle.Normal):
+                    z = circle.Center.Z;
+                    break;
+                case GeoArc3 arc when IsFlat(arc.Normal):
+                    z = arc.Center.Z;
+                    break;
+                case GeoEllipse3 ellipse when IsFlat(ellipse.Normal):
+                    z = ellipse.Center.Z;
+                    break;
+                case GeoPolylineArc3 chain when AtOneHeight(chain.Vertices):
+                    z = chain.Vertices[0].Z;
+                    break;
+                case GeoPolygonArc3 ring when AtOneHeight(ring.Vertices):
+                    z = ring.Vertices[0].Z;
+                    break;
+                case GeoSpline3 spline when AtOneHeight(spline.ControlPoints):
+                    z = spline.ControlPoints[0].Z;
+                    break;
+                default:
+                    return shape;
+            }
+
+            under = LiftedMatrix(world, z, under);
+            return shape;
+        }
+
+        /// <summary>
+        /// The whole transform of a block into the drawing where heights move its points on the sheet: a 3D view, or a block
+        /// tilted out of the plan; null where the block's plan is all there is to place.
+        /// </summary>
+        private static GeoTransform3 HeightedPlacing(
+            Frame frame,
+            Affine2 placed,
+            double zScale,
+            double zOffset,
+            GeoTransform3 placed3D
+        )
+        {
+            if (frame.Transform3D == null && placed3D == null)
+            {
+                return null;
+            }
+
+            GeoTransform3 world = frame.WorldTransform3D().Multiply(placed3D ?? LiftAffine3D(placed, zScale, zOffset));
+            return
+                IsSame(PlanOf(world, 0.0), placed.Then(frame.Matrix))
+                && Math.Abs(world[0, 2]) <= 1E-9
+                && Math.Abs(world[1, 2]) <= 1E-9
+                ? null
+                : world;
+        }
+
+        /// <summary>The matrix that takes a plan at the height <paramref name="z"/> of a block to the drawing, through the whole transform.</summary>
+        private static Affine2 PlanOf(GeoTransform3 world, double z) =>
+            new Affine2(
+                world[0, 0],
+                world[1, 0],
+                world[0, 1],
+                world[1, 1],
+                world[0, 3] + z * world[0, 2],
+                world[1, 3] + z * world[1, 2]
+            );
+
+        /// <summary>The matrix for a plan at a height, the frame's own where the two are the same.</summary>
+        private static Affine2 LiftedMatrix(GeoTransform3 world, double z, Affine2 under)
+        {
+            Affine2 at = PlanOf(world, z);
+            return IsSame(at, under) ? under : at;
+        }
+
+        private static bool IsSame(Affine2 a, Affine2 b) =>
+            Math.Abs(a.A - b.A) <= 1E-9
+            && Math.Abs(a.B - b.B) <= 1E-9
+            && Math.Abs(a.C - b.C) <= 1E-9
+            && Math.Abs(a.D - b.D) <= 1E-9
+            && Math.Abs(a.E - b.E) <= 1E-9
+            && Math.Abs(a.F - b.F) <= 1E-9;
+
+        private static bool AtOneHeight(IReadOnlyList<GeoPoint3> points) =>
+            points.Count > 0 && points.All(p => Math.Abs(p.Z - points[0].Z) <= 1E-9);
 
         private static bool IsFlat(GeoVector3 normal) =>
             Math.Abs(Math.Abs(normal.Z) - normal.Length) <= 1E-9 * Math.Max(1.0, normal.Length);

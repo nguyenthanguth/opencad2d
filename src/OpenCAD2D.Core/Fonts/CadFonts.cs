@@ -59,7 +59,12 @@ namespace OpenCAD2D
             StringComparer.OrdinalIgnoreCase
         );
         private static readonly HashSet<string> Unread = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private static readonly Lazy<ShxFont> Own = new Lazy<ShxFont>(() => ShxFont.Read(OpenCad2dIso.Unifont()));
+        private static readonly Lazy<ShxFont> Own = new Lazy<ShxFont>(() =>
+        {
+            ShxFont font = ShxFont.Read(OpenCad2dIso.Unifont());
+            font.ComposesMarks = true;
+            return font;
+        });
         private static long _clock;
 
         private readonly Func<string, bool> _familyExists;
