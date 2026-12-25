@@ -296,7 +296,6 @@ namespace OpenCAD2D.Lisp
             bool inSpace = Document.FindEntity(handle) != null;
             string failure = null;
             Session.OpenLispStep();
-            Session.HoldLispStep();
             CadEditResult result = Session.Apply(
                 "ACTIVEX",
                 inSpace
@@ -625,7 +624,6 @@ namespace OpenCAD2D.Lisp
             }
 
             LispDrawing.EntDel(Session, State, new LispEntityName(item.Handle));
-            Session.HoldLispStep();
             return null;
         }
 
@@ -769,7 +767,6 @@ namespace OpenCAD2D.Lisp
         {
             string failure = null;
             Session.OpenLispStep();
-            Session.HoldLispStep();
             CadEditResult result = Session.Apply("ACTIVEX", plan.Planned, s =>
             {
                 try
@@ -869,7 +866,6 @@ namespace OpenCAD2D.Lisp
             string blockName = block.Name;
             var addedHandles = new List<string>(entities.Count);
             Session.OpenLispStep();
-            Session.HoldLispStep();
             CadEditResult result = Session.Apply(
                 "ACTIVEX",
                 space == null ? new[] { BlockWritten(blockName) } : null,
@@ -930,7 +926,6 @@ namespace OpenCAD2D.Lisp
             string blockName = block.Name;
             string addedHandle = null;
             Session.OpenLispStep();
-            Session.HoldLispStep();
             CadEditResult result = Session.Apply("ACTIVEX", new[] { BlockWritten(blockName) }, s =>
             {
                 DxfBlockTableRecord liveBlock = s.Database.BlockTable[blockName];

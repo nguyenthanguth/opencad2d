@@ -722,11 +722,14 @@ namespace OpenCAD2D.Wpf
         }
 
         private readonly CommandHistoryLines _history = new CommandHistoryLines();
+
+        // The drawing whose lines History holds.
+        private KnownFile _historyOf;
         private int _deferHistory;
         private bool _historyDirty;
 
         /// <summary>
-        /// Gets every line the command line has written, the oldest first: the last
+        /// Gets every line the command line of the drawing shown has written, the oldest first: the last
         /// <see cref="GlobalSettings.CommandHistoryLinesKept"/> of them (400 by default, as AutoCAD 2021 keeps), the oldest
         /// taken off at the top as the new ones come, in one event for a run of them.
         /// </summary>
@@ -743,11 +746,23 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal long HistoryAdded { get; private set; }
 
-        /// <summary>Gives the lines added to <see cref="History"/> since a mark taken from <see cref="HistoryAdded"/>, the oldest first, those since taken off the top left out.</summary>
+        // Every line added to History, of whichever drawing, the last of them: History holds those of the drawing shown alone.
+        private readonly List<string> _said = new List<string>();
+
+        private void Log(IEnumerable<string> lines)
+        {
+            _said.AddRange(lines);
+            _said.RemoveRange(0, Math.Max(0, _said.Count - _settings.CommandHistoryLinesKept));
+        }
+
+        /// <summary>
+        /// Gives the lines written since a mark taken from <see cref="HistoryAdded"/>, in whichever drawing they were written, the
+        /// oldest first, those past the number the history keeps left out.
+        /// </summary>
         /// <param name="mark">The value of <see cref="HistoryAdded"/> before.</param>
         /// <returns>The lines.</returns>
         internal IEnumerable<string> HistorySince(long mark) =>
-            History.Skip(Math.Max(0, History.Count - (int)Math.Min(HistoryAdded - mark, int.MaxValue)));
+            _said.Skip(Math.Max(0, _said.Count - (int)Math.Min(HistoryAdded - mark, int.MaxValue)));
 
         /// <summary>
         /// Gets the last three lines of <see cref="History"/>; before any, the welcome line of <see cref="NewDocumentOffer"/>
@@ -2929,15 +2944,52 @@ namespace OpenCAD2D.Wpf
             else
             {
                 History.Add(line);
+                Log(new[] { line });
                 HistoryAdded++;
                 TrimHistory();
                 Raise(nameof(RecentHistory));
             }
         }
 
+        /// <summary>
+        /// Shows the lines of the drawing now shown in place of those of the one left, as each drawing of AutoCAD 2021 keeps
+        /// its own history. What was said before any drawing was shown stays above the first one's lines.
+        /// </summary>
+        private void ShowHistoryOf(KnownFile file)
+        {
+            if (_historyOf == file)
+            {
+                return;
+            }
+
+            bool first = _historyOf == null;
+            _historyOf = file;
+
+            if (first)
+            {
+                return;
+            }
+
+            IReadOnlyList<string> lines = file.Session.History;
+            _history.Clear();
+            _history.AddRange(lines.Skip(Math.Max(0, lines.Count - _settings.CommandHistoryLinesKept)).ToList());
+            file.Session.TakeHistoryExtension(out _);
+
+            // Those written while it was not shown are written now.
+            for (int i = file.Synced; i < lines.Count; i++)
+            {
+                Log(new[] { lines[i] });
+                HistoryAdded++;
+            }
+
+            file.Synced = lines.Count;
+            Raise(nameof(RecentHistory));
+        }
+
         private void SyncHistory()
         {
-            if (_current == null)
+            // A drawing that is current only while a value of it is read or written keeps its lines until it is shown.
+            if (_current == null || (_historyOf != null && _current != _historyOf))
             {
                 return;
             }
@@ -2950,7 +3002,9 @@ namespace OpenCAD2D.Wpf
             {
                 if (lines.Count < _current.Synced)
                 {
-                    HistoryAdded -= _history.RemoveLast(_current.Synced - lines.Count);
+                    int taken = _history.RemoveLast(_current.Synced - lines.Count);
+                    _said.RemoveRange(_said.Count - Math.Min(taken, _said.Count), Math.Min(taken, _said.Count));
+                    HistoryAdded -= taken;
                     _current.Synced = lines.Count;
                 }
 
@@ -2960,6 +3014,13 @@ namespace OpenCAD2D.Wpf
                 {
                     if (offset + i >= 0 && offset + i < History.Count && History[offset + i] != lines[i])
                     {
+                        int logged = _said.LastIndexOf(History[offset + i]);
+
+                        if (logged >= 0)
+                        {
+                            _said[logged] = lines[i];
+                        }
+
                         History[offset + i] = lines[i];
                     }
                 }
@@ -2981,6 +3042,7 @@ namespace OpenCAD2D.Wpf
             // that show the history are given the last ones only (a DBLIST of 600 objects writes 5 000 lines for a history of 400).
             int past = Math.Max(0, added.Count - _settings.CommandHistoryLinesKept);
             _history.AddRange(past > 0 ? added.GetRange(past, added.Count - past) : added);
+            Log(added);
             HistoryAdded += added.Count;
 
             _current.Synced = lines.Count;
@@ -3987,6 +4049,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _current = file;
+            ShowHistoryOf(file);
             ForgetSelectedGeneral();
             LoadDrafting();
 

@@ -7,7 +7,7 @@ namespace OpenCAD2D.Lisp
 {
     /// <summary>
     /// The other objects <c>entmake</c> and <c>entmakex</c> make (see <see cref="TryMakeObject"/>): a SCALE, a DICTIONARYVAR, a
-    /// MLINESTYLE, a GROUP, a MATERIAL, an IMAGEDEF, a MLEADERSTYLE, a TABLESTYLE, a PLOTSETTINGS and a DBCOLOR, each from the list AutoCAD 2021's console took (2026-12-22), with the defaults it
+    /// MLINESTYLE, a GROUP, a MATERIAL, an IMAGEDEF, a MLEADERSTYLE, a TABLESTYLE, a PLOTSETTINGS, a DBCOLOR, a FIELD and a SORTENTSTABLE, each from the list AutoCAD 2021's console took (2026-12-22), with the defaults it
     /// gave what the list left out. Like an XRECORD each is made with no owner, and <c>dictadd</c> puts it in its dictionary.
     /// </summary>
     internal static partial class LispDrawing
@@ -27,6 +27,8 @@ namespace OpenCAD2D.Lisp
             new[] { "TABLESTYLE", "AcDbTableStyle" },
             new[] { "PLOTSETTINGS", "AcDbPlotSettings" },
             new[] { "DBCOLOR", "AcDbColor" },
+            new[] { "FIELD", "AcDbField" },
+            new[] { "SORTENTSTABLE", "AcDbSortentsTable" },
         };
 
         /// <summary>The groups of an object made of the body of a list, its marker apart; null for a list that makes nothing.</summary>
@@ -74,8 +76,113 @@ namespace OpenCAD2D.Lisp
                 : type == "TABLESTYLE" ? TableStyleGroups(document, given)
                 : type == "PLOTSETTINGS" ? PlotSettingsGroups(given)
                 : type == "DBCOLOR" ? ColourGroups(given)
+                : type == "FIELD" ? FieldGroups(given)
+                : type == "SORTENTSTABLE" ? SortentsGroups(document, given)
                 : MaterialGroups(given);
             return made == null ? null : LispEntityData.ToGroups(type, made);
+        }
+
+        // A FIELD: its evaluator 1 and code 2, the counts and states with AutoCAD 2021's defaults, then its cached value
+        // ACFD_FIELD_VALUE, empty where the list gives no data type (90 after the 7), else the text given. Another data type
+        // than text, and a list with child fields (360) or objects (331), was not measured and makes nothing (console, 2026-12-25).
+        private static List<KeyValuePair<int, object>> FieldGroups(List<KeyValuePair<int, object>> given)
+        {
+            if (given.Exists(p => p.Key is 331 or 360))
+            {
+                return null;
+            }
+
+            int at = given.FindIndex(p => p.Key == 7);
+            List<KeyValuePair<int, object>> field = at < 0 ? given : given.GetRange(0, at);
+            List<KeyValuePair<int, object>> value = at < 0 ? new() : given.GetRange(at, given.Count - at);
+            int type = value.Exists(p => p.Key == 90) ? (int)value.Find(p => p.Key == 90).Value : 0;
+
+            if (type != 0 && type != 4)
+            {
+                return null;
+            }
+
+            var made = new List<KeyValuePair<int, object>>();
+
+            foreach (
+                (int code, object otherwise) in new (int, object)[]
+                {
+                    (1, string.Empty),
+                    (2, string.Empty),
+                    (90, 0),
+                    (97, 0),
+                    (91, 63),
+                    (92, 0),
+                    (94, 0),
+                    (95, 1),
+                    (96, 0),
+                    (300, string.Empty),
+                }
+            )
+            {
+                Take(made, field, code, otherwise);
+            }
+
+            made.Add(LispEntityData.Pair(93, 0));
+            made.Add(LispEntityData.Pair(7, "ACFD_FIELD_VALUE"));
+
+            if (type == 0)
+            {
+                made.Add(LispEntityData.Pair(93, 3));
+                made.Add(LispEntityData.Pair(90, 0));
+            }
+            else
+            {
+                Take(made, value, 93, 0);
+                made.Add(LispEntityData.Pair(90, type));
+                Take(made, value, 1, string.Empty);
+            }
+
+            made.Add(LispEntityData.Pair(94, 0));
+            made.Add(LispEntityData.Pair(300, string.Empty));
+            made.Add(LispEntityData.Pair(302, string.Empty));
+            made.Add(LispEntityData.Pair(304, "ACVALUE_END"));
+            Take(made, value, 301, string.Empty);
+            Take(made, value, 98, 0);
+            return made;
+        }
+
+        // A SORTENTSTABLE lists the block its 330 names and the pairs of that block's own table, whatever pairs the list gives;
+        // with no block it lists an owner of 0 and no pair (console, 2026-12-25).
+        private static List<KeyValuePair<int, object>> SortentsGroups(
+            CadDocument document,
+            List<KeyValuePair<int, object>> given
+        )
+        {
+            string block = (given.FindLast(p => p.Key == 330).Value as LispEntityName)?.Handle;
+            var made = new List<KeyValuePair<int, object>>
+            {
+                LispEntityData.Pair(330, new LispEntityName(block ?? "0")),
+            };
+            DxfItem record = block == null ? null : FindItem(document, block);
+            string dictionary = record == null ? null : document.Database.File.ExtensionDictionaryOf(record);
+            string table = EntriesByName(document, dictionary).Find(e => e.Key == "ACAD_SORTENTS").Value;
+
+            if (table != null && document.Database.File.ObjectItem(table) is DxfItem sorted)
+            {
+                bool body = false;
+
+                foreach (DxfTypedValue group in sorted.Groups)
+                {
+                    if (body && group.TypeCode == 331)
+                    {
+                        made.Add(LispEntityData.Pair(331, new LispEntityName(group.Value.Trim())));
+                    }
+                    else if (body && group.TypeCode == 5)
+                    {
+                        made.Add(LispEntityData.Pair(5, group.Value.Trim()));
+                    }
+
+                    body |= group.TypeCode == 100;
+                }
+            }
+
+            return made;
         }
 
         // AutoCAD 2021 keeps of a flag what it has bits for, in entmake and entmod: a scale's 290 and a group's 71 are 0 or 1, a
@@ -500,6 +607,12 @@ namespace OpenCAD2D.Lisp
                     break;
                 case "DBCOLOR":
                     file.AddClass("DBCOLOR", "AcDbColor", 0);
+                    break;
+                case "FIELD":
+                    file.AddClass("FIELD", "AcDbField", 1152);
+                    break;
+                case "SORTENTSTABLE":
+                    file.AddClass("SORTENTSTABLE", "AcDbSortentsTable", 0);
                     break;
                 case "GROUP":
                     foreach (DxfTypedValue group in item.Groups.Where(g => g.TypeCode == 340))

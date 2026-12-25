@@ -47,9 +47,34 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets or sets how an item moved by itself stands off its place (flag bit 2), the 16 numbers of its matrix row by row as
-        /// AutoCAD keeps them; null where it was not moved. Read only where the array is copied.
+        /// AutoCAD keeps them, in the frame of the array's INSERT; null where it was not moved.
         /// </summary>
         internal double[] Own { get; set; }
+
+        /// <summary>
+        /// Gets where the item is drawn: its place, then what it stands off it by where it was moved by itself (an item of a
+        /// polar array moved 2 up stays 2 up of its place when the count of items turns that place from 90 to 45 degrees, as
+        /// in AutoCAD 2021).
+        /// </summary>
+        internal GeoTransform3 Placed
+        {
+            get
+            {
+                if (Own == null)
+                {
+                    return Matrix;
+                }
+
+                var m = new double[4, 4];
+
+                for (int i = 0; i < 16; i++)
+                {
+                    m[i / 4, i % 4] = Own[i];
+                }
+
+                return new GeoTransform3(m) * Matrix;
+            }
+        }
 
         /// <summary>Whether the matrix only moves: AutoCAD stores such an item as a vector, the others as a 4 by 4 matrix.</summary>
         internal bool IsTranslation =>

@@ -964,14 +964,12 @@ namespace OpenCAD2D.Lisp
             Method("StartUndoMark", doc, 0, NoParameters, (o, a) =>
             {
                 Session.CloseLispStep();
-                Session.ReleaseLispHold();
                 Document.BeginUndoGroup();
                 return null;
             });
             Method("EndUndoMark", doc, 0, NoParameters, (o, a) =>
             {
                 Session.CloseLispStep();
-                Session.ReleaseLispHold();
                 Document.EndUndoGroup(stepWhereEmpty: true);
                 return null;
             });
@@ -1202,7 +1200,6 @@ namespace OpenCAD2D.Lisp
             string failure = null;
 
             Session.OpenLispStep();
-            Session.HoldLispStep();
             CadEditResult result = Session.Apply(
                 "ACTIVEX",
                 space == null ? new[] { BlockWritten(blockName) } : null,
@@ -1548,7 +1545,6 @@ namespace OpenCAD2D.Lisp
         private void RunTableEdit(Func<CadEditResult> edit)
         {
             Session.OpenLispStep();
-            Session.HoldLispStep();
             CadEditResult result = edit();
 
             if (!result.Succeeded)
@@ -1561,7 +1557,6 @@ namespace OpenCAD2D.Lisp
         {
             string failure = null;
             Session.OpenLispStep();
-            Session.HoldLispStep();
             CadEditResult result = Session.Apply(
                 "ACTIVEX",
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, label, null, name) },
@@ -1943,7 +1938,6 @@ namespace OpenCAD2D.Lisp
             }
 
             Session.OpenLispStep();
-            Session.HoldLispStep();
 
             if (!variable.SetFromLisp(Session, space))
             {
@@ -2020,7 +2014,6 @@ namespace OpenCAD2D.Lisp
         private LispVlaObject AddLayout(string name)
         {
             Session.OpenLispStep();
-            Session.HoldLispStep();
 
             try
             {
@@ -2040,7 +2033,6 @@ namespace OpenCAD2D.Lisp
             EnsureLive(layout);
             CadSystemVariable variable = LispDrawing.Named(Session, "CTAB");
             Session.OpenLispStep();
-            Session.HoldLispStep();
 
             if (variable == null || !variable.SetFromLisp(Session, SpaceOf(layout).Name))
             {
@@ -2117,7 +2109,6 @@ namespace OpenCAD2D.Lisp
             }
 
             Session.OpenLispStep();
-            Session.HoldLispStep();
 
             if (!variable.SetFromLisp(Session, name))
             {

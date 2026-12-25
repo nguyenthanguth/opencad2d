@@ -113,6 +113,21 @@ namespace OpenCAD2D
                     case LineBody:
                         body = true;
                         tied.IsMark = item.Type == MarkBody;
+
+                        // In a drawing read from a file of R2010 the body owns the edges.
+                        foreach (DxfTypedValue owned in item.Groups)
+                        {
+                            if (
+                                owned.TypeCode == 360
+                                && file.ObjectItem(owned.Value.Trim()) is DxfItem edge
+                                && !edge.IsRemoved
+                                && edge.Type == "ACDBASSOCEDGEACTIONPARAM"
+                            )
+                            {
+                                tied.Edges.Add(edge.Handle);
+                            }
+                        }
+
                         break;
                     case "ACDBASSOCGEOMDEPENDENCY":
                         tied.GeomDependencies.Add(item.Handle);
@@ -140,10 +155,38 @@ namespace OpenCAD2D
                 : null;
         }
 
-        /// <summary>The index of the value group of a named value of an action, -1 where it has none.</summary>
-        private static int ValueAt(DxfItem action, string name)
+        /// <summary>
+        /// The record that holds a named value of an action and the index of the value group in it, -1 where there is none: the
+        /// action, or, in a drawing read from a file of R2010, its action body.
+        /// </summary>
+        private static (DxfItem Holder, int At) ValueAt(DxfItem action, string name)
         {
-            IReadOnlyList<DxfTypedValue> groups = action.Groups;
+            int at = ValueIn(action, name);
+
+            if (at >= 0)
+            {
+                return (action, at);
+            }
+
+            foreach (DxfTypedValue group in action.Groups)
+            {
+                if (
+                    group.TypeCode == 360
+                    && action.File.ObjectItem(group.Value.Trim()) is DxfItem body
+                    && (body.Type == MarkBody || body.Type == LineBody)
+                    && ValueIn(body, name) is int found and >= 0
+                )
+                {
+                    return (body, found);
+                }
+            }
+
+            return (action, -1);
+        }
+
+        private static int ValueIn(DxfItem record, string name)
+        {
+            IReadOnlyList<DxfTypedValue> groups = record.Groups;
 
             for (int i = 0; i + 3 < groups.Count; i++)
             {
@@ -163,11 +206,11 @@ namespace OpenCAD2D
 
         private static double RealOf(DxfItem action, string name, double fallback)
         {
-            int at = ValueAt(action, name);
+            (DxfItem holder, int at) = ValueAt(action, name);
             return
                 at >= 0
                 && double.TryParse(
-                    action.Groups[at].Value,
+                    holder.Groups[at].Value,
                     NumberStyles.Float,
                     CultureInfo.InvariantCulture,
                     out double v
@@ -178,17 +221,17 @@ namespace OpenCAD2D
 
         private static string TextOf(DxfItem action, string name, string fallback)
         {
-            int at = ValueAt(action, name);
-            return at >= 0 ? action.Groups[at].Value : fallback;
+            (DxfItem holder, int at) = ValueAt(action, name);
+            return at >= 0 ? holder.Groups[at].Value : fallback;
         }
 
         private static void SetReal(DxfFile file, DxfItem action, string name, double value)
         {
-            int at = ValueAt(action, name);
+            (DxfItem holder, int at) = ValueAt(action, name);
 
             if (at >= 0)
             {
-                file.SetValueAt(action, at, GeometryHelper.Export.Numbers.Exact(value + 0.0));
+                file.SetValueAt(holder, at, GeometryHelper.Export.Numbers.Exact(value + 0.0));
             }
         }
 

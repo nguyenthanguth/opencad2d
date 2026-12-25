@@ -842,10 +842,10 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void UAfterARoutineThatOnlyMadeAnEntity_UndoesThatEntityAloneWhereAutoCadTakesTheStepBeforeToo()
+        public void UAfterARoutineThatOnlyMadeAnEntity_TakesTheStepBeforeWithIt()
         {
             // AutoCAD 2021 (q4, GHN): U after a c: that only ran entmake took the entity and the object made before it, 5 objects to
-            // 3; ours (D42): what a routine changes outside any command is one undo step of its own, so U takes the one object
+            // 3: what a routine changes outside any command goes with the step before it (LispRoutineUndoTests).
             CadCommandSession session = Typed(
                 "(command \"LINE\" '(0 0) '(10 0) \"\")",
                 "(defun c:ghn () (entmake '((0 . \"LINE\") (10 0.0 0.0 0.0) (11 5.0 5.0 0.0))) (princ))",
@@ -855,8 +855,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "U");
 
-            DxfLine left = Assert.Single(All<DxfLine>(session.Document.ModelSpace));
-            Near(new GeoPoint3(10, 0, 0), left.EndPoint);
+            Assert.Empty(All<DxfLine>(session.Document.ModelSpace));
         }
 
         #endregion

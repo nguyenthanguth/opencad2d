@@ -772,8 +772,6 @@ namespace OpenCAD2D
             // What the conversion of a drawing of R12 said is told with what could not be read.
             lost = lost.Concat(CadR12.Sentences(database)).ToArray();
             var document = new CadDocument(WithHandles(database), fileName, hasPath);
-            CadCenterMarks.CureR2010Arguments(document.Database);
-
             document.ReadLosses = lost.Concat(CadSolids.Opened(document.Database, cancellationToken)).ToArray();
 
             // A template opened to be edited keeps its description: QSAVE writes it again, and Save As shows it.
@@ -807,7 +805,6 @@ namespace OpenCAD2D
             CadAnnotationScale.EnsureList(database);
             CadCommands.SyncRasterVariablesUnit(database);
             var document = new CadDocument(WithHandles(database), name);
-            CadCenterMarks.CureR2010Arguments(document.Database);
             document.ReadLosses = CadR12
                 .Sentences(database)
                 .Concat(CadSolids.Opened(document.Database, default))

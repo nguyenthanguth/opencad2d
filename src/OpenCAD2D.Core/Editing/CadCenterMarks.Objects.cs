@@ -86,132 +86,6 @@ namespace OpenCAD2D
             string.CompareOrdinal(database?.Version ?? string.Empty, "AC1027") < 0;
 
         /// <summary>
-        /// Gives the edge and vertex arguments of a drawing of R2010 that hold what R2013 writes the form of R2010, which is
-        /// the only one AutoCAD 2021 reads there ("Premature end of object ... drawing discarded"): no number 1 at the head of
-        /// AcDbAssocActionParam, and no nought after the last angle of an arc (three reals) or the last parameter of an ellipse
-        /// (four). The app wrote center marks and arrays so, and a drawing it saved is cured when it is opened. Nothing else is
-        /// changed, and no undo step is made.
-        /// </summary>
-        /// <param name="database">The drawing.</param>
-        internal static void CureR2010Arguments(DxfDatabase database)
-        {
-            if (!CanTie(database) || !IsR2010(database) || !database.NamedObjectsDictionary.Contains(NetworkKey))
-            {
-                return;
-            }
-
-            DxfFile file = database.File;
-
-            if (
-                !(database.NamedObjectsDictionary[NetworkKey] is DxfDBDictionary wrapper)
-                || !wrapper.Contains(NetworkKey)
-                || wrapper[NetworkKey].Item is not DxfItem top
-            )
-            {
-                return;
-            }
-
-            // The network of the drawing lists those of the spaces and blocks, and each of those its actions, which own their
-            // arguments themselves or through their bodies.
-            foreach (string network in ActionsOf(top))
-            {
-                if (!(file.ObjectItem(network) is DxfItem held) || held.IsRemoved)
-                {
-                    continue;
-                }
-
-                foreach (string action in ActionsOf(held))
-                {
-                    foreach (DxfItem owned in Owned(file, file.ObjectItem(action)))
-                    {
-                        CureArgument(file, owned);
-
-                        foreach (DxfItem deeper in Owned(file, owned))
-                        {
-                            CureArgument(file, deeper);
-                        }
-                    }
-                }
-            }
-        }
-
-        private static IEnumerable<DxfItem> Owned(DxfFile file, DxfItem owner) =>
-            owner == null || owner.IsRemoved
-                ? Enumerable.Empty<DxfItem>()
-                : owner
-                    .Groups.Where(g => g.TypeCode == 360)
-                    .Select(g => file.ObjectItem(g.Value.Trim()))
-                    .Where(item => item != null && !item.IsRemoved);
-
-        private static void CureArgument(DxfFile file, DxfItem item)
-        {
-            if (item.Type != "ACDBASSOCEDGEACTIONPARAM" && item.Type != "ACDBASSOCVERTEXACTIONPARAM")
-            {
-                return;
-            }
-
-            List<KeyValuePair<int, string>> groups = Raw(item);
-            int count = groups.Count;
-            int at = Start(item.Groups, "AcDbAssocActionParam");
-
-            // R2010: a number and the name. R2013: the number 1, the number and the name.
-            if (
-                at >= 0
-                && at + 2 < groups.Count
-                && groups[at].Key == 90
-                && groups[at + 1].Key == 90
-                && groups[at + 2].Key == 1
-            )
-            {
-                groups.RemoveAt(at);
-            }
-
-            int edge = groups.FindIndex(g => g.Key == 100 && g.Value.Trim() == "AcDbAssocEdgeActionParam");
-
-            // An arc (11) has three points and three reals, an ellipse (17) three points and four; a chain has them one after
-            // another.
-            for (int i = edge + 1; edge >= 0 && i + 9 < groups.Count; i++)
-            {
-                string kind = groups[i].Value.Trim();
-
-                if (groups[i].Key != 90 || (kind != "11" && kind != "17"))
-                {
-                    continue;
-                }
-
-                int reals = i + 1;
-
-                while (reals < i + 10 && groups[reals].Key == 10 + 10 * ((reals - i - 1) % 3))
-                {
-                    reals++;
-                }
-
-                if (reals != i + 10)
-                {
-                    continue;
-                }
-
-                int expected = kind == "11" ? 3 : 4;
-                int found = 0;
-
-                while (reals + found < groups.Count && groups[reals + found].Key == 40)
-                {
-                    found++;
-                }
-
-                if (found == expected + 1)
-                {
-                    groups.RemoveAt(reals + expected);
-                }
-            }
-
-            if (groups.Count != count)
-            {
-                file.ReplaceTail(item, 0, groups);
-            }
-        }
-
-        /// <summary>
         /// Writes an action tying an INSERT to the circles, arcs or lines it is drawn from, as AutoCAD 2021 writes one: the
         /// networks made where the drawing has none, the action listed in the space's network, its body, the dependencies and
         /// edge parameters, the persistent reactors of the entities and of the INSERT.
@@ -293,11 +167,7 @@ namespace OpenCAD2D
                 edge.G(330, action.Handle);
                 edge.G(100, "AcDbAssocActionParam");
 
-                if (!IsR2010(database))
-                {
-                    edge.G(90, 1);
-                }
-
+                edge.G(90, 1);
                 edge.G(90, 0);
                 edge.G(1, "InputEdge");
                 edge.G(100, "AcDbAssocSingleDependencyActionParam");

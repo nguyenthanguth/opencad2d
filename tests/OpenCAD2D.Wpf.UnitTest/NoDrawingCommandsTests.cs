@@ -428,12 +428,13 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute("_QNEW");
             Assert.Equal("Drawing2.dwg", model.Title);
             Assert.Equal(0, dialogShown);
-            Assert.Contains("Command: _QNEW", model.History);
+            // The words typed stay with the drawing they were typed in.
+            Assert.Contains("Command: _QNEW", model.HistorySince(0));
 
             model.Execute("_.NEW");
             Assert.Equal(1, dialogShown);
             Assert.Equal("Drawing3.dwg", model.Title);
-            Assert.Contains("Command: _.NEW", model.History);
+            Assert.Contains("Command: _.NEW", model.HistorySince(0));
             Assert.DoesNotContain(model.History, l => l.Contains("Unknown command"));
         }
 

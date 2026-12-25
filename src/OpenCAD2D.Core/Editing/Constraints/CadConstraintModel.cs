@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using GeometryHelper;
 
 namespace OpenCAD2D
 {
@@ -216,9 +217,38 @@ namespace OpenCAD2D
 
         /// <summary>
         /// For the distances, the sign AutoCAD writes for the direction it measures along: 1 where the first point is the
-        /// lesser along the axis; -1 where it is the greater. Kept so that a distance is the same number when read again.
+        /// lesser along the axis; -1 where it is the greater. Kept so that a distance is the same number when read again. For an
+        /// angle between two lines, the sector it measures (<see cref="AngleBetween"/>).
         /// </summary>
         internal int Direction { get; set; } = 1;
+
+        /// <summary>
+        /// The angle in degrees from the first line's direction to the second's, counterclockwise, that an angle of
+        /// <paramref name="value"/> degrees stands for in the sector <paramref name="sector"/>: the value (1), the value
+        /// clockwise (-1), and each of the two with the second line's direction reversed (2 and -2).
+        /// </summary>
+        internal static double AngleBetween(int sector, double value) =>
+            (sector < 0 ? -value : value) + (Math.Abs(sector) == 2 ? 180.0 : 0.0);
+
+        /// <summary>
+        /// The sector in which lines whose directions turn by <paramref name="between"/> degrees hold the angle
+        /// <paramref name="value"/>, as <see cref="AngleBetween"/> counts them; 1 where they hold it in none. AutoCAD 2021 keeps
+        /// the angle between the lines as picked, so that 45 may stand for lines that turn by -45 or by 135.
+        /// </summary>
+        internal static int AngleSector(double between, double value, Tolerance tolerance)
+        {
+            foreach (int sector in new[] { 1, -1, 2, -2 })
+            {
+                double off = Math.IEEERemainder(between - AngleBetween(sector, value), 360.0);
+
+                if (Math.Abs(off) * Math.PI / 180.0 <= tolerance.EqualAngleRad)
+                {
+                    return sector;
+                }
+            }
+
+            return 1;
+        }
 
         /// <summary>Whether the dimension is drawn in the dynamic form (on AutoCAD's hidden layer, not plotted) rather than the annotational.</summary>
         internal bool Dynamic { get; set; } = true;

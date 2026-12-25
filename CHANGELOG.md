@@ -9,6 +9,45 @@ and cuts a line that crosses a slit, as AutoCAD 2021 does; backwards and upside-
 over as AutoCAD turns them; the attributes of a mirrored block on a tilted plane take AutoCAD's angle; U after a change of
 the current colour gives back its RGB (rgb(10,20,30) came back as index 168); Background Mask takes ByLayer and ByBlock.
 
+**FIXED.** ARRAYEDIT takes a rectangular or polar array with an item moved by itself, as AutoCAD 2021 does: the item stays
+off its new place by the same amount. It was refused as no associative array.
+
+**FIXED.** REFEDIT of a block drawn at a scale opens a table of it with its margins scaled too, as AutoCAD 2021's SCALE
+does: a table with a margin of 1.5 in a block inserted at 2 is edited with a margin of 3.
+
+**CHANGED.** Each drawing has a command history of its own, as in AutoCAD 2021; the command line of a window with several
+drawings showed one history for all of them.
+
+**FIXED.** A center mark or centerline of a drawing of R2010 read back from its file follows its circle or lines again, with
+the sizes it was made with; it stayed where it was, the drawing holding them in the body of its action there.
+
+**FIXED.** -HATCH's Select objects chosen a second time takes the place of the objects selected before, as AutoCAD 2021 does; it added to them.
+
+**FIXED.** A layout plot moves by the paper image origin of the page setup (148, 149), as AutoCAD 2021 does; it was ignored.
+
+**FIXED.** `entmod` of a SPLINE, LWPOLYLINE, MTEXT, ELLIPSE, RAY, XLINE or ATTDEF list with a `100` marker twice, or with
+xdata beside fewer than two markers, answers `nil`, and a list of common properties and xdata with no marker sets the
+xdata alone, as AutoCAD 2021 does.
+
+**NEW.** `entmake` and `entmakex` make a FIELD (with a value of text or none) and a SORTENTSTABLE, as AutoCAD 2021 does.
+
+**FIXED.** `entget` of a table in an R2000 or R2004 drawing lists the cells with their values, from `301 CELL_VALUE` to `304 ACVALUE_END`, as AutoCAD 2021 does (a table of 4 rows and 3 columns: 251 groups, where it listed 163), and `entmod` of the list writes it back, what it does not change (a field, a block in a cell) staying as it was.
+
+**FIXED.** An angle constraint between two lines that no other constraint holds turns the second line about the point where the two cross and keeps its length, as AutoCAD 2021 does: lines from (0, 0) to (100, 0) and to (70, 70) with ang1 = 30 move the end of the second to (85.73, 49.50), where both lines moved.
+
+**FIXED.** An angle constraint of an AutoCAD drawing kept at another sector (a line drawn against the angle, or the slanting
+line picked first: 45 standing as -45 or 135) keeps its lines where they are when the drawing is solved, and a new value
+turns two such lines as AutoCAD 2021 does; MOVE of both lines of such a drawing distorted them.
+
+**CHANGED.** What an AutoLISP routine changes outside any command (`entmake`, `entmod`, `setvar`, an object function) is
+taken back by U with the step before it, as AutoCAD 2021 does: with the command before the routine where it runs none
+first, else with its own last `(command)`; after a `(command)` that changed nothing (DIST, REGEN) it is a step of its own.
+It was one step of the routine's own.
+
+**NEW.** `OpenCAD2D.Viewer`, a package that shows a drawing in a window of your own program, to look at only: the
+control `CadViewer` (WPF, usable in Windows Forms through `ElementHost`) with pan, zoom and zoom to extents, and
+`CadDrawing.ToWpf`, a display list as a frozen `DrawingGroup`. It needs `OpenCAD2D.Core` alone, no SkiaSharp. 100,000
+lines: the `DrawingGroup` is made in 0.2 s.
 **FIXED.** A hatch point picked among 20,000 block references that each hold a dimension takes 0.1 s where it took 2.5,
 and 0.1 s for 3.2 to 4 with a wipeout in each: only the references near the point are expanded first, and the words of the
 blocks are made only near the area found (a point on no area: 1.8 s for 2.4). Among 4,000 references that each hold a RAY

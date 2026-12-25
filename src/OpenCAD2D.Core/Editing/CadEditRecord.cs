@@ -279,7 +279,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Gets the name of what made the step: a command's name, as MOVE, or "Properties" or "Grip".</summary>
-        public string Name { get; }
+        public string Name { get; internal set; }
 
         /// <summary>Gets the edits of the step in the order they were made.</summary>
         public IReadOnlyList<CadEditRecord> Records { get; }
@@ -335,6 +335,15 @@ namespace OpenCAD2D
         /// taken back, "GROUP GH9A" when put again); null for a step the name of whose command is written.
         /// </summary>
         internal string Routine { get; set; }
+
+        /// <summary>Gets or sets whether the step is of what AutoLISP changed outside any command, which a group has no word for.</summary>
+        internal bool OfLisp { get; set; }
+
+        /// <summary>Gets or sets whether the step is one of a <c>(command)</c> of AutoLISP that changed nothing: what AutoLISP changes after it does not join it.</summary>
+        internal bool KeepsApart { get; set; }
+
+        /// <summary>Gets or sets whether a step of AutoLISP's changes followed this one and took its command's word, so that U writes "GROUP" alone for it (AutoCAD 2021: a routine's REGEN then entmake, U writes the routine's name, the next U "GROUP").</summary>
+        internal bool WordedAsGroup { get; set; }
 
         /// <summary>Gets or sets whether the step is what forms of AutoLISP changed right after an UNDO Mark: the U that takes it takes the mark with it.</summary>
         internal bool TakesMark { get; set; }
