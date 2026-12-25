@@ -165,7 +165,7 @@ namespace OpenCAD2D.Wpf.Plugins
             {
                 project.Usings = project.UsingLines;
                 project.Symbols = SdkSymbols.Concat(project._defines).ToArray();
-                project.ReadSources(errors);
+                project.ReadSources(errors, warnings);
             }
 
             project.Libraries = project._libraries.OrderBy(l => l, StringComparer.OrdinalIgnoreCase).ToArray();
@@ -759,9 +759,10 @@ namespace OpenCAD2D.Wpf.Plugins
             && DotNetFolders.Any(f => File.Exists(Path.Combine(f, name + ".dll")));
 
         /// <summary>Takes every .cs below the folder but bin and obj, adds <c>Compile Include</c> and takes <c>Compile Remove</c> out.</summary>
-        private void ReadSources(List<CadPluginError> errors)
+        private void ReadSources(List<CadPluginError> errors, List<string> warnings)
         {
             var found = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            var views = new List<string>();
 
             foreach (string folder in CadSupportWalk.Folders(Folder))
             {
@@ -783,7 +784,17 @@ namespace OpenCAD2D.Wpf.Plugins
                     {
                         found[Path.GetRelativePath(Folder, file).Replace('\\', '/')] = file;
                     }
+                    else if (string.Equals(Path.GetExtension(file), ".xaml", StringComparison.OrdinalIgnoreCase))
+                    {
+                        views.Add(Path.GetRelativePath(Folder, file).Replace('\\', '/'));
+                    }
                 }
+            }
+
+            if (views.Count > 0)
+            {
+                views.Sort(StringComparer.Ordinal);
+                warnings.Add(FileName + ": XAML is not compiled (" + views[0] + "): build the views in code.");
             }
 
             foreach (string include in _includes)

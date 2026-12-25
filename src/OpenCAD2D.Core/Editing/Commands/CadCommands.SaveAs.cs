@@ -79,6 +79,15 @@ namespace OpenCAD2D
         private const string LowDxfPrecisionWarning =
             "Warning:  You have specified a lower precision for the DXF file, which may result in loss of drawing accuracy.";
 
+        /// <summary>Says what AutoCAD says of a text DXF written with fewer than 16 decimal places.</summary>
+        private static void WarnOfLowPrecision(CadCommandContext c, CadDxfSaveOptions options)
+        {
+            if (options != null && !options.Binary && options.Precision < 16)
+            {
+                c.Write(LowDxfPrecisionWarning);
+            }
+        }
+
         private static readonly HashSet<string> DryRunRefusedCommands = new HashSet<string>(
             StringComparer.OrdinalIgnoreCase
         )

@@ -755,6 +755,12 @@ namespace OpenCAD2D.Wpf
                             : environment.Failure != null ? PythonToolState.Kept(environment.Failure)
                             : PythonToolState.Ready
                     );
+
+                    if (environment.Note != null && !_disposed && _host != null && !run.IsEnded)
+                    {
+                        _host.Dispatcher.Invoke(() => run.Session.Write(environment.Note));
+                    }
+
                     return environment;
                 }
                 catch (Exception ex) when (!(ex is OutOfMemoryException))

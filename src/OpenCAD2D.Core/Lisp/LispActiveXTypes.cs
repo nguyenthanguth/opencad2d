@@ -981,6 +981,7 @@ namespace OpenCAD2D.Lisp
         private void RegisterTextMembers()
         {
             Func<LispVlaObject, bool> text = OfInterfaces("IAcadText");
+            Func<LispVlaObject, bool> textLike = OfInterfaces("IAcadText", "IAcadAttributeReference", "IAcadAttribute");
             DxfDBText Text(LispVlaObject o) => As<DxfDBText>(o);
 
             Property("TextString", text, o => Text(o).TextString, LispAxType.String, (o, v) => SetWords(o, (string)v));
@@ -1008,7 +1009,7 @@ namespace OpenCAD2D.Lisp
             );
             Property(
                 "Alignment",
-                text,
+                textLike,
                 o => AlignmentOf(Text(o)),
                 LispAxType.Int,
                 (o, v) =>
@@ -1041,7 +1042,7 @@ namespace OpenCAD2D.Lisp
             // gives the origin (GUI g2).
             Property(
                 "TextAlignmentPoint",
-                text,
+                textLike,
                 o => PointOf(Text(o).AlignmentPoint),
                 LispAxType.Point,
                 (o, v) =>
@@ -1056,7 +1057,6 @@ namespace OpenCAD2D.Lisp
                 }
             );
 
-            Func<LispVlaObject, bool> textLike = OfInterfaces("IAcadText", "IAcadAttributeReference", "IAcadAttribute");
             Property(
                 "Height",
                 textLike,

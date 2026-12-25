@@ -582,74 +582,10 @@ namespace OpenCAD2D
             return CopyOf(database, text);
         }
 
-        // What is written: the drawing itself, or, where it holds a name of an external reference or the picture of a dynamic
-        // length that AutoCAD 2021 does not take, a copy rid of it. The drawing is not changed by being saved, as AutoCAD's is not.
-        private static DxfDatabase ForWriting(DxfDatabase database, bool dxf)
-        {
-            DxfDatabase written = HoldsRefusedNames(database, dxf)
-                ? WithoutRefusedNames(CopyOf(database), dxf)
-                : database;
-            HashSet<string> pictures = dxf ? PicturesInBlocks(written) : null;
-            return pictures == null || pictures.Count == 0 ? written : WithPicturesFirst(written, pictures);
-        }
-
-        // The pictures (*D2) of the dynamic lengths that stand in blocks. AutoCAD 2021 discards a DXF that has one after the
-        // block its length is in ("Invalid Block Name:*D2"), as it is where the block was made first.
-        private static HashSet<string> PicturesInBlocks(DxfDatabase database) =>
-            new HashSet<string>(
-                database.LayerTable.Has(CadConstraintStore.DynamicLayer)
-                    ? database
-                        .BlockTable.Where(b => !b.IsLayout && !b.IsFromExternalReference)
-                        .SelectMany(b => b.OfType<DxfDimension>())
-                        .Where(d => d.Layer == CadConstraintStore.DynamicLayer && d.DimBlock != null)
-                        .Select(d => d.DimBlock.Name)
-                    : Enumerable.Empty<string>(),
-                StringComparer.OrdinalIgnoreCase
-            );
-
-        // A copy whose BLOCKS section has the pictures given first, the other blocks in the order they had.
-        private static DxfDatabase WithPicturesFirst(DxfDatabase database, HashSet<string> pictures)
-        {
-            string[] lines = database.ToText().Replace("\r\n", "\n").Split('\n');
-            var before = new List<string>(lines.Length);
-            var first = new List<string>();
-            var rest = new List<string>();
-            List<string> into = before;
-            bool blocks = false;
-
-            for (int i = 0; i + 1 < lines.Length; i += 2)
-            {
-                bool starts = lines[i].Trim() == "0";
-
-                if (starts && lines[i + 1].Trim() == "SECTION")
-                {
-                    blocks = i + 3 < lines.Length && lines[i + 3].Trim() == "BLOCKS";
-                }
-                else if (starts && blocks && lines[i + 1].Trim() == "ENDSEC")
-                {
-                    before.AddRange(first);
-                    before.AddRange(rest);
-                    into = before;
-                    blocks = false;
-                }
-                else if (starts && blocks && lines[i + 1].Trim() == "BLOCK")
-                {
-                    int name = i + 2;
-
-                    while (name + 1 < lines.Length && lines[name].Trim() != "2" && lines[name].Trim() != "0")
-                    {
-                        name += 2;
-                    }
-
-                    into = pictures.Contains(lines[name + 1].Trim()) ? first : rest;
-                }
-
-                into.Add(lines[i]);
-                into.Add(lines[i + 1]);
-            }
-
-            return CopyOf(database, string.Join("\n", before) + "\n");
-        }
+        // What is written: the drawing itself, or, where it holds a name of an external reference that AutoCAD 2021 does not
+        // take, a copy rid of it. The drawing is not changed by being saved, as AutoCAD's is not.
+        private static DxfDatabase ForWriting(DxfDatabase database, bool dxf) =>
+            HoldsRefusedNames(database, dxf) ? WithoutRefusedNames(CopyOf(database), dxf) : database;
 
         // AutoCAD 2021 takes a record xr|NAME only where its flags say it is a reference's (16), and in a DXF no dimension
         // style of such a name at all.

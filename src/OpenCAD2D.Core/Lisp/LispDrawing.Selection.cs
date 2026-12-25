@@ -1300,7 +1300,7 @@ namespace OpenCAD2D.Lisp
 
                     break;
                 case "A":
-                    foreach (string handle in AllUnfrozenInCurrentSpace(document))
+                    foreach (string handle in AllUnfrozen(document))
                     {
                         found.Add(handle);
                     }
@@ -1421,38 +1421,41 @@ namespace OpenCAD2D.Lisp
         /// <summary>Whether a colon-prefixed <c>ssget</c> mode string contains only valid AutoCAD prompting modifier pairs (<c>A, D, E, L, N, P, S</c>, plus <c>$</c> and base <c>K</c>).</summary>
         private static bool IsValidColonMode(string mode) => IsColonPairSequence(mode, "ADELNPS$K");
 
-        /// <summary>The handles of every entity in the current space whose layer is not frozen (or VP-frozen), excluding paper viewport 1, the newest first.</summary>
-        private static List<string> AllUnfrozenInCurrentSpace(CadDocument document)
+        /// <summary>
+        /// The handles <c>ssget "A"</c> finds: every entity of every space, as AutoCAD 2021's, but those of frozen layers and,
+        /// in model space through a viewport, those of the layers frozen in that viewport, and but paper viewport 1 of each
+        /// layout, the newest first. In the Block
+        /// Editor, the objects of its space with the parameters and actions.
+        /// </summary>
+        private static List<string> AllUnfrozen(CadDocument document)
         {
             var all = new List<string>();
             ISet<string> viewportFrozen = CadViewportSnap.FrozenIn(document.ActiveViewport);
             HashSet<string> borders = CadTextBorders.HandlesOf(document.Database);
+            bool editingBlock = ReferenceEquals(document.BlockEditor?.Space, document.WorkingSpace);
 
-            foreach (DxfItem item in Items(document.WorkingSpace.Block))
+            foreach (CadSpace space in editingBlock ? new[] { document.WorkingSpace } : document.Spaces.ToArray())
             {
-                DxfEntity entity = DxfEntity.Of(item) as DxfEntity;
-
-                if (borders.Contains(item.Handle))
+                foreach (DxfItem item in Items(space.Block))
                 {
-                    continue;
-                }
-
-                if (
-                    entity != null
-                    && (
-                        (entity is DxfViewport viewport && viewport.Number == 1)
-                        || document.IsLayerFrozenInWorkingSpace(entity.Layer, viewportFrozen)
+                    if (
+                        !borders.Contains(item.Handle)
+                        && !(
+                            DxfEntity.Of(item) is DxfEntity entity
+                            && (
+                                (entity is DxfViewport viewport && viewport.Number == 1)
+                                || document.IsLayerFrozenInWorkingSpace(entity.Layer, viewportFrozen)
+                            )
+                        )
                     )
-                )
-                {
-                    continue;
+                    {
+                        all.Add(item.Handle);
+                    }
                 }
-
-                all.Add(item.Handle);
             }
 
             // The Block Editor's parameters and actions are objects of its space to (ssget "A"), as to AutoCAD 2021's.
-            if (ReferenceEquals(document.BlockEditor?.Space, document.WorkingSpace))
+            if (editingBlock)
             {
                 all.AddRange(document.BlockEditor.Elements.Select(e => e.Handle));
             }

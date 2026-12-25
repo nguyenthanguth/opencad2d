@@ -119,6 +119,35 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { lines[1] }, states[1].Entities.Select(e => e.Handle));
         }
 
+        // BVMODE 1: what the state hides is drawn grey in the Block Editor and can be picked; 0, its default, leaves it out.
+        [Fact]
+        public void Bvmode1_DrawsTheHiddenObjectsGreyed_AndTheyCanBePicked()
+        {
+            CadDocument document = SignWithStates(out string[] lines, out CadCommandSession session);
+            Run(session, "BVSTATE", "Set", "Cross");
+            CadSpace space = document.BlockEditor.Space;
+
+            // A point of the tick, which the state Cross hides.
+            Assert.Empty(document.GetPickIndex(space).Pick(12, 18, 0.5));
+
+            Run(session, "BVMODE", "1");
+            Assert.Equal(new[] { lines[2] }, document.GetPickIndex(space).Pick(12, 18, 0.5));
+            DisplayItem2 tick = Assert.Single(document.GetDisplay(space).Items, x => x.Handle == lines[2]);
+            DisplayItem2 cross = Assert.Single(document.GetDisplay(space).Items, x => x.Handle == lines[1]);
+            Assert.Equal(0x8A94A3, tick.Style.Rgb);
+            Assert.NotEqual(0x8A94A3, cross.Style.Rgb);
+
+            // BVSHOW takes a hidden object picked so.
+            Run(session, "BVSHOW", new[] { lines[2] }, Enter, "Current");
+            Assert.NotEqual(
+                0x8A94A3,
+                Assert.Single(document.GetDisplay(space).Items, x => x.Handle == lines[2]).Style.Rgb
+            );
+
+            Run(session, "BVMODE", "0");
+            Assert.Empty(document.GetPickIndex(space).Pick(30, 0, 0.2));
+        }
+
         [Fact]
         public void TheEditorShowsTheStateSet_HidingWhatItDoesNotShow_EvenWhereNoOtherStateShowsIt()
         {

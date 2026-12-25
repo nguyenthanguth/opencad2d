@@ -122,6 +122,8 @@ namespace OpenCAD2D.Lisp
             new[] { "DimStyles", "IAcadDimStyles" },
             new[] { "SelectionSets", "IAcadSelectionSets" },
             new[] { "Layouts", "IAcadLayouts" },
+            new[] { "Documents", "IAcadDocuments" },
+            new[] { "Dictionaries", "IAcadDictionaries" },
         };
 
         private readonly List<LispAxSet> _sets = new List<LispAxSet>();
@@ -408,6 +410,26 @@ namespace OpenCAD2D.Lisp
                     }
 
                     break;
+                case LispVlaKind.Collection when target.Key == "Documents":
+                    items.Add(DocumentObject);
+                    break;
+                case LispVlaKind.Collection when target.Key == "Dictionaries":
+                case LispVlaKind.Object when target.InterfaceName == "IAcadDictionary":
+                    foreach (
+                        KeyValuePair<string, string> entry in DictionaryEntries(
+                            target.Kind == LispVlaKind.Object ? HandleOf(target) : RootDictionary
+                        )
+                    )
+                    {
+                        LispVlaObject named = Wrap(entry.Value);
+
+                        if (named != null)
+                        {
+                            items.Add(named);
+                        }
+                    }
+
+                    break;
                 case LispVlaKind.Collection:
                     foreach (DxfSymbolTableRecord record in RecordsOf(target.Key))
                     {
@@ -449,6 +471,10 @@ namespace OpenCAD2D.Lisp
                     return Document.Spaces.Count;
                 case LispVlaKind.Collection when target.Key == "SelectionSets":
                     return ItemsOfCollection(target).Count;
+                case LispVlaKind.Collection when target.Key == "Documents":
+                    return 1;
+                case LispVlaKind.Collection when target.Key == "Dictionaries":
+                    return DictionaryEntries(RootDictionary).Count;
                 case LispVlaKind.Collection:
                     return RecordsOf(target.Key).Count;
                 case LispVlaKind.Block:
@@ -471,6 +497,23 @@ namespace OpenCAD2D.Lisp
             if (target.Kind == LispVlaKind.Collection && target.Key == "Layouts")
             {
                 return LayoutItem(held);
+            }
+
+            if (target.Kind == LispVlaKind.Collection && target.Key == "Dictionaries")
+            {
+                return DictionaryItem(RootDictionary, held);
+            }
+
+            if (target.Kind == LispVlaKind.Collection && target.Key == "Documents")
+            {
+                if (held is string title)
+                {
+                    return string.Equals(title, DocumentName, StringComparison.OrdinalIgnoreCase)
+                        ? DocumentObject
+                        : throw Automation("Key not found");
+                }
+
+                return IntOf(held) == 0 ? DocumentObject : throw Automation("Description was not provided.");
             }
 
             if (held is string name)
@@ -547,6 +590,9 @@ namespace OpenCAD2D.Lisp
             List<LispVlaObject> items = ItemsOfCollection(target);
             return at < items.Count ? items[at] : throw past;
         }
+
+        private string DocumentName =>
+            Path.GetFileName(Document.FileName ?? "") is string n && n.Length > 0 ? n : "Drawing1.dwg";
 
         #endregion
 
@@ -909,9 +955,7 @@ namespace OpenCAD2D.Lisp
             Property("Block", layout, o => WrapRecord(SpaceOf(o).Block));
             Property("ActiveSelectionSet", doc, o => NamedSet("CURRENT", LivePrevious()));
             Property("PickfirstSelectionSet", doc, o => NamedSet("PICKFIRST", LispDrawing.PickFirstHandles(Session)));
-            Property("Name", doc, o =>
-                Path.GetFileName(Document.FileName ?? "") is string n && n.Length > 0 ? n : "Drawing1.dwg"
-            );
+            Property("Name", doc, o => DocumentName);
             Property("FullName", doc, o => Document.FileName ?? "");
             Property("ReadOnly", doc, o => Document.IsReadOnly);
             Property("Path", doc, o =>
@@ -1008,6 +1052,7 @@ namespace OpenCAD2D.Lisp
             RegisterSetMembers();
             RegisterColorMembers();
             RegisterOfficeMembers();
+            RegisterAddMembers();
         }
 
         private DxfSymbolTable TableOf(LispVlaObject target)
@@ -1287,15 +1332,8 @@ namespace OpenCAD2D.Lisp
         private LispVlaObject AddPoint(LispVlaObject target, GeoPoint3 position) =>
             AppendToBlock(target, db => WithDefaults(new DxfDBPoint(position), db));
 
-        private LispVlaObject InsertBlock(
-            LispVlaObject target,
-            GeoPoint3 position,
-            string name,
-            double xScale,
-            double yScale,
-            double zScale,
-            double rotation
-        )
+        /// <summary>The name of the block a reference in the block of a value may place: it exists, is no layout and does not place that block itself.</summary>
+        private string InsertableBlock(LispVlaObject target, string name)
         {
             DxfDatabase database = Document.Database;
 
@@ -1325,7 +1363,20 @@ namespace OpenCAD2D.Lisp
                 throw Automation("Block references itself");
             }
 
-            string sourceName = source.Name;
+            return source.Name;
+        }
+
+        private LispVlaObject InsertBlock(
+            LispVlaObject target,
+            GeoPoint3 position,
+            string name,
+            double xScale,
+            double yScale,
+            double zScale,
+            double rotation
+        )
+        {
+            string sourceName = InsertableBlock(target, name);
             return AppendToBlock(
                 target,
                 db => WithDefaults(new DxfBlockReference(position, db.BlockTable[sourceName]), db),

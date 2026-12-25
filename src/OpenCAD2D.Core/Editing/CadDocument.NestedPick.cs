@@ -690,9 +690,43 @@ namespace OpenCAD2D
                 // on its own, which any scale can do.
                 return builder.BuildLoose(
                     entity is DxfTable table && table.BlockTableRecord != null
-                        ? table.Explode().Select(part => CadCommands.Placed(part, into)).ToArray()
+                        ? table.Explode().Select(part => PartPlaced(part, into)).ToArray()
                         : new[] { CadCommands.Placed(entity, into) }
                 );
+            }
+
+            // A part of a table put where it stands; words a sheared insert cannot hold are reached by their box so placed.
+            private static DxfEntity PartPlaced(DxfEntity part, GeoTransform3 into)
+            {
+                try
+                {
+                    return CadCommands.Placed(part, into);
+                }
+                catch (Exception exception)
+                    when (exception is ArgumentException
+                        || exception is InvalidOperationException
+                        || exception is NotSupportedException
+                    )
+                {
+                    GeoAabb3 box = part.GeometricExtents;
+                    var outline = new DxfPolyline { Closed = true };
+
+                    foreach (
+                        GeoPoint3 corner in new[]
+                        {
+                            box.Min,
+                            new GeoPoint3(box.Max.X, box.Min.Y, box.Min.Z),
+                            box.Max,
+                            new GeoPoint3(box.Min.X, box.Max.Y, box.Min.Z),
+                        }
+                    )
+                    {
+                        GeoPoint3 at = into.Transform(corner);
+                        outline.AddVertexAt(outline.NumberOfVertices, new GeoPoint2(at.X, at.Y), 0.0, 0.0, 0.0);
+                    }
+
+                    return outline;
+                }
             }
 
             private static GeoAabb3 BoxOf(IReadOnlyList<DisplayItem2> items)
