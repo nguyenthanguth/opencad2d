@@ -11,7 +11,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// <summary>Shift held at a point turns ORTHO about for as long, as AutoCAD 2021's temporary override key does.</summary>
     public sealed class ShiftOrthoTests
     {
-        private static DxfLine Clicked(bool ortho, ModifierKeys held)
+        private static DxfLine Clicked(bool ortho, ModifierKeys held, bool overrides = true)
         {
             DxfLine line = null;
             PythonWindowKit.OnWindowThread(() =>
@@ -39,6 +39,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                         canvas.Measure(new Size(800, 600));
                         canvas.Arrange(new Rect(0, 0, 800, 600));
                         canvas.RenderNow();
+                        if (!overrides)
+                        {
+                            model.Execute("TEMPOVERRIDES");
+                            model.Execute("0");
+                        }
+
                         model.Execute("LINE");
                         model.Execute("0,0");
                         keys = held;
@@ -54,6 +60,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
             return line;
         }
+
+        [Fact]
+        public void ShiftDoesNothingWithTemporaryOverridesOff() =>
+            Assert.True(Math.Abs(Clicked(false, ModifierKeys.Shift, false).EndPoint.Y) > 10.0);
 
         [Theory]
         [InlineData(false, ModifierKeys.None, false)]

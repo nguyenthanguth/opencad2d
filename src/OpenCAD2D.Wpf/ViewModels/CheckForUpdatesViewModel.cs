@@ -556,7 +556,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            Func<bool> editedSince = _model.WatchForEdits();
+            Func<bool> editedSince = _model.WatchForEdits(out Action stopWatching);
             FileStream held = null;
 
             try
@@ -637,7 +637,7 @@ namespace OpenCAD2D.Wpf
             }
             finally
             {
-                editedSince();
+                stopWatching();
                 held?.Dispose();
             }
         }

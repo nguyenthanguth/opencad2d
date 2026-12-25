@@ -79,7 +79,16 @@ namespace OpenCAD2D.Wpf
             while (ShowField != null)
             {
                 request.Action = CadFieldAction.Cancel;
-                ShowField(new FieldDialogViewModel(request));
+                IsFieldDialogShown = true;
+
+                try
+                {
+                    ShowField(new FieldDialogViewModel(request));
+                }
+                finally
+                {
+                    IsFieldDialogShown = false;
+                }
 
                 if (request.Action != CadFieldAction.SelectObject)
                 {
@@ -119,6 +128,9 @@ namespace OpenCAD2D.Wpf
 
         // What takes the object picked for a field of a text being edited; null where none is asked for.
         private Action<string> _fieldPick;
+
+        /// <summary>Gets whether the Field dialog of a text being edited is open: the box losing the keyboard to it does not end the edit.</summary>
+        internal bool IsFieldDialogShown { get; private set; }
 
         /// <summary>Gets whether an object is being picked for a field of the text being edited.</summary>
         internal bool IsPickingFieldObject => _fieldPick != null;

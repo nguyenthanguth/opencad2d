@@ -863,6 +863,8 @@ namespace OpenCAD2D
             }
 
             var changed = 0;
+            bool inDefinitions = false;
+            int undone = undo?.Count ?? 0;
             int recordReads = 0;
             int fullRebuilds = 0;
             DxfFile file = database.File;
@@ -913,6 +915,9 @@ namespace OpenCAD2D
                     if (textChanged)
                     {
                         changed++;
+
+                        // A text of a block definition is drawn through the references of the block, not by its own handle.
+                        inDefinitions |= !(entity is DxfAttributeReference) && document.FindEntity(handle) == null;
                     }
 
                     // Update always writes the entity's FIELD record when its evaluated state/value changes,
@@ -992,6 +997,14 @@ namespace OpenCAD2D
                         );
                     }
                 }
+            }
+
+            // The words of a definition are kept drawn with the block's references until a regen: without one a plot, or the
+            // screen, would show the old words. Taken back, they are drawn again too.
+            if (inDefinitions)
+            {
+                document.Regen();
+                undo?.Insert(undone, document.Regen);
             }
 
             return changed;

@@ -4,7 +4,7 @@ using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
 {
-    /// <summary>The <c>&lt;style overrides&gt;</c> row of the Dimension Style Manager: Modify, Delete and Rename.</summary>
+    /// <summary>The <c>&lt;style overrides&gt;</c> row of the Dimension Style Manager: Modify, Delete, Rename and Save to current style.</summary>
     public class DimStyleOverridesRowTests
     {
         private static CadDocument WithOverride(out string current)
@@ -72,6 +72,24 @@ namespace OpenCAD2D.Wpf.UnitTest
             document.Undo();
             Assert.False(document.Database.DimStyleTable.Has("Big words"));
             Assert.Equal(current, CadDimStyleEditor.Current(document.Database));
+            Assert.Equal(7.0, HeaderTxt(document));
+        }
+
+        [Fact]
+        public void SaveToCurrentStyle_WritesTheOverridesIntoTheStyle_AndUndoTakesThemOutAgain()
+        {
+            CadDocument document = WithOverride(out string current);
+            DimStyleManagerViewModel manager = OnOverrides(document);
+
+            Assert.True(manager.SaveToCurrentStyle());
+
+            Assert.Equal(7.0, document.Database.DimStyleTable[current].Dimtxt);
+            Assert.Equal(7.0, HeaderTxt(document));
+            Assert.DoesNotContain(manager.Styles, s => s.IsOverrides);
+            Assert.Equal(current, manager.SelectedStyle.Name);
+            Assert.False(manager.SaveToCurrentStyle());
+            document.Undo();
+            Assert.Equal(2.5, document.Database.DimStyleTable[current].Dimtxt);
             Assert.Equal(7.0, HeaderTxt(document));
         }
 

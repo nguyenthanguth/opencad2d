@@ -252,6 +252,7 @@ namespace OpenCAD2D.Wpf
                     )
                 )
             );
+            SaveToCurrentStyleCommand = new DelegateCommand(_ => SaveToCurrentStyle());
             CloseCommand = new DelegateCommand(_ => CloseRequested?.Invoke(this, true));
             Reload(CadDimStyleEditor.Current(document.Database));
         }
@@ -475,6 +476,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the command of Rename.</summary>
         public ICommand RenameCommand { get; }
 
+        /// <summary>Gets the command of Save to current style, the menu row of <c>&lt;style overrides&gt;</c>.</summary>
+        public ICommand SaveToCurrentStyleCommand { get; }
+
         /// <summary>Gets the command of Close.</summary>
         public ICommand CloseCommand { get; }
 
@@ -596,6 +600,26 @@ namespace OpenCAD2D.Wpf
                     : CadDimStyleEditor.Delete(_document, _selected.Name),
                 current
             );
+        }
+
+        /// <summary>
+        /// Writes the overrides of <c>&lt;style overrides&gt;</c> into the current style, as AutoCAD's Save to current style: the
+        /// dimensions drawn in it are drawn again and no override is left, in one undo step.
+        /// </summary>
+        /// <returns>Whether they were saved; false with another row selected.</returns>
+        public bool SaveToCurrentStyle()
+        {
+            if (_selected == null || !_selected.IsOverrides)
+            {
+                return false;
+            }
+
+            string current = CadDimStyleEditor.Current(_document.Database);
+            SortedDictionary<string, object> header = ValuesOfSelected();
+            Dictionary<string, object> values = CadDimStyleEditor
+                .Overrides(_document.Database)
+                .ToDictionary(d => d.Key, d => header[d.Key]);
+            return Report(CadDimStyleEditor.Apply(_document, current, values), current);
         }
 
         /// <summary>

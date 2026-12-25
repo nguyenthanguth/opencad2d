@@ -5575,7 +5575,10 @@ namespace OpenCAD2D.Wpf
         {
             if (Snap != null)
             {
-                Snap.FlipsOrtho = IsRunning && (Modifiers & ModifierKeys.Shift) != 0;
+                Snap.FlipsOrtho =
+                    IsRunning
+                    && (Modifiers & ModifierKeys.Shift) != 0
+                    && !(Session.Remembered.TryGetValue("tempoverrides", out double on) && on == 0.0);
             }
         }
 

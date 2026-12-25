@@ -242,10 +242,11 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Watches the drawings from the moment an update has asked about them, while its setup is hashed: what is given back says
-        /// whether one open then has been edited since, or one opened since has changes, and ends the watching.
+        /// whether one open then has been edited since, or one opened since has changes.
         /// </summary>
-        /// <returns>The question, true where the drawings must be asked about again.</returns>
-        internal Func<bool> WatchForEdits()
+        /// <param name="stop">Ends the watching and does no more: an install that ends unstarted leaves a text being typed open.</param>
+        /// <returns>The question, true where the drawings must be asked about again; the words of an open text editor are kept first.</returns>
+        internal Func<bool> WatchForEdits(out Action stop)
         {
             List<CadDocument> watched = _files.Values.Where(f => f.Document != null).Select(f => f.Document).ToList();
             bool edited = false;
@@ -257,16 +258,18 @@ namespace OpenCAD2D.Wpf
                 document.Changed += changed;
             }
 
-            return () =>
+            stop = () =>
             {
-                // The words typed in the MTEXT editor meanwhile are a change too.
-                KeepOpenTextEditor();
-
                 foreach (CadDocument document in watched)
                 {
                     document.Changed -= changed;
                 }
+            };
 
+            return () =>
+            {
+                // The words typed in the MTEXT editor meanwhile are a change too.
+                KeepOpenTextEditor();
                 return edited || UnsavedDocuments.Any(d => !watched.Contains(d));
             };
         }

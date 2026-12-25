@@ -614,6 +614,29 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public async Task AnInstallThatEndsUnstarted_LeavesATextBeingTypedOpen()
+        {
+            MainViewModel model = Model();
+            model.OpenDocument(CadDocument.From(new DxfDatabase("AC1027"), "a.dxf"));
+            model.StartSetup = info => { };
+            Serve();
+            CheckForUpdatesViewModel dialog = await Downloaded(model);
+            dialog.SetupHeld = () =>
+            {
+                model.Execute("MTEXT");
+                model.Execute("0,0");
+                model.Execute("100,100");
+                Assert.True(model.IsMTextEditorShown);
+                dialog.CancelCommand.Execute(null);
+            };
+
+            dialog.InstallCommand.Execute(null);
+            await dialog.Completion;
+
+            Assert.True(model.IsMTextEditorShown);
+        }
+
+        [Fact]
         public async Task Cancel_OnTheQuestionAboutTheDrawings_KeepsTheAppTheDialogAndTheFile_AndStartsNothing()
         {
             MainViewModel model = Model();

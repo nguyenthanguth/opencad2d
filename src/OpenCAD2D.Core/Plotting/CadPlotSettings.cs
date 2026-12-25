@@ -914,7 +914,7 @@ namespace OpenCAD2D
                 DxfPlotSettings setup = PageSetupNamed(scope.Document.Database, key)?.Value
                     ?? throw new InvalidOperationException("The drawing has no page setup named " + key + ".");
                 layout.CopyFrom(setup);
-                WriteTransparency(layout, ReadTransparency(setup));
+                CopyTransparency(setup, layout);
                 layout.PlotSettingsName = key;
                 target.ForgetPaper();
                 CadLimits.SyncPrimaryPaperLimits(scope.Database, layout);
@@ -1001,7 +1001,7 @@ namespace OpenCAD2D
                     dictionary.SetAt(key, made);
                     made.ModelType = pair.Value.ModelType;
                     made.CopyFrom(pair.Value);
-                    WriteTransparency(made, ReadTransparency(pair.Value));
+                    CopyTransparency(pair.Value, made);
                     made.PlotSettingsName = key;
                 }
             });
@@ -1687,6 +1687,10 @@ namespace OpenCAD2D
             layout
                 .GetXDataForApplication(TransparencyApplication)
                 ?.Any(g => g.TypeCode == 1071 && g.Value.Trim() != "0") == true;
+
+        // DxfPlotSettings.CopyFrom copies no extended data: what copies page settings takes this across with them.
+        internal static void CopyTransparency(DxfPlotSettings from, DxfPlotSettings to) =>
+            WriteTransparency(to, ReadTransparency(from));
 
         // Settings never given transparency are left with no extended data of it, as AutoCAD leaves them.
         private static void WriteTransparency(DxfPlotSettings layout, bool transparency)

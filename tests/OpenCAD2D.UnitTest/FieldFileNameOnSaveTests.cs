@@ -88,6 +88,25 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AFieldOfABlockDefinition_WorkedOutAgain_IsDrawnAgain_SoThatAPlotHasTheNewWords()
+        {
+            var database = new DxfDatabase("AC1032");
+            var block = new DxfBlockTableRecord { Name = "TITLE" };
+            database.BlockTable.Add(block);
+            block.AppendEntity(new DxfDBText { TextString = "b", Height = 2.5 });
+            database.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(100, 0, 0), block));
+            CadDocument document = CadDocument.From(database, "p.dxf");
+            DxfDBText text = document.Database.BlockTable["TITLE"].OfType<DxfDBText>().Single();
+            Assert.True(CadFields.Set(text, "%<\\AcVar Filename \\f \"%fn2\">%", new CadFieldContext(document)));
+            double before = document.GetDisplay(document.ModelSpace).Bounds.Width;
+
+            document.SaveAs(At("a-much-longer-name.dxf"));
+
+            Assert.Equal("a-much-longer-name", text.TextString);
+            Assert.True(document.GetDisplay(document.ModelSpace).Bounds.Width > 5.0 * before);
+        }
+
+        [Fact]
         public void ACopy_HoldsItsOwnName_AndTheDrawingKeepsItsWords()
         {
             CadDocument document = Drawing("AC1032");

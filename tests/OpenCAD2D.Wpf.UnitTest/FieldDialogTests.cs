@@ -190,6 +190,30 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void TheFieldDialogIsKnownToBeOpen_AlsoWhenItComesBackAfterThePick()
+        {
+            // The in-place edit box loses the keyboard to the dialog: the window must not take that for the end of the edit.
+            MainViewModel model = OpenWithCircle(out DxfCircle circle, out DxfMText mtext);
+            var open = new System.Collections.Generic.List<bool>();
+            model.ShowField = dialog =>
+            {
+                open.Add(model.IsFieldDialogShown);
+                dialog.Category = "Objects";
+                dialog.SelectedName = dialog.Names.Single(n => n.Name == "Object");
+                dialog.Close(open.Count == 1 ? CadFieldAction.SelectObject : CadFieldAction.Cancel);
+                return true;
+            };
+
+            Assert.True(model.EditTextAt(mtext.Handle));
+            model.TextEditor.FieldCommand.Execute(null);
+            Assert.False(model.IsFieldDialogShown);
+            Assert.True(model.PickFieldObject(circle.Handle));
+
+            Assert.Equal(new[] { true, true }, open);
+            Assert.False(model.IsFieldDialogShown);
+        }
+
+        [Fact]
         public void EscAndClosingTheEditorEndThePickOfAFieldObject()
         {
             MainViewModel model = OpenWithCircle(out DxfCircle circle, out DxfMText mtext);

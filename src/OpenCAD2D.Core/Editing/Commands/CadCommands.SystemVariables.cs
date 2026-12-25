@@ -551,6 +551,20 @@ namespace OpenCAD2D
                     .KeptIn(CadVariableStorage.App)
             );
 
+            // Whether a temporary override key works (1), as Shift held turning ORTHO about, or not (0).
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "TEMPOVERRIDES",
+                        false,
+                        0,
+                        1,
+                        s => (int)Kept(s, "tempoverrides", 1.0),
+                        (c, v) => c.Remember("tempoverrides", v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+
             // Whether the text of an SHX font is also written to a PDF as text a reader's search finds (1) or only as its strokes (0).
             registry.AddVariable(
                 CadSystemVariable

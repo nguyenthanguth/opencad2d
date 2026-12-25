@@ -382,6 +382,7 @@ namespace OpenCAD2D.Wpf
             "SELECTSIMILARMODE",
             "SETBYLAYERMODE",
             "SHOWPAGESETUPFORNEWLAYOUTS",
+            "TEMPOVERRIDES",
             "TRACKPATH",
             "TRIMEXTENDMODE",
             "UCSSELECTMODE",

@@ -4832,8 +4832,9 @@ selected, OK still writes the overrides into each of them, as DIMOVERRIDE does.
 On the `<style overrides>` row itself, **Modify...** opens the Override dialog of the current style (its OK changes the overrides in
 force and no dimension of the drawing), **Delete** of the row's menu takes the overrides away, the dimension variables given the
 current style's values again, and **Rename** saves them to a new style, "Copy of ISO-25" offered: the current style's values with
-the overrides over them, made current, as one undo step. AutoCAD's "Save to current style" is not on the menu; Modify of the current
-style is the way to change the style itself.
+the overrides over them, made current, as one undo step. **Save to current style** of the row's menu writes the overrides into
+the current style: the dimensions drawn in it are drawn again and no override is left (DIMTXT 7 over ISO-25 makes ISO-25's
+text height 7).
 
 **Apply** of the Text Style dialog keeps a style's "Match text orientation to layout" mark, which the dialog does not show (`-STYLE` asks it).
 
@@ -5133,7 +5134,8 @@ are evaluated with the others, whether or not the drawing's list of fields names
 or one AutoCAD saved, where a cell's field is owned by a text of the table's block): the tables of the spaces are looked through.
 A save works the fields out under the name it writes, as AutoCAD 2021 does: after SAVEAS from `first.dwg` to `second.dwg` a
 Filename field and `$(getvar,dwgname)` say `second`, in the drawing and in the file, in model space, layouts, block definitions,
-attributes and tables; a copy (SAVE to another name) and a WBLOCK name their own file, the drawing keeping its words. A Filesize
+attributes and tables; a copy (SAVE to another name) and a WBLOCK name their own file, the drawing keeping its words (AutoCAD
+2021 leaves the copy's name in the drawing until its next save, without marking it changed). A Filesize
 field shows the size of the file the drawing had before the save, as AutoCAD's does in the drawing (AutoCAD also puts the new
 file's own size into the file it writes; OpenCAD2D writes the size it shows, and both read the file's size when it is opened).
 
@@ -5905,7 +5907,8 @@ and the canvas draws the viewport's frame thick, the crosshair inside it alone. 
 Layout1 goes into model space. What reads the objects or the view of the current space reads model space there too, as
 AutoCAD 2021's current space is model space: QSELECT, Find and Replace's "Current space/layout", the "Found in model
 space" count of the Block Attribute Manager, a click or a double click in a cell of a table of model space, STATUS ("Model
-space limits are", "Current space: Model space", the layout still named), and -VIEW Save, which saves the viewport's own
+space limits are", "Current space: Model space", the layout still named), Find's Zoom to such a hit, which zooms the
+viewport, and -VIEW Save, which saves the viewport's own
 view of model space (a viewport 80 by 40 showing model space 60 high saves a model view 120 by 60), not a view of the
 paper. PLOT and the sheet's own commands still work on the layout. Ctrl+R goes on to the next viewport (`NextViewport`). MSPACE and PSPACE typed are one undo step
 each, named for the command, that U takes back to the viewport worked through before or the paper, as AutoCAD 2021's console

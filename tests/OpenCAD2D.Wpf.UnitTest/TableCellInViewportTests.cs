@@ -57,6 +57,21 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void ZoomToAFindOfModelSpace_ZoomsTheViewport_AndKeepsTheLayout()
+        {
+            MainViewModel model = Opened(out CadDocument document);
+            DxfViewport through = document.ActiveViewport;
+            DxfTable table = document.ModelSpace.Block.OfType<DxfTable>().Single();
+            double height = through.ViewHeight;
+
+            model.ZoomToObjects(new[] { table.Handle });
+
+            Assert.False(document.CurrentSpace.IsModel);
+            Assert.Same(document.ModelSpace, document.WorkingSpace);
+            Assert.NotEqual(height, document.ActiveViewport.ViewHeight);
+        }
+
+        [Fact]
         public void ADoubleClickInACellEditsItThroughTheViewport()
         {
             MainViewModel model = Opened(out _);

@@ -5,13 +5,15 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 **FIXED.** The `<style overrides>` row of the Dimension Style Manager: Modify opens the Override dialog, Delete takes the
-overrides away and Rename saves them to a new style, where the three buttons did nothing. STYLE Apply with Match orientation
+overrides away and Rename saves them to a new style, where the three buttons did nothing; the row's menu has AutoCAD's
+Save to current style. STYLE Apply with Match orientation
 keeps the style's annotative marks, and POLAR and OTRACK switched off stay off at the next start.
 
 **NEW.** Select object in the Field dialog opened from the MTEXT editor or a text edited in place lets an object be clicked
 in the drawing, where it could only take one selected before.
 
-**NEW.** Shift held while a command asks for a point turns ORTHO about for as long, as AutoCAD 2021's temporary override.
+**NEW.** Shift held while a command asks for a point turns ORTHO about for as long, as AutoCAD 2021's temporary override;
+TEMPOVERRIDES 0 switches it off.
 
 **NEW.** A `.dll`, a `.csproj` or a C# plugin folder dropped on the window is loaded as Load/Unload Applications loads it,
 with its question for a file outside the trusted folders, where it said "No association".
@@ -26,20 +28,23 @@ writes the View rows alone.
 
 **FIXED.** Through a viewport of a layout (MSPACE), QSELECT, Find and Replace in the current space, a click in a table
 cell, the Block Attribute Manager's count, STATUS and -VIEW Save read the paper instead of model space; -VIEW Save saved a
-paper view where AutoCAD saves the viewport's view of model space.
+paper view where AutoCAD saves the viewport's view of model space. Find's Zoom to a hit of model space zooms the viewport,
+where it switched to the Model tab.
 
 **FIXED.** A drawing edited while Install and Restart was still checking the downloaded setup is asked about again before the
 app leaves; Cancel keeps the app running.
 
 **FIXED.** Plot transparency applied to a layout or saved in a page setup was not written, so a saved drawing and PUBLISH plotted
-the sheet opaque. It is kept as AutoCAD keeps it, and read from drawings AutoCAD saved with it.
+the sheet opaque. It is kept as AutoCAD keeps it, and read from drawings AutoCAD saved with it; LAYOUT Copy and a layout
+taken from a template keep it too.
 
 **FIXED.** A plot upside down on a sheet whose margins differ put the plot off the printable area, cutting part of it.
 
 **FIXED.** After SAVEAS a Filename field (and `$(getvar,dwgname)`) still named the file before, in the drawing and in the new file;
 a copy (SAVE) and a WBLOCK now name their own file too.
 
-**FIXED.** A field in the words of a block definition was not worked out again on open, save, plot or regen.
+**FIXED.** A field in the words of a block definition was not worked out again on open, save, plot or regen; its inserts
+are drawn again, so that the screen and a plot have the new words.
 
 **FIXED.** In the Dimension Style Manager, Modify, Delete and Rename of the `<style overrides>` row did nothing. Modify opens the
 overrides in the Override dialog, Delete takes them away and Rename saves them to a new style, made current.

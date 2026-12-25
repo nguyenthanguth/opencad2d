@@ -101,6 +101,21 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ACopyOfALayout_AndOneTakenFromAnotherDrawing_KeepIt()
+        {
+            CadDocument document = Drawing("AC1032");
+            Apply(document, true);
+
+            EditingDrawings.Run(EditingDrawings.Session(document), "-LAYOUT", "Copy", Sheet(document).Name, "Copied");
+            DxfLayout copy = document.Database.Layouts.Single(l => l.LayoutName == "Copied");
+            Assert.EndsWith("1071=1", Stored(copy));
+
+            var other = new DxfDatabase("AC1032");
+            CadCommands.ImportLayout(other, document.Database, copy, "Taken");
+            Assert.EndsWith("1071=1", Stored(other.Layouts.Single(l => l.LayoutName == "Taken")));
+        }
+
+        [Fact]
         public void SettingAPageSetupWithoutIt_TakesItOffTheLayout()
         {
             CadDocument document = Drawing("AC1032");

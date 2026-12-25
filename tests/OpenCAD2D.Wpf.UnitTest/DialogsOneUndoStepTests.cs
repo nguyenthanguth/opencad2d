@@ -411,8 +411,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(manager.Styles[at + 1].IsOverrides);
             manager.SelectedStyle = manager.Styles[at + 1];
             Assert.Contains("DIMTXT 7", manager.Description);
-            Assert.Null(manager.CreateModify());
-            Assert.False(manager.Delete());
+            // Modify of the row opens the Override dialog, as AutoCAD's does.
+            Assert.Equal(DimStyleEditMode.Override, manager.CreateModify().Mode);
 
             // Another style made current says so first; Cancel keeps the overrides, OK discards them.
             Assert.True(CadDimStyleEditor.Add(document, "OC_25", current, null).Succeeded);
