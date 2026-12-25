@@ -46,7 +46,7 @@ jobs:
           # Nobody is at a hosted runner's desk, so the test that writes the real clipboard runs here (it is skipped elsewhere).
           $env:OPENCAD2D_CLIPBOARD_TEST = '1'
           $failed = @()
-          foreach ($suite in 'UnitTest', 'Wpf.UnitTest', 'Plugins.UnitTest', 'Remote.UnitTest', 'PyStubs.UnitTest', 'Mcp.UnitTest') {
+          foreach ($suite in 'UnitTest', 'Wpf.UnitTest', 'Viewer.UnitTest', 'Plugins.UnitTest', 'Remote.UnitTest', 'PyStubs.UnitTest', 'Mcp.UnitTest') {
             dotnet test "tests/OpenCAD2D.$suite/OpenCAD2D.$suite.csproj" -c Release --no-build --filter $filter
             if ($LASTEXITCODE -ne 0) { $failed += $suite }
           }

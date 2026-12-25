@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using GeometryHelper.UnitTest.Dxf;
 using Xunit;
 
 namespace OpenCAD2D.UnitTest
@@ -105,6 +106,35 @@ namespace OpenCAD2D.UnitTest
             foreach (Task<List<string>> asker in askers)
             {
                 Assert.Equal(CadTrueTypeFonts.Families, await asker);
+            }
+        }
+
+        [Fact]
+        public void FilesReadSeveralAtOnce_GiveEachFamilyTheFileOfItsShortestName_TiesByTheName()
+        {
+            using (var folder = new FontFolder())
+            {
+                // Eight families of 40 files each, the longest names first in the folder's order.
+                for (int family = 0; family < 8; family++)
+                {
+                    for (int i = 0; i < 40; i++)
+                    {
+                        folder.Write(
+                            "f" + family + new string('x', 40 - i) + ".ttf",
+                            TrueTypeFile.Font(TrueTypeFile.Letters(), "GH Scan " + family)
+                        );
+                    }
+
+                    folder.Write("b" + family + ".ttf", TrueTypeFile.Font(TrueTypeFile.Letters(), "GH Scan " + family));
+                    folder.Write("a" + family + ".ttf", TrueTypeFile.Font(TrueTypeFile.Letters(), "GH Scan " + family));
+                }
+
+                CadTrueTypeFonts.FontCatalog catalog = CadTrueTypeFonts.ScanFolders(new[] { folder.FullPath });
+
+                Assert.Equal(Enumerable.Range(0, 8).Select(f => "a" + f + ".ttf"), catalog.Files.Values.ToList());
+                Assert.All(Enumerable.Range(0, 8), f =>
+                    Assert.EndsWith("a" + f + ".ttf", catalog.PathOf("GH Scan " + f, false, false))
+                );
             }
         }
     }

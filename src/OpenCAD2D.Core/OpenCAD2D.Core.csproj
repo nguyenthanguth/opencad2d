@@ -50,5 +50,7 @@
         <InternalsVisibleTo Include="OpenCAD2D.Mcp" />
         <InternalsVisibleTo Include="OpenCAD2D.Rendering" />
         <InternalsVisibleTo Include="OpenCAD2D.Wpf.UnitTest" />
+        <InternalsVisibleTo Include="OpenCAD2D.Viewer" />
+        <InternalsVisibleTo Include="OpenCAD2D.Viewer.UnitTest" />
     </ItemGroup>
 </Project>
