@@ -35,6 +35,8 @@ namespace OpenCAD2D
                 "Confirmation prompts skipped, 0 to 5: 1 the current layer off, 2 block redefine and file replace (SAVEAS, SAVE, -WBLOCK), 3 linetype reload or overwrite, 4 named UCS, viewport or view replace, 5 dimension style redefine.",
             ["EXPLMODE"] =
                 "Whether EXPLODE and XPLODE explode non-uniformly or negatively scaled block references (1, default) or refuse them (0).",
+            ["QAFLAGS"] =
+                "Bit 1: EXPLODE called by a routine takes a whole selection and waits for Enter; without it, one object and no Enter.",
             ["CMDECHO"] =
                 "1 echoes the prompts and answers of a command a routine runs to the command line; 0 keeps it quiet.",
             ["CMDDIA"] = "1 opens a dialog where a command has one, 0 asks on the command line.",

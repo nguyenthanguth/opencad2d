@@ -2394,6 +2394,9 @@ namespace OpenCAD2D.Wpf
 
             string full = document.FileName;
 
+            // A type chosen for the drawing's own file is kept in this run: QSAVE asks no more about it.
+            document.FormatChosen |= fileType != null && copy == null;
+
             // A drawing closed while it was written (by work queued on the window's thread) is not listed again.
             if (file.Document == document && !string.Equals(old, full, StringComparison.OrdinalIgnoreCase))
             {
@@ -2523,7 +2526,7 @@ namespace OpenCAD2D.Wpf
             string offered =
                 isTemplate ? null
                 : document.NeedsSaveAs ? _settings.DefaultSaveFormat
-                : document.SaveTypeOfDxf(document.FileName);
+                : document.SaveTypeOffered(document.FileName);
             bool dwg =
                 isTemplate
                 || (

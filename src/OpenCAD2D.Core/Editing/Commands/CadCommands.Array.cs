@@ -1350,6 +1350,7 @@ namespace OpenCAD2D
                         // A dimension copied with what it is tied to is tied to the copy of it, as AutoCAD 2021 ties it.
                         CadDimAssociation.TieCopies(s, copies);
                         CadLeaderNotes.TieCopies(s, copies);
+                        CadFields.TieCopies(copies);
                         CadArrays.TieCopies(s, handles, copies, move);
                     }
                 }

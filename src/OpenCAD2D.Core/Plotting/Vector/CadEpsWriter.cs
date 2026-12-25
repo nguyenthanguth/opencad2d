@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using GeometryHelper;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
@@ -12,7 +13,8 @@ namespace OpenCAD2D
     /// <c>%%BoundingBox</c> the box rounded outwards. A line is its own <c>moveto</c>, <c>lineto</c> and <c>stroke</c> with its
     /// colour, its line weight in points and its dashes; a fill is its rings closed and filled by <c>eofill</c>, the even-odd
     /// rule; a text is set in one of the base 13 fonts (Helvetica, Times or Courier, in the look of its bold and italic) at its
-    /// height, angle, width factor and slant, aligned by <c>stringwidth</c>. Everything is clipped to the output box, and the items of
+    /// height, angle, width factor and slant, aligned by <c>stringwidth</c>; a text the base fonts cannot set is the outlines of its
+    /// face, each letter's defined once in the prolog and placed where it stands. Everything is clipped to the output box, and the items of
     /// a viewport of a layout to its frame or its outline as well, between a <c>gsave</c> and a <c>grestore</c> (<c>eoclip</c>). The file is
     /// 7-bit text with a line feed at the end of each line; a letter beyond ASCII is written as its octal code of Latin-1.
     /// </summary>
@@ -101,6 +103,18 @@ namespace OpenCAD2D
                 }
             }
 
+            // The outlines of the letters that are drawn, defined once each, in the order first met.
+            var glyphs = new Dictionary<(DxfTrueTypeFont, int), string>();
+            var settings = new Dictionary<CadVectorText, (DisplayText2, CadTextOutlines.Setting)>();
+
+            foreach (CadVectorItem item in picture.Items)
+            {
+                if (item is CadVectorText words && !settings.ContainsKey(words))
+                {
+                    DefineLetters(eps, words, glyphs, settings);
+                }
+            }
+
             eps.Append("%%EndProlog\n%%Page: 1 1\ngsave\n");
             eps.Append("newpath 0 0 m ")
                 .Append(N(width))
@@ -141,7 +155,15 @@ namespace OpenCAD2D
                         WriteFill(eps, fill, scale, offsetX, offsetY);
                         break;
                     case CadVectorText text:
-                        WriteText(eps, text, scale, offsetX, offsetY);
+                        if (settings.TryGetValue(text, out (DisplayText2 Line, CadTextOutlines.Setting Set) outlined))
+                        {
+                            WriteOutlines(eps, text, outlined.Line, outlined.Set, glyphs, scale, offsetX, offsetY);
+                        }
+                        else
+                        {
+                            WriteText(eps, text, scale, offsetX, offsetY);
+                        }
+
                         break;
                 }
             }
@@ -248,11 +270,6 @@ namespace OpenCAD2D
         {
             string words = BaseFontWords(text);
 
-            if (NeedsOutlines(words, text.Face) && WriteOutlines(eps, text, s, ox, oy))
-            {
-                return;
-            }
-
             // The letters are the base font's, not the face's, so its capital is what is the text's height.
             string font = FontOf(text.Face, text.Bold, text.Italic);
             double em = text.Height / CapitalOf(font) * s;
@@ -303,11 +320,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Draws a text as the filled outlines of its face, as AutoCAD 2021's PSOUT draws every text; false where the face's
-        /// file has none to read.
+        /// Sets a text the base fonts cannot set as the letters of its face, and defines in the prolog the outline of each letter
+        /// not met before, as <c>/g1</c>; nothing where the face's file has none to read, which leaves the text to a base font.
         /// </summary>
-        private static bool WriteOutlines(StringBuilder eps, CadVectorText text, double s, double ox, double oy)
+        private static void DefineLetters(
+            StringBuilder eps,
+            CadVectorText text,
+            Dictionary<(DxfTrueTypeFont, int), string> glyphs,
+            Dictionary<CadVectorText, (DisplayText2, CadTextOutlines.Setting)> settings
+        )
         {
+            if (!NeedsOutlines(BaseFontWords(text), text.Face))
+            {
+                return;
+            }
+
             var line = new DisplayText2(
                 text.Text,
                 text.X,
@@ -327,24 +354,87 @@ namespace OpenCAD2D
                 IsBold = text.Bold,
                 IsItalic = text.Italic,
             };
-            List<double[]> contours = CadTextOutlines.Contours(line);
+            CadTextOutlines.Setting setting = CadTextOutlines.Set(line);
 
-            if (contours == null)
+            if (setting == null)
             {
-                return false;
+                return;
             }
 
+            settings.Add(text, (line, setting));
+
+            foreach (CadTextOutlines.Letter letter in setting.Letters)
+            {
+                if (glyphs.ContainsKey((letter.Font, letter.Number)))
+                {
+                    continue;
+                }
+
+                if (glyphs.Count == 0)
+                {
+                    // A matrix and an outline: the outline is built through the matrix, the path kept when it is put back.
+                    eps.Append("/G{matrix currentmatrix 3 1 roll exch concat exec setmatrix}bind def\n");
+                }
+
+                string name = "g" + (glyphs.Count + 1).ToString(CultureInfo.InvariantCulture);
+                glyphs.Add((letter.Font, letter.Number), name);
+                eps.Append('/').Append(name).Append("{\n");
+
+                foreach (double[] ring in letter.Font.OutlineOf(letter.Number))
+                {
+                    WriteRing(eps, ring, 1.0, 0.0, 0.0);
+                }
+
+                eps.Append("}bind def\n");
+            }
+        }
+
+        /// <summary>
+        /// Draws a text as the filled outlines of its face, as AutoCAD 2021's PSOUT draws every text: each letter's definition
+        /// through the matrix that puts it in its place.
+        /// </summary>
+        private static void WriteOutlines(
+            StringBuilder eps,
+            CadVectorText text,
+            DisplayText2 line,
+            CadTextOutlines.Setting setting,
+            Dictionary<(DxfTrueTypeFont, int), string> glyphs,
+            double s,
+            double ox,
+            double oy
+        )
+        {
             // Non-zero, not even-odd: a TrueType glyph's contours may overlap, a mark on its letter.
             eps.Append(Rgb(text.Rgb)).Append(" C newpath\n");
 
-            foreach (double[] ring in contours)
+            foreach (CadTextOutlines.Letter letter in setting.Letters)
             {
-                WriteRing(eps, ring, s, ox, oy);
+                double[] m = setting.Matrix(line, letter);
+                eps.Append('[')
+                    .Append(Fine(m[0] * s))
+                    .Append(' ')
+                    .Append(Fine(m[1] * s))
+                    .Append(' ')
+                    .Append(Fine(m[2] * s))
+                    .Append(' ')
+                    .Append(Fine(m[3] * s))
+                    .Append(' ')
+                    .Append(N(m[4] * s + ox))
+                    .Append(' ')
+                    .Append(N(m[5] * s + oy))
+                    .Append("] /")
+                    .Append(glyphs[(letter.Font, letter.Number)])
+                    .Append(" load G\n");
             }
 
             eps.Append("fill\n");
-            return true;
         }
+
+        /// <summary>A part of a letter's matrix, to nine figures: it is multiplied by some thousand units of the font.</summary>
+        private static string Fine(double value) =>
+            value == 0.0
+                ? "0"
+                : value.ToString("0.##########E+0", CultureInfo.InvariantCulture).Replace("E+0", string.Empty);
 
         private static void WriteRing(StringBuilder eps, double[] ring, double s, double ox, double oy)
         {

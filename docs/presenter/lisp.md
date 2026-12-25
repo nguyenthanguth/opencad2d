@@ -723,6 +723,12 @@ waiting, the window starts: `Specify opposite corner:` is the user's to answer, 
 starts the window of the one point after it: `(command "_.SELECT" "_AU" "-3,-3" "12,8" "")` takes what the window holds, and
 a point that picks uses `AUto` up.
 
+**EXPLODE from a routine** asks `Select object:` and takes one answer, as AutoCAD 2021: an entity name, the list `entsel`
+gives, a point, `L`, `ALL` or `Group`; of a selection set it explodes the last member only, and an object that cannot be
+exploded is asked about again. `(command "_.EXPLODE" e)` is then finished, with no `""` after it. Typed, EXPLODE gathers
+objects until Enter. Set QAFLAGS to 1 for a routine to gather them too: `(setvar "QAFLAGS" 1)`, then
+`(command "_.EXPLODE" ss "")` explodes the whole set. The app keeps QAFLAGS for the next run, as AutoCAD keeps it.
+
 **PAUSE.** `(defun c:ghp () (command "LINE" '(0 40) pause pause "") (princ))` typed as `GHP` stops at `Specify next point or
 [Undo]:` for the user, who types `3,45`; LINE asks again, the user types `5,45`, and the routine goes on with `""`. Esc at a
 PAUSE cancels the command and gives the routine `Function cancelled`, which a routine that defines `*error*` sees like any

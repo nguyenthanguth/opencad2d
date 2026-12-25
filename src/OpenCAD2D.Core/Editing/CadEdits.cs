@@ -221,6 +221,7 @@ namespace OpenCAD2D
                         CadViewportClips.TieCopies(s, copies, transform, how);
                         CadHatchAssociation.TieCopies(s, copies);
                         CadLeaderNotes.TieCopies(s, copies);
+                        CadFields.TieCopies(copies);
                         CadArrays.TieCopies(s, handles, copies, transform);
                         CadCommands.TieCopiedGroups(s, copies);
 

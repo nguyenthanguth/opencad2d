@@ -2177,18 +2177,46 @@ namespace OpenCAD2D
             return type == null ? null : CadExportJob.DxfVersionOfType(type) ?? "AC1032";
         }
 
+        // Set by the window where a type was chosen for a save of this run: AutoCAD 2018 DWG leaves SaveVersion null.
+        internal bool FormatChosen { get; set; }
+
         /// <summary>
-        /// The type of Options' "Save as" where Save As is to offer it for a drawing of this name: a DXF not saved as a version
-        /// in this run, as AutoCAD 2021 offers a DXF drawing "AutoCAD 2010" DWG with "Save as" at that; null for any other. A
-        /// drawing of R13 or R14, which is written as its own version only, is left with that.
+        /// The type of Options' "Save as" where a save by name is to offer it for a drawing of this name: a DXF not saved as a
+        /// version in this run, as AutoCAD 2021 offers a DXF drawing "AutoCAD 2010" DWG with "Save as" at that, and a DWG not so
+        /// saved where "Save as" holds a DXF type, which AutoCAD offers as src.dxf; null for any other. A drawing of R13 or R14,
+        /// which is written as its own version only, is left with that.
         /// </summary>
-        internal string SaveTypeOfDxf(string name) =>
-            SaveVersion == null
-            && name != null
-            && name.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase)
-            && string.CompareOrdinal(Database.Version, "AC1015") >= 0
-                ? DefaultSaveType?.Invoke()
-                : null;
+        internal string SaveTypeOffered(string name)
+        {
+            if (
+                SaveVersion != null
+                || FormatChosen
+                || name == null
+                || string.CompareOrdinal(Database.Version, "AC1015") < 0
+            )
+            {
+                return null;
+            }
+
+            string type = DefaultSaveType?.Invoke();
+            bool dxfName = name.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase);
+            bool dwgName = name.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase);
+            return dxfName || (dwgName && CadExportJob.DxfVersionOfType(type) != null) ? type : null;
+        }
+
+        /// <summary>
+        /// Whether QSAVE asks the format rather than write the drawing's file, as AutoCAD 2021 does where the file is a DXF and
+        /// "Save as" holds a DWG type, or a DWG and it holds a DXF type, and no version was chosen for a save in this run.
+        /// </summary>
+        internal bool AsksSaveFormat
+        {
+            get
+            {
+                string type = HasFile && !NeedsSaveAs ? SaveTypeOffered(FileName) : null;
+                return type != null
+                    && (CadExportJob.DwgVersionOfType(type) != null) != CadDrawingFile.IsDwgName(FileName);
+            }
+        }
 
         /// <summary>
         /// The version a save of the drawing as a DWG is written as where the name says none, as QSAVE and the version SAVEAS offers:

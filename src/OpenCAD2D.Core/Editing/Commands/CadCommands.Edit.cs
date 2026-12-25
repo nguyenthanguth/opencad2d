@@ -1196,10 +1196,19 @@ namespace OpenCAD2D
                 int foundMinserted = 0;
                 int foundXrefs = 0;
                 int foundNonUniform = 0;
-                yield return CadPrompt
-                    .ForSelection("Select objects")
+
+                // From (command), AutoCAD 2021 asks "Select object:" and is done with the first one taken, the last of a set given,
+                // unless QAFLAGS has bit 1.
+                bool one = c.Session.RunsForLisp && ((int)c.Remembered("qaflags", 0.0) & 1) == 0;
+                CadPrompt ask = CadPrompt
+                    .ForSelection(one ? "Select object" : "Select objects")
                     .FilteringFound(found =>
                     {
+                        if (one && found.Count > 1)
+                        {
+                            found = new List<string> { found[found.Count - 1] };
+                        }
+
                         rejected = 0;
                         foundMinserted = 0;
                         foundXrefs = 0;
@@ -1331,6 +1340,7 @@ namespace OpenCAD2D
                             );
                         }
                     });
+                yield return one ? ask.TakingOne() : ask;
 
                 IReadOnlyList<string> raw = c.Input.Handles ?? Array.Empty<string>();
                 chosen = c.Unlocked(raw);

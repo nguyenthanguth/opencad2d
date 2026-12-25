@@ -934,6 +934,7 @@ namespace OpenCAD2D
 
                 // What an application keeps in the extension dictionary is copied with the entity, as AutoCAD's COPY and MIRROR copy it.
                 added.KeepExtensionOf(entity);
+                CadFields.Copy(entity, added);
                 // Never at the original's note: the command ties it to the copy of the note where that is copied too.
                 (added as DxfLeader)?.PointToNone();
                 CopyBreaks(s.Document, entity, added, transform);

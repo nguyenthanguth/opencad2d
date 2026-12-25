@@ -223,15 +223,19 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
-        [Fact]
-        public void ADynamicBlockCarriedIntoADrawingOlderThanR2010_IsAStaticCopy()
+        // As AutoCAD 2021's INSERT: a drawing of R2000 to R2007 keeps the block dynamic.
+        [Theory]
+        [InlineData("AC1015")]
+        [InlineData("AC1018")]
+        [InlineData("AC1021")]
+        public void ADynamicBlockCarriedIntoADrawingOfR2000ToR2007_StaysDynamic(string version)
         {
             DxfDatabase source = DynamicBlockDrawings.Door(out _);
-            var target = new DxfDatabase("AC1015");
+            var target = new DxfDatabase(version);
 
             CadTableRecords.Add(target, source, None, None, new[] { "DOOR" }, None);
 
-            Assert.Null(CadDynamicBlocks.Describe(CadDocument.From(target, "t.dxf"), "DOOR"));
+            Assert.NotNull(CadDynamicBlocks.Describe(CadDocument.From(target, "t.dxf"), "DOOR"));
             Assert.Equal(4, target.BlockTable["DOOR"].Count(e => !e.IsErased));
         }
 

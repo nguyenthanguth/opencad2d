@@ -603,6 +603,23 @@ namespace OpenCAD2D
                 taken = taken.Where(e => wanted.Contains(e.Handle)).ToList();
             }
 
+            // A leader brings its note: a copy of the leader alone points to none, and saved back in its place would let go of it.
+            if (objects != null)
+            {
+                var notes = new HashSet<string>(
+                    taken.OfType<DxfLeader>().Select(l => l.AnnotationHandle).Where(h => h != null),
+                    StringComparer.OrdinalIgnoreCase
+                );
+                notes.ExceptWith(taken.Select(e => e.Handle));
+
+                if (notes.Count > 0)
+                {
+                    taken.AddRange(
+                        Candidates(last.Content, RefEditAttributeDefinitions).Where(e => notes.Contains(e.Handle))
+                    );
+                }
+            }
+
             // A framed text's border polyline is part of it and joins no working set.
             taken.RemoveAll(CadTextBorders.IsBorder);
 
@@ -1785,7 +1802,7 @@ namespace OpenCAD2D
                 try
                 {
                     copy.TransformBy(placing);
-                    (copy as DxfDimension)?.TransformDimAssoc(placing);
+                    CadBodies.MoveTie(copy, placing);
                 }
                 catch (Exception exception)
                     when (exception is ArgumentException
@@ -2068,7 +2085,7 @@ namespace OpenCAD2D
                         if (copy.IsResident)
                         {
                             copy.TransformBy(inverse);
-                            (copy as DxfDimension)?.TransformDimAssoc(inverse);
+                            CadBodies.MoveTie(copy, inverse);
                         }
                     }
 
@@ -2228,7 +2245,7 @@ namespace OpenCAD2D
                 {
                     DxfEntity round = rounds[i];
                     round.TransformBy(placing);
-                    (round as DxfDimension)?.TransformDimAssoc(placing);
+                    CadBodies.MoveTie(round, placing);
 
                     if (SameGroups(view, round, copies[matched[i].Value], places))
                     {
@@ -2246,7 +2263,7 @@ namespace OpenCAD2D
                 foreach (DxfEntity copy in copies.Where(copy => !kept.Contains(copy)))
                 {
                     copy.TransformBy(inverse);
-                    (copy as DxfDimension)?.TransformDimAssoc(inverse);
+                    CadBodies.MoveTie(copy, inverse);
                 }
 
                 List<int> anew = Enumerable.Range(0, copies.Count).Where(i => !kept.Contains(copies[i])).ToList();

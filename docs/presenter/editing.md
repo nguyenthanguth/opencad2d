@@ -314,7 +314,8 @@ corner of a box from a first corner (ZOOM Window, the windows of PLOT, EXPORT an
 and IMAGECLIP, MVIEW, a unit cell) draws the rectangle of the two corners, in the rubber band's pen, and no line from
 the first corner to the cursor. A prompt that draws a preview of its own (RECTANG, MTEXT, TABLE) draws that alone.
 
-MIRROR follows the drawing's MIRRTEXT, as AutoCAD 2021 does. At 0, AutoCAD's default, a TEXT, an MTEXT and the attributes
+EXPLODE of a mirrored INSERT leaves its TEXT readable, as AutoCAD 2021 does at MIRRTEXT 0, a TEXT on the left of its
+baseline too. MIRROR follows the drawing's MIRRTEXT, as AutoCAD 2021 does. At 0, AutoCAD's default, a TEXT, an MTEXT and the attributes
 of an INSERT stay readable: the box of their words is mirrored, and they read within the half of the circle they read in
 before. "ABC" 2.5 high turned 30 degrees at the origin, mirrored across the line y = 10, reads at 330 degrees from
 (-1.25, 17.835); turned 120 degrees and mirrored across an upright, it reads at 240. A text aligned between (0, 0) and
@@ -2738,7 +2739,10 @@ is written and drawn in about 50 ms.
 A table style keeps the true colours and book colours it has through every change that does not give another colour, and
 keeps the margins its kinds of rows have of their own unless the margins are changed. A cell's fill and borders take a true
 colour. A drawing of AutoCAD 2000 has no true colours: one typed or pasted there becomes the nearest colour of the index. A
-table copied by SCALE with Copy has its margins scaled, as SCALE scales them: margins of 3 are 6 at a factor of 2.
+table copied by SCALE with Copy has its margins scaled, as SCALE scales them: margins of 3 are 6 at a factor of 2. Rows and
+columns are sized by the margins each cell is drawn with, so a table style whose data rows have margins of their own (2.5 by
+4 under a title of 1 by 0.8) makes a data row of one line of 4.5 high 14, where the style's own margins would make 7.6. A row is raised for a word too long for its cell, broken
+between its letters, and not for words turned a quarter, which run up or down their cell.
 
 TABLEEXPORT (Export of a table's right-click menu) asks `Select a table:` (asked again, `Object selected is not a table.`,
 for any other object), then the file, by the window's Export Data dialog of Comma Delimited (*.csv) or, with FILEDIA 0 or
@@ -3024,7 +3028,8 @@ it was. LEADER and QLEADER are each one undo step.
 ERASE of a leader's note (its MTEXT, TOLERANCE or INSERT) leaves the leader pointing to nothing, in the same undo step,
 as AutoCAD 2021's ERASE does; a leader erased with its note is left as it was. OOPS brings the note back without the link,
 as in AutoCAD. A second `entdel` brings it back without the link too; AutoCAD keeps it only where both `entdel` calls stand
-in one LISP expression. A leader copied with its note (COPY, MIRROR, ROTATE and SCALE with Copy, ARRAY) points at the
+in one LISP expression. `entdel` twice of the leader itself brings it back pointing at the note that stands, with no second
+note, as AutoCAD 2021 does. A leader copied with its note (COPY, MIRROR, ROTATE and SCALE with Copy, ARRAY) points at the
 copy of the note, and one copied without it points to nothing, as AutoCAD's copies do. The pieces EXPLODE, BURST, FLATTEN,
 `-INSERT *` and NCOPY take out of a block point to nothing.
 
@@ -3714,7 +3719,8 @@ point picked reaches a block nested in the reference, Reference: A and Select ne
 Enter) stepping from A to A > B and round again; then Enter object selection method [All/Nested] <All>:. A block that
 holds attribute definitions then asks Display attribute definitions [Yes/No] <No>:, the answer kept by
 [CadDocument.RefEditAttributeDefinitions](xref:OpenCAD2D.CadDocument.RefEditAttributeDefinitions). All takes
-every object of the block; Nested asks Select nested objects or [All]: for points, one object a point (the one whose own
+every object of the block; a leader picked without its note brings the note into the working set, so that the link is
+kept when the edit is saved; Nested asks Select nested objects or [All]: for points, one object a point (the one whose own
 line lies nearest the point, within the pick aperture: a point in the middle of a circle or in the box of a slanting line but
 far from it reaches neither; a text, a hatch or a reference by its box), 1 found or 0 found each, and ** At least one object
 must be selected to edit a reference ** for none. A point that reaches no object is the first corner of a window, Specify
@@ -4470,7 +4476,10 @@ the ids of its two vertices, group 91, which the presenter gives a polyline that
 `ACDBASSOCVARIABLE`, the `ACDBASSOCVALUEDEPENDENCY` that reads (or writes, for reference constraints) it and the `ASSOCDIMDEPENDENCYBODY` on its DIMENSION. A polyline's
 joints are held by coincident constraints AutoCAD marks as its own. AutoCAD 2021 loaded the files written for lines, circles, arcs,
 a polyline segment and every constraint above in DXF and in DWG (AUDIT 0), each listed with its constraints and a status of
-well defined, and re-solved a parameter set to 20 as the presenter does; it drops a group whose constraints the geometry does not
+well defined, and re-solved a parameter set to 20 as the presenter does;
+a constraint of direction on an ellipse (horizontal, vertical, parallel, perpendicular, collinear) is written as AutoCAD 2021
+writes it, on a helper line along the major axis that two `AcHelpParameter` nodes hold to the ellipse, and one AutoCAD made on
+the minor axis leaves the space's constraints unread, as they are; it drops a group whose constraints the geometry does not
 meet to the last digits, so the solver brings every number to 1E-13 and puts back exactly what it did not move. A group the
 presenter does not work out (for instance a layout older than AutoCAD 2018's)
 is read as far as it goes and left untouched: nothing writes the space's constraints again.
@@ -5481,8 +5490,10 @@ and works in the Block Editor. A command that opens a dialog in AutoCAD asks on 
   an insert that is inside a block or a reference comes as an attribute definition of its tag, its value the default and the
   prompt; one of an insert of the space itself is not copied: `1 objects were invalid for COPY`. A table and a multiline are
   picked on their lines and copied whole. A table comes out of an insert at the image of its point, along the image of its
-  direction and never mirrored, its columns and rows scaled as the insert scales them, its words scaled only where the insert
-  scales alike (as `SCALE` and `EXPLODE` of a scaled insert scale a table's words). A PDF underlay is copied out of an external reference and not out of a block
+  direction and never mirrored, its columns and rows scaled as the insert scales them, its words scaled as its rows are and
+  its margins left as they are, a row its words no longer fit raised (out of an insert at 1 by 3 a title of 6 is 18; at a
+  fifth, a title row of margins 1.5 comes to 4.6). Out of a sheared insert it comes square, along the image of its
+  direction, its columns and rows as long as the images of the ways along and across them. A PDF underlay is copied out of an external reference and not out of a block
   (`No valid objects selected for NCOPY.`), as AutoCAD 2021 does. `Settings` chooses Insert or Bind, kept for the session: from a reference `ref`, the
   layer `XL` is `XL` with Insert and `ref$0$XL` with Bind, the dimension style `DS` then `ref$0$DS` and its arrowhead
   block `NB` `$0$NB`; a multileader style keeps its name. NCOPY takes no object of the space itself and no selection made
@@ -6649,7 +6660,10 @@ scale shows. Here the object is shown at 1:1, its default, and at 1:2:
 
 Contents, the text height, Upside down, Backward, Width factor, Obliquing and Style belong to a TEXT itself, not to one scale: after such a change
 the words of the current scale are held by their point again, and those of the other scales stay where they were. An
-annotative text is not made Aligned or Fit, as AutoCAD 2021 refuses it. Where a new Justify changes the way up (baseline,
+annotative text is not made Aligned or Fit (`vla-put-Alignment` leaves it as it is), and an Aligned or Fit text is not made
+annotative (CHPROP and Annotative Yes leave it plain, and TEXT draws one plain in an annotative style), as AutoCAD 2021
+has no annotative text of those two. With its Annotative mode on, -ATTDEF makes a definition asked to be Fit or Aligned a
+Left one, level at the first point, as AutoCAD 2021. Where a new Justify changes the way up (baseline,
 bottom, middle or top), which the text also keeps itself, each other scale is held by its own point (JUSTIFYTEXT leaves
 its words where they are), where AutoCAD 2021 moves some of them away.
 

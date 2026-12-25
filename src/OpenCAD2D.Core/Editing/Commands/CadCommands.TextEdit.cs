@@ -816,7 +816,7 @@ namespace OpenCAD2D
                 }
                 catch (InvalidOperationException exception)
                 {
-                    // A file older than R2004 has no background to give, but a DWG of R2000.
+                    // A file older than R2000 has no background to give.
                     GeometryHelperLog.Warn(
                         "CadCommands: the MTEXT editor's background mask was not written.",
                         exception
@@ -826,14 +826,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Takes out of an edit the mask of an MTEXT with none in a drawing that gives no new one, a DXF of R2000, and says so
-        /// in the words Properties refuses it with: the words and the box are written all the same.
+        /// Takes out of an edit the mask of an MTEXT with none in a drawing that gives no new one, a DXF older than R2000, and
+        /// says so in the words Properties refuses it with: the words and the box are written all the same.
         /// </summary>
         internal static void LeaveOutARefusedMask(CadCommandContext c, bool masked, CadInPlaceEdit edit)
         {
-            if (edit.NewMask?.UseMask == true && !masked && !c.Database.File.TakesTrueColours)
+            if (edit.NewMask?.UseMask == true && !masked && !c.Database.File.Supports(1015))
             {
-                c.Write("A DXF older than R2004 (AC1018) has no background of an MTEXT.");
+                c.Write("A DXF older than R2000 (AC1015) has no background of an MTEXT.");
                 edit.NewMask = null;
             }
         }

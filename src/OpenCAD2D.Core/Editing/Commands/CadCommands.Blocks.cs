@@ -635,7 +635,7 @@ namespace OpenCAD2D
                 copy.TransformBy(transformation);
 
                 // The points its association keeps move with it, as GeometryHelper's Insert moves them.
-                (copy as DxfDimension)?.TransformDimAssoc(transformation);
+                CadBodies.MoveTie(copy, transformation);
 
                 if (
                     copy is DxfDimension dimension
@@ -1068,6 +1068,12 @@ namespace OpenCAD2D
                 }
 
                 insert.AttributeCollection.AppendAttribute(attribute);
+
+                // The default taken as it is keeps the definition's field, as AutoCAD's INSERT does.
+                if (attribute.TextString == definition.TextString)
+                {
+                    CadFields.Copy(definition, attribute);
+                }
 
                 // The attribute starts where its value stands, not where the definition's tag does.
                 RealignMade(document, attribute);
@@ -4162,6 +4168,21 @@ namespace OpenCAD2D
             {
                 c.Write(limitation);
                 return;
+            }
+
+            // AutoCAD 2021 has no annotative text held by two points: with the Annotative mode on it makes an attribute
+            // definition asked to be Fit or Aligned a Left one, level at the first point.
+            if (
+                request.Annotative
+                && (
+                    request.Justification == DxfAttachmentPoint.BaseAlign
+                    || request.Justification == DxfAttachmentPoint.BaseFit
+                )
+            )
+            {
+                request.Justification = DxfAttachmentPoint.BaseLeft;
+                request.Second = null;
+                request.Rotation = 0.0;
             }
 
             // A text held by two points (Align, Fit) is turned as the baseline between them runs; any other by the angle given.

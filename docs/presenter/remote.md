@@ -340,7 +340,7 @@ request is refused in words that say so, where a read of one block at a time wit
 is carried whole in the request that names an INSERT of it, so a dynamic INSERT written back is still dynamic.
 
 A dynamic block given to `AddRecords` (or to `CadTableRecords.Add`, which a commit writes its blocks with) is written dynamic too: its
-parameters and actions, and the INSERTs placed after it, take a value as the block they were made as; into a drawing older than R2010 it
+parameters and actions, and the INSERTs placed after it, take a value as the block they were made as; into a drawing older than R2000 it
 is written as a static copy, as before.
 
 An INSERT read this way **goes back only into a drawing that has its block**. The block in the answer is a stub: put into a drawing
@@ -655,6 +655,8 @@ answer also includes its updated `document` entry so `Name`, `Path`, `IsActive` 
 `SAVEAS` right away.
 `drawing.IsReadOnly` says that the app has the drawing [open read-only](app.md#drawings-in-use-and-read-only-drawings),
 and `drawing.ReadOnlyReason` why; `Save()` of such a drawing is refused, and `SaveAs` to another file makes it writable.
+`drawing.ReadLosses` lists what of the file the app could not read, a sentence each, as its command line says it: saving
+over the file loses it. It is empty for a file read whole.
 
 ## Asking the user to pick
 

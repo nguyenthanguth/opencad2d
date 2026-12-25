@@ -152,7 +152,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gives the words the background mask the editor shows them on, drawn by the next <see cref="Update(CadMTextEditor, int, double, int, int)"/>;
-        /// the MTEXT's own where none is given. A file older than R2004 has no background, but a DWG of R2000, and keeps
+        /// the MTEXT's own where none is given. A file older than R2000 has no background, and keeps
         /// the words as they are.
         /// </summary>
         /// <param name="mask">The mask; null for the one the MTEXT has.</param>

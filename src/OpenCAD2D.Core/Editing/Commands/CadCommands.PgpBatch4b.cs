@@ -1125,7 +1125,9 @@ namespace OpenCAD2D
         /// "Save as" (<see cref="CadDocument.DwgVersionToSave"/>), else of AutoCAD 2018; any other as a DXF of the drawing's own
         /// version. A drawing that has a file keeps it: the file typed is a copy and the drawing is still known by its own name, so
         /// that the next QSAVE writes its own file, as AutoCAD 2021 does (DWGNAME stays); a drawing with no file is known by the
-        /// name afterwards, as after SAVEAS. The window's dialog does the same with the file and type chosen in it.
+        /// name afterwards, as after SAVEAS. The window's dialog does the same with the file and type chosen in it. Where Options'
+        /// "Save as" holds the other container and no version was chosen for a save in this run, the name offered has its
+        /// extension: src.dxf is offered src.dwg under a DWG type.
         /// </summary>
         private static IEnumerable<CadPrompt> Save(CadCommandContext c)
         {
@@ -1136,6 +1138,16 @@ namespace OpenCAD2D
 
             string offered = c.Document.FileName ?? c.Document.Title;
             bool wasDwg = CadDrawingFile.IsDwgName(offered);
+
+            // The name offered is of the container of Options' "Save as", which a name typed with no extension gets too.
+            string type = c.Document.SaveTypeOffered(offered);
+            bool offeredDwg = type == null ? wasDwg : CadExportJob.DwgVersionOfType(type) != null;
+
+            if (offeredDwg != wasDwg)
+            {
+                offered = Path.ChangeExtension(offered, offeredDwg ? ".dwg" : ".dxf");
+            }
+
             yield return CadPrompt.ForString("Save drawing as", offered);
             string file = Typed(c, offered).Trim('"');
 
@@ -1146,7 +1158,7 @@ namespace OpenCAD2D
 
             bool dxf =
                 file.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase)
-                || (!wasDwg && !file.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase));
+                || (!offeredDwg && !file.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase));
 
             if (!file.EndsWith(dxf ? ".dxf" : ".dwg", StringComparison.OrdinalIgnoreCase))
             {
@@ -1168,7 +1180,9 @@ namespace OpenCAD2D
             }
 
             string own = c.Document.SaveVersion ?? c.Document.Database.Version;
-            string version = dxf ? (wasDwg ? "AC1032" : DxfDefault(own)) : c.Document.DwgVersionToSave();
+            string version = dxf
+                ? CadExportJob.DxfVersionOfType(type) ?? (wasDwg ? "AC1032" : DxfDefault(own))
+                : c.Document.DwgVersionToSave();
 
             // A drawing with a file stays known by it: another name is a copy, as AutoCAD 2021 writes it.
             if (c.Document.HasFile && CadPaths.CompareFiles(c.Document.FileName, file) != CadFileComparison.Same)

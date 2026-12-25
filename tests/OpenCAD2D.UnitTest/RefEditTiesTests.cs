@@ -440,6 +440,31 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        [Theory]
+        [InlineData(2, false)]
+        [InlineData(0.5, false)]
+        [InlineData(2, true)]
+        public void ATableNothingEdited_HoldsNoMoreOfItsOwnThanItDid(double scale, bool ownMargin)
+        {
+            CadDocument document = Tabled(scale, scale, out DxfBlockTableRecord block, out string insert);
+
+            if (ownMargin)
+            {
+                // A table scaled where it stands holds its margins and the heights of its rows' words as its own.
+                block.OfType<DxfTable>().Single().TransformBy(GeoTransform3.Scaling(0.7, 0.7, 0.7));
+            }
+
+            DxfTableStyleOverride[] before = block.OfType<DxfTable>().Single().TableStyleOverrides();
+            double margin = block.OfType<DxfTable>().Single().VerticalCellMargin;
+
+            Assert.True(document.OpenRefEdit(new[] { insert }, null).Succeeded);
+            Run(Session(document), "REFCLOSE", "S");
+
+            DxfTable saved = Assert.Single(block.OfType<DxfTable>(), e => !e.IsErased);
+            Assert.Equal(before, saved.TableStyleOverrides());
+            Assert.Equal(margin, saved.VerticalCellMargin, 9);
+        }
+
         [Fact]
         public void ATableMadeInTheSession_HasInTheBlockTheHeightsThatLookAsItDid()
         {

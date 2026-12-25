@@ -295,10 +295,7 @@ namespace OpenCAD2D
                     );
                 }
 
-                string existingPlotStyle = layer
-                    .Groups.Where(g => g.TypeCode == 1 || g.TypeCode == 2)
-                    .Select(g => g.Value)
-                    .FirstOrDefault();
+                string existingPlotStyle = CadLayerStates.PlotStyleNamed(_database, layer.Groups);
                 string plotStyle =
                     !_database.PlotStyleMode && !string.IsNullOrEmpty(existingPlotStyle) ? existingPlotStyle
                     : !_database.PlotStyleMode

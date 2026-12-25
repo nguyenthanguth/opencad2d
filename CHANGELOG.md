@@ -56,6 +56,61 @@ d1 = Wide*8 the file has Wide. It had the value alone (d1 = 56).
 **FIXED.** CENTERMARK and CENTERLINE in a drawing of R2010 write their associative edges as AutoCAD 2021 reads them; a
 DXF saved with center marks in it was discarded on opening (`Premature end of object`). A drawing of R2010 saved with
 those edges, or with an array along an arc or an ellipse written by an older version, is put right when it is opened.
+**FIXED.** FLATTEN took apart a tilted block reference whose block holds a solid or another object an explode would lose,
+and so lost it; the reference is left as it is and said, as EXPLODE does.
+
+**FIXED.** A TEXT or attribute definition justified Aligned or Fit is no longer made annotative (CHPROP, the Properties
+palette, TEXT in an annotative style, vla-put-Alignment on an annotative one), as AutoCAD 2021 has no such object.
+-HATCHEDIT ANnotative now scales a hatch whose pattern is in no file.
+With its Annotative mode on, -ATTDEF makes a definition asked to be Fit or Aligned an annotative Left one, level at the
+first point, as AutoCAD 2021, where it made a plain Fit or Aligned one.
+
+**FIXED.** A layer state AutoCAD saved in a drawing of named plot styles, which holds each layer's style by its handle,
+restored and exported without the plot styles.
+
+**FIXED.** The MCP server's `edit_viewport` and `set_viewport_scale` left a viewport at the annotation scale of its old
+scale; it takes that of the new one.
+
+**FIXED.** The footer of the Dimension Style Manager counted a child style (`ISO-25$0`) as a
+style of its own.
+
+**FIXED.** `Associative = No` on a hatch that is not, and `Closed = No` on a spline that cannot be opened, left an undo
+step that changed nothing. A grip taken while a line of AutoLISP waited at `(_>` dropped the line without a word; it is
+cancelled, `*Cancel*` written.
+
+**FIXED.** EXPLODE of a mirrored INSERT wrote a TEXT held on the left of its baseline backwards.
+
+**FIXED.** COPY, MIRROR and ARRAY dropped the field of a text, an attribute definition or a block's attribute, and INSERT
+that of an attribute definition whose default was taken. A field of a copy that reads an object copied with it reads the
+copy of that object, as AutoCAD 2021: the label of a room copied with the room shows the copy's area.
+
+**FIXED.** A horizontal, vertical, parallel, perpendicular or collinear constraint on an ellipse was written on the ellipse
+itself, and AutoCAD 2021 then dropped every constraint of the DXF. It is written on the major axis, as AutoCAD writes it;
+one AutoCAD made on the minor axis is kept and not worked out.
+
+**FIXED.** REFEDIT of a leader picked without its note lost the leader's link to the note when the edit was saved.
+
+**FIXED.** `entdel` twice of a LEADER brought a second copy of its note; the leader is back on the note that stands. The
+frame polyline of a framed MTEXT in a drawing older than R2018 is no longer met by `entnext` and `entlast`, counted by
+data extraction or written by the JSON export.
+
+**CHANGED.** EXPLODE called by `command` takes one object, as AutoCAD 2021: `(command "_.EXPLODE" e)` needs no further
+Enter, and of a selection set the last member alone is exploded. **NEW.** The variable QAFLAGS; with 1, a routine's EXPLODE
+gathers objects until `""`, as before.
+
+**NEW.** The MCP server's `open_drawing` answers `notRead`, and a Remote drawing has `ReadLosses`: what of the file could
+not be read, which saving the drawing over it loses.
+
+**CHANGED.** PSOUT defines the outline of a letter once and places it where it stands: a drawing of thousands of
+Vietnamese texts gives an EPS of some megabytes, not a hundred.
+
+**FIXED.** A save of the settings keeps the keys a newer version wrote, a trusted folder written as one `%NAME%` that
+holds two folders stays written so, and a tenth damaged settings file replaces the oldest `.bad` copy, not the newest.
+
+**CHANGED.** A drawing whose file is of the other kind than Options' "Save as" (a DXF under a DWG type, the type a new
+installation holds, or a DWG under a DXF type) is saved by name as AutoCAD 2021 saves it: typed SAVE offers the name with
+that extension, SAVEAS offers that type for a DWG too, and QSAVE with FILEDIA 0 or from a script or a routine asks the
+format. Ctrl+S with FILEDIA 1 writes the drawing's own file as before.
 
 **NEW.** BCPARAMETER and -BCPARAMETER convert dimensional constraints into constraint parameters (`Select dimensional
 constraints to convert:`), with their names, values and one grip, and take the middle of an arc and the middle or the
@@ -76,6 +131,7 @@ user parameter no longer takes the name of an attribute of the block.
 
 **CHANGED.** After an edit in the Block Editor the block is solved by GeometryHelper's `SolveConstraints`, which replaces
 the copy of it the app held.
+
 **FIXED.** A user parameter changed in BEDIT (`-PARAMETERS Edit`, the Parameters Manager, LISP) or renamed moves what it
 drives and rewrites the constraint dimensions: a line of 56 given `wide=64` is 64 long and reads `64`. It stayed 56, and a
 block with no constraint parameter refused the change.
@@ -97,6 +153,25 @@ index colour.
 
 **FIXED.** A table copied by SCALE with Copy, or exploded out of a scaled path array, has its margins scaled as SCALE scales
 them: 3 by 2 is 6, it stayed 3.
+
+**FIXED.** A table's rows and columns are sized by the margins each cell is drawn with, so that a kind of row whose table
+style gives it margins of its own (data rows of 2.5 by 4 under a title of 1 by 0.8) is as high as AutoCAD 2021 draws it.
+
+**FIXED.** NCOPY of a table out of an insert scales its words as its rows are scaled and leaves its margins, as AutoCAD
+2021: out of an insert at 1 by 3 a title of 6 is 18, it stayed 6. A row its words no longer fit is raised.
+
+**FIXED.** A word too long for its cell, broken between its letters, raises its row as AutoCAD 2021 does (40 M's 4.5 high
+in a column of 30 with margins of 1.5 make a row of 60, it stayed 9), and words turned a quarter in their cell no longer
+raise it when the table is edited. The editor of a cell is as wide as the cell less the cell's own margins.
+
+**FIXED.** With the GeometryHelper of this release, more of what AutoCAD 2021 does is done:
+
+- INSERT of a file with `*` keeps the drawing's value of a user variable of the same name and brings the other value under
+  a name of its own (`wide` as `wide1`), with no message, as AutoCAD.
+- A dynamic block brought into a drawing of AutoCAD 2000 to 2007 stays dynamic, where it came as a static copy.
+- A leader tied to an object stays tied to it when the two are pasted from the clipboard, at the new place, or made into a
+  block or written by WBLOCK.
+- 2D constraints on ellipses are kept in a DWG.
 
 **FIXED.** A table that nothing was edited in comes back from REFEDIT of a scaled reference with the text heights it took
 from its style, not with heights of its own.
@@ -169,7 +244,7 @@ read from a drawing older than R2010) and a table's block reference groups, as A
 **FIXED.** REFEDIT of a block keeps its associative arrays, dimensions and hatches tied while it is edited and after it is saved: an array in the working set was a plain block reference, and a dimension or hatch of the block was left tied to nothing by a save.
 
 **FIXED.** In a drawing opened from a DXF of AutoCAD 2000, the mask behind an MTEXT is set off in Properties, and MATCHPROP
-changes or takes it off too. That drawing gives a text without a mask no new one: Properties, TEXTEDIT and MTEXT say so.
+changes or takes it off too, and gives a text without one a new one, as Properties, TEXTEDIT and MTEXT do.
 A layout of a template or of another drawing, with a layer's colour, transparency or plot style set for a viewport, is now
 copied into a drawing that cannot keep it: the colour as the nearest of the index, the transparency (none in AutoCAD 2000)
 and the plot style (none in a drawing plotted by colour) left out.
