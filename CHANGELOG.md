@@ -19,6 +19,9 @@ builds the display again (17 ms for 80). A selection over PROPOBJLIMIT is no lon
 are read several at once. With 2 447 of them the list takes 0.12 s on .NET Framework 4.8 where it took 0.34, and the first
 `GetDisplay` of a drawing of 11 500 lines with a Korean title block 0.28 s where it took 0.52. The families and files found
 are the same. A program that shows drawings can read them ahead with `CadTrueTypeFonts.WarmUp()`.
+**FIXED.** Inherit Properties from an annotative hatch whose pattern is in no file, in a drawing AutoCAD saved at another
+annotation scale than the hatch was made at: the lines are taken at the scale they are of. Lines 5 apart, made at 1:50 and
+saved at 1:7, came 35 apart in a new hatch at 1:50 and now come 250 apart.
 
 **FIXED.** PICKDRAG, as AutoCAD 2021: with 2 and the lasso off (PICKAUTO's 4) a box dragged is made as the button is let go
 and no longer stays open; with 1 a click on nothing no longer starts a box. PICKAUTO's 2 lets a box or a lasso start on an
@@ -110,8 +113,18 @@ overrides in the Override dialog, Delete takes them away and Rename saves them t
 
 **FIXED.** Polar tracking or object snap tracking switched off with no command run afterwards came back on at the next start.
 **CHANGED.** A dimension or a LEADER moved, mirrored or turned without its objects stays tied only where its points still
-lie on them, as AutoCAD 2021: a LEADER moved 50 away from its line is untied, one turned about its arrow stays tied, and
-UNDO brings the tie back. A dimension copied without its objects is tied to nothing.
+lie on them, as AutoCAD 2021: a LEADER moved 50 away from its line is untied with `Dimension disassociated.`, one turned
+about its arrow stays tied, and UNDO brings the tie back. A dimension copied without its objects is tied to nothing.
+
+**FIXED.** The arrow of a LEADER tied to an object goes with it: a line moved 20 up takes the arrow 20 up, the other
+vertices where they were, as AutoCAD 2021.
+
+**FIXED.** EXPLODE and `-INSERT *` keep the dimensions and leaders of a block tied, as AutoCAD 2021: to the pieces of the
+block's objects and to the objects of the space their points lie on.
+
+**CHANGED.** A SOLID or gradient hatch whose boundary is opened so that no loop is closed loses its association and stays
+as it was, as AutoCAD 2021; a pattern hatch chosen by Select objects now stays associative when its polyline is opened by
+PEDIT Open, BREAK or Closed set to No, its loop flagged not closed.
 
 **FIXED.** A table's words raise its rows as AutoCAD 2021 lays them out also where OpenCAD2D did not measure them: 40 M's
 in a column of 30 of a style of width factor 0.8 make a row of 9 into 52.5, and tabs and \H codes at an oblique angle
@@ -126,7 +139,7 @@ row of the kind: a DXF drew them on the first such row only.
 arrays kept when the block is inserted, and a value is set on a mirrored INSERT with its words readable.
 
 **FIXED.** REFCLOSE that saves into a reference of R12 keeps each polyline vertex's layer with the vertex after REVERSE or a
-vertex edit, and says `The draw order is not saved: a drawing of R12 keeps none.` where DRAWORDER changed it.
+vertex edit (two vertices on one point of a polyline reversed too), and says `The draw order is not saved: a drawing of R12 keeps none.` where DRAWORDER changed it.
 
 **FIXED.** REGION and 3DSOLID objects have extents: FLATTEN puts an INSERT of a flat solid flat as a whole.
 

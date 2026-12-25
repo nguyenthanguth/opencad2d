@@ -155,6 +155,7 @@ namespace OpenCAD2D.Wpf
         {
             "DATE",
             "CDATE",
+            "MILLISECS",
             "TDINDWG",
             "TDUSRTIMER",
             "VIEWCTR",

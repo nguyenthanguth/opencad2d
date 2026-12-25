@@ -12,8 +12,8 @@ namespace OpenCAD2D
     /// Keeps associative hatches (<c>HPASSOC = 1</c>) in sync with edits to their boundary objects: updates selected
     /// multi-object loops even when opened (flagging <see cref="DxfHatchLoopTypes.NotClosed"/> and clearing it when re-closed,
     /// matching AutoCAD 2021), and drops associativity with <c>Hatch boundary associativity removed.</c> when an outer boundary
-    /// is erased, a picked (derived/polyline) multi-object outer boundary opens, or the hatch itself is transformed without all
-    /// of its boundaries.
+    /// is erased, a picked (derived/polyline) multi-object outer boundary opens, a SOLID or gradient fill is left with no loop
+    /// closed, or the hatch itself is transformed without all of its boundaries.
     /// </summary>
     internal static class CadHatchAssociation
     {
@@ -381,9 +381,6 @@ namespace OpenCAD2D
             // What STRETCH moved whole: a hatch among them follows the boundaries the same STRETCH changed.
             var movedByStretch = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            // The boundaries a row of Properties opened or closed (Closed).
-            var closedByRow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
             foreach (IReadOnlyList<CadEditRecord> records in new[] { planned, made })
             {
                 for (int r = 0; r < records.Count; r++)
@@ -398,11 +395,6 @@ namespace OpenCAD2D
                     if (record.MovedByStretch)
                     {
                         movedByStretch.Add(record.Handle);
-                    }
-
-                    if (record.Property == "Closed")
-                    {
-                        closedByRow.Add(record.Handle);
                     }
 
                     switch (record.Kind)
@@ -495,7 +487,6 @@ namespace OpenCAD2D
                         reshaped,
                         erased,
                         geoPropChanged,
-                        closedByRow,
                         closedPolylinesBefore,
                         rewritten,
                         movedByStretch.Contains(hatch.Handle)
@@ -565,7 +556,6 @@ namespace OpenCAD2D
             HashSet<string> reshaped,
             HashSet<string> erased,
             HashSet<string> geoPropChanged,
-            HashSet<string> closedByRow,
             HashSet<string> closedPolylinesBefore,
             HashSet<string> rewritten,
             bool movedByStretch
@@ -944,10 +934,6 @@ namespace OpenCAD2D
                     return FollowResult.Disassociated;
                 }
 
-                // Closed set to No in Properties leaves a hatch made from the objects themselves associative, its loop open, as
-                // AutoCAD 2021 does; one made from a picked point, whose loop is a polyline, it disassociates.
-                bool openedByRow = !isPickedLoop && sourceHandles.Any(closedByRow.Contains);
-
                 CadBoundaryLoop rebuilt = RebuildLoop(
                     document,
                     space,
@@ -961,7 +947,9 @@ namespace OpenCAD2D
                     closedPolylinesBefore
                 );
 
-                if (rebuilt == null && openedByRow && AllOpenBoundaryCurves(liveEntities))
+                // A boundary opened under a hatch made from the objects themselves leaves its loop open and the hatch
+                // associative, as AutoCAD 2021 does (a SOLID fill with no loop closed is another matter, below).
+                if (rebuilt == null && !isPickedLoop && AllOpenBoundaryCurves(liveEntities))
                 {
                     DxfHatchLoop opened = BuildOpenEdgeLoop(
                         hatch,
@@ -982,43 +970,12 @@ namespace OpenCAD2D
 
                 if (rebuilt == null)
                 {
-                    if (!isExternal)
+                    // Picked island opened (multi-object or closed polyline opened, AutoCAD 2021 D1/I1): drop the island
+                    // loop and keep the outer hatch associative.
+                    if (!isExternal && isPickedLoop)
                     {
-                        // Select-objects closed-polyline island opened (AutoCAD 2021 r1 I2): keep as NotClosed (48)
-                        // with its N-1 open edges instead of dropping or disassociating.
-                        if (!isPickedLoop && AllOpenBoundaryCurves(liveEntities))
-                        {
-                            DxfHatchLoop openIsland = BuildOpenEdgeLoop(
-                                hatch,
-                                liveEntities,
-                                flags | DxfHatchLoopTypes.NotClosed,
-                                tolerance
-                            );
-
-                            if (openIsland != null)
-                            {
-                                anyLoopChanged = true;
-                                rebuiltEntries.Add(
-                                    new RebuiltLoop(
-                                        openIsland,
-                                        null,
-                                        liveEntities,
-                                        isExternal,
-                                        commonTransform,
-                                        oldShape
-                                    )
-                                );
-                                continue;
-                            }
-                        }
-
-                        if (isPickedLoop)
-                        {
-                            // Picked island opened (multi-object or closed polyline opened, AutoCAD 2021 D1/I1):
-                            // drop the island loop and keep the outer hatch associative.
-                            anyLoopChanged = true;
-                            continue;
-                        }
+                        anyLoopChanged = true;
+                        continue;
                     }
 
                     hatch.Associative = false;
@@ -1038,6 +995,14 @@ namespace OpenCAD2D
             if (
                 rebuiltEntries.Count == 0
                 || (reread.Count > 0 && rebuiltEntries.TrueForAll(e => e.Kept != null && IsNotClosed(e.Kept)))
+                // A SOLID or gradient fill that no loop closes any more: AutoCAD 2021 takes its association away and leaves
+                // the hatch as it was (PEDIT Open, BREAK, LENGTHEN, entmod and Closed = No on a square's polyline, with
+                // CONSTRAINTINFER 0 and 1); beside another square still closed it stays associative.
+                || (
+                    anyLoopChanged
+                    && (hatch.IsSolidFill || hatch.IsGradient)
+                    && rebuiltEntries.TrueForAll(e => e.Rebuilt?.IsOpen ?? IsNotClosed(e.Kept))
+                )
             )
             {
                 hatch.Associative = false;
@@ -1954,8 +1919,8 @@ namespace OpenCAD2D
                         (single is DxfPolyline polyline && polyline.Closed)
                         || (single is DxfPolyline2d polyline2d && polyline2d.Closed);
 
-                    // Drop associativity only when a polyline's Closed flag goes from set to clear (e.g. entmod 70 = 0
-                    // or PEDIT Open), keeping hatches on unclosed polylines whose ends merely met associative (AutoCAD 2021).
+                    // A polyline's Closed flag gone from set to clear (entmod 70 = 0, PEDIT Open) leaves no loop to read,
+                    // not one a polyline left open whose ends merely met bounds (AutoCAD 2021).
                     if (loop.IsOpen && wasClosedFlag && !isClosedFlag)
                     {
                         return null;

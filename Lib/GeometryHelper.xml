@@ -54510,7 +54510,7 @@
             <exception cref="T:System.ArgumentException">Thrown when the value is neither null, a finite <see cref="T:System.Double"/> nor a
             <see cref="T:System.String"/> of one line.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.Read(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.String,System.String,System.String,GeometryHelper.Dxf.DxfBlockParameterValueSet,GeometryHelper.Dxf.DxfAttributeDefinition,System.Collections.Generic.IReadOnlyList{System.String},System.Object,System.Boolean,System.Boolean,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.Read(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.String,System.String,System.String,GeometryHelper.Dxf.DxfBlockParameterValueSet,GeometryHelper.Dxf.DxfAttributeDefinition,System.Collections.Generic.IReadOnlyList{System.String},System.Object,System.Boolean,System.Boolean,System.Boolean,System.Boolean)">
             <summary>A column as a table holds it, read from a drawing.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.IsText">
@@ -54533,12 +54533,12 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.UserParameter(GeometryHelper.Dxf.DxfBlockUserParameter)">
             <summary>
             Makes the column of a user parameter, its connection UserVariable as AutoCAD writes it: each row gives a number in the
-            block's units, or a text.
+            block's units, or a text; of an angle, the angle in radians, as AutoCAD 2021 sets 90 degrees by a cell of 1.5708.
             </summary>
-            <param name="parameter">One of <see cref="P:GeometryHelper.Dxf.DxfBlockTableRecord.UserParameters"/>, not of an angle.</param>
+            <param name="parameter">One of <see cref="P:GeometryHelper.Dxf.DxfBlockTableRecord.UserParameters"/>.</param>
             <returns>The column.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the parameter is null.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when the parameter is worked out from an expression, holds an angle, or has
+            <exception cref="T:System.ArgumentException">Thrown when the parameter is worked out from an expression or has
             no node in the block's evaluation graph.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockPropertiesTableColumn.Distance(GeometryHelper.Dxf.DxfBlockLinearParameter)">
@@ -55394,7 +55394,7 @@
             parameter takes the constraint's name, description and value or expression, and the DIMENSION that drew it goes.
             The geometry stays. INSERTs then have a property of the name. A horizontal, vertical or aligned constraint between
             two points, one from a point to a line or between two lines, which becomes an aligned parameter square to the line,
-            an angle, a radius and a diameter are converted.
+            an angle, a radius and a diameter are converted. An angle set since its DIMENSION was drawn is taken from the lines.
             </summary>
             <param name="name">The constraint's name, as <c>d1</c>.</param>
             <param name="grips">The grips the parameter is shown with: 0, 1 or 2.</param>
@@ -56613,7 +56613,7 @@
             </para>
             <para>
             A locked attribute definition whose words the drawing's <see cref="P:GeometryHelper.Dxf.DxfDatabase.FontSearchPath"/> measures is flipped
-            as AutoCAD 2021 flips it where the reflection line is square to its baseline, kept readable, upright and turned as before,
+            as AutoCAD 2021 flips it, kept readable: across a line square to its baseline upright and turned as before,
             its INSERTs' ATTRIBs moved with it (check F1b):
             one aligned right, aligned or fitted on its baseline so that its first point is its second mirrored; one held by the
             middle of its words so that its second point is mirrored; any other so that the box of its ink is mirrored, "L1" of
@@ -57996,6 +57996,9 @@
             in, as for a drawing AutoCAD wrote. A file read and not changed is made whole only where AutoCAD would crash on it
             or discard it. The drawing itself is not changed. Made once until the next change.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CopyToWrite">
+            <summary>A copy of the drawing as it is saved, for a writer to change on the way out.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.ForDwg">
             <summary>
@@ -66150,8 +66153,8 @@
             <exception cref="T:System.ArgumentNullException">Thrown when the colour set is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the colour set is BYLAYER, BYBLOCK or another a layer does not take.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the layer or the viewport is erased or in no file, they are of two
-            files, the file is older than R2000 (AC1015), or a true colour is set in one older than R2004 (AC1018) that is no drawing
-            of R2000 opened from a DWG, which takes it as AutoCAD 2021 does and saves it in every version.</exception>
+            files, or the file is older than R2000 (AC1015). A drawing of R2000 takes a true colour here, though its layers take
+            none: AutoCAD 2021 keeps the override in the XRECORD of a DXF of 2000 too (420 of -1039480802 for 10, 200, 30).</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfLayerViewportProperties.IsLinetypeOverridden">
             <summary>Gets whether the layer's linetype is overridden in the viewport, as AutoCAD's <c>IsLinetypeOverridden</c>.</summary>
@@ -66185,7 +66188,8 @@
             <value>Set, an alpha: the 50 per cent of AutoCAD's dialog, <c>new DxfTransparency(127)</c>, is written as 440 of 33554559.</value>
             <exception cref="T:System.ArgumentException">Thrown when the transparency set is by layer, by block or an error value.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the layer or the viewport is erased or in no file, they are of two
-            files, or the file is older than R2004 (AC1018), which has no transparency.</exception>
+            files, or the file is older than R2000 (AC1015). A drawing of R2000 takes one here, though it has no transparency
+            elsewhere: AutoCAD 2021 keeps the override in a DXF of 2000.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfLayerViewportProperties.IsPlotStyleOverridden">
             <summary>Gets whether the layer's plot style is overridden in the viewport, as AutoCAD's <c>IsPlotStyleOverridden</c>.</summary>
@@ -66230,8 +66234,8 @@
         <member name="M:GeometryHelper.Dxf.DxfLayerViewportProperties.Raw(System.String,System.Int32)">
             <summary>The text of the override of the viewport in an XRECORD of the layer's; null where it has none.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfLayerViewportProperties.Writable(System.Int32,System.String)">
-            <summary>The file an override is written into, checked: the layer and the viewport in it, not erased, of a version that has the property.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfLayerViewportProperties.Writable">
+            <summary>The file an override is written into, checked: the layer and the viewport in it, not erased, of R2000 or later, which has the overrides.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfLayerViewportProperties.Write(System.String,System.String,System.Int32,System.String)">
             <summary>
@@ -73562,6 +73566,13 @@
             INSERT has an ATTRIB of change apart.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnFlip(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfAttributeReference,GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            What a flip turned on or off gives an ATTRIB of an INSERT by its own words, as AutoCAD 2021 keeps it readable
+            (check df4 and G6): "ABCDABCDAB" of a definition "ABCD" mirrored about its own ink. Null where the flip did not
+            change, the line moved while flipped, or the library does not say where the ATTRIB stands.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Holds(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,System.String)">
             <summary>Whether an action works on an entity of the block: among its entities, or, of a stretch, among those it holds.</summary>
         </member>
@@ -73791,6 +73802,12 @@
             (<see cref="M:GeometryHelper.Dxf.DxfDBText.Readable(GeometryHelper.Geometry.GeoTransform3)"/>); refused where the drawing's fonts do not measure it or the flip does not mirror
             it across its baseline.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Kept(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfAttributeDefinition)">
+            <summary>The move, or the turn and move, a flip at the values given gives an attribute definition of the block; none where it is not flipped.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Turns(GeometryHelper.Geometry.GeoTransform3)">
+            <summary>Whether a transformation turns what it moves.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.PivotNow(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Boolean)">
             <summary>
@@ -75856,6 +75873,12 @@
             be read.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Along(GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoVector3)">
+            <summary>
+            The arrow of a grip as the parameter stands: that the grip keeps lies along the parameter of the block's own, so
+            that a parameter mirrored by a flip, or turned, takes it along, the same way or the other as before.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.OnePointGrip(GeometryHelper.Dxf.DxfDynamicBlockGripType,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},GeometryHelper.Dxf.DxfItem,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockReferenceProperty},GeometryHelper.Geometry.GeoTransform3)">
             <summary>
             The grip of a parameter of one point: moved by the change of the position, the first point the INSERT saved of the
@@ -76263,6 +76286,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.BesideUnread">
             <summary>Counts an associative array left without its association for records of a DWG that are not read.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.ColoursReduced">
+            <summary>Notes that the drawing copied is taken as this one's version holds its colours.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.CopyLosses.Constraints(System.Int32)">
             <summary>Counts groups of 2D constraints left out of the copy.</summary>
@@ -76941,6 +76967,12 @@
             </summary>
             <exception cref="T:System.ArgumentException">Thrown where this file's version cannot hold the entity's type or look, or its
             linetype is not in this file's linetype table.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.LoweredFrom">
+            <summary>
+            The version of the drawing this file was converted from to be copied (InColoursOfThis), which the converter's
+            records keep the dimension style overrides of; nought for any other file.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Write(GeometryHelper.Dxf.DxfSpace,GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfFile,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Rec},GeometryHelper.Dxf.DxfFile,System.Boolean,System.Boolean)">
             <summary>
@@ -78908,6 +78940,12 @@
             R12, read as hexadecimal; false where it has none.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.GiveHandle(GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            Gives an entity whose record has no handle a new one, after the record's name, as AutoCAD 2021 gives one on opening
+            such a file: what lists entities by handle, as a draw order table does, can list it then.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.NewHandle">
             <summary>
             A new handle, in hexadecimal: the next above every handle of the file as it was read and above <c>$HANDSEED</c>
@@ -79497,6 +79535,20 @@
             <summary>
             The handles of the <c>DICTIONARY</c> records in the OBJECTS section that contain an <c>ACAD_MLATT</c> entry
             (multiline attribute round-trip from R2000 to R2013); empty on drawings that hold none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.HoldsColoursOfR2004">
+            <summary>
+            Whether what a copy takes of this drawing has what came with R2004: a true colour, colour book or transparency of
+            an entity (420, 430, 440), of a table's cells or of a multiline style, or a gradient fill (450 of 1). Read without
+            making an item of any record. Kept while the file is not changed: a copy of one line out of 100,000 asked anew took
+            21 ms each time.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.HoldsTextsAtEqualPoints">
+            <summary>
+            Whether a TEXT, ATTRIB or ATTDEF justified about a second point (not fitted or aligned) gives one point for both, as
+            some programs write a DXF. AutoCAD 2021 works the first out on opening the DXF and takes it as it stands from a DWG.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.HasGradient">
@@ -84625,6 +84677,9 @@
             holds, and the size of the graphics of a proxy (92, 160 from R2010) in the group the version has.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.NeedsIndex(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Int32)">
+            <summary>Whether the subclass a group of a record stands in gives no index of a colour (62).</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.TrimOwnGroups(System.String,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},GeometryHelper.Dxf.DxfFile)">
             <summary>
             Trims the own-part groups of a single entity to those supported by <paramref name="targetFile"/>'s DXF version,
@@ -86975,7 +87030,8 @@
             Gets the box the block's placed shapes fill, as <see cref="P:GeometryHelper.Dxf.DxfEntity.GeometricExtents"/> gives it, with any
             <see cref="T:GeometryHelper.Dxf.DxfDBPoint"/> inside the block (or a nested block) boxed by the drawing's <see cref="P:GeometryHelper.Dxf.DxfDatabase.Pdmode"/>
             and <see cref="P:GeometryHelper.Dxf.DxfDatabase.Pdsize"/> transformed by the INSERT (as AutoCAD 2021 boxes one: scaled by the INSERT when
-            <c>$PDSIZE &gt; 0</c>, empty when <c>$PDMODE</c> is 1 outside layer Defpoints).
+            <c>$PDSIZE &gt; 0</c>, empty when <c>$PDMODE</c> is 1 outside layer Defpoints). A REGION, 3DSOLID, BODY or surface of
+            the block counts by the box of its faces where the INSERT puts it, turned, mirrored or scaled unevenly.
             </summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the INSERT places no shape with extents.</exception>
         </member>
@@ -87355,6 +87411,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.CellShifts(System.Boolean)">
             <summary>The translation of each cell the INSERT places its block in: zero for an INSERT, each row and column for a MINSERT.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.CornerShifts(System.Boolean)">
+            <summary>The shifts of the cells that bound all of them: those of <see cref="M:GeometryHelper.Dxf.DxfBlockReference.CellShifts(System.Boolean)"/>, of a MINSERT its corners.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.Millimetres(System.Int32)">
             <summary>The millimetres in a unit of <c>$INSUNITS</c>, as the reader takes them; nought for none, or a number the DXF reference does not list.</summary>
@@ -89533,15 +89592,21 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.Readable(GeometryHelper.Geometry.GeoTransform3)">
             <summary>
-            How far a mirror across a line that crosses the text's baseline square moves the text where it keeps it readable, as
-            a flip of AutoCAD 2021 keeps an attribute definition (check F1b), the text upright and turned as before: one aligned
-            right, aligned or fitted on its baseline (72 of 2, 3 and 5) so that its first point is the second mirrored, and its
-            second the first; one held by the middle of its words (72 of 4) so that its second point is mirrored; any other so
-            that the box of its ink is mirrored, "L1" of txt.shx 5 high at 20, inked 6.67 to the right of it, mirrored about
-            x = 45 standing at 63.33; of a TrueType font, the ink of its words without the spaces at either end, as if they were
-            not there (check F2), "L1 " and " L1" of Arial both as "L1". Null where its words are not measured
-            (<see cref="P:GeometryHelper.Dxf.DxfDBText.IsMeasured"/>), or the mirror does not reverse its baseline and keep its upright.
+            The move, or the turn and move, that a mirror gives the text where it keeps it readable, as a flip of AutoCAD 2021
+            keeps an attribute definition (check F1b and G6). Across a line square to the baseline the text is moved and turned
+            as before: one aligned right, aligned or fitted on its baseline (72 of 2, 3 and 5) so that its first point is the
+            second mirrored, and its second the first; one held by the middle of its words (72 of 4) so that its second point
+            is mirrored; any other so that the box of its ink is mirrored, "L1" of txt.shx 5 high at 20, inked 6.67 to the
+            right of it, mirrored about x = 45 standing at 63.33; of a TrueType font, the ink of its words without the spaces
+            at either end, as if they were not there (check F2), "L1 " and " L1" of Arial both as "L1". Across any other line
+            the text is turned over as <see cref="M:GeometryHelper.Dxf.DxfDBText.TurnedOver(GeometryHelper.Geometry.GeoTransform3,System.Nullable{GeometryHelper.Geometry.GeoPoint3}@)"/> turns one over: "ABCD" turned 0.5 radians, flipped about a
+            vertical line, is turned -0.5. Null where its words are not measured (<see cref="P:GeometryHelper.Dxf.DxfDBText.IsMeasured"/>), and across a line
+            not square to the baseline of text written backwards, upside down, of several lines or in a vertical style, and of
+            one whose mirrored baseline is upright though its own is not, where AutoCAD's choice rests on the last bit.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBText.TurnedReadable(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoVector3,System.Boolean)">
+            <summary><see cref="M:GeometryHelper.Dxf.DxfDBText.Readable(GeometryHelper.Geometry.GeoTransform3)"/> across a line not square to the baseline: the reflection of <see cref="M:GeometryHelper.Dxf.DxfDBText.Flip(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,System.Double,System.Int32,System.Int32,System.Nullable{GeometryHelper.Geometry.GeoPoint3}@)"/>, mirrored after.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.TurnedOver(GeometryHelper.Geometry.GeoTransform3,System.Nullable{GeometryHelper.Geometry.GeoPoint3}@)">
             <summary>
@@ -93408,6 +93473,15 @@
             <returns>The line.</returns>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the pattern has no line of the index.</exception>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfHatch.PatternDefinitionsScale">
+            <summary>
+            Gets the annotation scale an annotative HATCH's lines (<see cref="M:GeometryHelper.Dxf.DxfHatch.GetPatternDefinitionAt(System.Int32)"/>) are of: that of the
+            context whose lines the HATCH holds, the default's where several hold them. AutoCAD 2021 holds in memory the lines
+            of the scale of CANNOSCALE, and writes them to a DXF so: a hatch made at 1:2 and saved at 1:10 holds the lines of
+            1:10, five times as far apart, while its default context is still 1:2. Null for a HATCH that is not annotative and
+            for one whose lines are those of no context, as after <see cref="M:GeometryHelper.Dxf.DxfHatch.SetPatternDefinitions(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfPatternDefinition})"/>.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfHatch.SetPatternDefinitions(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfPatternDefinition})">
             <summary>
             Sets the lines of the pattern (group 78, then each line's 53, 43, 44, 45, 46, 79 and 49), each as
@@ -94145,7 +94219,8 @@
             Cuts the lines by the loops: each piece of a curve crosses the lines whose index lies in [the least of the indices at
             its two ends, the greatest), whichever way it runs, so that a line through the point two pieces share crosses one of
             them; the crossings of each line, by their distance along it from its base point, paired off from the first, two
-            that meet joined; the parts of each stretch counted, one that gives none not kept. Where a loop is flagged not closed
+            that meet joined within one loop, not from one loop into another; the parts of each stretch counted, one that gives
+            none not kept. Where a loop is flagged not closed
             and a line has an odd count of crossings, the middle one is left out, as AutoCAD 2021 draws it, and a line through the
             end of an edge crosses it as <see cref="M:GeometryHelper.Dxf.DxfHatch.Stretches.CrossLoose(System.Collections.Generic.List{GeometryHelper.Dxf.DxfHatch.Stretches.Piece},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int64,System.Double}})"/> says.
             </summary>
@@ -96053,6 +96128,9 @@
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMInsertBlock.CellShifts(System.Boolean)">
+            <inheritdoc/>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMInsertBlock.CornerShifts(System.Boolean)">
             <inheritdoc/>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfMInsertBlock.CellCount">
@@ -98967,8 +99045,8 @@
             refuses the file. Set off, the colour of the drawing is off with it and the groups of the background (63, 45, 441,
             421, 431) are taken out, which AutoCAD 2021 discards the drawing for; a frame alone in R2018 keeps them. A DXF of
             R2000 and a new drawing of R2000 hold the mask in the extended data of ACAD (<c>ACAD_MTEXT_BBRT</c>), where AutoCAD
-            2021 reads and writes it: a mask they hold is read, changed and set off there. An MTEXT with none there is given none:
-            setting one on throws, as it does where one has been set off.
+            2021 reads and writes it: a mask they hold is read, changed and set off there, and an MTEXT with none there, or whose
+            mask has been set off, is given one there, as AutoCAD 2021 gives one.
             </value>
             <exception cref="T:System.InvalidOperationException">Thrown when the MTEXT is erased, or set in a file older than R2000 (AC1015).</exception>
         </member>
