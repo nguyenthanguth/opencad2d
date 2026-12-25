@@ -635,7 +635,7 @@ namespace OpenCAD2D
                 copy.TransformBy(transformation);
 
                 // The points its association keeps move with it, as GeometryHelper's Insert moves them.
-                (copy as DxfDimension)?.TransformDimAssoc(transformation);
+                CadBodies.MoveTie(copy, transformation);
 
                 if (
                     copy is DxfDimension dimension

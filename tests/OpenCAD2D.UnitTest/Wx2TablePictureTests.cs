@@ -324,9 +324,8 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(expected[i], cells[i], 6);
             }
 
-            // As AutoCAD 2021: scaled alike, its words are scaled; scaled unlike, they are as high as they were.
-            double words = Math.Abs(Math.Abs(x) - Math.Abs(y)) < 1E-9 ? Math.Abs(x) : 1.0;
-            Words(copy, words);
+            // As AutoCAD 2021: the words are scaled as the rows are, down the table (scales 1 and 3 give a title of 6 one of 18).
+            Words(copy, Math.Abs(y));
             Drawn(session.Document.Database);
             DrawnAfterReading(session);
             Run(session, "ERASE", "(handent \"" + insert.Handle + "\")", Enter);
@@ -335,6 +334,26 @@ namespace OpenCAD2D.UnitTest
             Run(session, "MIRROR", "ALL", Enter, P(0, 0), P(10, 3), "Y");
             Drawn(session.Document.Database);
             Run(session, "SCALE", "ALL", Enter, P(0, 0), "0.5");
+            Drawn(session.Document.Database);
+        }
+
+        // As AutoCAD 2021: the margins stay as they are, so a row of a table made small no longer holds its line and is raised.
+        [Fact]
+        public void NCopy_OfATableMadeSmall_RaisesTheRowsItsWordsNeed()
+        {
+            CadCommandSession session = InBlock();
+            session.Document.Database.TextStyleTable["Standard"].FileName = "arial.ttf";
+            Run(session, "-INSERT", "T", P(1000, 1000), "0.2", "0.2", "0");
+            DxfBlockReference insert = session.Document.Database.ModelSpace.OfType<DxfBlockReference>().Single();
+            DxfTable held = insert.BlockTableRecord.OfType<DxfTable>().Single();
+            GeoPoint3 at = Placed(insert, 0, -Height(held) / 2);
+
+            Run(session, "NCOPY", new GeoPoint2(at.X, at.Y), Enter, P(0, 0), P(0, 0));
+
+            DxfTable copy = Assert.Single(Tables(session));
+            // The title's line of 6 at a fifth, four thirds of its height, and the margins of 1.5 above and below.
+            Assert.Equal(6 * 0.2 * 4 / 3 + 3, copy.RowHeight(0), 6);
+            Assert.Equal(1.5, copy.VerticalCellMargin, 9);
             Drawn(session.Document.Database);
         }
 

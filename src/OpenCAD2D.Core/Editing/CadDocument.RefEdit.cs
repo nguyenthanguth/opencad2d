@@ -1802,7 +1802,7 @@ namespace OpenCAD2D
                 try
                 {
                     copy.TransformBy(placing);
-                    (copy as DxfDimension)?.TransformDimAssoc(placing);
+                    CadBodies.MoveTie(copy, placing);
                 }
                 catch (Exception exception)
                     when (exception is ArgumentException
@@ -2085,7 +2085,7 @@ namespace OpenCAD2D
                         if (copy.IsResident)
                         {
                             copy.TransformBy(inverse);
-                            (copy as DxfDimension)?.TransformDimAssoc(inverse);
+                            CadBodies.MoveTie(copy, inverse);
                         }
                     }
 
@@ -2236,7 +2236,7 @@ namespace OpenCAD2D
                 {
                     DxfEntity round = rounds[i];
                     round.TransformBy(placing);
-                    (round as DxfDimension)?.TransformDimAssoc(placing);
+                    CadBodies.MoveTie(round, placing);
 
                     if (SameGroups(view, round, copies[matched[i].Value], places))
                     {
@@ -2254,7 +2254,7 @@ namespace OpenCAD2D
                 foreach (DxfEntity copy in copies.Where(copy => !kept.Contains(copy)))
                 {
                     copy.TransformBy(inverse);
-                    (copy as DxfDimension)?.TransformDimAssoc(inverse);
+                    CadBodies.MoveTie(copy, inverse);
                 }
 
                 List<int> anew = Enumerable.Range(0, copies.Count).Where(i => !kept.Contains(copies[i])).ToList();

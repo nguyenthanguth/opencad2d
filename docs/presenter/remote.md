@@ -340,7 +340,7 @@ request is refused in words that say so, where a read of one block at a time wit
 is carried whole in the request that names an INSERT of it, so a dynamic INSERT written back is still dynamic.
 
 A dynamic block given to `AddRecords` (or to `CadTableRecords.Add`, which a commit writes its blocks with) is written dynamic too: its
-parameters and actions, and the INSERTs placed after it, take a value as the block they were made as; into a drawing older than R2010 it
+parameters and actions, and the INSERTs placed after it, take a value as the block they were made as; into a drawing older than R2000 it
 is written as a static copy, as before.
 
 An INSERT read this way **goes back only into a drawing that has its block**. The block in the answer is a stub: put into a drawing

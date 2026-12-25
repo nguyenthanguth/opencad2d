@@ -94,6 +94,24 @@ index colour.
 **FIXED.** A table copied by SCALE with Copy, or exploded out of a scaled path array, has its margins scaled as SCALE scales
 them: 3 by 2 is 6, it stayed 3.
 
+**FIXED.** A table's rows and columns are sized by the margins each cell is drawn with, so that a kind of row whose table
+style gives it margins of its own (data rows of 2.5 by 4 under a title of 1 by 0.8) is as high as AutoCAD 2021 draws it.
+
+**FIXED.** NCOPY of a table out of an insert scales its words as its rows are scaled and leaves its margins, as AutoCAD
+2021: out of an insert at 1 by 3 a title of 6 is 18, it stayed 6. A row its words no longer fit is raised.
+
+**FIXED.** With the GeometryHelper of this release, more of what AutoCAD 2021 does is done:
+
+- A copy made by INSERT of a file or by WBLOCK keeps the drawing's value of a user variable of the same name and brings the
+  other value under a name of its own (`wide` as `wide1`), with no message, as AutoCAD.
+- A dynamic block brought into a drawing of AutoCAD 2000 to 2007 stays dynamic, where it came as a static copy.
+- A leader copied together with the object it is tied to stays tied to it.
+- A dynamic block with array actions draws an array's copies only once the array's parameter has been set, and a value set
+  on an INSERT of a dynamic block with dimensions no longer makes a DXF AutoCAD 2021 refuses.
+- A distance from a point to a line or between two lines of a dynamic block's constraints is set on its INSERT, where it
+  was refused, and the words of a constraint's value follow LUNITS, AUNITS and DIMZIN.
+- 2D constraints on ellipses, elliptical arcs and texts are kept in a DWG.
+
 **FIXED.** A table that nothing was edited in comes back from REFEDIT of a scaled reference with the text heights it took
 from its style, not with heights of its own.
 
@@ -165,7 +183,7 @@ read from a drawing older than R2010) and a table's block reference groups, as A
 **FIXED.** REFEDIT of a block keeps its associative arrays, dimensions and hatches tied while it is edited and after it is saved: an array in the working set was a plain block reference, and a dimension or hatch of the block was left tied to nothing by a save.
 
 **FIXED.** In a drawing opened from a DXF of AutoCAD 2000, the mask behind an MTEXT is set off in Properties, and MATCHPROP
-changes or takes it off too. That drawing gives a text without a mask no new one: Properties, TEXTEDIT and MTEXT say so.
+changes or takes it off too, and gives a text without one a new one, as Properties, TEXTEDIT and MTEXT do.
 A layout of a template or of another drawing, with a layer's colour, transparency or plot style set for a viewport, is now
 copied into a drawing that cannot keep it: the colour as the nearest of the index, the transparency (none in AutoCAD 2000)
 and the plot style (none in a drawing plotted by colour) left out.
