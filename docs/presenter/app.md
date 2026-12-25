@@ -1754,7 +1754,7 @@ still read in the command line's history and in the text window.
 ### The start-up window
 
 OpenCAD2D.exe shows a start-up window as soon as it starts, as AutoCAD does: 600 by 340 device-independent units with no frame, the mark and the
-name of the app, "Free 2D CAD for Windows", its version (`Version 4.1.0`, from the exe), the step the start is at, the copyright
+name of the app, "Free 2D CAD for Windows", its version (`Version 5.0.0`, from the exe), the step the start is at, the copyright
 and a thin bar. It is drawn on a thread of its own, so it paints while the main thread builds the window, and it is centred on
 the monitor the main window opens on (the one it was closed on, see [Where the window opens](#where-the-window-opens); the middle
 of the screen where no place is kept). It is not topmost, not on the taskbar and does not move, as AutoCAD's does not. It closes,
@@ -1861,18 +1861,18 @@ the plot styles and the plugin list, as AutoCAD leaves its user folders. What th
 `%LocalAppData%\OpenCAD2D`: the NuGet packages of plugins (`NuGet`), the builds of source plugins (`PluginCache`), and the
 venv of each Python tool with the base they share (`python`); delete the folder to take them back, and the next use makes
 them again, after asking. Silent installs take the same switches as any
-Inno Setup: `OpenCAD2D-Setup-4.1.0.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=D:\Apps\OpenCAD2D /TASKS=""` installs with no
+Inno Setup: `OpenCAD2D-Setup-5.0.0.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=D:\Apps\OpenCAD2D /TASKS=""` installs with no
 association and no desktop shortcut.
 
 ### Updates
 
 OpenCAD2D can look for a newer release and, when you say so, download and install it. It asks GitHub for the latest
-release (`https://api.github.com/repos/nguyenthanguth/opencad2d/releases/latest`, as `OpenCAD2D/4.1.0` and with no token);
+release (`https://api.github.com/repos/nguyenthanguth/opencad2d/releases/latest`, as `OpenCAD2D/5.0.0` and with no token);
 where that fails or is rate-limited, it reads the version alone from where `https://opencad2d.com/download/windows`
-leads (the file name `OpenCAD2D-Setup-4.1.0.exe` in the redirect), and then has no notes, no size and no SHA-256: the
+leads (the file name `OpenCAD2D-Setup-5.0.0.exe` in the redirect), and then has no notes, no size and no SHA-256: the
 dialog says the notes are on the website and its main button, **Open Download Page**, opens
 `https://opencad2d.com/download` in the browser, since nothing is installed that has no SHA-256 to check. A tag with a
-pre-release part (`v4.1.0-beta.1`) is never a newer version; versions are compared number by number, so 4.10.0 is newer
+pre-release part (`v5.0.0-beta.1`) is never a newer version; versions are compared number by number, so 4.10.0 is newer
 than 4.9.0.
 
 **Check for Updates.** The **?** button at the right of the title bar, before the window's own buttons, runs HELP as F1
@@ -1884,10 +1884,10 @@ downloads; its content follows the state:
 | State | Says | Buttons |
 |---|---|---|
 | Checking | `Checking for updates...` | Cancel |
-| Up to date | `OpenCAD2D 4.1.0 is the latest version.` and `Last checked: 2026-12-13 15:52` (local time) | Close, Help |
-| Update available | `A newer version of OpenCAD2D is available.`, the installed and the new version, the day it was released, the setup (`OpenCAD2D-Setup-4.2.0.exe, 92.3 MB`, a megabyte being 1 048 576 bytes) and the release notes as plain text: `#` headings in bold, `-`, `*` and `1.` items as bullets, a link as its words, no image or HTML, never rendered, at most 20 000 characters | Download and Install, Skip This Version, Remind Me Later, Help |
+| Up to date | `OpenCAD2D 5.0.0 is the latest version.` and `Last checked: 2026-12-13 15:52` (local time) | Close, Help |
+| Update available | `A newer version of OpenCAD2D is available.`, the installed and the new version, the day it was released, the setup (`OpenCAD2D-Setup-5.1.0.exe, 92.3 MB`, a megabyte being 1 048 576 bytes) and the release notes as plain text: `#` headings in bold, `-`, `*` and `1.` items as bullets, a link as its words, no image or HTML, never rendered, at most 20 000 characters | Download and Install, Skip This Version, Remind Me Later, Help |
 | Downloading | the file name, a bar, `36.1 MB of 86.4 MB` and `5.0 MB/s, about 11 s left` (over the last five seconds; `about 3 min left` above 90 s); `You can keep working while it downloads.` | Cancel (stops it and deletes the partial file) |
-| Verified | `OpenCAD2D 4.1.0 is downloaded and verified.` and which drawings have unsaved changes | Install and Restart, Cancel |
+| Verified | `OpenCAD2D 5.0.0 is downloaded and verified.` and which drawings have unsaved changes | Install and Restart, Cancel |
 | No connection | `Could not reach the update server.` and `Details: No such host is known. (api.github.com)`; `The download could not be saved.` where the folder cannot be written and `The download was refused.` where an address or size is not allowed | Retry, Close |
 | Digest mismatch | `The download did not match the published file and was deleted.` with the first and last 8 digits of the two SHA-256 values; or `The release has no published SHA-256, so the download was not installed.` | Retry, Close |
 | Setup failed | `The setup could not be started.` and `Details: The operation was canceled by the user. (error 1223)` | Retry, Close |
@@ -1903,11 +1903,11 @@ the settings: the notice at start is not shown for it again, and is for a later 
 Chosen while a lookup or a download goes on, or with a setup downloaded and waiting, programs to close first or a setup that did not start, `CHECKUPDATES` brings that window to the
 front instead of starting a second; in any other state it looks again.
 
-**The download.** The setup goes to `%TEMP%\OpenCAD2D-update\OpenCAD2D-Setup-4.1.0.exe` (first to a `.part` file) while its
+**The download.** The setup goes to `%TEMP%\OpenCAD2D-update\OpenCAD2D-Setup-5.0.0.exe` (first to a `.part` file) while its
 SHA-256 is worked out as it arrives, and is kept only if that is the `sha256:` digest GitHub publishes for the asset (the
 case of the hex digits does not matter); a file that does not match, or a download that is cancelled, breaks off or stands
 still for 60 seconds, leaves no file. A release with no digest is not downloaded at all. Before a download starts, the setups of earlier releases and tries and any
-`.part` file in `OpenCAD2D-update` are deleted (one in use is left), keeping only the verified file of the same release that is used again. At the next start of the app (whether or not Global settings ask for the check at start) the setups in `OpenCAD2D-update` of the version that is running or an older one are deleted too: the 4.1.0 setup that installed 4.1.0 (about 100 MB) goes at the first start of 4.1.0, and the 4.2.0 setup of an update downloaded and not yet installed stays. A verified file left by Cancel is used
+`.part` file in `OpenCAD2D-update` are deleted (one in use is left), keeping only the verified file of the same release that is used again. At the next start of the app (whether or not Global settings ask for the check at start) the setups in `OpenCAD2D-update` of the version that is running or an older one are deleted too: the 5.0.0 setup that installed 5.0.0 (about 100 MB) goes at the first start of 5.0.0, and the 5.1.0 setup of an update downloaded and not yet installed stays. A verified file left by Cancel is used
 on the next try, after its SHA-256 is worked out again, and again just before the setup is started. Only HTTPS addresses on
 `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` and `opencad2d.com` are asked, each
 redirect (five at most) checked before it is followed; the asset must be called `OpenCAD2D-Setup-<version>.exe` for the
@@ -1947,7 +1947,7 @@ Windows user's credentials to a proxy that asks for them.
 
 **At start.** Where Options allows it, the app asks once the window has drawn, at most once in 24 hours, and puts a notice at
 the bottom right of the drawing area, 12 px from its right edge and 10 px above the command line (above the status bar where the command line is hidden), when the release is newer than the running app and not
-the skipped one: `OpenCAD2D 4.2.0 is available`, `You have 4.1.0.` and a **Details** button that opens the dialog at the
+the skipped one: `OpenCAD2D 5.1.0 is available`, `You have 5.0.0.` and a **Details** button that opens the dialog at the
 release with no new request. The notice takes no focus, so the command line keeps the keyboard; its x hides it until the next
 start. A start-up check that fails says nothing and is tried again at the next start. Only the app's own start asks: a
 screenshot, a test, the MCP server and a program driving the app (Remote) never do, and nothing is ever downloaded by itself.
@@ -1955,7 +1955,7 @@ screenshot, a test, the MCP server and a program driving the app (Remote) never 
 **Options.** The **Updates** group of the OpenCAD2D tab has **Check for updates when OpenCAD2D starts** (on by default),
 **Check Now**, which opens the dialog at once over Options and needs no OK or Apply, and `Last checked: 2026-12-13 15:52` or
 `Last checked: never`. The settings file keeps them as `updates.checkAtStart`, `updates.lastChecked` (UTC, as
-`2026-12-13T08:30:15.0000000Z`) and `updates.skippedVersion` (`4.2.0`); the last two are kept as the recent files are, so
+`2026-12-13T08:30:15.0000000Z`) and `updates.skippedVersion` (`5.1.0`); the last two are kept as the recent files are, so
 Reset and Import do not change them. `--dialog updates:checking`, `up-to-date`, `available`, `downloading`, `ready`,
 `no-connection`, `digest-mismatch`, `setup-failed` and `programs-open` draw the dialog in each state over a sample release, `updates:notice`
 the window with the notice and `updates:help` the Help menu; none of them asks the network.
