@@ -482,11 +482,13 @@ namespace OpenCAD2D
 
             public CarriedPattern(DxfHatch source, CadHatchSettings read)
             {
-                // The lines of an annotative hatch are multiplied by 1 over the scale it was made at (its default context's):
+                // The lines of an annotative hatch are multiplied by 1 over the scale they are of (AutoCAD writes those of
+                // CANNOSCALE; its default context's where they are of none):
                 // taken back to the plain lines, they are multiplied again by whichever scale the hatch they go to is made at.
                 double plain =
                     source.Annotative == DxfAnnotativeStates.True
-                    && CadProperties.DefaultContextScale(source) is DxfAnnotationScale scale
+                    && (source.PatternDefinitionsScale ?? CadProperties.DefaultContextScale(source))
+                        is DxfAnnotationScale scale
                     && scale.Scale > 0.0
                         ? scale.Scale
                         : 1.0;
