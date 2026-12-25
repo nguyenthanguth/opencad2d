@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
@@ -99,6 +100,59 @@ namespace OpenCAD2D.UnitTest
                 && Math.Abs(Math.Min(l.StartPoint.X, l.EndPoint.X) + 7.147) < 0.01
                 && Math.Abs(Math.Max(l.StartPoint.X, l.EndPoint.X) + 0.897) < 0.01
             );
+        }
+
+        // A plane seen from below (normal -Z, group 51 of a half turn), as AutoCAD 2021 draws it under UCS X 180: the words'
+        // point it records.
+        [Theory]
+        [InlineData(0, 1, -1.9)]
+        [InlineData(30, 1, -1.9)]
+        [InlineData(90, 1, 1.9)]
+        [InlineData(180, 1, 1.9)]
+        [InlineData(0, 2, 1.9)]
+        [InlineData(90, 2, 1.9)]
+        public void SeenFromBelowTheWordsStandWhereAutoCadPutsThem(int angle, int tad, double expected)
+        {
+            double ux = Math.Cos(angle * Math.PI / 180.0);
+            double uy = Math.Sin(angle * Math.PI / 180.0);
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "below.dxf");
+            document.Database.TextStyleTable["Standard"].FileName = "arial.ttf";
+            StandardCurrent(document.Database);
+            CadCommandSession session = Session(document);
+
+            foreach (
+                (string name, string value) in new[]
+                {
+                    ("DIMTXT", "2.5"),
+                    ("DIMASZ", "2.5"),
+                    ("DIMEXE", "1.25"),
+                    ("DIMGAP", "0.625"),
+                    ("DIMDEC", "0"),
+                    ("DIMTIH", "0"),
+                    ("DIMTOH", "0"),
+                    ("DIMJUST", "3"),
+                    ("DIMTAD", tad.ToString(CultureInfo.InvariantCulture)),
+                }
+            )
+            {
+                Run(session, name, value);
+            }
+
+            // The points mirrored in the x axis, which the turn about it puts back.
+            Run(
+                session,
+                "DIMALIGNED",
+                "0,0",
+                Text(8.0 * ux, -8.0 * uy),
+                Text(4.0 * ux - 3.0 * uy, -(4.0 * uy + 3.0 * ux))
+            );
+            DxfDimension dimension = document.ModelSpace.Block.OfType<DxfDimension>().Single();
+            dimension.TransformBy(GeoTransform3.RotationX(Math.PI));
+            dimension.HorizontalRotation = Math.PI;
+            Assert.True(dimension.Normal.Z < 0.0);
+            Assert.True(CadDimensionPicture.Redraw(dimension));
+
+            Assert.Equal(expected, dimension.TextPosition.X * ux + dimension.TextPosition.Y * uy, 1);
         }
     }
 }

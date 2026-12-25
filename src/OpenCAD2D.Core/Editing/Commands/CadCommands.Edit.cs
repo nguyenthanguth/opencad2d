@@ -933,7 +933,12 @@ namespace OpenCAD2D
                     piece.Linetype = dimension.Linetype;
                 }
 
-                if (piece.LineWeight == DxfLineWeight.ByBlock)
+                // Arrowheads and words carry no lineweight of their own in our picture, and AutoCAD 2021's carries the
+                // dimension's; a line stays ByLayer where the style says so (DIMLWD, DIMLWE).
+                if (
+                    piece.LineWeight == DxfLineWeight.ByBlock
+                    || (piece.LineWeight == DxfLineWeight.ByLayer && !(piece is DxfLine || piece is DxfArc))
+                )
                 {
                     piece.LineWeight = dimension.LineWeight;
                 }

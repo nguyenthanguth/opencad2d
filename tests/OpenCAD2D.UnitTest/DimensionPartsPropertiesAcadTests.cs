@@ -92,5 +92,61 @@ namespace OpenCAD2D.UnitTest
             Assert.All(parts, part => Assert.Equal(DxfColor.FromColorIndex(DxfColorMethod.ByAci, 6), part.Color));
             Assert.All(parts, part => Assert.Equal(DxfLineWeight.LineWeight030, part.LineWeight));
         }
+
+        [Fact]
+        public void TheArrowheadsAndWordsExplodedTakeTheLineweightOfTheDimension()
+        {
+            CadCommandSession session = Current();
+            session.Document.Database.Celweight = DxfLineWeight.LineWeight070;
+
+            List<DxfEntity> parts = Exploded(session);
+
+            Assert.NotEmpty(parts.OfType<DxfSolid>());
+            Assert.NotEmpty(parts.OfType<DxfMText>());
+            Assert.All(parts, part => Assert.Equal(DxfLineWeight.LineWeight070, part.LineWeight));
+        }
+
+        // AutoCAD 2021 keeps a dimension line ByLayer under DIMLWD ByLayer and gives its arrowheads and words the dimension's.
+        [Fact]
+        public void TheLinesOfAStyleOfLineweightByLayerStayByLayer()
+        {
+            CadCommandSession session = Current();
+            DxfDatabase database = session.Document.Database;
+            DxfDimStyleTableRecord style = database.DimStyleTable["Standard"];
+            style.Dimlwd = DxfLineWeight.ByLayer;
+            style.Dimlwe = DxfLineWeight.ByLayer;
+            StandardCurrent(database);
+            database.Celweight = DxfLineWeight.LineWeight070;
+
+            List<DxfEntity> parts = Exploded(session);
+
+            Assert.All(parts.OfType<DxfLine>(), line => Assert.Equal(DxfLineWeight.ByLayer, line.LineWeight));
+            Assert.All(parts.OfType<DxfSolid>(), solid => Assert.Equal(DxfLineWeight.LineWeight070, solid.LineWeight));
+        }
+
+        [Theory]
+        [InlineData("ByLayer")]
+        [InlineData("CENTER")]
+        public void UnderDimassocNoughtTheCurrentLinetypeGoesOverThatOfTheStyle(string named)
+        {
+            CadCommandSession session = Current();
+            DxfDatabase database = session.Document.Database;
+
+            if (!database.LinetypeTable.Has(named))
+            {
+                database.LinetypeTable.Add(new DxfLinetypeTableRecord { Name = named });
+            }
+
+            DxfDimStyleTableRecord style = database.DimStyleTable["Standard"];
+            style.Dimltype = database.LinetypeTable[named];
+            style.Dimltex1 = database.LinetypeTable[named];
+            style.Dimltex2 = database.LinetypeTable[named];
+            StandardCurrent(database);
+            database.DimAssoc = 0;
+
+            Run(session, "DIMLINEAR", "0,0", "100,0", "50,20", Enter);
+
+            Assert.All(Parts(session), part => Assert.Equal("DASHED", part.Linetype, ignoreCase: true));
+        }
     }
 }

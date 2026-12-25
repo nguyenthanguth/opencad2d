@@ -791,6 +791,7 @@ namespace OpenCAD2D
             _lastBlock = null;
             _lastContent = null;
             _fitFontPath = null;
+            _fitStyles.Clear();
 
             foreach (DisplayBuilder referenced in _referenced.Values)
             {
@@ -6239,77 +6240,88 @@ namespace OpenCAD2D
 
         private string _fitFontPath;
 
-        // What a fitted text was measured by and the factor found, kept with the text: measuring one copies it, which over
-        // 20,000 texts took 540 ms of every build. Anything the measure reads that has changed measures it again, however it
-        // was changed (a command, UNDO, a program); a font file rewritten on disk does not, as the fonts read are kept too.
+        // What was found for a fitted text, kept with it: measuring one copies it, which over 20,000 texts took 540 ms of every
+        // build. The library writes a new record for every change of a text and never changes the bytes of one, so the record
+        // stands for all the text says (a command, UNDO and a program alike); what the factor is measured from besides are its
+        // style, the fonts and the search path. A font file rewritten on disk is not seen, as the fonts read are kept too.
         private sealed class FitMeasure
         {
-            private readonly CadFonts _fonts;
-            private readonly string _searched;
-            private readonly string _words;
-            private readonly string _file;
-            private readonly string _bigFile;
-            private readonly DxfTextHorizontalMode _mode;
-            private readonly double[] _numbers;
+            internal byte[] Bytes;
+            internal int Start;
+            internal int End;
+            internal CadFonts Fonts;
+            internal string Searched;
+            internal string StyleName;
+            internal FitStyle Style;
 
-            internal FitMeasure(
-                CadDocument document,
-                DxfDatabase database,
-                DxfDBText text,
-                DxfTextStyleTableRecord style
-            )
+            // Whether the text is annotative, asked when the figure is first wanted again; null until then.
+            internal bool? Annotative;
+
+            // The factor of TryFitToPoints, nought where there is nothing to fit, and the turn it gives.
+            internal double Factor;
+            internal double Direction;
+        }
+
+        // What of a text style the measure reads: its files, its flags and the typeface its extended data names.
+        private struct FitStyle : IEquatable<FitStyle>
+        {
+            private string _file;
+            private string _bigFile;
+            private string _typeFace;
+            private bool _bold;
+            private bool _italic;
+            private bool _shapes;
+            private bool _vertical;
+
+            internal static FitStyle Of(DxfTextStyleTableRecord style)
             {
-                _fonts = document.Fonts;
-                _searched = database.FontSearchPath;
-                _words = text.TextString;
-                _file = style?.FileName;
-                _bigFile = style?.BigFontFileName;
-                _mode = text.HorizontalMode;
-                GeoPoint3 first = text.Position;
-                GeoPoint3 second = text.AlignmentPoint;
-                GeoVector3 normal = text.Normal;
-                _numbers = new[]
+                if (style == null)
                 {
-                    text.Height,
-                    text.WidthFactor,
-                    text.Oblique,
-                    first.X,
-                    first.Y,
-                    first.Z,
-                    second.X,
-                    second.Y,
-                    second.Z,
-                    normal.X,
-                    normal.Y,
-                    normal.Z,
+                    return default;
+                }
+
+                DxfFontDescriptor face = style.Font;
+                return new FitStyle
+                {
+                    _file = style.FileName,
+                    _bigFile = style.BigFontFileName,
+                    _typeFace = face.TypeFace,
+                    _bold = face.Bold,
+                    _italic = face.Italic,
+                    _shapes = style.IsShapeFile,
+                    _vertical = style.IsVertical,
                 };
             }
 
-            /// <summary>The factor of <see cref="TryFitToPoints"/>; nought where the fonts do not measure the words.</summary>
-            internal double Factor { get; set; }
-
-            // Exactly the same input, not one within a tolerance of it: anything else is measured again.
-            internal bool Measures(FitMeasure other)
-            {
-                for (int i = 0; i < _numbers.Length; i++)
-                {
-                    if (!_numbers[i].Equals(other._numbers[i]))
-                    {
-                        return false;
-                    }
-                }
-
-                return ReferenceEquals(_fonts, other._fonts)
-                    && _mode == other._mode
-                    && string.Equals(_words, other._words, StringComparison.Ordinal)
-                    && string.Equals(_searched, other._searched, StringComparison.Ordinal)
-                    && string.Equals(_file, other._file, StringComparison.Ordinal)
-                    && string.Equals(_bigFile, other._bigFile, StringComparison.Ordinal);
-            }
+            public bool Equals(FitStyle other) =>
+                _bold == other._bold
+                && _italic == other._italic
+                && _shapes == other._shapes
+                && _vertical == other._vertical
+                && string.Equals(_file, other._file, StringComparison.Ordinal)
+                && string.Equals(_bigFile, other._bigFile, StringComparison.Ordinal)
+                && string.Equals(_typeFace, other._typeFace, StringComparison.Ordinal);
         }
 
         private static readonly ConditionalWeakTable<DxfDBText, FitMeasure> s_fits =
             new ConditionalWeakTable<DxfDBText, FitMeasure>();
+
+        // The styles the fitted texts of a build name, each read once for it.
+        private readonly Dictionary<string, FitStyle> _fitStyles = new Dictionary<string, FitStyle>(
+            StringComparer.OrdinalIgnoreCase
+        );
+
+        private FitStyle FitStyleOf(string name)
+        {
+            if (!_fitStyles.TryGetValue(name, out FitStyle style))
+            {
+                DxfTextStyleTable styles = _database.TextStyleTable;
+                style = FitStyle.Of(styles.Has(name) ? styles[name] : null);
+                _fitStyles.Add(name, style);
+            }
+
+            return style;
+        }
 
         // A TEXT set to Fit or Aligned of a DXF as AutoCAD 2021 computes it on opening, whatever height and width factor its
         // groups give: the factor the one or the other is multiplied by to bring the words from the first point to the second,
@@ -6321,56 +6333,39 @@ namespace OpenCAD2D
             factor = 1.0;
             direction = 0.0;
 
+            if (_document == null || CadDrawingFile.IsDwgName(_document.FileName) || text is DxfAttributeDefinition)
+            {
+                return false;
+            }
+
+            DxfItem item = text.Item;
+            DxfFile.Rec record = item.File.RecordAt(item, 0);
+
+            // An annotative text's points and height stand in objects of their own, which change while its record does not:
+            // it is measured every time.
             if (
-                _document == null
-                || CadDrawingFile.IsDwgName(_document.FileName)
-                || text is DxfAttributeDefinition
-                || text.IsDefaultAlignment
-                || text.IsMirroredInX
-                || text.IsMirroredInY
-                || IsVerticalShx(Style(text.TextStyleName))
+                !s_fits.TryGetValue(text, out FitMeasure kept)
+                || !ReferenceEquals(kept.Bytes, record.Bytes)
+                || kept.Start != record.Start
+                || kept.End != record.End
+                || !ReferenceEquals(kept.Fonts, _document.Fonts)
+                || !string.Equals(kept.Searched, _database.FontSearchPath, StringComparison.Ordinal)
+                || !kept.Style.Equals(FitStyleOf(kept.StyleName))
+                || (kept.Annotative ?? (kept.Annotative = text.Annotative == DxfAnnotativeStates.True)).Value
             )
             {
-                return false;
-            }
-
-            var axes = new DxfOcsTransform.Axes(text.Normal);
-            GeoPoint3 first = text.Position;
-            GeoPoint3 second = text.AlignmentPoint;
-            GeoVector3 from = axes.FromWorld(new GeoVector3(first.X, first.Y, first.Z));
-            GeoVector3 to = axes.FromWorld(new GeoVector3(second.X, second.Y, second.Z));
-
-            if (!(Math.Sqrt((to.X - from.X) * (to.X - from.X) + (to.Y - from.Y) * (to.Y - from.Y)) > 1E-9))
-            {
-                return false;
-            }
-
-            var measure = new FitMeasure(
-                _document,
-                _database,
-                text,
-                _database.TextStyleTable.Has(text.TextStyleName) ? _database.TextStyleTable[text.TextStyleName] : null
-            );
-
-            if (!s_fits.TryGetValue(text, out FitMeasure kept) || !kept.Measures(measure))
-            {
-                // The folders are put together once for a build: a drawing may hold thousands of such texts.
-                _fitFontPath = _fitFontPath ?? Lisp.LispActiveX.MeasuringScope.PathOf(_document);
-
-                using (new Lisp.LispActiveX.MeasuringScope(_document, _database, _fitFontPath))
+                string styleName = text.TextStyleName;
+                kept = new FitMeasure
                 {
-                    if (text.IsMeasured)
-                    {
-                        var fitted = (DxfDBText)text.Clone();
-                        fitted.Realign(inNoFile: true);
-                        measure.Factor =
-                            text.HorizontalMode == DxfTextHorizontalMode.TextAlign
-                                ? fitted.Height / text.Height
-                                : fitted.WidthFactor / text.WidthFactor;
-                    }
-                }
-
-                kept = measure;
+                    Bytes = record.Bytes,
+                    Start = record.Start,
+                    End = record.End,
+                    Fonts = _document.Fonts,
+                    Searched = _database.FontSearchPath,
+                    StyleName = styleName,
+                    Style = FitStyleOf(styleName),
+                };
+                MeasureFit(text, kept);
 
                 // Two builds may measure one text at once: either's figure is the same.
                 lock (s_fits)
@@ -6381,8 +6376,50 @@ namespace OpenCAD2D
             }
 
             factor = kept.Factor;
-            direction = Math.Atan2(to.Y - from.Y, to.X - from.X);
+            direction = kept.Direction;
             return factor > 0.0 && !double.IsInfinity(factor);
+        }
+
+        private void MeasureFit(DxfDBText text, FitMeasure measure)
+        {
+            if (
+                text.IsDefaultAlignment
+                || text.IsMirroredInX
+                || text.IsMirroredInY
+                || IsVerticalShx(Style(measure.StyleName))
+            )
+            {
+                return;
+            }
+
+            var axes = new DxfOcsTransform.Axes(text.Normal);
+            GeoPoint3 first = text.Position;
+            GeoPoint3 second = text.AlignmentPoint;
+            GeoVector3 from = axes.FromWorld(new GeoVector3(first.X, first.Y, first.Z));
+            GeoVector3 to = axes.FromWorld(new GeoVector3(second.X, second.Y, second.Z));
+
+            if (!(Math.Sqrt((to.X - from.X) * (to.X - from.X) + (to.Y - from.Y) * (to.Y - from.Y)) > 1E-9))
+            {
+                return;
+            }
+
+            measure.Direction = Math.Atan2(to.Y - from.Y, to.X - from.X);
+
+            // The folders are put together once for a build: a drawing may hold thousands of such texts.
+            _fitFontPath = _fitFontPath ?? Lisp.LispActiveX.MeasuringScope.PathOf(_document);
+
+            using (new Lisp.LispActiveX.MeasuringScope(_document, _database, _fitFontPath))
+            {
+                if (text.IsMeasured)
+                {
+                    var fitted = (DxfDBText)text.Clone();
+                    fitted.Realign(inNoFile: true);
+                    measure.Factor =
+                        text.HorizontalMode == DxfTextHorizontalMode.TextAlign
+                            ? fitted.Height / text.Height
+                            : fitted.WidthFactor / text.WidthFactor;
+                }
+            }
         }
 
         /// <summary>

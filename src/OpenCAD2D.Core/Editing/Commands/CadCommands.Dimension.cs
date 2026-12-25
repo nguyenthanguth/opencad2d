@@ -2540,6 +2540,8 @@ namespace OpenCAD2D
         /// the style's DIMTMOVE says (see <see cref="PlaceMoved"/>); they are not moved outside. <paramref name="jog"/> is the
         /// point of a jog of DIMJOGLINE on the line, drawn <paramref name="jogHeight"/> high. <paramref name="turned"/> is the
         /// angle the words were turned to (DIMLINEAR's Angle, DIMEDIT Rotate), in radians from the x axis; null for none.
+        /// <paramref name="seenFromBelow"/> says the dimension's normal points down, which changes the side words over an
+        /// extension line take.
         /// </remarks>
         internal static List<DxfEntity> Linear(
             DxfDimStyleTableRecord style,
@@ -2556,7 +2558,8 @@ namespace OpenCAD2D
             double? turned = null,
             bool flipFirst = false,
             bool flipSecond = false,
-            double? lineAngle = null
+            double? lineAngle = null,
+            bool seenFromBelow = false
         )
         {
             Sizes(
@@ -2664,7 +2667,8 @@ namespace OpenCAD2D
                 beyond,
                 placed,
                 turned,
-                splitX
+                splitX,
+                seenFromBelow
             );
 
             if (suppressedWords)
@@ -3179,7 +3183,8 @@ namespace OpenCAD2D
             double beyond,
             GeoPoint2? placed,
             double? wordsAngle,
-            bool split
+            bool split,
+            bool seenFromBelow
         )
         {
             var layout = new LinearLayout { Angle = angle };
@@ -3355,6 +3360,17 @@ namespace OpenCAD2D
                     layout.At = q1 + along * put;
                     layout.Middle = layout.At;
                     layout.Break = breaks ? half : 0.0;
+
+                    // Under DIMTAD 2 and 3 one line stands off the line, on the side DIMTAD says, by half the reach of its level box
+                    // across it, which leaves it whole: "30" on a line at 30 degrees 2.85 out from the point given, at 60
+                    // degrees 3.04. Two lines (\X) stay on the point, one each side of the line (AutoCAD 2021).
+                    if ((tad == 2 || tad == 3) && !split)
+                    {
+                        double halfReach = Reach(width, height, gap, inside - angle - Math.PI / 2.0) / 2.0;
+                        layout.At += above * (Side(tad, above, p1, p2, middle) * halfReach);
+                        layout.Break = 0.0;
+                    }
+
                     return layout;
                 }
 
@@ -3580,6 +3596,12 @@ namespace OpenCAD2D
                     turned += Math.PI;
                 }
 
+                // Slanted words of a plane seen from below read the other way, as AutoCAD 2021 writes them.
+                if (seenFromBelow && Math.Abs(unit.X) > 1E-9 && Math.Abs(unit.Y) > 1E-9)
+                {
+                    turned += Math.PI;
+                }
+
                 var beside = new GeoVector2(-Math.Sin(turned), Math.Cos(turned));
 
                 // Which of the two sides, as AutoCAD 2021 has it: back along the dimension line as its words read, left of a
@@ -3590,6 +3612,13 @@ namespace OpenCAD2D
                 if (tad == 2)
                 {
                     forward = along.X * up.Y - along.Y * up.X >= 0.0;
+                }
+
+                // In a plane seen from below the picture is laid out in the mirror of what AutoCAD 2021 goes by: left and
+                // right change, and so does the side the line stands on; an upright line keeps its own.
+                if (seenFromBelow && (tad == 2 || Math.Abs(along.X) > 1E-9))
+                {
+                    forward = !forward;
                 }
 
                 if ((beside.X * along.X + beside.Y * along.Y > 0.0) == forward)
@@ -4992,18 +5021,21 @@ namespace OpenCAD2D
                         {
                             entity.Color = DxfColor.ByBlock;
                         }
-
-                        // An arrowhead and the words carry no lineweight of their own in our picture.
-                        if (!(entity is DxfLine || entity is DxfArc) && entity.LineWeight == DxfLineWeight.ByLayer)
-                        {
-                            entity.LineWeight = DxfLineWeight.ByBlock;
-                        }
                     }
 
                     TakeFromDimension(dimension, style, parts);
 
+                    // A current linetype goes over the style's, which EXPLODE keeps (AutoCAD 2021, DIMLTYPE CENTER and
+                    // ByLayer under CELTYPE HIDDEN: every part HIDDEN).
+                    bool current = !string.Equals(dimension.Linetype, "ByLayer", StringComparison.OrdinalIgnoreCase);
+
                     foreach (DxfEntity entity in parts)
                     {
+                        if (current)
+                        {
+                            entity.Linetype = dimension.Linetype;
+                        }
+
                         space.Block.AppendEntity(entity);
                         s.Added(space, entity);
                     }

@@ -115,5 +115,112 @@ namespace OpenCAD2D.UnitTest
             read.TextString = "ABCABC";
             Assert.InRange(Width(), moved * 0.9, moved * 1.1);
         }
+
+        // "ABC" set to Fit from (0, 0) to (100, 0), 5 high in Standard of arial.ttf, saved and opened again.
+        private CadDocument Opened()
+        {
+            var from = new GeoPoint3(0, 0, 0);
+            DxfDatabase database = CadTemplate.CreateMetric();
+            database.TextStyleTable["Standard"].FileName = "arial.ttf";
+            var text = new DxfDBText
+            {
+                Position = from,
+                TextString = "ABC",
+                Height = 5.0,
+            };
+            database.ModelSpace.AppendEntity(text);
+            text.HorizontalMode = DxfTextHorizontalMode.TextFit;
+            text.AlignmentPoint = new GeoPoint3(100, 0, 0);
+            text.Position = from;
+            text.WidthFactor = 1.0;
+            string path = Path.Combine(_folder, Guid.NewGuid().ToString("N") + ".dxf");
+            database.Save(path);
+            return CadDocument.Open(path);
+        }
+
+        private static double Width(CadDocument document) =>
+            new DisplayBuilder(document.Database, document)
+                .Build(document.Database.ModelSpace, true)
+                .Items.OfType<DisplayText2>()
+                .Single()
+                .Bounds.MaxX;
+
+        // The typeface of a style stands in its extended data and not in the text nor in the style's file name.
+        [Fact]
+        public void ATextIsMeasuredAnewAfterItsStyleTakesAnotherTypeface()
+        {
+            CadDocument changed = Opened();
+            double arial = Width(changed);
+            var face = new DxfFontDescriptor("Courier New", false, false, 0, 0);
+            changed.Database.TextStyleTable["Standard"].Font = face;
+
+            CadDocument fresh = Opened();
+            fresh.Database.TextStyleTable["Standard"].Font = face;
+
+            Assert.NotEqual(Math.Round(arial, 3), Math.Round(Width(fresh), 3));
+            Assert.Equal(Width(fresh), Width(changed), 6);
+        }
+
+        [Fact]
+        public void WhatWasKeptFollowsAnEntmodItsUndoAndItsRedo()
+        {
+            CadDocument document = Opened();
+            string handle = document.Database.ModelSpace.OfType<DxfDBText>().Single().Handle;
+            CadCommandSession session = EditingDrawings.Session(document);
+            double first = Width(document);
+
+            EditingDrawings.Run(
+                session,
+                "(entmod (subst (list 11 60.0 0.0 0.0) (assoc 11 (entget (handent \""
+                    + handle
+                    + "\"))) (entget (handent \""
+                    + handle
+                    + "\"))))"
+            );
+            double moved = Width(document);
+            Assert.Equal(first * 0.6, moved, 3);
+
+            EditingDrawings.Run(session, "U");
+            Assert.Equal(first, Width(document), 6);
+
+            EditingDrawings.Run(session, "REDO");
+            Assert.Equal(moved, Width(document), 6);
+        }
+
+        // A preview's text stands in no space, and an attribute's record is one of those of its INSERT.
+        [Fact]
+        public void ATextInNoSpaceAndAnAttributeAreMeasuredAndMeasuredAnew()
+        {
+            CadDocument document = Opened();
+            DxfDBText read = document.Database.ModelSpace.OfType<DxfDBText>().Single();
+            var builder = new DisplayBuilder(document.Database, document);
+            double Loose(DxfEntity entity) =>
+                builder.BuildLoose(new[] { entity }).OfType<DisplayText2>().Single().Bounds.MaxX;
+
+            Assert.Equal(Width(document), Loose((DxfDBText)read.Clone()), 6);
+
+            var block = new DxfBlockTableRecord { Name = "TAGGED" };
+            document.Database.BlockTable.Add(block);
+            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+            document.Database.ModelSpace.AppendEntity(insert);
+            read.Erase();
+            var attribute = new DxfAttributeReference
+            {
+                Tag = "A",
+                TextString = "ABC",
+                Position = new GeoPoint3(0, 0, 0),
+                Height = 5.0,
+            };
+            insert.AttributeCollection.AppendAttribute(attribute);
+            attribute.HorizontalMode = DxfTextHorizontalMode.TextFit;
+            attribute.AlignmentPoint = new GeoPoint3(100, 0, 0);
+            attribute.Position = new GeoPoint3(0, 0, 0);
+            attribute.WidthFactor = 1.0;
+
+            double first = Width(document);
+            attribute.AlignmentPoint = new GeoPoint3(60, 0, 0);
+
+            Assert.Equal(first * 0.6, Width(document), 3);
+        }
     }
 }
