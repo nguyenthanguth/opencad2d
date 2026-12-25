@@ -4,6 +4,17 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A hatch point picked among 20,000 block references that each hold a dimension takes 0.1 s where it took 2.5,
+and 0.1 s for 3.2 to 4 with a wipeout in each: only the references near the point are expanded first, and the words of the
+blocks are made only near the area found (a point on no area: 1.8 s for 2.4). Among 4,000 references that each hold a RAY
+it takes 0.7 s for 4.9, and among 20,000 it now ends, in 12 to 17 s. The areas found are the same.
+
+**FIXED.** A pan or a zoom through a layout's viewport no longer writes the whole drawing for its undo step: 6 ms for 18
+with 100,000 objects, and undoing it 0.2 ms for 33. `UNDO 10` reads the drawing once, not ten times (0.19 s for 1.2). A
+DXF saved with options is copied once less (25 ms for 39), and a layer's description, plot style or plot setting no longer
+builds the display again (17 ms for 80). A selection over PROPOBJLIMIT is no longer sorted for the Properties palette
+(100,000 lines selected: 47 ms for 129).
+
 **FIXED.** The first display of a drawing with text in a program waits less for the fonts of the machine: the font files
 are read several at once. With 2 447 of them the list takes 0.12 s on .NET Framework 4.8 where it took 0.34, and the first
 `GetDisplay` of a drawing of 11 500 lines with a Korean title block 0.28 s where it took 0.52. The families and files found

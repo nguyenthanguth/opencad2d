@@ -87,24 +87,28 @@ namespace OpenCAD2D
             var names = new List<string>();
             bool atGroupStart = false;
 
-            for (long i = 0; i < count; i++)
+            // The drawing is read once, after the last step, as UNDO 10 reads it.
+            document.TakeTogether(!redo, () =>
             {
-                // As U: nothing from before a group still open is taken back.
-                if (!redo && document.IsAtUndoGroupStart)
+                for (long i = 0; i < count; i++)
                 {
-                    atGroupStart = true;
-                    break;
+                    // As U: nothing from before a group still open is taken back.
+                    if (!redo && document.IsAtUndoGroupStart)
+                    {
+                        atGroupStart = true;
+                        break;
+                    }
+
+                    string name = redo ? document.NextRedoLabel : document.NextUndoLabel;
+
+                    if (name == null || !(redo ? document.Redo() : document.Undo()))
+                    {
+                        break;
+                    }
+
+                    names.Add(name);
                 }
-
-                string name = redo ? document.NextRedoLabel : document.NextUndoLabel;
-
-                if (name == null || !(redo ? document.Redo() : document.Undo()))
-                {
-                    break;
-                }
-
-                names.Add(name);
-            }
+            });
 
             // U's own telling that the list is at its beginning, as UndoSteps in the command makes it: after a step asked for that was
             // not there, a typed U finds nothing to undo until a redo puts a step again.
