@@ -5552,7 +5552,7 @@ and works in the Block Editor. A command that opens a dialog in AutoCAD asks on 
 - **BCOUNT** lists how many references of each block the objects selected hold, or the whole space on Enter:
   `OLD.....2`. The layout of the list is our own: it is not measured in AutoCAD.
 
-### Hatches: what bounds them, what moves them, origin and UCS
+### Hatches: what bounds them, what moves them, origin and turned axes
 
 As AutoCAD 2021 does, measured in its console:
 
