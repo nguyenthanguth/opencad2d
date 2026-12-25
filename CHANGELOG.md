@@ -21,7 +21,7 @@ open, as U and AutoCAD 2021 do: they took back what stood before it.
 **FIXED.** A command refused as it starts (`** Command not allowed in Model Tab **`) leaves REDO able to bring back what U
 took, as AutoCAD 2021: it forgot it.
 
-**FIXED.** A dimensional constraint takes a distance of 0 (a line becomes a point) and a radius or diameter below 0 (-5 is 5)
+**FIXED.** A dimensional constraint takes a distance of 0 (a line becomes a point, laid along X when an aligned one is given a length again) and a radius or diameter below 0 (-5 is 5)
 as AutoCAD 2021, where they were refused, and a parameter renamed only in case (`MARK` to `Mark`) is renamed beside an
 attribute of its name.
 

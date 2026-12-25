@@ -4407,7 +4407,8 @@ form = Dynamic` and asks which; `DCFORM` (and `DIMCONSTRAINT` -> `Form`) loops b
 `Parameter: d1           Expression: 10                    Value: 10.0000`. Deleting a referenced user parameter collapses dependent expressions to their current constant values while preserving their values. An expression may name other parameters
 (`d1*2+3`, `Height/2`) and use + - * / ^ (left-to-right, unary tighter than `^`) %, brackets, comma or semicolon argument separators, `pi`, `e`, and `sin`, `cos`, `tan`, `asin`, `acos`, `atan` (in degrees), `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `sqrt`, `abs`, `sign`, `exp`, `exp10`, `ln`, `log`, `d2r`, `r2d`, `floor`, `ceil`, `trunc`, `round` (halves toward +∞), `min`, `max` and `pow`; changing one moves everything its constraints hold (d1 from 10 to 20 stretches the
 line from (0, 0) to (10, 0) to (20, 0), as AutoCAD 2021 does), and parameters that name one another in a ring are refused. As there, a distance of 0 makes a line a
-point and a radius or diameter below 0 is its size (-5 is a radius of 5; the constraint keeps `rad1=-5`). PARAMETERS
+point (given a length again, one measured aligned lies along X) and a radius or diameter below 0 is its size (-5 is a radius of 5;
+the constraint keeps `rad1=-5`). PARAMETERS
 shows the Parameters Manager palette (name, expression and value of each parameter, edited in the row, New User Parameter and
 Delete; PARAMETERSCLOSE closes it); each edit is one undo step through `CadParameters`.
 
@@ -4461,8 +4462,8 @@ turned block. The presenter reads those into the drawing's axes: a line made hor
 Vertical. A drawing where one of them slants in the drawing's axes has its constraints kept and not worked out.
 
 `entmod` of the space of one object (67 and 410) moves that object alone, as AutoCAD 2021: its constraints and their dimensions
-stay in the first space. A constraint of an object that is no longer in the space goes with its dimension at the next edit of
-constrained geometry there.
+stay in the first space. They still hold it where it went, as there: of two lines made parallel, turning the one left behind
+turns the one on the layout.
 
 A drawing of AutoCAD 2010 is read and written with the constraint groups of that version.
 

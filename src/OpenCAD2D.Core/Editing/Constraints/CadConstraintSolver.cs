@@ -1500,6 +1500,20 @@ namespace OpenCAD2D
                         problem.Collapsed.Add(refs[0].Handle);
                     }
 
+                    // A line that is a point has no direction of its own: given a length again, AutoCAD 2021 lays it along X.
+                    if (
+                        kind == CadDimKind.Aligned
+                        && length > 0.0
+                        && p.B < 0
+                        && q.B < 0
+                        && string.Equals(refs[0].Handle, refs[1].Handle, StringComparison.OrdinalIgnoreCase)
+                        && Math.Abs(problem.X[q.A] - problem.X[p.A]) + Math.Abs(problem.X[q.A + 1] - problem.X[p.A + 1])
+                            < 1E-7
+                    )
+                    {
+                        problem.X[q.A] = problem.X[p.A] + length;
+                    }
+
                     AddRow(problem, VarsOf(p, q), v =>
                     {
                         switch (kind)

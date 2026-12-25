@@ -40,6 +40,33 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(y, line.EndPoint.Y, 6);
         }
 
+        // A point has no direction of its own: AutoCAD 2021 lays the line of 100 from (0, 0) to (60, 80), set to 0 and then
+        // to 50, from (0, 0) to (50, 0).
+        [Theory]
+        [InlineData("DCHORIZONTAL", 100, 0, 50, 0)]
+        [InlineData("DCVERTICAL", 0, 100, 0, 50)]
+        [InlineData("DCALIGNED", 60, 80, 50, 0)]
+        public void APointGivenALengthAgain_IsALineAsAutoCadLaysIt(
+            string command,
+            double x,
+            double y,
+            double endX,
+            double endY
+        )
+        {
+            CadDocument document = Drawing(out CadCommandSession session, "LINE", P(0, 0), P(x, y), Enter);
+            Run(session, command, P(0, 0), P(x, y), P(x / 2 - 20, y / 2 + 20), Enter);
+            Run(session, "-PARAMETERS", "Edit", "d1", "0");
+
+            Run(session, "-PARAMETERS", "Edit", "d1", "50");
+
+            DxfLine line = All<DxfLine>(document.ModelSpace).Single();
+            Assert.Equal(0.0, line.StartPoint.X, 6);
+            Assert.Equal(0.0, line.StartPoint.Y, 6);
+            Assert.Equal(endX, line.EndPoint.X, 6);
+            Assert.Equal(endY, line.EndPoint.Y, 6);
+        }
+
         [Theory]
         [InlineData("DCRADIUS", "rad1", "-5")]
         [InlineData("DCDIAMETER", "dia1", "-10")]
