@@ -553,6 +553,7 @@ namespace OpenCAD2D.UnitTest
                     "PSTYLEMODE",
                     "PSTYLEPOLICY",
                     "PUBLISHALLSHEETS",
+                    "QAFLAGS",
                     "QTEXTMODE",
                     "RE-INIT",
                     "REFEDITNAME",

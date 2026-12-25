@@ -665,8 +665,13 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   drawing opened from a DWG writes it back as a DWG, of the DWG type of Options' Save as (File Save, "Save as") where the drawing
   was not saved as another version in this session, as AutoCAD 2021 does (measured in accoreconsole: with Save as at AutoCAD 2010,
   QSAVE of a drawing of 2018 writes AC1024, and SAVEAS offers 2010); the version a SAVEAS chose is kept over it (SAVEAS 2000 and
-  QSAVE write AC1015), Options' own version is not kept as the one the drawing was saved as (QSAVE at 2010, then Save as 2018 and QSAVE, writes AC1032), and under a DXF type of Save as a DWG is written and offered as AutoCAD 2018, where AutoCAD offers the DXF type (a
-  difference). A drawing of R14, which the list has no type for, is offered "DXF (*.dxf)"
+  QSAVE write AC1015), Options' own version is not kept as the one the drawing was saved as (QSAVE at 2010, then Save as 2018 and QSAVE, writes AC1032).
+  Where the drawing's file is of the other kind than Save as (a DXF under a DWG type, a DWG under a DXF type) and no type was
+  chosen for a save in this session: SAVEAS and Save Drawing As offer the type of Save as (`plan.dxf` for `plan.dwg` under
+  AutoCAD 2004 DXF); a typed SAVE offers the name with that extension and gives it to a name typed with none, the DXF of the
+  version Save as holds; and QSAVE with FILEDIA 0, or from a script or a routine, asks the format as SAVEAS does, `Current file format: AutoCAD 2010(LT2010) Drawing`, then
+  `Enter file format [...] <R2010>:` (measured in accoreconsole). Once a type is chosen, QSAVE writes it without asking. With
+  FILEDIA 1, Ctrl+S and the Save button write the drawing's own file as before. A drawing of R14, which the list has no type for, is offered "DXF (*.dxf)"
   as well, its own. With FILEDIA 0 SAVEAS asks on the command line what the dialog would, in AutoCAD 2021's words:
   "Current file format: AutoCAD 2018 Drawing" (or "AutoCAD Drawing Template (*.dwt)" for a `.dwt`, "AutoCAD Drawing
   Standards (*.dws)" for a `.dws`, or "AutoCAD 2018 DXF Format" for a DXF) and "Enter file format
@@ -714,7 +719,9 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   stamp parameter file (.pss), a publish list (.dsd), a layer state export (.las), a layout template (-LAYOUT Save as), a PDF (PLOT, EXPORTPDF and PUBLISH) and the registry
   file of `vl-registry-write` (where the folder lets the file be changed but no file be made in it, the file is written over);
   a text a workbook cannot hold (a control character) fails the write and leaves the old file. The settings, the startup list of
-  plugins and the tool palettes are written so too, and a file of them that does not read is copied aside as `.bad` first; one that could not
+  plugins and the tool palettes are written so too, and a file of them that does not read is copied aside as `.bad` first (`.bad2` to `.bad9`
+  for other contents, the oldest written over once all nine are taken); a key of the settings that a newer version wrote stays when
+  this one saves, and a trusted folder written as one `%NAME%` that holds several folders stays written so; one that could not
   even be opened at start is not written over at all while it is there.
   Remote and the MCP attached to the app save through the window's Save As and follow ISAVEBAK; `save` of the MCP's local
   backend keeps the `.bak`; only plugin code calling the public `CadDocument.SaveAs` and `Save` keeps none. A Save As sets `DxfDatabase.Filename` to the new path (a

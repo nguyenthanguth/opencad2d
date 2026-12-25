@@ -149,7 +149,16 @@ namespace OpenCAD2D
                     );
                 }
 
-                planned.Add(PlannedChange(document, entities[i], label, normal));
+                if (!ChangesNothing(entities[i], label, value))
+                {
+                    planned.Add(PlannedChange(document, entities[i], label, normal));
+                }
+            }
+
+            // No edit, so no undo step, where the value says what every object is already.
+            if (planned.Count == 0)
+            {
+                return CadEditResult.Done(planned);
             }
 
             return document.ApplyEdit("Properties", planned, s =>
@@ -166,6 +175,28 @@ namespace OpenCAD2D
                 CadDimStyleEditor.RedrawsWhereMadeBlockIsNamed(s, planned[0], blocks);
             });
         }
+
+        // Associative = No on a hatch that is not, and Closed = No on a spline that is open, or that has no interior knot to
+        // be opened at.
+        private static bool ChangesNothing(DxfEntity entity, string label, string value) =>
+            (
+                label == "Annotative"
+                && entity is DxfDBText words
+                && CadCommands.IsSpanned(words)
+                && words.Annotative != DxfAnnotativeStates.True
+            )
+            || string.Equals(value.Trim(), CadPropertyRow.NoText, StringComparison.OrdinalIgnoreCase)
+                && (
+                    (label == "Associative" && entity is DxfHatch hatch && !hatch.Associative)
+                    || (
+                        label == "Closed"
+                        && entity is DxfSpline spline
+                        && (
+                            !spline.Closed
+                            || (!spline.HasFitData && !spline.IsPeriodic && !CadCommands.HasInteriorKnot(spline))
+                        )
+                    )
+                );
 
         /// <summary>The value of one row typed into each of several entities as one edit and one undo step, as <see cref="Set"/> types one value into all: the contents of a hundred texts, each its own, one change of the drawing and not a hundred.</summary>
         /// <param name="document">The document.</param>

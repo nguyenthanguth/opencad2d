@@ -303,6 +303,7 @@ namespace OpenCAD2D
             );
             registry.AddVariable(KeptWhole("ARRAYTYPE", 0, 2, ArrayTypeKey, 0).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("EXPLMODE", 0, 1, "explmode", 1));
+            registry.AddVariable(KeptWhole("QAFLAGS", 0, 32767, "qaflags", 0).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("DELOBJ", -3, 3, DelobjKey, 3).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("OFFSETGAPTYPE", 0, 2, OffsetGapTypeKey, 0).KeptIn(CadVariableStorage.App));
 

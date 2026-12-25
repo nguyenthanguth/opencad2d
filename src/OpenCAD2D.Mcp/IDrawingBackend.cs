@@ -246,6 +246,9 @@ namespace OpenCAD2D.Mcp
         /// <summary>Gets why the drawing is open read-only; null where it is not.</summary>
         string ReadOnlyReason { get; }
 
+        /// <summary>Gets what of the drawing's file could not be read, a sentence each; empty where it was read whole.</summary>
+        IReadOnlyList<string> ReadLosses { get; }
+
         string CurrentLayout { get; }
 
         string CurrentLayer { get; }

@@ -1238,7 +1238,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Copies a file that did not read to <c>name.bad</c> beside it (<c>name.bad2</c> where that holds other bytes, and so
-        /// on), unless a copy of the same bytes is there already or the file is empty. It never throws: a copy that cannot be made is said in the log.
+        /// on), unless a copy of the same bytes is there already or the file is empty; with all nine taken the oldest is written over. It never throws: a copy that cannot be made is said in the log.
         /// </summary>
         /// <param name="path">The file that did not read.</param>
         /// <returns>The copy that holds the file's bytes, or null where the file is empty or no copy could be made.</returns>
@@ -1255,6 +1255,7 @@ namespace OpenCAD2D
                 }
 
                 string target = null;
+                string oldest = null;
 
                 for (int i = 1; i <= MostCopies; i++)
                 {
@@ -1262,6 +1263,7 @@ namespace OpenCAD2D
 
                     if (!File.Exists(target))
                     {
+                        oldest = null;
                         break;
                     }
 
@@ -1269,8 +1271,14 @@ namespace OpenCAD2D
                     {
                         return CadLoadSecurity.StripExtendedPrefix(target);
                     }
+
+                    if (oldest == null || File.GetLastWriteTimeUtc(target) < File.GetLastWriteTimeUtc(oldest))
+                    {
+                        oldest = target;
+                    }
                 }
 
+                target = oldest ?? target;
                 File.WriteAllBytes(target, bytes);
                 GeometryHelperLog.Warn(
                     "CadSettingsFile: " + path + " does not read; a copy is kept as " + target + "."

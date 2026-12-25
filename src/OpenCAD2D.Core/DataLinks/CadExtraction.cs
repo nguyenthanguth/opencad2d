@@ -287,7 +287,12 @@ namespace OpenCAD2D
             List<Found> found
         )
         {
-            if (entity is DxfAttributeDefinition || entity is DxfAttributeReference || entity is DxfViewport)
+            if (
+                entity is DxfAttributeDefinition
+                || entity is DxfAttributeReference
+                || entity is DxfViewport
+                || CadTextBorders.IsBorder(entity)
+            )
             {
                 return;
             }

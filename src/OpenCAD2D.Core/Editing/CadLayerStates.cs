@@ -791,19 +791,37 @@ namespace OpenCAD2D
                 return null;
             }
 
-            string wanted = Text(groups, 1);
+            string wanted = PlotStyleNamed(database, groups);
+            return wanted == null ? null : CadLayerEditor.FindPlotStyle(database, wanted);
+        }
 
-            if (string.IsNullOrEmpty(wanted))
+        /// <summary>
+        /// The name of the plot style a layer's groups give: of the style 390 points to, as AutoCAD 2021 writes a state of a
+        /// drawing plotted by named styles, else the name in group 1 or 2, which it reads as well; null where they give none.
+        /// </summary>
+        internal static string PlotStyleNamed(DxfDatabase database, IReadOnlyList<DxfTypedValue> groups)
+        {
+            string handle = Text(groups, 390);
+
+            if (handle.Length > 0 && database.PlotStyleNameDictionary != null)
             {
-                wanted = Text(groups, 2);
+                foreach (DxfDBDictionaryEntry entry in database.PlotStyleNameDictionary)
+                {
+                    if (string.Equals(entry.Value?.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return entry.Key;
+                    }
+                }
             }
 
-            if (string.IsNullOrEmpty(wanted))
+            string name = Text(groups, 1);
+
+            if (name.Length == 0)
             {
-                return null;
+                name = Text(groups, 2);
             }
 
-            return CadLayerEditor.FindPlotStyle(database, wanted);
+            return name.Length == 0 ? null : name;
         }
 
         /// <summary>Whether a restore sets the freeze of a layer: where the mask has Frozen, and always for one saved frozen in a viewport.</summary>
@@ -997,6 +1015,9 @@ namespace OpenCAD2D
                             break;
                         case 1:
                             Pair(text, 2, group.Value);
+                            break;
+                        case 390:
+                            Pair(text, 2, PlotStyleNamed(database, new[] { group }) ?? "Normal");
                             break;
                         case 92:
                             truecolor = group.Value;

@@ -368,6 +368,7 @@ namespace OpenCAD2D.Wpf
             "PROPOBJLIMIT",
             "PSTYLEPOLICY",
             "PUBLISHALLSHEETS",
+            "QAFLAGS",
             "QPLOCATION",
             "QPMODE",
             "REVCLOUDARCVARIANCE",

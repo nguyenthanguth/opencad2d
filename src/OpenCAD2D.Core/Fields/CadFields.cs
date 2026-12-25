@@ -187,6 +187,91 @@ namespace OpenCAD2D
         /// <summary>Whether a TEXT or an MTEXT holds a field.</summary>
         internal static bool Has(DxfEntity entity) => GetFieldSafe(entity) != null;
 
+        /// <summary>
+        /// Gives a copy of a TEXT, an MTEXT or an attribute the field of the one it copies, and each attribute of a copied INSERT
+        /// that of its own, as AutoCAD's COPY keeps them: a copy the library moves brings none.
+        /// </summary>
+        internal static void Copy(DxfEntity from, DxfEntity to)
+        {
+            DxfField field = GetFieldSafe(from);
+
+            if (field != null && to.IsResident && to.Item.File.Supports(1018))
+            {
+                DxfField.WriteCopy(to.FieldDictionary(true), "TEXT", field);
+            }
+
+            if (from is DxfBlockReference insert && to is DxfBlockReference made)
+            {
+                List<DxfAttributeReference> own = insert.AttributeCollection.ToList();
+                List<DxfAttributeReference> copies = made.AttributeCollection.ToList();
+
+                for (int i = 0; i < own.Count && i < copies.Count; i++)
+                {
+                    Copy(own[i], copies[i]);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Points a field of each copy that names an object copied with it at the copy of that object, as AutoCAD 2021's COPY,
+        /// MIRROR and ARRAY do (the label of a room copied with the room reads the copy); a field that names an object left
+        /// behind goes on naming it. The words stay as they are until the fields are evaluated again.
+        /// </summary>
+        /// <param name="copies">The copies by the handles of what they copy.</param>
+        internal static void TieCopies(IReadOnlyDictionary<string, DxfEntity> copies)
+        {
+            foreach (string handle in copies.Keys.OrderBy(h => h, StringComparer.Ordinal))
+            {
+                Tie(copies[handle], copies);
+
+                if (copies[handle] is DxfBlockReference insert)
+                {
+                    foreach (DxfAttributeReference attribute in insert.AttributeCollection)
+                    {
+                        Tie(attribute, copies);
+                    }
+                }
+            }
+        }
+
+        private static void Tie(DxfEntity copy, IReadOnlyDictionary<string, DxfEntity> copies)
+        {
+            DxfField field = GetFieldSafe(copy);
+
+            if (field == null)
+            {
+                return;
+            }
+
+            DxfFieldDraft draft = field.ToDraft();
+
+            if (Tie(draft, copies))
+            {
+                copy.SetField("TEXT", draft);
+            }
+        }
+
+        private static bool Tie(DxfFieldDraft draft, IReadOnlyDictionary<string, DxfEntity> copies)
+        {
+            bool tied = false;
+
+            for (int i = 0; i < draft.Objects.Count; i++)
+            {
+                if (copies.TryGetValue(draft.Objects[i], out DxfEntity made) && made.Handle != null)
+                {
+                    draft.Objects[i] = made.Handle;
+                    tied = true;
+                }
+            }
+
+            foreach (DxfFieldDraft child in draft.Children)
+            {
+                tied |= Tie(child, copies);
+            }
+
+            return tied;
+        }
+
         // The mark AutoCAD keeps, with the value 1, in the text field of an attribute definition it draws by its tag.
         private const string TagMarkKey = "ACFD_FIELDTEXT_ATTDEF";
 
