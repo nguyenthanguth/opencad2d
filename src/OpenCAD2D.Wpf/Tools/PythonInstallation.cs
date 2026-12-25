@@ -196,10 +196,12 @@ namespace OpenCAD2D.Wpf
             return this;
         }
 
-        // The interpreters seen to run, by path and time of last write: each is run once for that in a session of the app.
-        private static readonly ConcurrentDictionary<string, bool> SeenToRun = new ConcurrentDictionary<string, bool>(
-            StringComparer.OrdinalIgnoreCase
-        );
+        // What a run of each registered interpreter said, null where it ran, by path and time of last write: each is run
+        // once for that in a session of the app, one that fails as one that runs.
+        private static readonly ConcurrentDictionary<string, string> RunAlready = new ConcurrentDictionary<
+            string,
+            string
+        >(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// A registered <c>python.exe</c> is taken on its registry entry; where it does not run and the bundled one does, the
@@ -217,16 +219,14 @@ namespace OpenCAD2D.Wpf
             string key =
                 Executable + "|" + File.GetLastWriteTimeUtc(Executable).Ticks.ToString(CultureInfo.InvariantCulture);
 
-            if (SeenToRun.ContainsKey(key))
+            if (!RunAlready.TryGetValue(key, out string reason))
             {
-                return this;
+                reason = Ask(Executable, out _);
+                RunAlready[key] = reason;
             }
-
-            string reason = Ask(Executable, out _);
 
             if (reason == null)
             {
-                SeenToRun[key] = true;
                 return this;
             }
 

@@ -247,6 +247,23 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void ARegisteredPythonThatFails_IsRunOnceInASession()
+        {
+            string real = PythonEnvTestSupport.MachinePython.Executable;
+            string log = Path.Combine(_folder, "runs.log");
+            string failing = Path.Combine(_folder, "failing.cmd");
+            File.WriteAllText(failing, "@echo run>>\"" + log + "\"\r\n@exit /b 1\r\n");
+            PythonRegistration[] registered = { Registered("HKCU", "3.13", "3.13.1", failing) };
+
+            PythonInstallation first = PythonInstallation.Find(null, registered, Path.GetDirectoryName(real));
+            PythonInstallation second = PythonInstallation.Find(null, registered, Path.GetDirectoryName(real));
+
+            Assert.Single(File.ReadAllLines(log));
+            Assert.Equal(real, second.Executable);
+            Assert.Equal(first.PassedOver, second.PassedOver);
+        }
+
+        [Fact]
         public void ABundledFolderWithNoPythonExe_IsNothing_ABundledFileThatDoesNotRun_IsSaidToBePassedOver()
         {
             string empty = Path.Combine(_folder, "empty");
