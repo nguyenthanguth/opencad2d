@@ -21,7 +21,8 @@ namespace OpenCAD2D
     /// its center draws its radius out along the same direction, the words where they stood, grown from their end on the
     /// leader's side; an arc length dimension keeps its arc as far out; the object erased unties the dimension, which keeps its
     /// points ("Dimension disassociated."). A dimension moved or reshaped on its own, its tied points no longer on their
-    /// objects, is untied too, as AutoCAD unties one moved without its line.
+    /// objects, is untied too, as AutoCAD unties one moved without its line. The arrow of a tied leader goes with its object
+    /// (<see cref="FollowLeader"/>), and EXPLODE ties the dimensions and leaders of a block again (<see cref="TieExploded"/>).
     /// </para>
     /// <para>
     /// The points followed are the ends, middles, centers, quadrants and nearest points of lines, arcs, circles and the
@@ -1921,7 +1922,10 @@ namespace OpenCAD2D
 
                     // Property edits on a dimension itself (color, layer, dimstyle, overrides) never move its tied
                     // origins and must not trigger follow or disassociate a trans-spatial dimension before DIMREGEN.
-                    if (record.Kind == CadEditRecordKind.PropertyChanged && entity is DxfDimension)
+                    if (
+                        record.Kind == CadEditRecordKind.PropertyChanged
+                        && (entity is DxfDimension || entity is DxfLeader)
+                    )
                     {
                         continue;
                     }
@@ -1964,6 +1968,29 @@ namespace OpenCAD2D
 
             foreach (string handle in dimensions)
             {
+                if (document.FindEntity(handle) is DxfLeader leader)
+                {
+                    string done = FollowLeader(document, leader, edited, notices, cache);
+
+                    if (done != null)
+                    {
+                        followed.Add(
+                            new CadEditRecord(
+                                done == "Untied" ? CadEditRecordKind.PropertyChanged : CadEditRecordKind.Reshaped,
+                                leader.Handle,
+                                "Associative",
+                                null,
+                                done
+                            )
+                            {
+                                Space = document.FindSpace(handle)?.Name,
+                            }
+                        );
+                    }
+
+                    continue;
+                }
+
                 if (!(document.FindEntity(handle) is DxfDimension dimension) || dimension.DimAssoc == null)
                 {
                     continue;
@@ -1992,7 +2019,159 @@ namespace OpenCAD2D
             return followed;
         }
 
-        /// <summary>The handles of the dimensions whose DIMASSOC is among the reactors of an object.</summary>
+        /// <summary>
+        /// Follows one tied leader as AutoCAD 2021 does (measured in its console): its arrow goes with the object it is tied
+        /// to, the other vertices where they were, and a leader edited alone whose arrow is no longer on the object is untied,
+        /// with AutoCAD's "Dimension disassociated.", though the arrow be where it was tied first. Where the object's point
+        /// cannot be worked out (a foot, a tangent, a crossing) the point stored in the tie stands in for it. "Moved", "Untied"
+        /// or null where nothing changed.
+        /// </summary>
+        private static string FollowLeader(
+            CadDocument document,
+            DxfLeader leader,
+            ISet<string> edited,
+            List<string> notices,
+            NestedCache cache
+        )
+        {
+            DxfDimAssoc assoc = DxfDimension.AssocOf(leader);
+
+            if (assoc == null || assoc.PointReferences.Count == 0)
+            {
+                return null;
+            }
+
+            DxfOsnapPointRef reference = assoc.PointReferences[0];
+            bool objectEdited = TopsOf(reference).Any(edited.Contains);
+
+            if (!objectEdited && !edited.Contains(leader.Handle))
+            {
+                return null;
+            }
+
+            DxfEntity entity = Target(document, reference, cache, out _);
+            GeoPoint3? at = entity == null || Lost(reference, entity) ? null : Evaluate(reference, entity);
+            bool off = leader.FirstVertex.DistanceTo(at ?? reference.Point) > Tolerance.Default.EqualPoint;
+
+            if (!off)
+            {
+                return null;
+            }
+
+            if (objectEdited)
+            {
+                if (!at.HasValue)
+                {
+                    return null;
+                }
+
+                leader.SetVertexAt(0, at.Value);
+                return "Moved";
+            }
+
+            DxfDimension.Release(leader, assoc);
+            notices?.Add(DisassociatedNotice(1, 0));
+            return "Untied";
+        }
+
+        /// <summary>
+        /// Ties the dimensions and leaders an EXPLODE or an INSERT with * brought into a space, as AutoCAD 2021 ties them: a
+        /// reference to an object of the block goes to the piece made of it, one to an object of the space stays; a dimension
+        /// keeps the points that lie on their objects, and a leader's arrow is brought back to its object. Returns AutoCAD's
+        /// notice for each dimension that lost a point.
+        /// </summary>
+        /// <param name="s">The edit, the pieces appended and the reference erased.</param>
+        /// <param name="pairs">Each object of one exploded reference's block with the piece made of it.</param>
+        internal static List<string> TieExploded(
+            CadEditScope s,
+            IReadOnlyList<KeyValuePair<DxfEntity, DxfEntity>> pairs
+        )
+        {
+            var notices = new List<string>();
+
+            // Most blocks hold no tie; the objects of one built in code may have no handle to go by.
+            if (!pairs.Any(p => (p.Key is DxfDimension || p.Key is DxfLeader) && DxfDimension.AssocOf(p.Key) != null))
+            {
+                return notices;
+            }
+
+            var definitions = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+            var pieces = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (KeyValuePair<DxfEntity, DxfEntity> pair in pairs.Where(p => p.Key.Handle != null))
+            {
+                definitions[pair.Key.Handle] = pair.Key;
+                pieces[pair.Key.Handle] = pair.Value;
+            }
+
+            // The objects outside the block the references name stand for themselves.
+            var copies = new Dictionary<string, DxfEntity>(pieces, StringComparer.OrdinalIgnoreCase);
+            var tied = new List<KeyValuePair<DxfDimAssoc, DxfEntity>>();
+
+            foreach (KeyValuePair<DxfEntity, DxfEntity> pair in pairs)
+            {
+                DxfDimAssoc assoc =
+                    pair.Key is DxfDimension || pair.Key is DxfLeader ? DxfDimension.AssocOf(pair.Key) : null;
+
+                if (assoc == null || assoc.PointReferences.Count == 0)
+                {
+                    continue;
+                }
+
+                tied.Add(new KeyValuePair<DxfDimAssoc, DxfEntity>(assoc, pair.Value));
+
+                foreach (string top in assoc.PointReferences.SelectMany(TopsOf))
+                {
+                    if (!copies.ContainsKey(top) && s.Document.FindEntity(top) is DxfEntity live && !live.IsErased)
+                    {
+                        copies[top] = live;
+                    }
+                }
+            }
+
+            // Once for all: a second call would give back the points dropped below.
+            TieCopies(copies, handle => definitions.TryGetValue(handle, out DxfEntity found) ? found : null);
+
+            foreach (KeyValuePair<DxfDimAssoc, DxfEntity> one in tied)
+            {
+                if (one.Value is DxfLeader leader)
+                {
+                    DxfOsnapPointRef onto = Onto(one.Key.PointReferences[0], 0, leader.FirstVertex, copies);
+
+                    if (onto != null && LiveEntity(s.Document, onto.ObjectHandle) is DxfEntity of)
+                    {
+                        DxfDimension.Tie(leader, new List<DxfOsnapPointRef> { onto });
+
+                        if (Evaluate(onto, of) is GeoPoint3 at)
+                        {
+                            leader.SetVertexAt(0, at);
+                        }
+                    }
+                }
+                else if (one.Value is DxfDimension dimension)
+                {
+                    if (dimension.DimAssoc != null)
+                    {
+                        FollowOne(
+                            s.Document,
+                            dimension,
+                            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { dimension.Handle }
+                        );
+                    }
+
+                    int left = dimension.DimAssoc?.PointReferences.Count ?? 0;
+
+                    if (DisassociatedNotice(one.Key.PointReferences.Count - left, left) is string notice)
+                    {
+                        notices.Add(notice);
+                    }
+                }
+            }
+
+            return notices;
+        }
+
+        /// <summary>The handles of the dimensions and leaders whose DIMASSOC is among the reactors of an object.</summary>
         private static IEnumerable<string> Tied(CadDocument document, DxfEntity entity)
         {
             foreach (string reactor in entity.GetPersistentReactorIds())

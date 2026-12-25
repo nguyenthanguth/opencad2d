@@ -358,7 +358,13 @@ namespace OpenCAD2D
                                 )
                             )
                             {
-                                localRaws.Add(new Raw(raw.Start, raw.End, raw.Bulge, raw.Source));
+                                localRaws.Add(
+                                    new Raw(raw.Start, raw.End, raw.Bulge, raw.Source)
+                                    {
+                                        FarStart = raw.FarStart,
+                                        FarEnd = raw.FarEnd,
+                                    }
+                                );
                             }
                         }
 
@@ -582,16 +588,12 @@ namespace OpenCAD2D
 
                 DxfEntity entity = document.FindEntity(handle);
 
-                if (entity is DxfDBText || entity is DxfMText)
+                if (IsWords(entity))
                 {
-                    CadBoundaryLoop textBox = TextBoxLoop(document, entity, entity.Handle, tolerance);
+                    List<CadBoundaryLoop> boxes = TextLoopsOf(document, entity, entity.Handle, tolerance);
+                    loops.AddRange(boxes);
 
-                    if (textBox != null)
-                    {
-                        textBox.Selected = true;
-                        loops.Add(textBox);
-                    }
-                    else
+                    if (boxes.Count == 0)
                     {
                         passed++;
                     }
@@ -608,16 +610,14 @@ namespace OpenCAD2D
 
                     foreach (DxfEntity child in children)
                     {
-                        if (child is DxfDBText || child is DxfMText)
+                        if (IsWords(child))
                         {
-                            CadBoundaryLoop tb = TextBoxLoop(document, child, insert.Handle, tolerance);
+                            loops.AddRange(TextLoopsOf(document, child, insert.Handle, tolerance));
+                            continue;
+                        }
 
-                            if (tb != null)
-                            {
-                                tb.Selected = true;
-                                loops.Add(tb);
-                            }
-
+                        if (TryAddRingLoops(child, insert.Handle, tolerance, tol, loops, blockOpen))
+                        {
                             continue;
                         }
 
@@ -664,6 +664,19 @@ namespace OpenCAD2D
                     }
 
                     if (loops.Count == beforeCount)
+                    {
+                        passed++;
+                    }
+
+                    continue;
+                }
+
+                int beforeRings = loops.Count;
+                int openBefore = openPieces.Count;
+
+                if (TryAddRingLoops(entity, entity?.Handle, tolerance, tol, loops, openPieces))
+                {
+                    if (loops.Count == beforeRings && openPieces.Count == openBefore)
                     {
                         passed++;
                     }
@@ -2779,6 +2792,23 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                // A dimension of a block is moved by its points alone, its picture left as the block has it: its words are
+                // placed as the reference places the block. An array (MINSERT) places each cell apart from BlockTransform, so
+                // the words of its dimensions are left out.
+                if (child is DxfDimension dimension)
+                {
+                    foreach (
+                        DxfEntity word in insert is DxfMInsertBlock ? Enumerable.Empty<DxfEntity>() : WordsOf(dimension)
+                    )
+                    {
+                        var placed = (DxfEntity)word.Clone();
+                        placed.TransformBy(insert.BlockTransform);
+                        into.Add(placed);
+                    }
+
+                    continue;
+                }
+
                 if (child is DxfBlockReference nested)
                 {
                     ExpandBlock(nested, hidden, depth + 1, within, into, cull);
@@ -2829,20 +2859,16 @@ namespace OpenCAD2D
         /// <summary>
         /// Whether an entity is of a class that no edge of a boundary is made of and that an INSERT placed alike along its axes
         /// holds as the class it is (the library places it by the reader in no case but when it cannot hold the placing): a
-        /// dimension, a leader of two vertices or more, a multileader, a point, a solid, a ray or an infinite line, a table, an
-        /// image, a wipeout or an OLE picture. Every other class is not named here and is not taken to make nothing, a class this
+        /// leader of two vertices or more, a multileader, a point, a solid, a table, an image or an OLE picture. Every other class is not named here and is not taken to make nothing, a class this
         /// list lacks included, so that the box of a block that holds one is not known.
         /// </summary>
         private static bool MakesNoEdge(DxfEntity entity) =>
-            entity is DxfDimension
-            || (entity is DxfLeader leader && leader.NumVertices >= 2)
-            || entity is DxfMLeader
+            (entity is DxfLeader leader && leader.NumVertices >= 2)
+            || (entity is DxfMLeader leader2 && leader2.ContentType != DxfContentType.MTextContent)
             || entity is DxfDBPoint
             || entity is DxfSolid
-            || entity is DxfRay
-            || entity is DxfXline
             || entity is DxfTable
-            || entity is DxfRasterImage
+            || (entity is DxfRasterImage && !(entity is DxfWipeout))
             || entity is DxfOle2Frame;
 
         /// <summary>Whether an INSERT lies in the plane of the drawing, so that its box is the box of its block placed by the entries of its placing that the plane takes.</summary>
@@ -3436,6 +3462,21 @@ namespace OpenCAD2D
                     return CoarseTextBox(child, out DisplayBox tb)
                         ? new BlockBoxEntry(1, tb)
                         : new BlockBoxEntry(0, DisplayBox.Empty);
+                case DxfEntity labelled when !(labelled is DxfDBText || labelled is DxfMText) && IsWords(labelled):
+                    // Of a dimension and of a multileader only the words bound.
+                    var words = DisplayBox.Empty;
+                    bool worded = false;
+
+                    foreach (DxfEntity word in WordsIn(labelled))
+                    {
+                        if (CoarseTextBox(word, out DisplayBox box))
+                        {
+                            words = worded ? words.Union(box) : box;
+                            worded = true;
+                        }
+                    }
+
+                    return worded ? new BlockBoxEntry(1, words) : new BlockBoxEntry(0, DisplayBox.Empty);
                 case DxfBlockReference nested:
                     if (nested is DxfMInsertBlock)
                     {
@@ -3636,11 +3677,11 @@ namespace OpenCAD2D
 
                 foreach (DxfEntity child in children)
                 {
-                    if (child is DxfDBText || child is DxfMText)
+                    if (IsWords(child))
                     {
                         if (textEntities != null)
                         {
-                            textEntities.Add((child, insert.Handle));
+                            textEntities.AddRange(WordsIn(child).Select(w => (w, insert.Handle)));
                         }
 
                         continue;
@@ -3742,11 +3783,17 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (entity is DxfDBText || entity is DxfMText)
+                if (IsWords(entity))
                 {
-                    if (textEntities != null && (!hasWithin || CoarseTextMayOverlapBox(entity, within.Value, tol)))
+                    if (textEntities != null)
                     {
-                        textEntities.Add((entity, entity.Handle));
+                        foreach (DxfEntity word in WordsIn(entity))
+                        {
+                            if (!hasWithin || CoarseTextMayOverlapBox(word, within.Value, tol))
+                            {
+                                textEntities.Add((word, entity.Handle));
+                            }
+                        }
                     }
 
                     continue;
@@ -4123,6 +4170,225 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Half the length an XLINE or a RAY is taken as, in millimetres: far past where any drawing goes.</summary>
+        private const double EndlessReach = 1E9;
+
+        /// <summary>
+        /// The rings of edges a REGION, a WIPEOUT or a 3DPOLY is made of, as curves of no drawing: a region gives one for each
+        /// of its loops. None for a region that does not lie level and for a 3DPOLY that is fitted or climbs, as AutoCAD 2021
+        /// bounds no hatch by them; null for any other object.
+        /// </summary>
+        private static List<(bool Closed, IReadOnlyList<DxfCurve> Curves)> RingsOf(
+            DxfEntity entity,
+            Tolerance tolerance
+        )
+        {
+            if (!(entity is DxfUnknownEntity || entity is DxfWipeout || entity is DxfPolyline3d))
+            {
+                return null;
+            }
+
+            var rings = new List<(bool Closed, IReadOnlyList<DxfCurve> Curves)>();
+            var corners = new List<GeoPoint3>();
+            bool closed = true;
+
+            switch (entity)
+            {
+                case DxfUnknownEntity region when region.DxfName == "REGION":
+                    if (
+                        region.GetRegionShape() is DxfRegionShape shape
+                        && Math.Abs(shape.Normal.X) <= tolerance.EqualVector
+                        && Math.Abs(shape.Normal.Y) <= tolerance.EqualVector
+                    )
+                    {
+                        foreach (DxfRegionLoop loop in shape.Loops)
+                        {
+                            rings.Add((true, loop.Curves));
+                        }
+                    }
+
+                    return rings;
+                case DxfWipeout wipeout:
+                    corners = CadGrips.WipeoutCorners(wipeout, out _);
+                    break;
+                case DxfPolyline3d polyline:
+                    if (polyline.PolyType != DxfPoly3dType.SimplePoly)
+                    {
+                        return rings;
+                    }
+
+                    closed = polyline.Closed;
+
+                    foreach (DxfPolylineVertex3d vertex in polyline)
+                    {
+                        corners.Add(vertex.Position);
+                    }
+
+                    break;
+                default:
+                    return null;
+            }
+
+            if (corners.Count < 2 || corners.Any(p => Math.Abs(p.Z - corners[0].Z) > tolerance.EqualPoint))
+            {
+                return rings;
+            }
+
+            var sides = new List<DxfCurve>(corners.Count);
+            int count = closed ? corners.Count : corners.Count - 1;
+
+            for (int i = 0; i < count; i++)
+            {
+                GeoPoint3 from = corners[i];
+                GeoPoint3 to = corners[(i + 1) % corners.Count];
+
+                if (Math.Abs(to.X - from.X) > tolerance.EqualPoint || Math.Abs(to.Y - from.Y) > tolerance.EqualPoint)
+                {
+                    sides.Add(new DxfLine(from, to));
+                }
+            }
+
+            rings.Add((closed, sides));
+            return rings;
+        }
+
+        /// <summary>
+        /// The loops of a REGION, a WIPEOUT or a 3DPOLY selected, one for each ring; the sides of an open 3DPOLY join the open
+        /// objects selected. False for any other object.
+        /// </summary>
+        private static bool TryAddRingLoops(
+            DxfEntity entity,
+            string handle,
+            Tolerance tolerance,
+            double tol,
+            List<CadBoundaryLoop> loops,
+            List<OpenPiece> open
+        )
+        {
+            List<(bool Closed, IReadOnlyList<DxfCurve> Curves)> rings = RingsOf(entity, tolerance);
+
+            if (rings == null)
+            {
+                return false;
+            }
+
+            foreach ((bool closed, IReadOnlyList<DxfCurve> curves) in rings)
+            {
+                CadBoundaryLoop whole = curves.Count == 1 ? LoopOf(curves[0], tolerance, handle) : null;
+
+                if (whole != null)
+                {
+                    whole.Selected = true;
+                    loops.Add(whole);
+                    continue;
+                }
+
+                var pieces = curves.Select(c => OpenPieceOf(c, tolerance, handle)).Where(p => p != null).ToList();
+
+                if (closed)
+                {
+                    int ignored = 0;
+                    ChainOpenPieces(pieces, tolerance, tol, loops, ref ignored);
+                }
+                else
+                {
+                    open.AddRange(pieces);
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The words a dimension is drawn with, the text of its block in the world, which AutoCAD 2021 keeps a hatch clear of
+        /// as of any other text.
+        /// </summary>
+        private static IEnumerable<DxfEntity> WordsOf(DxfDimension dimension)
+        {
+            DxfBlockTableRecord picture = dimension.DimBlock;
+
+            if (picture == null)
+            {
+                yield break;
+            }
+
+            GeoPoint3 at = dimension.DimBlockPosition;
+            bool placed =
+                Math.Abs(at.X) > Tolerance.Default.EqualPoint || Math.Abs(at.Y) > Tolerance.Default.EqualPoint;
+
+            foreach (DxfEntity entity in picture)
+            {
+                if (entity.Visible && (entity is DxfMText || entity is DxfDBText))
+                {
+                    if (!placed)
+                    {
+                        yield return entity;
+                        continue;
+                    }
+
+                    var moved = (DxfEntity)entity.Clone();
+                    moved.TransformBy(GeoTransform3.Translation(new GeoVector3(at.X, at.Y, 0.0)));
+                    yield return moved;
+                }
+            }
+        }
+
+        /// <summary>The words an object read as words (<see cref="IsWords"/>) holds: itself for a text.</summary>
+        private static IEnumerable<DxfEntity> WordsIn(DxfEntity entity) =>
+            entity is DxfDimension dimension ? WordsOf(dimension)
+            : entity is DxfMLeader leader ? new DxfEntity[] { leader.MText }
+            : new[] { entity };
+
+        /// <summary>The boxes of a text, or of the words of a dimension or a multileader, with the handle of the object selected.</summary>
+        internal static List<CadBoundaryLoop> TextLoopsOf(
+            CadDocument document,
+            DxfEntity entity,
+            string sourceHandle,
+            Tolerance tolerance
+        )
+        {
+            var boxes = new List<CadBoundaryLoop>();
+            foreach (DxfEntity word in WordsIn(entity))
+            {
+                CadBoundaryLoop box = TextBoxLoop(document, word, sourceHandle, tolerance);
+
+                if (box != null)
+                {
+                    box.Selected = true;
+                    boxes.Add(box);
+                }
+            }
+
+            return boxes;
+        }
+
+        /// <summary>
+        /// Whether an entity is read as words: a text, or a dimension or a multileader of text, of which only the words bound.
+        /// </summary>
+        internal static bool IsWords(DxfEntity entity) =>
+            entity is DxfDBText
+            || entity is DxfMText
+            || entity is DxfDimension
+            || (entity is DxfMLeader leader && leader.ContentType == DxfContentType.MTextContent);
+
+        /// <summary>An XLINE or a RAY as an edge long enough to cross whatever it bounds; one that climbs bounds nothing.</summary>
+        private static void AddEndless(
+            GeoPoint3 through,
+            GeoVector3 along,
+            double from,
+            string handle,
+            Tolerance tolerance,
+            List<Raw> raws
+        )
+        {
+            if (Math.Abs(along.Z) <= tolerance.EqualVector)
+            {
+                var start = new GeoPoint2(through.X + from * along.X, through.Y + from * along.Y);
+                var end = new GeoPoint2(through.X + EndlessReach * along.X, through.Y + EndlessReach * along.Y);
+                raws.Add(new Raw(start, end, 0.0, handle) { FarStart = from < 0.0, FarEnd = true });
+            }
+        }
+
         private static void AddEdges(
             DxfEntity entity,
             string handle,
@@ -4189,6 +4455,19 @@ namespace OpenCAD2D
 
                     bool splineClosed = spline.Closed || s3.StartPoint.IsEqualTo(s3.EndPoint, tolerance);
                     curves.Add(CurveSource.ForSpline(handle, s, s3, splineClosed));
+                    break;
+                case DxfXline xline:
+                    AddEndless(xline.BasePoint, xline.UnitDir, -EndlessReach, handle, tolerance, raws);
+                    break;
+                case DxfRay ray:
+                    AddEndless(ray.BasePoint, ray.UnitDir, 0.0, handle, tolerance, raws);
+                    break;
+                case DxfEntity other when RingsOf(other, tolerance) is var rings && rings != null:
+                    foreach (DxfCurve side in rings.SelectMany(r => r.Curves))
+                    {
+                        AddEdges(side, handle, tolerance, raws, curves);
+                    }
+
                     break;
             }
         }
@@ -4789,6 +5068,12 @@ namespace OpenCAD2D
 
             public double Param1 { get; }
 
+            /// <summary>Whether the start stands for no end: an XLINE runs on past it.</summary>
+            public bool FarStart { get; set; }
+
+            /// <summary>Whether the end stands for no end: an XLINE or a RAY runs on past it.</summary>
+            public bool FarEnd { get; set; }
+
             public bool IsArc { get; }
 
             public GeoPoint2 Centre { get; }
@@ -5353,6 +5638,8 @@ namespace OpenCAD2D
                 // The first piece between two corners, and the others of the pair where more than one lies between them.
                 var seen = new Dictionary<(int, int), Piece>();
                 var seenMore = new Dictionary<(int, int), List<Piece>>();
+                // Where an XLINE or a RAY is cut off, which HPGAPTOL takes for no loose end.
+                var endless = new HashSet<int>();
 
                 foreach (Raw raw in raws)
                 {
@@ -5384,6 +5671,11 @@ namespace OpenCAD2D
 
                     int last = Node(cuts[0].Value);
                     double lastT = 0.0;
+
+                    if (raw.FarStart)
+                    {
+                        endless.Add(last);
+                    }
 
                     for (int i = 1; i < cuts.Count; i++)
                     {
@@ -5436,11 +5728,16 @@ namespace OpenCAD2D
                         last = next;
                         lastT = cuts[i].Key;
                     }
+
+                    if (raw.FarEnd)
+                    {
+                        endless.Add(last);
+                    }
                 }
 
                 if (gap > _tol)
                 {
-                    Bridge(gap, pixel);
+                    Bridge(gap, pixel, endless);
                 }
 
                 Prune();
@@ -5456,7 +5753,7 @@ namespace OpenCAD2D
             /// bridge is made first and each end serves once. The ends are swept along the axis they spread over more, the fewer
             /// pairs.
             /// </summary>
-            private void Bridge(double gap, double pixel)
+            private void Bridge(double gap, double pixel, HashSet<int> endless)
             {
                 // How far a way on may go to meet a piece, or the other way on: twice the gap and a pixel; the shorter of two ways
                 // that meet, and two ends facing each other, a gap and half a pixel.
@@ -5474,7 +5771,7 @@ namespace OpenCAD2D
 
                 for (int n = 0; n < degree.Length; n++)
                 {
-                    if (degree[n] == 1)
+                    if (degree[n] == 1 && !endless.Contains(n))
                     {
                         ends.Add(n);
                     }

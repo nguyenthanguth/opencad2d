@@ -466,8 +466,10 @@ interpreter's refusal of compiled AutoLISP as its `; error:` line. The file
 shows in Load/Unload Applications as every loaded file does. A `.scr` runs `_SCRIPT` and answers its file prompt with the path
 in quotes, `Enter script file name <...>: "D:\x\draw.scr"`, with no question, as SCRIPT typed. A `.arx`, `.dbx` or `.dvb`
 writes APPLOAD's refusal line, `tools.arx cannot be loaded: .arx, .dbx, .dvb, .fas and .vlx files are not supported.`; any
-other file (`.dcl`, `.dll`, `.txt`) gets a box titled Drag and Drop that reads `No association..D:\x\notes.txt`, with OK, and
-nothing on the command line, a `.dll` or a `.ghplugin` among them (a plugin goes in the Plugins folder). A `.dwg` or `.dxf`
+other file (`.dcl`, `.txt`, `.ghplugin`) gets a box titled Drag and Drop that reads `No association..D:\x\notes.txt`, with OK,
+and nothing on the command line. A plugin dropped goes the way of Load… in Load/Unload Applications, as AutoCAD 2021 does not
+do: a `.dll`, a `.csproj` or a folder with a `.csproj` is loaded by the plugin manager, which asks about a file outside its
+trusted folders, so a `.dll` dropped from the Desktop raises the same warning. A `.dwg` or `.dxf`
 goes by where it lands, as in AutoCAD. Dropped on the drawing area (the canvas, or anywhere in the window but the DRAWINGS
 list and the title bar) it is inserted as a block: the history reads `Command: _-INSERT Enter block name or [?]:
 "D:\x\plan.dwg"` and `Units: Millimeters   Conversion:    1.0000`, then the prompt asks for the insertion point, and the
@@ -1566,7 +1568,7 @@ Variables added for routines:
 | `ACADVER` | `"24.0"`, read-only: the AutoCAD version whose behaviour the presenter follows, so a routine that checks the version takes AutoCAD 2021's path |
 | `ERRNO` | `0` to `32767` in `SETVAR` (`-32768` to `32767` in AutoLISP `setvar`), 0 at first, kept for the session without undo |
 | `OSMODE` (headless) | `0` to `32767`, `0` at first (no running object snap, so typed points stay exact), registered automatically when a session has no window (replaced by the window's own `OSMODE` when hosted in WPF) |
-| `OSNAPCOORD`, `OSOPTIONS` | `OSNAPCOORD` (`0`–`2`, default `2`) controls running object snap priority over scripted/typed coordinates; `OSOPTIONS` (`0`–`7`, default `7`) suppresses hatch-line snapping when bit `1` is set; both undone by `U` |
+| `OSNAPCOORD`, `OSOPTIONS` | `OSNAPCOORD` (`0`–`2`, default `2`) controls running object snap priority over scripted/typed coordinates; `OSOPTIONS` (`0`–`7`, default `3`) suppresses hatch-line snapping when bit `1` is set and the origin ends of dimension extension lines when bit `4` is; both undone by `U` |
 | `PICKSTYLE` | `0` to `3` in `SETVAR`; AutoLISP `(setvar "PICKSTYLE" n)` accepts any integer without error and keeps the previous value when outside `0..3`, matching AutoCAD 2021 |
 | `CMDACTIVE` | read-only: 1 while a command runs, 2 transparent, 4 a script |
 | `CMDNAMES` | read-only: the name of the command running, `""` for none |

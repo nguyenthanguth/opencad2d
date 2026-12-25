@@ -427,6 +427,7 @@ namespace OpenCAD2D
                 "How a point is drawn: 0 a dot, 2 a plus, 3 an X, 4 a short line; add 32 for a circle, 64 for a square around it.",
             ["PDSIZE"] =
                 "The size of a point as drawn: a positive number in drawing units, a negative one a percent of the screen, 0 a small dot.",
+            ["TEMPOVERRIDES"] = "1 lets a temporary override key work, as Shift held turns ORTHO about, 0 does not.",
             ["TEXTSIZE"] = "The height new text takes, in drawing units: 2.5 for 2.5 mm letters.",
             ["TEXTSTYLE"] = "The text style new text takes.",
             ["TEXTJUSTIFY"] =

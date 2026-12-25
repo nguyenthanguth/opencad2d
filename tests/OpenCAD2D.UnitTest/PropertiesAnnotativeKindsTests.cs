@@ -608,7 +608,8 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Blank();
             Run(Session(document), "RECTANG", P(0, 0), P(100, 60));
             DxfPolyline rectangle = Assert.Single(All<DxfPolyline>(document.ModelSpace));
-            Run(Session(document), "-HATCH", "S", new[] { rectangle.Handle }, Enter, Enter);
+            // A pattern: AutoCAD 2021 takes the association of a SOLID fill that nothing closes away.
+            Run(Session(document), "-HATCH", "P", "ANSI31", "1", "0", "S", new[] { rectangle.Handle }, Enter, Enter);
             DxfHatch hatch = Assert.Single(All<DxfHatch>(document.ModelSpace));
             Assert.True(hatch.Associative);
 

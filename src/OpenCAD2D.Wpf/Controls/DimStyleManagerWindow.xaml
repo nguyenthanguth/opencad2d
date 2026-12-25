@@ -125,6 +125,12 @@
                                         Header="Delete"
                                         Command="{Binding DeleteCommand}"
                                     />
+                                    <MenuItem
+                                        Style="{StaticResource GhMenuItem}"
+                                        Header="Save to current style"
+                                        Command="{Binding SaveToCurrentStyleCommand}"
+                                        IsEnabled="{Binding SelectedStyle.IsOverrides}"
+                                    />
                                 </ContextMenu>
                             </ListBox.ContextMenu>
                         </ListBox>

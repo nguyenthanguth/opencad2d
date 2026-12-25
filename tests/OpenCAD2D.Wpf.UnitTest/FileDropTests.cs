@@ -190,7 +190,6 @@ namespace OpenCAD2D.Wpf.UnitTest
 
         [Theory]
         [InlineData(".dcl")]
-        [InlineData(".dll")]
         [InlineData(".ghplugin")]
         [InlineData(".txt")]
         public void AnyOtherFileDropped_RaisesTheDragAndDropBoxOnce_AndWritesNothingOnTheCommandLine(string extension)
@@ -207,10 +206,39 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Empty(Since(model, before));
         }
 
+        [Theory]
+        [InlineData("tool.dll", null)]
+        [InlineData("tool.csproj", null)]
+        [InlineData("Stairs", "Stairs.csproj")]
+        public void APluginDroppedOnTheWindow_GoesTheWayOfAppLoad(string name, string inside)
+        {
+            string path = Path.Combine(_folder.FullPath, name);
+
+            if (inside == null)
+            {
+                File.WriteAllText(path, "x");
+            }
+            else
+            {
+                Directory.CreateDirectory(path);
+                File.WriteAllText(Path.Combine(path, inside), "<Project />");
+            }
+
+            MainViewModel model = Opened();
+            var boxes = 0;
+            model.ShowDropMessage = (title, text) => boxes++;
+
+            model.DropFiles(new[] { path });
+
+            // No plugin manager is in use here: the line that says so shows the drop was taken as a plugin.
+            Assert.Equal(0, boxes);
+            Assert.Contains("No plugin manager is in use: applications cannot be loaded.", model.History);
+        }
+
         [Fact]
         public void TwoFilesWithNoAssociation_GetOneBoxEach_InTheOrderOfTheDrop()
         {
-            string first = _folder.WriteText("b.dll", "x");
+            string first = _folder.WriteText("b.ghplugin", "x");
             string second = _folder.WriteText("a.dcl", "x");
             MainViewModel model = Opened();
             var boxes = new List<string>();

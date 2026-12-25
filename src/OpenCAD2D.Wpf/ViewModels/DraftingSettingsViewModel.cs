@@ -417,6 +417,7 @@ namespace OpenCAD2D.Wpf
                 _model.SetToggle(_model.Toggles.First(t => t.Name == "GRID"), _isGridOn);
                 _model.SetToggle(_model.Toggles.First(t => t.Name == "POLAR"), _isPolarOn);
                 _model.SetToggle(_model.Toggles.First(t => t.Name == "OTRACK"), _isTrackingOn);
+                _model.KeepAutosnap(_model.Toggles.First(t => t.Name == "OTRACK"));
                 ApplySnap(snap);
                 _model.SetPolarAngle(degrees);
                 ApplyPolar();

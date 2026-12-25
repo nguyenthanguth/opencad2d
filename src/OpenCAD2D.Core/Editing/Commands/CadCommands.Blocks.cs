@@ -2495,6 +2495,7 @@ namespace OpenCAD2D
             }
 
             CadSpace space = c.Space;
+            var untied = new List<string>();
             CadEditResult result = c.Apply(null, s =>
             {
                 DxfBlockTableRecord block = s.Database.BlockTable[name];
@@ -2540,6 +2541,7 @@ namespace OpenCAD2D
                 CadLeaderNotes.PointToNone(pieces);
                 CadTableEditor.ScaleStyledWords(insert, pieces);
                 pieces = CadConstructionGeometry.Exploded(insert, pieces);
+                List<KeyValuePair<DxfEntity, DxfEntity>> tied = CadConstraints.PairExploded(insert, pieces);
                 CadConstraints.Exploding held = CadConstraints.ReadExploded(s.Database, insert, ref pieces);
 
                 foreach (DxfEntity piece in pieces)
@@ -2555,9 +2557,22 @@ namespace OpenCAD2D
                 }
 
                 RedrawExplodedDimensions(s.Database, explodedDimensions);
+
+                if (tied != null)
+                {
+                    untied.AddRange(CadDimAssociation.TieExploded(s, tied));
+                }
             });
 
             placing.Placed = result.Succeeded;
+
+            if (result.Succeeded)
+            {
+                foreach (string notice in untied)
+                {
+                    c.Write(notice);
+                }
+            }
 
             if (result.Succeeded)
             {
@@ -3281,6 +3296,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Works out the fields of a drawing WBLOCK is about to write as a save of it under its own name, so that Filename names the
+        /// file written, as AutoCAD 2021's does; a drawing with no field is left as it is.
+        /// </summary>
+        private static void UpdateFieldsOfWritten(DxfDatabase target, string path)
+        {
+            if (!CadFields.HasFieldList(target))
+            {
+                return;
+            }
+
+            CadDocument written = CadDocument.From(target, path, true);
+            written.UpdateFields(CadFieldContexts.Save, VariableLookup(written));
+        }
+
+        /// <summary>
         /// Writes the new drawing a request describes: for objects or a block, from the presenter's metric template with the
         /// base point or block origin at the origin; for the entire drawing, a copy of the drawing preserving its header
         /// variables and Paper Space layouts with unreferenced symbols purged; then, for objects, what becomes of them, as one
@@ -3454,6 +3484,7 @@ namespace OpenCAD2D
                         version = null;
                     }
 
+                    UpdateFieldsOfWritten(target, full);
                     leftOut = CadDrawingFile.Save(target, full, version, told, null);
                     GeometryHelperLog.Info(
                         "CadCommands: WBLOCK wrote "

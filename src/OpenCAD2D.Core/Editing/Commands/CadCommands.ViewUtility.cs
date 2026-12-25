@@ -440,21 +440,28 @@ namespace OpenCAD2D
                 }
 
                 c.Write("Applying filter to selection.");
-                yield return CadPrompt.ForSelection();
+
+                // Each pick is filtered as it is made, what fails left out of the selection, and said right after "N found".
+                int refused = 0;
+                yield return CadPrompt
+                    .ForSelection()
+                    .FilteringFound(found =>
+                    {
+                        var passing = new HashSet<string>(
+                            filter.Apply(c.Document, found),
+                            StringComparer.OrdinalIgnoreCase
+                        );
+                        List<string> kept = found.FindAll(passing.Contains);
+                        refused = found.Count - kept.Count;
+                        return kept;
+                    })
+                    .WhenFound(_ => SayFilteredOut(c, refused));
 
                 if (c.Input.Kind == CadInputKind.Selection)
                 {
+                    // What was selected before FILTER, not picked at its prompt, is filtered here.
                     IReadOnlyList<string> passed = filter.Apply(c.Document, c.Input.Handles);
-                    int filteredOut = c.Input.Handles.Count - passed.Count;
-
-                    if (filteredOut > 0)
-                    {
-                        c.Write(
-                            filteredOut == 1
-                                ? "1 was filtered out"
-                                : filteredOut.ToString(CultureInfo.InvariantCulture) + " were filtered out"
-                        );
-                    }
+                    SayFilteredOut(c, c.Input.Handles.Count - passed.Count);
 
                     c.Session.RememberFiltered(passed);
 
@@ -466,6 +473,19 @@ namespace OpenCAD2D
 
                 c.Write("Exiting filtered selection.");
                 yield break;
+            }
+        }
+
+        // "1 was filtered out", "2 were filtered out"; nothing for none.
+        private static void SayFilteredOut(CadCommandContext c, int count)
+        {
+            if (count > 0)
+            {
+                c.Write(
+                    count == 1
+                        ? "1 was filtered out"
+                        : count.ToString(CultureInfo.InvariantCulture) + " were filtered out"
+                );
             }
         }
 

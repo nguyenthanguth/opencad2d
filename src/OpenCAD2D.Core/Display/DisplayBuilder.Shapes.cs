@@ -271,7 +271,12 @@ namespace OpenCAD2D
                     {
                         var ring = new List<double>();
                         FlattenInto(polygon, m, ring);
-                        list.Add(new DisplayFill2(new[] { ring.ToArray() }, mask, style, handle, layer));
+                        list.Add(
+                            new DisplayFill2(new[] { ring.ToArray() }, mask, style, handle, layer)
+                            {
+                                IsOutlineOnly = mask,
+                            }
+                        );
                     }
                     else
                     {
@@ -341,7 +346,7 @@ namespace OpenCAD2D
 
             if (closed && (fill || mask))
             {
-                list.Add(new DisplayFill2(new[] { xy.ToArray() }, mask, style, handle, layer));
+                list.Add(new DisplayFill2(new[] { xy.ToArray() }, mask, style, handle, layer) { IsOutlineOnly = mask });
 
                 // The frame of a wipeout, drawn in the entity's colour over its mask until WIPEOUTFRAME is 0.
                 if (mask && _wipeoutFrames)

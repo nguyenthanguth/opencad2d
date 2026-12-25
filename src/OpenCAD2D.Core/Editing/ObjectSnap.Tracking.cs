@@ -336,7 +336,7 @@ namespace OpenCAD2D
         /// Curves drawn as chains (splines, ellipses) have no run and are left out.
         /// </summary>
         private void AddApparent(
-            DisplayList2 list,
+            PickIndex index,
             List<Curve> curves,
             GeoPoint2 cursor,
             double aperture,
@@ -351,6 +351,10 @@ namespace OpenCAD2D
             Curve bestNearB = null;
             Candidate bestOnObject = null;
             Curve bestOnObjectCurve = null;
+
+            // Run on for INT (ExtendedIntersections), two objects at one height only, and never two pieces of one object.
+            bool apart = !Has(CadSnapModes.ApparentIntersection);
+            CadSnapKind crossing = apart ? CadSnapKind.Intersection : CadSnapKind.ApparentIntersection;
 
             // The pairs, nearest carrier first. Two curves cross on both of their carriers (the endless line or the whole
             // circle each is taken as), so a crossing is no nearer the cursor than the farther carrier is: once a crossing is
@@ -381,12 +385,22 @@ namespace OpenCAD2D
                     int j = Math.Max(order[p], order[q]);
                     Curve a = curves[i];
                     Curve b = curves[j];
-                    int made = Cross(a, b, true, out GeoPoint2 first, out GeoPoint2 second);
+                    GeoPoint2 first = default;
+                    GeoPoint2 second = default;
+                    int made =
+                        apart && string.Equals(a.Handle, b.Handle, StringComparison.Ordinal)
+                            ? 0
+                            : Cross(a, b, true, out first, out second);
 
                     for (int k = 0; k < made; k++)
                     {
                         GeoPoint2 point = k == 0 ? first : second;
                         double reach = (point - cursor).Length;
+
+                        if (apart && !SameZ(a, b, point))
+                        {
+                            continue;
+                        }
 
                         if (!SnapOnHit && reach > aperture)
                         {
@@ -399,7 +413,7 @@ namespace OpenCAD2D
                         }
 
                         string handle = string.CompareOrdinal(a.Handle, b.Handle) <= 0 ? a.Handle : b.Handle;
-                        var candidate = new Candidate(CadSnapKind.ApparentIntersection, point, handle, reach);
+                        var candidate = new Candidate(crossing, point, handle, reach);
                         int compared = bestNear == null ? -1 : Compare(candidate, bestNear);
 
                         if (
@@ -472,7 +486,7 @@ namespace OpenCAD2D
                         bestNear.Point,
                         bestNear.Handle,
                         bestNear.Reach,
-                        explicitZ: ApparentZ(list, bestNearA, bestNearB, bestNear.Point),
+                        explicitZ: ApparentZ(index, bestNearA, bestNearB, bestNear.Point),
                         secondHandle: otherHandle
                     )
                 );
@@ -486,7 +500,7 @@ namespace OpenCAD2D
                         bestOnObject.Point,
                         bestOnObject.Handle,
                         bestOnObject.Reach,
-                        explicitZ: ApparentZ(list, _firstObject, bestOnObjectCurve, bestOnObject.Point),
+                        explicitZ: ApparentZ(index, _firstObject, bestOnObjectCurve, bestOnObject.Point),
                         secondHandle: _firstObject.Handle,
                         secondHandleFirst: true
                     )
@@ -569,7 +583,7 @@ namespace OpenCAD2D
         /// World Z at an apparent intersection of two curves: AutoCAD 2021 takes the Z of the curve drawn later
         /// (higher in draw order) when the two curves have different elevations.
         /// </summary>
-        private double? ApparentZ(DisplayList2 list, Curve a, Curve b, GeoPoint2 point)
+        private double? ApparentZ(PickIndex index, Curve a, Curve b, GeoPoint2 point)
         {
             if (EntityOf == null || string.IsNullOrEmpty(a.Handle) || string.IsNullOrEmpty(b.Handle))
             {
@@ -578,6 +592,7 @@ namespace OpenCAD2D
 
             DxfEntity entityA = EntityOf(a.Handle);
             DxfEntity entityB = EntityOf(b.Handle);
+            DisplayList2 list = index.List;
 
             if (
                 entityA == null
@@ -594,28 +609,12 @@ namespace OpenCAD2D
                 return za;
             }
 
-            // Pick the entity appearing later (on top) in draw order, matching AutoCAD 2021.
-            if (list != null)
-            {
-                IReadOnlyList<DisplayItem2> items = list.Items;
-
-                for (int i = items.Count - 1; i >= 0; i--)
-                {
-                    string h = items[i].Handle;
-
-                    if (string.Equals(h, a.Handle, StringComparison.Ordinal))
-                    {
-                        return za;
-                    }
-
-                    if (string.Equals(h, b.Handle, StringComparison.Ordinal))
-                    {
-                        return zb;
-                    }
-                }
-            }
-
-            return zb;
+            // Pick the entity appearing later (on top) in draw order, matching AutoCAD 2021; the place of its last item says.
+            IReadOnlyList<int> ofA = index.IndicesOf(a.Handle);
+            IReadOnlyList<int> ofB = index.IndicesOf(b.Handle);
+            int lastA = ofA.Count > 0 ? ofA[ofA.Count - 1] : -1;
+            int lastB = ofB.Count > 0 ? ofB[ofB.Count - 1] : -1;
+            return lastA >= 0 && lastA >= lastB ? za : zb;
         }
 
         private static int CompareOffers(Curve a, Curve b)
@@ -659,7 +658,8 @@ namespace OpenCAD2D
             }
 
             var paths = new List<TrackPath>();
-            bool polar = Polar && PolarAngle > 0.0 && !double.IsInfinity(PolarAngle);
+            // ORTHO taken on by a held key puts POLAR aside, as ORTHO switched on does.
+            bool polar = Polar && !(FlipsOrtho && !Ortho) && PolarAngle > 0.0 && !double.IsInfinity(PolarAngle);
             double increment = polar ? PolarAngle : Math.PI / 2.0;
             int lines = TrackingLineCount(increment);
 
@@ -749,7 +749,7 @@ namespace OpenCAD2D
             // With POLAR on as well AutoCAD 2021 ignores ortho (probe S7), so the lines are those of polar tracking.
             TrackPath orthoAxis = null;
 
-            if (Ortho && !polar && basePoint.HasValue && Tracking)
+            if (HoldsOrtho && !polar && basePoint.HasValue && Tracking)
             {
                 GeoPoint2 from = _ucs.ToUcs(basePoint.Value);
                 GeoVector2 way = OrthoHeld(from, _ucs.ToUcs(cursor)) - from;

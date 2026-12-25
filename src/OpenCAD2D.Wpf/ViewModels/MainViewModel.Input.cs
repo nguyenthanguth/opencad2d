@@ -105,6 +105,9 @@ namespace OpenCAD2D.Wpf
         private IReadOnlyList<DynamicInputOptionViewModel> _dynamicOptions = Array.Empty<DynamicInputOptionViewModel>();
         private GeoPoint2 _bandAt;
         private bool _absolute;
+
+        // An @ typed first into a field: where no base point is asked from, the point counts from the last point.
+        private bool _relative;
         private string _lockedFirst;
         private string _lockedSecond;
         private bool _secondActive;
@@ -306,7 +309,8 @@ namespace OpenCAD2D.Wpf
         /// rubber band and the angle in one near the base point, with no dimension line or arc drawn. RECTANG's other corner
         /// keeps X and Y, its two sizes, as do the other corners of a box and a dimension line's location.
         /// </summary>
-        public bool IsDynamicInputPolar => IsDimensionInputOn && IsPolarPromptFields && !IsGripDimensionInput;
+        public bool IsDynamicInputPolar =>
+            IsDimensionInputOn && IsPolarPromptFields && !IsGripDimensionInput && !IsCartesianTyped;
 
         /// <summary>
         /// Gets whether the canvas shows the length in a field beside the middle of the rubber band: with the angle
@@ -315,7 +319,8 @@ namespace OpenCAD2D.Wpf
         /// as the command line does. A scale factor has no field, as in AutoCAD: it is no length of the drawing.
         /// </summary>
         public bool IsDynamicInputLength =>
-            IsDimensionInputOn && ((IsPolarPromptFields && !IsGripDimensionInput) || Alone(CadPromptKind.Distance));
+            IsDimensionInputOn
+            && ((IsPolarPromptFields && !IsGripDimensionInput && !IsCartesianTyped) || Alone(CadPromptKind.Distance));
 
         /// <summary>
         /// Gets whether the canvas shows the angle in a field near the base point: with the length
@@ -323,7 +328,8 @@ namespace OpenCAD2D.Wpf
         /// base point.
         /// </summary>
         public bool IsDynamicInputAngle =>
-            IsDimensionInputOn && ((IsPolarPromptFields && !IsGripDimensionInput) || Alone(CadPromptKind.Angle));
+            IsDimensionInputOn
+            && ((IsPolarPromptFields && !IsGripDimensionInput && !IsCartesianTyped) || Alone(CadPromptKind.Angle));
 
         /// <summary>Gets whether the canvas shows dimensional input, the length (<see cref="IsDynamicInputLength"/>), the angle (<see cref="IsDynamicInputAngle"/>) or both, or the dimensions of a grip stretched (<see cref="IsGripDimensionInput"/>), and the box at the cursor no value of its own.</summary>
         public bool IsDynamicInputDimensional => IsDynamicInputLength || IsDynamicInputAngle || IsGripDimensionInput;
@@ -570,6 +576,7 @@ namespace OpenCAD2D.Wpf
             if (typed.Length > 0)
             {
                 _absolute |= whole[0] == '#';
+                _relative |= whole[0] == '@';
 
                 if (_secondActive)
                 {
@@ -616,6 +623,7 @@ namespace OpenCAD2D.Wpf
                         length ? null : typed,
                         true,
                         false,
+                        false,
                         cursor,
                         out GeoPoint2 one
                     )
@@ -639,7 +647,8 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
-            return TryFieldPoint(first, second, IsDynamicInputPolar, absolute, cursor, out GeoPoint2 held)
+            bool relative = _relative || whole.StartsWith("@", StringComparison.Ordinal);
+            return TryFieldPoint(first, second, IsDynamicInputPolar, absolute, relative, cursor, out GeoPoint2 held)
                 ? held
                 : (GeoPoint2?)null;
         }
@@ -706,6 +715,7 @@ namespace OpenCAD2D.Wpf
                     _lockedSecond = null;
                     _secondActive = false;
                     _absolute = false;
+                    _relative = false;
                     CloseDynamicInputMenu();
                     RaiseDynamicInput();
                     RaiseSuggestionPlace();
@@ -779,10 +789,12 @@ namespace OpenCAD2D.Wpf
             string second = _lockedSecond;
             bool secondActive = _secondActive;
             bool absolute = _absolute;
+            bool relative = _relative;
             _lockedFirst = null;
             _lockedSecond = null;
             _secondActive = false;
             _absolute = false;
+            _relative = false;
             CloseDynamicInputMenu();
             string text = typed.Trim();
 
@@ -811,6 +823,7 @@ namespace OpenCAD2D.Wpf
             if (text.Length > 0)
             {
                 absolute |= text[0] == '#';
+                relative |= text[0] == '@';
                 text = Bare(text);
             }
 
@@ -837,7 +850,7 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            if (!TryFieldPoint(first, second, polar, absolute, _bandAt, out GeoPoint2 point))
+            if (!TryFieldPoint(first, second, polar, absolute, relative, _bandAt, out GeoPoint2 point))
             {
                 return false;
             }
@@ -854,13 +867,15 @@ namespace OpenCAD2D.Wpf
             string second,
             bool polar,
             bool absolute,
+            bool relative,
             GeoPoint2 at,
             out GeoPoint2 point
         )
         {
             // The fields are in the current UCS, the point fed in the world's.
             point = default;
-            GeoPoint2? basePoint = Session.Prompt.BasePoint;
+            GeoPoint2? basePoint = Session.Prompt.BasePoint
+                ?? (relative && !absolute ? Session.LastPoint : (GeoPoint2?)null);
             CadUcs ucs = Ucs;
 
             if (polar && !absolute)
@@ -1153,6 +1168,9 @@ namespace OpenCAD2D.Wpf
             after = typed.Substring(at + 1).Trim();
             return true;
         }
+
+        // A comma typed where the length and the angle are asked: what follows is X and Y, as AutoCAD 2021's fields turn to them.
+        private bool IsCartesianTyped => CommandText.IndexOf(',') >= 0 && CommandText.IndexOf('<') < 0;
 
         /// <summary>A field's text without the # or @ typed first, which say absolute or relative.</summary>
         private static string Bare(string text) =>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Wpf
 {
@@ -18,7 +19,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Zooms the view to objects, as Find and Replace's Zoom: the space they are in shown, as a click on its tab shows it
-        /// (one undo step, none where it is shown already), and the view on the box of what they draw, with a margin.
+        /// (one undo step, none where it is shown already), and the view on the box of what they draw, with a margin. Objects of
+        /// model space worked in through a viewport of a layout are zoomed to in the viewport, the layout staying, as AutoCAD's
+        /// Find does there.
         /// </summary>
         /// <param name="handles">The handles; those the document has no entity of are passed over.</param>
         public void ZoomToObjects(IReadOnlyList<string> handles)
@@ -36,12 +39,17 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            // The switch is an undo step, as a click on the tab is.
-            SelectSpace(space);
+            bool through = document.ActiveViewport != null && space == document.WorkingSpace;
 
-            if (space != document.CurrentSpace)
+            if (!through)
             {
-                return;
+                // The switch is an undo step, as a click on the tab is.
+                SelectSpace(space);
+
+                if (space != document.CurrentSpace)
+                {
+                    return;
+                }
             }
 
             PickIndex index = document.GetPickIndex(space);
@@ -61,10 +69,24 @@ namespace OpenCAD2D.Wpf
             }
 
             double margin = Math.Max(Math.Max(box.Width, box.Height) * 0.5, 1.0);
-            ViewState state = _current.ViewOf(space, _canvasWidth, _canvasHeight);
-            state.View.ZoomTo(box.Inflate(margin));
-            state.FitPending = false;
-            NotifyViewChangedByUser();
+            box = box.Inflate(margin);
+
+            if (through)
+            {
+                // ZOOM Window's own code: the viewport's view, or the paper's where the viewport is locked.
+                _current.Session.Editor.ZoomWindow(
+                    new GeoPoint2(box.MinX, box.MinY),
+                    new GeoPoint2(box.MaxX, box.MaxY)
+                );
+            }
+            else
+            {
+                ViewState state = _current.ViewOf(space, _canvasWidth, _canvasHeight);
+                state.View.ZoomTo(box);
+                state.FitPending = false;
+                NotifyViewChangedByUser();
+            }
+
             Revision++;
             RefreshViewGroup();
         }

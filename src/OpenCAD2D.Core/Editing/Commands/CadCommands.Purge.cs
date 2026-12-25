@@ -443,7 +443,7 @@ namespace OpenCAD2D
                 }
             }
 
-            var free = new HashSet<DxfDBObject>(objects.Count == 0 ? objects : db.Purge(objects));
+            var free = new HashSet<DxfDBObject>(objects.Count == 0 ? objects : db.Purge(objects, true));
             var unusedOfKind = new List<List<KeyValuePair<string, DxfDBObject>>>(kinds.Count);
 
             for (int i = 0; i < kinds.Count; i++)
@@ -643,10 +643,10 @@ namespace OpenCAD2D
         /// those it keeps for a kind of dimension of it (FOO$0 of FOO; $0, $2, $3, $4, $6 and $7), measured in accoreconsole:
         /// a parent stays while it or such a child is drawn in (or is current); a child stays only while it is drawn in itself
         /// (or current), so that FOO$0 goes where dimensions are drawn in FOO alone. FOO$1, $5, $8 and $9 are styles of their
-        /// own and keep no FOO. Standard, which the library keeps as AutoCAD's Purge method does, goes too where nothing uses it
-        /// (a new drawing of acadiso.dwt: Deleting dimension style "Standard".). A dimension, leader or tolerance that names no
-        /// style is drawn in Standard, which the library does not count. The entities are read only where a name matching the
-        /// pattern is Standard or has a kind's child: of any other style the library says.
+        /// own and keep no FOO. Standard goes too where nothing uses it (a new drawing of acadiso.dwt: Deleting dimension style
+        /// "Standard".), which the library is asked for with the rest. A dimension, leader or tolerance that names no style is
+        /// drawn in Standard, which the library does not count. The entities are read only where a name matching the pattern is
+        /// Standard or has a kind's child: of any other style the library says.
         /// </summary>
         private static void FreeDimensionStyles(
             DxfDatabase db,
@@ -691,16 +691,6 @@ namespace OpenCAD2D
                 if (kept.Contains(name))
                 {
                     free.Remove(candidate.Value);
-                }
-                else if (string.Equals(name, "Standard", StringComparison.OrdinalIgnoreCase))
-                {
-                    var uses = new int[1];
-                    db.CountHardReferences(new[] { candidate.Value }, uses);
-
-                    if (uses[0] == 0)
-                    {
-                        free.Add(candidate.Value);
-                    }
                 }
             }
         }
@@ -1107,7 +1097,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Whether layer Defpoints has no references and can be purged (AutoCAD 2021 purges Defpoints when nothing in
-        /// the drawing references it, even though GeometryHelper's <see cref="DxfDatabase.Purge"/> keeps it).
+        /// the drawing references it, even though GeometryHelper's <see cref="DxfDatabase.Purge(IReadOnlyList{DxfDBObject})"/> keeps it).
         /// </summary>
         private static bool CanPurgeDefpoints(DxfDatabase db, DxfLayerTableRecord layer)
         {

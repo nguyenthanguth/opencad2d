@@ -604,6 +604,13 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            // Space while a lasso is drawn turns it to the next of Window, Crossing and Fence, and is no Enter.
+            if (e.Key == Key.Space && Modifiers == ModifierKeys.None && CanvasView.CycleLasso())
+            {
+                e.Handled = true;
+                return;
+            }
+
             // A key of the input pressed with the history holding the keyboard goes to the input, which the window then treats as
             // it does any key of the input.
             bool toInput = TakeHistoryKey(e);
@@ -618,6 +625,13 @@ namespace OpenCAD2D.Wpf
         private void KeyOfTheWindow(KeyEventArgs e)
         {
             Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+            if (key == Key.Escape && _model.IsPickingFieldObject)
+            {
+                _model.CancelFieldPick();
+                e.Handled = true;
+                return;
+            }
 
             // Delete, Enter, the arrows and Ctrl+X, C and V of a palette's list are the list's.
             if (IsPaletteListKey(key, Modifiers))
@@ -2204,6 +2218,7 @@ namespace OpenCAD2D.Wpf
             // PICKDRAG 0 is a box clicked at its two corners: a press and drag draws no lasso. So is PICKAUTO's 4 off.
             CanvasView.LassoSelection =
                 settings.SavedWhole("PICKDRAG", 2) != 0 && (settings.SavedWhole("PICKAUTO", 5) & 4) != 0;
+            CanvasView.DragEndsBox = settings.SavedWhole("PICKDRAG", 2) == 2;
             CanvasView.ImpliedWindow = (settings.SavedWhole("PICKAUTO", 5) & 1) != 0;
             CanvasView.DragOnObject = (settings.SavedWhole("PICKAUTO", 5) & 2) != 0;
             CanvasView.DoubleClickEdit = settings.SavedWhole("DBLCLKEDIT", 1) != 0;
@@ -2869,23 +2884,18 @@ namespace OpenCAD2D.Wpf
             {
                 // Insert Field: the field's code goes in the box at the caret, as the words of a TEXT hold it while it is edited.
                 e.Handled = true;
-                _fieldDialogShown = true;
-
                 try
                 {
                     CadFieldRequest request = _model.NewFieldRequest();
-                    string code = _model.AskField(request);
-
-                    if (code != null)
+                    _model.AskFieldInEditor(request, code =>
                     {
                         int at = InPlaceTextBox.SelectionStart;
                         InPlaceTextBox.SelectedText = code;
                         InPlaceTextBox.CaretIndex = at + code.Length;
-                    }
+                    });
                 }
                 finally
                 {
-                    _fieldDialogShown = false;
                     InPlaceTextBox.Focus();
                 }
             }
@@ -2937,9 +2947,6 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        // Whether the Field dialog is open over the edit box: the box losing the keyboard to it does not end the edit.
-        private bool _fieldDialogShown;
-
         /// <summary>The edit box losing the keyboard to another part of the window ends the edit with its words, as a click outside it does.</summary>
         private void OnInPlaceLostFocus(object sender, KeyboardFocusChangedEventArgs e)
         {
@@ -2947,7 +2954,8 @@ namespace OpenCAD2D.Wpf
                 _model != null
                 && _model.IsTextEditShown
                 && InPlaceTextBox.IsVisible
-                && !_fieldDialogShown
+                && !_model.IsFieldDialogShown
+                && !_model.IsPickingFieldObject
                 && !InPlaceTextBox.IsKeyboardFocusWithin
                 && e.NewFocus is UIElement
             )
@@ -2971,6 +2979,18 @@ namespace OpenCAD2D.Wpf
             }
 
             _model.CloseDynamicInputMenu();
+
+            // The click that names the object of a field asked for in the editor picks it, and the editor stays.
+            if (_model.IsPickingFieldObject)
+            {
+                if (_model.PickFieldObject(CanvasView.ObjectUnder(e)) && _model.IsTextEditShown)
+                {
+                    InPlaceTextBox.Focus();
+                }
+
+                e.Handled = true;
+                return;
+            }
 
             if (_model.IsTextEditShown)
             {

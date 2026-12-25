@@ -537,7 +537,7 @@ namespace OpenCAD2D.Wpf
             );
 
         /// <summary>Whether a path is the folder of a tool: a folder with a .csproj directly in it, or with a requirements.txt.</summary>
-        private static bool IsToolFolder(string path) =>
+        internal static bool IsToolFolder(string path) =>
             Directory.Exists(path) && (IsSource(path) || PythonToolFolder.Resolve(path) != null);
 
         /// <summary>Reload: loads the rows chosen again, an AutoLISP file as Load does and a plugin as PLUGINRELOAD does.</summary>

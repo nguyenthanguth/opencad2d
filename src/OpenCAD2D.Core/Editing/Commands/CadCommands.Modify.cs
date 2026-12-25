@@ -890,11 +890,21 @@ namespace OpenCAD2D
             return pick;
         }
 
+        /// <summary>Whether an entity is a REGION, a 3DSOLID, a BODY or a surface.</summary>
+        private static bool IsBody(DxfEntity entity) =>
+            entity is DxfUnknownEntity body && DxfUnknownEntity.IsAcisBody(body.DxfName);
+
         /// <summary>The points where an entity meets a horizontal XY fence/crossing segment, matching constant elevation Z so elevated curves are not missed.</summary>
         private static IReadOnlyList<GeoPoint3> MeetPlanSegment(DxfEntity entity, GeoPoint2 a, GeoPoint2 b)
         {
             double z = 0.0;
             bool sloped = false;
+
+            // A plan segment meets nothing of a body, whose box costs a reading of its faces after every edit.
+            if (IsBody(entity))
+            {
+                return Array.Empty<GeoPoint3>();
+            }
 
             try
             {
@@ -5145,6 +5155,12 @@ namespace OpenCAD2D
                 case DxfXline xline:
                     z = xline.BasePoint.Z;
                     return Math.Abs(xline.UnitDir.Z) <= eps;
+            }
+
+            if (IsBody(entity))
+            {
+                z = 0.0;
+                return false;
             }
 
             try

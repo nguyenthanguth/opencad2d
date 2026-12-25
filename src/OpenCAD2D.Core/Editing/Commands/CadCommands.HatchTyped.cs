@@ -372,7 +372,10 @@ namespace OpenCAD2D
             : settings.PatternType == CadHatchType.UserDefined ? settings.UserPatternName
             : settings.PatternName;
 
-        /// <summary>Whether the outer loop of a new area is one of the outer loops of the picks already made: the same objects round the same shape.</summary>
+        /// <summary>
+        /// Whether the outer loop of a new area is one of the outer loops of the areas already picked: the same objects round the
+        /// same shape. An object selected round it says nothing, as AutoCAD 2021 takes a point in it after.
+        /// </summary>
         private static bool Specified(
             List<IReadOnlyList<CadBoundaryLoop>> picks,
             CadBoundaryLoop outer,
@@ -386,7 +389,7 @@ namespace OpenCAD2D
             {
                 foreach (CadBoundaryLoop loop in pick)
                 {
-                    if (loop.Depth != 0)
+                    if (loop.Depth != 0 || loop.Selected)
                     {
                         continue;
                     }
