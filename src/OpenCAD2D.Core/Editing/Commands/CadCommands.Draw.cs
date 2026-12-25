@@ -127,12 +127,23 @@ namespace OpenCAD2D
                         else
                         {
                             // A TAN or PER clicked on a second object that forms no pair with the first has no line.
+                            // A point of an ellipse or a spline is a point, the deferred object is solved against it.
                             bool unpaired =
-                                c.Input.Snap?.Kind == CadSnapKind.Tangent
-                                || c.Input.Snap?.Kind == CadSnapKind.Perpendicular;
+                                c.Input.Snap?.FromLastPoint != true
+                                && (
+                                    c.Input.Snap?.Kind == CadSnapKind.Tangent
+                                    || c.Input.Snap?.Kind == CadSnapKind.Perpendicular
+                                );
                             GeoPoint2? resolved = unpaired
                                 ? null
-                                : CadCalcSnap.Snap(c.Session, deferred.Kind, deferred.Handle, deferred.Pick, P2(next));
+                                : CadCalcSnap.SnapDeferred(
+                                    c.Session,
+                                    deferred.Kind,
+                                    deferred.Handle,
+                                    deferred.ViewportHandle,
+                                    deferred.Pick,
+                                    P2(next)
+                                );
 
                             if (resolved.HasValue)
                             {
@@ -324,9 +335,14 @@ namespace OpenCAD2D
                     if (
                         !CadCalcSnap.ResolveDeferredPair(
                             c.Session,
-                            new CadDeferredSnap(CadSnapKind.Perpendicular, first.Handle, first.Pick),
+                            new CadDeferredSnap(
+                                CadSnapKind.Perpendicular,
+                                first.Handle,
+                                first.Pick,
+                                first.ViewportHandle
+                            ),
                             CadSnapKind.Perpendicular,
-                            new[] { second.Handle },
+                            new[] { (second.Handle, second.ViewportHandle) },
                             second.Pick,
                             out a,
                             out b,
@@ -335,8 +351,7 @@ namespace OpenCAD2D
                     )
                     {
                         bool lines =
-                            TouchedAt(c, first.Pick, first.Handle) is DxfLine
-                            && TouchedAt(c, second.Pick, second.Handle) is DxfLine;
+                            TouchedAt(c, first.Pick, first) is DxfLine && TouchedAt(c, second.Pick, second) is DxfLine;
                         c.Write(lines ? "Diameter can't be tangent to two lines." : "Circle does not exist.");
                         yield break;
                     }
@@ -534,7 +549,14 @@ namespace OpenCAD2D
         ) =>
             taken == null
                 ? otherwise
-                : CadCalcSnap.Snap(c.Session, CadSnapKind.Perpendicular, taken.Handle, taken.Pick, other) ?? otherwise;
+                : CadCalcSnap.SnapDeferred(
+                    c.Session,
+                    CadSnapKind.Perpendicular,
+                    taken.Handle,
+                    taken.ViewportHandle,
+                    taken.Pick,
+                    other
+                ) ?? otherwise;
 
         /// <summary>The circle CIRCLE makes, and previews, of a centre, radius and world elevation, in the current layer and colour.</summary>
         private static DxfCircle MakeCircle(CadCommandContext c, GeoPoint2 center, double radius, double z) =>
