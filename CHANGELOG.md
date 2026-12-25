@@ -4,6 +4,11 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** `OpenCAD2D.Viewer`, a package that shows a drawing in a window of your own program, to look at only: the
+control `CadViewer` (WPF, usable in Windows Forms through `ElementHost`) with pan, zoom and zoom to extents, and
+`CadDrawing.ToWpf`, a display list as a frozen `DrawingGroup`. It needs `OpenCAD2D.Core` alone, no SkiaSharp. 100,000
+lines: the `DrawingGroup` is made in 0.2 s.
+
 **FIXED.** PICKDRAG, as AutoCAD 2021: with 2 and the lasso off (PICKAUTO's 4) a box dragged is made as the button is let go
 and no longer stays open; with 1 a click on nothing no longer starts a box. PICKAUTO's 2 lets a box or a lasso start on an
 object with 2 as with 1.

@@ -69,6 +69,7 @@ program). It came out of the GeometryHelper repository in November 2026, with it
 | `src/OpenCAD2D.Wpf` | the WPF presenter: canvas, ribbon, palettes, dialogs, the app host |
 | `src/OpenCAD2D.App` | the app, net8.0-windows (`OpenCAD2D.exe`, shown as OpenCAD2D) |
 | `src/OpenCAD2D.Rendering` | the drawing with no window (netstandard2.0, SkiaSharp): canvas renderer, PDF and raster writers, `CadRender` |
+| `src/OpenCAD2D.Viewer` | the package that shows a drawing in another program's WPF window, to look at only (`CadViewer`, `CadDrawing.ToWpf`); Core alone, no SkiaSharp |
 | `src/OpenCAD2D.Mcp` | the MCP server `OpenCAD2D.Mcp.exe` (net8.0 console), installed beside the app |
 | `src/OpenCAD2D.Remote` | the client library other programs drive a running app with |
 | `src/python` | the Python package `opencad2d` (wheel), its examples |

@@ -1,6 +1,6 @@
 name: Publish NuGet
 
-# Publishes OpenCAD2D.Core and OpenCAD2D.Remote, the API of OpenCAD2D, to nuget.org through NuGet's trusted publishing
+# Publishes OpenCAD2D.Core and OpenCAD2D.Remote, the API of OpenCAD2D, and OpenCAD2D.Viewer, which shows a drawing, to nuget.org through NuGet's trusted publishing
 # (no API key: nuget.org trusts this workflow file in nguyenthanguth/opencad2d), and to GitHub Packages. Runs when a
 # GitHub Release is published, beside publish-python.yml, so the wheel and the packages of a version go out together, and
 # attaches the packages to that release. Run by hand, it publishes the version of Directory.Build.props and attaches the
@@ -60,7 +60,7 @@ jobs:
         run: dotnet build OpenCAD2D.slnx -c Release -warnaserror --no-incremental
 
       - name: Test
-        # The suites of the two packages and of the plugins; the timing tests are left out of every one on a shared runner,
+        # The suites of the packages and of the plugins; the timing tests are left out of every one on a shared runner,
         # as in build.yml, so that a slow runner cannot fail the job after the wheel and the setup have gone out.
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -68,12 +68,14 @@ jobs:
           dotnet test tests/OpenCAD2D.UnitTest/OpenCAD2D.UnitTest.csproj -c Release --no-build --filter $filter
           dotnet test tests/OpenCAD2D.Remote.UnitTest/OpenCAD2D.Remote.UnitTest.csproj -c Release --no-build --filter $filter
           dotnet test tests/OpenCAD2D.Plugins.UnitTest/OpenCAD2D.Plugins.UnitTest.csproj -c Release --no-build --filter $filter
+          dotnet test tests/OpenCAD2D.Viewer.UnitTest/OpenCAD2D.Viewer.UnitTest.csproj -c Release --no-build --filter $filter
 
       - name: Pack against the GeometryHelper package
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           dotnet pack src/OpenCAD2D.Remote/OpenCAD2D.Remote.csproj -c Release -warnaserror -p:GeometryHelperFromPackage=true -o artifacts/nuget
           dotnet pack src/OpenCAD2D.Core/OpenCAD2D.Core.csproj -c Release -warnaserror -p:GeometryHelperFromPackage=true -o artifacts/nuget
+          dotnet pack src/OpenCAD2D.Viewer/OpenCAD2D.Viewer.csproj -c Release -warnaserror -p:GeometryHelperFromPackage=true -o artifacts/nuget
 
       - uses: actions/upload-artifact@v7
         with:

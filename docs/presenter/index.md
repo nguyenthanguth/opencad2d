@@ -6,7 +6,8 @@ plugins all run in a test with nothing on the screen. The window is a set of con
 `OpenCAD2D`.
 
 It is on nuget.org as `OpenCAD2D.Core`, which brings `OpenCAD2D.Remote` and `GeometryHelper` with it; the controls and the
-app are not packed. Its default fonts, hatch patterns, linetypes and template are copied beside the program that uses it:
+app are not packed. To show a drawing in a window of your own, to look at only, there is
+[`OpenCAD2D.Viewer`](viewer.md). Its default fonts, hatch patterns, linetypes and template are copied beside the program that uses it:
 
 ```bash
 dotnet add package OpenCAD2D.Core
@@ -23,6 +24,7 @@ own entities answer to their [owner](owners.md).
 |---|---|---|
 | `OpenCAD2D.Core` (namespace `OpenCAD2D`) | the document, display lists, picking, the command line and its commands, snaps, grips, Properties, layers, owners, plugins and global settings; no window | netstandard2.0 |
 | `OpenCAD2D.Wpf` | the controls: the canvas drawn through SkiaSharp 4.155.0, the file list, Properties, the layer box, the command line and the status bar | net48 and net8.0-windows |
+| `OpenCAD2D.Viewer` | a control that shows a drawing, to look at only, with no SkiaSharp (see [viewer](viewer.md)) | net48 and net8.0-windows |
 | `OpenCAD2D.App` | OpenCAD2D, the presenter's own app, `OpenCAD2D.exe plan.dxf` (see [The apps](app.md#the-apps)) | net8.0-windows |
 
 The core is the part to build on: it is what a test drives, and what the controls call. The controls and the window are
