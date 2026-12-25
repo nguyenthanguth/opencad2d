@@ -316,10 +316,18 @@ namespace OpenCAD2D
                         ResolveColor(
                             text.BackgroundFillColor,
                             frame,
-                            LayerNamed(layerName),
+                            LayerNamed(layerName ?? "0"),
                             out int fillRgb,
                             out int fillIndex
                         );
+
+                        // An editor names no layer and gives the colour of the MTEXT's own.
+                        if (layerRgb.HasValue && text.BackgroundFillColor?.IsByLayer != false)
+                        {
+                            fillRgb = layerRgb.Value;
+                            fillIndex = 0;
+                        }
+
                         mask = PlainStyleOf(fillRgb, style.LineWeight, fillIndex, style.Alpha);
                     }
 
