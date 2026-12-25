@@ -358,7 +358,13 @@ namespace OpenCAD2D
                                 )
                             )
                             {
-                                localRaws.Add(new Raw(raw.Start, raw.End, raw.Bulge, raw.Source));
+                                localRaws.Add(
+                                    new Raw(raw.Start, raw.End, raw.Bulge, raw.Source)
+                                    {
+                                        FarStart = raw.FarStart,
+                                        FarEnd = raw.FarEnd,
+                                    }
+                                );
                             }
                         }
 
@@ -2786,6 +2792,23 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                // A dimension of a block is moved by its points alone, its picture left as the block has it: its words are
+                // placed as the reference places the block. An array (MINSERT) places each cell apart from BlockTransform, so
+                // the words of its dimensions are left out.
+                if (child is DxfDimension dimension)
+                {
+                    foreach (
+                        DxfEntity word in insert is DxfMInsertBlock ? Enumerable.Empty<DxfEntity>() : WordsOf(dimension)
+                    )
+                    {
+                        var placed = (DxfEntity)word.Clone();
+                        placed.TransformBy(insert.BlockTransform);
+                        into.Add(placed);
+                    }
+
+                    continue;
+                }
+
                 if (child is DxfBlockReference nested)
                 {
                     ExpandBlock(nested, hidden, depth + 1, within, into, cull);
@@ -2841,7 +2864,7 @@ namespace OpenCAD2D
         /// </summary>
         private static bool MakesNoEdge(DxfEntity entity) =>
             (entity is DxfLeader leader && leader.NumVertices >= 2)
-            || entity is DxfMLeader
+            || (entity is DxfMLeader leader2 && leader2.ContentType != DxfContentType.MTextContent)
             || entity is DxfDBPoint
             || entity is DxfSolid
             || entity is DxfTable
@@ -3439,12 +3462,12 @@ namespace OpenCAD2D
                     return CoarseTextBox(child, out DisplayBox tb)
                         ? new BlockBoxEntry(1, tb)
                         : new BlockBoxEntry(0, DisplayBox.Empty);
-                case DxfDimension dimension:
-                    // Of a dimension only the words bound.
+                case DxfEntity labelled when !(labelled is DxfDBText || labelled is DxfMText) && IsWords(labelled):
+                    // Of a dimension and of a multileader only the words bound.
                     var words = DisplayBox.Empty;
                     bool worded = false;
 
-                    foreach (DxfEntity word in WordsOf(dimension))
+                    foreach (DxfEntity word in WordsIn(labelled))
                     {
                         if (CoarseTextBox(word, out DisplayBox box))
                         {
@@ -3658,8 +3681,7 @@ namespace OpenCAD2D
                     {
                         if (textEntities != null)
                         {
-                            IEnumerable<DxfEntity> words = child is DxfDimension dim ? WordsOf(dim) : new[] { child };
-                            textEntities.AddRange(words.Select(w => (w, insert.Handle)));
+                            textEntities.AddRange(WordsIn(child).Select(w => (w, insert.Handle)));
                         }
 
                         continue;
@@ -3765,9 +3787,7 @@ namespace OpenCAD2D
                 {
                     if (textEntities != null)
                     {
-                        IEnumerable<DxfEntity> words = entity is DxfDimension dim ? WordsOf(dim) : new[] { entity };
-
-                        foreach (DxfEntity word in words)
+                        foreach (DxfEntity word in WordsIn(entity))
                         {
                             if (!hasWithin || CoarseTextMayOverlapBox(word, within.Value, tol))
                             {
@@ -4313,7 +4333,13 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The boxes of a text, or of the words of a dimension, with the handle of the object selected.</summary>
+        /// <summary>The words an object read as words (<see cref="IsWords"/>) holds: itself for a text.</summary>
+        private static IEnumerable<DxfEntity> WordsIn(DxfEntity entity) =>
+            entity is DxfDimension dimension ? WordsOf(dimension)
+            : entity is DxfMLeader leader ? new DxfEntity[] { leader.MText }
+            : new[] { entity };
+
+        /// <summary>The boxes of a text, or of the words of a dimension or a multileader, with the handle of the object selected.</summary>
         internal static List<CadBoundaryLoop> TextLoopsOf(
             CadDocument document,
             DxfEntity entity,
@@ -4322,9 +4348,7 @@ namespace OpenCAD2D
         )
         {
             var boxes = new List<CadBoundaryLoop>();
-            IEnumerable<DxfEntity> words = entity is DxfDimension dimension ? WordsOf(dimension) : new[] { entity };
-
-            foreach (DxfEntity word in words)
+            foreach (DxfEntity word in WordsIn(entity))
             {
                 CadBoundaryLoop box = TextBoxLoop(document, word, sourceHandle, tolerance);
 
@@ -4338,9 +4362,14 @@ namespace OpenCAD2D
             return boxes;
         }
 
-        /// <summary>Whether an entity is read as words: a text, or a dimension, of whose picture only the words bound.</summary>
-        private static bool IsWords(DxfEntity entity) =>
-            entity is DxfDBText || entity is DxfMText || entity is DxfDimension;
+        /// <summary>
+        /// Whether an entity is read as words: a text, or a dimension or a multileader of text, of which only the words bound.
+        /// </summary>
+        internal static bool IsWords(DxfEntity entity) =>
+            entity is DxfDBText
+            || entity is DxfMText
+            || entity is DxfDimension
+            || (entity is DxfMLeader leader && leader.ContentType == DxfContentType.MTextContent);
 
         /// <summary>An XLINE or a RAY as an edge long enough to cross whatever it bounds; one that climbs bounds nothing.</summary>
         private static void AddEndless(
@@ -4356,7 +4385,7 @@ namespace OpenCAD2D
             {
                 var start = new GeoPoint2(through.X + from * along.X, through.Y + from * along.Y);
                 var end = new GeoPoint2(through.X + EndlessReach * along.X, through.Y + EndlessReach * along.Y);
-                raws.Add(new Raw(start, end, 0.0, handle));
+                raws.Add(new Raw(start, end, 0.0, handle) { FarStart = from < 0.0, FarEnd = true });
             }
         }
 
@@ -5039,6 +5068,12 @@ namespace OpenCAD2D
 
             public double Param1 { get; }
 
+            /// <summary>Whether the start stands for no end: an XLINE runs on past it.</summary>
+            public bool FarStart { get; set; }
+
+            /// <summary>Whether the end stands for no end: an XLINE or a RAY runs on past it.</summary>
+            public bool FarEnd { get; set; }
+
             public bool IsArc { get; }
 
             public GeoPoint2 Centre { get; }
@@ -5603,6 +5638,8 @@ namespace OpenCAD2D
                 // The first piece between two corners, and the others of the pair where more than one lies between them.
                 var seen = new Dictionary<(int, int), Piece>();
                 var seenMore = new Dictionary<(int, int), List<Piece>>();
+                // Where an XLINE or a RAY is cut off, which HPGAPTOL takes for no loose end.
+                var endless = new HashSet<int>();
 
                 foreach (Raw raw in raws)
                 {
@@ -5634,6 +5671,11 @@ namespace OpenCAD2D
 
                     int last = Node(cuts[0].Value);
                     double lastT = 0.0;
+
+                    if (raw.FarStart)
+                    {
+                        endless.Add(last);
+                    }
 
                     for (int i = 1; i < cuts.Count; i++)
                     {
@@ -5686,11 +5728,16 @@ namespace OpenCAD2D
                         last = next;
                         lastT = cuts[i].Key;
                     }
+
+                    if (raw.FarEnd)
+                    {
+                        endless.Add(last);
+                    }
                 }
 
                 if (gap > _tol)
                 {
-                    Bridge(gap, pixel);
+                    Bridge(gap, pixel, endless);
                 }
 
                 Prune();
@@ -5706,7 +5753,7 @@ namespace OpenCAD2D
             /// bridge is made first and each end serves once. The ends are swept along the axis they spread over more, the fewer
             /// pairs.
             /// </summary>
-            private void Bridge(double gap, double pixel)
+            private void Bridge(double gap, double pixel, HashSet<int> endless)
             {
                 // How far a way on may go to meet a piece, or the other way on: twice the gap and a pixel; the shorter of two ways
                 // that meet, and two ends facing each other, a gap and half a pixel.
@@ -5724,7 +5771,7 @@ namespace OpenCAD2D
 
                 for (int n = 0; n < degree.Length; n++)
                 {
-                    if (degree[n] == 1)
+                    if (degree[n] == 1 && !endless.Contains(n))
                     {
                         ends.Add(n);
                     }

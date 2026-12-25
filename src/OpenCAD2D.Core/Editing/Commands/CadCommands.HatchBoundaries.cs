@@ -527,6 +527,9 @@ namespace OpenCAD2D
                 own.IslandStyle = h.HatchStyle;
                 own.Annotative = h.Annotative == DxfAnnotativeStates.True;
                 fault = ApplyEditedSettings(s, h.Handle, own) ?? fault;
+
+                // AutoCAD 2021 lays the lines anew here though nothing of the pattern changed.
+                CadHatchOrigin.TurnToUcs((DxfHatch)s.Document.FindEntity(h.Handle), s.Document);
             });
 
             if (fault != null)
@@ -716,6 +719,8 @@ namespace OpenCAD2D
                     objects.AddRange(FollowedBy(s.Document, added));
                     h.SetAssociatedObjects(objects);
                 }
+
+                CadHatchOrigin.TurnToUcs(h, s.Document);
             });
         }
 
@@ -882,6 +887,11 @@ namespace OpenCAD2D
                 if (follow && dropped)
                 {
                     h.SetAssociatedObjects(objects.Where((o, i) => !drop[i]).ToList());
+                }
+
+                if (dropped)
+                {
+                    CadHatchOrigin.TurnToUcs(h, s.Document);
                 }
             });
         }

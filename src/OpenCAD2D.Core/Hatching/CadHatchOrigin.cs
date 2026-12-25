@@ -175,11 +175,16 @@ namespace OpenCAD2D
         /// <param name="hatch">The hatch.</param>
         /// <param name="pattern">The pattern the hatch was laid from; null for a pattern made by the user.</param>
         /// <returns>The turn in radians, from -pi to pi.</returns>
-        internal static double TurnOf(DxfHatch hatch, CadHatchPattern pattern)
+        internal static double TurnOf(DxfHatch hatch, CadHatchPattern pattern) =>
+            TryTurnOf(hatch, pattern, out double turn) ? turn : 0.0;
+
+        private static bool TryTurnOf(DxfHatch hatch, CadHatchPattern pattern, out double turn)
         {
+            turn = 0.0;
+
             if (!HasLines(hatch))
             {
-                return 0.0;
+                return false;
             }
 
             double expected;
@@ -199,14 +204,47 @@ namespace OpenCAD2D
 
                 if (laid == null || laid.Count != hatch.NumberOfPatternDefinitions)
                 {
-                    return 0.0;
+                    return false;
                 }
 
                 expected = laid[0].Angle;
             }
 
-            double turn = Math.IEEERemainder(hatch.GetPatternDefinitionAt(0).Angle - expected, 2.0 * Math.PI);
-            return Math.Abs(turn) <= Tolerance.Default.EqualVector ? 0.0 : turn;
+            turn = Math.IEEERemainder(hatch.GetPatternDefinitionAt(0).Angle - expected, 2.0 * Math.PI);
+            turn = Math.Abs(turn) <= Tolerance.Default.EqualVector ? 0.0 : turn;
+            return true;
+        }
+
+        /// <summary>
+        /// Turns the lines of a hatch of a drawing to the current UCS, about its origin, as AutoCAD 2021 lays them anew at an
+        /// edit of its pattern, origin or boundaries: ANSI31 made with the UCS turned 45 degrees, edited in the world, runs at
+        /// 45 degrees again. The lines of every annotation scale turn with them. A hatch whose pattern does not tell its turn,
+        /// or that no document shows, is left as it is.
+        /// </summary>
+        /// <param name="hatch">The hatch.</param>
+        /// <param name="document">The document of the drawing; null to find it.</param>
+        internal static void TurnToUcs(DxfHatch hatch, CadDocument document = null)
+        {
+            document = document ?? (hatch.IsResident ? CadDocument.Showing(hatch.Item.File.Database) : null);
+
+            if (document == null || !hatch.IsResident || !TryTurnOf(hatch, PatternOf(hatch, document), out double turn))
+            {
+                return;
+            }
+
+            double by = Math.IEEERemainder(document.Ucs.Working.Angle - turn, 2.0 * Math.PI);
+
+            if (Math.Abs(by) <= Tolerance.Default.EqualVector)
+            {
+                return;
+            }
+
+            TurnLines(hatch, by, Shown(hatch, document));
+
+            if (hatch.Annotative == DxfAnnotativeStates.True)
+            {
+                CadPropertyEditor.TurnHatchScales(hatch, by);
+            }
         }
 
         /// <summary>
@@ -309,6 +347,8 @@ namespace OpenCAD2D
                 {
                     CadPropertyEditor.ShiftHatchScales(hatch, origin.X - was.X, origin.Y - was.Y);
                 }
+
+                TurnToUcs(hatch);
             }
 
             return true;

@@ -5534,8 +5534,9 @@ As AutoCAD 2021 does, measured in its console:
 
 - **What bounds an area.** Besides lines, arcs, circles, ellipses, splines, polylines, texts and blocks, a pick or Select
   objects takes a REGION (every loop of it, holes too), a WIPEOUT, a level 3DPOLY (at any height; one that climbs bounds
-  nothing) and, for a pick, XLINEs and RAYs, in blocks too: four XLINEs round a square of 100 hatch the square. The words of a
-  dimension are a text island, as any text. A SOLID bounds nothing. BOUNDARY finds areas with the same finder and, as for
+  nothing) and, for a pick, XLINEs and RAYs, in blocks too: four XLINEs round a square of 100 hatch the square. An XLINE or a
+  RAY has no far end for HPGAPTOL to close: two XLINEs 1 apart with a tolerance of 5 bound nothing. The words of a
+  dimension and of a multileader are a text island, as any text. A SOLID bounds nothing. BOUNDARY finds areas with the same finder and, as for
   texts, leaves the words of a dimension out.
 - **The same area twice.** A point in an area already picked says `This area has already been specified.`; an object selected
   twice makes one loop.
@@ -5551,6 +5552,9 @@ As AutoCAD 2021 does, measured in its console:
 - **UCS.** A new hatch turns its pattern to the current UCS, on top of the angle asked (ANSI31 at 0 under a UCS turned 45
   runs its lines at 90 degrees of the world), and takes the UCS origin as its origin; HPORIGIN holds a point of the UCS.
   Gradients are not turned.
+- **Lines laid anew** take the UCS of that moment: a pattern, scale or angle changed in Properties or by a grip, a new
+  origin, MATCHPROP, -HATCHEDIT Properties, ADd and Remove boundaries. A hatch made under a UCS turned 45 and given another
+  scale in the world runs at 45 degrees again. A change of layer, colour or island style, MOVE and ROTATE keep the lines.
 - **Origin.** HATCHSETORIGIN and -HATCHEDIT Origin move the lines of every annotation scale of an annotative hatch, and a
   change of scale or angle in Properties keeps the origin of a pattern whose first line starts off it (AR-CONC).
 

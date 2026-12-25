@@ -488,7 +488,8 @@ namespace OpenCAD2D
         /// through them: the new lines, which the library turns and scales about the origin of the plane, moved back so that the
         /// origin (<see cref="CadHatchOrigin.Shown"/>) is where it was. ANSI31 at (2, 0) turned to 30 degrees still starts at
         /// (2, 0), and AR-CONC, whose first line starts off its origin, keeps the origin, not that start. A solid fill, a pattern
-        /// made by the user, whose lines follow its spacing, and a pattern of no lines have none to keep.
+        /// made by the user, whose lines follow its spacing, and a pattern of no lines have none to keep. The lines laid are turned to
+        /// the current UCS (<see cref="CadHatchOrigin.TurnToUcs"/>).
         /// </summary>
         internal static void KeepOrigin(DxfHatch hatch, Action change, CadDocument document = null)
         {
@@ -498,6 +499,7 @@ namespace OpenCAD2D
 
             if (!kept || !CadHatchOrigin.HasLines(hatch))
             {
+                CadHatchOrigin.TurnToUcs(hatch, document);
                 return;
             }
 
@@ -509,6 +511,9 @@ namespace OpenCAD2D
             {
                 CadHatchOrigin.ShiftLines(hatch, dx, dy);
             }
+
+            // Lines laid anew take the angle of the current UCS.
+            CadHatchOrigin.TurnToUcs(hatch, document);
         }
 
         /// <summary>A row of a dimension, written as an override of its variable and the dimension drawn again (see <see cref="Override"/> for a picture it shares).</summary>

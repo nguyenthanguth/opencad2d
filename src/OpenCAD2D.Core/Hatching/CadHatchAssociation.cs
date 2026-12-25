@@ -1923,7 +1923,7 @@ namespace OpenCAD2D
             {
                 DxfEntity single = liveEntities[0];
 
-                if (single is DxfDBText || single is DxfMText || single is DxfDimension)
+                if (CadBoundaryFinder.IsWords(single))
                 {
                     CadBoundaryLoop textLoop = CadBoundaryFinder
                         .TextLoopsOf(document, single, single.Handle, tolerance)

@@ -419,6 +419,55 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Turns the lines every annotation scale of a hatch holds, and those of its views, each about its own origin.</summary>
+        internal static void TurnHatchScales(DxfHatch hatch, double angle)
+        {
+            IEnumerable<CadCommands.AnnotationScaleContextInfo> contexts = CadCommands
+                .ReadAnnotationScaleContexts(hatch)
+                .Concat(CadCommands.ReadAnnotationScaleContexts(hatch, "ACDB_ANNOTATIONSCALE_VIEW_COLLECTION"));
+            double cos = Math.Cos(angle);
+            double sin = Math.Sin(angle);
+
+            foreach (CadCommands.AnnotationScaleContextInfo context in contexts.ToList())
+            {
+                List<KeyValuePair<int, string>> lines = LineGroups(context.Item, HatchContextMarker, out _);
+
+                if (lines.Count == 0)
+                {
+                    continue;
+                }
+
+                GeoPoint2 at = Origin(lines);
+
+                for (int i = 0; i < lines.Count; i++)
+                {
+                    int code = lines[i].Key;
+
+                    if (code == 53)
+                    {
+                        double turned = (Read(lines[i].Value) + angle * 180.0 / Math.PI) % 360.0;
+                        lines[i] = Line(code, turned < 0.0 ? turned + 360.0 : turned);
+                    }
+                    else if (code == 43 || code == 45)
+                    {
+                        // The pair (43, 44) is a point, turned about the origin; (45, 46) a step, turned alone.
+                        double cx = code == 43 ? at.X : 0.0;
+                        double cy = code == 43 ? at.Y : 0.0;
+                        double x = Read(lines[i].Value) - cx;
+                        double y = Read(lines[i + 1].Value) - cy;
+                        lines[i] = Line(code, cx + x * cos - y * sin);
+                        lines[i + 1] = Line(lines[i + 1].Key, cy + x * sin + y * cos);
+                        i++;
+                    }
+                }
+
+                ReplaceLines(context.Item, HatchContextMarker, lines);
+            }
+        }
+
+        private static KeyValuePair<int, string> Line(int code, double value) =>
+            new KeyValuePair<int, string>(code, value.ToString("R", CultureInfo.InvariantCulture));
+
         /// <summary>
         /// A hatch as MATCHPROP reads it: itself, or a copy with its pattern lines at their own size where it is annotative, for
         /// its record holds them at the size of the scale shown.

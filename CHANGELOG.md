@@ -5,10 +5,11 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 **NEW.** Hatches are bounded by a REGION, a WIPEOUT, a level 3DPOLY and (by a pick) XLINEs and RAYs, and keep clear of the
-words of a dimension, as AutoCAD 2021; BOUNDARY finds areas with them too.
+words of a dimension or a multileader, in blocks too, as AutoCAD 2021; BOUNDARY finds areas with the new boundaries too.
 
 **NEW.** A new hatch takes the angle and origin of the current UCS, and HPORIGIN is a point of the UCS, as AutoCAD 2021:
-ANSI31 at 0 under a UCS turned 45 runs at 90 degrees of the world.
+ANSI31 at 0 under a UCS turned 45 runs at 90 degrees of the world. An edit that lays the lines anew (a pattern, scale,
+angle or origin changed, MATCHPROP, -HATCHEDIT Properties, ADd or Remove boundaries) turns them to the UCS of that moment.
 
 **FIXED.** STRETCH left a hatch with no association behind; it moves it whole where the window holds the centre of its box.
 An associative hatch whose window holds its centre but moves no boundary point moves alone, as AutoCAD 2021. Walls of an
