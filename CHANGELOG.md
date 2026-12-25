@@ -4,6 +4,11 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** With the library after GeometryHelper 15.0.0: EXPLODE of a hatch draws nothing along the edge of a hole or a slit
+and cuts a line that crosses a slit, as AutoCAD 2021 does; backwards and upside-down texts of a mirrored block are turned
+over as AutoCAD turns them; the attributes of a mirrored block on a tilted plane take AutoCAD's angle; U after a change of
+the current colour gives back its RGB (rgb(10,20,30) came back as index 168); Background Mask takes ByLayer and ByBlock.
+
 **FIXED.** A hatch point picked among 20,000 block references that each hold a dimension takes 0.1 s where it took 2.5,
 and 0.1 s for 3.2 to 4 with a wipeout in each: only the references near the point are expanded first, and the words of the
 blocks are made only near the area found (a point on no area: 1.8 s for 2.4). Among 4,000 references that each hold a RAY
