@@ -89,7 +89,7 @@ session.Feed("(command \"CIRCLE\" '(0 0) 5)");              // Command: (command
 | ActiveX data | `vlax-ldata-put`, `vlax-ldata-get`, `vlax-ldata-delete`, `vlax-ldata-list`, `vlax-ldata-test` (defined from the start; in AutoCAD 2021 after `vl-load-com`) |
 | ActiveX curves | after `vl-load-com`: the eighteen `vlax-curve-` functions, `getStartParam` to `isPlanar` |
 | ActiveX objects | after `vl-load-com`: `vlax-get-acad-object`, `vlax-ename->vla-object`, `vlax-vla-object->ename`, `vlax-get-property`, `vlax-put-property`, `vlax-invoke-method`, `vlax-get`, `vlax-put`, `vlax-invoke`, `vlax-for` (before it too), `vlax-map-collection`, `vlax-dump-object`, `vlax-property-available-p`, `vlax-method-applicable-p`, `vlax-object-released-p`, `vlax-release-object`, `vlax-erased-p`, `vlax-read-enabled-p`, `vlax-write-enabled-p`, `vlax-typeinfo-available-p`; refused with a message: `vlax-create-object`, `vlax-get-object`, `vlax-get-or-create-object`, `vlax-import-type-library` |
-| ActiveX members | after `vl-load-com`: 235 `vla-get-`, `vla-put-` and method functions of the objects of the drawing |
+| ActiveX members | after `vl-load-com`: 279 `vla-get-`, `vla-put-` and method functions of the objects of the drawing |
 | Reactors | the 46 `vlr-` functions, the nineteen constructors among them (`vlr-command-reactor`, `vlr-lisp-reactor`, `vlr-sysvar-reactor`, `vlr-dwg-reactor`, `vlr-editor-reactor`, `vlr-object-reactor`, `vlr-acdb-reactor` and twelve more), `vlr-add`, `vlr-remove`, `vlr-reactors`, `vlr-data`, `vlr-owner-add` and the rest, with `vl-load-reactors` and `vlax-queueexpr`: [Reactors](#reactors) |
 | Dialogs | `load_dialog`, `unload_dialog`, `new_dialog`, `start_dialog`, `done_dialog`, `term_dialog`, `action_tile`, `get_tile`, `set_tile`, `mode_tile`, `get_attr`, `client_data_tile`, `start_list`, `add_list`, `end_list`, `start_image`, `fill_image`, `vector_image`, `slide_image`, `end_image`, `dimx_tile`, `dimy_tile`, and the variables `$key`, `$value`, `$reason`, `$data`, `$x` and `$y` inside an action |
 
@@ -942,7 +942,7 @@ ends. The first argument gives it a mode:
 | Mode | The set |
 |---|---|
 | `"X"` or `"_X"` | the whole drawing, every space, the newest object first |
-| `"A"` or `"_A"` | all objects in the current space whose layer is not frozen or viewport-frozen (excluding paper viewport 1), the newest object first |
+| `"A"` or `"_A"` | all objects of every space whose layer is not frozen (nor, in model space through a viewport, frozen in that viewport), excluding paper viewport 1, the newest object first |
 | `"W"`, `"C"` | the window or crossing of two points (limited to the current view when one is open): `(ssget "W" '(-1 -1) '(11 1))` |
 | `"WP"`, `"CP"`, `"F"` | a window polygon (limited to the current view when one is open), a crossing polygon or a fence through a list of points (crossing polygons and fences are not held to the current view, matching AutoCAD 2021) |
 | `"L"`, `"P"` | the last selectable object (skipping off/frozen/viewport-frozen layers and paper viewport 1, keeping hidden objects), the previous selection |
@@ -2089,7 +2089,7 @@ curve functions, and the errors for a value that is no object. The objects thems
 AutoCAD 2021, 523 forms each written with its value to a file. The 668 tests of the stage say beside each expected value
 whether AutoCAD gave it, the ActiveX reference gives it, or it is the presenter's own choice.
 
-There are 235 `vla-` functions (107 `vla-get-`, 60 `vla-put-` and 68 for methods), 57 `vlax-` functions in the ActiveX stage
+There are 279 `vla-` functions (126 `vla-get-`, 69 `vla-put-` and 84 for methods), 57 `vlax-` functions in the ActiveX stage
 (18 of them `vlax-curve-`; 69 `vlax-` functions in all including `vlax-ldata-*`, `vlax-queueexpr` and the AutoCAD-alone refusals),
 the 11 `vlax-vb` constants and the 11 old variant and safearray names (`variant-value`, `safearray-value`, `variant`,
 `variant-type`, `safearray`, `safearray-get-dim`, `safearray-get-l-bound`, `safearray-get-u-bound`, `safearray-get-element`,
@@ -2496,7 +2496,7 @@ older `vlax-get-property`, `vlax-put-property` and `vlax-invoke-method`, and the
 | a collection | `Count`, `Application`, `ObjectName` and `Handle` of a table | `Item`; `Add` of `SelectionSets`, `Layers`, `Blocks` (`Origin`, `Name`), `TextStyles`, `Linetypes`, `DimStyles` and `Layouts` |
 | a layout | `Name`, `TabOrder`, `ModelType`, `Block`, `Application` | |
 | a selection set | `Name`, `Count`, `Application` | `Item`, `Clear`, `Delete`, `AddItems`, `RemoveItems`, `Select`, `SelectAtPoint`, `Highlight`, `Update` |
-| a block, model space, a layout | `Name` (writable on non-layout blocks), `Count`, `IsLayout`, `IsXRef`, `IsDynamicBlock`, `Origin` (writable), and what every object has | `Item`, `AddLine`, `AddCircle`, `AddArc`, `AddLightWeightPolyline`, `AddText`, `AddMText`, `AddPoint`, `InsertBlock`, `AddPolyline`, `AddEllipse`, `AddRay`, `AddXline`, `AddSolid`, `AddAttribute`, `AddDimAligned`, `AddDimRotated`, `AddDimRadial`, `AddDimDiametric` |
+| a block, model space, a layout | `Name` (writable on non-layout blocks), `Count`, `IsLayout`, `IsXRef`, `IsDynamicBlock`, `Origin` (writable), and what every object has | `Item`, `AddLine`, `AddCircle`, `AddArc`, `AddLightWeightPolyline`, `AddText`, `AddMText`, `AddPoint`, `InsertBlock`, `AddPolyline`, `AddEllipse`, `AddRay`, `AddXline`, `AddSolid`, `AddAttribute`, `AddDimAligned`, `AddDimRotated`, `AddDimRadial`, `AddDimDiametric`, `AddSpline`, `AddHatch`, `AddLeader`, `AddMInsertBlock`, `Add3DPoly`, `Add3DFace`, `AddTable`, `AddMLine`, `AddDimAngular`, `AddDim3PointAngular`, `AddDimOrdinate`, `AddDimArc` |
 | every record, block and entity | `Application`, `Document`, `Handle`, `ObjectName`, `ObjectID`, `OwnerID` | |
 | a layer | `Name`, `Color`, `TrueColor`, `Linetype`, `Lineweight`, `LayerOn`, `Freeze`, `Lock`, `Plottable`, `Description` (all writable) | |
 | a text style, a linetype, a dimension style | `Name` (writable on a linetype or dimension style, read only on a text style); `FontFile`, `Height`, `Width`, `ObliqueAngle` (all writable) of a text style; `Description` (writable) of a linetype | |
@@ -3007,10 +3007,31 @@ text is typed once that script has run.
 `ModelSpace`, `PaperSpace` and a block also make `AddPolyline` (a heavy polyline from a flat array of points, at the
 elevation of the first), `AddEllipse`, `AddRay`, `AddXline`, `AddSolid`, `AddAttribute` (height, mode, prompt, point, tag,
 value; a mode of 32, several lines, is refused) and the dimensions `AddDimAligned`, `AddDimRotated`, `AddDimRadial` and `AddDimDiametric`, in the current dimension
-style and with their pictures. AutoCAD's console has no object model, so these follow the ActiveX reference, and the words of
-their errors are the presenter's. Not there yet: `Documents`, `Preferences`, `Dictionaries`, `AddSpline`, `AddHatch`,
-`AddLeader`, `AddMInsertBlock`, `Add3DPoly`, `Add3DFace`, `AddTable`, `AddMLine` and the angular, ordinate and arc length
-dimensions.
+style and with their pictures. AutoCAD's console has no object model, so these follow the ActiveX reference and the type
+library of AutoCAD 2021, and the words of their errors are the presenter's.
+
+They also make, with the parameters in AutoCAD's order: `AddSpline` (fit points and the two end tangents, a tangent of
+`(0 0 0)` being none; the spline `SPLINE` makes), `AddHatch` (pattern type 0 to 2, name, associative; no gradient object)
+with `AppendOuterLoop`, `AppendInnerLoop` (an array of objects that bound an area) and `Evaluate`, `AddLeader` (points, an
+MTEXT, tolerance or block reference or `nil`, the type 0 to 3 of `acLineNoArrow` to `acSplineWithArrow`), `AddMInsertBlock`,
+`Add3DPoly`, `Add3DFace`, `AddTable` (point, rows, columns, row height, column width, in the current table style),
+`AddMLine` (in the current multiline style, scale and justification) and the dimensions `AddDimAngular` (vertex, two end
+points, point of the words), `AddDim3PointAngular`, `AddDimOrdinate` (point, end of the leader, `:vlax-true` for the X
+datum) and `AddDimArc`. The picture of an ordinate dimension made here has its words on the leader, where `DIMORDINATE`
+puts them beside it. `Alignment` and `TextAlignmentPoint` are those of attributes and attribute definitions too.
+
+```text
+Command: (setq h (vla-AddHatch ms 1 "ANSI31" :vlax-true))
+Command: (vla-AppendOuterLoop h (vlax-safearray-fill (vlax-make-safearray vlax-vbObject '(0 . 0)) (list circle)))
+```
+
+`Documents` of the application holds the drawing the routine runs in (`Count`, `Item`, `vlax-for`). `Dictionaries` of the
+document are the entries of the named object dictionary (`Count`, `Item` by name or index, `Add` of an empty one); a
+dictionary has `Name`, `Count`, `Item` and `GetObject`. `Preferences` of the application has `Files` (`SupportPath`,
+`PrinterStyleSheetPath`, `TemplateDwgPath`, `TempFilePath`, read only; `TemplateDwgPath` is the folder of the templates
+that come with the program), `Selection` (`PickFirst`, `PickAdd`, `PickAuto`, `DisplayGrips`, `GripSize`,
+`GripColorSelected`, `GripColorUnselected`, `PickBoxSize`) and `Display` (`CursorSize`). Each of the latter is the system
+variable of that setting: `PickBoxSize` and `CursorSize` are the app's, not there in a session with no window.
 
 AutoCAD 2021's console has no object model, so these members follow AutoCAD's reference and the probes of the other members;
 the words of the errors above are the presenter's, not measured.
@@ -3135,9 +3156,8 @@ an error (`LispException`) is skipped. A value that is no object is `bad argumen
 The `vlr-` functions, with `vl-load-reactors` and `vlax-queueexpr`, are [built](#reactors). The `vlax-ldata-` functions are
 [built](#data-kept-in-the-drawing). These are not defined, and a call is `; error: no function definition: NAME`: the others
 listed here.
-`vlax-add-cmd`, `vlax-remove-cmd` and the product keys are [defined and refused](#functions-of-autocad-alone). The `Documents`
-collection, `GetXData` and `SetXData`,
-`SelectOnScreen`, a selection by fence or polygon, `Utility` and `Preferences` are not there either: a `vla-` function of
+`vlax-add-cmd`, `vlax-remove-cmd` and the product keys are [defined and refused](#functions-of-autocad-alone). `GetXData` and `SetXData`,
+`SelectOnScreen`, a selection by fence or polygon and `Utility` are not there either: a `vla-` function of
 one of them is not defined, or where its name is defined for another object, it is `unknown name`.
 
 Where the presenter differs from the full AutoCAD 2021 that measured it:

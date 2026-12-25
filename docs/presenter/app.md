@@ -695,7 +695,9 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   rounded as AutoCAD 2021 rounds it, and kinds not measured in AutoCAD 2021, such as MPOLYGON, use OpenCAD2D's
   default rounding, while `$DWGCODEPAGE` bytes are preserved on R12/2000/2004), remembers the
   setting, and writes `Warning:  You have specified a lower precision for the DXF file, which may result in loss of
-  drawing accuracy.`. Then "Save
+  drawing accuracy.`. A typed SAVE of a DXF asks the same settings, after the file and before it asks to replace one that
+  is there, as AutoCAD 2021's: with 3 decimal places a line to x = 10.123456 is written as 10.123. A SAVE to a DWG asks
+  nothing. Then "Save
   drawing as &lt;Drawing1.dwg&gt;:" for the file, appending the chosen format's extension whenever the typed name does
   not already end in it (for example `test.dwg` under DXF becomes `test.dwg.dxf`). QSAVE of a drawing with no file
   asks the same.

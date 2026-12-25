@@ -1795,6 +1795,8 @@ namespace OpenCAD2D
                 CadDocumentTimes.SaveSnapshot timeSnapshot = Times.CaptureSnapshot();
                 var headerSnapshot = CaptureSaveHeaders(Database);
                 var fieldUndo = new List<Action>();
+                (string Name, DateTime? Time) fieldsOfCopy = FieldsOfCopy;
+                FieldsOfCopy = default;
                 StampSaved(Database);
                 Times.StampSaved();
                 var said = new List<string>();
@@ -1824,6 +1826,7 @@ namespace OpenCAD2D
                 {
                     RestoreSaveHeaders(Database, headerSnapshot);
                     Times.RestoreSnapshot(timeSnapshot);
+                    FieldsOfCopy = fieldsOfCopy;
 
                     for (int i = fieldUndo.Count - 1; i >= 0; i--)
                     {
@@ -1842,16 +1845,11 @@ namespace OpenCAD2D
 
                 if (copyResult != null)
                 {
-                    // A copy is a save of the file and no more: the stamps and the fields worked out are in the copy, and the drawing
-                    // goes on as it was, with its file, its version, its changes not saved and its save times.
+                    // A copy is a save of the file and no more: the drawing goes on with its file, its version, its changes not
+                    // saved and its save times. The fields worked out for the copy stay in the drawing too, as AutoCAD 2021's do.
+                    FieldsOfCopy = (full, Database.Tdupdate);
                     RestoreSaveHeaders(Database, headerSnapshot);
                     Times.RestoreSnapshot(timeSnapshot);
-
-                    for (int i = fieldUndo.Count - 1; i >= 0; i--)
-                    {
-                        fieldUndo[i]();
-                    }
-
                     copyResult(leftOut, said.AsReadOnly());
                     GeometryHelperLog.Info("CadDocument: saved a copy " + full + ".");
                 }
@@ -1922,16 +1920,18 @@ namespace OpenCAD2D
         /// <param name="version">The version, as AC1024; null for the DWG writer's default (AutoCAD 2018), and for a DXF the drawing's own.</param>
         /// <param name="keepBackup">Whether the file replaced is kept as the .bak beside it.</param>
         /// <param name="fieldVariable">What a system variable holds for the session that saves; null as <see cref="SaveAs(string, string, IProgress{double})"/>.</param>
+        /// <param name="dxfOptions">The settings of a DXF written; null for the drawing's own, precision 16, ASCII.</param>
         /// <returns>What the DWG left out, as <see cref="LeftOutOfDwg"/> says it, and what the DXF could not hold, a sentence each.</returns>
         internal (string LeftOutOfDwg, IReadOnlyList<string> LeftOutOfDxf) SaveCopyAsSave(
             string path,
             string version,
             bool keepBackup,
-            Func<string, string> fieldVariable = null
+            Func<string, string> fieldVariable = null,
+            CadDxfSaveOptions dxfOptions = null
         )
         {
             (string, IReadOnlyList<string>) result = (string.Empty, Array.Empty<string>());
-            SaveAs(path, version, null, keepBackup, fieldVariable, copyResult: (leftOutOfDwg, leftOutOfDxf) =>
+            SaveAs(path, version, null, keepBackup, fieldVariable, dxfOptions, (leftOutOfDwg, leftOutOfDxf) =>
                 result = (leftOutOfDwg, leftOutOfDxf)
             );
             return result;

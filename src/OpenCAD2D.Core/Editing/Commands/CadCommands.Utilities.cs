@@ -815,62 +815,108 @@ namespace OpenCAD2D
 
         /// <summary>
         /// CECOLOR: the colour new objects are drawn in ($CECOLOR), as AutoCAD asks it: ByLayer, ByBlock, a name from red to
-        /// white or an index 1 to 255, one undo step; Enter keeps it. The header holds an index alone, so Truecolor, red, green
-        /// and blue, and COlorbook are refused, said on the command line.
+        /// white, an index 1 to 255 or a true colour (10,20,30, or after Truecolor), one undo step; Enter keeps it. The colour
+        /// books are not here, said on the command line.
         /// </summary>
         private static IEnumerable<CadPrompt> CurrentColor(CadCommandContext c) =>
-            CurrentColorAsked(c, "Enter new object color", ColorShown);
+            CurrentColorAsked(c, "Enter new object color", ColorShown, true);
 
-        /// <summary>The prompt of CECOLOR and -COLOR, each in its own words and with its own way of offering the colour.</summary>
+        /// <summary>
+        /// The prompt of CECOLOR and -COLOR, each in its own words and with its own way of offering the colour; -COLOR takes a
+        /// true colour after Truecolor only, as AutoCAD 2021's.
+        /// </summary>
         private static IEnumerable<CadPrompt> CurrentColorAsked(
             CadCommandContext c,
             string message,
-            Func<DxfColor, string> offered
+            Func<DxfColor, string> offered,
+            bool trueColorTyped = false
         )
         {
-            DxfColor old = c.Database.Cecolor;
-            string shown = offered(old);
+            string shown = offered(c.Database.CurrentColor);
             yield return CadPrompt.ForKeywordOrText(message, new[] { "Truecolor", "COlorbook" }, shown);
 
-            if (c.Input.Is("Truecolor") || c.Input.Is("COlorbook"))
+            if (c.Input.Is("COlorbook"))
             {
-                c.Write(
-                    c.Input.Is("Truecolor")
-                        ? "The drawing keeps the colour of new objects as an index: give an object a true colour in Properties."
-                        : "Color books are not available here."
-                );
+                c.Write("Color books are not available here.");
                 yield break;
             }
 
-            if (c.Input.Kind != CadInputKind.Text)
+            DxfColor color;
+
+            if (c.Input.Is("Truecolor"))
             {
-                yield break;
+                var given = new Ref<DxfColor>();
+
+                foreach (CadPrompt prompt in AskTrueColor(c, given))
+                {
+                    yield return prompt;
+                }
+
+                if (given.Value == null)
+                {
+                    yield break;
+                }
+
+                color = given.Value;
+            }
+            else
+            {
+                if (c.Input.Kind != CadInputKind.Text)
+                {
+                    yield break;
+                }
+
+                string error = ParseCurrentColor(c.Input.Text.Trim(), out color);
+
+                if (error == null && color.IsByColor && !trueColorTyped)
+                {
+                    error = "A color number or standard color name is required.";
+                }
+
+                if (error != null)
+                {
+                    c.Write(error);
+                    yield break;
+                }
             }
 
-            string error = ParseCurrentColor(c.Input.Text.Trim(), out DxfColor color);
+            string refused = SetCurrentColor(c, color);
 
-            if (error != null)
+            if (refused != null)
             {
-                c.Write(error);
-                yield break;
+                c.Write(refused);
+            }
+        }
+
+        /// <summary>Sets the colour of new objects as one undo step; gives the words where the drawing cannot hold it.</summary>
+        private static string SetCurrentColor(CadCommandContext c, DxfColor color)
+        {
+            DxfColor old = c.Database.CurrentColor;
+
+            if (color.Equals(old))
+            {
+                return null;
             }
 
-            if (!color.Equals(old))
+            if (color.IsByColor && !c.Database.File.Supports(1018))
             {
-                c.Apply(
-                    new[]
-                    {
-                        new CadEditRecord(
-                            CadEditRecordKind.SettingChanged,
-                            null,
-                            "$CECOLOR",
-                            ColorShown(old),
-                            CadPropertyEditor.ColorName(color)
-                        ),
-                    },
-                    s => s.Database.Cecolor = color
-                );
+                return "True colours need a drawing of R2004 or later.";
             }
+
+            c.Apply(
+                new[]
+                {
+                    new CadEditRecord(
+                        CadEditRecordKind.SettingChanged,
+                        null,
+                        "$CECOLOR",
+                        ColorShown(old),
+                        CadPropertyEditor.ColorName(color)
+                    ),
+                },
+                s => s.Database.CurrentColor = color
+            );
+            return null;
         }
 
         private static void Setting(List<CadEditRecord> records, string name, double old, double value)

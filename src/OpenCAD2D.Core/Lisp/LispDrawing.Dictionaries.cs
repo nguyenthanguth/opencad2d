@@ -431,6 +431,16 @@ namespace OpenCAD2D.Lisp
             return file.HoldsObjects && file.ObjectItem(handle) != null;
         }
 
+        /// <summary>The entries of the dictionary of a handle in their order, each its name and the handle it names; none for no dictionary.</summary>
+        internal static List<KeyValuePair<string, string>> EntriesByName(CadDocument document, string handle)
+        {
+            DxfItem item = handle == null ? null : DictionaryOf(document, handle);
+            return item == null
+                ? new List<KeyValuePair<string, string>>()
+                : EntriesOf(document.Database.File, item)
+                    .ConvertAll(e => new KeyValuePair<string, string>(e.Name, e.Handle));
+        }
+
         /// <summary>
         /// The entries of a dictionary in the order of its record: each its name, the handle it names and the group that names it.
         /// </summary>

@@ -65,33 +65,16 @@ namespace OpenCAD2D
                 return null;
             }
 
-            Func<DxfEntity, bool> kept = CadConstructionGeometry.KeptByExploding(insert);
+            Dictionary<string, DxfEntity> made = CadConstructionGeometry.PiecesOf(insert, pieces, added);
 
-            // Attribute definitions hold no constraint, and BURST makes a text of one or nothing: both lists are read without them.
-            List<DxfEntity> definitions = block
-                .Where(e => !e.IsErased && kept(e) && !(e is DxfAttributeDefinition))
-                .ToList();
-            List<DxfEntity> of = pieces
-                .Where(p => !(p is DxfAttributeDefinition) && added?.Contains(p) != true)
-                .ToList();
-
-            if (
-                definitions.Count != of.Count
-                || definitions.Zip(of, (d, p) => d.GetType() != p.GetType()).Any(differs => differs)
-            )
+            if (made == null)
             {
                 return null;
             }
 
-            var own = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
-            var made = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
-
-            for (int i = 0; i < definitions.Count; i++)
-            {
-                own[definitions[i].Handle] = definitions[i];
-                made[definitions[i].Handle] = of[i];
-            }
-
+            var own = block
+                .Where(e => !e.IsErased && made.ContainsKey(e.Handle))
+                .ToDictionary(e => e.Handle, StringComparer.OrdinalIgnoreCase);
             CadConstraintSet set = CadConstraintStore.Read(database, block, h =>
                 own.TryGetValue(h, out DxfEntity found) ? found : null
             );

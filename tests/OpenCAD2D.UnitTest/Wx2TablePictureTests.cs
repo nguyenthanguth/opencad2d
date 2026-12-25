@@ -359,11 +359,19 @@ namespace OpenCAD2D.UnitTest
 
         // As AutoCAD 2021: a table out of a sheared insert is copied square, along the image of its direction, its columns as
         // long as that image makes them and its rows as long as the image of the way across them.
-        [Fact]
-        public void NCopy_TakesATableOutOfAShearedInsertSquare()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void NCopy_TakesATableOutOfAShearedInsertSquare(bool filled)
         {
             CadCommandSession session = Session(Empty());
             Run(session, "-TABLE", "2", "3", P(0, 0));
+
+            if (filled)
+            {
+                Fill(session);
+            }
+
             Run(session, "-BLOCK", "T", P(0, 0), "ALL", Enter);
             Run(session, "-INSERT", "T", P(100, 0), "1", "1", "30");
             Run(session, "-BLOCK", "O", P(0, 0), "ALL", Enter);

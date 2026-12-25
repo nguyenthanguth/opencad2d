@@ -19,6 +19,12 @@ namespace OpenCAD2D
         internal string FileSizedBy { get; private set; }
 
         /// <summary>
+        /// Gets or sets the name and the time of the copy SAVE last wrote of this drawing, which its Filename and SaveDate fields
+        /// show until it is saved again, as AutoCAD 2021's do through REGEN; both null where no copy was written since.
+        /// </summary>
+        internal (string Name, DateTime? Time) FieldsOfCopy { get; set; }
+
+        /// <summary>
         /// Works the fields out for a save to <paramref name="path"/> with the drawing named by it, so that Filename and DWGNAME are
         /// the new file's in the drawing and in the file written, as after AutoCAD's SAVEAS; the drawing's name is put back.
         /// </summary>

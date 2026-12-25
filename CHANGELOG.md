@@ -4,6 +4,48 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** `-VIEW Save` through a twisted viewport keeps its centre, target and twist, and `-VIEW Restore` gives them
+back to a viewport, as AutoCAD 2021's; a view that has a target is restored where it is.
+
+**FIXED.** A registered `python.exe` that does not run no longer stands in the way of the Python the setup ships.
+
+**CHANGED.** SAVE to another name leaves the fields worked out for the copy (its file name, the new SaveDate) in the drawing too, as AutoCAD 2021's.
+
+**FIXED.** A C# source plugin with a `.xaml` file says that XAML is not compiled.
+
+**FIXED.** `opencad2d` in a tool's `requirements.txt` is not installed from the index, where it hid the app's own copy.
+
+**NEW.** `ISAVEBAK` is set in the MCP server: 0 keeps no `.bak` when a drawing is saved over a file.
+
+**CHANGED.** A typed SAVE of a DXF asks its decimal places, as AutoCAD 2021's; Enter keeps 16.
+
+**FIXED.** EXPLODE of a mirrored block leaves its texts as MIRRTEXT says, as AutoCAD 2021's: readable at 0, where justified
+texts came out backwards, and backwards at 1.
+
+**NEW.** `BVMODE` of 1 shows in the Block Editor, greyed and to be picked, what the visibility state hides.
+
+**CHANGED.** `ATTEDIT` shows AutoCAD's Edit Attributes dialog over the block picked, not the Enhanced Attribute Editor
+(that is `EATTEDIT`).
+
+**FIXED.** The height ZOOM Center offers and the weight and fit tolerance of SPLINEDIT show the decimals of LUPREC.
+
+**NEW.** CECOLOR, SETVAR and `-COLOR` take a true colour for new objects, as AutoCAD 2021; `ssget`, `entmake` and the
+objects drawn take it. The colour books are not there.
+
+**NEW.** ActiveX: `AddSpline`, `AddHatch` with `AppendOuterLoop`, `AppendInnerLoop` and `Evaluate`, `AddLeader`,
+`AddMInsertBlock`, `Add3DPoly`, `Add3DFace`, `AddTable`, `AddMLine`, the angular, ordinate and arc length dimensions,
+`Documents`, `Dictionaries`, `Preferences` (`Files`, `Selection`, `Display`), and `Alignment` of attribute definitions.
+
+**FIXED.** `vla-AddDimAligned` and the other ActiveX dimensions are made in the current dimension style.
+
+**CHANGED.** `(ssget "_A")` takes the objects of every space, as AutoCAD 2021's, not only those of the current one.
+
+**FIXED.** NCOPY picks a table with words in it out of a sheared insert, as it picks an empty one.
+
+**FIXED.** A LEADER tied to an object (as QLEADER of AutoCAD ties one) follows it: the arrow goes with the object moved,
+stretched or scaled, the object erased unties the leader, and COPY, MIRROR, ROTATE with Copy and ARRAY tie the copy to the
+copy of the object. EXPLODE and INSERT * keep the ties of the dimensions and leaders of a block.
+
 **FIXED.** The `<style overrides>` row of the Dimension Style Manager: Modify opens the Override dialog, Delete takes the
 overrides away and Rename saves them to a new style, where the three buttons did nothing; the row's menu has AutoCAD's
 Save to current style. STYLE Apply with Match orientation

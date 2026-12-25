@@ -10,7 +10,7 @@ namespace OpenCAD2D
     /// <summary>SPLINE in AutoCAD 2021's words: Method Fit or CV, Knots, Degree, Object, start and end Tangency, toLerance, Undo and Close.</summary>
     internal static partial class CadCommands
     {
-        private const double DefaultSplineFitTolerance = 1E-10;
+        internal const double DefaultSplineFitTolerance = 1E-10;
         internal static readonly string[] SplineKnotNames = { "Chord", "Square root", "Uniform" };
 
         /// <summary>

@@ -60,6 +60,8 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = BlockTree(out DxfBlockReference[] _);
             CadDocument exploded = CadDocument.From(DxfDatabase.Parse(document.Database.ToText()), "again.dxf");
+            // MIRRTEXT 1 mirrors the words of a mirrored block where they stand; 0 turns them readable, as AutoCAD 2021.
+            exploded.Database.Mirrtext = true;
             ExplodeAll(exploded);
 
             CadFlatDrawing flat = CadFlatten.Walk(document, null);

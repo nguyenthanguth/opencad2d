@@ -845,6 +845,7 @@ namespace OpenCAD2D
                     if (entity is DxfBlockReference insert)
                     {
                         CadTableEditor.ScaleStyledWords(insert, pieces);
+                        TurnExplodedWords(c.Session, insert, pieces);
                     }
                 }
 
@@ -1082,6 +1083,11 @@ namespace OpenCAD2D
                     {
                         s.Append(space, piece);
                         CollectExplodedDimension(entity as DxfBlockReference, piece, explodedDimensions);
+                    }
+
+                    if (entity is DxfBlockReference exploded)
+                    {
+                        CadDimAssociation.TieExploded(exploded, pieces);
                     }
 
                     CadDimAssociation.ReleaseBeforeErase(entity);
@@ -1848,7 +1854,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> AskXPlodeColor(CadCommandContext c, Action<DxfColor> got)
         {
-            DxfColor current = c.Database.Cecolor;
+            DxfColor current = c.Database.CurrentColor;
 
             while (true)
             {

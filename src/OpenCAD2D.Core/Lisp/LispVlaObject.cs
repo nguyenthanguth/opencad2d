@@ -12,7 +12,8 @@ namespace OpenCAD2D.Lisp
         /// <summary>The document of the session.</summary>
         Document,
 
-        /// <summary>A collection: Blocks, Layers, TextStyles, Linetypes, DimStyles, SelectionSets, Layouts.</summary>
+        /// <summary>A collection: Blocks, Layers, TextStyles, Linetypes, DimStyles, SelectionSets, Layouts,
+        /// Documents, Dictionaries.</summary>
         Collection,
 
         /// <summary>A block definition, model space or a layout's paper space.</summary>
@@ -38,6 +39,9 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>A property of a dynamic block reference (<c>IAcadDynamicBlockReferenceProperty</c>): the key is the handle of the block reference, the state says which property it is.</summary>
         DynamicProperty,
+
+        /// <summary>The preferences and their Files, Display and Selection: the key says which.</summary>
+        Preferences,
     }
 
     /// <summary>

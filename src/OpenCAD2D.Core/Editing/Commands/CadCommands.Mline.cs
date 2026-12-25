@@ -410,13 +410,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>The style new multilines take, the one the header names; null where the drawing has none of that name.</summary>
-        private static DxfMlineStyle CurrentMlineStyle(DxfDatabase database) => database.CmlstyleID as DxfMlineStyle;
+        internal static DxfMlineStyle CurrentMlineStyle(DxfDatabase database) => database.CmlstyleID as DxfMlineStyle;
 
         private static string CurrentMlineStyleName(DxfDatabase database) =>
             CurrentMlineStyle(database)?.Name ?? "STANDARD";
 
         /// <summary>The style of a name in the drawing's dictionary of multiline styles, letters of either case the same; null for none.</summary>
-        private static DxfMlineStyle FindMlineStyle(DxfDatabase database, string name)
+        internal static DxfMlineStyle FindMlineStyle(DxfDatabase database, string name)
         {
             DxfDBDictionary styles = database.MLStyleDictionary;
             return styles != null && styles.Contains(name) ? styles.GetAt(name) as DxfMlineStyle : null;
