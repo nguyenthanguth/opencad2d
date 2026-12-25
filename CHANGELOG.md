@@ -4,6 +4,12 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** PDFIMPORT and -PDFIMPORT draw forms nested up to 100 deep (12 before: of 30 forms one in another, what lay
+deeper was left out), and a clip path that crosses itself, a pentagram or a bow tie, cuts nothing, as in AutoCAD 2021
+(a pentagram cut to a pentagon).
+
+**FIXED.** MATCHPROP of a pattern onto an annotative hatch that was solid or a gradient writes the lines at every
+annotation scale, each at its size, where the other scales were left with none.
 **FIXED.** With the library after GeometryHelper 15.0.0: EXPLODE of a hatch draws nothing along the edge of a hole or a slit
 and cuts a line that crosses a slit, as AutoCAD 2021 does; backwards and upside-down texts of a mirrored block are turned
 over as AutoCAD turns them; the attributes of a mirrored block on a tilted plane take AutoCAD's angle; U after a change of
