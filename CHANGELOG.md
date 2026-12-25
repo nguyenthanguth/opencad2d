@@ -4,6 +4,22 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** Dimensions drawn as AutoCAD 2021 draws them: oblique ticks (DIMTSZ, a tick arrowhead) too close for their
+words have the line outside them, an arrowhead long, with no DIMDLE; words over an extension line (DIMJUST 3 and 4) of
+a dimension run other than left to right stand on AutoCAD's side of it, and under DIMFXLON that line keeps its fixed
+length; words moved off a slanting line under DIMTMOVE 1 are levelled by DIMTIH and DIMTOH; a diameter under DIMSD2
+with its words on the line has no arrowhead there; jogged radius lines and words, and the fitted point of an arc,
+follow AutoCAD's.
+
+**FIXED.** EXPLODE gives the parts of a dimension its linetype where the style names none for a line. Under DIMASSOC 0
+the parts take the current linetype, colour and lineweight, and in a turned UCS are laid out along its axes.
+
+**FIXED.** A second annotation scale added to a dimension in a plane seen from below has its picture the right way
+round.
+
+**CHANGED.** Fitted and aligned texts of a DXF keep the factor they were measured by until something it was measured
+from changes: 20,000 are drawn again in about 190 ms where each build took 410-440 ms.
+
 **NEW.** `OpenCAD2D.Viewer`, a package that shows a drawing in a window of your own program, to look at only: the
 control `CadViewer` (WPF, usable in Windows Forms through `ElementHost`) with pan, zoom and zoom to extents, and
 `CadDrawing.ToWpf`, a display list as a frozen `DrawingGroup`. It needs `OpenCAD2D.Core` alone, no SkiaSharp. 100,000

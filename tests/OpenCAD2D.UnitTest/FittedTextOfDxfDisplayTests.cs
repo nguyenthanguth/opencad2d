@@ -74,5 +74,46 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(expected.Bounds.MaxX, shown.Bounds.MaxX, 3);
             Assert.Equal(expected.Bounds.MaxY, shown.Bounds.MaxY, 3);
         }
+
+        // What a build measured is kept with the text, and measured anew after an edit of anything it was measured by.
+        [Fact]
+        public void ATextEditedIsMeasuredAnewByTheNextBuild()
+        {
+            var from = new GeoPoint3(0, 0, 0);
+            DxfDatabase database = CadTemplate.CreateMetric();
+            database.TextStyleTable["Standard"].FileName = "arial.ttf";
+            var text = new DxfDBText
+            {
+                Position = from,
+                TextString = "ABC",
+                Height = 5.0,
+            };
+            database.ModelSpace.AppendEntity(text);
+            text.HorizontalMode = DxfTextHorizontalMode.TextFit;
+            text.AlignmentPoint = new GeoPoint3(100, 0, 0);
+            text.Position = from;
+            text.WidthFactor = 1.0;
+            string path = Path.Combine(_folder, "edited.dxf");
+            database.Save(path);
+            CadDocument document = CadDocument.Open(path);
+            DxfDBText read = document.Database.ModelSpace.OfType<DxfDBText>().Single();
+
+            double Width() =>
+                new DisplayBuilder(document.Database, document)
+                    .Build(document.Database.ModelSpace, true)
+                    .Items.OfType<DisplayText2>()
+                    .Single()
+                    .Bounds.MaxX;
+
+            double first = Width();
+            Assert.Equal(first, Width(), 9);
+
+            read.AlignmentPoint = new GeoPoint3(60, 0, 0);
+            double moved = Width();
+            Assert.Equal(first * 0.6, moved, 3);
+
+            read.TextString = "ABCABC";
+            Assert.InRange(Width(), moved * 0.9, moved * 1.1);
+        }
     }
 }

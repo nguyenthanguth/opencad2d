@@ -554,6 +554,11 @@ error found, `Total errors found 1 fixed 0` and `Erased 0 objects` (reporting th
 `[Mtext/Text/Angle/Horizontal/Vertical/Rotated]:`, PLINE's arc segment prompt and -DIMSTYLE's option prompt are written on two
 lines in the history, as AutoCAD writes them; the command line shows each on one line.
 
+Oblique ticks (DIMTSZ, or a tick arrowhead) with no room for the words have the dimension line outside them, an arrowhead
+long and without DIMDLE: a line 3 long with ticks of 2.5 is drawn from 2.5 before it to 2.5 past it. Under DIMASSOC 0
+the parts of a new dimension take the current layer, linetype, colour and lineweight, and in a turned UCS are laid out
+along its axes; EXPLODE gives the parts the dimension's linetype where its style names none for a line.
+
 A block that inserts itself, directly or through other blocks, is told under `Auditing Blocks`, before ` 2       Blocks audited`, as AutoCAD 2021's console tells it (measured in accoreconsole): `Blocks are self referencing`, then a line `Block "A" references block "B"` for each step of the path walked, and with `Yes` `The reference to block "B" from block "A" will be deleted` (the block the closing INSERT stands in first, then the block it places). Each block of the table is walked along its INSERTs in order. Answering No, a walk stops at the first loop it meets, so each block that reaches a loop gives one error: `A` and `B` inserting each other give 2 (`A, B, A` and `B, A, B`), and `D` inserting `A`, which inserts itself, gives 2 (`A, A` and `D, A, A`). Answering Yes, the INSERT that closes a loop is replaced by a text `Circular block ref "A"` 2.5 high at the origin (its handle, layer, colour, linetype, lineweight and extended data kept, as AutoCAD 2021 leaves them (measured); its attributes and a MINSERT's array go) and the walk goes on, so the same two blocks give `Total errors found 1 fixed 1` and `D` none. An anonymous block is named without its number (`*U` for `*U12`). The replacement is one undo step, `AUDIT`. AutoCAD 2021's console RECOVER leaves the loops as they are, in a DXF and in a DWG (measured in accoreconsole), and prints nothing of them; the presenter's RECOVER is on purpose an open followed by AUDIT Yes, so it fixes them and tells them as AUDIT does. The Remote `audit` request and the MCP `audit` tool count it as `SelfReferencingBlock`.
 
 **Multilines (R2.1).**

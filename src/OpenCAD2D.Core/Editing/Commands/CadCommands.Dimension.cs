@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -2711,12 +2712,19 @@ namespace OpenCAD2D
                 GeoVector2 up = pair.Value - pair.Key;
                 double length = up.Length;
 
+                double longer = layout.OverExtension == side + 1 ? layout.Longer : 0.0;
                 double start = ExtensionStart(style, scale, offset, length);
 
-                if (length + beyond > start && !suppressed[side])
+                // Under DIMFXLON a line run on to the words over it (DIMJUST 3 and 4) keeps DIMFXL short of its new end, as
+                // AutoCAD 2021 draws it: with DIMFXL 1 and DIMEXE 1.25 it is 2.25 long however far it runs.
+                if (style.DimfxlenOn && longer > 0.0)
+                {
+                    start = Math.Max(start, length + longer - style.Dimfxlen * scale);
+                }
+
+                if (length + beyond > start - longer && !suppressed[side])
                 {
                     GeoVector2 unit = length > Tolerance.Default.EqualPoint ? up / length : onLineWay;
-                    double longer = layout.OverExtension == side + 1 ? layout.Longer : 0.0;
                     picture.Add(
                         Tag(
                             Lined(
@@ -2780,7 +2788,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                bool hasTicks = HasTicks(style);
+                bool hasTicks = Ticked(style);
                 bool extendFirst =
                     !hasTicks
                     || !layout.Outside.Exists(s => (s.Key - q1).Length <= 1E-9 || (s.Value - q1).Length <= 1E-9);
@@ -3190,7 +3198,9 @@ namespace OpenCAD2D
                 raised = 0.0;
             }
 
-            bool hasTicks = HasTicks(style);
+            // The ticks of DIMTSZ and the arrowhead blocks that are ticks: they take no room, but where the words leave them
+            // none, AutoCAD 2021 draws them outside as it does arrowheads, on lines an arrowhead long.
+            bool hasTicks = Ticked(style);
             bool ticks =
                 hasTicks
                 || (
@@ -3209,8 +3219,12 @@ namespace OpenCAD2D
             // Turned words alone fit between the extension lines by the reach of their box (grown by the gap) along the line, not by
             // the chord the line takes through it: "100" 5.28 wide and 2.55 high, DIMGAP 0.625, turned 30 needs 7.55, turned 60 6.56.
             double needAlone = wordsAngle.HasValue || !level ? Reach(width, height, gap, inside - angle) : needText;
-            double needArrows = ticks ? 0.0 : 2.0 * (arrow + gap);
-            double needBoth = centred ? needText + (ticks ? 0.0 : 2.0 * (arrow + gap)) : Math.Max(needText, needArrows);
+            // Ticks want the gap either side of words on the line: "3" 1.64 wide under DIMGAP 0.625 keeps them in from 4.14.
+            double needArrows =
+                hasTicks ? (centred ? 2.0 * gap : 0.0)
+                : ticks ? 0.0
+                : 2.0 * (arrow + gap);
+            double needBoth = centred ? needText + needArrows : Math.Max(needText, needArrows);
 
             // Turned words and the arrowheads both fit where the words fit alone and the line through them leaves room for the arrowheads:
             // a long word turned 10 needs its reach and the arrowheads (25.8 for "12345.6789"), turned 60 only its reach (12.9).
@@ -3280,21 +3294,28 @@ namespace OpenCAD2D
             // where DIMTOH keeps them so.
             bool over = !textInside && !placed.HasValue && style.Dimtmove != 0;
 
-            for (int end = 1; end <= 2 && arrowsOut; end++)
+            // A tick takes none of its line, which runs an arrowhead out from the extension line itself.
+            bool tailed = arrowsOut || (hasTicks && !arrowsInside && !layout.ArrowsSuppressed);
+            double tailFrom = hasTicks ? 0.0 : arrow;
+
+            for (int end = 1; end <= 2 && tailed; end++)
             {
                 if ((end == 1 && style.Dimsd1) || (end == 2 && style.Dimsd2))
                 {
                     continue;
                 }
 
-                // The short line an arrowhead outside stands on, an arrowhead long; on the side of words outside the line run on
+                // The short line an arrowhead or tick outside stands on, an arrowhead long; on the side of words outside the line run on
                 // to them is drawn instead.
                 if (textInside || over || end != outerSide)
                 {
                     GeoPoint2 tip = end == 1 ? q1 : q2;
                     GeoVector2 outward = end == 1 ? -along : along;
                     layout.Outside.Add(
-                        new KeyValuePair<GeoPoint2, GeoPoint2>(tip + outward * arrow, tip + outward * (2.0 * arrow))
+                        new KeyValuePair<GeoPoint2, GeoPoint2>(
+                            tip + outward * tailFrom,
+                            tip + outward * (tailFrom + arrow)
+                        )
                     );
                     layout.Tailed[end - 1] = true;
                 }
@@ -3350,6 +3371,20 @@ namespace OpenCAD2D
                     return layout;
                 }
 
+                // Words moved free of their line (DIMTMOVE 1 and 2) are levelled by DIMTIH between the extension lines and near
+                // the line, else by DIMTOH, as AutoCAD 2021 does (measured): near is nearer than DIMGAP, half the words' height and
+                // DIMEXE, or than an arrowhead where that is longer (3.125 for words 2.5 high in ISO sizes). Under 1 words
+                // levelled on a slanting line are placed as words turned level are: on a level landing, or on the line run on
+                // to their level.
+                double end = (q2 - q1).X * along.X + (q2 - q1).Y * along.Y;
+                double sideways = Math.Abs((placed.Value - q1).X * along.Y - (placed.Value - q1).Y * along.X);
+                bool near =
+                    put >= Math.Min(0.0, end) - 1E-9
+                    && put <= Math.Max(0.0, end) + 1E-9
+                    && sideways < Math.Max(arrow, gap + height / 2.0 + beyond) - 1E-9;
+                bool flat = !wordsAngle.HasValue && (near ? style.Dimtih : style.Dimtoh);
+                bool levelled = style.Dimtmove == 1 && flat && !Parallel(0.0, angle);
+
                 PlaceMoved(
                     layout,
                     style.Dimtmove,
@@ -3366,31 +3401,28 @@ namespace OpenCAD2D
                     arrow,
                     tad == 0 || wordsAngle.HasValue,
                     tad == 0,
-                    wordsAngle.HasValue ? Lifted(above, true) : offLine,
+                    wordsAngle.HasValue ? Lifted(above, true)
+                        : !levelled ? offLine
+                        : tad == 0 ? raised
+                        : tad == 4 ? -lift
+                        : lift,
                     style.Dimtxtdirection,
                     !ticks,
                     beyond,
-                    wordsAngle.HasValue ? half : (double?)null,
-                    inside,
+                    wordsAngle.HasValue ? half
+                        : levelled ? Chord(width, height, gap, -angle)
+                        : (double?)null,
+                    levelled ? 0.0 : inside,
                     split ? judgedOffLine : (double?)null
                 );
 
-                // Words moved free of their line (DIMTMOVE 2) are levelled by DIMTIH between the extension lines and near the
-                // line, else by DIMTOH, as AutoCAD 2021 does (measured): near is nearer than DIMGAP, half the words' height and
-                // DIMEXE, or than an arrowhead where that is longer (3.125 for words 2.5 high in ISO sizes).
-                if (style.Dimtmove == 2 && !wordsAngle.HasValue)
+                if (flat && style.Dimtmove != 0)
                 {
-                    double end = (q2 - q1).X * along.X + (q2 - q1).Y * along.Y;
-                    double sideways = Math.Abs((placed.Value - q1).X * along.Y - (placed.Value - q1).Y * along.X);
-                    bool near =
-                        put >= Math.Min(0.0, end) - 1E-9
-                        && put <= Math.Max(0.0, end) + 1E-9
-                        && sideways < Math.Max(arrow, gap + height / 2.0 + beyond) - 1E-9;
-
-                    if (near ? style.Dimtih : style.Dimtoh)
-                    {
-                        layout.Angle = 0.0;
-                    }
+                    layout.Angle = 0.0;
+                }
+                else if (style.Dimtmove == 1 && !wordsAngle.HasValue)
+                {
+                    layout.Angle = angle;
                 }
 
                 return layout;
@@ -3549,6 +3581,22 @@ namespace OpenCAD2D
                 }
 
                 var beside = new GeoVector2(-Math.Sin(turned), Math.Cos(turned));
+
+                // Which of the two sides, as AutoCAD 2021 has it: back along the dimension line as its words read, left of a
+                // level one and below an upright one (on along it under DIMTAD 4, the words' offset turned round below);
+                // under DIMTAD 2 back along the way the points run where the line stands to their left, on where to their right.
+                bool forward = along.X > 1E-9 || (along.X >= -1E-9 && along.Y > 0.0);
+
+                if (tad == 2)
+                {
+                    forward = along.X * up.Y - along.Y * up.X >= 0.0;
+                }
+
+                if ((beside.X * along.X + beside.Y * along.Y > 0.0) == forward)
+                {
+                    beside = -beside;
+                }
+
                 layout.OverExtension = just - 2;
 
                 // Turned words stand on the extension line itself, its end run on by nothing, whatever DIMTAD says.
@@ -3622,7 +3670,7 @@ namespace OpenCAD2D
                     ? arrow
                     : 0.0;
             double clear =
-                arrowsOut ? 2.0 * arrow
+                tailed ? 2.0 * arrow
                 : ticks && !hasTicks ? 0.0
                 : arrow;
             layout.Angle = outward2;
@@ -4030,7 +4078,10 @@ namespace OpenCAD2D
                         );
                     }
 
-                    layout.Outside.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(bend + shift, stop + shift));
+                    // Under words level on a slanting line that stand off it (DIMTAD 1 to 4) the landing runs on to their far
+                    // edge: words turned level are never off the line (onLine), only words DIMTIH levels.
+                    GeoPoint2 finish = onLine ? stop : new GeoPoint2(stop.X - side * 2.0 * need, stop.Y);
+                    layout.Outside.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(bend + shift, finish + shift));
                     layout.At = new GeoPoint2(stop.X - side * need, stop.Y + offLine) + shift;
                     layout.Doubled = false;
                     return;
@@ -4262,6 +4313,14 @@ namespace OpenCAD2D
 
         /// <summary>Whether the style draws oblique ticks of DIMTSZ instead of arrowheads (DIMTSZ &gt; 0).</summary>
         private static bool HasTicks(DxfDimStyleTableRecord style) => style.Dimtsz > 0.0;
+
+        /// <summary>Whether both ends of a dimension line are ticks: those of DIMTSZ, or arrowhead blocks that are ticks.</summary>
+        private static bool Ticked(DxfDimStyleTableRecord style) =>
+            HasTicks(style)
+            || (
+                CadArrowheads.IsTick(ArrowOf(style, DxfDimArrowFlag.FirstArrow))
+                && CadArrowheads.IsTick(ArrowOf(style, DxfDimArrowFlag.SecondArrow))
+            );
 
         /// <summary>Effective arrowhead/tick size: 2 * DIMTSZ * scale when DIMTSZ &gt; 0, else DIMASZ * scale.</summary>
         private static double ArrowSize(DxfDimStyleTableRecord style, double scale) =>
@@ -4730,8 +4789,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The points of an angle's picture on the Defpoints layer, those its record holds, as AutoCAD 2021 writes them: the
-        /// vertex, the two points measured and the arc point of a 3-point angle; the arc point and the ends of both lines of a
-        /// 2-line one. The arc point is the one just recorded.
+        /// vertex, the two points measured and the arc point of a 3-point angle or an arc length; the arc point and the ends of
+        /// both lines of a 2-line one. The arc point is the one just recorded, not the one the words stand by: words of an arc
+        /// length put by hand leave the point where the record has it.
         /// </summary>
         private static void AngularDefinitionPoints(DxfDimension dimension, List<DxfEntity> picture)
         {
@@ -4744,6 +4804,9 @@ namespace OpenCAD2D
                     break;
                 case DxfLineAngularDimension2 two:
                     points = new[] { two.ArcPoint, two.XLine2Start, two.XLine1Start, two.XLine1End, two.XLine2End };
+                    break;
+                case DxfArcDimension length:
+                    points = new[] { length.CenterPoint, length.XLine1Point, length.XLine2Point, length.ArcPoint };
                     break;
                 default:
                     return;
@@ -4903,36 +4966,44 @@ namespace OpenCAD2D
             {
                 return c.Apply(null, s =>
                 {
-                    string targetLayer =
+                    // The parts take what the dimension would have had: the current layer, or DIM's, and the current
+                    // colour, linetype and lineweight, as AutoCAD 2021 gives them.
+                    CurrentIn(s.Database, dimension);
+                    dimension.Layer =
                         !string.IsNullOrEmpty(layer) && s.Database.LayerTable.Has(layer) ? layer : s.Database.Clayer;
-
-                    foreach (DxfEntity entity in picture)
-                    {
-                        if (
-                            entity is DxfDBPoint
-                            && string.Equals(entity.Layer, "Defpoints", StringComparison.OrdinalIgnoreCase)
+                    // In a turned UCS the parts are those of the dimension drawn there, its words level with its axes.
+                    List<DxfEntity> drawn = IsTurned(c.Session.Ucs)
+                        ? DrawnThere(c, s.Database, space, style, dimension, picture, textHeight, scale, first, always)
+                        : picture;
+                    List<DxfEntity> parts = drawn
+                        .Where(e =>
+                            !(
+                                e is DxfDBPoint
+                                && string.Equals(e.Layer, "Defpoints", StringComparison.OrdinalIgnoreCase)
+                            )
                         )
+                        .ToList();
+
+                    foreach (DxfEntity entity in parts)
+                    {
+                        entity.Layer = dimension.Layer;
+
+                        if (entity.Color == null)
                         {
-                            continue;
+                            entity.Color = DxfColor.ByBlock;
                         }
 
-                        entity.Layer = targetLayer;
-
-                        if (entity.Color == null || entity.Color.IsByBlock)
+                        // An arrowhead and the words carry no lineweight of their own in our picture.
+                        if (!(entity is DxfLine || entity is DxfArc) && entity.LineWeight == DxfLineWeight.ByLayer)
                         {
-                            entity.Color = DxfColor.ByLayer;
+                            entity.LineWeight = DxfLineWeight.ByBlock;
                         }
+                    }
 
-                        if (string.Equals(entity.Linetype, "ByBlock", StringComparison.OrdinalIgnoreCase))
-                        {
-                            entity.Linetype = "ByLayer";
-                        }
+                    TakeFromDimension(dimension, style, parts);
 
-                        if (entity.LineWeight == DxfLineWeight.ByBlock)
-                        {
-                            entity.LineWeight = DxfLineWeight.ByLayer;
-                        }
-
+                    foreach (DxfEntity entity in parts)
+                    {
                         space.Block.AppendEntity(entity);
                         s.Added(space, entity);
                     }
@@ -5007,6 +5078,43 @@ namespace OpenCAD2D
             });
         }
 
+        /// <summary>Whether a new dimension is drawn along the axes of a UCS turned about Z (see <see cref="TurnWithUcs"/>).</summary>
+        private static bool IsTurned(CadUcs ucs) => ucs.IsPlanar && Math.Abs(Math.Sin(ucs.Angle / 2.0)) > 1E-9;
+
+        /// <summary>
+        /// Copies of the picture a dimension would have in a turned UCS, for one DIMASSOC 0 makes as parts: the dimension is
+        /// put into the drawing, drawn there as <see cref="TurnWithUcs"/> draws it, and taken out again with its block.
+        /// </summary>
+        private static List<DxfEntity> DrawnThere(
+            CadCommandContext c,
+            DxfDatabase database,
+            CadSpace space,
+            DxfDimStyleTableRecord style,
+            DxfDimension dimension,
+            List<DxfEntity> picture,
+            double textHeight,
+            double scale,
+            int first,
+            int always
+        )
+        {
+            var block = new DxfBlockTableRecord { Name = "*D" };
+            database.BlockTable.Add(block);
+            DxfDimStyleTableRecord named = database.DimStyleTable.Has(style.Name)
+                ? database.DimStyleTable[style.Name]
+                : NamedDimStyle(c);
+            dimension.DimensionStyle = named;
+            dimension.DimBlock = block;
+            space.Block.AppendEntity(dimension);
+            Override(dimension, named, style, scale, textHeight, first, always);
+            Recorded(dimension, picture);
+            TurnWithUcs(c, database, dimension);
+            List<DxfEntity> drawn = block.Count() == 0 ? picture : block.Select(e => (DxfEntity)e.Clone()).ToList();
+            dimension.Erase();
+            block.Erase();
+            return drawn;
+        }
+
         /// <summary>
         /// Writes group 51 of a dimension made in a turned UCS, as AutoCAD 2021 writes it, and draws its picture again along
         /// that system's axes, so that its words read as they do there: a UCS turned 160 degrees writes 200. The words' turn of
@@ -5016,7 +5124,7 @@ namespace OpenCAD2D
         {
             CadUcs ucs = c.Session.Ucs;
 
-            if (dimension is DxfOrdinateDimension || !ucs.IsPlanar || Math.Abs(Math.Sin(ucs.Angle / 2.0)) <= 1E-9)
+            if (dimension is DxfOrdinateDimension || !IsTurned(ucs))
             {
                 return;
             }

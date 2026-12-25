@@ -6239,6 +6239,78 @@ namespace OpenCAD2D
 
         private string _fitFontPath;
 
+        // What a fitted text was measured by and the factor found, kept with the text: measuring one copies it, which over
+        // 20,000 texts took 540 ms of every build. Anything the measure reads that has changed measures it again, however it
+        // was changed (a command, UNDO, a program); a font file rewritten on disk does not, as the fonts read are kept too.
+        private sealed class FitMeasure
+        {
+            private readonly CadFonts _fonts;
+            private readonly string _searched;
+            private readonly string _words;
+            private readonly string _file;
+            private readonly string _bigFile;
+            private readonly DxfTextHorizontalMode _mode;
+            private readonly double[] _numbers;
+
+            internal FitMeasure(
+                CadDocument document,
+                DxfDatabase database,
+                DxfDBText text,
+                DxfTextStyleTableRecord style
+            )
+            {
+                _fonts = document.Fonts;
+                _searched = database.FontSearchPath;
+                _words = text.TextString;
+                _file = style?.FileName;
+                _bigFile = style?.BigFontFileName;
+                _mode = text.HorizontalMode;
+                GeoPoint3 first = text.Position;
+                GeoPoint3 second = text.AlignmentPoint;
+                GeoVector3 normal = text.Normal;
+                _numbers = new[]
+                {
+                    text.Height,
+                    text.WidthFactor,
+                    text.Oblique,
+                    first.X,
+                    first.Y,
+                    first.Z,
+                    second.X,
+                    second.Y,
+                    second.Z,
+                    normal.X,
+                    normal.Y,
+                    normal.Z,
+                };
+            }
+
+            /// <summary>The factor of <see cref="TryFitToPoints"/>; nought where the fonts do not measure the words.</summary>
+            internal double Factor { get; set; }
+
+            // Exactly the same input, not one within a tolerance of it: anything else is measured again.
+            internal bool Measures(FitMeasure other)
+            {
+                for (int i = 0; i < _numbers.Length; i++)
+                {
+                    if (!_numbers[i].Equals(other._numbers[i]))
+                    {
+                        return false;
+                    }
+                }
+
+                return ReferenceEquals(_fonts, other._fonts)
+                    && _mode == other._mode
+                    && string.Equals(_words, other._words, StringComparison.Ordinal)
+                    && string.Equals(_searched, other._searched, StringComparison.Ordinal)
+                    && string.Equals(_file, other._file, StringComparison.Ordinal)
+                    && string.Equals(_bigFile, other._bigFile, StringComparison.Ordinal);
+            }
+        }
+
+        private static readonly ConditionalWeakTable<DxfDBText, FitMeasure> s_fits =
+            new ConditionalWeakTable<DxfDBText, FitMeasure>();
+
         // A TEXT set to Fit or Aligned of a DXF as AutoCAD 2021 computes it on opening, whatever height and width factor its
         // groups give: the factor the one or the other is multiplied by to bring the words from the first point to the second,
         // by the measure the library fits a text with (that of a copy, so that nothing of the drawing changes), and their turn.
@@ -6273,24 +6345,42 @@ namespace OpenCAD2D
                 return false;
             }
 
-            // The folders are put together once for a build: a drawing may hold thousands of such texts.
-            _fitFontPath = _fitFontPath ?? Lisp.LispActiveX.MeasuringScope.PathOf(_document);
+            var measure = new FitMeasure(
+                _document,
+                _database,
+                text,
+                _database.TextStyleTable.Has(text.TextStyleName) ? _database.TextStyleTable[text.TextStyleName] : null
+            );
 
-            using (new Lisp.LispActiveX.MeasuringScope(_document, _database, _fitFontPath))
+            if (!s_fits.TryGetValue(text, out FitMeasure kept) || !kept.Measures(measure))
             {
-                if (!text.IsMeasured)
+                // The folders are put together once for a build: a drawing may hold thousands of such texts.
+                _fitFontPath = _fitFontPath ?? Lisp.LispActiveX.MeasuringScope.PathOf(_document);
+
+                using (new Lisp.LispActiveX.MeasuringScope(_document, _database, _fitFontPath))
                 {
-                    return false;
+                    if (text.IsMeasured)
+                    {
+                        var fitted = (DxfDBText)text.Clone();
+                        fitted.Realign(inNoFile: true);
+                        measure.Factor =
+                            text.HorizontalMode == DxfTextHorizontalMode.TextAlign
+                                ? fitted.Height / text.Height
+                                : fitted.WidthFactor / text.WidthFactor;
+                    }
                 }
 
-                var fitted = (DxfDBText)text.Clone();
-                fitted.Realign(inNoFile: true);
-                factor =
-                    text.HorizontalMode == DxfTextHorizontalMode.TextAlign
-                        ? fitted.Height / text.Height
-                        : fitted.WidthFactor / text.WidthFactor;
+                kept = measure;
+
+                // Two builds may measure one text at once: either's figure is the same.
+                lock (s_fits)
+                {
+                    s_fits.Remove(text);
+                    s_fits.Add(text, kept);
+                }
             }
 
+            factor = kept.Factor;
             direction = Math.Atan2(to.Y - from.Y, to.X - from.X);
             return factor > 0.0 && !double.IsInfinity(factor);
         }
