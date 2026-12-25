@@ -44,7 +44,11 @@ axes: in a UCS turned 160 degrees the words of a new dimension read at 160, wher
 place of their own or the fit moves them out: the point of the words is the middle between the lines, one above the
 dimension line and one below (words put at (1700, 500) on a line there stand at y 580 and 420, not on the line and 160
 above it). The two are fitted and boxed as one block, a leader's words start at its end, and words turned to an angle
-are one text of two lines.
+are one text of two lines. A tolerance or limits keep their alignment on both lines.
+
+**FIXED.** DIMTEDIT that puts the words of a linear or aligned dimension at the point they stand at marks them put by
+hand, as AutoCAD 2021 does.
+
 **FIXED.** Inherit Properties from an annotative hatch whose pattern is in no file, in a drawing AutoCAD saved at another
 annotation scale than the hatch was made at: the lines are taken at the scale they are of. Lines 5 apart, made at 1:50 and
 saved at 1:7, came 35 apart in a new hatch at 1:50 and now come 250 apart.

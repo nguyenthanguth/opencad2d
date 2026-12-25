@@ -790,6 +790,7 @@ namespace OpenCAD2D
             _sampled.Clear();
             _lastBlock = null;
             _lastContent = null;
+            _fitFontPath = null;
 
             foreach (DisplayBuilder referenced in _referenced.Values)
             {
@@ -6236,6 +6237,8 @@ namespace OpenCAD2D
             return new GeoPoint2(frame.Matrix.X(at.X, at.Y), frame.Matrix.Y(at.X, at.Y));
         }
 
+        private string _fitFontPath;
+
         // A TEXT set to Fit or Aligned of a DXF as AutoCAD 2021 computes it on opening, whatever height and width factor its
         // groups give: the factor the one or the other is multiplied by to bring the words from the first point to the second,
         // by the measure the library fits a text with (that of a copy, so that nothing of the drawing changes), and their turn.
@@ -6270,7 +6273,10 @@ namespace OpenCAD2D
                 return false;
             }
 
-            using (new Lisp.LispActiveX.MeasuringScope(_document, _database))
+            // The folders are put together once for a build: a drawing may hold thousands of such texts.
+            _fitFontPath = _fitFontPath ?? Lisp.LispActiveX.MeasuringScope.PathOf(_document);
+
+            using (new Lisp.LispActiveX.MeasuringScope(_document, _database, _fitFontPath))
             {
                 if (!text.IsMeasured)
                 {

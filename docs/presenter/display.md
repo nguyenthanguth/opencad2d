@@ -1092,11 +1092,7 @@ document.Selection.Changed += (s, e) => { /* Properties and grips follow */ };
 pickbox, Shift+click toggles, and a click on nothing starts a box that the next click ends: left to right a window, right to left
 a crossing, Esc dropping it (Window selection method, in Options › Selection, set to Press and drag, lets it be dragged too) (see [Settings, autosave and the window](app.md#the-keys-and-the-mouse)).
 
-## See also
-
-- [Editing as AutoCAD does](editing.md): the selection is what MOVE, ERASE and Properties work on.
-- [Owners](owners.md): an entity whose owner keeps it read-only is still drawn, picked and selected.
-- [Reading DXF](https://github.com/nguyenthanguth/GeometryHelper/blob/main/src/GeometryHelper/docs/dxf/reader.md#reading-dxf): the shapes the display is made from.
+## What an attribute, a referenced drawing and a fitted TEXT are drawn by
 
 An attribute of several lines (`ATTDEF` Multiple lines) is drawn as the MTEXT it holds: its lines one under the other, wrapped by its width and held by its attachment, as `BURST` gives it. `ATTDISP` hides and shows it as any attribute.
 
@@ -1108,3 +1104,9 @@ that drawing's PDMODE, PDSIZE, FILLMODE, QTEXTMODE, IMAGEFRAME and WIPEOUTFRAME,
 A TEXT set to Fit or Aligned of a DXF is drawn from its first point to its second, its width factor or its height worked
 out by the drawing's fonts, whatever numbers the file gives, as AutoCAD 2021 computes them on opening it. The entity
 keeps its numbers, and a DWG is drawn as stored.
+
+## See also
+
+- [Editing as AutoCAD does](editing.md): the selection is what MOVE, ERASE and Properties work on.
+- [Owners](owners.md): an entity whose owner keeps it read-only is still drawn, picked and selected.
+- [Reading DXF](https://github.com/nguyenthanguth/GeometryHelper/blob/main/src/GeometryHelper/docs/dxf/reader.md#reading-dxf): the shapes the display is made from.

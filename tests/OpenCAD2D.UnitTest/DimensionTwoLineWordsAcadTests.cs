@@ -316,6 +316,61 @@ namespace OpenCAD2D.UnitTest
                 Picture(Metric(1, 0, null), 0.0, 3400.0, 500.0, null, 30.0, Two)
             );
 
+        // AutoCAD 2021 writes the alignment code of DIMTOLJ before each of the two lines, so the tolerance of the line that
+        // holds the measurement is stacked about its middle whichever side of \X it stands.
+        [Theory]
+        [InlineData("23@150\\X<>", "\\A1;23@150", "\\A1;3400\\S+5.0000^-2.0000;")]
+        [InlineData("<>\\Xbelow", "\\A1;3400\\S+5.0000^-2.0000;", "\\A1;below")]
+        public void EachOfTheTwoLinesOfATolerancedDimensionHasTheAlignmentCode(string typed, string above, string below)
+        {
+            CadCommandSession session = Metric(1, 0, s =>
+            {
+                s.Dimtol = true;
+                s.Dimtp = 5.0;
+                s.Dimtm = 2.0;
+            });
+            Run(
+                session,
+                "DIMALIGNED",
+                new GeoPoint2(0, 0),
+                new GeoPoint2(3400, 0),
+                "T",
+                typed,
+                new GeoPoint2(1700, 500)
+            );
+            DxfDimension dimension = session.Document.ModelSpace.Block.OfType<DxfDimension>().Last();
+
+            Assert.Equal(
+                new[] { above, below },
+                dimension.DimBlock.OfType<DxfMText>().OrderByDescending(t => t.Location.Y).Select(t => t.Contents)
+            );
+        }
+
+        // Group 11 of words at home is the point between the two lines, as AutoCAD 2021 writes it: what the grip of the words
+        // and a redraw of words put somewhere go by.
+        [Theory]
+        [InlineData(1, 0, 0, 3400.0, 1700.0, 500.0)]
+        [InlineData(0, 0, 0, 3400.0, 1700.0, 500.0)]
+        [InlineData(1, 2, 0, 200.0, 100.0, 731.7)]
+        [InlineData(1, 0, 3, 3400.0, 0.0, 829.8)]
+        public void TheWordsOfTwoLinesAreRecordedByThePointBetweenThem(
+            int tad,
+            int tmove,
+            int just,
+            double length,
+            double x,
+            double y
+        )
+        {
+            CadCommandSession session = Metric(tad, tmove, s => s.Dimjust = (short)just);
+            Picture(session, 0.0, length, 500.0, null, null, Two);
+            DxfDimension dimension = session.Document.ModelSpace.Block.OfType<DxfDimension>().Last();
+
+            Assert.True(dimension.UsingDefaultTextPosition);
+            Assert.InRange(dimension.TextPosition.X, x - 0.15, x + 0.15);
+            Assert.InRange(dimension.TextPosition.Y, y - 0.15, y + 0.15);
+        }
+
         [Fact]
         public void TwoLinesOverAnExtensionLineStandEachSideOfIt() =>
             Same(

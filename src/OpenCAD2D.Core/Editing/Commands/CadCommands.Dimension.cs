@@ -2525,6 +2525,10 @@ namespace OpenCAD2D
             return false;
         }
 
+        // Whether words begin with an alignment code, \A0; to \A2;.
+        private static bool HasAlignmentCode(string words) =>
+            words.Length >= 4 && words.StartsWith("\\A", StringComparison.Ordinal) && words[3] == ';';
+
         /// <summary>
         /// The picture of a linear dimension: the extension lines (each left out where DIMSE1 or DIMSE2 says), the dimension
         /// line (each half left out where DIMSD1 or DIMSD2 says, run on by DIMDLE past ticks), two arrowheads of the style and
@@ -2589,6 +2593,13 @@ namespace OpenCAD2D
             {
                 words = aboveWords + "\\P" + belowWords;
                 splitX = false;
+            }
+
+            // The words of a tolerance or of limits begin with the alignment code of DIMTOLJ; AutoCAD 2021 writes it before
+            // the second line too.
+            if (splitX && HasAlignmentCode(aboveWords) && !HasAlignmentCode(belowWords))
+            {
+                belowWords = aboveWords.Substring(0, 4) + belowWords;
             }
 
             double textDrawHeight = height;
@@ -2973,6 +2984,11 @@ namespace OpenCAD2D
                 if (layout.Start.HasValue)
                 {
                     WordsStarts.Add(mtext, new StrongBox<GeoPoint3>(P3(layout.Start.Value)));
+                }
+                else if (splitX)
+                {
+                    // Two lines are recorded (group 11) by the point between them, not by the middle of the first.
+                    WordsStarts.Add(mtext, new StrongBox<GeoPoint3>(P3(layout.At)));
                 }
 
                 // The box round two lines is round them as they stand, whose lines need not be as high as each other.
