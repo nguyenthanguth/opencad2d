@@ -76,6 +76,35 @@ sorted for the Properties palette (100,000 lines selected: 47 ms for 129).
 are read several at once. With 2 447 of them the list takes 0.12 s on .NET Framework 4.8 where it took 0.34, and the first
 `GetDisplay` of a drawing of 11 500 lines with a Korean title block 0.28 s where it took 0.52. The families and files found
 are the same. A program that shows drawings can read them ahead with `CadTrueTypeFonts.WarmUp()`.
+**CHANGED.** Several drawings open at once, as AutoCAD 2021: a command under way in a drawing waits while another is shown and
+goes on when its drawing is shown again, where showing another cancelled it. `Save` and `SaveAs` of Remote and MCP on a drawing
+that is not shown save it where it is: it is no longer shown first, so the user's command in the shown drawing goes on.
+
+**FIXED.** A variable set on a drawing that is not shown (Remote, MCP, a plugin) changed the drawing shown: ORTHOMODE,
+SNAPMODE, GRIDMODE, SNAPUNIT, GRIDUNIT, GRIDDISPLAY, SNAPBASE, SNAPANG, GRIDMAJOR, SNAPSTYL, SNAPISOPAIR and LWDISPLAY are
+now read and written in their own drawing.
+
+**FIXED.** MCP: once the drawing that `open_drawing` or `new_drawing` chose is closed in the app, the next call does nothing and
+says so, instead of working on the drawing shown there.
+
+**FIXED.** PUBLISH asks to save the other open drawings it plots that have changes, as AutoCAD 2021 does ("You must save changes
+before continuing with publish."), instead of plotting the files as last saved without a word; with no window to ask, or in a
+script, it says they are published as last saved. PUBLISHALLSHEETS 1 (the default) lists the sheets of every open drawing, 0
+those of the current one; the value was kept and never read.
+
+**FIXED.** A script goes on in the drawing that its OPEN, NEW, QNEW or CLOSE shows: `OPEN b.dxf LINE 0,0 10,0` drew the line in
+the drawing left and opened b.dxf after it. In the app too, where OPEN reads a drawing in the background, the script waits for
+it; a script that closes the last drawing ends there, where the lines left were run in the drawing closed.
+
+**FIXED.** `LWDISPLAY` and `XCLIPFRAME` set to the value shown are saved in a drawing that said nothing of them. A drawing
+with no `$LWDISPLAY` was shown with lineweights, `LWDISPLAY 1` wrote nothing, and AutoCAD 2021 opened the file with 0; it
+reads a missing `$XCLIPFRAME` as 2, where 1 is shown.
+
+**FIXED.** An acad.pgp line that names its command as a menu macro does, `A, *_ARC` or `A, *.ARC`, gave an alias that did
+nothing; the prefixes are taken off.
+
+**FIXED.** After a program's `Undo(3)` (Remote, MCP), `Redo()` or a typed REDO put back one step; it puts back all three, as
+REDO after U does.
 
 **FIXED.** Inherit Properties from an annotative hatch whose pattern is in no file, in a drawing AutoCAD saved at another
 annotation scale than the hatch was made at: the lines are taken at the scale they are of. Lines 5 apart, made at 1:50 and

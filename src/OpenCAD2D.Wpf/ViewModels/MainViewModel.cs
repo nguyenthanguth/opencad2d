@@ -2784,14 +2784,14 @@ namespace OpenCAD2D.Wpf
             "X " + x.ToString("#,0.00", Spaced) + "   Y " + y.ToString("#,0.00", Spaced);
 
         /// <summary>The commands of the session: AutoCAD's of C2, the window's commands and variables, and the extensions'.</summary>
-        private CadCommandRegistry Commands()
+        private CadCommandRegistry Commands(KnownFile file)
         {
             CadCommandRegistry registry = CadCommandRegistry.CreateDefault();
             registry.Add(new CadCommand("CLOSE", CloseCommandBody));
             registry.Add(new CadCommand("SELECT", SelectCommandBody));
             AddCloseAllWindowCommands(registry);
             AddWindowCommands(registry);
-            AddWindowVariables(registry);
+            AddWindowVariables(registry, file);
             AddWorkspaceVariables(registry);
             AddPythonCommands(registry);
             AttachPlugins(registry);
@@ -2842,13 +2842,14 @@ namespace OpenCAD2D.Wpf
             }
 
             file.Drafting = ReadDrafting(document);
-            file.Session = new CadCommandSession(document, Commands());
+            file.Session = new CadCommandSession(document, Commands(file));
             file.Session.InputHistoryModeSource = () => _settings.InputHistoryMode;
             file.Session.UserPgpPathSource = () => PgpPath;
             file.Session.PgpReloaded += OnPgpReloaded;
             file.Session.ViewOfSpace = space => file.Views.TryGetValue(space, out ViewState state) ? state.View : null;
             document.FieldVariable = CadCommands.VariableLookup(file.Session);
             file.Session.PromptChanged += OnPromptChanged;
+            file.Session.ScriptStepped = () => ShownAfterScriptStep(file.Session);
             file.Session.TypedWordTaker = word =>
                 ReferenceEquals(_current?.Session, file.Session) && TakeSnapOverride(file.Session, word);
             file.Session.UiRequested += OnUiRequested;
@@ -2995,24 +2996,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            // An object snap taken for one point (END typed, the Shift+right-click menu) ends with the prompt it was taken at, and
-            // so do the points acquired for tracking and the object clicked first for an apparent intersection.
-            // The temporary track points (TT) given for the point asked stay acquired until it is given.
-            Snap.Override = null;
-            Snap.CustomOverride = null;
-            _current.Session.SnapOverride = null;
-            Snap.ClearAcquired();
-
-            // POLARMODE 1 counts the polar angles from the last segment drawn, a line of the LINE running among them.
-            Snap.LastSegment = _current.Session.LastSegment;
-
-            // <30 typed at a point prompt holds the cursor on that angle from the base point until the point is given.
-            Snap.AngleOverride = _current.Session.AngleOverride;
-
-            foreach (GeoPoint2 tracked in _current.Session.TemporaryTrackPoints)
-            {
-                Snap.AcquireTrackPoint(tracked);
-            }
+            FollowPromptSnap();
 
             if (_deferHistory > 0 || _current.Session.IsPumpingLisp)
             {
@@ -3078,6 +3062,32 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(IsGroupSelectionOn));
             RaiseRibbonSettings();
             AnswerPendingOption();
+        }
+
+        /// <summary>
+        /// Gives the object snaps what the prompt of the drawing shown holds for the point it asks: after a new prompt, and as
+        /// another drawing is shown, whose command may be waiting for a point.
+        /// </summary>
+        private void FollowPromptSnap()
+        {
+            // An object snap taken for one point (END typed, the Shift+right-click menu) ends with the prompt it was taken at, and
+            // so do the points acquired for tracking and the object clicked first for an apparent intersection.
+            // The temporary track points (TT) given for the point asked stay acquired until it is given.
+            Snap.Override = null;
+            Snap.CustomOverride = null;
+            _current.Session.SnapOverride = null;
+            Snap.ClearAcquired();
+
+            // POLARMODE 1 counts the polar angles from the last segment drawn, a line of the LINE running among them.
+            Snap.LastSegment = _current.Session.LastSegment;
+
+            // <30 typed at a point prompt holds the cursor on that angle from the base point until the point is given.
+            Snap.AngleOverride = _current.Session.AngleOverride;
+
+            foreach (GeoPoint2 tracked in _current.Session.TemporaryTrackPoints)
+            {
+                Snap.AcquireTrackPoint(tracked);
+            }
         }
 
         /// <summary>
@@ -3960,13 +3970,13 @@ namespace OpenCAD2D.Wpf
                 AnnounceActivating(old, file.Document);
             }
 
+            // A command of the drawing left, and a form of AutoLISP waiting in it, stay as they are and go on when the drawing is
+            // shown again, as AutoCAD keeps each drawing's command.
             if (old != null && old != file.Document)
             {
                 old.Selection.Changed -= OnSelectionChanged;
-
-                // A command of the drawing left, and a form of AutoLISP waiting in it, end: they would go on unseen, holding the
-                // drawing's undo step open.
-                EndCommands(_current.Session);
+                _pendingOptions.Clear();
+                _pendingGate = null;
             }
 
             if (old != file.Document)
@@ -3979,6 +3989,12 @@ namespace OpenCAD2D.Wpf
             _current = file;
             ForgetSelectedGeneral();
             LoadDrafting();
+
+            if (switches)
+            {
+                FollowPromptSnap();
+            }
+
             ResetSpaceTabTracking(file.Document.CurrentSpace);
             SpaceTabs.Clear();
 
@@ -4013,6 +4029,7 @@ namespace OpenCAD2D.Wpf
             SyncInPlace();
             SyncTableCell();
             SyncBlockEditor();
+            SyncHatchTab();
 
             if (switches)
             {

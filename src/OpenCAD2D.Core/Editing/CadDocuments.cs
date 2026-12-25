@@ -26,9 +26,9 @@ namespace OpenCAD2D
     /// does not.
     /// </para>
     /// <para>
-    /// Showing another drawing ends the command running in the drawing shown, as it does when the user clicks another row.
-    /// A call that would do so while a command runs there is refused instead, so that a plugin's command is not ended under
-    /// its own body: <see cref="Open(string)"/>, <see cref="Add"/> and setting <see cref="Active"/> belong to a button's, a menu's or
+    /// Showing another drawing leaves the command running in the drawing shown where it is, as when the user clicks another
+    /// row: it goes on when that drawing is shown again. A plugin's call is refused all the same while a command runs there,
+    /// so that the drawing shown is not changed under a command's own body: <see cref="Open(string)"/>, <see cref="Add"/> and setting <see cref="Active"/> belong to a button's, a menu's or
     /// a DRAWINGS row's callback, where no command runs. A command may read the list and close another drawing.
     /// </para>
     /// <para>
