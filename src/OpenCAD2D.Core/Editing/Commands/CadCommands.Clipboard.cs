@@ -81,7 +81,7 @@ namespace OpenCAD2D
         internal static CadClipboardData CopyToClipboard(
             CadDocument document,
             IReadOnlyList<string> handles,
-            GeoPoint2? basePoint
+            GeoPoint3? basePoint
         )
         {
             var entities = new List<DxfEntity>();
@@ -143,8 +143,8 @@ namespace OpenCAD2D
             }
 
             document.Database.CloneWithConstraints(entities, into, null, out _);
-            GeoPoint2 corner = basePoint ?? (box.IsEmpty ? GeoPoint2.Origin : new GeoPoint2(box.Min.X, box.Min.Y));
-            fragment.Insbase = new GeoPoint3(corner.X, corner.Y, 0.0);
+            // COPYCLIP's base point is at Z 0, so that a paste at no height leaves the objects at theirs.
+            fragment.Insbase = basePoint ?? (box.IsEmpty ? GeoPoint3.Origin : new GeoPoint3(box.Min.X, box.Min.Y, 0.0));
             string plain = words.Count == 0 ? null : string.Join("\r\n", words);
             return new CadClipboardData(
                 fragment.ToText(),
@@ -168,7 +168,7 @@ namespace OpenCAD2D
         /// <summary>COPYCLIP, CUTCLIP and COPYBASE: the base point first for COPYBASE, then the objects, as AutoCAD asks them.</summary>
         private static IEnumerable<CadPrompt> Copying(CadCommandContext c, bool cut, bool askBase)
         {
-            GeoPoint2? basePoint = null;
+            GeoPoint3? basePoint = null;
 
             if (askBase)
             {
@@ -179,7 +179,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                basePoint = c.Input.Point;
+                basePoint = InputPoint3(c);
             }
 
             foreach (CadPrompt prompt in c.SelectObjects())
@@ -196,9 +196,7 @@ namespace OpenCAD2D
 
             // The objects are written to the Clipboard as a drawing of their own: a wblock of the selection, which deep clones it.
             IReadOnlyList<string> copied = c.Selected;
-            GeoPoint3 corner = basePoint.HasValue
-                ? new GeoPoint3(basePoint.Value.X, basePoint.Value.Y, 0.0)
-                : GeoPoint3.Origin;
+            GeoPoint3 corner = basePoint ?? GeoPoint3.Origin;
             c.Session.RaiseWblockNotice();
             c.Session.RaiseDeepCloneBegins(copied, true);
             c.Session.RaiseWblockBegins(CadWriteBlockSource.Objects, null, null, copied, corner);
@@ -416,6 +414,7 @@ namespace OpenCAD2D
             bool scaled = Math.Abs(unitScale - 1.0) > 1E-9;
             GeoPoint2 at = new GeoPoint2(basePoint.X * unitScale, basePoint.Y * unitScale);
             double elevation = DrawingElevation(c);
+            bool heightGiven = false;
 
             if (mode == PasteMode.Original)
             {
@@ -453,6 +452,7 @@ namespace OpenCAD2D
 
                 at = c.Input.Point;
                 elevation = PointElevation(c);
+                heightGiven = c.Input.TypedZ != null || c.Input.Snap != null;
             }
 
             List<DxfEntity> held = Held(fragment);
@@ -516,10 +516,17 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            // A COPYCLIP's base point is at Z 0: at a point with no height the objects stay at theirs. A base point with a
+            // height (COPYBASE, AutoCAD's clipboard) is put at the insertion point, at the elevation if it has no height.
+            bool lifted = heightGiven || Math.Abs(basePoint.Z) > 1E-12;
             var move =
                 mode == PasteMode.Original
                     ? new GeoVector3(0.0, 0.0, 0.0)
-                    : new GeoVector3(at.X - basePoint.X * unitScale, at.Y - basePoint.Y * unitScale, 0.0);
+                    : new GeoVector3(
+                        at.X - basePoint.X * unitScale,
+                        at.Y - basePoint.Y * unitScale,
+                        lifted ? elevation - basePoint.Z * unitScale : 0.0
+                    );
             bool told = c.Session.HearsDeepClone;
             var made = told ? new List<string>() : null;
             IReadOnlyList<string> notPasted = Array.Empty<string>();
@@ -542,7 +549,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                bool moved = Math.Abs(move.X) > 1E-12 || Math.Abs(move.Y) > 1E-12;
+                bool moved = Math.Abs(move.X) > 1E-12 || Math.Abs(move.Y) > 1E-12 || Math.Abs(move.Z) > 1E-12;
                 GeoTransform3 transform = null;
 
                 if (scaled && moved)

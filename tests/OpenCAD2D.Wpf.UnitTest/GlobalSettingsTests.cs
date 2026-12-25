@@ -31,7 +31,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(5, settings.PickboxPixels);
             Assert.Equal(10, settings.AperturePixels);
             Assert.Equal(1.5, settings.WheelZoomFactor);
-            Assert.Equal(CadSnapModes.All & ~CadSnapModes.Nearest, settings.Snaps);
+            Assert.Equal(
+                CadSnapModes.Endpoint | CadSnapModes.Center | CadSnapModes.Intersection | CadSnapModes.Extension,
+                settings.Snaps
+            );
             Assert.Equal(CadShortcuts.Default.Aliases, settings.Aliases);
             Assert.Equal(CadShortcuts.Default.Keys, settings.Keys);
             Assert.Equal("Assembly", settings.DefaultPreset);
@@ -122,7 +125,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(5, read.PickboxPixels);
             Assert.Equal(0xEEEEEE, read.Paper);
             Assert.Equal(1.5, read.WheelZoomFactor);
-            Assert.Equal(CadSnapModes.All & ~CadSnapModes.Nearest, read.Snaps);
+            Assert.Equal(new GlobalSettings().Snaps, read.Snaps);
             Assert.Equal("Space", read.ThousandsSeparator);
             Assert.Contains(lines, l =>
                 l.StartsWith("WARN ", StringComparison.Ordinal) && l.Contains("appearance.pickboxPixels")

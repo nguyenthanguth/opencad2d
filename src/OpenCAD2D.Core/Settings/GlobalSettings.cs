@@ -437,8 +437,15 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether the wheel turned forward zooms out and backward zooms in, the other way about: off by default, as AutoCAD's ZOOMWHEEL 0.</summary>
         public bool WheelZoomReversed { get; set; }
 
-        /// <summary>Gets or sets the object snaps on: those of <see cref="CadSnapModes.All"/> but Nearest by default, Node and Geometric Center off.</summary>
-        public CadSnapModes Snaps { get; set; } = CadSnapModes.All & ~CadSnapModes.Nearest;
+        // OSMODE 4133, as AutoCAD's: what a new profile starts with. A settings file keeps the snaps it was written with.
+        internal const CadSnapModes NewProfileSnaps =
+            CadSnapModes.Endpoint | CadSnapModes.Center | CadSnapModes.Intersection | CadSnapModes.Extension;
+
+        /// <summary>
+        /// Gets or sets the object snaps on: Endpoint, Center, Intersection and Extension by default (OSMODE 4133, as a new
+        /// AutoCAD profile has them). A settings file that was saved keeps its own.
+        /// </summary>
+        public CadSnapModes Snaps { get; set; } = NewProfileSnaps;
 
         /// <summary>
         /// Gets or sets the user's choice for the object snaps plugins add, one entry per keyword, as "CTOP=1" for on and

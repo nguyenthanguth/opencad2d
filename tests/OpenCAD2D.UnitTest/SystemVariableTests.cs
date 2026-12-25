@@ -396,6 +396,7 @@ namespace OpenCAD2D.UnitTest
                     "DRAGP1",
                     "DRAGP2",
                     "DRAWORDERCTL",
+                    "DWGCODEPAGE",
                     "DWGNAME",
                     "DWGPREFIX",
                     "DYNCONSTRAINTMODE",

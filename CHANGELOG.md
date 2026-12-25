@@ -4,6 +4,29 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** PASTECLIP puts the base point at the insertion point in all three coordinates, as PASTEBLOCK does: objects keep
+their heights above a point typed or snapped with a Z (it was left out), and a COPYBASE base point keeps its height.
+
+**NEW.** The timed autosave says what it wrote on the command line, as AutoCAD: `Automatic save to ...`.
+
+**CHANGED.** A new profile starts with OSMODE 4133, as AutoCAD: Endpoint, Center, Intersection and Extension (it started
+with every object snap but Nearest). Settings already saved keep the snaps they have.
+
+**NEW.** FONTALT, FONTMAP and DWGCODEPAGE are system variables, as AutoCAD 2021's. FONTALT and FONTMAP are Options'
+Replacement font and Font mapping file; a font or a file that is not found is refused, and U puts FONTALT back.
+DWGCODEPAGE is read only: the system's code page, as ANSI_1252.
+
+**FIXED.** The text editors write in a TrueType font of a folder of your own (Options, Files) that Windows does not have,
+as the canvas draws it; they fell back to another font.
+
+**FIXED.** The Up and Down arrows on the drawing bring back the lines typed before, as at the command line.
+
+**FIXED.** HELP, F1 and the Help buttons open the user's guide. With no command running they open the list of the commands
+(they opened the developers' page of the packages), and so does a command with no page of its own. NEW, OPEN, CLOSE, UCS,
+OSNAP, UNION, PLOT, OPTIONS, SHEETSET, APPLOAD and others open the chapter that tells about them. The Help buttons of Grip
+Colors, Drawing Window Colors, Field Update Settings, Hidden Messages, Plot Style Table Settings and Right-Click
+Customization reach their own heading, and the UCS Manager's opens the chapter on user coordinate systems.
+
 **FIXED.** PICKDRAG, as AutoCAD 2021: with 2 and the lasso off (PICKAUTO's 4) a box dragged is made as the button is let go
 and no longer stays open; with 1 a click on nothing no longer starts a box. PICKAUTO's 2 lets a box or a lasso start on an
 object with 2 as with 1.

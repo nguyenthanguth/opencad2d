@@ -208,6 +208,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             var model = new MainViewModel();
             model.OpenDocument(CadDocument.From(database, "triangle.dxf"));
             model.Toggles.Single(t => t.Name == "SNAP").IsOn = false;
+            // The running snaps apply to the points of (command): with Midpoint off, an end of a line is taken at this view.
+            model.SnapModes = CadSnapModes.All & ~CadSnapModes.Nearest;
 
             model.Execute(
                 "(command \"_CIRCLE\" \"3P\" \""

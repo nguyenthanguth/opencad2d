@@ -1148,6 +1148,13 @@ namespace OpenCAD2D
                     .KeptIn(CadVariableStorage.Drawing)
                     .AlsoRecording((s, v) => s.Document.Ucs.FollowToPlanRecord(v != 0), true)
             );
+            // DWGCODEPAGE is the system's code page, as SYSCODEPAGE, whatever the drawing's header names: AutoCAD 2021 reads
+            // "ANSI_1252" in a drawing that declares ANSI_949 on a Western system.
+            registry.AddVariable(
+                CadSystemVariable.ReadOnly("DWGCODEPAGE", CadVariableKind.Text, s =>
+                    "\"ANSI_" + (CadCodePages.System()?.CodePage ?? 1252).ToString(CultureInfo.InvariantCulture) + "\""
+                )
+            );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly("DWGNAME", CadVariableKind.Text, s => "\"" + s.Document.Title + "\"")
             );
