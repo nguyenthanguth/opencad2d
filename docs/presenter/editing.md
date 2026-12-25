@@ -3751,7 +3751,7 @@ in the console.
 The working set is tied as the block is. An associative array of the block is one in the working set: ARRAYEDIT edits it,
 and moving its path writes its items along the path again. A dimension, hatch or leader follows the object of the set it
 is tied to. REFCLOSE Save ties the block's objects the same way, with what was changed; Discard leaves the block as it
-was. A reference inserted scaled has its path arrays without their paths while it is edited, and the block keeps them tied
+was. After REFCLOSE, Save or Discard, the unnamed `*U` blocks of the working set's arrays, and those of the block's arrays that the saved ones replaced, are gone unless something else names them: a block of one path array has the same 2 `*U` blocks after any number of sessions (it gained 2 each time). A `*U` block made while the edit was open that no object of the working set draws with, as a routine makes one to insert later, stays. A table in a reference placed at 2 has words twice as high in the working set, and the block gets them back at their own height on Save: a cell that had no height of its own has none after it, and a table drawn in the session is saved with the heights that look as they did (4.5 shown is 2.25 in a block placed at 2). A reference inserted scaled has its path arrays without their paths while it is edited, and the block keeps them tied
 when it is saved; what ARRAYEDIT changed of one is saved too, its items along the path, and the same where the path was
 left out of the working set. REFEDIT cannot run in AutoCAD 2021's console, so how AutoCAD ties its working set was not measured.
 
@@ -4275,7 +4275,7 @@ of each non-erased item, put where the item stands, and takes the objects (inclu
 the INSERT keep the array (the matrix of the INSERT that the body keeps follows it). A path array and its path stay tied when both are moved
 (the items move with it and the INSERT stays), scaled, turned or mirrored (the INSERT keeps the turn, and a later change of the path or an
 ARRAYEDIT writes the items on the path where it is); one moved, turned or scaled without its path stays an array that
-keeps the curve it had and no path, editable with ARRAYEDIT. SCALE of an array scales its spacings, radius and source objects, and its INSERT
+keeps the curve it had and no path, editable with ARRAYEDIT. ERASE of the path alone, or a command that takes it away (EXPLODE, -BLOCK, LAYDEL), leaves such an array too, its items where they were, as AutoCAD 2021 does (it was a plain block reference before): a line 200 long erased from under 7 items leaves them on the same line, and ItemSpacing 40 then makes 6; OOPS brings the line back and does not tie the array to it again, UNDO does. SCALE of an array scales its spacings, radius and source objects, and its INSERT
 keeps a scale of 1, as AutoCAD 2021 leaves it: items 30 apart scaled by 2 are 60 apart. An array whose items another INSERT draws too, or scaled
 unevenly, is not scaled so. The path curve moved or stretched writes the array again along it (updating `Divide` `ItemSpacing` and growing or shrinking `FillPath` Measure item counts as the curve length changes); COPY and MIRROR make an associative array
 of their own, with blocks of their own, so that a change of the one leaves the other (a copy of a path array alone stores its curve inline in `RowProfile` without a path dependency, staying associative and editable with `ARRAYEDIT`). A path array copied together with its path by COPY, ROTATE with Copy, MIRROR or -ARRAY,

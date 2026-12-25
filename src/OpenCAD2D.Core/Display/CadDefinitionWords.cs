@@ -78,7 +78,7 @@ namespace OpenCAD2D
         {
             if (!(entity is DxfAttributeDefinition))
             {
-                return entity.GetTransformedCopy(into);
+                return Styled(entity, entity.GetTransformedCopy(into), into);
             }
 
             using (new Lisp.LispActiveX.MeasuringScope(document))
@@ -95,13 +95,25 @@ namespace OpenCAD2D
         {
             if (!(entity is DxfAttributeDefinition))
             {
-                return entity.GetTransformedCopy(inverse);
+                return Styled(entity, entity.GetTransformedCopy(inverse), inverse);
             }
 
             using (new Lisp.LispActiveX.MeasuringScope(document))
             {
                 return entity.GetTransformedCopy(inverse);
             }
+        }
+
+        // The cells of a table scaled as a copy are given the words of the scale, which the library gives only one scaled where
+        // it stands.
+        private static DxfEntity Styled(DxfEntity entity, DxfEntity copy, GeoTransform3 by)
+        {
+            if (entity is DxfTable table && copy is DxfTable scaled)
+            {
+                CadTableEditor.ScaleStyledWords(table, scaled, by);
+            }
+
+            return copy;
         }
 
         /// <summary>

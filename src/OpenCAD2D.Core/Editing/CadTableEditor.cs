@@ -1524,6 +1524,43 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Takes back what <see cref="ScaleStyledWords(DxfTable, DxfTable, GeoTransform3)"/> gave a copy of a table on its way
+        /// into a scaled place and back: a cell that had no height of its own in the table copied, and comes back with the
+        /// height it would have without one, is left without one. A transformation that does not scale changes nothing.
+        /// </summary>
+        internal static void UnscaleStyledWords(DxfTable original, DxfTable back, GeoTransform3 by)
+        {
+            if (Math.Abs(by.Transform(GeoVector3.XAxis).Length - 1.0) <= 1E-9)
+            {
+                return;
+            }
+
+            var looks = new Looks(back);
+
+            for (int row = 0; row < Math.Min(original.NumRows, back.NumRows); row++)
+            {
+                double styled = looks.Height(back.RowType(row));
+
+                for (int column = 0; column < Math.Min(original.NumColumns, back.NumColumns); column++)
+                {
+                    if (
+                        original.TextHeight(row, column) == null
+                        && back.TextHeight(row, column) is double height
+                        && Math.Abs(height - styled) <= 1E-9 * styled
+                    )
+                    {
+                        back.SetOverrides(
+                            row,
+                            column,
+                            0,
+                            back.GetOverrides(row, column, 0) & ~DxfCellProperties.TextHeight
+                        );
+                    }
+                }
+            }
+        }
+
+        /// <summary>
         /// <see cref="ScaleStyledWords(DxfTable, DxfTable, GeoTransform3)"/> for the tables among the pieces a block reference
         /// was taken apart into.
         /// </summary>

@@ -595,6 +595,20 @@ namespace OpenCAD2D
             return SourceBlock(insert);
         }
 
+        /// <summary>The blocks an array draws with: of its items, of its source objects and of the items replaced.</summary>
+        internal static IEnumerable<DxfBlockTableRecord> BlocksOf(
+            DxfDatabase database,
+            Record record,
+            DxfBlockReference insert
+        )
+        {
+            ReadArray(database, record, out List<CadArrayItem> items);
+            return new[] { insert.BlockTableRecord, SourceBlock(database, record, insert) }
+                .Concat(items?.Select(i => i.ReplacementBlock) ?? Enumerable.Empty<DxfBlockTableRecord>())
+                .Where(b => b != null)
+                .ToList();
+        }
+
         /// <summary>The block that holds the source objects of an array: the block its item INSERTs name.</summary>
         internal static DxfBlockTableRecord SourceBlock(DxfBlockReference insert)
         {
@@ -1169,7 +1183,11 @@ namespace OpenCAD2D
                     double nLen = normal.Length;
                     normal = nLen > 1E-12 ? normal.Divide(nLen) : GeoVector3.ZAxis;
                     double ratio = majorR > 1E-12 ? minorR / majorR : 1.0;
-                    return new DxfEllipse(center, normal, majorVec.Multiply(majorR), ratio, startParam, endParam);
+                    // The two numbers are parameters, which the constructor does not take: it takes angles.
+                    var ellipse = new DxfEllipse(center, normal, majorVec.Multiply(majorR), ratio, 0.0, 2.0 * Math.PI);
+                    ellipse.StartParam = startParam;
+                    ellipse.EndParam = endParam;
+                    return ellipse;
                 }
                 case 42:
                 {
@@ -1250,7 +1268,7 @@ namespace OpenCAD2D
                         {
                             GeoPoint3 center = ReadPoint10(groups, ref k);
                             GeoPoint3 normalPt = ReadPoint10(groups, ref k);
-                            ReadPoint10(groups, ref k); // axis
+                            GeoPoint3 axisPt = ReadPoint10(groups, ref k);
                             double r = RealAt(groups, k++);
                             double a0 = RealAt(groups, k++);
                             double a1 = RealAt(groups, k++);
@@ -1264,8 +1282,10 @@ namespace OpenCAD2D
                             z = center.Z;
                             bool ccw = normalPt.Z >= 0.0;
                             double sweep = a1 - a0;
-                            double startAng = ccw ? a0 : -a0;
-                            double endAng = ccw ? a1 : -a1;
+                            // The angles go from the axis: (1, 0, 0) here, (-1, 0, 0) in AutoCAD's arc seen from below.
+                            double from = Math.Atan2(axisPt.Y, axisPt.X);
+                            double startAng = ccw ? from + a0 : from - a0;
+                            double endAng = ccw ? from + a1 : from - a1;
                             a = new GeoPoint2(center.X + r * Math.Cos(startAng), center.Y + r * Math.Sin(startAng));
                             b = new GeoPoint2(center.X + r * Math.Cos(endAng), center.Y + r * Math.Sin(endAng));
                             bulge = Math.Tan((ccw ? sweep : -sweep) / 4.0);
@@ -1880,8 +1900,8 @@ namespace OpenCAD2D
         /// Follows an edit: an array whose INSERT was moved, turned or scaled has its transformation kept in the body. A path
         /// array moved with its path has the items written again on the path where it is and the INSERT put back as it was; one
         /// turned or mirrored with its path stays tied to it; one moved alone, or scaled, stays an array that keeps the curve
-        /// and no path. One whose INSERT or path curve was erased is taken out of the network; one whose path curve was changed
-        /// is written again from the curve as it is now. Returns the records of the INSERTs it changed, for the edit's step.
+        /// and no path. One whose INSERT was erased is taken out of the network; one whose path curve was erased stays an array
+        /// that keeps the curve and no path; one whose path curve was changed is written again from the curve as it is now. Returns the records of the INSERTs it changed, for the edit's step.
         /// </summary>
         internal static List<CadEditRecord> Follow(
             CadDocument document,
@@ -1962,12 +1982,15 @@ namespace OpenCAD2D
             {
                 string space = document.FindSpace(record.InsertHandle)?.Name;
 
-                if (
-                    erased.Contains(record.InsertHandle)
-                    || (record.PathHandle != null && erased.Contains(record.PathHandle))
-                )
+                if (erased.Contains(record.InsertHandle))
                 {
                     Release(document, record);
+                    continue;
+                }
+
+                if (record.PathHandle != null && erased.Contains(record.PathHandle))
+                {
+                    KeepCurve(document, record);
                     continue;
                 }
 
@@ -2026,6 +2049,25 @@ namespace OpenCAD2D
             }
 
             return followed;
+        }
+
+        // The array of an erased path keeps the curve and no path, as AutoCAD 2021's ERASE leaves it: the curve in the frame of
+        // its INSERT, its items as they stand.
+        private static void KeepCurve(CadDocument document, Record record)
+        {
+            CadAssocArray array = ReadArray(document, record, out List<CadArrayItem> items);
+
+            if (array == null || !(document.FindEntity(record.InsertHandle) is DxfBlockReference insert))
+            {
+                Release(document, record);
+                return;
+            }
+
+            // Read without its path, the curve is the drawing's, as the action of a tied array holds it.
+            TieTo(array, array.Path, insert);
+            array.FromEnd ^= array.PathReversed;
+            Untie(array, array.Path);
+            Rewrite(document.Database, record, array, insert, items);
         }
 
         // Writes the items of a path array again along its path where it now runs; false where the array is not read.

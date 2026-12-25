@@ -13,6 +13,21 @@ saved here keeps a table style's double lines: AutoCAD drew 11 lines of 28 of su
 **FIXED.** More properties of dynamic blocks are set as AutoCAD 2021 sets them, those that turn or scale other parameters
 too: 370 of 580 values tried on 48 real drawings, 194 before; most of the rest are refused by name. RESETBLOCK puts locked
 attributes back at their places in the block.
+**CHANGED.** ERASE of the path of an associative path array leaves the array an array that keeps the curve and no path, as
+AutoCAD 2021 does; it became a plain block reference.
+
+**FIXED.** REFCLOSE leaves no unused `*U` blocks behind: a session on a block that holds arrays left two for each array. A
+table of a reference scaled has its words scaled in the working set of REFEDIT, and back on Save.
+
+**FIXED.** AutoCAD 2021 opens a drawing of R2010 that holds an associative array along an arc, a circle, an ellipse or a
+polyline with arcs; it said `Premature end of object` and read nothing.
+
+**FIXED.** An array that keeps its curve and no path is written again along the curve where it was: along an elliptic arc its
+items moved to other places of the ellipse, and along a polyline drawn from below (normal -Z) they were mirrored.
+
+**FIXED.** Writing a space's constraints takes time that grows with their number, not with its square: EXPLODE of 2,000
+references of a constrained block takes about 3 seconds instead of 4.6 to 7.5, and a second EXPLODE of 1,000 into a space that has
+1,000 takes 2.2 seconds instead of 5.5.
 
 **CHANGED.** U, `UNDO <N>`, `UNDO Back` and Ctrl+Z stop at the start of a group `UNDO BEgin` left open and write `Start of
 Group encountered.` and `Must enter UNDO END to go back further.`, as AutoCAD 2021 does; they took back what was made before
