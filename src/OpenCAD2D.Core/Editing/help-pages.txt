@@ -430,6 +430,7 @@ RESUME editing.html#the-commands
 REVCLOUD editing.html#the-commands
 REVCLOUDPROPERTIES editing.html#the-commands
 REVERSE editing.html#the-commands
+REVERT editing.html#breakline-exoffset-xlist--xlist-dimex-dimim-blocktoxref--blocktoxref-layoutmerge--layoutmerge-and-revert
 RIBBON editing.html#the-commands
 RIBBONCLOSE editing.html#the-commands
 ROTATE editing.html#the-commands
