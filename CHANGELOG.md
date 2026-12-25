@@ -4,6 +4,25 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** BCPARAMETER and -BCPARAMETER convert dimensional constraints into constraint parameters (`Select dimensional
+constraints to convert:`), with their names, values and one grip, and take the middle of an arc and the middle or the
+centre of a polyline's segment as points.
+
+**NEW.** In the Block Editor a dimensional constraint made before the block had parameters takes a new value or name from
+-PARAMETERS and the Parameters Manager, and their Delete, ERASE or DELCONSTRAINT takes it out.
+
+**FIXED.** A distance constraint given a negative value keeps its side, as AutoCAD 2021: `d1` of a line from (0, 0) to
+(100, 0) set to -5 ends at (5, 0) and reads `d1=-5`. It turned the line the other way.
+
+**FIXED.** `edit_dynamic_block` and `make_dynamic_block` draw the constraint dimensions again after they move the
+geometry, and `edit_dynamic_block` renames a user parameter of a constant value (it was refused) without giving it the
+tag of an attribute of the block.
+
+**FIXED.** A name or a value BCPARAMETER refuses is asked again instead of ending the command and losing the picks, and a
+user parameter no longer takes the name of an attribute of the block.
+
+**CHANGED.** After an edit in the Block Editor the block is solved by GeometryHelper's `SolveConstraints`, which replaces
+the copy of it the app held.
 **FIXED.** A user parameter changed in BEDIT (`-PARAMETERS Edit`, the Parameters Manager, LISP) or renamed moves what it
 drives and rewrites the constraint dimensions: a line of 56 given `wide=64` is 64 long and reads `64`. It stayed 56, and a
 block with no constraint parameter refused the change.

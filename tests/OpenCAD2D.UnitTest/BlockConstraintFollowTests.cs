@@ -555,15 +555,17 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ADimensionalConstraintMadeBefore_StaysBesideTheParameter_AndIsRefusedInItsOwnWords()
+        public void ADimensionalConstraintMadeBefore_StaysBesideTheParameter_AndTakesANewValue()
         {
             CadCommandSession session = Plate(false, out CadDocument document, false);
             Run(session, "DIMCONSTRAINT", "Horizontal", P(0, 0), P(100, 0), "50,-20", "Wide=120");
             Run(session, "BCPARAMETER", "Vertical", P(0, 49), P(0, 1), "-20,20", Enter, "High=60");
 
             Run(session, "-PARAMETERS", "Edit", "Wide", "140");
-            Assert.Contains("made with DIMCONSTRAINT is not changed while its block has", Said(session));
-            Assert.Contains("120", string.Join(" ", CadParameters.Rows(document).Select(p => p.Name + "=" + p.Value)));
+            Assert.Contains(
+                "Wide=140",
+                string.Join(" ", CadParameters.Rows(document).Select(p => p.Name + "=" + p.Value))
+            );
 
             Run(session, "-PARAMETERS", "Edit", "High", "75");
             Assert.Equal(75.0, Block(document).ConstraintParameters.Single().Distance, 6);

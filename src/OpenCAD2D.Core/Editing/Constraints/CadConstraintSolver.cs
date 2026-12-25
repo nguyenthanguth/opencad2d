@@ -1482,17 +1482,19 @@ namespace OpenCAD2D
                         return Fail(problem, bad);
                     }
 
+                    // AutoCAD 2021 takes -5 for a distance between two points: 5 long to the side it was, d1=-5.
                     CadDimKind kind = c.Kind;
+                    double length = Math.Abs(target);
                     AddRow(problem, VarsOf(p, q), v =>
                     {
                         switch (kind)
                         {
                             case CadDimKind.Horizontal:
-                                return sign * (q.X(v) - p.X(v)) - target;
+                                return sign * (q.X(v) - p.X(v)) - length;
                             case CadDimKind.Vertical:
-                                return sign * (q.Y(v) - p.Y(v)) - target;
+                                return sign * (q.Y(v) - p.Y(v)) - length;
                             default:
-                                return Math.Sqrt(Sq(q.X(v) - p.X(v)) + Sq(q.Y(v) - p.Y(v))) - target;
+                                return Math.Sqrt(Sq(q.X(v) - p.X(v)) + Sq(q.Y(v) - p.Y(v))) - length;
                         }
                     });
                     return true;
