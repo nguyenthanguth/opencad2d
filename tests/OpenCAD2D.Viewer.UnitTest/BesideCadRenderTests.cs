@@ -215,6 +215,61 @@ namespace OpenCAD2D.Viewer.UnitTest
         }
 
         [Fact]
+        public void TransparencyIsShownByNeitherOnTheScreen()
+        {
+            // A green solid of transparency 50 (group 440) over the ground: the app's canvas, which CadRender is, draws it
+            // whole, and so does the viewer.
+            CadDocument document = CadDocument.From(
+                TestDrawings.Drawing(
+                    null,
+                    null,
+                    TestDrawings.Entity(
+                        "SOLID",
+                        "0",
+                        3,
+                        null,
+                        "440",
+                        0x0200007F,
+                        "10",
+                        0.0,
+                        "20",
+                        0.0,
+                        "11",
+                        100.0,
+                        "21",
+                        0.0,
+                        "12",
+                        0.0,
+                        "22",
+                        100.0,
+                        "13",
+                        100.0,
+                        "23",
+                        100.0
+                    )
+                )
+            );
+            CadRenderImage rendered = CadRender.Draw(
+                document,
+                new CadRenderOptions
+                {
+                    Width = 100,
+                    Height = 100,
+                    Background = Ground,
+                }
+            );
+            Assert.Equal(0x00FF00, Picture.FromRgb(rendered.Width, rendered.Height, rendered.Rgb)[50, 50]);
+
+            Sta.Run(() =>
+            {
+                var viewer = new CadViewer { Drawing = document.GetDisplay(document.ModelSpace) };
+                viewer.Measure(new Size(100, 100));
+                viewer.Arrange(new Rect(0, 0, 100, 100));
+                Assert.Equal(0x00FF00, Picture.Of(100, 100, viewer)[50, 50]);
+            });
+        }
+
+        [Fact]
         public void TheMeasureOfTheViewerIsTheCanvassOwn()
         {
             foreach (bool bold in new[] { false, true })

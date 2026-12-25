@@ -13,7 +13,8 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\OpenCAD2D.Core\OpenCAD2D.Core.csproj" />
+        <!-- PrivateAssets none: the default fonts, hatches and linetypes of Core reach the program that names the viewer alone. -->
+        <ProjectReference Include="..\OpenCAD2D.Core\OpenCAD2D.Core.csproj" PrivateAssets="none" />
         <Reference Include="GeometryHelper" HintPath="$(GeometryHelperLib)GeometryHelper.dll" />
     </ItemGroup>
 
@@ -25,4 +26,12 @@
     <ItemGroup>
         <None Include="PACKAGE.md" Pack="true" PackagePath="\" />
     </ItemGroup>
+    <!-- The viewer uses Core's internals, so the package takes exactly its own version of Core: [x.y.z], not x.y.z or above. -->
+    <Target Name="PinCoreVersion" AfterTargets="_GetProjectReferenceVersions">
+        <ItemGroup>
+            <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)">
+                <ProjectVersion>[%(ProjectVersion)]</ProjectVersion>
+            </_ProjectReferencesWithVersions>
+        </ItemGroup>
+    </Target>
 </Project>

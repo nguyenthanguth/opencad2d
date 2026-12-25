@@ -56,56 +56,60 @@ namespace OpenCAD2D.Viewer
             return Face(family, bold, italic).Width(text) * EmPerHeight(family, bold, italic) / Em;
         }
 
+        // A font file is drawn from that file, and so is a family Windows lists only inside another (Calibri Light) or not at
+        // all; Arial stands in where there is none.
         private static ViewerFace Find(string name, bool bold, bool italic)
         {
             string trimmed = name.Trim();
             string extension = CadTrueTypeFonts.SafeExtension(trimmed);
-            FontFamily family = null;
+            string family = Default;
+            GlyphTypeface file = null;
 
             if (trimmed.Length > 0 && extension != ".shx")
             {
-                if (CadTrueTypeFonts.IsTrueTypeExtension(extension))
+                if (!CadTrueTypeFonts.IsTrueTypeExtension(extension) && HasFamily(trimmed))
                 {
-                    string path = CadTrueTypeFonts.FaceFileOf(trimmed, bold, italic, out _);
-
-                    if (path != null)
-                    {
-                        // A file is drawn as the family and the look it is of: arialbd.ttf is Arial bold.
-                        if (CadTrueTypeFonts.TryFaceOf(path, out string of, out bool fileBold, out bool fileItalic))
-                        {
-                            family = new FontFamily(of);
-                            bold |= fileBold;
-                            italic |= fileItalic;
-                        }
-                        else
-                        {
-                            family = Fonts.GetFontFamilies(new Uri(Path.GetFullPath(path))).FirstOrDefault();
-                        }
-                    }
-                }
-                else if (HasFamily(trimmed))
-                {
-                    family = new FontFamily(trimmed);
+                    family = trimmed;
                 }
                 else
                 {
-                    // A family only its files name (Calibri Light).
-                    string path = CadTrueTypeFonts.FaceFileOf(trimmed, bold, italic, out _);
-
-                    if (path != null)
-                    {
-                        family = Fonts.GetFontFamilies(new Uri(Path.GetFullPath(path))).FirstOrDefault();
-                    }
+                    file = Load(CadTrueTypeFonts.FaceFileOf(trimmed, bold, italic, out int face), face);
                 }
             }
 
+            // Letters the file lacks are drawn with its own family where Windows lists it.
             var typeface = new Typeface(
-                family ?? new FontFamily(Default),
-                italic ? FontStyles.Italic : FontStyles.Normal,
-                bold ? FontWeights.Bold : FontWeights.Normal,
+                new FontFamily(file?.Win32FamilyNames.Values.FirstOrDefault(HasFamily) ?? family),
+                file?.Style ?? (italic ? FontStyles.Italic : FontStyles.Normal),
+                file?.Weight ?? (bold ? FontWeights.Bold : FontWeights.Normal),
                 FontStretches.Normal
             );
-            return new ViewerFace(typeface);
+            return new ViewerFace(typeface, file);
+        }
+
+        // One face of a file, never a family: Fonts.GetFontFamilies of a file lists the families of its whole folder.
+        private static GlyphTypeface Load(string path, int face)
+        {
+            if (path == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                var uri = new Uri(Path.GetFullPath(path));
+                return new GlyphTypeface(face == 0 ? uri : new UriBuilder(uri) { Fragment = face.ToString() }.Uri);
+            }
+            catch (Exception e)
+                when (e is IOException
+                    || e is UnauthorizedAccessException
+                    || e is NotSupportedException
+                    || e is FileFormatException
+                    || e is ArgumentException
+                )
+            {
+                return null;
+            }
         }
     }
 
@@ -115,10 +119,17 @@ namespace OpenCAD2D.Viewer
         private readonly Typeface _typeface;
         private readonly GlyphTypeface _glyphs;
 
-        public ViewerFace(Typeface typeface)
+        // The glyphs are the file's where one is given; the typeface draws what they lack.
+        public ViewerFace(Typeface typeface, GlyphTypeface file)
         {
             _typeface = typeface;
-            typeface.TryGetGlyphTypeface(out _glyphs);
+            _glyphs = file;
+
+            if (_glyphs == null)
+            {
+                typeface.TryGetGlyphTypeface(out _glyphs);
+            }
+
             EmPerHeight = CadTextInk.UnreadEmPerHeight;
 
             if (_glyphs != null && _glyphs.CharacterToGlyphMap.TryGetValue('A', out ushort glyph))
@@ -135,8 +146,17 @@ namespace OpenCAD2D.Viewer
         public double EmPerHeight { get; }
 
         /// <summary>The width of a line at an em of <see cref="ViewerFonts.Em"/>.</summary>
-        public double Width(string line) =>
-            TryGlyphs(line, out _, out double[] widths) ? widths.Sum() : Formatted(line, Brushes.Black).Item2;
+        public double Width(string line)
+        {
+            line = Redrawn(line);
+            return TryGlyphs(line, out _, out double[] widths) ? widths.Sum() : Formatted(line, Brushes.Black).Item2;
+        }
+
+        // %%c and the middle dot as the canvas and AutoCAD draw them in a face that lacks the letter.
+        private string Redrawn(string line) =>
+            _glyphs == null || line.IndexOfAny(CadTextInk.Redrawn) < 0
+                ? line
+                : CadTextInk.DrawnDot(line, _glyphs.CharacterToGlyphMap.ContainsKey);
 
         /// <summary>
         /// Draws a line with its baseline from (0, 0), at an em of <see cref="ViewerFonts.Em"/>: by its glyphs where the face
@@ -148,6 +168,8 @@ namespace OpenCAD2D.Viewer
             {
                 return;
             }
+
+            line = Redrawn(line);
 
             if (TryGlyphs(line, out ushort[] glyphs, out double[] widths))
             {

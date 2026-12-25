@@ -1,5 +1,7 @@
 using System;
+using System.IO;
 using System.Linq;
+using System.Text;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Xunit;
@@ -171,6 +173,80 @@ namespace OpenCAD2D.Viewer.UnitTest
             Assert.Equal(Red, picture[50, 50]);
             Assert.Equal(Green, picture[99, 79]);
             Assert.Equal(Black, picture[5, 79]);
+        }
+
+        [Fact]
+        public void ADashedRayLeavesItsGapsFromItsBasePoint()
+        {
+            var ray = new DisplayRay2(10, 20.5, 1, 0, false, Style(Red, 0.25, new[] { 10.0, 10.0 }), "1", "0");
+            Picture picture = Draw("ray-dashed", Black, ray);
+
+            // Dashes of 10 from x = 10: lit from 10 to 20, bare from 20 to 30, and so to the edge.
+            Assert.Equal(Red, picture[15, 79]);
+            Assert.Equal(Black, picture[25, 79]);
+            Assert.Equal(Red, picture[95, 79]);
+            Assert.Equal(Black, picture[5, 79]);
+        }
+
+        [Fact]
+        public void AFontFileThatIsNotInstalledIsDrawnFromTheFileNamedAndNoOtherOfItsFolder()
+        {
+            // Arial, and Consolas, a font of one width a letter, under family names no machine has, in one folder.
+            string folder = Path.Combine(Path.GetTempPath(), "viewer-font-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            string proportional = Renamed(folder, "arial.ttf", "aaa.ttf", "Arial", "Arixl");
+            string one = Renamed(folder, "consola.ttf", "zzz.ttf", "Consolas", "Consxlas");
+            var widths = new double[4];
+
+            Sta.Run(() =>
+            {
+                widths[0] = ViewerFonts.MeasureWidth(one, false, false, "iiiiiiii");
+                widths[1] = ViewerFonts.MeasureWidth(one, false, false, "WWWWWWWW");
+                widths[2] = ViewerFonts.MeasureWidth(proportional, false, false, "iiiiiiii");
+                widths[3] = ViewerFonts.MeasureWidth(proportional, false, false, "WWWWWWWW");
+            });
+
+            Assert.False(ViewerFonts.HasFamily("Consxlas"));
+            Assert.Equal(widths[1], widths[0], 9);
+            Assert.True(widths[3] > 2.0 * widths[2]);
+        }
+
+        // A copy of a font of Windows in a folder, its family renamed to one of as many letters.
+        private static string Renamed(string folder, string font, string file, string family, string other)
+        {
+            string fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+            byte[] bytes = File.ReadAllBytes(Path.Combine(fonts, font));
+
+            foreach (Encoding encoding in new[] { Encoding.BigEndianUnicode, Encoding.ASCII })
+            {
+                byte[] from = encoding.GetBytes(family);
+                byte[] to = encoding.GetBytes(other);
+
+                for (int i = 0; i + from.Length <= bytes.Length; i++)
+                {
+                    if (from.Select((b, k) => bytes[i + k] == b).All(same => same))
+                    {
+                        to.CopyTo(bytes, i);
+                    }
+                }
+            }
+
+            string path = Path.Combine(folder, file);
+            File.WriteAllBytes(path, bytes);
+            return path;
+        }
+
+        [Fact]
+        public void TheDiameterSignIsDrawnAsTheCanvasDrawsIt()
+        {
+            // arial.ttf has no U+2205 (%%c): AutoCAD 2021 and the app draw and measure its U+00D8.
+            Sta.Run(() =>
+                Assert.Equal(
+                    ViewerFonts.MeasureWidth("Arial", false, false, "\u00D8 25"),
+                    ViewerFonts.MeasureWidth("Arial", false, false, "\u2205 25"),
+                    9
+                )
+            );
         }
 
         [Fact]

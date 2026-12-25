@@ -1,10 +1,11 @@
 name: Publish NuGet
 
-# Publishes OpenCAD2D.Core and OpenCAD2D.Remote, the API of OpenCAD2D, and OpenCAD2D.Viewer, which shows a drawing, to nuget.org through NuGet's trusted publishing
-# (no API key: nuget.org trusts this workflow file in nguyenthanguth/opencad2d), and to GitHub Packages. Runs when a
-# GitHub Release is published, beside publish-python.yml, so the wheel and the packages of a version go out together, and
-# attaches the packages to that release. Run by hand, it publishes the version of Directory.Build.props and attaches the
-# packages to the release named in `tag`, if any. The model is GeometryHelper's release.yml.
+# Publishes OpenCAD2D.Core and OpenCAD2D.Remote, the API of OpenCAD2D, and OpenCAD2D.Viewer, which shows a drawing, to
+# nuget.org through NuGet's trusted publishing (no API key: nuget.org trusts this workflow file in
+# nguyenthanguth/opencad2d), and to GitHub Packages. Runs when a GitHub Release is published, beside publish-python.yml,
+# so the wheel and the packages of a version go out together, and attaches the packages to that release. Run by hand, it
+# publishes the version of Directory.Build.props and attaches the packages to the release named in `tag`, if any. The
+# model is GeometryHelper's release.yml.
 # The first step, tools/check-release.ps1, fails a release whose tag is not v + OpenCAD2DVersion, and a run by hand from a
 # branch other than main (unless allow_branch is set).
 #

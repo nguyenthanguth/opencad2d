@@ -211,7 +211,9 @@ namespace OpenCAD2D.Viewer
                     AddSegments(segments);
                     break;
                 case DisplayRay2 ray:
-                    Push(new RayOp(this, ray, BrushOf(item), PixelsOf(item)), item.BlockClip);
+                    ViewportDashLayout laid =
+                        item.Style == null ? default : ViewportDashes.Of(item, item.Style, _dashFactor);
+                    Push(new RayOp(this, ray, BrushOf(item), PixelsOf(item), laid), item.BlockClip);
                     break;
                 case DisplayGradient2 gradient:
                     Push(new FillOp(Rings(gradient.Rings), GradientOf(gradient) ?? BrushOf(item)), item.BlockClip);
@@ -620,6 +622,30 @@ namespace OpenCAD2D.Viewer
             public abstract void Draw(DrawingContext context, double scale, DisplayBox visible);
         }
 
+        // Lays a pattern on a pen: its lengths and its start in drawing units, the zoom that takes them to pixels.
+        private static void Dash(Pen pen, double[] dashes, double zoom, double phase, double pixels)
+        {
+            float[] intervals =
+                dashes == null || dashes.Length == 0 ? null : DisplayRules.DashIntervals(dashes, zoom, out _);
+
+            if (intervals == null)
+            {
+                return;
+            }
+
+            // WPF counts dashes in thicknesses of the pen.
+            var lengths = new double[intervals.Length];
+            double period = 0.0;
+
+            for (int i = 0; i < lengths.Length; i++)
+            {
+                lengths[i] = intervals[i] / pixels;
+                period += lengths[i];
+            }
+
+            pen.DashStyle = new DashStyle(lengths, phase * zoom / pixels % period);
+        }
+
         private sealed class StrokeOp : Op
         {
             public readonly SolidColorBrush Brush;
@@ -727,24 +753,7 @@ namespace OpenCAD2D.Viewer
                     MiterLimit = 4.0,
                 };
 
-                if (Dashes != null)
-                {
-                    float[] intervals = DisplayRules.DashIntervals(Dashes, scale * DashScale, out _);
-
-                    if (intervals != null)
-                    {
-                        // WPF counts dashes in thicknesses of the pen.
-                        var dashes = new double[intervals.Length];
-
-                        for (int i = 0; i < dashes.Length; i++)
-                        {
-                            dashes[i] = intervals[i] / Pixels;
-                        }
-
-                        pen.DashStyle = new DashStyle(dashes, Phase * scale * DashScale / Pixels);
-                    }
-                }
-
+                Dash(pen, Dashes, scale * DashScale, Phase, Pixels);
                 pen.Freeze();
                 _pen = pen;
                 _penScale = scale;
@@ -843,13 +852,15 @@ namespace OpenCAD2D.Viewer
             private readonly DisplayRay2 _ray;
             private readonly Brush _brush;
             private readonly double _pixels;
+            private readonly ViewportDashLayout _laid;
 
-            public RayOp(ViewerScene scene, DisplayRay2 ray, Brush brush, double pixels)
+            public RayOp(ViewerScene scene, DisplayRay2 ray, Brush brush, double pixels, ViewportDashLayout laid)
             {
                 _scene = scene;
                 _ray = ray;
                 _brush = brush;
                 _pixels = pixels;
+                _laid = laid;
             }
 
             public override void Draw(DrawingContext context, double scale, DisplayBox visible)
@@ -859,7 +870,17 @@ namespace OpenCAD2D.Viewer
                     && _ray.TryClip(visible, out double x0, out double y0, out double x1, out double y1)
                 )
                 {
-                    context.DrawLine(new Pen(_brush, _pixels / scale), _scene.At(x0, y0), _scene.At(x1, y1));
+                    var pen = new Pen(_brush, _pixels / scale) { DashCap = PenLineCap.Flat };
+
+                    // The pattern starts at the line's own point, so that it stays where it is as the view is moved.
+                    double along = (x0 - _ray.X) * _ray.Dx + (y0 - _ray.Y) * _ray.Dy;
+
+                    if (_laid.Scale > 0.0)
+                    {
+                        Dash(pen, _laid.Dashes, scale * _laid.Scale, along / _laid.Scale, _pixels);
+                    }
+
+                    context.DrawLine(pen, _scene.At(x0, y0), _scene.At(x1, y1));
                 }
             }
         }

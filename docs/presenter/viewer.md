@@ -9,6 +9,9 @@ and zoom to extents, and nothing else. It is a WPF control, usable in Windows Fo
 dotnet add package OpenCAD2D.Viewer
 ```
 
+It brings `OpenCAD2D.Core` of its own version, whose default font, linetypes and hatch patterns are copied beside your
+program.
+
 ## In a WPF window
 
 Call `CadTrueTypeFonts.WarmUp()` when your program or plugin starts: it reads the fonts of the machine ahead, on a
@@ -16,6 +19,7 @@ thread of its own (the viewer never starts it by itself). `Open`, `Prepare` and 
 long as no other thread edits that drawing meanwhile; only setting `viewer.Drawing` belongs to the window's thread.
 
 ```csharp
+using System;
 using System.Threading.Tasks;
 using System.Windows;
 using OpenCAD2D;
@@ -25,12 +29,21 @@ CadTrueTypeFonts.WarmUp(); // once, when the plugin starts
 var viewer = new CadViewer();
 var window = new Window { Title = "Plan", Width = 800, Height = 600, Content = viewer };
 window.Loaded += async (sender, e) =>
-    viewer.Drawing = await Task.Run(() => // read off the window's thread, shown on it
+{
+    try
     {
-        CadDocument document = CadDocument.Open(@"C:\drawings\plan.dxf");
-        CadDrawing.Prepare(document); // words are measured with the fonts they are drawn in
-        return document.GetDisplay(document.ModelSpace);
-    });
+        viewer.Drawing = await Task.Run(() => // read off the window's thread, shown on it
+        {
+            CadDocument document = CadDocument.Open(@"C:\drawings\plan.dxf");
+            CadDrawing.Prepare(document); // words are measured with the fonts they are drawn in
+            return document.GetDisplay(document.ModelSpace);
+        });
+    }
+    catch (Exception exception) // a file not there or not read must not end the program
+    {
+        MessageBox.Show(window, exception.Message);
+    }
+};
 window.ShowDialog();
 ```
 
@@ -42,6 +55,7 @@ The host is `ElementHost`, of the assembly `WindowsFormsIntegration`. A project 
 `System.Windows.Forms` (and `System.Drawing` for a bitmap).
 
 ```csharp
+using System;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Windows.Forms.Integration;
@@ -53,12 +67,21 @@ var viewer = new CadViewer();
 var form = new Form { Text = "Plan", Width = 800, Height = 600 };
 form.Controls.Add(new ElementHost { Dock = DockStyle.Fill, Child = viewer });
 form.Shown += async (sender, e) =>
-    viewer.Drawing = await Task.Run(() =>
+{
+    try
     {
-        CadDocument document = CadDocument.Open(@"C:\drawings\plan.dxf");
-        CadDrawing.Prepare(document);
-        return document.GetDisplay(document.ModelSpace);
-    });
+        viewer.Drawing = await Task.Run(() =>
+        {
+            CadDocument document = CadDocument.Open(@"C:\drawings\plan.dxf");
+            CadDrawing.Prepare(document);
+            return document.GetDisplay(document.ModelSpace);
+        });
+    }
+    catch (Exception exception)
+    {
+        MessageBox.Show(form, exception.Message);
+    }
+};
 form.ShowDialog();
 ```
 
@@ -117,12 +140,15 @@ small to read is drawn as letters, where the app draws bars. In a viewport whose
 (PSLTSCALE 1), the words and shapes of a complex linetype are left out. Entity transparency is not shown on the screen,
 as the app does not show it.
 
+WPF draws in single precision. Where the extents are 1 000 000 units wide (1 km in millimetres), a line may be drawn
+0.1 unit off, which shows once a unit is some tens of pixels; where they are 10 000 000 wide, as with one stray object
+far from the rest, deep zooms break up.
+
 To draw a picture of a drawing with no window at all, on a server for example, use the renderer of the app instead (the
 Python package's `render_png`).
 
 ## The first display list takes longer
 
-The first `GetDisplay` of a process lists the TrueType fonts of the machine, which is most of its cost, and fills caches:
-in one measured program it took about 13 seconds on a computer's first run of a drawing of 11 506 strokes with Korean
-text, about 1 second in a later process and about 0.08 seconds again in the same process. `CadTrueTypeFonts.WarmUp()`
-reads the fonts ahead; read the drawing on a thread of its own, as above, where the rest still matters.
+The first `GetDisplay` of a process lists the TrueType fonts of the machine and fills caches, so it costs more than the
+next (see [the display list](display.md), with its measured times). `CadTrueTypeFonts.WarmUp()` reads the fonts ahead;
+read the drawing on a thread of its own, as above, where the rest still matters.

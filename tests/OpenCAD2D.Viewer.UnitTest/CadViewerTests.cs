@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -124,6 +125,73 @@ namespace OpenCAD2D.Viewer.UnitTest
                 Assert.Equal(System.Drawing.Color.White.ToArgb(), picture.GetPixel(400, 40).ToArgb());
                 Assert.True(picture.GetPixel(400, 300).R > 200 && picture.GetPixel(400, 300).G < 60);
             });
+        }
+
+        [Fact]
+        public void AnEmptyDrawingAndOneOfASinglePointAreShownAndZoomed()
+        {
+            Sta.Run(() =>
+            {
+                var viewer = new CadViewer { Drawing = new DisplayList2() };
+                Lay(viewer, 400, 300);
+                viewer.ZoomAt(new Point(10, 10), 2.0);
+                viewer.ZoomExtents();
+                Assert.Equal(0, Picture.Of(400, 300, viewer).Count(c => c != 0x212830));
+
+                var point = new DisplayList2();
+                var red = new DisplayStyle(Red, 0.25, null);
+                point.Add(new DisplayPolyline2(new[] { 5000.0, 7000 }, false, red, "1", "0"));
+                viewer.Drawing = point;
+                viewer.UpdateLayout();
+                Picture picture = Picture.Of(400, 300, viewer);
+                Assert.True(IsRed(picture[200, 150]));
+                viewer.View.ScreenToDrawing(200, 150, out double x, out double y);
+                Assert.Equal(5000.0, x, 6);
+                Assert.Equal(7000.0, y, 6);
+            });
+        }
+
+        [Fact]
+        public void OfFiftyDrawingsShownOneAfterAnotherNoneIsHeld()
+        {
+            Sta.Run(() =>
+            {
+                var viewer = new CadViewer();
+                Lay(viewer, 200, 150);
+                var held = new WeakReference[50];
+
+                for (int i = 0; i < held.Length; i++)
+                {
+                    held[i] = Show(viewer);
+                }
+
+                viewer.Drawing = null;
+
+                for (int i = 0; i < 5; i++)
+                {
+                    viewer.UpdateLayout();
+                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                }
+
+                Assert.Equal(0, held.Count(r => r.IsAlive));
+            });
+        }
+
+        // A drawing opened, readied and shown, and nothing of the test holding it afterwards.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference Show(CadViewer viewer)
+        {
+            CadDocument document = CadDocument.From(
+                TestDrawings.Drawing(null, null, TestDrawings.Text(10, 10, 10, "ABC"), TestDrawings.Line(0, 0, 100, 50))
+            );
+            CadDrawing.Prepare(document);
+            viewer.Drawing = document.GetDisplay(document.ModelSpace);
+            viewer.UpdateLayout();
+            Picture.Of(200, 150, viewer);
+            return new WeakReference(document);
         }
 
         // Words in a TrueType font, an MTEXT that wraps and a line, in a file.

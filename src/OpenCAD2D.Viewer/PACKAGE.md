@@ -11,6 +11,7 @@ thread of its own (the viewer never starts it by itself). `Open`, `Prepare` and 
 long as no other thread edits that drawing meanwhile; only setting `viewer.Drawing` belongs to the window's thread.
 
 ```csharp
+using System;
 using System.Threading.Tasks;
 using System.Windows;
 using OpenCAD2D;
@@ -20,12 +21,21 @@ CadTrueTypeFonts.WarmUp(); // once, when the plugin starts
 var viewer = new CadViewer();
 var window = new Window { Title = "Plan", Width = 800, Height = 600, Content = viewer };
 window.Loaded += async (sender, e) =>
-    viewer.Drawing = await Task.Run(() => // read off the window's thread, shown on it
+{
+    try
     {
-        CadDocument document = CadDocument.Open(@"C:\drawings\plan.dxf");
-        CadDrawing.Prepare(document); // words are measured with the fonts they are drawn in
-        return document.GetDisplay(document.ModelSpace);
-    });
+        viewer.Drawing = await Task.Run(() => // read off the window's thread, shown on it
+        {
+            CadDocument document = CadDocument.Open(@"C:\drawings\plan.dxf");
+            CadDrawing.Prepare(document); // words are measured with the fonts they are drawn in
+            return document.GetDisplay(document.ModelSpace);
+        });
+    }
+    catch (Exception exception) // a file not there or not read must not end the program
+    {
+        MessageBox.Show(window, exception.Message);
+    }
+};
 window.ShowDialog();
 ```
 
@@ -37,6 +47,7 @@ The host is `ElementHost`, of the assembly `WindowsFormsIntegration`. A project 
 `System.Windows.Forms` (and `System.Drawing` for a bitmap).
 
 ```csharp
+using System;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Windows.Forms.Integration;
@@ -48,12 +59,21 @@ var viewer = new CadViewer();
 var form = new Form { Text = "Plan", Width = 800, Height = 600 };
 form.Controls.Add(new ElementHost { Dock = DockStyle.Fill, Child = viewer });
 form.Shown += async (sender, e) =>
-    viewer.Drawing = await Task.Run(() =>
+{
+    try
     {
-        CadDocument document = CadDocument.Open(@"C:\drawings\plan.dxf");
-        CadDrawing.Prepare(document);
-        return document.GetDisplay(document.ModelSpace);
-    });
+        viewer.Drawing = await Task.Run(() =>
+        {
+            CadDocument document = CadDocument.Open(@"C:\drawings\plan.dxf");
+            CadDrawing.Prepare(document);
+            return document.GetDisplay(document.ModelSpace);
+        });
+    }
+    catch (Exception exception)
+    {
+        MessageBox.Show(form, exception.Message);
+    }
+};
 form.ShowDialog();
 ```
 
