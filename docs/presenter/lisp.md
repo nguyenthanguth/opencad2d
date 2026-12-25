@@ -466,8 +466,10 @@ interpreter's refusal of compiled AutoLISP as its `; error:` line. The file
 shows in Load/Unload Applications as every loaded file does. A `.scr` runs `_SCRIPT` and answers its file prompt with the path
 in quotes, `Enter script file name <...>: "D:\x\draw.scr"`, with no question, as SCRIPT typed. A `.arx`, `.dbx` or `.dvb`
 writes APPLOAD's refusal line, `tools.arx cannot be loaded: .arx, .dbx, .dvb, .fas and .vlx files are not supported.`; any
-other file (`.dcl`, `.dll`, `.txt`) gets a box titled Drag and Drop that reads `No association..D:\x\notes.txt`, with OK, and
-nothing on the command line, a `.dll` or a `.ghplugin` among them (a plugin goes in the Plugins folder). A `.dwg` or `.dxf`
+other file (`.dcl`, `.txt`, `.ghplugin`) gets a box titled Drag and Drop that reads `No association..D:\x\notes.txt`, with OK,
+and nothing on the command line. A plugin dropped goes the way of Load… in Load/Unload Applications, as AutoCAD 2021 does not
+do: a `.dll`, a `.csproj` or a folder with a `.csproj` is loaded by the plugin manager, which asks about a file outside its
+trusted folders, so a `.dll` dropped from the Desktop raises the same warning. A `.dwg` or `.dxf`
 goes by where it lands, as in AutoCAD. Dropped on the drawing area (the canvas, or anywhere in the window but the DRAWINGS
 list and the title bar) it is inserted as a block: the history reads `Command: _-INSERT Enter block name or [?]:
 "D:\x\plan.dwg"` and `Units: Millimeters   Conversion:    1.0000`, then the prompt asks for the insertion point, and the

@@ -577,6 +577,42 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(1, asked);
         }
 
+        [Theory]
+        [InlineData(CadSaveChoice.DontSave, false)]
+        [InlineData(CadSaveChoice.Cancel, false)]
+        [InlineData(CadSaveChoice.DontSave, true)]
+        public async Task ADrawingChangedWhileTheSetupIsHashed_IsAskedAboutAgain(
+            CadSaveChoice second,
+            bool openedMeanwhile
+        )
+        {
+            MainViewModel model = Model();
+            model.OpenDocument(CadDocument.From(new DxfDatabase("AC1027"), "a.dxf"));
+            AddLine(model);
+            int asked = 0;
+            model.AskSaveAll = list => ++asked == 1 ? CadSaveChoice.DontSave : second;
+            bool started = false;
+            model.StartSetup = info => started = true;
+            Serve();
+            CheckForUpdatesViewModel dialog = await Downloaded(model);
+            dialog.SetupHeld = () =>
+            {
+                if (openedMeanwhile)
+                {
+                    model.OpenDocument(CadDocument.From(new DxfDatabase("AC1027"), "b.dxf"));
+                }
+
+                AddLine(model);
+            };
+
+            dialog.InstallCommand.Execute(null);
+            await dialog.Completion;
+
+            Assert.Equal(2, asked);
+            Assert.Equal(second != CadSaveChoice.Cancel, started);
+            Assert.Equal(second != CadSaveChoice.Cancel, dialog.IsClosed);
+        }
+
         [Fact]
         public async Task Cancel_OnTheQuestionAboutTheDrawings_KeepsTheAppTheDialogAndTheFile_AndStartsNothing()
         {

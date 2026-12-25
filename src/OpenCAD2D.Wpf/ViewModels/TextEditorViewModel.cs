@@ -1481,12 +1481,7 @@ namespace OpenCAD2D.Wpf
             }
 
             CadFieldRequest request = _model.NewFieldRequest();
-            string code = _model.AskField(request);
-
-            if (code != null)
-            {
-                Editor.InsertField(request.Preview, code);
-            }
+            _model.AskFieldInEditor(request, code => Editor.InsertField(request.Preview, code));
         }
 
         /// <summary>
@@ -1506,12 +1501,7 @@ namespace OpenCAD2D.Wpf
 
             CadFieldRequest request = _model.NewFieldRequest();
             request.Load(was);
-            string code = _model.AskField(request);
-
-            if (code != null)
-            {
-                Editor.ReplaceField(index, request.Preview, code);
-            }
+            _model.AskFieldInEditor(request, code => Editor.ReplaceField(index, request.Preview, code));
 
             return true;
         }

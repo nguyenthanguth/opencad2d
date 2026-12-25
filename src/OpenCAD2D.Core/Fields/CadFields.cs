@@ -869,11 +869,11 @@ namespace OpenCAD2D
             bool r2007 = file.Supports(1021);
             var context = new CadFieldContext(document, reason) { Variable = variable, CachePass = true };
             List<string> textHandles = TextsWithFields(document);
-            Dictionary<string, DxfAttributeReference> attributes = null;
+            Dictionary<string, DxfEntity> others = null;
 
             foreach (string handle in textHandles)
             {
-                DxfEntity entity = TextOf(document, handle, ref attributes);
+                DxfEntity entity = TextOf(document, handle, ref others);
                 DxfField currentField = entity == null ? null : GetFieldSafe(entity);
 
                 if (currentField == null)
@@ -1750,19 +1750,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The TEXT, MTEXT or attribute of a handle that holds a field: what <see cref="CadDocument.FindEntity"/> finds, else the
-        /// attribute of an insert in a space, which the index of handles does not hold. The attributes are listed once, at the
-        /// first handle that needs them.
+        /// The text of a handle: an entity of a space, an attribute of an insert of a space, or an entity of a block definition, the
+        /// last two read into <paramref name="others"/> the first time one is asked for.
         /// </summary>
-        /// <param name="document">The drawing.</param>
-        /// <param name="handle">The handle.</param>
-        /// <param name="attributes">The attributes of the inserts of the spaces by handle, made here at the first need; null before.</param>
-        /// <returns>The text; null for none.</returns>
-        internal static DxfEntity TextOf(
-            CadDocument document,
-            string handle,
-            ref Dictionary<string, DxfAttributeReference> attributes
-        )
+        internal static DxfEntity TextOf(CadDocument document, string handle, ref Dictionary<string, DxfEntity> others)
         {
             DxfEntity entity = document.FindEntity(handle);
 
@@ -1771,9 +1762,9 @@ namespace OpenCAD2D
                 return entity;
             }
 
-            if (attributes == null)
+            if (others == null)
             {
-                attributes = new Dictionary<string, DxfAttributeReference>(StringComparer.OrdinalIgnoreCase);
+                others = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
 
                 foreach (CadSpace space in document.Spaces)
                 {
@@ -1781,24 +1772,34 @@ namespace OpenCAD2D
                     {
                         foreach (DxfAttributeReference attribute in insert.AttributeCollection)
                         {
-                            if (attribute.Handle != null && !attributes.ContainsKey(attribute.Handle))
+                            if (attribute.Handle != null && !others.ContainsKey(attribute.Handle))
                             {
-                                attributes.Add(attribute.Handle, attribute);
+                                others.Add(attribute.Handle, attribute);
                             }
+                        }
+                    }
+                }
+
+                foreach (DxfBlockTableRecord block in document.Database.BlockTable)
+                {
+                    foreach (DxfEntity inside in block)
+                    {
+                        if (inside.Handle != null && !others.ContainsKey(inside.Handle))
+                        {
+                            others.Add(inside.Handle, inside);
                         }
                     }
                 }
             }
 
-            return attributes.TryGetValue(handle, out DxfAttributeReference found) && !found.IsErased ? found : null;
+            return others.TryGetValue(handle, out DxfEntity found) && !found.IsErased ? found : null;
         }
 
-        /// <summary>The handles of the TEXTs and MTEXTs that hold a field, in the order of the drawing's list of fields.</summary>
-        internal static List<string> TextsWithFields(CadDocument document)
+        /// <summary>Whether a drawing keeps a list of fields (ACAD_FIELDLIST), without which no text or cell of it holds one.</summary>
+        internal static bool HasFieldList(DxfDatabase database) => FieldListOf(database.File) != null;
+
+        private static DxfDBObject FieldListOf(DxfFile file)
         {
-            var handles = new List<string>();
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            DxfFile file = document.Database.File;
             string root = file.KeptRootDictionaryHandle();
             DxfItem rootItem = root == null ? null : file.ObjectItem(root);
 
@@ -1808,12 +1809,22 @@ namespace OpenCAD2D
                 || !dictionary.Contains("ACAD_FIELDLIST")
             )
             {
-                return handles;
+                return null;
             }
 
             DxfDBObject list = dictionary.GetAt("ACAD_FIELDLIST");
+            return list?.Item == null || list.Item.Type != "FIELDLIST" ? null : list;
+        }
 
-            if (list?.Item == null || list.Item.Type != "FIELDLIST")
+        /// <summary>The handles of the TEXTs and MTEXTs that hold a field, in the order of the drawing's list of fields.</summary>
+        internal static List<string> TextsWithFields(CadDocument document)
+        {
+            var handles = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            DxfFile file = document.Database.File;
+            DxfDBObject list = FieldListOf(file);
+
+            if (list == null)
             {
                 return handles;
             }
@@ -2196,7 +2207,7 @@ namespace OpenCAD2D
                     FileName(field, format, context, parsed);
                     return;
                 case "FILESIZE":
-                    string path = document.FileName;
+                    string path = document.FileSizedBy ?? document.FileName;
 
                     if (string.IsNullOrEmpty(path) || !File.Exists(path))
                     {

@@ -128,6 +128,35 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void BattmanInAViewportCountsTheInsertsOfModelSpace()
+        {
+            CadDocument document = Bubbles();
+            CadSpace layout = document.Spaces.First(s => !s.IsModel);
+            Place(layout.Block, document.Database.BlockTable["GB"], new GeoPoint3(10, 10, 0), "E", "L5");
+            document.CurrentSpace = layout;
+            var view = new DxfViewport
+            {
+                CenterPoint = new GeoPoint3(100, 100, 0),
+                Width = 80,
+                Height = 40,
+                ViewHeight = 60,
+                On = true,
+            };
+            document.ApplyEdit("add", null, s => s.Append(layout, view));
+            document.WorkThrough(view.Handle, "MSPACE");
+            CadAttributeManagerRequest shown = null;
+            CadCommandSession session = Answering(document, "BATTMAN", e =>
+            {
+                shown = (CadAttributeManagerRequest)e.Payload;
+                return true;
+            });
+
+            Run(session, "BATTMAN");
+
+            Assert.Equal(2, shown.FoundInCurrentSpace);
+        }
+
+        [Fact]
         public void BattmanCountsTheInsertsOfTheCurrentSpace_NotOfModelSpaceAlone()
         {
             CadDocument document = Bubbles();

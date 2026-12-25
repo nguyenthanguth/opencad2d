@@ -14,7 +14,7 @@ namespace OpenCAD2D
         /// <summary>Every space of the drawing: model space and the layouts.</summary>
         EntireDrawing,
 
-        /// <summary>The space shown.</summary>
+        /// <summary>The space worked in: the one shown, or model space through a viewport of a layout.</summary>
         CurrentSpace,
 
         /// <summary>The objects selected.</summary>
@@ -182,7 +182,7 @@ namespace OpenCAD2D
             {
                 foreach (CadSpace space in document.Spaces)
                 {
-                    if (scope == CadFindScope.CurrentSpace && space != document.CurrentSpace)
+                    if (scope == CadFindScope.CurrentSpace && space != document.WorkingSpace)
                     {
                         continue;
                     }

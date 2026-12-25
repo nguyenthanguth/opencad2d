@@ -50,13 +50,32 @@ namespace OpenCAD2D.Wpf
             );
 
         /// <summary>
-        /// Asks for a field in the Field dialog while a text editor is open, where no command can ask for an object: Select object
-        /// gives the object selected in the drawing, said at once where none is.
+        /// Asks for a field in the Field dialog where the dialog that asks cannot be left to pick, as the attribute dialogs:
+        /// Select object gives the object selected in the drawing, said at once where none is.
         /// </summary>
         /// <param name="request">The dialog, with the field to edit loaded where one is.</param>
         /// <returns>The field in its markers; null where the dialog was cancelled or the window shows none.</returns>
         internal string AskField(CadFieldRequest request)
         {
+            string code = null;
+            AskField(request, c => code = c, false);
+            return code;
+        }
+
+        /// <summary>
+        /// Asks for a field in the Field dialog while a text editor is open. Select object takes the object selected in the
+        /// drawing; with none selected the dialog goes away, "Select object:" is written and the next object clicked is taken
+        /// (<see cref="PickFieldObject"/>), the dialog coming back with it, as AutoCAD 2021's Select object button does.
+        /// </summary>
+        /// <param name="request">The dialog, with the field to edit loaded where one is.</param>
+        /// <param name="insert">What takes the field's code, now or after the pick.</param>
+        internal void AskFieldInEditor(CadFieldRequest request, Action<string> insert) =>
+            AskField(request, insert, true);
+
+        private void AskField(CadFieldRequest request, Action<string> insert, bool canPick)
+        {
+            _fieldPick = null;
+
             while (ShowField != null)
             {
                 request.Action = CadFieldAction.Cancel;
@@ -64,25 +83,66 @@ namespace OpenCAD2D.Wpf
 
                 if (request.Action != CadFieldAction.SelectObject)
                 {
-                    return request.Action == CadFieldAction.Ok && request.Code.Length > 0 ? request.Code : null;
+                    if (request.Action == CadFieldAction.Ok && request.Code.Length > 0)
+                    {
+                        insert(request.Code);
+                    }
+
+                    return;
                 }
 
                 string picked = Document?.Selection.Handles.FirstOrDefault();
 
-                if (picked == null)
+                if (picked != null)
+                {
+                    request.SetObject(picked);
+                }
+                else if (canPick)
+                {
+                    _fieldPick = handle =>
+                    {
+                        request.SetObject(handle);
+                        AskField(request, insert, true);
+                    };
+                    Session?.Write("Select object:");
+                    SyncHistory();
+                    return;
+                }
+                else
                 {
                     Session?.Write(
                         "Select an object of the drawing before the text editor is opened: the Object field reads it."
                     );
                 }
-                else
-                {
-                    request.SetObject(picked);
-                }
+            }
+        }
+
+        // What takes the object picked for a field of a text being edited; null where none is asked for.
+        private Action<string> _fieldPick;
+
+        /// <summary>Gets whether an object is being picked for a field of the text being edited.</summary>
+        internal bool IsPickingFieldObject => _fieldPick != null;
+
+        /// <summary>Gives the object clicked to the field asked for.</summary>
+        /// <param name="handle">The object's handle; null where nothing was under the click, which keeps asking.</param>
+        /// <returns>Whether an object was being picked and the handle was taken.</returns>
+        internal bool PickFieldObject(string handle)
+        {
+            Action<string> pick = _fieldPick;
+
+            if (pick == null || handle == null)
+            {
+                return false;
             }
 
-            return null;
+            _fieldPick = null;
+            pick(handle);
+            SyncHistory();
+            return true;
         }
+
+        /// <summary>Ends the pick of an object for a field, as Esc or closing the text editor does.</summary>
+        internal void CancelFieldPick() => _fieldPick = null;
 
         /// <summary>
         /// What the % button (Insert field) of the attribute dialogs calls: the Field dialog over the drawing shown, its field in

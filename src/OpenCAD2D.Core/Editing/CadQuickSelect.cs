@@ -89,13 +89,13 @@ namespace OpenCAD2D
 
         /// <summary>Makes a Quick Select over the objects of a space, or of some of them.</summary>
         /// <param name="document">The document.</param>
-        /// <param name="space">The space, Apply to: Entire drawing taking its objects; null for the current space.</param>
+        /// <param name="space">The space, Apply to: Entire drawing taking its objects; null for the space worked in, model space through a viewport.</param>
         /// <param name="current">The handles of Apply to: Current selection; null for the whole space.</param>
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
         public CadQuickSelect(CadDocument document, CadSpace space = null, IEnumerable<string> current = null)
         {
             _document = document ?? throw new ArgumentNullException(nameof(document));
-            Space = space ?? document.CurrentSpace;
+            Space = space ?? document.WorkingSpace;
             _rows = CadProperties.RowReader(document.Database, document);
             _value = CadProperties.ValueReader(document.Database, document);
             HashSet<string> frozen = FrozenLayers(document, Space);

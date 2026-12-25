@@ -350,7 +350,7 @@ namespace OpenCAD2D
             }
 
             Guard.Argument(CadNamedViews.IsName(name), nameof(name), "Invalid view name.");
-            DisplayBox box = _session.CommandView.VisibleBox;
+            DisplayBox box = CadNamedViews.ShownBox(_session);
 
             if (box.IsEmpty || CadZoom.IsFlat(box))
             {

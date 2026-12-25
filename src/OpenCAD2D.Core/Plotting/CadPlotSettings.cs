@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -533,8 +534,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets or sets whether the transparency of objects and layers is plotted when <see cref="PlotTransparencyOverride"/>
-        /// is 1 (the default). Kept for the plot settings and not written to DXF, which AutoCAD keeps in no group of
-        /// AcDbPlotSettings.
+        /// is 1 (the default). A layout and a page setup keep it as AutoCAD 2021 does: in no group of AcDbPlotSettings but in
+        /// extended data PLOTTRANSPARENCY, 1071 holding 1 or, once switched off again, 0.
         /// </summary>
         public bool PlotTransparency { get; set; }
 
@@ -913,6 +914,7 @@ namespace OpenCAD2D
                 DxfPlotSettings setup = PageSetupNamed(scope.Document.Database, key)?.Value
                     ?? throw new InvalidOperationException("The drawing has no page setup named " + key + ".");
                 layout.CopyFrom(setup);
+                WriteTransparency(layout, ReadTransparency(setup));
                 layout.PlotSettingsName = key;
                 target.ForgetPaper();
                 CadLimits.SyncPrimaryPaperLimits(scope.Database, layout);
@@ -999,6 +1001,7 @@ namespace OpenCAD2D
                     dictionary.SetAt(key, made);
                     made.ModelType = pair.Value.ModelType;
                     made.CopyFrom(pair.Value);
+                    WriteTransparency(made, ReadTransparency(pair.Value));
                     made.PlotSettingsName = key;
                 }
             });
@@ -1270,6 +1273,7 @@ namespace OpenCAD2D
 
             try
             {
+                settings.PlotTransparency = ReadTransparency(layout);
                 string saved = (layout.PlotConfigurationName ?? string.Empty).Trim();
                 settings.HasNoneDevice =
                     saved.Length == 0 || string.Equals(saved, NoneDevice, StringComparison.OrdinalIgnoreCase);
@@ -1410,7 +1414,8 @@ namespace OpenCAD2D
         /// AutoCAD reckons it from the sheet as named, the offset (46, 47), what is plotted (74) and the window (48, 49, 140,
         /// 141), the scale (142, 143, and 75 with 147 and flag 16 where it is one of AutoCAD's standard scales, scaled to fit
         /// as 75 of 0), centring (flag 4), the table (7) by the name of its file (<see cref="StyleSheet"/>), and the
-        /// flags of plot styles (32), lineweights (128) and their scaling (64). Plot transparency is not written. A layout's
+        /// flags of plot styles (32), lineweights (128) and their scaling (64), and plot transparency as extended data
+        /// (<see cref="PlotTransparency"/>). A layout's
         /// limits follow its sheet, as <see cref="DxfLayout"/> makes them.
         /// </summary>
         /// <param name="document">The document.</param>
@@ -1673,6 +1678,30 @@ namespace OpenCAD2D
             layout.PrintLineweights = PlotLineweights;
             layout.ScaleLineweights = ScaleLineweights;
             WriteExtraPlotFlags(database, layout);
+            WriteTransparency(layout, PlotTransparency);
+        }
+
+        private const string TransparencyApplication = "PLOTTRANSPARENCY";
+
+        private static bool ReadTransparency(DxfPlotSettings layout) =>
+            layout
+                .GetXDataForApplication(TransparencyApplication)
+                ?.Any(g => g.TypeCode == 1071 && g.Value.Trim() != "0") == true;
+
+        // Settings never given transparency are left with no extended data of it, as AutoCAD leaves them.
+        private static void WriteTransparency(DxfPlotSettings layout, bool transparency)
+        {
+            if (transparency || layout.GetXDataForApplication(TransparencyApplication) != null)
+            {
+                layout.WriteXData(
+                    new[]
+                    {
+                        new DxfTypedValue(1001, TransparencyApplication),
+                        new DxfTypedValue(1071, transparency ? "1" : "0"),
+                    },
+                    false
+                );
+            }
         }
 
         /// <summary>

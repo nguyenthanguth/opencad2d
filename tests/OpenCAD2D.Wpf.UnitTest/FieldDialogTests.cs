@@ -148,6 +148,76 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void SelectObjectFromTheMTextEditorWithNothingSelectedAsksForAPickAndThenInsertsTheField()
+        {
+            MainViewModel model = OpenWithCircle(out DxfCircle circle, out DxfMText mtext);
+            int shown = 0;
+            model.ShowField = dialog =>
+            {
+                shown++;
+
+                if (shown == 1)
+                {
+                    dialog.Category = "Objects";
+                    dialog.SelectedName = dialog.Names.Single(n => n.Name == "Object");
+                    dialog.Close(CadFieldAction.SelectObject);
+                    return true;
+                }
+
+                Assert.Equal(circle.Handle, dialog.Request.ObjectHandle);
+                dialog.SelectedProperty = dialog.PropertyChoices.Single(p => p.Name == "Area");
+                dialog.SelectedUnits = dialog.Units.Single(u => u.Label == "Decimal");
+                dialog.Precision = "2";
+                dialog.Close(CadFieldAction.Ok);
+                return true;
+            };
+
+            Assert.True(model.EditTextAt(mtext.Handle));
+            TextEditorViewModel editor = model.TextEditor;
+            editor.Editor.MoveTo(editor.Editor.Length);
+            editor.FieldCommand.Execute(null);
+
+            // The dialog is away, the editor stays open and the next object clicked is the field's.
+            Assert.Equal(1, shown);
+            Assert.True(model.IsPickingFieldObject);
+            Assert.True(model.IsMTextEditorShown);
+            Assert.Contains("Select object:", model.History);
+            Assert.True(model.PickFieldObject(circle.Handle));
+
+            Assert.Equal(2, shown);
+            Assert.False(model.IsPickingFieldObject);
+            Assert.Equal("Area: 314.16", editor.Editor.Content.PlainText);
+        }
+
+        [Fact]
+        public void EscAndClosingTheEditorEndThePickOfAFieldObject()
+        {
+            MainViewModel model = OpenWithCircle(out DxfCircle circle, out DxfMText mtext);
+            int shown = 0;
+            model.ShowField = dialog =>
+            {
+                shown++;
+                dialog.Category = "Objects";
+                dialog.SelectedName = dialog.Names.Single(n => n.Name == "Object");
+                dialog.Close(CadFieldAction.SelectObject);
+                return true;
+            };
+
+            Assert.True(model.EditTextAt(mtext.Handle));
+            model.TextEditor.FieldCommand.Execute(null);
+            model.CancelFieldPick();
+            Assert.False(model.IsPickingFieldObject);
+            Assert.False(model.PickFieldObject(circle.Handle));
+
+            model.TextEditor.FieldCommand.Execute(null);
+            Assert.True(model.IsPickingFieldObject);
+            model.CloseTextEditor(true);
+
+            Assert.False(model.IsPickingFieldObject);
+            Assert.Equal(2, shown);
+        }
+
+        [Fact]
         public void InsertFieldInTheMTextEditor_PutsTheFieldAtTheCaretAsOnePlace_AndClosingWritesItEvaluated()
         {
             MainViewModel model = OpenWithCircle(out DxfCircle circle, out DxfMText mtext);

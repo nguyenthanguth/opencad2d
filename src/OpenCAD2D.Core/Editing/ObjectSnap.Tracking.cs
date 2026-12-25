@@ -659,7 +659,8 @@ namespace OpenCAD2D
             }
 
             var paths = new List<TrackPath>();
-            bool polar = Polar && PolarAngle > 0.0 && !double.IsInfinity(PolarAngle);
+            // ORTHO taken on by a held key puts POLAR aside, as ORTHO switched on does.
+            bool polar = Polar && !(FlipsOrtho && !Ortho) && PolarAngle > 0.0 && !double.IsInfinity(PolarAngle);
             double increment = polar ? PolarAngle : Math.PI / 2.0;
             int lines = TrackingLineCount(increment);
 
@@ -749,7 +750,7 @@ namespace OpenCAD2D
             // With POLAR on as well AutoCAD 2021 ignores ortho (probe S7), so the lines are those of polar tracking.
             TrackPath orthoAxis = null;
 
-            if (Ortho && !polar && basePoint.HasValue && Tracking)
+            if (HoldsOrtho && !polar && basePoint.HasValue && Tracking)
             {
                 GeoPoint2 from = _ucs.ToUcs(basePoint.Value);
                 GeoVector2 way = OrthoHeld(from, _ucs.ToUcs(cursor)) - from;

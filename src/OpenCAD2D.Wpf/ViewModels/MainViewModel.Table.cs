@@ -43,7 +43,7 @@ namespace OpenCAD2D.Wpf
             _current == null ? null : new TableStyleManagerViewModel(_current.Document);
 
         /// <summary>
-        /// A click on the canvas with no command running: where it falls in a cell of a table of the space shown, the cell is
+        /// A click on the canvas with no command running: where it falls in a cell of a table of the space worked in, the cell is
         /// selected (with Shift, the range from the cell selected before), the objects selected let go, and true given.
         /// </summary>
         /// <param name="point">The point clicked, in the drawing.</param>
@@ -55,7 +55,7 @@ namespace OpenCAD2D.Wpf
                 _current == null
                 || _current.Session.IsRunning
                 || !CadTableEditor.TryCellAt(
-                    _current.Document.CurrentSpace,
+                    _current.Document.WorkingSpace,
                     point,
                     out string handle,
                     out int row,
@@ -93,7 +93,7 @@ namespace OpenCAD2D.Wpf
             if (
                 session == null
                 || session.IsRunning
-                || !CadTableEditor.TryCellAt(_current.Document.CurrentSpace, point, out _, out _, out _)
+                || !CadTableEditor.TryCellAt(_current.Document.WorkingSpace, point, out _, out _, out _)
             )
             {
                 return false;
@@ -174,7 +174,7 @@ namespace OpenCAD2D.Wpf
                 _current == null
                 || _current.Session.IsRunning
                 || !CadTableEditor.TryCellAt(
-                    _current.Document.CurrentSpace,
+                    _current.Document.WorkingSpace,
                     anchor,
                     out string handle,
                     out int row,

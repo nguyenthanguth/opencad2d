@@ -4,6 +4,50 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** The `<style overrides>` row of the Dimension Style Manager: Modify opens the Override dialog, Delete takes the
+overrides away and Rename saves them to a new style, where the three buttons did nothing. STYLE Apply with Match orientation
+keeps the style's annotative marks, and POLAR and OTRACK switched off stay off at the next start.
+
+**NEW.** Select object in the Field dialog opened from the MTEXT editor or a text edited in place lets an object be clicked
+in the drawing, where it could only take one selected before.
+
+**NEW.** Shift held while a command asks for a point turns ORTHO about for as long, as AutoCAD 2021's temporary override.
+
+**NEW.** A `.dll`, a `.csproj` or a C# plugin folder dropped on the window is loaded as Load/Unload Applications loads it,
+with its question for a file outside the trusted folders, where it said "No association".
+
+**FIXED.** LIST of a long listing opens the text window.
+
+**FIXED.** At a first point, "@100" Tab "50" typed into the fields of dynamic input counted from the origin, not the last
+point; "100,50" typed at a second point showed 50 as an angle.
+
+**FIXED.** A pan or zoom with nothing selected rebuilt the Properties panel, 30 to 45 ms a step on a large window; it now
+writes the View rows alone.
+
+**FIXED.** Through a viewport of a layout (MSPACE), QSELECT, Find and Replace in the current space, a click in a table
+cell, the Block Attribute Manager's count, STATUS and -VIEW Save read the paper instead of model space; -VIEW Save saved a
+paper view where AutoCAD saves the viewport's view of model space.
+
+**FIXED.** A drawing edited while Install and Restart was still checking the downloaded setup is asked about again before the
+app leaves; Cancel keeps the app running.
+
+**FIXED.** Plot transparency applied to a layout or saved in a page setup was not written, so a saved drawing and PUBLISH plotted
+the sheet opaque. It is kept as AutoCAD keeps it, and read from drawings AutoCAD saved with it.
+
+**FIXED.** A plot upside down on a sheet whose margins differ put the plot off the printable area, cutting part of it.
+
+**FIXED.** After SAVEAS a Filename field (and `$(getvar,dwgname)`) still named the file before, in the drawing and in the new file;
+a copy (SAVE) and a WBLOCK now name their own file too.
+
+**FIXED.** A field in the words of a block definition was not worked out again on open, save, plot or regen.
+
+**FIXED.** In the Dimension Style Manager, Modify, Delete and Rename of the `<style overrides>` row did nothing. Modify opens the
+overrides in the Override dialog, Delete takes them away and Rename saves them to a new style, made current.
+
+**FIXED.** Apply of the Text Style dialog took "Match text orientation to layout" off an annotative style.
+
+**FIXED.** Polar tracking or object snap tracking switched off with no command run afterwards came back on at the next start.
+
 **FIXED.** FLATTEN took apart a tilted block reference whose block holds a solid or another object an explode would lose,
 and so lost it; the reference is left as it is and said, as EXPLODE does.
 

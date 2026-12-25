@@ -487,7 +487,8 @@ namespace OpenCAD2D.Wpf
 
         // Install and Restart: the programs of the app's folder that are open looked for, the drawings asked about as closing the app
         // asks, the setup file opened so that nothing may write to or delete it and hashed through that handle, the checks of closing
-        // the app made once more, and only then the setup started, the handle held until it has started. Cancel, Esc or the x at any
+        // the app made once more (a drawing edited meanwhile asked about again), and only then the setup started, the handle held
+        // until it has started. Cancel, Esc or the x at any
         // step, and any answer but go on, ends the install with the setup not started and the app running.
         private async Task InstallAsync(bool ignorePrograms)
         {
@@ -555,6 +556,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            Func<bool> editedSince = _model.WatchForEdits();
             FileStream held = null;
 
             try
@@ -606,6 +608,12 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
 
+                // Drawn in while the setup was hashed, after the question: asked about again, or the edit would be lost.
+                if (editedSince() && (!_model.AskSaveBeforeExit() || Stopped))
+                {
+                    return false;
+                }
+
                 try
                 {
                     UpdateSetup.Start(path, _model.StartSetup);
@@ -629,6 +637,7 @@ namespace OpenCAD2D.Wpf
             }
             finally
             {
+                editedSince();
                 held?.Dispose();
             }
         }

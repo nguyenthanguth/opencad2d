@@ -3221,6 +3221,8 @@ handle no object has, a text style of none and a block of the handle of a layer 
 `CadUnits.ToDirection` and `FromDirection` are the two conversions, and `session.CountAngle(radians)` the second with
 the drawing's settings.
 
+A LIST listing longer than 20 lines (three lines of a drawing, say) opens the text window, where it is read as AutoCAD's is.
+
 `<30` typed at a prompt for a point that has a base point, as LINE's next point, is AutoCAD's angle override: the
 session writes "Specify next point or [Undo]: <30 Angle Override: 30", asks the same prompt again and keeps the direction
 in `session.AngleOverride` until the point is given. The angle is read as that of `@100<30`, from ANGBASE and clockwise
@@ -4811,6 +4813,14 @@ first, OK discarding them with the change and Cancel keeping them. Picking anoth
 its overrides untouched. With dimensions
 selected, OK still writes the overrides into each of them, as DIMOVERRIDE does.
 
+On the `<style overrides>` row itself, **Modify...** opens the Override dialog of the current style (its OK changes the overrides in
+force and no dimension of the drawing), **Delete** of the row's menu takes the overrides away, the dimension variables given the
+current style's values again, and **Rename** saves them to a new style, "Copy of ISO-25" offered: the current style's values with
+the overrides over them, made current, as one undo step. AutoCAD's "Save to current style" is not on the menu; Modify of the current
+style is the way to change the style itself.
+
+**Apply** of the Text Style dialog keeps a style's "Match text orientation to layout" mark, which the dialog does not show (`-STYLE` asks it).
+
 While a style dialog, BATTMAN or FIND is open, work sent from another program (Remote, MCP, a Python tool) is refused as it is during a DCL dialog, "OpenCAD2D is busy: a dialog is open in the app. Close it and try again.", so that it cannot join the dialog's step. The Override of the Dimension Style Manager opens on the values in force, the overrides set before included, and counts only the dimensions among the objects selected.
 
 The Text Style dialog, the Dimension Style Manager, the Multileader Style Manager and the Table Style dialog are each one undo step,
@@ -5083,7 +5093,9 @@ Select object asks "Select an object:" and shows it again; BlockPlaceholder, Nam
 not built; the sheet set fields are described below); OK asks "Specify start point of multiline text or [Height/Justify]:" (re-prompting on non-positive heights and honouring fixed style heights, annotative styles, `TEXTLAYER` and `ELEVATION`) and makes an MTEXT of the field there, one undo step.
 In the MTEXT editor the Field button of the Insert panel and Ctrl+F show the same dialog and put the field at the caret as one place,
 shown as the words it came to on a grey ground and written as its code; a double click on a field is Edit Field and puts the new field
-in its place. A TEXT or dimension edited in place shows its fields as their codes, and Ctrl+F puts a code at the caret. Words with a field in them
+in its place. Select object in the dialog of the editor, with nothing selected, takes the dialog away, writes
+"Select object:" and takes the next object clicked, the editor staying open and the dialog coming back with that object; Esc
+ends the pick (the attribute dialogs, which are modal, still take the object selected before them). A TEXT or dimension edited in place shows its fields as their codes, and Ctrl+F puts a code at the caret. Words with a field in them
 that a TEXTEDIT, `DIMEDIT New`, dimension creation or the editor ends with make the fields, evaluate them and write the FIELD objects (the ACAD_FIELD dictionary of the
 extension dictionary, and the drawing's ACAD_FIELDLIST), so that AutoCAD 2021 opens the file with live fields; its console read and
 saved the fields of a DXF and a DWG of R2004, R2007 and R2018 as the same groups. UPDATEFIELD takes any pre-selected objects or asks "Select objects:" and evaluates the
@@ -5099,6 +5111,12 @@ avoiding rewriting `ACAD_FIELDLIST` per text, so opening a drawing with 4 000 mi
 half a minute. The fields and formulas of the cells of tables
 are evaluated with the others, whether or not the drawing's list of fields names them (a drawing written before they were listed,
 or one AutoCAD saved, where a cell's field is owned by a text of the table's block): the tables of the spaces are looked through.
+A save works the fields out under the name it writes, as AutoCAD 2021 does: after SAVEAS from `first.dwg` to `second.dwg` a
+Filename field and `$(getvar,dwgname)` say `second`, in the drawing and in the file, in model space, layouts, block definitions,
+attributes and tables; a copy (SAVE to another name) and a WBLOCK name their own file, the drawing keeping its words. A Filesize
+field shows the size of the file the drawing had before the save, as AutoCAD's does in the drawing (AutoCAD also puts the new
+file's own size into the file it writes; OpenCAD2D writes the size it shows, and both read the file's size when it is opened).
+
 A field travels with the text or attribute it belongs to when that is copied, pasted, or brought in with a layout (LAYOUT Template,
 New Sheet of a sheet set): the title block's `\AcVar` and `\AcSm` attributes of a layout that is not the first of its template keep
 their fields and update with the others. FIELDDISPLAY (1) draws the box of a text with a
@@ -5864,7 +5882,12 @@ goes back to the paper. [`CadDocument`](xref:OpenCAD2D.CadDocument)`.EnterViewpo
 `LeaveViewport()` do the same in code, and `ActiveViewport` is the viewport worked through, null on the paper. While one
 is, `WorkingSpace` is model space: the commands draw there, picks and snaps work in model units as the viewport shows them,
 and the canvas draws the viewport's frame thick, the crosshair inside it alone. A line drawn through a viewport of
-Layout1 goes into model space. Ctrl+R goes on to the next viewport (`NextViewport`). MSPACE and PSPACE typed are one undo step
+Layout1 goes into model space. What reads the objects or the view of the current space reads model space there too, as
+AutoCAD 2021's current space is model space: QSELECT, Find and Replace's "Current space/layout", the "Found in model
+space" count of the Block Attribute Manager, a click or a double click in a cell of a table of model space, STATUS ("Model
+space limits are", "Current space: Model space", the layout still named), and -VIEW Save, which saves the viewport's own
+view of model space (a viewport 80 by 40 showing model space 60 high saves a model view 120 by 60), not a view of the
+paper. PLOT and the sheet's own commands still work on the layout. Ctrl+R goes on to the next viewport (`NextViewport`). MSPACE and PSPACE typed are one undo step
 each, named for the command, that U takes back to the viewport worked through before or the paper, as AutoCAD 2021's console
 undoes them; so is one that only says "Already in model space.", "Already in paper space." or "There are no active Model space
 viewports.", an empty step (the console undid six commands, those three included, one U each). On the Model tab both say

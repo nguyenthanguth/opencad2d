@@ -1039,6 +1039,9 @@ namespace OpenCAD2D.Wpf
             settings.Backwards = _backwards;
             settings.Annotative = _annotative;
 
+            // The dialog has no box for Match orientation to layout: the style's own is written back.
+            settings.MatchOrientation = _saved != null && _saved.MatchOrientation;
+
             string was = _saved == null ? null : FontOf(_saved);
             bool unchanged = _saved != null && string.Equals(was, _fontName, StringComparison.OrdinalIgnoreCase);
 

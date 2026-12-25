@@ -93,6 +93,16 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>Writes a new value into a row only read, as the View rows after a pan: nothing is committed.</summary>
+        internal void Show(string value)
+        {
+            if (!string.Equals(value, _value, StringComparison.Ordinal))
+            {
+                _value = value;
+                Raise(nameof(Value));
+            }
+        }
+
         /// <summary>Sets what tells whether the value picked again changes the objects of the row; null, where it cannot.</summary>
         internal Func<bool> PickAgainChanges { private get; set; }
 

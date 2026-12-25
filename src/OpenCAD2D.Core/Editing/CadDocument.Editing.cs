@@ -1790,11 +1790,7 @@ namespace OpenCAD2D
                 var said = new List<string>();
                 string leftOut = null;
                 List<DxfEntity> hidden = ShowIsolated();
-                UpdateFields(
-                    CadFieldContexts.Save,
-                    fieldVariable ?? FieldVariable ?? CadCommands.VariableLookup(this),
-                    fieldUndo
-                );
+                UpdateFieldsFor(full, fieldVariable ?? FieldVariable ?? CadCommands.VariableLookup(this), fieldUndo);
 
                 try
                 {

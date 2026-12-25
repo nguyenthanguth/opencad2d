@@ -3710,10 +3710,39 @@ namespace OpenCAD2D.Wpf
         /// <summary>The View group of Properties, shown with nothing selected, read again after the view moved.</summary>
         private void RefreshViewGroup()
         {
-            if (_current != null && _current.Document.Selection.Count == 0)
+            if (_current != null && _current.Document.Selection.Count == 0 && !ShowViewRows())
             {
                 UpdateProperties();
             }
+        }
+
+        // The View rows of the panel written anew in place, a pan or a zoom changing no other row, where building the whole panel
+        // took 30 ms of layout a step. False where the panel has to be built: no View group as the presenter makes it, or an
+        // extension or a plugin that writes rows of its own and may follow the view.
+        private bool ShowViewRows()
+        {
+            if (_extensions.Count > 0 || PluginSources().Any(p => p.Host.PropertyProviders.Count > 0))
+            {
+                return false;
+            }
+
+            PropertyGroupViewModel group = PropertyGroups.FirstOrDefault(g => g.Title == "View");
+            IReadOnlyList<CadPropertyRow> rows =
+                group == null ? null : CadProperties.ViewRows(_current.Document, Space, View);
+
+            if (rows == null || !group.Rows.Select(r => r.Label).SequenceEqual(rows.Select(r => r.Label)))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < rows.Count; i++)
+            {
+                group.Rows[i].Show(rows[i].Value);
+            }
+
+            UpdateQuickProperties();
+            RefreshPluginUi();
+            return true;
         }
 
         private void OnToggleChanged(object sender, PropertyChangedEventArgs e)
@@ -3736,6 +3765,7 @@ namespace OpenCAD2D.Wpf
                 {
                     HandleExtraStatusToggle(toggle);
                     TurnOffOtherOfOrthoAndPolar(toggle);
+                    KeepAutosnap(toggle);
                     SayToggle(toggle);
                 }
             }

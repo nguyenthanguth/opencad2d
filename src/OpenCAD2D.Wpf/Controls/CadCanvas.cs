@@ -2261,6 +2261,7 @@ namespace OpenCAD2D.Wpf
         {
             base.OnMouseDown(e);
             _controlTap = false;
+            HoldOrtho();
             Focus();
             Point p = e.ChangedButton == MouseButton.Left ? OnLegacyGrid(PositionOf(e)) : PositionOf(e);
 
@@ -2802,6 +2803,15 @@ namespace OpenCAD2D.Wpf
         /// <summary>Shift pressed or released: a preview that follows it, as TRIM's, is drawn anew.</summary>
         internal void OnShiftChanged()
         {
+            HoldOrtho();
+
+            // The rubber band follows the key at once, the cursor where it is.
+            if (IsRunning && _trackedAt is Point at)
+            {
+                Track(at);
+                InvalidateVisual();
+            }
+
             if (Session?.Prompt?.Preview != null)
             {
                 InvalidateVisual();
@@ -3867,6 +3877,9 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Whether an entity lies within the pickbox of a point of the canvas.</summary>
+        /// <summary>The object under the pointer of a mouse event within the pick box, or null.</summary>
+        internal string ObjectUnder(MouseEventArgs e) => ObjectAt(PositionOf(e));
+
         /// <summary>The object nearest a point of the canvas within the pick box, or null.</summary>
         private string ObjectAt(Point p)
         {
@@ -5536,8 +5549,19 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Follows the cursor: its drawing point, the session's cursor and aperture, the snap, the grip under it, the hover.</summary>
+        // Shift held while a command asks turns ORTHO about for as long (AutoCAD 2021's TEMPOVERRIDES).
+        private void HoldOrtho()
+        {
+            if (Snap != null)
+            {
+                Snap.FlipsOrtho = IsRunning && (Modifiers & ModifierKeys.Shift) != 0;
+            }
+        }
+
         private void Track(Point p)
         {
+            HoldOrtho();
+
             CadView view = WorkView;
             CadDocument document = Document;
 
