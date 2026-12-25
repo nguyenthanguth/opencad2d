@@ -10,15 +10,17 @@ blocks are made only near the area found (a point on no area: 1.8 s for 2.4). Am
 it takes 0.7 s for 4.9, and among 20,000 it now ends, in 12 to 17 s. The areas found are the same.
 
 **FIXED.** A pan or a zoom through a layout's viewport no longer writes the whole drawing for its undo step: 6 ms for 18
-with 100,000 objects, and undoing it 0.2 ms for 33. `UNDO 10` reads the drawing once, not ten times (0.19 s for 1.2). A
-DXF saved with options is copied once less (25 ms for 39), and a layer's description, plot style or plot setting no longer
-builds the display again (17 ms for 80). A selection over PROPOBJLIMIT is no longer sorted for the Properties palette
-(100,000 lines selected: 47 ms for 129).
+with 100,000 objects, and undoing it 0.2 ms for 33. `UNDO 10` reads the drawing once, not ten times (0.19 s for 1.2), and
+`Changed`, and with it the object events and reactors, is told once of the ten steps together, each object
+once, as of a U of a group. A DXF saved with options is copied once less (25 ms for 39), and a layer's description,
+plot style or plot setting no longer builds the display again (17 ms for 80). A selection over PROPOBJLIMIT is no longer
+sorted for the Properties palette (100,000 lines selected: 47 ms for 129).
 
 **FIXED.** The first display of a drawing with text in a program waits less for the fonts of the machine: the font files
 are read several at once. With 2 447 of them the list takes 0.12 s on .NET Framework 4.8 where it took 0.34, and the first
 `GetDisplay` of a drawing of 11 500 lines with a Korean title block 0.28 s where it took 0.52. The families and files found
 are the same. A program that shows drawings can read them ahead with `CadTrueTypeFonts.WarmUp()`.
+
 **FIXED.** Inherit Properties from an annotative hatch whose pattern is in no file, in a drawing AutoCAD saved at another
 annotation scale than the hatch was made at: the lines are taken at the scale they are of. Lines 5 apart, made at 1:50 and
 saved at 1:7, came 35 apart in a new hatch at 1:50 and now come 250 apart.

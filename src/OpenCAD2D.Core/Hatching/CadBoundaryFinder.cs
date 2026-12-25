@@ -6843,58 +6843,54 @@ namespace OpenCAD2D
             }
 
             /// <summary>
-            /// Whether the sweep along X meets no more pairs than the one along Y. Both are counted together up to a growing most,
-            /// so that a long thin chain, whose boxes all overlap along the one axis (N squared pairs) and hardly at all along the
-            /// other, is told apart after about N pairs and not N squared.
+            /// Whether the sweep along X meets no more pairs than the one along Y. The pairs are counted over every edge, RAYs and
+            /// XLINEs too: the axis says which edge of a pair is cut against the other, and with it the last digits of a corner.
             /// </summary>
-            private bool SweepsAlongX(List<Raw> raws)
-            {
-                if (raws.Count(IsEndless) >= ManyEndless)
-                {
-                    raws = raws.Where(r => !IsEndless(r)).ToList();
-                }
+            private bool SweepsAlongX(List<Raw> raws) =>
+                new Sweep(raws, true).Pairs(_tol) <= new Sweep(raws, false).Pairs(_tol);
 
-                var across = new Sweep(raws, true);
-                var up = new Sweep(raws, false);
-
-                for (long most = 1024; ; most *= 8)
-                {
-                    long x = across.Pairs(most, _tol);
-                    long y = up.Pairs(most, _tol);
-
-                    // One counted whole below the most is not more than the other, which reached it (or is counted whole too).
-                    if (x < most || y < most)
-                    {
-                        return x <= y;
-                    }
-                }
-            }
-
-            /// <summary>The boxes of the edges in the order of their low side along one axis, for counting the pairs of a sweep.</summary>
+            /// <summary>The low and high sides of the boxes of the edges along one axis, for counting the pairs of a sweep.</summary>
             private sealed class Sweep
             {
                 private readonly double[] _lows;
                 private readonly double[] _highs;
-                private readonly int[] _order;
 
                 public Sweep(List<Raw> raws, bool alongX)
                 {
                     _lows = raws.Select(r => alongX ? r.MinX : r.MinY).ToArray();
                     _highs = raws.Select(r => alongX ? r.MaxX : r.MaxY).ToArray();
-                    _order = Enumerable.Range(0, raws.Count).OrderBy(i => _lows[i]).ThenBy(i => i).ToArray();
+                    Array.Sort(_lows, _highs);
                 }
 
-                /// <summary>How many pairs the sweep meets, counted up to a most (a count may run a little past it).</summary>
-                public long Pairs(long most, double tol)
+                /// <summary>
+                /// How many pairs the sweep meets, each edge with those whose low side comes after its own and no further than its
+                /// high side. Found by search and not by walking them, as the boxes of 20 000 RAYs make 200 million pairs.
+                /// </summary>
+                public long Pairs(double tol)
                 {
                     long pairs = 0;
 
-                    for (int i = 0; i < _order.Length && pairs < most; i++)
+                    for (int i = 0; i < _lows.Length; i++)
                     {
-                        for (int j = i + 1; j < _order.Length && _lows[_order[j]] <= _highs[_order[i]] + tol; j++)
+                        double most = _highs[i] + tol;
+                        int from = i + 1;
+                        int to = _lows.Length;
+
+                        while (from < to)
                         {
-                            pairs++;
+                            int middle = from + (to - from) / 2;
+
+                            if (_lows[middle] <= most)
+                            {
+                                from = middle + 1;
+                            }
+                            else
+                            {
+                                to = middle;
+                            }
                         }
+
+                        pairs += from - i - 1;
                     }
 
                     return pairs;

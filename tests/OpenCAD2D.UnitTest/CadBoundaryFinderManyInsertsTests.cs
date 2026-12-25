@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -122,6 +123,50 @@ namespace OpenCAD2D.UnitTest
             // Cell 10 to 20 by 30 to 40 is clear of the diagonal; the diagonal halves cell 20 to 30 both ways.
             Assert.Equal("100/0/False", Shape(document, new GeoPoint2(15, 35)));
             Assert.Equal("50/0/False", Shape(document, new GeoPoint2(26, 23)));
+        }
+
+        // Four slanted rays round a cell, short upright lines side by side far off (a sweep along x meets none of their
+        // pairs, one along y all), and level rays far below, which touch nothing.
+        private static string Slanted(int far, double turn)
+        {
+            var database = new DxfDatabase("AC1027");
+
+            void Ray(double x, double y, double dx, double dy) =>
+                database.ModelSpace.AppendEntity(
+                    new DxfRay { BasePoint = new GeoPoint3(x, y, 0), UnitDir = new GeoVector3(dx, dy, 0).Normalize() }
+                );
+
+            Ray(0.1, 0.3, 1.0, 0.37 + turn);
+            Ray(100.7, 0.2, -0.41 - turn, 1.0);
+            Ray(0.2, 30.9, 1.0, -0.13 + turn);
+            Ray(5.3, -5.1, 0.07 + turn, 1.0);
+
+            for (int i = 0; i < 20; i++)
+            {
+                database.ModelSpace.AppendEntity(
+                    new DxfLine(new GeoPoint3(1000 + i, 0, 0), new GeoPoint3(1000 + i, 10, 0))
+                );
+            }
+
+            for (int i = 0; i < far; i++)
+            {
+                Ray(-50, -1000 - 10 * i, 1, 0);
+            }
+
+            CadDocument document = CadDocument.From(database, "slanted.dxf");
+            var found = CadBoundaryFinder.Find(document, document.ModelSpace, new GeoPoint2(50, 22), Tolerance.Default);
+            Assert.NotNull(found);
+            return string.Join(" ", found[0].Vertices.Select(v => FormattableString.Invariant($"{v.X:R},{v.Y:R}")));
+        }
+
+        [Fact]
+        public void RaysFarFromACell_DoNotChangeTheLastDigitsOfItsCorners()
+        {
+            for (int i = 0; i < 20; i++)
+            {
+                double turn = i * 0.0031;
+                Assert.Equal(Slanted(30, turn), Slanted(70, turn));
+            }
         }
     }
 }
