@@ -29,9 +29,10 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public void TheLinesAfterOpenRunInTheDrawingOpened(bool onOneLine)
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        [InlineData(false, true)]
+        public void TheLinesAfterOpenRunInTheDrawingOpened(bool onOneLine, bool opensInBackground)
         {
             using (var folder = new TestFolder())
             {
@@ -39,6 +40,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var model = new MainViewModel();
                 Assert.True(model.Open(folder.Write("a.dxf", Plan())));
                 CadDocument first = model.Document;
+                // As the app is, where OPEN reads a drawing on another thread: a script waits for it, as AutoCAD's does.
+                model.OpensInBackground = opensInBackground;
 
                 if (onOneLine)
                 {
@@ -94,6 +97,26 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(2, Lines(left));
                 Assert.Equal(1, Lines(closed));
                 Assert.Null(model.SessionOfDocument(closed));
+            }
+        }
+
+        /// <summary>With no drawing left a script has nowhere to go on: its lines are not run in the drawing closed.</summary>
+        [Theory]
+        [InlineData("CLOSE")]
+        [InlineData("CLOSEALL")]
+        public void TheScriptStops_WhenItClosesTheLastDrawing(string close)
+        {
+            using (var folder = new TestFolder())
+            {
+                var model = new MainViewModel();
+                model.CloseRequested += (s, e) => { };
+                Assert.True(model.Open(folder.Write("a.dxf", Plan())));
+                CadDocument closed = model.Document;
+
+                Run(model, folder, close, "LINE 0,5 10,5 ");
+
+                Assert.False(model.HasDocument);
+                Assert.Equal(1, Lines(closed));
             }
         }
 

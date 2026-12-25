@@ -347,6 +347,11 @@ namespace OpenCAD2D.Wpf
                 CadSystemVariable
                     .Switch("LWDISPLAY", Of(file, () => ShowLineWeights), Of<bool>(file, SetLineWeightDisplay))
                     .KeptIn(CadVariableStorage.Drawing)
+                    // A drawing that says nothing is shown with the window's lineweights, and read by AutoCAD with none.
+                    .WrittenWhileAbsent(s =>
+                        s.Document.Database.GetHeader("$LWDISPLAY") == null
+                        && string.CompareOrdinal(s.Document.Database.Version ?? "AC1032", "AC1015") >= 0
+                    )
             );
 
             // SMALLTEXTBARS is OpenCAD2D's own (AutoCAD has no switch for it): Global settings' choice of drawing a text too

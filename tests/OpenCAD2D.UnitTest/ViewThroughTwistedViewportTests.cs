@@ -93,5 +93,28 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0.0, after.TwistAngle, 9);
             Assert.Equal(10.0, after.ViewCenter.X, 9);
         }
+
+        [Fact]
+        public void U_GivesBackTheTwistOfAViewSavedOver()
+        {
+            (CadCommandSession session, DxfViewport viewport) = Twisted();
+            string handle = viewport.Handle;
+            Run(session, "-VIEW", "S", "TW1");
+            CadDocument document = session.Document;
+            document.ApplyEdit(
+                "Turn",
+                new[] { new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "View", null, null) },
+                s => ((DxfViewport)s.Document.FindEntity(handle)).TwistAngle = 0.0
+            );
+
+            Run(session, "-VIEW", "S", "TW1", "Y");
+            Assert.Equal(0.0, document.Database.ViewTable["TW1"].ViewTwist, 9);
+            Run(session, "U");
+
+            DxfViewTableRecord view = document.Database.ViewTable["TW1"];
+            Assert.Equal(Math.PI / 6.0, view.ViewTwist, 9);
+            Assert.Equal(100.0, view.Target.X, 9);
+            Assert.Equal(65.625, view.Width, 9);
+        }
     }
 }

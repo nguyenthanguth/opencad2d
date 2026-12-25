@@ -290,20 +290,35 @@ namespace OpenCAD2D
             return IsViewLocked(viewport) ? "The viewport's display is locked." : null;
         }
 
-        /// <summary>The record of a viewport given a view: its centre and height before and after.</summary>
+        /// <summary>
+        /// The record of a viewport given a view: its centre and height before and after. The step puts them back by these
+        /// values, as a setting's does (<see cref="ApplySetting"/>), so that no copy of the drawing is kept for a zoom or a pan
+        /// through a viewport and U of one reads none.
+        /// </summary>
         internal IReadOnlyList<CadEditRecord> ViewRecord(string handle, GeoPoint2 viewCenter, double viewHeight)
         {
             var viewport = (DxfViewport)FindEntity(handle);
-            string was = CadCommands.Values(viewport.ViewCenter.X, viewport.ViewCenter.Y, viewport.ViewHeight);
+            GeoPoint2 wasCenter = viewport.ViewCenter;
+            double wasHeight = viewport.ViewHeight;
             return new[]
             {
                 new CadEditRecord(
                     CadEditRecordKind.PropertyChanged,
                     handle,
                     "View",
-                    was,
+                    CadCommands.Values(wasCenter.X, wasCenter.Y, wasHeight),
                     CadCommands.Values(viewCenter.X, viewCenter.Y, viewHeight)
-                ),
+                )
+                {
+                    Replay = (document, forward) =>
+                    {
+                        if (document.FindEntity(handle) is DxfViewport shown)
+                        {
+                            shown.ViewCenter = forward ? viewCenter : wasCenter;
+                            shown.ViewHeight = forward ? viewHeight : wasHeight;
+                        }
+                    },
+                },
             };
         }
 

@@ -68,8 +68,12 @@ namespace OpenCAD2D
             ["TDUSRTIMER"] = "How long the user timer has run, in days.",
 
             // The drawing, its place and what is open.
+            ["DWGCODEPAGE"] =
+                "The code page of the system's text, such as ANSI_1252, whatever the drawing says it was made with.",
             ["DWGNAME"] =
                 "The file name of the drawing, such as plan.dxf. A drawing not yet saved has its working name.",
+            ["FONTALT"] = "The font used for one that is not found; a big font may follow it after a comma.",
+            ["FONTMAP"] = "The font mapping file, which names the font to use in place of another; empty is none.",
             ["DWGPREFIX"] = "The folder the drawing's file is in, ending with a backslash.",
             ["HYPERLINKBASE"] =
                 "The folder or web address relative hyperlinks in the drawing start from, such as C:\\Plans or https://example.com/base/; empty uses the drawing's folder.",

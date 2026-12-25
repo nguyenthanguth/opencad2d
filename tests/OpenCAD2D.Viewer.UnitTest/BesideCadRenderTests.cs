@@ -214,6 +214,140 @@ namespace OpenCAD2D.Viewer.UnitTest
             Assert.InRange(Unmatched(wpf, skia), 0.0, 0.01);
         }
 
+        // What a picture holds over the ground, in whole pixels of white.
+        private static double Ink(Picture picture)
+        {
+            double sum = 0.0;
+
+            for (int y = 0; y < picture.Height; y++)
+            {
+                for (int x = 0; x < picture.Width; x++)
+                {
+                    sum += Math.Max(0, ((picture[x, y] >> 16) & 0xFF) - (Ground >> 16)) / (255.0 - (Ground >> 16));
+                }
+            }
+
+            return sum;
+        }
+
+        [Theory]
+        [InlineData(0.0)]
+        [InlineData(0.1)]
+        [InlineData(0.3)]
+        public void AHatchDashUnderHalfAPixelIsTheCanvassDot(double dash)
+        {
+            // Rows 10 apart of dashes 10 apart, a pixel to the unit, in a square 200 by 200: 400 dots or dashes.
+            var database = new DxfDatabase("AC1032");
+            var hatch = new DxfHatch();
+            hatch.SetHatchPattern(DxfHatchPatternType.CustomDefined, "DOTTY");
+            hatch.SetPatternDefinitions(
+                new[] { new DxfPatternDefinition(0.0, 0.5, 0.5, 0.0, 10.0, new[] { dash, -(10.0 - dash) }) }
+            );
+            hatch.Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 7);
+            hatch.AppendLoop(
+                DxfHatchLoopTypes.External,
+                new[] { new GeoPoint2(0, 0), new GeoPoint2(200, 0), new GeoPoint2(200, 200), new GeoPoint2(0, 200) },
+                null
+            );
+            database.ModelSpace.AppendEntity(hatch);
+            CadDocument document = CadDocument.From(database, "dots.dxf");
+            var options = new CadRenderOptions
+            {
+                Width = 220,
+                Height = 220,
+                Box = new DisplayBox(-10, -10, 210, 210),
+                Background = Ground,
+            };
+            CadRenderImage rendered = CadRender.Draw(document, options);
+            Picture skia = Picture.FromRgb(rendered.Width, rendered.Height, rendered.Rgb);
+            skia.Save($"dots-{dash:0.0}-cadrender");
+
+            Sta.Run(() =>
+            {
+                DisplayList2 list = document.GetDisplay(document.ModelSpace);
+                var viewer = new CadViewer { Drawing = list };
+                viewer.Measure(new Size(220, 220));
+                viewer.Arrange(new Rect(0, 0, 220, 220));
+                viewer.View.ZoomToHeight(100.0, 100.0, 220.0);
+                Picture wpf = Picture.Of(220, 220, viewer);
+                wpf.Save($"dots-{dash:0.0}-viewer");
+
+                Assert.InRange(Ink(skia), 300.0, 2000.0);
+                Assert.InRange(Ink(wpf) / Ink(skia), 0.8, 1.25);
+            });
+        }
+
+        [Fact]
+        public void ZoomedDeepFarFromNoughtTheViewerStillShowsWhatCadRenderDraws()
+        {
+            // Words, a solid, a circle and lines 40 units across, 10 000 000 units from a stray point at nought, at 20 pixels
+            // a unit.
+            const double x = 10000000.0;
+            const double y = 7000000.0;
+            CadDocument document = CadDocument.From(
+                TestDrawings.Drawing(
+                    null,
+                    null,
+                    TestDrawings.Entity("POINT", "0", 7, null, "10", 0.0, "20", 0.0),
+                    TestDrawings.Line(x, y, x + 40, y + 7),
+                    TestDrawings.Line(x - 500, y + 2.5, x + 500, y + 2.5),
+                    TestDrawings.Circle(x + 30, y + 20, 8, color: 2),
+                    TestDrawings.Text(x + 3, y + 24, 3, "Plan 0123"),
+                    TestDrawings.Entity(
+                        "SOLID",
+                        "0",
+                        3,
+                        null,
+                        "10",
+                        x + 5,
+                        "20",
+                        y + 10,
+                        "11",
+                        x + 12,
+                        "21",
+                        y + 10,
+                        "12",
+                        x + 5,
+                        "22",
+                        y + 16,
+                        "13",
+                        x + 12,
+                        "23",
+                        y + 16
+                    )
+                ),
+                "far.dxf"
+            );
+            var options = new CadRenderOptions
+            {
+                Width = 800,
+                Height = 600,
+                Box = new DisplayBox(x, y, x + 40, y + 30),
+                Background = Ground,
+                Layout = "Model",
+            };
+            CadRenderImage rendered = CadRender.Draw(document, options);
+            Picture skia = Picture.FromRgb(rendered.Width, rendered.Height, rendered.Rgb);
+            skia.Save("far-cadrender");
+            double[] m = CadRender.Transform(document, options);
+
+            Sta.Run(() =>
+            {
+                var viewer = new CadViewer { Drawing = document.GetDisplay(document.ModelSpace) };
+                viewer.Measure(new Size(800, 600));
+                viewer.Arrange(new Rect(0, 0, 800, 600));
+                Picture.Of(800, 600, viewer);
+                viewer.View.ZoomToHeight((400 - m[2]) / m[0], (300 - m[5]) / m[4], 600 / m[0]);
+                viewer.InvalidateVisual();
+                viewer.UpdateLayout();
+                Picture wpf = Picture.Of(800, 600, viewer);
+                wpf.Save("far-viewer");
+
+                Assert.InRange(Unmatched(skia, wpf), 0.0, 0.01);
+                Assert.InRange(Unmatched(wpf, skia), 0.0, 0.01);
+            });
+        }
+
         [Fact]
         public void TransparencyIsShownByNeitherOnTheScreen()
         {
@@ -266,6 +400,67 @@ namespace OpenCAD2D.Viewer.UnitTest
                 viewer.Measure(new Size(100, 100));
                 viewer.Arrange(new Rect(0, 0, 100, 100));
                 Assert.Equal(0x00FF00, Picture.Of(100, 100, viewer)[50, 50]);
+            });
+        }
+
+        // Sitka Small is a named instance of a variable font: AutoCAD 2021 sets it at an em of 1.494 heights, its
+        // "Hamburgefonts" 10 high 117.244 wide.
+        [Fact]
+        public void ANamedInstanceOfAVariableFontIsSetAtItsOwnCapitalHeight()
+        {
+            if (!ViewerFonts.HasFamily("Sitka Small"))
+            {
+                return;
+            }
+
+            double wpf = 10.0 * ViewerFonts.MeasureWidth("Sitka Small", false, false, "Hamburgefonts");
+            double skia =
+                10.0
+                * global::OpenCAD2D.Wpf.SkiaCanvasRenderer.MeasureWidth("Sitka Small", false, false, "Hamburgefonts");
+            Assert.InRange(wpf, 117.0, 117.5);
+            Assert.InRange(skia, 117.0, 117.5);
+        }
+
+        // AutoCAD 2021 draws a style in bold or italic of a file or family with no such face in that face made so.
+        [Theory]
+        [InlineData("calibril.ttf", true, false)]
+        [InlineData("lucon.ttf", false, true)]
+        [InlineData("impact.ttf", true, false)]
+        [InlineData("impact.ttf", false, true)]
+        [InlineData("Arial Black", false, true)]
+        public void ALookAFontHasNoFaceForIsMadeFromItsOwn(string name, bool bold, bool italic)
+        {
+            Sta.Run(() =>
+            {
+                DrawingGroup Letters(bool b, bool i)
+                {
+                    var group = new DrawingGroup();
+
+                    using (DrawingContext context = group.Open())
+                    {
+                        ViewerFonts.Face(name, b, i).Draw(context, "HHHH", Brushes.White);
+                    }
+
+                    return group;
+                }
+
+                int Lit(bool b, bool i) =>
+                    Picture
+                        .Of(600, 200, Letters(b, i), 1.0, 10, 150, Color.FromRgb(0x21, 0x28, 0x30))
+                        .Count(BesideCadRenderTests.Lit);
+
+                int plain = Lit(false, false);
+                int made = Lit(bold, italic);
+
+                // Bold is more ink; slanted letters stand on the same foot, their tops further right.
+                if (bold)
+                {
+                    Assert.True(made > 1.05 * plain, $"{plain} {made}");
+                }
+                else
+                {
+                    Assert.True(Letters(false, true).Bounds.Right > Letters(false, false).Bounds.Right + 10.0);
+                }
             });
         }
 

@@ -54,5 +54,53 @@ namespace OpenCAD2D.UnitTest
             Value(session, "(setvar \"TILEMODE\" 0)");
             Assert.Equal(expected, Value(session, "(layers \"" + mode + "\")"));
         }
+
+        // AutoCAD 2021: a command given (ssget "_A") takes what is in the current space only ("1 was not in current space.")
+        // and leaves the paper space viewport.
+        [Theory]
+        [InlineData(0, "_.ERASE")]
+        [InlineData(1, "_.ERASE")]
+        [InlineData(0, "_.MOVE")]
+        [InlineData(1, "_.MOVE")]
+        [InlineData(0, "_.COPY")]
+        [InlineData(1, "_.COPY")]
+        public void ACommandGivenEverythingLeavesTheOtherSpacesAlone(int paper, string command)
+        {
+            CadCommandSession session = Drawing();
+            Value(session, "(setvar \"TILEMODE\" 0)");
+            Value(session, "(command \"_.MVIEW\" \"0,0\" \"200,200\")");
+            Value(session, "(setvar \"TILEMODE\" " + (1 - paper) + ")");
+            Value(
+                session,
+                "(defun all ( / s i e r) (setq s (ssget \"_X\") i 0) (if s (repeat (sslength s) (setq e (entget (ssname s i)) r (cons (strcat (cdr (assoc 0 e)) \":\" (cdr (assoc 410 e)) \":\" (rtos (cadr (assoc 10 e)) 2 2) \",\" (rtos (caddr (assoc 10 e)) 2 2)) r) i (1+ i)))) r)"
+            );
+            string before = Value(session, "(all)");
+            string points = command == "_.ERASE" ? "" : " \"0,0\" \"0,50\"" + (command == "_.COPY" ? " \"\"" : "");
+
+            Value(session, "(command \"" + command + "\" (ssget \"_A\") \"\"" + points + ")");
+            string after = Value(session, "(all)");
+
+            string other = paper == 1 ? ":Model:" : ":Layout1:";
+            Assert.Equal(Of(before, other), Of(after, other));
+            Assert.NotEqual(before, after);
+
+            // The viewport of the sheet itself is left where it is.
+            Assert.Equal(1, Sheet(session));
+        }
+
+        private static string Of(string state, string space) =>
+            string.Join(
+                " ",
+                state
+                    .Split(new[] { '"' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Where(part => part.Contains(space))
+                    .OrderBy(part => part, StringComparer.Ordinal)
+            );
+
+        private static int Sheet(CadCommandSession session) =>
+            session
+                .Document.Spaces.First(space => !space.IsModel)
+                .Block.OfType<GeometryHelper.Dxf.DxfViewport>()
+                .Count(viewport => !viewport.IsErased && viewport.Number == 1);
     }
 }

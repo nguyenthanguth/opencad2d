@@ -54840,98 +54840,6 @@
         <member name="F:GeometryHelper.Dxf.DxfBlockScaling.Uniform">
             <summary>By the same scale along every axis, 1.</summary>
         </member>
-        <member name="T:GeometryHelper.Dxf.DxfBlockTable">
-            <summary>
-            The block table of a DXF file, as AutoCAD's <c>BlockTable</c>: model space, paper space and every block, each a
-            <see cref="T:GeometryHelper.Dxf.DxfBlockTableRecord"/>, in the order of the file, found by name and added to.
-            </summary>
-            <remarks>
-            <para>
-            <c>db.BlockTable.Add(new DxfBlockTableRecord { Name = "BOLT", Origin = new GeoPoint3(1, 2, 0) })</c> adds the block BOLT
-            drawn about (1, 2, 0), empty until entities are appended to it. In a file of R13 or later the table is its BLOCK_RECORD
-            table, each record with its BLOCK; in one of R12 it is the blocks of the BLOCKS section, model space and paper space
-            among them where the file has them as blocks and first where it does not.
-            </para>
-            <para>
-            A block named <c>*D</c>, <c>*U</c> or <c>*T</c> is added as AutoCAD's <c>BlockTable.Add</c> adds one so named: an anonymous block
-            (<see cref="P:GeometryHelper.Dxf.DxfBlockTableRecord.IsAnonymous"/>, flag 1 of its BLOCK's group 70), named by the table with the first
-            number from 1 up that no block of the drawing and no INSERT, dimension or table names. A drawing with no dimension
-            given <c>var picture = new DxfBlockTableRecord { Name = "*D" }</c> names it <c>*D1</c>, the next <c>*D2</c>; one whose
-            dimensions ezdxf drew as <c>*D1</c> to <c>*D11</c> names it <c>*D12</c>. Its lines and texts are appended to it as to
-            any block, and it is the <see cref="P:GeometryHelper.Dxf.DxfDimension.DimBlock"/> of a dimension made in code, so that the dimension is drawn
-            before AutoCAD draws it anew.
-            </para>
-            </remarks>
-        </member>
-        <member name="P:GeometryHelper.Dxf.DxfBlockTable.Item(System.String)">
-            <summary>
-            Gets the block of a name, letters of either case the same: <c>*Model_Space</c> is <see cref="P:GeometryHelper.Dxf.DxfDatabase.ModelSpace"/>.
-            </summary>
-            <param name="key">The name.</param>
-            <returns>The block.</returns>
-            <exception cref="T:System.ArgumentNullException">Thrown when the name is null.</exception>
-            <exception cref="T:System.Collections.Generic.KeyNotFoundException">Thrown when the table has no block of the name.</exception>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTable.GetEnumerator">
-            <summary>Gets an enumerator over the blocks, in the order of the file, those added after them.</summary>
-            <returns>The enumerator.</returns>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Find(System.String)">
-            <summary>The block of a name; model and paper space by AutoCAD's names whatever the file calls them.</summary>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Named">
-            <summary>The first block of each name in the order of the table, as the table's own <c>Find</c> finds one by reading them in turn.</summary>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTable.ByHandle(System.String)">
-            <summary>
-            The block whose record has a handle, the first of the table where two have it; null where none has. The blocks are
-            read by handle once, as by name, so that the dynamic block each of 4 000 INSERTs copied one by one stands for is found
-            without reading every record of the table each time.
-            </summary>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTable.IndexHandle(System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfBlockTableRecord},System.Collections.Generic.HashSet{System.String},GeometryHelper.Dxf.DxfBlockTableRecord)">
-            <summary>Takes a block last in the order of the table into the blocks by handle, where none before it has its handle.</summary>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Index(System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfBlockTableRecord},System.Collections.Generic.HashSet{System.String},GeometryHelper.Dxf.DxfBlockTableRecord)">
-            <summary>Takes a block last in the order of the table into the blocks by name, where none before it has its name; its name among those of more than one where one has.</summary>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTable.IsAnonymousName(System.String)">
-            <summary>Whether a name is <c>*U</c>, <c>*D</c> or <c>*T</c>, letters of either case, which AutoCAD takes for an anonymous block it names itself.</summary>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Load">
-            <summary>Reads the table as the drawing is opened, so that model space and paper space stand for their records from the first.</summary>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Adopted(GeometryHelper.Dxf.DxfFileBlock,GeometryHelper.Dxf.DxfItem)">
-            <summary>A block the file added itself, as one copied with an entity of another drawing, of the table from then on.</summary>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTable.HandlesChanged">
-            <summary>The blocks by handle forgotten, to be made again when next looked up, once an audit has given records other handles.</summary>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Forget(GeometryHelper.Dxf.DxfBlockTableRecord)">
-            <summary>A block erased, no longer of the table.</summary>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Renamed">
-            <summary>A block renamed: the blocks by name are made again when next looked up.</summary>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTable.AddAnonymous(GeometryHelper.Dxf.DxfBlockTableRecord)">
-            <summary>Adds a block made in code under a name AutoCAD gives itself, as <c>*U4</c>, which <see cref="M:GeometryHelper.Dxf.DxfSymbolTable.Add(GeometryHelper.Dxf.DxfSymbolTableRecord)"/> refuses.</summary>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTable.FreeAnonymousName(System.String)">
-            <summary>
-            The first name of a letter of AutoCAD's anonymous blocks and a number, from 1 up, the table has no block of and no
-            INSERT of the drawing gives: <c>*U1</c>, <c>*U2</c> and on. An INSERT of *U1, a block the drawing has not, would place
-            a new *U1, which may insert that INSERT's block. It is sought from the number last found while no block has been
-            erased or renamed since: a table with *D1 to *D16 000 and 1 000 blocks added is not read 16 million times, and a
-            number a block erased gives back is the first again. A smaller number only an INSERT or a dimension named is looked
-            at each time, as erasing that INSERT gives it back too.
-            </summary>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Read">
-            <summary>
-            The blocks, read once: the BLOCK_RECORDs in their order, each with its block of the BLOCKS section, then the blocks
-            no BLOCK_RECORD names; model space and paper space first where neither names them.
-            </summary>
-        </member>
         <member name="T:GeometryHelper.Dxf.DxfBlockTableRecord">
             <summary>
             A block of a DXF file, as AutoCAD's <c>BlockTableRecord</c>: model space, paper space or a block; its name, its
@@ -54951,6 +54859,138 @@
             on the way are not reached, and nothing throws, so a loop may erase or append as it goes.
             </para>
             </remarks>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddMoveAction(GeometryHelper.Dxf.IDxfBlockParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.IDxfBlockParameter},System.Double,System.Double)">
+            <summary>
+            Gives the block a move action that carries parameters with its entities, as a selection set of AutoCAD's Block
+            Editor that holds them does: the parameters and their grips go with the entities, so that an action following a
+            parameter carried works from where the move took it, and its grip stands there.
+            </summary>
+            <param name="parameter">The linear, point, XY or polar parameter of this block the action follows.</param>
+            <param name="entities">The entities of the block to move; may be empty where a parameter is carried.</param>
+            <param name="carried">The linear, flip, rotation and point parameters of this block to carry, other than
+            <paramref name="parameter"/>. A rotation parameter is one with no action; a point parameter is one with no action, or
+            with moves of entities moved here; a linear parameter a scale follows is one whose scale works on entities moved here
+            alone, and is added after the move.</param>
+            <param name="distanceMultiplier">What the change of the parameter's point is multiplied by, as
+            <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddMoveAction(GeometryHelper.Dxf.DxfBlockLinearParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Double,System.Double)"/> says.</param>
+            <param name="angleOffset">The angle the move is turned by, counter-clockwise in radians.</param>
+            <remarks>
+            A level mark: a Stem length from (0, 0) to (0, 10) whose move takes the line at its top, from (0, 10) to (30, 10),
+            and carries the Line length that stretches that line. Stem length set to 25 puts the line at y = 25 and the grip of
+            Line length on its end at (30, 25); not carried, the grip would stay at (30, 10).
+            </remarks>
+            <exception cref="T:System.ArgumentNullException">Thrown when an argument or one of its items is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddMoveAction(GeometryHelper.Dxf.DxfBlockLinearParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/>
+            says, when <paramref name="parameter"/> is not one a move follows, when a parameter carried is of another block or is
+            the move's own, and when neither an entity nor a parameter is given. Nothing is written then.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddMoveAction(GeometryHelper.Dxf.DxfBlockLinearParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/>
+            says, and, naming the parameter, when a block that carried it so would be one whose INSERTs the library does not set:
+            an XY or a polar parameter, a parameter whose Chain actions is on, a flip parameter carried by a move a flip holds, a
+            rotation parameter with an action, a point parameter with an action of its own that does not move with the move, or a
+            linear parameter with a scale that works on an entity the move leaves or was added before the move: AutoCAD 2021
+            scaled such an entity about where the point stood when the value was set. Nothing is written then.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddStretchAction(GeometryHelper.Dxf.IDxfBlockParameter,GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.IDxfBlockParameter},System.Double,System.Double)">
+            <summary>
+            Gives the block a stretch action that carries what its frame holds of parameters, as a crossing window of AutoCAD's
+            Block Editor does: a parameter with both its points in the frame goes with them whole, a linear parameter with one
+            point in it is made longer or shorter by that point.
+            </summary>
+            <param name="parameter">The linear, XY or polar parameter of this block the action follows.</param>
+            <param name="frameCorner">A corner of the stretch frame, a rectangle along the block's x and y.</param>
+            <param name="oppositeCorner">The corner across from it.</param>
+            <param name="entities">The entities of the block to stretch, as
+            <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddStretchAction(GeometryHelper.Dxf.DxfBlockLinearParameter,GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/> takes them; may
+            be empty where a parameter is carried.</param>
+            <param name="carried">The linear, flip and point parameters of this block whose points inside the frame the action
+            moves. A flip parameter has both its points in the frame; a point parameter, and a linear parameter with one point in
+            it, have no actions of their own.</param>
+            <param name="distanceMultiplier">What the change of the parameter's point is multiplied by.</param>
+            <param name="angleOffset">The angle the move is turned by, counter-clockwise in radians.</param>
+            <remarks>
+            A panel whose Width stretches its right half takes a Height measured up its right edge, with both its points in the
+            frame: Width set from 100 to 150, the Height and its grips stand at x = 150.
+            </remarks>
+            <exception cref="T:System.ArgumentNullException">Thrown when an argument or one of its items is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown as
+            <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddStretchAction(GeometryHelper.Dxf.DxfBlockLinearParameter,GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/> says, when
+            <paramref name="parameter"/> is not one a stretch follows, when a parameter carried is of another block, is the
+            stretch's own or has no point in the frame. Nothing is written then.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown as
+            <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddStretchAction(GeometryHelper.Dxf.DxfBlockLinearParameter,GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/> says, and,
+            naming the parameter, when a block that carried it so would be one whose INSERTs the library does not set. Nothing is
+            written then.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddRotateAction(GeometryHelper.Dxf.DxfBlockRotationParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.IDxfBlockParameter})">
+            <summary>
+            Gives the block a rotate action that turns parameters with its entities, as a selection set of AutoCAD's Block Editor
+            that holds them does: an action following a parameter carried works first, and what it made is turned.
+            </summary>
+            <param name="parameter">The rotation parameter of this block the action follows.</param>
+            <param name="entities">The entities of the block to turn, those the actions of a parameter carried work on among
+            them; may be empty where a parameter is carried.</param>
+            <param name="carried">The linear and point parameters of this block to turn.</param>
+            <exception cref="T:System.ArgumentNullException">Thrown when an argument or one of its items is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddRotateAction(GeometryHelper.Dxf.DxfBlockRotationParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/>
+            says, and when a parameter carried is of another block. Nothing is written then.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown as
+            <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddRotateAction(GeometryHelper.Dxf.DxfBlockRotationParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/> says, and, naming the parameter, when
+            it is not of those kinds, has Chain actions on, or an action of its own works on an entity that is not turned here.
+            Nothing is written then.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddScaleAction(GeometryHelper.Dxf.DxfBlockLinearParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.IDxfBlockParameter})">
+            <summary>
+            Gives the block a scale action that takes parameters along, as a selection set of AutoCAD's Block Editor that holds
+            them does: a point parameter carried is scaled about the base point, a rotation parameter's grip with it, its angle
+            kept.
+            </summary>
+            <param name="parameter">The linear parameter of this block the action follows.</param>
+            <param name="entities">The entities of the block to scale; may be empty where a parameter is carried.</param>
+            <param name="carried">The point and rotation parameters of this block to take along. A rotation parameter is one with
+            no action; the entities of a point parameter's actions are scaled too.</param>
+            <exception cref="T:System.ArgumentNullException">Thrown when an argument or one of its items is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddScaleAction(GeometryHelper.Dxf.DxfBlockLinearParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/>
+            says, and when a parameter carried is of another block. Nothing is written then.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown as
+            <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddScaleAction(GeometryHelper.Dxf.DxfBlockLinearParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/> says, and, naming the parameter, when it
+            is not of those kinds. Nothing is written then.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddFlipAction(GeometryHelper.Dxf.DxfBlockFlipParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.IDxfBlockParameter})">
+            <summary>
+            Gives the block a flip action that mirrors parameters with its entities, as a selection set of AutoCAD's Block Editor
+            that holds them does. A parameter whose actions work on flipped entities alone is carried without being given, as
+            <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddFlipAction(GeometryHelper.Dxf.DxfBlockFlipParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/> says; this takes one that has no action,
+            so that its grips are mirrored too.
+            </summary>
+            <param name="parameter">The flip parameter of this block the action follows.</param>
+            <param name="entities">The entities of the block to flip; may be empty where a parameter is carried.</param>
+            <param name="carried">The parameters of this block to mirror.</param>
+            <exception cref="T:System.ArgumentNullException">Thrown when an argument or one of its items is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddFlipAction(GeometryHelper.Dxf.DxfBlockFlipParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/>
+            says, and when a parameter carried is of another block or is the flip's own. Nothing is written then.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown as
+            <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddFlipAction(GeometryHelper.Dxf.DxfBlockFlipParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/> says, and, naming the parameter, when its
+            Chain actions is on or an action of its own works on an entity that is not flipped here. Nothing is written then.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Followed(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.String,GeometryHelper.Geometry.GeoPoint3,System.Boolean)">
+            <summary>The node, the label and the point of a parameter of this block an action is to follow.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.TakenOf(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.IDxfBlockParameter})">
+            <summary>The parameters an action is to carry, each once, with the points a stretch may take.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockTableRecord._carriedHere">
+            <summary>
+            The node ids of the parameters the overloads that carry took along through this object. A block read from a file,
+            which AutoCAD made, is left to the reader as before; null where none was carried here.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Carriable(GeometryHelper.Dxf.DxfDynamicBlockWriter.Acting)">
+            <summary>
+            Refuses a parameter carried, or an action on a parameter carried, that would make a block whose INSERTs the library
+            does not set (see the reader of the blocks, which refuses the same).
+            </summary>
+            <param name="added">The action about to be written.</param>
         </member>
         <member name="F:GeometryHelper.Dxf.DxfBlockTableRecord.ModelSpace">
             <summary>The name AutoCAD gives the block of model space, as AutoCAD's <c>BlockTableRecord.ModelSpace</c>.</summary>
@@ -55695,7 +55735,7 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Polygon(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2})">
             <summary>The crossing polygon of a stretch frame, of three finite points at least, which does not cross or touch itself.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Stretch(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.String,GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Double,System.Double,GeometryHelper.Geometry.GeoPolygon2)">
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Stretch(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.String,GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Double,System.Double,GeometryHelper.Geometry.GeoPolygon2,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockWriter.Taken})">
             <summary>Writes a stretch action of a parameter of a block, by its node, once the frame and the entities are checked.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Flat(GeometryHelper.Geometry.GeoVector3)">
@@ -56654,6 +56694,9 @@
             another action works on or one the flip would turn over, an entity a polar stretch works on, or an entity of another
             flip whose line is neither this one's nor at a right angle to it. Nothing is written then.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Flip(GeometryHelper.Dxf.DxfBlockFlipParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockWriter.Taken})">
+            <summary>Writes a flip action once what it flips and carries is checked.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddArrayAction(GeometryHelper.Dxf.DxfBlockLinearParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Double)">
             <summary>
             Gives the block an array action tied to a linear parameter of it, AutoCAD's Array action as its Block Editor makes
@@ -56738,7 +56781,7 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Placed(GeometryHelper.Geometry.GeoPoint3,System.String)">
             <summary>Refuses a point not of finite numbers.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Acted(GeometryHelper.Dxf.DxfBlockTableRecord,System.String,System.Int32,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.String,System.Double)">
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Acted(GeometryHelper.Dxf.DxfBlockTableRecord,System.String,System.Int32,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.String,System.Double,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockWriter.Taken})">
             <summary>
             The entities an action works on, each once in the order given, once the parameter is found of this block and the block
             able to be dynamic: each of this block, not erased, nor of a type kept as it is, and an attribute definition only one
@@ -56753,7 +56796,7 @@
             of the library's move, scale and rotate where it was, and the ATTRIB of one a stretch moved (check D30).
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Unturned(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Unturned(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Boolean,System.Int32,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockWriter.Taken})">
             <summary>
             Refuses an entity that a rotate or a scale of the block works on and a stretch or a move holds too, either way round:
             AutoCAD 2021 worked such an entity out from where its last set left it, stretching a shaft turned a quarter turn
@@ -57178,6 +57221,98 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddTo(GeometryHelper.Dxf.DxfFile)">
             <summary>Writes the block made in code into a file, and stands for its records from then on.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfBlockTable">
+            <summary>
+            The block table of a DXF file, as AutoCAD's <c>BlockTable</c>: model space, paper space and every block, each a
+            <see cref="T:GeometryHelper.Dxf.DxfBlockTableRecord"/>, in the order of the file, found by name and added to.
+            </summary>
+            <remarks>
+            <para>
+            <c>db.BlockTable.Add(new DxfBlockTableRecord { Name = "BOLT", Origin = new GeoPoint3(1, 2, 0) })</c> adds the block BOLT
+            drawn about (1, 2, 0), empty until entities are appended to it. In a file of R13 or later the table is its BLOCK_RECORD
+            table, each record with its BLOCK; in one of R12 it is the blocks of the BLOCKS section, model space and paper space
+            among them where the file has them as blocks and first where it does not.
+            </para>
+            <para>
+            A block named <c>*D</c>, <c>*U</c> or <c>*T</c> is added as AutoCAD's <c>BlockTable.Add</c> adds one so named: an anonymous block
+            (<see cref="P:GeometryHelper.Dxf.DxfBlockTableRecord.IsAnonymous"/>, flag 1 of its BLOCK's group 70), named by the table with the first
+            number from 1 up that no block of the drawing and no INSERT, dimension or table names. A drawing with no dimension
+            given <c>var picture = new DxfBlockTableRecord { Name = "*D" }</c> names it <c>*D1</c>, the next <c>*D2</c>; one whose
+            dimensions ezdxf drew as <c>*D1</c> to <c>*D11</c> names it <c>*D12</c>. Its lines and texts are appended to it as to
+            any block, and it is the <see cref="P:GeometryHelper.Dxf.DxfDimension.DimBlock"/> of a dimension made in code, so that the dimension is drawn
+            before AutoCAD draws it anew.
+            </para>
+            </remarks>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockTable.Item(System.String)">
+            <summary>
+            Gets the block of a name, letters of either case the same: <c>*Model_Space</c> is <see cref="P:GeometryHelper.Dxf.DxfDatabase.ModelSpace"/>.
+            </summary>
+            <param name="key">The name.</param>
+            <returns>The block.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the name is null.</exception>
+            <exception cref="T:System.Collections.Generic.KeyNotFoundException">Thrown when the table has no block of the name.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTable.GetEnumerator">
+            <summary>Gets an enumerator over the blocks, in the order of the file, those added after them.</summary>
+            <returns>The enumerator.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Find(System.String)">
+            <summary>The block of a name; model and paper space by AutoCAD's names whatever the file calls them.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Named">
+            <summary>The first block of each name in the order of the table, as the table's own <c>Find</c> finds one by reading them in turn.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTable.ByHandle(System.String)">
+            <summary>
+            The block whose record has a handle, the first of the table where two have it; null where none has. The blocks are
+            read by handle once, as by name, so that the dynamic block each of 4 000 INSERTs copied one by one stands for is found
+            without reading every record of the table each time.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTable.IndexHandle(System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfBlockTableRecord},System.Collections.Generic.HashSet{System.String},GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>Takes a block last in the order of the table into the blocks by handle, where none before it has its handle.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Index(System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfBlockTableRecord},System.Collections.Generic.HashSet{System.String},GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>Takes a block last in the order of the table into the blocks by name, where none before it has its name; its name among those of more than one where one has.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTable.IsAnonymousName(System.String)">
+            <summary>Whether a name is <c>*U</c>, <c>*D</c> or <c>*T</c>, letters of either case, which AutoCAD takes for an anonymous block it names itself.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Load">
+            <summary>Reads the table as the drawing is opened, so that model space and paper space stand for their records from the first.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Adopted(GeometryHelper.Dxf.DxfFileBlock,GeometryHelper.Dxf.DxfItem)">
+            <summary>A block the file added itself, as one copied with an entity of another drawing, of the table from then on.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTable.HandlesChanged">
+            <summary>The blocks by handle forgotten, to be made again when next looked up, once an audit has given records other handles.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Forget(GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>A block erased, no longer of the table.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Renamed">
+            <summary>A block renamed: the blocks by name are made again when next looked up.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTable.AddAnonymous(GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>Adds a block made in code under a name AutoCAD gives itself, as <c>*U4</c>, which <see cref="M:GeometryHelper.Dxf.DxfSymbolTable.Add(GeometryHelper.Dxf.DxfSymbolTableRecord)"/> refuses.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTable.FreeAnonymousName(System.String)">
+            <summary>
+            The first name of a letter of AutoCAD's anonymous blocks and a number, from 1 up, the table has no block of and no
+            INSERT of the drawing gives: <c>*U1</c>, <c>*U2</c> and on. An INSERT of *U1, a block the drawing has not, would place
+            a new *U1, which may insert that INSERT's block. It is sought from the number last found while no block has been
+            erased or renamed since: a table with *D1 to *D16 000 and 1 000 blocks added is not read 16 million times, and a
+            number a block erased gives back is the first again. A smaller number only an INSERT or a dimension named is looked
+            at each time, as erasing that INSERT gives it back too.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Read">
+            <summary>
+            The blocks, read once: the BLOCK_RECORDs in their order, each with its block of the BLOCKS section, then the blocks
+            no BLOCK_RECORD names; model space and paper space first where neither names them.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.Enumerables.AsEnumerable``1(``0[])">
             <summary>An enumerator over a list taken as it stands.</summary>
@@ -70945,6 +71080,18 @@
         <member name="F:GeometryHelper.Dxf.DxfXrefStatus.Unresolved">
             <summary>The external reference is not resolved, as one attached and not yet opened by AutoCAD.</summary>
         </member>
+        <member name="T:GeometryHelper.Dxf.IDxfBlockParameter">
+            <summary>
+            A parameter of a dynamic block that an action may follow or carry: a <see cref="T:GeometryHelper.Dxf.DxfBlockLinearParameter"/>, a
+            <see cref="T:GeometryHelper.Dxf.DxfBlockPointParameter"/>, a <see cref="T:GeometryHelper.Dxf.DxfBlockXYParameter"/>, a <see cref="T:GeometryHelper.Dxf.DxfBlockPolarParameter"/>, a
+            <see cref="T:GeometryHelper.Dxf.DxfBlockRotationParameter"/> or a <see cref="T:GeometryHelper.Dxf.DxfBlockFlipParameter"/>. An action that carries a parameter
+            takes it along with its entities, as a selection set of AutoCAD's Block Editor that holds it does
+            (<see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AddMoveAction(GeometryHelper.Dxf.IDxfBlockParameter,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.IDxfBlockParameter},System.Double,System.Double)"/>).
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.IDxfBlockParameter.Handle">
+            <summary>Gets the handle of the parameter's object in the OBJECTS section.</summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfBinary">
             <summary>
             Binary data as DXF writes it: groups 310 to 319 of hexadecimal, two letters a byte, up to 127 bytes a line as AutoCAD
@@ -73604,6 +73751,27 @@
             change, the line moved while flipped, or the library does not say where the ATTRIB stands.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.ReadsBack(GeometryHelper.Dxf.DxfAttributeReference,GeometryHelper.Dxf.DxfAttributeDefinition,GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            Whether an ATTRIB reads against the way its INSERT carries the baseline of its definition, as AutoCAD 2021 makes
+            one of an INSERT scaled by (1, -1): a flip keeps it readable about its own words, not the definition's.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.MovedBy(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction},System.Collections.Generic.Dictionary{System.String,System.Double[]})">
+            <summary>The move of the block's moves and stretches of an attribute definition at the values given.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.MovedThenFlipped(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction},System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction},System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfAttributeDefinition)">
+            <summary>
+            Where the values given put an attribute definition its moves and stretches take and its flips then mirror, each
+            keeping the words readable where the moves put them, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Act(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfEntity})"/> works the anonymous block.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnMovedFlip(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction},GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfAttributeReference,GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            What a flip turned on or off and the moves before it give an ATTRIB of an INSERT by its own words: moved as the
+            moves take the words, flipped or unflipped where it then stands, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnFlip(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfAttributeReference,GeometryHelper.Geometry.GeoTransform3)"/> does.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Holds(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,System.String)">
             <summary>Whether an action works on an entity of the block: among its entities, or, of a stretch, among those it holds.</summary>
         </member>
@@ -73827,6 +73995,9 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Flipped(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction,System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfAttributeDefinition)">
             <summary>How far a flip at the values given moves an attribute definition of the block, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Readable(GeometryHelper.Dxf.DxfAttributeDefinition,GeometryHelper.Geometry.GeoTransform3)"/> moves it; nought where it is not flipped.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Unmeasured(GeometryHelper.Dxf.DxfAttributeDefinition)">
+            <summary>Why a flip does not work out the words of an attribute definition they cannot be measured of.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Readable(GeometryHelper.Dxf.DxfAttributeDefinition,GeometryHelper.Geometry.GeoTransform3)">
             <summary>
             The move a flip gives an attribute definition, which AutoCAD 2021 keeps readable, the box of its words mirrored
@@ -73999,7 +74170,7 @@
             values do not tell.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.KeepsPivots(System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String)">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.KeepsPivots(System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfBlockTableRecord)">
             <summary>
             Refuses values that leave a rotate or a scale off the block's own while the point it works about is itself
             taken along by another turn, or by a move of a point the turn takes along from elsewhere: AutoCAD 2021 turned
@@ -74927,6 +75098,15 @@
             list yet, with the edges to the actions, and takes off those it holds no more.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.WriteHead(GeometryHelper.Dxf.DxfItem,System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Int32,System.Int32,System.Collections.Generic.List{System.String},System.Collections.Generic.List{System.String})">
+            <summary>Writes the head of an action's record anew: the node ids it carries (91) and what it works on (330).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Take(GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfBlockTableRecord,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockWriter.Taken})">
+            <summary>
+            Gives an action just written the parameters carried, as AutoCAD's Block Editor writes a selection that holds them:
+            their node ids (91, counted by 70), and among what it works on (330) each one's object and grips.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Uncarry(System.Collections.Generic.List{System.Int32},System.Collections.Generic.List{System.String})">
             <summary>Takes the nodes about to be removed, by their ids and handles, off what each action left holds.</summary>
         </member>
@@ -75019,35 +75199,35 @@
             named there too, and turned it alone named among the 331s only (plugin D25).
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddStretch(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.String,System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.DxfEntity,System.Collections.Generic.List{System.Int32}}},System.Double,System.Double)">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddStretch(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.String,System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.DxfEntity,System.Collections.Generic.List{System.Int32}}},System.Double,System.Double,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockWriter.Taken})">
             <summary>
             Writes a stretch action driven by the end point of a linear or an XY parameter (EndXDelta, EndYDelta): its frame of
             two corners, each entity with the indices of its points inside the frame, its distance multiplier and angle offset;
             one node, and the edge from the parameter.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddMove(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.String,System.String,System.String,GeometryHelper.Geometry.GeoPoint3,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.Double,System.Double)">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddMove(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32,System.String,System.String,System.String,GeometryHelper.Geometry.GeoPoint3,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.Double,System.Double,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockWriter.Taken})">
             <summary>
             Writes a move action driven by a parameter's connections (EndXDelta and EndYDelta of a linear or an XY parameter,
             XDelta and YDelta of a point parameter), as AutoCAD saved the move of ACadSharp's point sample: the entities it
             moves, its distance multiplier and angle offset; one node, and the edge from the parameter.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddScale(GeometryHelper.Dxf.DxfBlockLinearParameter,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity})">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddScale(GeometryHelper.Dxf.DxfBlockLinearParameter,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockWriter.Taken})">
             <summary>
             Writes a scale action of a linear parameter, as AutoCAD saved the scale of ACadSharp's linear sample: its base the
             parameter's base point (dependent, of no offset), its connections Scale, XScale and YScale; one node, and the edge
             from the parameter (of five connections).
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddRotate(GeometryHelper.Dxf.DxfBlockRotationParameter,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity})">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddRotate(GeometryHelper.Dxf.DxfBlockRotationParameter,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockWriter.Taken})">
             <summary>
             Writes a rotate action of a rotation parameter, as AutoCAD saved the rotate of ACadSharp's rotation sample: its base
             the parameter's base point (dependent, of no offset), its connection AngleDelta; one node, and the edge from the
             parameter (of three connections).
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddFlipAction(GeometryHelper.Dxf.DxfBlockFlipParameter,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity})">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.AddFlipAction(GeometryHelper.Dxf.DxfBlockFlipParameter,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockWriter.Taken})">
             <summary>
             Writes a flip action of a flip parameter, as AutoCAD saved the flip of ACadSharp's sample: its connections Flip,
             UpdatedFlip, UpdatedBase and UpdatedEnd; one node, and the edge from the parameter (of four connections).
@@ -75169,6 +75349,30 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockWriter.Acting.Single">
             <summary>Of a stretch, the handles of the entities it holds by one point (an arc by one end).</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockWriter.Acting.Carried">
+            <summary>The parameters it carries: of a stretch those it holds points of (95), else the node ids of its head (91).</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfDynamicBlockWriter.Taken">
+            <summary>A parameter an action carries with its entities.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockWriter.Taken.Node">
+            <summary>The node id of the parameter.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockWriter.Taken.Label">
+            <summary>Its label.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockWriter.Taken.At">
+            <summary>Its points in the block's coordinates, of a parameter about to be carried.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockWriter.Taken.Points">
+            <summary>Of a stretch, the numbers of its points inside the frame: 0 the base point or the position, 1 the end.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockWriter.Taken.Takes">
+            <summary>Whether a grip at a point goes with the action: every grip of a move, those inside a stretch's frame.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Types(GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>The type of each node of the block's graph, by its id.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.HeldByAFlip(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32)">
             <summary>Whether a flip action of the block lists the node of that id among what it holds (91).</summary>
@@ -86617,12 +86821,12 @@
             <exception cref="T:System.ArgumentException">Thrown when the transformation flattens the text.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the attribute is erased.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfAttributeReference.PlaceBy(GeometryHelper.Geometry.GeoTransform3)">
+        <member name="M:GeometryHelper.Dxf.DxfAttributeReference.PlaceBy(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase)">
             <summary>
             Places the attribute, filled and still where the block has it, by the block's transformation. A mirror places it not as
             <see cref="M:GeometryHelper.Dxf.DxfEntity.TransformBy(GeometryHelper.Geometry.GeoTransform3)"/> does but as AutoCAD 2021's <c>SetAttributeFromBlock</c> did in the
             drawing's plane: its points mirrored, its justification kept, its words turned to read from the left or upwards from
-            the top down (an angle of 90 up to 270 degrees turned by 180), and top and bottom changed where that leaves the
+            the top down (an angle of 90 up to 270 degrees turned by 180), its normal carried as a direction, and top and bottom changed where that leaves the
             letters' upright the other way. An aligned or fitted one goes from its first point to its second, whichever way that
             reads. One of several lines is mirrored as TransformBy mirrors it.
             </summary>
@@ -89670,6 +89874,9 @@
             and a fitted one (5) the width factor, its two points apart over the box's right gives the one it has.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBText.MeasureIn(GeometryHelper.Dxf.DxfDatabase)">
+            <summary><see cref="M:GeometryHelper.Dxf.DxfDBText.Realign(System.Boolean)"/> for a text in no file, measured in the fonts and the style of a drawing.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.RealignWherePointsMeet">
             <summary>
             <see cref="M:GeometryHelper.Dxf.DxfDBText.Realign(System.Boolean)"/> for a justified text whose first point is its second, as a DXF of R12 may give it; one aligned
@@ -89693,6 +89900,9 @@
             not square to the baseline of text written backwards, upside down, of several lines or in a vertical style, and of
             one whose mirrored baseline is upright though its own is not, where AutoCAD's choice rests on the last bit.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBText.Baseline">
+            <summary>The way the baseline runs, in world coordinates, of length 1.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.TurnedReadable(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoVector3,System.Boolean)">
             <summary><see cref="M:GeometryHelper.Dxf.DxfDBText.Readable(GeometryHelper.Geometry.GeoTransform3)"/> across a line not square to the baseline: the reflection of <see cref="M:GeometryHelper.Dxf.DxfDBText.Flip(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Double,System.Double,System.Int32,System.Int32,System.Nullable{GeometryHelper.Geometry.GeoPoint3}@)"/>, mirrored after.</summary>

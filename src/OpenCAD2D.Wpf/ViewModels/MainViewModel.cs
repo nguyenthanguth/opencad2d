@@ -145,13 +145,12 @@ namespace OpenCAD2D.Wpf
             ConnectHelpSite();
             Snap = new ObjectSnap(Tolerance.Default)
             {
-                Modes = CadSnapModes.All & ~CadSnapModes.Nearest,
+                Modes = GlobalSettings.NewProfileSnaps,
                 GridX = 10.0,
                 GridY = 10.0,
                 PolarAngle = Math.PI / 2.0,
             };
-            // As AutoCAD 2021 starts: SNAPMODE 0 and ORTHOMODE 0, AUTOSNAP 63 (POLAR and OTRACK on), OSNAP on (OSMODE 439 here, the
-            // snaps the presenter ticks: AutoCAD's own is 4133). Ordered as AutoCAD 2021's tray Customization list (D-D11):
+            // As AutoCAD 2021 starts: SNAPMODE 0 and ORTHOMODE 0, AUTOSNAP 63 (POLAR and OTRACK on), OSNAP on (OSMODE 4133). Ordered as AutoCAD 2021's tray Customization list (D-D11):
             // GRID, SNAP, DYN, ORTHO, POLAR, ISODRAFT, OTRACK, OSNAP, LWT, and hidden-by-default SC and QP.
             DynamicInput = new StatusToggleViewModel("DYN", _settings.DynamicInput);
             DynamicInput.PropertyChanged += OnDynamicInputChanged;
@@ -2808,6 +2807,7 @@ namespace OpenCAD2D.Wpf
             AddWindowCommands(registry);
             AddWindowVariables(registry, file);
             AddWorkspaceVariables(registry);
+            AddFontVariables(registry);
             AddPythonCommands(registry);
             AttachPlugins(registry);
 
@@ -4201,11 +4201,34 @@ namespace OpenCAD2D.Wpf
             var handles = _current
                 .Document.Selection.Handles.Where(h => _current.Document.FindEntity(h) != null)
                 .ToList();
-            handles.Sort(StringComparer.OrdinalIgnoreCase);
+            // PROPOBJLIMIT, Options' Object limit for Properties palette.
+            int limit = _settings.SavedWhole("PROPOBJLIMIT", 25000);
+            bool over = limit > 0 && handles.Count > limit;
+
+            // Over the limit the handles are neither sorted nor joined, 60 ms for 100,000, unless the Image or the PDF
+            // Underlay tab may show for them, which keeps them in order.
+            if (
+                !over
+                || _current.Document.FindEntity(handles[0]) is DxfRasterImage
+                || _current.Document.FindEntity(handles[0]) is DxfPdfUnderlay
+            )
+            {
+                handles.Sort(StringComparer.OrdinalIgnoreCase);
+            }
+
             SyncArrayTab(handles);
             SyncHatchTab();
             SyncImageTab(handles);
             SyncPdfTab(handles);
+
+            // A selection of more objects than the limit shows its count and no properties, as AutoCAD's does, and no row to
+            // set the defaults of new objects through; the objects are not looked over.
+            if (over)
+            {
+                _kindSelection = null;
+                ShowOverLimit(handles.Count, limit);
+                return;
+            }
 
             // The selection box lists the kinds of object selected; with one chosen, its objects alone are shown and edited, the
             // drawing's selection staying whole. Another selection returns the box to All; so does a kind no longer selected.
@@ -4215,16 +4238,6 @@ namespace OpenCAD2D.Wpf
             {
                 _kindSelection = selection;
                 _kindName = null;
-            }
-
-            // PROPOBJLIMIT, Options' Object limit for Properties palette: a selection of more objects shows its count and no
-            // properties, as AutoCAD's does, and no row to set the defaults of new objects through; the objects are not looked over.
-            int limit = _settings.SavedWhole("PROPOBJLIMIT", 25000);
-
-            if (limit > 0 && handles.Count > limit)
-            {
-                ShowOverLimit(handles.Count, limit);
-                return;
             }
 
             IReadOnlyList<CadSelectionKind> kinds = CadProperties.Kinds(_current.Document, handles);

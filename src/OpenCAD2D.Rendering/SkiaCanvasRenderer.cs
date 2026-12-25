@@ -6247,6 +6247,22 @@ namespace OpenCAD2D.Wpf
                 return em;
             }
 
+            // A variable font's tables hold its default shape: the A of a named instance of it (Sitka Small, of
+            // SitkaVF.ttf) is read from the outline drawn.
+            if (TableNumber(face, "fvar", 0, 2) != null)
+            {
+                using (var font = new SKFont(face, units) { Hinting = SKFontHinting.None, LinearMetrics = true })
+                using (SKPath outline = font.GetGlyphPath((ushort)glyph))
+                {
+                    if (outline != null && outline.TightBounds.Top < 0f)
+                    {
+                        em.Value = units / -(double)outline.TightBounds.Top;
+                    }
+                }
+
+                return em;
+            }
+
             int width = longOffsets == 0 ? 2 : 4;
 
             if (

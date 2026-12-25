@@ -693,7 +693,10 @@ namespace OpenCAD2D
                 "Plot style of " + layerName,
                 layer.PlotStyleName,
                 set
-            );
+            )
+            {
+                IsLayerLook = true,
+            };
             return document.ApplyEdit("LAYER", new[] { record }, s =>
                 s.Database.LayerTable[layerName].PlotStyleName = set
             );
@@ -733,7 +736,10 @@ namespace OpenCAD2D
                 "Plot " + layerName,
                 layer.IsPlottable ? "Yes" : "No",
                 plotted ? "Yes" : "No"
-            );
+            )
+            {
+                IsLayerLook = true,
+            };
             return document.ApplyEdit("LAYER", new[] { record }, s =>
                 Write(s.Database.LayerTable[layerName], CadXrefLayers.Plot, l => l.IsPlottable = plotted)
             );
@@ -767,7 +773,10 @@ namespace OpenCAD2D
                 "Description of " + layerName,
                 layer.Description,
                 text
-            );
+            )
+            {
+                DrawsNothing = true,
+            };
             return document.ApplyEdit("LAYER", new[] { record }, s =>
                 Write(s.Database.LayerTable[layerName], CadXrefLayers.Description, l => l.Description = text)
             );

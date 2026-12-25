@@ -1422,10 +1422,9 @@ namespace OpenCAD2D.Lisp
         private static bool IsValidColonMode(string mode) => IsColonPairSequence(mode, "ADELNPS$K");
 
         /// <summary>
-        /// The handles <c>ssget "A"</c> finds: every entity of every space, as AutoCAD 2021's, but those of frozen layers and,
-        /// in model space through a viewport, those of the layers frozen in that viewport, and but paper viewport 1 of each
-        /// layout, the newest first. In the Block
-        /// Editor, the objects of its space with the parameters and actions.
+        /// The handles <c>ssget "A"</c> finds: every entity of every space, the viewport of each sheet among them, as AutoCAD
+        /// 2021's, but those of frozen layers and, in model space through a viewport, those of the layers frozen in that
+        /// viewport, the newest first. In the Block Editor, the objects of its space with the parameters and actions.
         /// </summary>
         private static List<string> AllUnfrozen(CadDocument document)
         {
@@ -1442,10 +1441,7 @@ namespace OpenCAD2D.Lisp
                         !borders.Contains(item.Handle)
                         && !(
                             DxfEntity.Of(item) is DxfEntity entity
-                            && (
-                                (entity is DxfViewport viewport && viewport.Number == 1)
-                                || document.IsLayerFrozenInWorkingSpace(entity.Layer, viewportFrozen)
-                            )
+                            && document.IsLayerFrozenInWorkingSpace(entity.Layer, viewportFrozen)
                         )
                     )
                     {

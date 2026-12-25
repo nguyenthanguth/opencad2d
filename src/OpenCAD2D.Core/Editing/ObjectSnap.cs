@@ -242,6 +242,9 @@ namespace OpenCAD2D
         /// <summary>Resolved start point computed together with this end point when solving a two-object deferred PER/TAN pair.</summary>
         internal GeoPoint2? DeferredStart { get; set; }
 
+        /// <summary>TAN or PER on an ellipse or a spline where the others defer: the point is measured from the last point.</summary>
+        internal bool FromLastPoint { get; set; }
+
         /// <inheritdoc/>
         public override string ToString() => Kind + " " + Point;
     }

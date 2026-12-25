@@ -874,12 +874,30 @@ namespace OpenCAD2D.Lisp
 
             /// <summary>Lends the fonts of a document to another drawing, one an external reference names, for as long as the scope lives.</summary>
             internal MeasuringScope(CadDocument document, DxfDatabase database)
+                : this(document, database, null) { }
+
+            /// <summary>
+            /// As <see cref="MeasuringScope(CadDocument, DxfDatabase)"/> with the folders already put together by
+            /// <see cref="PathOf"/>, for one who measures many texts in turn; null puts them together here.
+            /// </summary>
+            internal MeasuringScope(CadDocument document, DxfDatabase database, string path)
             {
                 if (!string.IsNullOrEmpty(database.FontSearchPath))
                 {
                     return;
                 }
 
+                path = path ?? PathOf(document);
+
+                if (path.Trim().Length > 0)
+                {
+                    _borrowed = document.BorrowFonts(database, path);
+                }
+            }
+
+            /// <summary>The folders fonts are looked for in for a document: its own, then those of Windows.</summary>
+            internal static string PathOf(CadDocument document)
+            {
                 string windows = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
                 IEnumerable<string> folders = document.Fonts.FontFolders;
 
@@ -888,12 +906,7 @@ namespace OpenCAD2D.Lisp
                     folders = folders.Concat(new[] { windows });
                 }
 
-                string path = string.Join(";", folders);
-
-                if (path.Trim().Length > 0)
-                {
-                    _borrowed = document.BorrowFonts(database, path);
-                }
+                return string.Join(";", folders);
             }
 
             public void Dispose() => _borrowed?.Dispose();

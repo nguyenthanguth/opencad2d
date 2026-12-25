@@ -101,6 +101,8 @@ shows that drawing's value and is set in it by Apply, not before, and is grey wi
 | Crosshair size | 1 to 100 per cent, a box and a slider (CURSORSIZE) |
 | Fade control | **Xref display** (XDWGFADECTL, 0 to 90; an external reference is drawn that far towards the background, all of its content, the layer 0 content that takes the INSERT's layer included; it starts at 50, AutoCAD 2021's value, and a negative value keeps the fade off) and In-place edit and annotative representations (XFADECTL) |
 
+#### Drawing Window Colors
+
 **Drawing Window Colors** (Colors… of the Display tab, and Colors… of the AutoSnap settings on Drafting, which opens it on the 2d
 Autosnap marker) is AutoCAD's dialog: a **Context** (2D model space, Sheet / layout, 3D parallel projection and 3D perspective
 projection, grey, Block editor, Command line and Plot preview), an **Interface element** of it, its **Color** (Black, Red, Yellow,
@@ -146,6 +148,8 @@ draws the dialog, and `--dialog window-colors:Sheet / layout` opens it on anothe
 | Specify plot offset relative to | Printable area or Edge of paper (PLOTOFFSET) |
 | (buttons) | **Plot Stamp Settings…** (the Plot Stamp dialog over the stamp the drawing shown plots with) and **Plot Style Table Settings…** |
 
+#### Plot Style Table Settings
+
 **Plot Style Table Settings** is AutoCAD's dialog: **Use color dependent plot styles** or **Use named plot styles** (PSTYLEPOLICY; a
 drawing started with no template, by NEW's Open with no Template or by QNEW where no template is set, is a colour-dependent drawing
 or a named-styles one accordingly), the **Default plot style table** (None, or the .ctb or .stb tables of the plot styles folder for
@@ -188,6 +192,8 @@ and the search all work from the `help` folder, with no web server. The search i
 matches when it has every word typed, as part of a word, in its title or its text, and a page with a word in its title comes first.
 The online site is not changed.
 
+#### Hidden Message Settings
+
 **Hidden Message Settings** (Hidden Messages Settings of the System tab) is AutoCAD's dialog: a search box, "Check messages to show:", a
 tree of the messages the app can hide, and a preview of the message chosen. The four are Command Line › Close Window
 (`askBeforeHidingCommandLine`), Fonts › Missing SHX files / Missing Fonts (`showMissingShxDialog`), Layer › Current Layer Off
@@ -213,6 +219,8 @@ screenshot `--dialog hidden-messages` draws it with the Multiline Text message h
 | Undo/Redo | **Combine zoom and pan commands** and **Combine layer property change**: UNDO Control Combine and Layer of the drawing shown, which UNDOCTL reads as 16 and 32; held until Apply |
 | (buttons) | **Block Editor Settings…** (grey), **Lineweight Settings…** (the dialog of LWEIGHT shown straight over Options, with the drawing shown), **Default Scale List…** (the dialog of SCALELISTEDIT shown straight over Options) and OpenCAD2D's **Command Aliases and Keys…**; the lineweight and scale list buttons are off with no drawing open; no command is run or typed for them, so a command that is running keeps its prompt; what their dialogs do is done when they close, not held for Apply, and where Options was opened while a command runs, that change joins the command's undo step |
 
+#### Right-Click Customization
+
 **Right-Click Customization** is AutoCAD's dialog over SHORTCUTMENU and SHORTCUTMENUDURATION: **Turn on time-sensitive right-click**
 (bit 16: a click shorter than the duration is Enter, a longer one the shortcut menu), **Longer click duration** in milliseconds (100 to
 10 000, 250 by default; grey while the box is unticked, a value outside it is refused and Apply & Close waits), Default Mode (nothing
@@ -222,6 +230,8 @@ the one the canvas holds a right click to, in place of a quarter of a second tha
 Enter and one held 700 the menu. `SHORTCUTMENUDURATION` is a variable too, kept in the settings file (`options` ›
 `shortcutMenuDuration`). **Apply & Close** keeps the choices until Apply or OK of Options; **Cancel** gives back both settings. In a
 screenshot `--dialog right-click` draws it.
+
+#### Field Update Settings
 
 **Field Update Settings** has five boxes for the events at which the fields of the drawing update by themselves: **Open** (1),
 **Save** (2), **Plot** (4), **eTransmit** (8) and **Regen** (16), the bits of FIELDEVAL, which is kept in the drawing, 31 at the start.
@@ -277,11 +287,13 @@ default). It is one store with the old Select by dragging, which is PICKDRAG 1: 
 `support` › `systemVariables` and no longer with the flag. With 0 a box is only clicked at its two corners and a press and drag on
 nothing draws no lasso; with 1 a box is pressed at one corner and let go at the other, and a click on nothing
 starts none; with 2 a click on nothing opens a box that the next click ends, and a press and drag round objects draws a lasso.
-The lasso is also off with PICKAUTO's 4 off, and with 2 a press and drag then makes a box as the button is let go. A lasso drawn clockwise is a window and counter-clockwise a crossing; Space while it is drawn
+The lasso is also off with PICKAUTO's 4 off, and with 2 a press and drag then makes a box as the button is let go. A press on an object already selected, dragged while no command runs, is a drag of that object and starts neither a lasso nor a box, whatever PICKAUTO's 2 says, as AutoCAD 2021's documentation has it: with the tool palettes open it is dragged out to them; moving or copying objects by dragging them inside the drawing, as AutoCAD does, is not in the app (MOVE and COPY do it). PICKAUTO's 2 acts on a press on an object not selected. With Shift held the drag from a selected object draws the lasso or the box that takes away, as anywhere. A lasso drawn clockwise is a window and counter-clockwise a crossing; Space while it is drawn
 turns it to the next of Window, Crossing and Fence, as in AutoCAD 2021, and the command line says which (`Fence Lasso  Press
 Spacebar to cycle options`). A fence is the dashed line drawn, not closed back, and takes what it crosses. **Object limit for Properties palette** (PROPOBJLIMIT, 0 to 32 767, 25 000 by default; 0 sets no
 limit): a selection of more objects shows its count in the selection box ("30 objects selected"), the limit in a line under it and
 no row at all, so that no row sets the defaults of new objects through the palette, and its objects are not looked over. The ribbon's Layer, Color, Linetype, Lineweight and Transparency boxes go blank for such a selection too, and so do its text, dimension, multileader and table style boxes (no style is shown, not the drawing's current one); the objects are not read to fill them, and a style picked in one of the style boxes still restyles the selected objects of its kind, which are read at the pick.
+
+#### Grip Colors
 
 **Grip Colors** is AutoCAD's dialog, four colours in its order: **Unselected grip color** (GRIPCOLOR, 150), **Hover grip color**
 (GRIPHOVER, 11), **Selected grip color** (GRIPHOT, 12) and **Grip contour color** (GRIPCONTOUR, 251), each an index colour from 1 to 255
@@ -302,7 +314,7 @@ folder after an export, the colour of hidden lines, the decimals of dimensions a
 | Category | Holds | Defaults |
 |---|---|---|
 | Appearance | the colours of the canvas, paper, visible lines, selection and grips; the crosshair, pickbox and grip size; the grid; line weights | canvas `#000000`, paper `#FFFFFF`, selection and grips `#3D9BFF`, crosshair 5 %, pickbox 5 pixels, grip size 5 (a square 15 pixels across; 1 to 255), grid off, line weights shown |
-| Canvas and cursor | the wheel zoom and its direction, the object snaps, the aperture, the polar increment, what F3 does, the lines of command history kept | 1.5 a notch (1.01 to 4, ZOOMWHEEL turns it round; a file saved with 1.2 keeps 1.2), every snap but Nearest, 10 pixels (1 to 50), 90 degrees (0 to 360, POLARANG), F3 toggles them, 400 lines (50 to 100 000) |
+| Canvas and cursor | the wheel zoom and its direction, the object snaps, the aperture, the polar increment, what F3 does, the lines of command history kept | 1.5 a notch (1.01 to 4, ZOOMWHEEL turns it round; a file saved with 1.2 keeps 1.2), Endpoint, Center, Intersection and Extension (OSMODE 4133, as a new AutoCAD profile; settings already saved keep their own), 10 pixels (1 to 50), 90 degrees (0 to 360, POLARANG), F3 toggles them, 400 lines (50 to 100 000) |
 | Units and rounding | decimals of coordinates and angles; the separators | 2 and 1 decimals; thousands parted by a space, decimals by a point |
 | Text and fonts | the UI font, chosen from the font families installed on Windows (each shown in its own face) or typed; what Esc in the MTEXT editor with changes does (Hidden messages); the replacement font of a font not found (FONTALT), whether the Missing Fonts dialog is shown on opening a drawing, the font mapping file (FONTMAP) and the fonts drawn in others | UI font Inter, Esc asks, `opencad2d`, the dialog on, no mapping file, no substitutions |
 | Folder preference | the font search folders and the support file search folders (linetypes, hatch patterns and AutoLISP files), each in order, with the default Fonts, Hatches, Linetypes, Lisps and DrawingTemplates folders next to the dll shown read-only under them (a Plugins folder is beside them too, but it holds no search path: see [Command plugins](plugins.md#where-a-plugin-lives)); the Python each Python tool and PYRUN make their environment from (a `python.exe` or its folder; see [Python commands and tools](python.md#finding-python)), with the default Pythons folder next to the dll as a read-only row (Open folder, "(default)" or "not found") and the Python Startup Suite listed under it, one tool to a line in the order they load, read-only (Load/Unload Applications changes it); the Python section is shown only where the app uses Python | none; Python found automatically |
@@ -424,7 +436,8 @@ opens [that section](lisp.md#trusted-folders-and-secureload). The same window as
 ## Autosave
 
 Every minute the window looks at the clock, and where `AutosaveMinutes` have passed (10 by default, 0 for never) it saves a
-copy of each open drawing with changes not saved. For a drawing with a file, the copy lies beside the file: `plan.autosave.dxf` for `plan.dxf` and
+copy of each open drawing with changes not saved, and says each on the command line as AutoCAD does,
+`Automatic save to D:\jobs\plan.autosave.dxf ...`. For a drawing with a file, the copy lies beside the file: `plan.autosave.dxf` for `plan.dxf` and
 `plan.dwg.autosave.dxf` for `plan.dwg`, so that the two open from one folder keep copies of their own; if the drawing's folder is read-only or unavailable, autosave falls back to the autosave folder instead of failing silently. For an untitled drawing
 (`Drawing1.dwg`, `Drawing2.dwg`, never saved), the copy goes to the autosave folder (`GlobalSettings.AutosaveFolder`, `%LocalAppData%\OpenCAD2D\Autosave`
 by default; a relative or malformed value falls back to the default) with the drawing's title and a per-drawing tag (such as `Drawing1.dwg_a1b2c3d4.autosave.dxf`), so two untitled drawings
@@ -860,6 +873,7 @@ that is not shown is that drawing's: the drawing shown, its status bar and its c
 
 A script goes on in the drawing its own line shows, as AutoCAD 2021's SCRIPT does: after `OPEN b.dxf`, `NEW`, `QNEW` or
 `CLOSE` the lines that follow are read in the drawing then shown, so `OPEN b.dxf LINE 0,0 10,0 ` draws the line in `b.dxf`.
+The script waits for the drawing it opens. Where `CLOSE` or `CLOSEALL` leaves no drawing open, the script ends there.
 
 ## Closing a drawing
 
@@ -904,8 +918,8 @@ tab that shows only while a plugin has added a panel to it (see [Command plugins
 | Key | Does |
 |---|---|
 | Esc | closes the AutoComplete list; then cancels the command; then clears the selection |
-| Space, Enter | runs the row chosen of the AutoComplete list; else ends a command or a prompt (the Space key types a space only at prompts that take spaces — `TEXT`, `-TEXT`, `-MTEXT`, descriptions, attribute values, free-text system variables and `(getstring T)` — while submitting or pasting a whole line follows AutoCAD 2021's typed-line rule shared with Remote and MCP: String prompts for text or names and the block-name prompts of `-INSERT`, `-BLOCK`, `-BEDIT`, `MINSERT` and `LEADER` (`Block`) keep the rest of the line whole — including one-line `TEXT 0,0 2.5 0 Room 101` and `-INSERT My Block` — while `(getstring)` without `T` splits at spaces, and double-quoted tokens such as `"My Layer"`, `"My Block"` or `"ab cd"` keep their spaces with surrounding quotes stripped); Enter alone runs the last command again; clicking any bracketed option keyword on the live prompt answers it directly (clearing any half-typed command text first; long prompts wrap up to three lines, shrinking the history box by the extra lines so the bar height stays unchanged, while history remains plain text) |
-| Up, Down | move the row chosen of the AutoComplete list; with the list closed, recall what was typed before (the last 500 lines; an older one is let go, so a long session of Remote or script lines does not grow the list without end) |
+| Space, Enter | runs the row chosen of the AutoComplete list; else ends a command or a prompt (the Space key types a space only at prompts that take spaces — `TEXT`, `-TEXT`, `-MTEXT`, descriptions, attribute values, free-text system variables and `(getstring T)` — while submitting or pasting a whole line follows AutoCAD 2021's typed-line rule shared with Remote and MCP: String prompts for text or names and the block-name prompts of `-INSERT`, `-BLOCK`, `-BEDIT`, `MINSERT` and `LEADER` (`Block`) keep the rest of the line whole — including one-line `TEXT 0,0 2.5 0 Room 101` and `-INSERT My Block` — while `(getstring)` without `T` splits at spaces, and double-quoted tokens such as `"My Layer"`, `"My Block"` or `"ab cd"` keep their spaces with surrounding quotes stripped); Enter alone runs the last command again; clicking any bracketed option keyword on the live prompt answers it directly (clearing any half-typed command text first; long prompts wrap up to three lines, shrinking the history box by the extra lines so the bar height stays unchanged, while history remains plain text). A click on a button of the window (quick access bar, Drawings list, Properties, layout tabs) leaves the keyboard where it was, so that Space or Enter after it repeats the last command and does not press the button again; a value being typed in Properties and a layout tab being renamed are set as the button is pressed |
+| Up, Down | move the row chosen of the AutoComplete list; with the list closed, recall what was typed before (the last 500 lines; an older one is let go, so a long session of Remote or script lines does not grow the list without end); pressed with the drawing holding the keyboard, they recall the same lines into the command line, which then takes the keys |
 | Ctrl+O | opens a DWG or DXF (see [DWG files](#dwg-files)) |
 | Ctrl+W | switches selection cycling on and off, as AutoCAD 2021 |
 | Ctrl+S, Ctrl+Shift+S | saves, saves as (on an untitled drawing, Ctrl+S ends any command running before opening Save Drawing As, as Ctrl+Shift+S does; both are refused in the Block Editor) |
@@ -913,7 +927,7 @@ tab that shows only while a plugin has added a panel to it (see [Command plugins
 | Ctrl+Shift+N | starts a new drawing from a template: Select Template opened in the `DrawingTemplates` folder (see [Drawing templates](#drawing-templates)), with or without a drawing open |
 | Ctrl+Z, Ctrl+Y | undo, redo; Redo with no step to redo leaves a command running alone (a LINE that has drawn a segment since an undo has made a step that forgets the steps undone, so Redo is grey then too); on the quick access bar, the Undo button is grey while no drawing is open or there is nothing to undo (including under UNDO Control None), stays on during a command such as LINE once an edit has been drawn (clicking it ends the command and takes the edit back), and the Redo button is grey until a step has been undone. At a command's first prompt, with nothing drawn, Ctrl+Z ends the command, which leaves a step of no edits, and takes back only that step (a second Ctrl+Z takes back the change before it), and Ctrl+Y ends it and says "Nothing to redo", as AutoCAD 2021's console does for Esc and U or MREDO on one line |
 | Delete | erases the selection |
-| F1 | the guide (HELP): opens the page of the command running, or the index of the guide, in the browser; the command goes on (see [HELP and F1](editing.md#help-and-f1)) |
+| F1 | the guide (HELP): opens the page of the command running, or the list of the commands, in the browser; the command goes on (see [HELP and F1](editing.md#help-and-f1)) |
 | F2 | the text window (TEXTSCR): the command history as read-only text in a resizable window, with Copy; F2 or Esc inside it closes it |
 | F3, F7, F8, F9, F10, F11, F12 | OSNAP, GRID, ORTHO, SNAP, POLAR, OTRACK, DYN; each writes AutoCAD's line on the command line, `<Grid on>`, `<Ortho off>`, `<Object Snap Tracking on>`, `<Dynamic Input off>`, and ORTHO turned on turns POLAR off and POLAR turned on turns ORTHO off (AUTOSNAP 63 to 55 with ORTHOMODE 1); the status bar buttons do the same, and the ORTHO command and ORTHOMODE set to 1 turn POLAR off too (ORTHOMODE 1 with ORTHO on already as well: AUTOSNAP 63 to 55), while ORTHOMODE 0 leaves POLAR as it is and AUTOSNAP's polar bit leaves ORTHO on, as AutoCAD 2021 does; the buttons' tooltips name the setting, its variable and its key ("Display grid (GRIDMODE, F7)"). POLAR and OTRACK switched this way, or in Drafting Settings, are kept at once, so that they stay as they were left at the next start, a command run or not |
 | F5, Ctrl+E | the next isometric plane, Left, Top, Right (SNAPISOPAIR), written "<Isoplane Top>"; a command running goes on |
@@ -1774,7 +1788,7 @@ still read in the command line's history and in the text window.
 ### The start-up window
 
 OpenCAD2D.exe shows a start-up window as soon as it starts, as AutoCAD does: 600 by 340 device-independent units with no frame, the mark and the
-name of the app, "Free 2D CAD for Windows", its version (`Version 4.1.0`, from the exe), the step the start is at, the copyright
+name of the app, "Free 2D CAD for Windows", its version (`Version 5.0.0`, from the exe), the step the start is at, the copyright
 and a thin bar. It is drawn on a thread of its own, so it paints while the main thread builds the window, and it is centred on
 the monitor the main window opens on (the one it was closed on, see [Where the window opens](#where-the-window-opens); the middle
 of the screen where no place is kept). It is not topmost, not on the taskbar and does not move, as AutoCAD's does not. It closes,
@@ -1881,22 +1895,22 @@ the plot styles and the plugin list, as AutoCAD leaves its user folders. What th
 `%LocalAppData%\OpenCAD2D`: the NuGet packages of plugins (`NuGet`), the builds of source plugins (`PluginCache`), and the
 venv of each Python tool with the base they share (`python`); delete the folder to take them back, and the next use makes
 them again, after asking. Silent installs take the same switches as any
-Inno Setup: `OpenCAD2D-Setup-4.1.0.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=D:\Apps\OpenCAD2D /TASKS=""` installs with no
+Inno Setup: `OpenCAD2D-Setup-5.0.0.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=D:\Apps\OpenCAD2D /TASKS=""` installs with no
 association and no desktop shortcut.
 
 ### Updates
 
 OpenCAD2D can look for a newer release and, when you say so, download and install it. It asks GitHub for the latest
-release (`https://api.github.com/repos/nguyenthanguth/opencad2d/releases/latest`, as `OpenCAD2D/4.1.0` and with no token);
+release (`https://api.github.com/repos/nguyenthanguth/opencad2d/releases/latest`, as `OpenCAD2D/5.0.0` and with no token);
 where that fails or is rate-limited, it reads the version alone from where `https://opencad2d.com/download/windows`
-leads (the file name `OpenCAD2D-Setup-4.1.0.exe` in the redirect), and then has no notes, no size and no SHA-256: the
+leads (the file name `OpenCAD2D-Setup-5.0.0.exe` in the redirect), and then has no notes, no size and no SHA-256: the
 dialog says the notes are on the website and its main button, **Open Download Page**, opens
 `https://opencad2d.com/download` in the browser, since nothing is installed that has no SHA-256 to check. A tag with a
-pre-release part (`v4.1.0-beta.1`) is never a newer version; versions are compared number by number, so 4.10.0 is newer
+pre-release part (`v5.0.0-beta.1`) is never a newer version; versions are compared number by number, so 4.10.0 is newer
 than 4.9.0.
 
 **Check for Updates.** The **?** button at the right of the title bar, before the window's own buttons, runs HELP as F1
-does (with no drawing open it opens the index of the guide); the arrow beside it opens a menu with **Help** (F1) and
+does (with no drawing open it opens the list of the commands); the arrow beside it opens a menu with **Help** (F1) and
 **Check for Updates...**, which runs `CHECKUPDATES`. The command can be typed at the command line too, and needs no drawing
 open. It opens one window, 520 wide, owned by the main window and not modal, so a drawing can be worked in while the setup
 downloads; its content follows the state:
@@ -1904,10 +1918,10 @@ downloads; its content follows the state:
 | State | Says | Buttons |
 |---|---|---|
 | Checking | `Checking for updates...` | Cancel |
-| Up to date | `OpenCAD2D 4.1.0 is the latest version.` and `Last checked: 2026-12-13 15:52` (local time) | Close, Help |
-| Update available | `A newer version of OpenCAD2D is available.`, the installed and the new version, the day it was released, the setup (`OpenCAD2D-Setup-4.2.0.exe, 92.3 MB`, a megabyte being 1 048 576 bytes) and the release notes as plain text: `#` headings in bold, `-`, `*` and `1.` items as bullets, a link as its words, no image or HTML, never rendered, at most 20 000 characters | Download and Install, Skip This Version, Remind Me Later, Help |
+| Up to date | `OpenCAD2D 5.0.0 is the latest version.` and `Last checked: 2026-12-13 15:52` (local time) | Close, Help |
+| Update available | `A newer version of OpenCAD2D is available.`, the installed and the new version, the day it was released, the setup (`OpenCAD2D-Setup-5.1.0.exe, 92.3 MB`, a megabyte being 1 048 576 bytes) and the release notes as plain text: `#` headings in bold, `-`, `*` and `1.` items as bullets, a link as its words, no image or HTML, never rendered, at most 20 000 characters | Download and Install, Skip This Version, Remind Me Later, Help |
 | Downloading | the file name, a bar, `36.1 MB of 86.4 MB` and `5.0 MB/s, about 11 s left` (over the last five seconds; `about 3 min left` above 90 s); `You can keep working while it downloads.` | Cancel (stops it and deletes the partial file) |
-| Verified | `OpenCAD2D 4.1.0 is downloaded and verified.` and which drawings have unsaved changes | Install and Restart, Cancel |
+| Verified | `OpenCAD2D 5.0.0 is downloaded and verified.` and which drawings have unsaved changes | Install and Restart, Cancel |
 | No connection | `Could not reach the update server.` and `Details: No such host is known. (api.github.com)`; `The download could not be saved.` where the folder cannot be written and `The download was refused.` where an address or size is not allowed | Retry, Close |
 | Digest mismatch | `The download did not match the published file and was deleted.` with the first and last 8 digits of the two SHA-256 values; or `The release has no published SHA-256, so the download was not installed.` | Retry, Close |
 | Setup failed | `The setup could not be started.` and `Details: The operation was canceled by the user. (error 1223)` | Retry, Close |
@@ -1923,11 +1937,11 @@ the settings: the notice at start is not shown for it again, and is for a later 
 Chosen while a lookup or a download goes on, or with a setup downloaded and waiting, programs to close first or a setup that did not start, `CHECKUPDATES` brings that window to the
 front instead of starting a second; in any other state it looks again.
 
-**The download.** The setup goes to `%TEMP%\OpenCAD2D-update\OpenCAD2D-Setup-4.1.0.exe` (first to a `.part` file) while its
+**The download.** The setup goes to `%TEMP%\OpenCAD2D-update\OpenCAD2D-Setup-5.0.0.exe` (first to a `.part` file) while its
 SHA-256 is worked out as it arrives, and is kept only if that is the `sha256:` digest GitHub publishes for the asset (the
 case of the hex digits does not matter); a file that does not match, or a download that is cancelled, breaks off or stands
 still for 60 seconds, leaves no file. A release with no digest is not downloaded at all. Before a download starts, the setups of earlier releases and tries and any
-`.part` file in `OpenCAD2D-update` are deleted (one in use is left), keeping only the verified file of the same release that is used again. At the next start of the app (whether or not Global settings ask for the check at start) the setups in `OpenCAD2D-update` of the version that is running or an older one are deleted too: the 4.1.0 setup that installed 4.1.0 (about 100 MB) goes at the first start of 4.1.0, and the 4.2.0 setup of an update downloaded and not yet installed stays. A verified file left by Cancel is used
+`.part` file in `OpenCAD2D-update` are deleted (one in use is left), keeping only the verified file of the same release that is used again. At the next start of the app (whether or not Global settings ask for the check at start) the setups in `OpenCAD2D-update` of the version that is running or an older one are deleted too: the 5.0.0 setup that installed 5.0.0 (about 100 MB) goes at the first start of 5.0.0, and the 5.1.0 setup of an update downloaded and not yet installed stays. A verified file left by Cancel is used
 on the next try, after its SHA-256 is worked out again, and again just before the setup is started. Only HTTPS addresses on
 `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` and `opencad2d.com` are asked, each
 redirect (five at most) checked before it is followed; the asset must be called `OpenCAD2D-Setup-<version>.exe` for the
@@ -1967,7 +1981,7 @@ Windows user's credentials to a proxy that asks for them.
 
 **At start.** Where Options allows it, the app asks once the window has drawn, at most once in 24 hours, and puts a notice at
 the bottom right of the drawing area, 12 px from its right edge and 10 px above the command line (above the status bar where the command line is hidden), when the release is newer than the running app and not
-the skipped one: `OpenCAD2D 4.2.0 is available`, `You have 4.1.0.` and a **Details** button that opens the dialog at the
+the skipped one: `OpenCAD2D 5.1.0 is available`, `You have 5.0.0.` and a **Details** button that opens the dialog at the
 release with no new request. The notice takes no focus, so the command line keeps the keyboard; its x hides it until the next
 start. A start-up check that fails says nothing and is tried again at the next start. Only the app's own start asks: a
 screenshot, a test, the MCP server and a program driving the app (Remote) never do, and nothing is ever downloaded by itself.
@@ -1975,7 +1989,7 @@ screenshot, a test, the MCP server and a program driving the app (Remote) never 
 **Options.** The **Updates** group of the OpenCAD2D tab has **Check for updates when OpenCAD2D starts** (on by default),
 **Check Now**, which opens the dialog at once over Options and needs no OK or Apply, and `Last checked: 2026-12-13 15:52` or
 `Last checked: never`. The settings file keeps them as `updates.checkAtStart`, `updates.lastChecked` (UTC, as
-`2026-12-13T08:30:15.0000000Z`) and `updates.skippedVersion` (`4.2.0`); the last two are kept as the recent files are, so
+`2026-12-13T08:30:15.0000000Z`) and `updates.skippedVersion` (`5.1.0`); the last two are kept as the recent files are, so
 Reset and Import do not change them. `--dialog updates:checking`, `up-to-date`, `available`, `downloading`, `ready`,
 `no-connection`, `digest-mismatch`, `setup-failed` and `programs-open` draw the dialog in each state over a sample release, `updates:notice`
 the window with the notice and `updates:help` the Help menu; none of them asks the network.
@@ -2066,6 +2080,13 @@ the space shown has no image (--run "-IMAGE;...").`, and exits with 2.
 A host that makes model drawings adds its own switches by the same hooks.
 
 Fonts are looked for in Options › Files › Font File Search Path in order, then in the `Fonts` folder next to `OpenCAD2D.Core.dll` and its subfolders (see [the categories](#the-categories)), a bare name taking `.shx` and a full path used as it is; the list is empty by default, the folder of the drawing is not looked in, and AutoCAD's own Fonts folders are never looked in unless you add them there. A TrueType file is also looked for in the Windows Fonts folder, and a TrueType family Windows does not have is drawn from a file of that family in those folders. A style naming `romans.shx` is drawn as the single strokes of romans, read from the file: shapes, unifont and big fonts, every pen code (a big font's letters are two bytes in a double-byte code page: the page of its name for the ten big fonts AutoCAD names (gbcbig 936, whgtxt 949, chineset 950, bigfont and extfont 932), with any folder before the name taken off, and for any other the page the drawing's `$DWGCODEPAGE` names where that is 932, 936, 949, 950 or 1361, so a Korean drawing's ghs.shx draws its letters, and one of ANSI_1252 draws none); a TEXT of romans.shx `ABC123` 10 high right-aligned on x 100 is inked from 44.762 to 100, as AutoCAD puts it. A style naming Arial is drawn by the canvas, in its bold, italic or bold-italic face when the text style has Bold or Italic set (on screen, in raster images and in PDF alike, families without a separate bold or italic file such as Lucida Console, Gulim or MS Gothic draw bold/italic via Windows' synthetic bold/italic, as inline MTEXT `\f...|b1` codes do; inline MTEXT font codes override the style's bold and italic, and SHX styles are never bold or italic). A letter a TrueType font has no glyph for is drawn from a font that has it, as AutoCAD draws it through the font linking of Windows, on the screen, on a plot, in a PDF and in the outlines of TXTEXP: the Vietnamese letters of U+1EA0 to U+1EF9 in Gulim or Malgun Gothic (an MTEXT written on a Korean machine names Gulim for them, `\fGulim|b0|i0|c129|p50;ỗ`) were the font's empty box and are Arial's own letters; the fonts tried are Arial, Segoe UI, Tahoma and Times New Roman in that order, in the face's bold and italic, then the font Windows gives the letter, and a letter none has stays the font's box. A font named in the substitution table, or in the font mapping file (an `.fmp` file of `oldfont;newfont` lines, as FONTMAP), is drawn in the font given for it. A TrueType family or file the machine has not (a Korean drawing's 돋움체, DotumChe or Gulim on a machine without them) is drawn in a TrueType font, the drawing font (Arial by default), as AutoCAD draws it through the font mapping of Windows; its Korean, Chinese or Japanese letters come out of the font Windows links for them (Malgun Gothic, SimSun, MS Gothic) as the letters of any Arial text do, where the single-stroke font would have drawn each as a question mark. The style keeps the drawing's own font name, and the command line says `Font DotumChe not found: using the drawing font.` once. A family is matched by any of its names, English or local (`Malgun Gothic` and `맑은 고딕`, `MS Gothic` and `ＭＳ ゴシック`, `SimSun` and `宋体` are one font). The Text Style dialog's Font name box always shows the font the style stores, whether or not the machine has it: a family it lacks is listed as stored and marked `(not installed)` (`DotumChe`), an SHX file or big font no folder has `(not found)`, and a family it has under another of its names (`맑은 고딕`) selects the installed entry (`Malgun Gothic`); showing a style writes nothing, so Apply after a look at every style leaves each style's font, big font, charset and file as they were, and only a change made in the dialog marks a style as changed. A TrueType family that has names in other languages in its font file shows them after its English name, in muted words: `TT  Malgun Gothic  맑은 고딕`, `TT  MS Gothic  ＭＳ ゴシック`, `TT  DotumChe  돋움체` where DotumChe is installed, and `TT  Arial` alone; a name too long for the box is trimmed with an ellipsis and the tooltip holds them all. The list stays in the order of the English names, and typing in the box finds a font by the start of any of its names (`dot` or `돋` finds DotumChe, `맑` finds Malgun Gothic). Picking a family stores its English name, as before, and a style that stores a local name keeps it stored. The same names follow the font in the style list of the dialog and in the MTEXT editor's font box; the Missing Fonts dialog lists a family the machine lacks as the drawing stores it, with nothing after it. An SHX font not found is drawn in the replacement font (as FONTALT): by default OpenCAD2D ISO (`opencad2d`), the presenter's own single-stroke font in the proportions of ISO 3098 type B, its capitals as high as the text. Write `simplex.shx,gbcbig.shx` to give a big font for big fonts not found too. On opening, the command line lists the missing SHX files once, each with what it is drawn in: `Missing SHX files: romans.shx drawn in OpenCAD2D ISO.` A drawing opened with SHX files not found shows the Missing SHX files dialog (not for a drawing a program opens through Remote, the MCP server or a C# plugin's `DocumentHost`, which would wait for a person: its fonts are drawn in the replacement font): the files, the styles that use them and what they are drawn in, and a replacement to pick for each or the replacement font kept. Where TrueType fonts the machine has not are named too, by a text style or by an MTEXT's font code (`{\fDotumChe|b0|i0|c129|p50;...}`; MTEXTs of model space, layouts and blocks are read, those inside dimensions, leaders and attributes are not), the dialog is titled Missing Fonts and a second, read-only list follows with each family or `.ttf`/`.ttc`/`.otf` name once, whatever its case, in the order of the names, and what it is drawn in (`DotumChe`: `Arial, letters it lacks from another font`; Arial is the last resort font (Options › Files › Last resort font)). A TrueType font has no replacement to pick. A drawing whose only missing fonts are TrueType opens the dialog with that list alone, titled Missing Fonts; with SHX files alone the title stays Missing SHX files. A family the machine has under another of its names is not listed. Do not show again turns the dialog off; Options › System › Hidden Messages Settings has the row Missing SHX files / Missing Fonts to turn it on again (saved as `showMissingShxDialog`). The Chinese, Japanese and Korean code pages of the big fonts are registered by the app at start. The font lists are read ahead once the window has drawn: the TrueType families of the machine (the name table of each file of the Fonts folders of Windows and of the user, 2 447 files on a machine with 1 324 families) and the SHX files of the font folders (1 389 in AutoCAD 2021's Fonts folder), each on a thread of its own at below normal priority, so that the first STYLE, MTEXT or dimension text opens on lists already read; one opened before they are done waits for the same reading and does not repeat it. The head of an SHX file is read once for the process and again only where the file's size or time written changes, a font folder changed in Options › Files is read as it is applied, and the lists are the same, in the same order, as when each was read at the first use. The Font name box of the Text Style dialog, the font box of the MTEXT editor and the other drop-downs of the app's own style make the rows they show and not one for every item: a drop-down of the 1 325 fonts opens in 0.1 second where it took 2.
+
+A TrueType font of a folder of your own that Windows does not have (`D:\Fonts\ghonsola.ttf`) is drawn from that file, by
+the canvas and by the text editors. FONTALT is Options' Replacement font and FONTMAP its Font mapping file, as AutoCAD
+2021's variables: both are kept with the settings and reach every open drawing at once; `.` sets none, a font or a file
+that is not found is refused (`Cannot set FONTALT to that value.`), and U puts FONTALT back but not FONTMAP, as AutoCAD's
+console does. FONTALT starts at `opencad2d` (AutoCAD's at `simplex.shx`) and may name a big font after a comma. DWGCODEPAGE
+is read only and gives the system's code page, `ANSI_1252` on a Western Windows, whatever the drawing's header names.
 
 ## The ribbon
 

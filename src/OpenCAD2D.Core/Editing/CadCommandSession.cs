@@ -466,7 +466,26 @@ namespace OpenCAD2D
         public CadCommandOutcome? LastOutcome { get; private set; }
 
         /// <summary>Gets the last point given to a prompt, which a typed @dx,dy is measured from (AutoCAD's LASTPOINT).</summary>
-        public GeoPoint2 LastPoint { get; internal set; } = GeoPoint2.Origin;
+        public GeoPoint2 LastPoint
+        {
+            get => _lastPoint2d;
+            internal set
+            {
+                _lastPoint2d = value;
+                _beforeDeferred = null;
+            }
+        }
+
+        private GeoPoint2 _lastPoint2d = GeoPoint2.Origin;
+
+        // The last point as it stood before points TAN or PER deferred took its place.
+        private GeoPoint2? _beforeDeferred;
+
+        /// <summary>
+        /// The point TAN and PER on an ellipse or a spline are measured from where the others defer: the last point given, a
+        /// deferred one not counted, as AutoCAD 2021 leaves LASTPOINT where it was for it.
+        /// </summary>
+        internal GeoPoint2 CurveFrom => _beforeDeferred ?? LastPoint;
 
         /// <summary>The world Z coordinate of <see cref="LastPoint"/>, kept alongside it for 3D typed points, ID and LASTPOINT.</summary>
         internal double LastPointZ { get; set; }
@@ -1949,6 +1968,7 @@ namespace OpenCAD2D
 
             _windowWritten = false;
             var gathered = new List<string>(Document.WithGroups(found, out int groupCount));
+            List<string> leftOut = _lispFeeding ? LeaveOtherSpaces(gathered) : null;
 
             // With PICKADD 0 what is picked last replaces those gathered, and Shift adds to them, as AutoCAD's.
             if (Document.PickAdd == 0 && !_removing)
@@ -1964,7 +1984,7 @@ namespace OpenCAD2D
 
             if (remove || _removing)
             {
-                return Gather(gathered, true, groupCount);
+                return SayLeftOut(Gather(gathered, true, groupCount), leftOut);
             }
 
             // How they were taken, for ssnamex: the pick, the box, or what the set a routine hands over was taken by.
@@ -2021,7 +2041,45 @@ namespace OpenCAD2D
                 }
             }
 
-            return Gather(gathered, false, groupCount, how: fed == null ? _ => taken : h => HowOf(fed, h));
+            return SayLeftOut(
+                Gather(gathered, false, groupCount, how: fed == null ? _ => taken : h => HowOf(fed, h)),
+                leftOut
+            );
+        }
+
+        /// <summary>
+        /// Takes out of what a routine hands to "Select objects:" the objects of other spaces and the viewport of the sheet
+        /// itself, as AutoCAD 2021 does; gives the lines it says of them.
+        /// </summary>
+        private List<string> LeaveOtherSpaces(List<string> handles)
+        {
+            string current = Document.WorkingSpace.Name;
+            int elsewhere = handles.RemoveAll(h => Document.FindSpace(h) is CadSpace space && space.Name != current);
+            int sheet = handles.RemoveAll(h => Document.FindEntity(h) is DxfViewport viewport && viewport.Number == 1);
+            var said = new List<string>();
+
+            if (elsewhere > 0)
+            {
+                said.Add(
+                    elsewhere.ToString(CultureInfo.InvariantCulture)
+                        + (elsewhere == 1 ? " was" : " were")
+                        + " not in current space."
+                );
+            }
+
+            if (sheet > 0)
+            {
+                said.Add(sheet.ToString(CultureInfo.InvariantCulture) + " was the paper space viewport.");
+            }
+
+            return said;
+        }
+
+        /// <summary>Writes what <see cref="LeaveOtherSpaces"/> says, after the count of what was taken.</summary>
+        private bool SayLeftOut(bool took, List<string> said)
+        {
+            said?.ForEach(Write);
+            return took;
         }
 
         /// <summary>
@@ -3230,8 +3288,14 @@ namespace OpenCAD2D
 
             if (point.HasValue)
             {
+                GeoPoint2 before = CurveFrom;
                 LastPoint = point.Value;
                 LastPointZ = CadCommands.PointElevation(this, input);
+
+                if (input.Snap?.DeferredSnap != null)
+                {
+                    _beforeDeferred = before;
+                }
             }
 
             AngleOverride = null;
@@ -3934,7 +3998,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets or sets what a window does when a command read from a script ends: it does what the command left to be done
-        /// after it (OPEN opens the drawing) and returns the session of the drawing then shown, where the lines left are read.
+        /// after it (OPEN opens the drawing) and returns the session of the drawing then shown, where the lines left are read,
+        /// or null where no drawing is left, which ends the script.
         /// </summary>
         internal Func<CadCommandSession> ScriptStepped { get; set; }
 
@@ -4148,6 +4213,13 @@ namespace OpenCAD2D
                     if (_scriptFeeding && !asTyped && !readOn && !IsRunning && !IsLispWaiting && ScriptStepped != null)
                     {
                         CadCommandSession shown = ScriptStepped();
+
+                        // No drawing is left: the script ends, an empty one taking its place.
+                        if (shown == null)
+                        {
+                            _scriptNext = new List<string>();
+                            return true;
+                        }
 
                         if (shown != this)
                         {

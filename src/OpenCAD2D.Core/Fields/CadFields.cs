@@ -1915,7 +1915,14 @@ namespace OpenCAD2D
 
             foreach (CadSpace space in document.Spaces)
             {
-                foreach (DxfTable table in space.Block.OfType<DxfTable>())
+                // By the type of the item, so that the other entities of a drawing of 100 000 are not wrapped to be asked.
+                foreach (
+                    DxfTable table in space
+                        .Block.AllItems()
+                        .Where(i => i.Type == "ACAD_TABLE")
+                        .Select(DxfEntity.Of)
+                        .OfType<DxfTable>()
+                )
                 {
                     if (!table.IsErased && table.Handle != null && !seen.Contains(table.Handle) && HoldsField(table))
                     {

@@ -16,14 +16,62 @@ namespace OpenCAD2D.UnitTest
     public sealed class HelpPagesTests
     {
         // The guides that tell about commands, in the order that decides which of two headings that name a command wins.
-        private static readonly string[] Guides = { "editing", "plot", "sheet-sets", "sheet-sets-dialogs" };
+        private static readonly string[] Guides =
+        {
+            "editing",
+            "plot",
+            "sheet-sets",
+            "sheet-sets-dialogs",
+            "lisp",
+            "python",
+            "app",
+        };
+
+        // The commands whose page no heading names: where the Help button of the command's own window goes, or the chapter
+        // that tells about it. These win over the headings and the table.
+        private static readonly Dictionary<string, string> ByHand = new Dictionary<string, string>(
+            StringComparer.Ordinal
+        )
+        {
+            { "GRIP_MIRROR", "editing.html#grip-modes" },
+            { "GRIP_MOVE", "editing.html#grip-modes" },
+            { "GRIP_ROTATE", "editing.html#grip-modes" },
+            { "GRIP_SCALE", "editing.html#grip-modes" },
+            { "GRIP_STRETCH", "editing.html#grip-modes" },
+            { "-OPENSHEETSET", "sheet-sets.html#opening-and-making-sets-from-the-command-line" },
+            { "-OSNAP", "editing.html#object-snaps" },
+            { "CLOSE", "app.html#closing-a-drawing" },
+            { "CLOSEALL", "app.html#closing-a-drawing" },
+            { "DSETTINGS", "app.html#the-drafting-tab" },
+            { "INTERSECT", "editing.html#solids-surfaces-and-regions" },
+            { "NEW", "app.html#drawing-templates" },
+            { "NEWSHEETSET", "sheet-sets.html#the-create-sheet-set-wizard" },
+            { "OPEN", "app.html#opening-a-drawing" },
+            { "OPENSHEETSET", "sheet-sets.html#opening-and-making-sets-from-the-command-line" },
+            { "OPTIONS", "app.html#global-settings" },
+            { "OSNAP", "editing.html#object-snaps" },
+            { "PAGESETUP", "plot.html#named-page-setups" },
+            { "PLAN", "editing.html#user-coordinate-systems" },
+            { "PLOT", "plot.html#the-page-setup" },
+            { "PLOTSTYLE", "plot.html#the-plot-style-of-new-objects" },
+            { "-PLOTSTYLE", "plot.html#the-plot-style-of-new-objects" },
+            { "QNEW", "app.html#drawing-templates" },
+            { "SHEETSET", "sheet-sets.html#the-sheet-set-manager" },
+            { "SHEETSETHIDE", "sheet-sets.html#the-sheet-set-manager" },
+            { "STYLESMANAGER", "plot.html#plot-style-tables" },
+            { "SUBTRACT", "editing.html#solids-surfaces-and-regions" },
+            { "UCS", "editing.html#user-coordinate-systems" },
+            { "UCSICON", "editing.html#user-coordinate-systems" },
+            { "UCSMAN", "editing.html#user-coordinate-systems" },
+            { "UNION", "editing.html#solids-surfaces-and-regions" },
+        };
 
         private static readonly Regex Word = new Regex(
             @"(?<![A-Za-z0-9_])-?(?:[0-9]+[A-Z]|[A-Z])[A-Z0-9]*(?![A-Za-z0-9_])",
             RegexOptions.CultureInvariant
         );
 
-        private static string Presenter()
+        private static string Repository()
         {
             string folder = AppContext.BaseDirectory;
 
@@ -33,8 +81,23 @@ namespace OpenCAD2D.UnitTest
             }
 
             Assert.NotNull(folder);
-            return Path.Combine(folder, "docs", "presenter");
+            return folder;
         }
+
+        private static string Presenter() => Path.Combine(Repository(), "docs", "presenter");
+
+        /// <summary>The source files of the window, where its commands and the Help buttons of its dialogs are.</summary>
+        private static IEnumerable<string> WindowSources() =>
+            Directory
+                .EnumerateFiles(Path.Combine(Repository(), "src", "OpenCAD2D.Wpf"), "*.cs", SearchOption.AllDirectories)
+                .OrderBy(f => f, StringComparer.Ordinal)
+                .Select(f => File.ReadAllText(f, Encoding.UTF8));
+
+        /// <summary>The names of the commands the window adds to the registry, as far as they are written as text.</summary>
+        private static IEnumerable<string> WindowCommands() =>
+            WindowSources()
+                .SelectMany(s => Regex.Matches(s, "new CadCommand\\(\"([-A-Z0-9_]+)\"").Cast<Match>())
+                .Select(m => m.Groups[1].Value);
 
         /// <summary>The anchor docfx gives a heading before any number for a repeat: lower case, spaces as hyphens, any other mark but - and _ dropped (a dot too, as in "The .NET names", the-net-names).</summary>
         internal static string Anchor(string heading)
@@ -148,9 +211,16 @@ namespace OpenCAD2D.UnitTest
             // HELP has no page of its own: typed at the Command prompt it opens the index, and 'HELP inside a command opens that
             // command's page.
             var names = new HashSet<string>(
-                CadCommandRegistry.CreateDefault().Commands.Select(c => c.Name).Where(n => n != "HELP"),
+                CadCommandRegistry.CreateDefault().Commands.Select(c => c.Name).Concat(WindowCommands()),
                 StringComparer.Ordinal
             );
+            names.Remove("HELP");
+
+            foreach (KeyValuePair<string, string> page in ByHand)
+            {
+                Assert.Contains(page.Key, names);
+                pages[page.Key] = page.Value;
+            }
 
             foreach (string guide in Guides)
             {
@@ -216,9 +286,11 @@ namespace OpenCAD2D.UnitTest
         {
             CadCommandRegistry registry = CadCommandRegistry.CreateDefault();
 
+            var window = new HashSet<string>(WindowCommands(), StringComparer.Ordinal);
+
             foreach (string name in CadHelp.Pages.Keys)
             {
-                Assert.NotNull(registry.Find(name));
+                Assert.True(window.Contains(name) || registry.Find(name) != null, name + " is no command.");
             }
 
             foreach (
@@ -241,6 +313,94 @@ namespace OpenCAD2D.UnitTest
             }
 
             Assert.Equal("editing.html#the-commands", CadHelp.Pages["3DPOLY"]);
+        }
+
+        [Fact]
+        public void EveryCommand_HasAPage_OrGoesToTheListOfCommands()
+        {
+            const string list = CadHelp.Guide + "editing.html#the-commands";
+            Assert.Equal(list, CadHelp.Index);
+            Assert.Equal(list, CadHelp.AddressFor(null));
+            Assert.Equal(list, CadHelp.AddressFor("NOSUCHCOMMAND"));
+            Assert.Equal(CadHelp.Guide + "editing.html#user-coordinate-systems", CadHelp.AddressFor("UCS"));
+            Assert.Equal(CadHelp.Guide + "app.html#opening-a-drawing", CadHelp.AddressFor("OPEN"));
+            Assert.Equal(CadHelp.Guide + "lisp.html#appload", CadHelp.AddressFor("APPLOAD"));
+
+            foreach (
+                string name in CadCommandRegistry.CreateDefault().Commands.Select(c => c.Name).Concat(WindowCommands())
+            )
+            {
+                Assert.StartsWith(CadHelp.Guide, CadHelp.AddressFor(name), StringComparison.Ordinal);
+                Assert.Contains("#", CadHelp.AddressFor(name), StringComparison.Ordinal);
+            }
+        }
+
+        [Fact]
+        public void EveryCommandOfTheTable_IsInTheListOfCommands_OrHasAPage()
+        {
+            var listed = new HashSet<string>(
+                CommandTableCells().SelectMany(c => Names(c, true)),
+                StringComparer.Ordinal
+            );
+
+            string[] missing = CadCommandRegistry
+                .CreateDefault()
+                .Commands.Select(c => c.Name)
+                .Concat(WindowCommands())
+                .Where(name => !listed.Contains(name) && !CadHelp.Pages.ContainsKey(name))
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToArray();
+            Assert.True(missing.Length == 0, "In no list and with no page: " + string.Join(" ", missing));
+        }
+
+        [Fact]
+        public void EveryHelpButtonOfTheWindow_OpensAHeadingOfTheUsersGuide()
+        {
+            var addresses = new List<string>();
+
+            foreach (string source in WindowSources())
+            {
+                // An address written whole, or a page named once and the headings added to it.
+                string page = Regex
+                    .Match(source, "const string Page = \"[^\"]*/presenter/([-a-z]+)\\.html\"")
+                    .Groups[1]
+                    .Value;
+                addresses.AddRange(
+                    Regex
+                        .Matches(source, "\"https://[^\"]*/guides/presenter/([-a-z]+\\.html(#[^\"]*)?)\"")
+                        .Cast<Match>()
+                        .Where(m => !source.Contains("const string Page = " + m.Value))
+                        .Select(m => m.Groups[1].Value)
+                );
+
+                if (page.Length > 0)
+                {
+                    addresses.AddRange(
+                        Regex
+                            .Matches(source, "Page \\+ \"(#[^\"]+)\"")
+                            .Cast<Match>()
+                            .Select(m => page + ".html" + m.Groups[1].Value)
+                    );
+                }
+            }
+
+            Assert.NotEmpty(addresses);
+
+            foreach (string address in addresses)
+            {
+                Assert.NotEqual("index.html", address);
+                Assert.NotEqual("editing.html", address);
+                string[] parts = address.Split('#');
+
+                if (parts.Length == 2)
+                {
+                    string guide = parts[0].Substring(0, parts[0].Length - ".html".Length);
+                    Assert.True(
+                        Headings(guide).Any(h => h.Value == parts[1]),
+                        address + " is no heading of " + guide + ".md."
+                    );
+                }
+            }
         }
 
         [Fact]
