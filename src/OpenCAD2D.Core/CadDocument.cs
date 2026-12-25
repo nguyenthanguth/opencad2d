@@ -399,11 +399,17 @@ namespace OpenCAD2D
         /// measure (<see cref="CadMeasure"/>): the items, kept nowhere. The layout an MTEXT is given is not kept, so that a
         /// program that measures a thousand words keeps no thousand layouts.
         /// </summary>
-        internal IReadOnlyList<DisplayItem2> BuildLoose(DxfEntity entity)
+        internal IReadOnlyList<DisplayItem2> BuildLoose(DxfEntity entity) => BuildLoose(entity, onOffLayer: false);
+
+        /// <summary>
+        /// Draws an entity as <see cref="BuildLoose(DxfEntity)"/> does; <paramref name="onOffLayer"/> draws it where its
+        /// layer is off too.
+        /// </summary>
+        internal IReadOnlyList<DisplayItem2> BuildLoose(DxfEntity entity, bool onOffLayer)
         {
             try
             {
-                return _builder.BuildLoose(new[] { entity });
+                return onOffLayer ? _builder.BuildLooseOnOffLayer(entity) : _builder.BuildLoose(new[] { entity });
             }
             finally
             {

@@ -4,6 +4,21 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** The objects selected are moved by dragging one of them, as AutoCAD 2021: the left button moves them, Ctrl held as
+it is let go copies them, Esc cancels, and the right button dragged opens Move Here, Copy Here, Paste as Block and Cancel.
+MOVE's, COPY's and PASTEBLOCK's own code runs, one undo step, with the preview of MOVE and no object snap.
+
+**FIXED.** A multileader whose words are one space has a frame as AutoCAD 2021's: a space of txt.shx 0.18 high and a gap
+of 0.09 are framed 0.36 by 0.36.
+
+**CHANGED.** The room between the two parts of a stacked fraction in an SHX font is that AutoCAD 2021 leaves, the room
+the font's "0" has at its right: A\S1/2;B in txt.shx is 2.667 text heights wide, not 2.476.
+
+**FIXED.** vla-getboundingbox of a framed multileader holds its frame where the text's font is not found.
+
+**FIXED.** A text on a layer that is off enters EXTMIN, EXTMAX and ZOOM Extents by its letters, as AutoCAD 2021, not by
+the point it is placed at. The first of them after a change takes 0.19 s for 10 000 such texts (0.04 s before).
+
 **FIXED.** A click on a button of the quick access bar, the Drawings list, the head of Properties or a layout tab no
 longer takes the keyboard: Space or Enter after it pressed the button again (Save saved again) and repeated no command.
 

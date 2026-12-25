@@ -15,12 +15,18 @@ namespace OpenCAD2D
         /// <summary>
         /// The frame round the words of a multileader of Frame text, as AutoCAD 2021 plots it: the landing gap off their ink on
         /// every side. The ink is that of the letters as <paramref name="layout"/> sets them, in whatever font they are drawn,
-        /// and of the bars of stacks; the lines under, over and through words count up and down only. "Hello" 0.18 high with a
+        /// and of the bars of stacks; the lines under, over and through words count up and down only. Words of spaces alone are
+        /// framed by their advances. "Hello" 0.18 high with a
         /// gap of 0.09 has a frame 0.36 high. It is of the colour ByBlock, as EXPLODE gives it, the words' linetype, and the
-        /// lineweight of the leader lines. Null where the words leave no ink. The caller has found Frame text on: each read of a
+        /// lineweight of the leader lines. Null where the words are empty. The caller has found Frame text on: each read of a
         /// multileader's record parses the whole of it, so it is read no more than it has to be.
         /// </summary>
-        internal static DxfPolyline TextFrame(DxfMText words, CadMTextLayout layout, DxfMLeader mleader)
+        internal static DxfPolyline TextFrame(
+            DxfMText words,
+            CadMTextLayout layout,
+            DxfMLeader mleader,
+            Func<DxfMText, CadMTextLayout> lay
+        )
         {
             double left = double.PositiveInfinity;
             double right = double.NegativeInfinity;
@@ -76,6 +82,11 @@ namespace OpenCAD2D
                 top = Math.Max(top, Math.Max(stroke.Y0, stroke.Y1));
             }
 
+            if (left > right && bottom > top && !SpacesBox(words, lay, out left, out right, out bottom, out top))
+            {
+                return null;
+            }
+
             if (left > right || bottom > top)
             {
                 return null;
@@ -120,6 +131,53 @@ namespace OpenCAD2D
             }
 
             return frame;
+        }
+
+        /// <summary>
+        /// The box of words that are spaces alone, which the layout sets no pieces for: their advances, one line high, held at
+        /// the attachment point, as AutoCAD 2021 frames a single space. False for words that are not spaces alone.
+        /// </summary>
+        private static bool SpacesBox(
+            DxfMText words,
+            Func<DxfMText, CadMTextLayout> lay,
+            out double left,
+            out double right,
+            out double bottom,
+            out double top
+        )
+        {
+            left = right = bottom = top = 0.0;
+            string spaces = words.Contents;
+
+            if (string.IsNullOrEmpty(spaces) || spaces.Trim(' ').Length > 0)
+            {
+                return false;
+            }
+
+            // The spaces take their font, height and place from a letter set in their stead.
+            var probe = (DxfMText)words.Clone();
+            probe.Contents = "x";
+            IReadOnlyList<CadMTextLayout.Piece> pieces = lay(probe).Pieces;
+
+            if (pieces.Count == 0)
+            {
+                return false;
+            }
+
+            CadMTextLayout.Piece letter = pieces[0];
+            double across = letter.Height * letter.WidthFactor;
+            int x = 0;
+            int space = 0;
+            double one = letter.Ink.Next(letter.Text, ref x).Advance * across;
+            double all = letter.Ink.Next(" ", ref space).Advance * across * spaces.Length;
+
+            // 1 to 9 in rows of three: left, centre, right.
+            double held = (((int)words.Attachment - 1) % 3) / 2.0;
+            left = letter.X + ((one - all) * held);
+            right = left + all;
+            bottom = letter.Y;
+            top = letter.Y + letter.Height;
+            return true;
         }
 
         /// <summary>

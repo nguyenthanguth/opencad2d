@@ -1972,7 +1972,9 @@ namespace OpenCAD2D.Wpf
                 || _cycler.IsArmed
                 || (_hot.Count > 0 && !_gripEditing)
                 || _tableDrag != null
+                || IsDraggingSelection
                 || _cellPress.HasValue;
+            DropSelectionDrag();
             CancelTableGesture();
             CloseGripMenu();
 
@@ -2067,6 +2069,7 @@ namespace OpenCAD2D.Wpf
                 || _cellPress.HasValue
                 || _cellDragging
                 || _tableDragPress.HasValue
+                || DragHoldsMouse
             )
             {
                 Dispatcher.BeginInvoke(new Action(DropPressWithoutCapture));
@@ -2091,6 +2094,7 @@ namespace OpenCAD2D.Wpf
                     || _cellPress.HasValue
                     || _cellDragging
                     || _tableDragPress.HasValue
+                    || DragHoldsMouse
                 )
             )
             {
@@ -2338,6 +2342,18 @@ namespace OpenCAD2D.Wpf
                 CloseGripMenu();
             }
 
+            // Another button pressed while objects are dragged does nothing; the middle one still pans.
+            if (IsDraggingSelection && e.ChangedButton != MouseButton.Middle)
+            {
+                e.Handled = true;
+                return;
+            }
+
+            if (e.ChangedButton == MouseButton.Right && !IsRunning)
+            {
+                PressRightDrag(p);
+            }
+
             if (TableMouseDown(e.ChangedButton, p))
             {
                 e.Handled = true;
@@ -2575,7 +2591,15 @@ namespace OpenCAD2D.Wpf
             base.OnMouseUp(e);
             Point at = e.ChangedButton == MouseButton.Left ? OnLegacyGrid(PositionOf(e)) : PositionOf(e);
 
-            if (e.ChangedButton == MouseButton.Left && TableMouseUp(at))
+            if (ReleaseSelectionDrag(e.ChangedButton, at))
+            {
+                e.Handled = true;
+            }
+            else if (IsDraggingSelection && e.ChangedButton != _panButton)
+            {
+                e.Handled = true;
+            }
+            else if (e.ChangedButton == MouseButton.Left && TableMouseUp(at))
             {
                 e.Handled = true;
             }
@@ -5747,6 +5771,11 @@ namespace OpenCAD2D.Wpf
             }
 
             // Through a viewport the cursor works inside its frame alone, as AutoCAD's crosshair shows only there.
+            if (TrackSelectionDrag(p))
+            {
+                return;
+            }
+
             if (Through != null && !_boxFrom.HasValue && !InsideFrame(Through, p))
             {
                 _cursor = null;
@@ -5762,8 +5791,13 @@ namespace OpenCAD2D.Wpf
                 Vector moved = p - BoxCorner();
                 bool far = Math.Abs(moved.X) > DragPixels || Math.Abs(moved.Y) > DragPixels;
 
-                // A selected object pressed and dragged out, with a place open that takes objects (the tool palettes), is a drag
-                // of the objects selected, not a box.
+                // A selected object pressed and dragged is a drag of the objects selected, not a box; with PICKFIRST 0, or
+                // only locked objects selected, it is still one a place open that takes objects (the tool palettes) takes.
+                if (!_boxOpen && _pressOnSelected && BeginSelectionDrag(p))
+                {
+                    return;
+                }
+
                 if (far && !_boxOpen && _pressOnObject && TryDragObjects())
                 {
                     return;
@@ -7314,6 +7348,11 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal IReadOnlyList<string> Faded()
         {
+            if (IsDraggingSelection)
+            {
+                return DraggedHandles;
+            }
+
             CadCommandSession session = Session;
             CadPrompt prompt = session?.Prompt;
 
@@ -8410,6 +8449,7 @@ namespace OpenCAD2D.Wpf
         private void DrawPrompt(DrawingContext dc, CadView view, double scale)
         {
             CadCommandSession session = Session;
+            DrawDragged(dc, view, scale);
 
             // A prompt for a line of text previews the words typed so far, wherever the cursor is.
             if (session?.Prompt?.Kind == CadPromptKind.String && session.Prompt.Preview != null)

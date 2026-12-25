@@ -879,6 +879,27 @@ namespace OpenCAD2D
             }
         }
 
+        // Set while a text on a layer that is off is drawn to be measured.
+        private bool _drawHiddenLayers;
+
+        /// <summary>
+        /// Draws one entity as <see cref="BuildLoose(IEnumerable{DxfEntity})"/> does, on a layer that is off too: the
+        /// extents of a drawing take what such a layer holds.
+        /// </summary>
+        internal IReadOnlyList<DisplayItem2> BuildLooseOnOffLayer(DxfEntity entity)
+        {
+            _drawHiddenLayers = true;
+
+            try
+            {
+                return BuildLoose(new[] { entity });
+            }
+            finally
+            {
+                _drawHiddenLayers = false;
+            }
+        }
+
         /// <summary>Draws entities as <see cref="BuildLoose(IEnumerable{DxfEntity})"/> does, each moved by a transformation, as the objects of a paste are drawn where the cursor would put them.</summary>
         internal IReadOnlyList<DisplayItem2> BuildLoose(IEnumerable<DxfEntity> entities, Affine2 under)
         {
@@ -3650,7 +3671,7 @@ namespace OpenCAD2D
             // switched off or frozen never needs.
             LayerState layerState = slot.State;
 
-            if ((layerState != null && !layerState.Visible) || (!shown && !entity.Visible))
+            if ((layerState != null && !layerState.Visible && !_drawHiddenLayers) || (!shown && !entity.Visible))
             {
                 return;
             }
@@ -4021,7 +4042,7 @@ namespace OpenCAD2D
                         framed
                         && parts.Count > 0
                         && parts[0] is DxfMText content
-                        && TextFrame(content, LayoutOf(content), drawn) is DxfPolyline border
+                        && TextFrame(content, LayoutOf(content), drawn, LayoutOf) is DxfPolyline border
                     )
                     {
                         border.Color = TextFrameColour(drawn);

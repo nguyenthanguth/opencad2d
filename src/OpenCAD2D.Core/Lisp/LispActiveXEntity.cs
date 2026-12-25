@@ -645,6 +645,21 @@ namespace OpenCAD2D.Lisp
                 {
                     box = CadSolids.ExtentsOf(CadDefinitionWords.Shown(entity));
                 }
+
+                // The frame of a multileader's words as drawn: the library gives none where it cannot measure them.
+                if (
+                    entity is DxfMLeader mleader
+                    && CadCommands.ExplodedMLeader(Document, mleader) is IReadOnlyList<DxfEntity> parts
+                )
+                {
+                    foreach (DxfEntity part in parts)
+                    {
+                        if (part is DxfPolyline frame)
+                        {
+                            box = box.Union(frame.GeometricExtents);
+                        }
+                    }
+                }
             }
             catch (InvalidOperationException)
             {
