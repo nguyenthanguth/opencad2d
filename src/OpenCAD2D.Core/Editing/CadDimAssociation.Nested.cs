@@ -782,48 +782,19 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Ties a dimension to references, or unties it where there are none, the DIMASSOC among the reactors of the INSERT in
-        /// the space for a reference into a block, not of the object in the block, as AutoCAD 2021 writes it.
+        /// Ties a dimension to references, or unties it where there are none; the library keeps the reactors, the DIMASSOC among
+        /// those of the INSERT in the space for a reference into a block, as AutoCAD 2021 writes it.
         /// </summary>
         internal static void SetAssoc(DxfDimension dimension, IReadOnlyList<DxfOsnapPointRef> references)
         {
-            DxfDimAssoc old = dimension.DimAssoc;
-            List<DxfOsnapPointRef> before = old?.PointReferences.ToList() ?? new List<DxfOsnapPointRef>();
-            string oldHandle = old?.Handle;
-
             if (references.Count == 0)
             {
                 dimension.ReleaseDimAssoc();
-                React(dimension, before.Where(IsNested).SelectMany(TopsOf), oldHandle, false);
-                return;
             }
-
-            DxfDimAssoc kept = dimension.SetDimAssoc(references);
-
-            if (!before.Exists(IsNested) && !references.Any(IsNested))
+            else
             {
-                return;
+                dimension.SetDimAssoc(references);
             }
-
-            var tops = new HashSet<string>(references.SelectMany(TopsOf), StringComparer.OrdinalIgnoreCase);
-            var inside = new List<string>();
-
-            foreach (DxfOsnapPointRef reference in references)
-            {
-                if (reference.PathHandles.Count > 0 && !tops.Contains(reference.ObjectHandle))
-                {
-                    inside.Add(reference.ObjectHandle);
-                }
-
-                if (reference.IntersectionPathHandles.Count > 0 && !tops.Contains(reference.IntersectionObjectHandle))
-                {
-                    inside.Add(reference.IntersectionObjectHandle);
-                }
-            }
-
-            React(dimension, inside, kept.Handle, false);
-            React(dimension, before.SelectMany(TopsOf).Where(h => !tops.Contains(h)), kept.Handle, false);
-            React(dimension, tops, kept.Handle, true);
         }
 
         /// <summary>Releases a dimension's DIMASSOC, taken out of the reactors of the INSERTs it went into too.</summary>
@@ -894,26 +865,6 @@ namespace OpenCAD2D
                     {
                         SetAssoc(dimension, assoc.PointReferences.Select(Moved).ToList());
                     }
-                }
-            }
-        }
-
-        private static void React(DxfDimension dimension, IEnumerable<string> handles, string assoc, bool present)
-        {
-            if (assoc == null)
-            {
-                return;
-            }
-
-            foreach (string handle in handles.Distinct(StringComparer.OrdinalIgnoreCase).ToList())
-            {
-                if (
-                    dimension.Item.File.Database.TryGetObject(handle, out DxfDBObject found)
-                    && found is DxfEntity entity
-                    && !entity.IsErased
-                )
-                {
-                    entity.Item.File.SetReactor(entity.Item, assoc, present);
                 }
             }
         }

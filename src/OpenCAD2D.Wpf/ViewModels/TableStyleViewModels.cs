@@ -808,9 +808,12 @@ namespace OpenCAD2D.Wpf
             {
                 if (CellStyles.Contains(value) && Set(ref _cellStyle, value))
                 {
+                    // The lists first: a box finds what it shows in its list.
                     foreach (
                         string name in new[]
                         {
+                            nameof(Fills),
+                            nameof(ColorChoices),
                             nameof(Fill),
                             nameof(Alignment),
                             nameof(FormatText),
@@ -857,17 +860,29 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether the Borders tab is shown.</summary>
         public bool IsBorders => _tab == "Borders";
 
-        /// <summary>Gets the fills: None, then the colours.</summary>
-        public IReadOnlyList<TableFillChoice> Fills { get; } =
-            new[] { new TableFillChoice("None", null) }.Concat(Colors).ToList();
+        private static readonly IReadOnlyList<TableFillChoice> NoneAndColors = new[]
+        {
+            new TableFillChoice("None", null),
+        }
+            .Concat(Colors)
+            .ToList();
+
+        /// <summary>Gets the fills: None, then the colours, and the fill shown where it is none of them.</summary>
+        public IReadOnlyList<TableFillChoice> Fills => TableFillChoice.With(NoneAndColors, Fill);
 
         /// <summary>Gets or sets the fill of the cell style shown.</summary>
         public TableFillChoice Fill
         {
-            get => Choice(Fills, Cell.FillColor);
+            get => TableFillChoice.For(NoneAndColors, Cell.FillColor);
             set
             {
-                Cell.FillColor = value?.Index == null ? null : ColorOf(value.Index.Value);
+                // A box whose list changes writes back no selection, which is not "None".
+                if (value == null)
+                {
+                    return;
+                }
+
+                Cell.FillColor = value.Color ?? (value.Index == null ? null : ColorOf(value.Index.Value));
                 Changed(nameof(Fill));
             }
         }
@@ -983,18 +998,18 @@ namespace OpenCAD2D.Wpf
             set => Number(value, v => v > 0.0, v => Cell.TextHeight = v, nameof(TextHeight));
         }
 
-        /// <summary>Gets the colours of the text and the lines.</summary>
-        public IReadOnlyList<TableFillChoice> ColorChoices => Colors;
+        /// <summary>Gets the colours of the text and the lines, and the text's colour where it is none of them.</summary>
+        public IReadOnlyList<TableFillChoice> ColorChoices => TableFillChoice.With(Colors, TextColor);
 
         /// <summary>Gets or sets the colour of the text of the cell style shown.</summary>
         public TableFillChoice TextColor
         {
-            get => Choice(Colors, Cell.TextColor);
+            get => TableFillChoice.For(Colors, Cell.TextColor);
             set
             {
-                if (value?.Index != null)
+                if (value?.Color != null || value?.Index != null)
                 {
-                    Cell.TextColor = ColorOf(value.Index.Value);
+                    Cell.TextColor = value.Color ?? ColorOf(value.Index.Value);
                     Changed(nameof(TextColor));
                 }
             }
@@ -1109,7 +1124,7 @@ namespace OpenCAD2D.Wpf
                 if (name != "None")
                 {
                     Cell.LineWeights[line] = weight;
-                    Cell.LineColors[line] = ColorOf(_borderColor.Index ?? 0);
+                    Cell.LineColors[line] = _borderColor.Color ?? ColorOf(_borderColor.Index ?? 0);
                 }
             }
 
@@ -1141,20 +1156,6 @@ namespace OpenCAD2D.Wpf
             Version++;
             Raise(nameof(Version));
             _preview?.Invalidate();
-        }
-
-        private static TableFillChoice Choice(IReadOnlyList<TableFillChoice> choices, DxfColor color)
-        {
-            if (color == null)
-            {
-                return choices.FirstOrDefault(c => c.Index == null);
-            }
-
-            return choices.FirstOrDefault(c => c.Index == color.ColorIndex)
-                ?? new TableFillChoice(
-                    "Color " + color.ColorIndex.ToString(CultureInfo.InvariantCulture),
-                    color.ColorIndex
-                );
         }
 
         private static DxfColor ColorOf(int index) =>

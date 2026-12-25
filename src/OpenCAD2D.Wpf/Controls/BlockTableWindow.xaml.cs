@@ -193,14 +193,7 @@ namespace OpenCAD2D.Wpf
                 Frame();
             };
             System.Windows.Automation.AutomationProperties.SetName(cell, column.Name + " " + (r + 1));
-            var menu = new ContextMenu();
-            TableCells.Item(menu, "Insert row", () => Model.InsertRow(r));
-            TableCells.Item(menu, "Delete row", () => Model.DeleteRow(r));
-            TableCells.Item(menu, "Clear contents", () => Model.ClearRow(r));
-            menu.Items.Add(new Separator());
-            TableCells.Item(menu, "Move up", () => Model.MoveRow(r, -1));
-            TableCells.Item(menu, "Move down", () => Model.MoveRow(r, 1));
-            cell.ContextMenu = menu;
+            cell.ContextMenu = _cells.RowMenu(Model);
             SetEditable(cell, r, c);
             return cell;
         }

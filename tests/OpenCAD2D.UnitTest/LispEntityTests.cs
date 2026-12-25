@@ -1,6 +1,8 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
 using GeometryHelper.Dxf;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
@@ -59,6 +61,36 @@ namespace OpenCAD2D.UnitTest
                 "((-1 . <Entity name: *>) (0 . \"LINE\") (330 . <Entity name: *>) (5 . \"*\") (100 . \"AcDbEntity\") (67 . 0) (410 . \"Model\") (8 . \"GHA\") (100 . \"AcDbLine\") (10 0.0 0.0 0.0) (11 10.0 0.0 0.0) (210 0.0 0.0 1.0))",
                 Value(session, "(entget e1)")
             );
+        }
+
+        [Theory]
+        [InlineData("", "(210 0.0 0.0 1.0) (40 . 0.5) (41 . 0.0) (42 . 6.28319))")]
+        [InlineData(" (41 . 1.0) (42 . 2.0)", "(210 0.0 0.0 1.0) (40 . 0.5) (41 . 1.0) (42 . 2.0))")]
+        public void EntgetOfAnEntmadeEllipse_ListsItsNormalAndParameters(string parameters, string tail)
+        {
+            CadCommandSession session = Q5();
+
+            session.Feed(
+                "(entmake '((0 . \"ELLIPSE\") (100 . \"AcDbEntity\") (100 . \"AcDbEllipse\") (10 0.0 0.0 0.0) (11 10.0 0.0 0.0) (40 . 0.5)"
+                    + parameters
+                    + "))"
+            );
+
+            // AutoCAD 2021: ... (11 10.0 0.0 0.0) (210 0.0 0.0 1.0) (40 . 0.5) (41 . 0.0) (42 . 6.28319))
+            Assert.EndsWith(tail, Value(session, "(entget (entlast))"));
+        }
+
+        [Fact]
+        public void MillisecsIsAWholeNumberThatDoesNotStandStill()
+        {
+            CadCommandSession session = Q5();
+
+            // AutoCAD 2021: (type (getvar "MILLISECS")) is INT, and setvar is refused.
+            Assert.Equal("INT", Value(session, "(type (getvar \"MILLISECS\"))"));
+            int first = int.Parse(Value(session, "(getvar \"MILLISECS\")"), CultureInfo.InvariantCulture);
+            Thread.Sleep(40);
+            int second = int.Parse(Value(session, "(getvar \"MILLISECS\")"), CultureInfo.InvariantCulture);
+            Assert.InRange(unchecked(second - first), 1, 60000);
         }
 
         [Fact]

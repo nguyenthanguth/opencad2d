@@ -296,8 +296,8 @@ namespace OpenCAD2D
         )
         {
             var followed = new List<CadEditRecord>();
-            NoteRedefined(document, planned);
-            NoteRedefined(document, made);
+            NoteRedefined(document, planned, 1);
+            NoteRedefined(document, made, 1);
 
             if (!document.HasHatch)
             {
@@ -468,7 +468,7 @@ namespace OpenCAD2D
                     if (
                         document.FindEntity(handle) is DxfBlockReference moved
                         && !moved.IsErased
-                        && document.RedefinedBlocks.Contains(CadDynamicBlocks.NameOf(moved))
+                        && document.RedefinedBlocks.ContainsKey(CadDynamicBlocks.NameOf(moved))
                     )
                     {
                         rewritten.Add(handle);
@@ -1336,7 +1336,8 @@ namespace OpenCAD2D
             return false;
         }
 
-        private static void NoteRedefined(CadDocument document, IReadOnlyList<CadEditRecord> records)
+        /// <summary>Counts the redefinitions of blocks that records made (<paramref name="change"/> 1) or that UNDO took back (-1).</summary>
+        internal static void NoteRedefined(CadDocument document, IReadOnlyList<CadEditRecord> records, int change)
         {
             foreach (CadEditRecord record in records)
             {
@@ -1350,7 +1351,16 @@ namespace OpenCAD2D
                     && (record.NewValue ?? record.OldValue) is string name
                 )
                 {
-                    document.RedefinedBlocks.Add(name);
+                    document.RedefinedBlocks.TryGetValue(name, out int standing);
+
+                    if (standing + change > 0)
+                    {
+                        document.RedefinedBlocks[name] = standing + change;
+                    }
+                    else
+                    {
+                        document.RedefinedBlocks.Remove(name);
+                    }
                 }
             }
         }

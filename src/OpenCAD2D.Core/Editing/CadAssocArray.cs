@@ -45,6 +45,12 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the handle of the <c>ACDBASSOCARRAYMODIFYACTIONBODY</c> owning this item's override, if any.</summary>
         internal string ModifyBodyHandle { get; set; }
 
+        /// <summary>
+        /// Gets or sets how an item moved by itself stands off its place (flag bit 2), the 16 numbers of its matrix row by row as
+        /// AutoCAD keeps them; null where it was not moved. Read only where the array is copied.
+        /// </summary>
+        internal double[] Own { get; set; }
+
         /// <summary>Whether the matrix only moves: AutoCAD stores such an item as a vector, the others as a 4 by 4 matrix.</summary>
         internal bool IsTranslation =>
             Math.Abs(Matrix[0, 0] - 1.0) <= 1E-12

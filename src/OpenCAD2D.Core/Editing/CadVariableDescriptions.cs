@@ -59,6 +59,7 @@ namespace OpenCAD2D
             ["DATE"] =
                 "The date and time now, as a Julian date with the time as a fraction of a day, such as 2461374.9263.",
             ["CDATE"] = "The date and time now, as a number: 20261130.101349 is the 30th of November 2026 at 10:13:49.",
+            ["MILLISECS"] = "The milliseconds since Windows started, a whole number: 60875781 is 16.9 hours.",
             ["TDCREATE"] = "When the drawing was made, as a Julian date in local time.",
             ["TDUCREATE"] = "When the drawing was made, as a Julian date in universal time.",
             ["TDUPDATE"] = "When the drawing was last saved, as a Julian date in local time.",

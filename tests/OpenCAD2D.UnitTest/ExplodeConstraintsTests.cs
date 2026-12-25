@@ -255,6 +255,38 @@ namespace OpenCAD2D.UnitTest
             Assert.Single(document.ModelSpace.Block.OfType<DxfDimension>(), d => !d.IsErased);
         }
 
+        // BURST explodes as EXPLODE does: a block with an attribute brings its constraints too, the attribute's text beside them.
+        [Fact]
+        public void BurstOfABlockWithAnAttribute_BringsItsConstraintsAsExplodeDoes()
+        {
+            CadDocument document = Blocked();
+            document
+                .Database.BlockTable["B"]
+                .AppendEntity(
+                    new DxfAttributeDefinition
+                    {
+                        Tag = "MARK",
+                        Prompt = "Mark?",
+                        TextString = "A1",
+                        Position = new GeoPoint3(0, 30, 0),
+                        Height = 5.0,
+                    }
+                );
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "-INSERT", "B", P(100, 100), "1", "1", "0", "Z9");
+            string insert = document.ModelSpace.Block.OfType<DxfBlockReference>().Last(e => !e.IsErased).Handle;
+
+            Run(session, "BURST", new[] { insert }, Enter);
+
+            Assert.Single(document.ModelSpace.Block.OfType<DxfDBText>(), t => !t.IsErased && t.TextString == "Z9");
+            CadConstraintSet set = Set(document, "*Model_Space");
+            Assert.Single(set.Geometric);
+            CadDimConstraint length = Length(document, set, Lines(document)[0]);
+            Assert.Equal("d1", length.Name);
+            Assert.Equal("wide*8", set.Parameter("d1").Expression);
+        }
+
         [Fact]
         public void UndoAndRedo_TakeTheConstraintsWithThePieces()
         {

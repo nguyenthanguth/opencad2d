@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using GeometryHelper;
@@ -1327,14 +1326,14 @@ namespace OpenCAD2D.UnitTest
     }
 
     /// <summary>
-    /// Timing guard ensuring OFFSET of a 4000-vertex polyline with per-vertex widths stays within 1.5x of the no-width path
-    /// (preventing quadratic width mapping during live OFFSET preview).
+    /// Timing guard ensuring the widths of a polyline are mapped onto its OFFSET without a search of every source segment for
+    /// every offset one (preventing quadratic width mapping during live OFFSET preview).
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
     public sealed class Audit48ModifyOffsetSpeedTests
     {
         private const int Runs = 3;
-        private const int MostRuns = 5;
+        private const int MostRuns = 7;
         private readonly ITestOutputHelper _output;
 
         public Audit48ModifyOffsetSpeedTests(ITestOutputHelper output)
@@ -1342,99 +1341,72 @@ namespace OpenCAD2D.UnitTest
             _output = output;
         }
 
+        // Judged by how the cost grows from 4 000 to 16 000 vertices, in the thread's own cycles, and not against the OFFSET of
+        // the same line without widths: that one ran in 25 or in 47 ms by the folder the build lay in, so a limit of 1.5 times
+        // it failed in full runs on unchanged code. Mapped through the tree of the sources, four times the vertices cost four
+        // to five times as much; a search of every source for every offset segment costs ten times or more.
         [Fact]
         [Trait("Category", "Timing")]
-        public void Row1_Offset_FourThousandVertexPolylineWithWidths_IsWithinOneAndAHalfTimesNoWidthPath()
+        public void Row1_Offset_PolylineWithWidthsOfFourTimesTheVertices_CostsAboutFourTimesAsMuch()
         {
-            const int vertices = 4000;
-            CadDocument warmDoc = Blank();
-            DxfPolyline warmPlain = Audit48ModifyParityTests.BuildZigzag(20, false);
-            DxfPolyline warmWide = Audit48ModifyParityTests.BuildZigzag(20, true);
-            warmDoc.Database.ModelSpace.AppendEntity(warmPlain);
-            warmDoc.Database.ModelSpace.AppendEntity(warmWide);
-            CadCommandSession warmSession = Session(warmDoc);
-            warmSession.Tolerance = Tolerance.Default;
-            CadCommands.OffsetCurves(warmSession, warmPlain.Handle, new GeoPoint2(0.5, -5.0), 0.1, true);
-            CadCommands.OffsetCurves(warmSession, warmWide.Handle, new GeoPoint2(0.5, -5.0), 0.1, true);
+            const int few = 4000;
+            const int many = 4 * few;
+            Offset(20, out _);
+            double fewBest = double.MaxValue;
+            double manyBest = double.MaxValue;
+            DxfPolyline fewOut = null;
+            DxfPolyline manyOut = null;
 
-            CadDocument doc = Blank();
-            DxfPolyline plain = Audit48ModifyParityTests.BuildZigzag(vertices, false);
-            DxfPolyline wide = Audit48ModifyParityTests.BuildZigzag(vertices, true);
-            doc.Database.ModelSpace.AppendEntity(plain);
-            doc.Database.ModelSpace.AppendEntity(wide);
-            CadCommandSession session = Session(doc);
-            session.Tolerance = Tolerance.Default;
-
-            var plainMs = new List<double>();
-            var wideMs = new List<double>();
-            double plainBest = double.MaxValue;
-            double wideBest = double.MaxValue;
-            DxfPolyline plainOut = null;
-            DxfPolyline wideOut = null;
-
-            for (int i = 0; i < MostRuns && (i < Runs || wideBest > 1.5 * plainBest); i++)
+            for (int i = 0; i < MostRuns && (i < Runs || manyBest > 8.0 * fewBest); i++)
             {
-                double tPlain = Measure(() =>
-                    plainOut = (DxfPolyline)
-                        CadCommands.OffsetCurves(session, plain.Handle, new GeoPoint2(0.5, -5.0), 0.1, true)[0]
-                );
-                plainMs.Add(tPlain);
-                plainBest = Math.Min(plainBest, tPlain);
-
-                double tWide = Measure(() =>
-                    wideOut = (DxfPolyline)
-                        CadCommands.OffsetCurves(session, wide.Handle, new GeoPoint2(0.5, -5.0), 0.1, true)[0]
-                );
-                wideMs.Add(tWide);
-                wideBest = Math.Min(wideBest, tWide);
+                fewBest = Math.Min(fewBest, Offset(few, out fewOut));
+                manyBest = Math.Min(manyBest, Offset(many, out manyOut));
             }
 
             _output.WriteLine(
-                "OFFSET 4000-vertex zigzag: plain best "
-                    + plainBest.ToString("0.0", CultureInfo.InvariantCulture)
-                    + " ms ("
-                    + SpeedGuard.Describe(plainMs)
-                    + "), wide best "
-                    + wideBest.ToString("0.0", CultureInfo.InvariantCulture)
-                    + " ms ("
-                    + SpeedGuard.Describe(wideMs)
-                    + "), ratio "
-                    + (wideBest / plainBest).ToString("0.00", CultureInfo.InvariantCulture)
-                    + "x"
+                FormattableString.Invariant(
+                    $"OFFSET zigzag with widths: {fewBest / 1e6:F1} million cycles at {few} vertices, {manyBest / 1e6:F1} at {many}, {manyBest / fewBest:F2}x"
+                )
             );
 
-            Assert.NotNull(plainOut);
-            Assert.NotNull(wideOut);
-            Assert.Equal(plainOut.NumberOfVertices, wideOut.NumberOfVertices);
-            Assert.Equal(vertices, wideOut.NumberOfVertices);
+            Assert.Equal(few, fewOut.NumberOfVertices);
+            Assert.Equal(many, manyOut.NumberOfVertices);
 
             // Spot-check preserved per-vertex widths at start, middle and end.
-            foreach (int idx in new[] { 0, 1, 1999, 2000, vertices - 2 })
+            foreach (int idx in new[] { 0, 1, 1999, 2000, few - 2 })
             {
                 double expectedSw = 0.25 + (idx % 4) * 0.25;
-                double expectedEw = expectedSw + 0.25;
-                Assert.Equal(expectedSw, wideOut.GetStartWidthAt(idx), 6);
-                Assert.Equal(expectedEw, wideOut.GetEndWidthAt(idx), 6);
+                Assert.Equal(expectedSw, fewOut.GetStartWidthAt(idx), 6);
+                Assert.Equal(expectedSw + 0.25, fewOut.GetEndWidthAt(idx), 6);
             }
 
-            double finalEw = 0.50 + ((vertices - 2) % 4) * 0.25;
-            Assert.Equal(finalEw, wideOut.GetStartWidthAt(vertices - 1), 6);
-            Assert.Equal(finalEw, wideOut.GetEndWidthAt(vertices - 1), 6);
+            double finalEw = 0.50 + ((few - 2) % 4) * 0.25;
+            Assert.Equal(finalEw, fewOut.GetStartWidthAt(few - 1), 6);
+            Assert.Equal(finalEw, fewOut.GetEndWidthAt(few - 1), 6);
 
             Assert.True(
-                wideBest <= 1.5 * plainBest,
-                "OFFSET with widths took "
-                    + wideBest.ToString("0", CultureInfo.InvariantCulture)
-                    + " ms against "
-                    + plainBest.ToString("0", CultureInfo.InvariantCulture)
-                    + " ms without widths ("
-                    + (wideBest / plainBest).ToString("0.00", CultureInfo.InvariantCulture)
-                    + "x, limit 1.50x; plain: "
-                    + SpeedGuard.Describe(plainMs)
-                    + "; wide: "
-                    + SpeedGuard.Describe(wideMs)
-                    + ")."
+                manyBest <= 8.0 * fewBest,
+                FormattableString.Invariant(
+                    $"OFFSET with widths took {manyBest / fewBest:F1} times as much for four times the vertices, limit 8"
+                )
             );
+        }
+
+        // One OFFSET of a fresh zigzag with widths, in the thread's cycles.
+        private static double Offset(int vertices, out DxfPolyline result)
+        {
+            CadDocument doc = Blank();
+            DxfPolyline wide = Audit48ModifyParityTests.BuildZigzag(vertices, true);
+            doc.Database.ModelSpace.AppendEntity(wide);
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+            DxfPolyline made = null;
+            double cycles = SpeedGuard.Cycles(() =>
+                made = (DxfPolyline)
+                    CadCommands.OffsetCurves(session, wide.Handle, new GeoPoint2(0.5, -5.0), 0.1, true)[0]
+            );
+            result = made;
+            return cycles;
         }
 
         [Theory]
@@ -1495,12 +1467,12 @@ namespace OpenCAD2D.UnitTest
             _output.WriteLine(
                 $"OFFSET {vertices}-vertex comb (gap={gapType}): plain best "
                     + plainBest.ToString("0.0", CultureInfo.InvariantCulture)
-                    + " ms ("
-                    + SpeedGuard.Describe(plainMs)
+                    + " million cycles ("
+                    + string.Join(", ", plainMs.Select(c => c.ToString("0", CultureInfo.InvariantCulture)))
                     + "), wide best "
                     + wideBest.ToString("0.0", CultureInfo.InvariantCulture)
-                    + " ms ("
-                    + SpeedGuard.Describe(wideMs)
+                    + " million cycles ("
+                    + string.Join(", ", wideMs.Select(c => c.ToString("0", CultureInfo.InvariantCulture)))
                     + "), ratio "
                     + (wideBest / plainBest).ToString("0.00", CultureInfo.InvariantCulture)
                     + "x"
@@ -1518,27 +1490,19 @@ namespace OpenCAD2D.UnitTest
                 wideBest <= 1.5 * plainBest,
                 $"OFFSET comb ({vertices} vertices, gap={gapType}) with widths took "
                     + wideBest.ToString("0", CultureInfo.InvariantCulture)
-                    + " ms against "
+                    + " million cycles against "
                     + plainBest.ToString("0", CultureInfo.InvariantCulture)
-                    + " ms without widths ("
+                    + " without widths ("
                     + (wideBest / plainBest).ToString("0.00", CultureInfo.InvariantCulture)
                     + "x, limit 1.50x; plain: "
-                    + SpeedGuard.Describe(plainMs)
+                    + string.Join(", ", plainMs.Select(c => c.ToString("0", CultureInfo.InvariantCulture)))
                     + "; wide: "
-                    + SpeedGuard.Describe(wideMs)
+                    + string.Join(", ", wideMs.Select(c => c.ToString("0", CultureInfo.InvariantCulture)))
                     + ")."
             );
         }
 
-        private static double Measure(Action work)
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
-            var watch = Stopwatch.StartNew();
-            work();
-            watch.Stop();
-            return watch.Elapsed.TotalMilliseconds;
-        }
+        // In millions of the thread's own cycles: what else the machine runs does not count.
+        private static double Measure(Action work) => SpeedGuard.Cycles(work) / 1e6;
     }
 }

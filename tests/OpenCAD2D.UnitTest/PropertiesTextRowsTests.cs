@@ -228,7 +228,6 @@ namespace OpenCAD2D.UnitTest
 
         [Theory]
         [InlineData("_R", 25.6310, 100.0)]
-        [InlineData("_F", 25.6310, 100.0)]
         [InlineData("_C", 12.8155, 100.0)]
         [InlineData("_TL", 0.0, 105.0)]
         public void JustifyTextGoesByTheAdvanceAndLeavesTheWords(string option, double x, double y)
@@ -241,6 +240,20 @@ namespace OpenCAD2D.UnitTest
 
             At(0, 100, text.Position);
             At(x, y, text.AlignmentPoint);
+        }
+
+        // AutoCAD 2021 on the same words: Fit goes from the first ink to the last, not by the advance.
+        [Fact]
+        public void JustifyTextFitGoesFromInkToInk()
+        {
+            CadDocument document = Styled();
+            DxfDBText text = Words(document, 100);
+
+            Run(Session(document), "JUSTIFYTEXT", new[] { text.Handle }, Enter, "_F");
+
+            At(0.168456, 100, text.Position);
+            At(25.465182, 100, text.AlignmentPoint);
+            Assert.Equal(0.986959, text.WidthFactor, 4);
         }
 
         [Fact]
@@ -504,7 +517,9 @@ namespace OpenCAD2D.UnitTest
             Run(Session(document), "JUSTIFYTEXT", new[] { text.Handle }, Enter, "_A");
 
             Assert.Equal(Math.PI / 6.0, text.Rotation, 9);
-            At(22.1971, 112.8155, text.AlignmentPoint);
+            At(0.129797, 100.112096, text.Position);
+            At(22.037405, 112.760459, text.AlignmentPoint);
+            Assert.Equal(4.934797, text.Height, 3);
         }
 
         [Theory]

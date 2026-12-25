@@ -98,6 +98,13 @@ namespace OpenCAD2D
         internal bool MovedByStretch { get; set; }
 
         /// <summary>
+        /// Gets or sets whether an <see cref="CadEditRecordKind.Erased"/> record is of an entity that leaves its space under its
+        /// own handle and takes nothing with it: its constraints and their dimensions stay where they are, as AutoCAD 2021 leaves
+        /// them on <c>entmod</c> to another space.
+        /// </summary>
+        internal bool LeavesConstraints { get; set; }
+
+        /// <summary>
         /// Gets or sets whether an <see cref="CadEditRecordKind.Added"/> record is of an entity brought back under its own handle
         /// (OOPS), which the object events tell as unerased, as AutoCAD's <c>objectUnErased</c>, not as appended.
         /// </summary>
