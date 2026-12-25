@@ -835,7 +835,7 @@ namespace OpenCAD2D
 
                 if (entity is DxfDimension dimension && pieces != null)
                 {
-                    TakeFromDimension(dimension, pieces);
+                    TakeFromDimension(dimension, dimension.GetDimstyleData(), pieces);
                 }
 
                 if (pieces != null)
@@ -897,10 +897,28 @@ namespace OpenCAD2D
         /// Gives the parts of an exploded dimension what they had from it, as AutoCAD 2021's EXPLODE does: a red dimension on
         /// the layer Blue gives lines, arrowheads and words of colour 1 on Blue, not ByBlock ones on layer 0.
         /// </summary>
-        private static void TakeFromDimension(DxfDimension dimension, IEnumerable<DxfEntity> pieces)
+        private static void TakeFromDimension(
+            DxfDimension dimension,
+            DxfDimStyleTableRecord style,
+            IEnumerable<DxfEntity> pieces
+        )
         {
+            // AutoCAD 2021 gives a part of no linetype of its own the dimension's; a line stays ByLayer where the style
+            // says ByLayer for it (DIMLTYPE, DIMLTEX1, DIMLTEX2).
+            bool linesKeep = new[] { style.Dimltype, style.Dimltex1, style.Dimltex2 }.Any(t =>
+                string.Equals(t?.Name, "ByLayer", StringComparison.OrdinalIgnoreCase)
+            );
+
             foreach (DxfEntity piece in pieces)
             {
+                if (
+                    string.Equals(piece.Linetype, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                    && !(linesKeep && (piece is DxfLine || piece is DxfArc))
+                )
+                {
+                    piece.Linetype = dimension.Linetype;
+                }
+
                 if (piece.Layer == "0")
                 {
                     piece.Layer = dimension.Layer;
@@ -916,7 +934,12 @@ namespace OpenCAD2D
                     piece.Linetype = dimension.Linetype;
                 }
 
-                if (piece.LineWeight == DxfLineWeight.ByBlock)
+                // Arrowheads and words carry no lineweight of their own in our picture, and AutoCAD 2021's carries the
+                // dimension's; a line stays ByLayer where the style says so (DIMLWD, DIMLWE).
+                if (
+                    piece.LineWeight == DxfLineWeight.ByBlock
+                    || (piece.LineWeight == DxfLineWeight.ByLayer && !(piece is DxfLine || piece is DxfArc))
+                )
                 {
                     piece.LineWeight = dimension.LineWeight;
                 }

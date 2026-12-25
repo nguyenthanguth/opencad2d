@@ -244,6 +244,15 @@ namespace OpenCAD2D
 
             var block = new DxfBlockTableRecord { Name = "*D" };
             database.BlockTable.Add(block);
+
+            // Read before the parts are turned into a plane seen from below, which the context's words are not.
+            GeoPoint3? words = RecordedPoint(picture);
+
+            if (dimension.Normal.Z < 0.0)
+            {
+                PlacePictureInOcs(dimension.Normal, picture);
+            }
+
             DropLineweights(database.File, picture);
             Fill(block, picture);
 
@@ -252,7 +261,7 @@ namespace OpenCAD2D
                 BreakAgain(dimension, block, ratio);
             }
 
-            dimension.AddDimensionContext(scale, block, RecordedPoint(picture) ?? dimension.TextPosition);
+            dimension.AddDimensionContext(scale, block, words ?? dimension.TextPosition);
 
             foreach (DxfDBObject.DimensionPicture held in dimension.DimensionPictures())
             {

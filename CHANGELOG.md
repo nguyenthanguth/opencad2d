@@ -149,6 +149,23 @@ in, in the control and in a group of `CadDrawing.ToWpf`.
 by `calibril.ttf`, Arial Black italic) is drawn made bold or slanted, as AutoCAD 2021 draws it, where it was drawn plain.
 **FIXED.** Words in a named instance of a variable font (Sitka Small) are on the canvas and in plots as large as
 AutoCAD 2021 draws them: "Hamburgefonts" 10 high is 117.24 wide, where it was 121.27.
+**FIXED.** Dimensions drawn as AutoCAD 2021 draws them: oblique ticks (DIMTSZ, a tick arrowhead) too close for their
+words have the line outside them, an arrowhead long, with no DIMDLE; words over an extension line (DIMJUST 3 and 4) of
+a dimension run other than left to right, or in a plane seen from below, stand on AutoCAD's side of it, and under
+DIMFXLON that line keeps its fixed length; words moved off a slanting line under DIMTMOVE 1 are levelled by DIMTIH and
+DIMTOH, and one line of them under DIMTAD 2 and 3 with DIMTMOVE 0 stands off the point given; a diameter under DIMSD2 with its words on the
+line has no arrowhead there; jogged radius lines and words, and the fitted point of an arc, follow AutoCAD's.
+
+**FIXED.** EXPLODE gives the parts of a dimension its linetype where the style names none for a line, and its arrowheads
+and words the dimension's lineweight. Under DIMASSOC 0 the parts take the current linetype, colour and lineweight, and
+in a turned UCS are laid out along its axes.
+
+**FIXED.** A second annotation scale added to a dimension in a plane seen from below has its picture the right way
+round.
+
+**CHANGED.** Fitted and aligned texts of a DXF keep the factor they were measured by until the text, its style or the
+fonts change: 20,000 are drawn again in about 110 ms where each build took about 420 ms; the first build takes as long as
+before.
 
 ## 5.0.0 (2026-12-26)
 
