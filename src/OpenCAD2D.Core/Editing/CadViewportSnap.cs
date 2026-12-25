@@ -308,13 +308,18 @@ namespace OpenCAD2D
                 PickIndex model = under.Model;
                 GeoPoint2 at = under.At;
                 GeoPoint2? fromModel = from.HasValue ? CadViewports.ToModel(viewport, from.Value) : (GeoPoint2?)null;
-                IReadOnlyList<string> near = under.Handles;
+                // In ordinal order, so that of two points as near the same one is taken every time.
+                var near = new List<string>(under.Handles);
+                near.Sort(StringComparer.Ordinal);
                 var shown = new List<GeoPoint2?>();
 
                 if (kind == CadSnapKind.Intersection || kind == CadSnapKind.ApparentIntersection)
                 {
                     for (int i = 0; i < near.Count && i < 8; i++)
                     {
+                        // A polyline crossing itself in the model is taken as one on the sheet is.
+                        shown.Add(CadCalcSnap.Itself(session, kind, near[i], at, aperture / under.Scale, model));
+
                         for (int j = i + 1; j < near.Count && j < 8; j++)
                         {
                             shown.Add(CadCalcSnap.Between(session, kind, near[i], near[j], at, model));
@@ -358,7 +363,10 @@ namespace OpenCAD2D
             /// <summary>The point, in model space.</summary>
             public GeoPoint2 At;
 
-            /// <summary>The handles of the objects within the aperture, in ordinal order, those on frozen layers left out.</summary>
+            /// <summary>
+            /// The handles of the objects within the aperture, the nearest first as <see cref="PickIndex.Pick"/> gives them,
+            /// those on frozen layers left out.
+            /// </summary>
             public List<string> Handles;
         }
 
@@ -405,7 +413,6 @@ namespace OpenCAD2D
                     }
                 }
 
-                near.Sort(StringComparer.Ordinal);
                 yield return new Shown
                 {
                     Viewport = viewport,

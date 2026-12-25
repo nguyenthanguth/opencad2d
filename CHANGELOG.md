@@ -6,17 +6,20 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 **FIXED.** A click on a button of the quick access bar, the Drawings list, the head of Properties or a layout tab no
 longer takes the keyboard: Space or Enter after it pressed the button again (Save saved again) and repeated no command.
+A value being typed in Properties, or a layout tab being renamed, is set as such a button is pressed, before it acts.
 
 **FIXED.** Selection cycling with Shift+Space takes the next object at each click: the release of the mouse disarmed it
 before the click was read, so that each click took the object on top. It is armed with the keyboard on the command line
 too, where Shift+Space ran the last command, cycles at "Select objects:", takes one object of a viewport's pair only
-once, and replaces the selection with PICKADD 0.
+once, and replaces the selection with PICKADD 0. A click elsewhere keeps what was taken before, and what was selected
+before the cycling is never taken out.
 
 **FIXED.** INT and APP typed where a polyline crosses itself, or at a vertex between two of its sides, take the point at
-once, as AutoCAD 2021, where they asked for a second object and found none.
+once, as AutoCAD 2021, where they asked for a second object and found none; so does a polyline of the model seen
+through a layout viewport.
 
 **FIXED.** A press on a selected object, dragged, no longer draws a lasso or a box that changes the selection, as AutoCAD
-2021 takes it for a drag of the object.
+2021 takes it for a drag of the object. With Shift held it draws the one that takes away, as before.
 
 **FIXED.** TAN and PER, as AutoCAD 2021: an ellipse or a spline is no longer deferred on, its point being measured from the
 last point at once, where LINE, CIRCLE 2P and 3P found no answer for most pairs with one. On a layout the objects a

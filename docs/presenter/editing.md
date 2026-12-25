@@ -3249,7 +3249,8 @@ click where two lines cross shows the list of both near the cursor, the one draw
 `Line · WALLS`, and the row chosen is taken as a click on that line alone; with 1 or 2, Shift+Space arms cycling, and each
 click at the crossing then takes the other line in place of the one before. It does so at the Command prompt and at
 "Select objects:", with the keyboard on the command line or elsewhere in the window; with PICKADD 0 the object taken
-replaces the selection at the Command prompt. A plain click there takes the line on top, as
+replaces the selection at the Command prompt. A click elsewhere starts over at the objects there and keeps what was taken
+before, and nothing selected before the cycling is taken out. A plain click there takes the line on top, as
 AutoCAD's does while SORTENTS holds its bit 1 (its default 127 does): of all the objects within the pickbox, the one last
 in the draw order wins, however much nearer the others lie, so a line sent to the back with DRAWORDER is no longer the one
 picked. Under SORTENTS without that bit the one drawn first wins. AutoCAD 2021's `(ssget pt)` on two level lines, one
@@ -5718,7 +5719,8 @@ wholly inside a picture takes nothing of it, a window round it and a box or fenc
 is taken anywhere on it.
 
 A typed INT or APP where one polyline crosses itself, or at a vertex between two of its sides, takes that point at once,
-as AutoCAD 2021 does; an end of an open polyline, or a point of one side, asks for the second object.
+as AutoCAD 2021 does; an end of an open polyline, or a point of one side, asks for the second object. So it is for a
+polyline of the model that a layout viewport shows, and for two sides that cross inside one block.
 
 A typed INT answered by one object, and then another after ` and`, takes their crossing run on, at one height only: the line
 (0, 0) to (10, 0) and the line along x = 20 from y 5 to 15 give (20, 0), and where there are two crossings the one nearest

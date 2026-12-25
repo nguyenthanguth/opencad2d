@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -115,7 +116,8 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (!tangent)
+                // TAN on an ellipse or a spline has given its point, measured from the last point: it is a point of the circle.
+                if (!tangent || (!tangentOnly && c.Input.Snap?.FromLastPoint == true))
                 {
                     touches.Add(new Touch(message, pick, null, PointElevation(c)));
                     yield break;
@@ -176,16 +178,28 @@ namespace OpenCAD2D
             return null;
         }
 
-        // The tangent point, from a point, of the ellipse or spline under the pick; null for none.
+        // The tangent point, from a point, of the ellipse or spline under the pick, on the sheet or else seen through a
+        // viewport; null for none.
         private static GeoPoint2? TangentOfCurve(CadCommandContext c, GeoPoint2 pick, GeoPoint2 from)
         {
-            foreach (string handle in c.Document.GetPickIndex(c.Space).Pick(pick.X, pick.Y, c.Session.PickAperture))
+            IEnumerable<(string Handle, string Viewport)> under = c
+                .Document.GetPickIndex(c.Space)
+                .Pick(pick.X, pick.Y, c.Session.PickAperture)
+                .Select(handle => (handle, (string)null))
+                .Concat(
+                    CadViewportSnap
+                        .ShownAt(c.Document, pick, c.Session.PickAperture)
+                        .SelectMany(shown => shown.Handles.Select(handle => (handle, shown.Viewport.Handle)))
+                );
+
+            foreach ((string handle, string viewport) in under)
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
 
                 if (
                     (entity is DxfEllipse || entity is DxfSpline)
-                    && CadCalcSnap.Snap(c.Session, CadSnapKind.Tangent, handle, pick, from) is GeoPoint2 on
+                    && CadCalcSnap.SnapDeferred(c.Session, CadSnapKind.Tangent, handle, viewport, pick, from)
+                        is GeoPoint2 on
                 )
                 {
                     return on;

@@ -14,12 +14,22 @@ namespace OpenCAD2D.UnitTest
     /// </summary>
     public class DeferredViewportSnapTests
     {
-        private static CadCommandSession Sheet()
+        private static CadCommandSession Sheet() =>
+            SheetOf(
+                new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), 10),
+                new DxfCircle(new GeoPoint3(60, 0, 0), new GeoVector3(0, 0, 1), 20),
+                new DxfLine(new GeoPoint3(-30, -40, 0), new GeoPoint3(100, -40, 0))
+            );
+
+        private static CadCommandSession SheetOf(params DxfEntity[] model)
         {
             DxfDatabase database = CadTemplate.CreateMetric();
-            database.ModelSpace.AppendEntity(new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), 10));
-            database.ModelSpace.AppendEntity(new DxfCircle(new GeoPoint3(60, 0, 0), new GeoVector3(0, 0, 1), 20));
-            database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(-30, -40, 0), new GeoPoint3(100, -40, 0)));
+
+            foreach (DxfEntity entity in model)
+            {
+                database.ModelSpace.AppendEntity(entity);
+            }
+
             var sheet = new DxfLayout { LayoutName = "L" };
             sheet.AddToLayoutDictionary(database, null);
             sheet.Initialize();
@@ -145,6 +155,82 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(x, circle.Center.X, 6);
             Assert.Equal(y, circle.Center.Y, 6);
             Assert.Equal(50, circle.Radius, 6);
+        }
+
+        [Fact]
+        public void APairOfTheModel_DrawsOnTheSheetAtItsOwnElevation()
+        {
+            // The model circles lie at z = 5 and 7; AutoCAD 2021 draws the line of the sheet at z = 0.
+            CadCommandSession session = SheetOf(
+                new DxfCircle(new GeoPoint3(0, 60, 5), new GeoVector3(0, 0, 1), 10),
+                new DxfCircle(new GeoPoint3(60, 60, 7), new GeoVector3(0, 0, 1), 15)
+            );
+            Run(session, "LINE");
+            Point(session, "tan 70,170");
+            Point(session, "tan 130,175");
+            Run(session, Enter);
+
+            DxfLine line = All<DxfLine>(session.Document.WorkingSpace).Last();
+            Assert.Equal(69.166666667, line.StartPoint.X, 6);
+            Assert.Equal(128.75, line.EndPoint.X, 6);
+            Assert.Equal(0, line.StartPoint.Z, 9);
+            Assert.Equal(0, line.EndPoint.Z, 9);
+        }
+
+        [Theory]
+        [InlineData("tan 100,120", "90,140", 105, 105.571428571, 37.554314407)]
+        [InlineData("_tan 100,120", "90,140", 105, 105.571428571, 37.554314407)]
+        [InlineData("90,140", "tan 100,120", 105, 117, 27.459060435)]
+        [InlineData("90,140", "_tan 100,120", 105, 117, 27.459060435)]
+        public void CircleThreePoints_WithTanOnAnEllipse_ThroughAViewport_IsAutoCads(
+            string first,
+            string second,
+            double x,
+            double y,
+            double radius
+        )
+        {
+            // An ellipse 40 by 20 about the view's centre; the last point is (200, 200). "_tan " is the word typed.
+            CadCommandSession session = SheetOf(
+                new DxfEllipse(new GeoPoint3(30, 0, 0), GeoVector3.ZAxis, new GeoVector3(40, 0, 0), 0.5, 0, 0)
+            );
+            session.LastPoint = new GeoPoint2(200, 200);
+            Run(session, "CIRCLE", "3P");
+
+            foreach (string point in new[] { first, second, "120,140" })
+            {
+                if (point.StartsWith("_tan "))
+                {
+                    Run(session, "_tan", point.Substring(5));
+                }
+                else
+                {
+                    Point(session, point);
+                }
+            }
+
+            DxfCircle circle = All<DxfCircle>(session.Document.WorkingSpace).Last();
+            Assert.Equal(x, circle.Center.X, 6);
+            Assert.Equal(y, circle.Center.Y, 6);
+            Assert.Equal(radius, circle.Radius, 6);
+        }
+
+        [Fact]
+        public void CircleTtr_ThroughAViewport_TouchesTheNearestObjectUnderThePick()
+        {
+            // Two circles about one centre, 10 and 10.5: a click 0.05 from the outer touches the outer, not the older one.
+            CadCommandSession session = SheetOf(
+                new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), 10),
+                new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), 10.5),
+                new DxfLine(new GeoPoint3(-30, -40, 0), new GeoPoint3(100, -40, 0))
+            );
+            session.PickAperture = 1.0;
+            Run(session, "CIRCLE", "T", "70,110.55", "90,60", "50");
+
+            DxfCircle circle = All<DxfCircle>(session.Document.WorkingSpace).Last();
+
+            // Inside the touching circle: the centres are 50 - 10.5 apart.
+            Assert.Equal(39.5, (new GeoPoint2(circle.Center.X, circle.Center.Y) - new GeoPoint2(70, 100)).Length, 6);
         }
     }
 }

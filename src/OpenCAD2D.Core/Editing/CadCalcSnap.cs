@@ -344,6 +344,34 @@ namespace OpenCAD2D
             string second,
             GeoPoint2 pick,
             PickIndex space = null
+        ) => Meeting(session, kind, first, second, pick, space, 1E9);
+
+        /// <summary>
+        /// Where one object meets itself within <paramref name="reach"/> of the pick, crossing itself or at a vertex between two
+        /// of its sides; null where it does not. Only the sides at the pick are crossed: a polyline of 100000 sides is not
+        /// crossed side with side.
+        /// </summary>
+        internal static GeoPoint2? Itself(
+            CadCommandSession session,
+            CadSnapKind kind,
+            string handle,
+            GeoPoint2 pick,
+            double reach,
+            PickIndex space = null
+        )
+        {
+            GeoPoint2? own = Meeting(session, kind, handle, handle, pick, space, reach);
+            return own.HasValue && (own.Value - pick).Length <= reach ? own : null;
+        }
+
+        private static GeoPoint2? Meeting(
+            CadCommandSession session,
+            CadSnapKind kind,
+            string first,
+            string second,
+            GeoPoint2 pick,
+            PickIndex space,
+            double reach
         )
         {
             CadDocument document = session.Document;
@@ -371,7 +399,7 @@ namespace OpenCAD2D
                 ExtendedIntersections = kind == CadSnapKind.Intersection,
             };
             // Extended/apparent intersections between two picked objects can lie far outside their bounding boxes.
-            double searchAperture = Math.Max(aperture, 1E9);
+            double searchAperture = first == second ? reach : Math.Max(aperture, reach);
             CadSnapResult found = snap.Snap(index, pick, searchAperture, null);
 
             // A crossing of two objects that do meet is an intersection whichever of the two snaps was asked for.
@@ -626,11 +654,15 @@ namespace OpenCAD2D
                     pick,
                     out GeoPoint2 start,
                     out GeoPoint2 end,
-                    out string paired
+                    out (string Handle, string Viewport) paired
                 )
             )
             {
-                return new CadSnapResult(kind, end, paired) { DeferredStart = start };
+                return new CadSnapResult(kind, end, paired.Handle)
+                {
+                    DeferredStart = start,
+                    ViewportHandle = paired.Viewport,
+                };
             }
 
             return null;
@@ -846,12 +878,12 @@ namespace OpenCAD2D
             GeoPoint2 secondPick,
             out GeoPoint2 resolvedStart,
             out GeoPoint2 resolvedEnd,
-            out string bestHandle
+            out (string Handle, string Viewport) best
         )
         {
             GeoPoint2 foundStart = default;
             GeoPoint2 foundEnd = default;
-            string foundHandle = null;
+            (string Handle, string Viewport) found = default;
             double bestScore = double.MaxValue;
 
             List<DisplayItem2> Items(string handle, string viewportHandle)
@@ -869,7 +901,13 @@ namespace OpenCAD2D
 
             List<DisplayItem2> firstItems = Items(first.Handle, first.ViewportHandle);
 
-            void ConsiderPair(GeoPoint2 p1, GeoPoint2 p2, string handle, bool firstFollows, bool secondFollows)
+            void ConsiderPair(
+                GeoPoint2 p1,
+                GeoPoint2 p2,
+                (string Handle, string Viewport) second,
+                bool firstFollows,
+                bool secondFollows
+            )
             {
                 double score =
                     (firstFollows ? 0.0 : (p1 - first.Pick).Length) + (secondFollows ? 0.0 : (p2 - secondPick).Length);
@@ -879,7 +917,7 @@ namespace OpenCAD2D
                     bestScore = score;
                     foundStart = p1;
                     foundEnd = p2;
-                    foundHandle = handle;
+                    found = second;
                 }
             }
 
@@ -896,7 +934,7 @@ namespace OpenCAD2D
                         bool secondFollows =
                             secondKind == CadSnapKind.Perpendicular && !(item2 is DisplayArc2) && item1 is DisplayArc2;
                         SolveItemPair(item1, first.Kind, item2, secondKind, session.Tolerance, (p1, p2) =>
-                            ConsiderPair(p1, p2, handle2, firstFollows, secondFollows)
+                            ConsiderPair(p1, p2, (handle2, viewport2), firstFollows, secondFollows)
                         );
                     }
                 }
@@ -904,8 +942,8 @@ namespace OpenCAD2D
 
             resolvedStart = foundStart;
             resolvedEnd = foundEnd;
-            bestHandle = foundHandle;
-            return foundHandle != null;
+            best = found;
+            return found.Handle != null;
         }
 
         private static void SolveItemPair(
