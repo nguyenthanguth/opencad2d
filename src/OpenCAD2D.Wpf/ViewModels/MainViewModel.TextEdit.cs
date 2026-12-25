@@ -163,6 +163,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            CancelFieldPick();
             if (string.IsNullOrEmpty(words))
             {
                 // The words of a table cell taken out empty the cell; Esc (CancelInPlace) leaves it as it was.
@@ -180,6 +181,7 @@ namespace OpenCAD2D.Wpf
         {
             if (Session?.Prompt?.InPlace != null)
             {
+                CancelFieldPick();
                 Session.Enter();
             }
         }
@@ -195,6 +197,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            CancelFieldPick();
             if (!keep)
             {
                 CancelInPlace();
@@ -392,7 +395,7 @@ namespace OpenCAD2D.Wpf
             }
 
             DisplayItem2 item = document
-                .GetDisplay(document.CurrentSpace)
+                .GetDisplay(document.WorkingSpace)
                 .Items.FirstOrDefault(i => string.Equals(i.Handle, handle, StringComparison.OrdinalIgnoreCase));
             return item?.Style.Rgb ?? 0xFFFFFF;
         }

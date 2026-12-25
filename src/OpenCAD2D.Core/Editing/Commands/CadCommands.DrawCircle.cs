@@ -49,6 +49,12 @@ namespace OpenCAD2D
                         }));
                 }
 
+                // CIRCLE 3P's points: TAN or PER clicked or typed after an override takes the object.
+                if (!tangentOnly)
+                {
+                    asked.WithDeferredSnap(true);
+                }
+
                 yield return asked;
 
                 if (c.Input.Kind == CadInputKind.Text && !prefixed)
@@ -79,6 +85,28 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 pick = c.Input.Point;
+                bool square = false;
+
+                if (c.Input.Snap?.DeferredSnap is CadDeferredSnap taken)
+                {
+                    // The object lies under the point the snap gave; the pick chooses among the circles.
+                    DxfEntity under = TouchedAt(c, pick, taken.Handle);
+                    square = taken.Kind == CadSnapKind.Perpendicular;
+
+                    // AutoCAD 2021 takes PER on a line only: its circle has its centre on the line.
+                    if (under == null || (square && !(under is DxfLine)))
+                    {
+                        c.Write(
+                            square
+                                ? "No Perpendicular found for specified point."
+                                : "No Tangent found for specified point."
+                        );
+                        continue;
+                    }
+
+                    touches.Add(new Touch(message, taken.Pick, under, DrawingElevation(c), square));
+                    yield break;
+                }
 
                 if (!tangent)
                 {
@@ -104,11 +132,17 @@ namespace OpenCAD2D
         /// <summary>
         /// The line, arc or circle of the plan nearest a point within the pick aperture; null where there is none. The side of a
         /// polyline of the plan is its side nearest the point (<see cref="SideAt"/>: a RECTANG's four sides are four lines).
+        /// With <paramref name="only"/>, of the object of that handle alone, one TAN or PER has already taken.
         /// </summary>
-        private static DxfEntity TouchedAt(CadCommandContext c, GeoPoint2 at)
+        private static DxfEntity TouchedAt(CadCommandContext c, GeoPoint2 at, string only = null)
         {
             foreach (string handle in c.Document.GetPickIndex(c.Space).Pick(at.X, at.Y, c.Session.PickAperture))
             {
+                if (only != null && !string.Equals(handle, only, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 DxfEntity entity = c.Document.FindEntity(handle);
 
                 if (entity is DxfPolyline polyline && Flat(polyline))
@@ -2087,8 +2121,11 @@ namespace OpenCAD2D
             private readonly GeoVector2 _way;
             private readonly double _radius;
 
-            public Touch(string asked, GeoPoint2 pick, DxfEntity entity, double pointZ)
+            private readonly bool _square;
+
+            public Touch(string asked, GeoPoint2 pick, DxfEntity entity, double pointZ, bool square = false)
             {
+                _square = square;
                 Asked = asked;
                 Pick = pick;
                 PointZ = pointZ;
@@ -2158,10 +2195,11 @@ namespace OpenCAD2D
                 {
                     // The distance of the centre across the line, left of it above nought.
                     double across = -_way.Y * (x - _origin.X) + _way.X * (y - _origin.Y);
-                    f = across - side * r;
+                    // Square to the line (PER), the centre lies on it, whatever the radius.
+                    f = _square ? across : across - side * r;
                     fx = -_way.Y;
                     fy = _way.X;
-                    fr = -side;
+                    fr = _square ? 0.0 : -side;
                     return;
                 }
 
@@ -2184,7 +2222,15 @@ namespace OpenCAD2D
 
                 if (_line)
                 {
-                    return _origin + _way * Dot(center - _origin, _way);
+                    GeoPoint2 foot = _origin + _way * Dot(center - _origin, _way);
+
+                    if (!_square)
+                    {
+                        return foot;
+                    }
+
+                    // Where the circle crosses the line square, the crossing nearer the pick.
+                    return foot + _way * (Dot(Pick - foot, _way) < 0.0 ? -r : r);
                 }
 
                 GeoVector2 outward = center - _origin;
@@ -2211,8 +2257,8 @@ namespace OpenCAD2D
 
                 if (_line)
                 {
-                    return Math.Abs(Math.Abs(-_way.Y * (center.X - _origin.X) + _way.X * (center.Y - _origin.Y)) - r)
-                        <= tolerance.EqualPoint;
+                    double across = Math.Abs(-_way.Y * (center.X - _origin.X) + _way.X * (center.Y - _origin.Y));
+                    return Math.Abs(_square ? across : across - r) <= tolerance.EqualPoint;
                 }
 
                 double apart = (center - _origin).Length;

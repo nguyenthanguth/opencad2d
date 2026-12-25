@@ -3296,6 +3296,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Works out the fields of a drawing WBLOCK is about to write as a save of it under its own name, so that Filename names the
+        /// file written, as AutoCAD 2021's does; a drawing with no field is left as it is.
+        /// </summary>
+        private static void UpdateFieldsOfWritten(DxfDatabase target, string path)
+        {
+            if (!CadFields.HasFieldList(target))
+            {
+                return;
+            }
+
+            CadDocument written = CadDocument.From(target, path, true);
+            written.UpdateFields(CadFieldContexts.Save, VariableLookup(written));
+        }
+
+        /// <summary>
         /// Writes the new drawing a request describes: for objects or a block, from the presenter's metric template with the
         /// base point or block origin at the origin; for the entire drawing, a copy of the drawing preserving its header
         /// variables and Paper Space layouts with unreferenced symbols purged; then, for objects, what becomes of them, as one
@@ -3469,6 +3484,7 @@ namespace OpenCAD2D
                         version = null;
                     }
 
+                    UpdateFieldsOfWritten(target, full);
                     leftOut = CadDrawingFile.Save(target, full, version, told, null);
                     GeometryHelperLog.Info(
                         "CadCommands: WBLOCK wrote "

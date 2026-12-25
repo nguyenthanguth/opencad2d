@@ -382,6 +382,7 @@ namespace OpenCAD2D.Wpf
             "SELECTSIMILARMODE",
             "SETBYLAYERMODE",
             "SHOWPAGESETUPFORNEWLAYOUTS",
+            "TEMPOVERRIDES",
             "TRACKPATH",
             "TRIMEXTENDMODE",
             "UCSSELECTMODE",
@@ -450,6 +451,26 @@ namespace OpenCAD2D.Wpf
                 }
 
                 _lastAppVariables[name] = FormatAppVariable(variable, session);
+            }
+        }
+
+        /// <summary>
+        /// Keeps AUTOSNAP as it is once POLAR or OTRACK was switched by a key or a button, ORTHO turning POLAR off too: no command
+        /// need end after it for the switch to hold at the next start, as AutoCAD writes it to the registry at once.
+        /// </summary>
+        internal void KeepAutosnap(StatusToggleViewModel toggle)
+        {
+            if (toggle.Name != "POLAR" && toggle.Name != "OTRACK" && toggle.Name != "ORTHO")
+            {
+                return;
+            }
+
+            string value = Autosnap().ToString(CultureInfo.InvariantCulture);
+            _lastAppVariables["AUTOSNAP"] = value;
+
+            if (!_settings.SavedVariables.TryGetValue("AUTOSNAP", out string saved) || saved != value)
+            {
+                ChangeSettings(s => s.SavedVariables["AUTOSNAP"] = value, "AUTOSNAP");
             }
         }
 

@@ -88,6 +88,7 @@ BAUTHORPALETTECLOSE editing.html#the-commands
 BCLOSE editing.html#the-commands
 BCONSTRUCTION editing.html#the-commands
 BCOUNT editing.html#ncopy-flatten-tcount-torient-blockreplace-copym-and-bcount
+BCPARAMETER editing.html#the-commands
 BCYCLEORDER editing.html#the-commands
 BEDIT editing.html#the-commands
 BGRIPSET editing.html#the-commands
@@ -99,7 +100,6 @@ BLOCKSPALETTECLOSE editing.html#the-commands
 BLOOKUPTABLE editing.html#the-commands
 BMPOUT editing.html#the-commands
 BOUNDARY editing.html#the-commands
-BCPARAMETER editing.html#the-commands
 BPARAMETER editing.html#the-commands
 BREAK editing.html#the-commands
 BREAKATPOINT editing.html#the-commands

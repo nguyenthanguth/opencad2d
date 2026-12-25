@@ -137,7 +137,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the words before the count of the current space, as AutoCAD's own: "Found in model space: " on the Model tab, "Found in current layout: " on a layout's.</summary>
         public string FoundInCurrentSpaceLabel =>
-            Request.Document.CurrentSpace.IsModel ? "Found in model space: " : "Found in current layout: ";
+            Request.Document.WorkingSpace.IsModel ? "Found in model space: " : "Found in current layout: ";
 
         /// <summary>Gets the count of "Found in model space: 12" or "Found in current layout: 3" for the block shown.</summary>
         public string FoundInCurrentSpace => Request.FoundInCurrentSpace.ToString(CultureInfo.InvariantCulture);

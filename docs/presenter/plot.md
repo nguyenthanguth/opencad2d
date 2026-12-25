@@ -40,8 +40,9 @@ CadEditResult result = settings.ApplyTo(document, document.ModelSpace);
 
 Read back after the drawing is saved and opened again, every one of them is as it was written. A DXF of AC1027 and one of
 AC1032 saved after a page setup applied to Model and to a layout pass AutoCAD 2021's AUDIT with 0 errors. Plot transparency
-is not written to DXF (which keeps it in no group of `AcDbPlotSettings`), and controls whether entity and layer
-transparency plots blended or solid, governed by `PLOTTRANSPARENCYOVERRIDE` (0 never plot transparency, 1 obey the plot
+is kept with the layout or page setup as AutoCAD 2021 keeps it, in no group of `AcDbPlotSettings` but in extended data
+`PLOTTRANSPARENCY` (1071 holding 1, or 0 once switched off again), in DXF and DWG, so that PUBLISH plots a sheet as it was
+applied; it controls whether entity and layer transparency plots blended or solid, governed by `PLOTTRANSPARENCYOVERRIDE` (0 never plot transparency, 1 obey the plot
 setting — AutoCAD 2021's default, 2 always plot transparency). A raster image on a half transparent layer plots half transparent over what is under it, as a hatch there does (it was always solid), and a bitonal image takes the colour's transparency too.
 
 A sheet the layout names is the standard one of its name and margins, else one made of the layout's size and margins,
@@ -79,7 +80,7 @@ CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, 
 |---|---|
 | Fit to paper | the larger scale that keeps the area in the printable area: 1 mm to 20.1521 units for the window above, 372.17 by 263, moved (18.92, 0) |
 | Portrait | the sheet upright, 297 by 420, its margins turning with it; in PDF, a sheet rotated from its physical media keeps its physical `/MediaBox` and writes `/Rotate 270` (or `/Rotate 90` when also upside down) |
-| Upside down | the sheet turned half round about its middle after the plot is laid: (120, 60) at (397.5, 281); in PDF, `/Rotate 180` is written on the page so viewers show it upright as AutoCAD 2021 does |
+| Upside down | the plot turned half round about the middle of the printable area after it is laid, the printable area staying where the sheet has it (with even margins the middle of the sheet): (120, 60) at (397.5, 281), and on a sheet with a bottom margin of 4.4 and no top margin a point laid at (10, 24.4) lands at (295, 467), as AutoCAD 2021 plots it; in PDF, `/Rotate 180` is written on the page so viewers show it upright as AutoCAD 2021 does |
 | Not centred | the area's lower left corner at the printable corner plus the offset: (3, 4) puts (120, 60) at (8, 21) |
 | Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless fitted: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet |
 | Window | the window given; an empty one or one narrower or lower than AutoCAD 2021's `1e-6` limit gives an empty page, which plots nothing, as AutoCAD's -PLOT answers it with `Invalid Window` |

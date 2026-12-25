@@ -4,6 +4,95 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** PICKDRAG, as AutoCAD 2021: with 2 and the lasso off (PICKAUTO's 4) a box dragged is made as the button is let go
+and no longer stays open; with 1 a click on nothing no longer starts a box. PICKAUTO's 2 lets a box or a lasso start on an
+object with 2 as with 1.
+
+**FIXED.** With GRIPBLOCK 1, the clip corners of an image or an underlay inside a block move the block, as every grip inside
+it: dragging one reshaped the block's own clip boundary, or was refused. The clip arrow and a spline's method triangle of an
+object inside are no longer shown.
+
+**FIXED.** Faster where the same work was done over and over, with the same results: a window over 8,000 clipped references
+whose frames are not shown (XCLIPFRAME 0) took 328 ms and takes 7; GCE over a block of 600 open polylines under the cursor
+took 68 ms a snap and takes under 1; an apparent intersection of two objects at different heights drawn early among
+100,000 reads two places, not the whole list.
+
+**FIXED.** One object far from the rest no longer slows picking, hover, selection boxes and object snaps: with 100,000
+lines in a square 6,320 wide and one point at 1e9, 300 picks took 1,058 ms and now take under 1 ms, as without the point.
+
+**NEW.** Space while a lasso is drawn turns it to the next of Window, Crossing and Fence, as AutoCAD 2021, the command line
+saying which.
+
+**FIXED.** 'FILTER at a command's "Select objects:" filters each pick as it is made, not only when Enter ends it.
+
+**FIXED.** TAN or PER clicked at LINE's first point, or at a point of CIRCLE 2P or 3P, takes the object, as AutoCAD 2021's
+Deferred Tangent: a click gave the point under the cursor. At the second point it takes the common tangent or perpendicular.
+PLINE measures TAN and PER at its start from the last point.
+
+**FIXED.** A typed INT given one object and then another after " and" finds where they would cross run on.
+
+**FIXED.** OSOPTIONS 4 (Options, Ignore dimension extension lines) is obeyed: END takes no origin end of an extension line.
+
+**FIXED.** A raster image is selected by its outline, as AutoCAD 2021: a crossing box, fence or crossing polygon wholly
+inside a picture took it (a click already did not).
+
+**CHANGED.** OSOPTIONS starts at 3, AutoCAD's initial value, in place of 7: END takes the origin end of a dimension's
+extension line until **Ignore dimension extension lines** is ticked. A value kept in the settings stays.
+
+**FIXED.** LINE after a deferred TAN refuses a second point with no tangent (`No tangent possible`) and asks again, where it
+drew from the point picked on the circle; CIRCLE 2P with TAN on two lines says `Diameter can't be tangent to two lines.`;
+CIRCLE 3P's TAN touches the object picked, not another one beside it.
+
+**FIXED.** A wipeout is selected by its outline, as AutoCAD 2021: a click inside one took it, and so did a crossing box,
+fence or polygon wholly inside it.
+**FIXED.** The `<style overrides>` row of the Dimension Style Manager: Modify opens the Override dialog, Delete takes the
+overrides away and Rename saves them to a new style, where the three buttons did nothing; the row's menu has AutoCAD's
+Save to current style. STYLE Apply with Match orientation
+keeps the style's annotative marks, and POLAR and OTRACK switched off stay off at the next start.
+
+**NEW.** Select object in the Field dialog opened from the MTEXT editor or a text edited in place lets an object be clicked
+in the drawing, where it could only take one selected before.
+
+**NEW.** Shift held while a command asks for a point turns ORTHO about for as long, as AutoCAD 2021's temporary override;
+TEMPOVERRIDES 0 switches it off.
+
+**NEW.** A `.dll`, a `.csproj` or a C# plugin folder dropped on the window is loaded as Load/Unload Applications loads it,
+with its question for a file outside the trusted folders, where it said "No association".
+
+**FIXED.** LIST of a long listing opens the text window.
+
+**FIXED.** At a first point, "@100" Tab "50" typed into the fields of dynamic input counted from the origin, not the last
+point; "100,50" typed at a second point showed 50 as an angle.
+
+**FIXED.** A pan or zoom with nothing selected rebuilt the Properties panel, 30 to 45 ms a step on a large window; it now
+writes the View rows alone.
+
+**FIXED.** Through a viewport of a layout (MSPACE), QSELECT, Find and Replace in the current space, a click in a table
+cell, the Block Attribute Manager's count, STATUS and -VIEW Save read the paper instead of model space; -VIEW Save saved a
+paper view where AutoCAD saves the viewport's view of model space. Find's Zoom to a hit of model space zooms the viewport,
+where it switched to the Model tab.
+
+**FIXED.** A drawing edited while Install and Restart was still checking the downloaded setup is asked about again before the
+app leaves; Cancel keeps the app running.
+
+**FIXED.** Plot transparency applied to a layout or saved in a page setup was not written, so a saved drawing and PUBLISH plotted
+the sheet opaque. It is kept as AutoCAD keeps it, and read from drawings AutoCAD saved with it; LAYOUT Copy and a layout
+taken from a template keep it too.
+
+**FIXED.** A plot upside down on a sheet whose margins differ put the plot off the printable area, cutting part of it.
+
+**FIXED.** After SAVEAS a Filename field (and `$(getvar,dwgname)`) still named the file before, in the drawing and in the new file;
+a copy (SAVE) and a WBLOCK now name their own file too.
+
+**FIXED.** A field in the words of a block definition was not worked out again on open, save, plot or regen; its inserts
+are drawn again, so that the screen and a plot have the new words.
+
+**FIXED.** In the Dimension Style Manager, Modify, Delete and Rename of the `<style overrides>` row did nothing. Modify opens the
+overrides in the Override dialog, Delete takes them away and Rename saves them to a new style, made current.
+
+**FIXED.** Apply of the Text Style dialog took "Match text orientation to layout" off an annotative style.
+
+**FIXED.** Polar tracking or object snap tracking switched off with no command run afterwards came back on at the next start.
 **CHANGED.** A dimension or a LEADER moved, mirrored or turned without its objects stays tied only where its points still
 lie on them, as AutoCAD 2021: a LEADER moved 50 away from its line is untied with `Dimension disassociated.`, one turned
 about its arrow stays tied, and UNDO brings the tie back. A dimension copied without its objects is tied to nothing.

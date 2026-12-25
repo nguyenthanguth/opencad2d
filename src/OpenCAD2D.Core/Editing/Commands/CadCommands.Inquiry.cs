@@ -650,8 +650,9 @@ namespace OpenCAD2D
             yield break;
         }
 
-        private static void WriteListedEntity(CadCommandContext c, DxfEntity entity, string handle, CadSpace space)
+        private static int WriteListedEntity(CadCommandContext c, DxfEntity entity, string handle, CadSpace space)
         {
+            int written = 0;
             DxfBlockReference arrayRef = entity as DxfBlockReference;
             CadArrays.Record arrayRecord = arrayRef == null ? null : CadArrays.Find(c.Database, arrayRef);
             CadAssocArray assocArray = arrayRecord == null ? null : CadArrays.ReadArray(c.Document, arrayRecord, out _);
@@ -670,6 +671,7 @@ namespace OpenCAD2D
             )
             {
                 c.Write(headerLine);
+                written++;
             }
 
             IEnumerable<string> body =
@@ -678,7 +680,10 @@ namespace OpenCAD2D
             foreach (string line in body)
             {
                 c.Write(line);
+                written++;
             }
+
+            return written;
         }
 
         /// <summary>LIST: each object selected as AutoCAD lists it, its kind, layer, space and handle, then its shape.</summary>
@@ -690,6 +695,7 @@ namespace OpenCAD2D
             }
 
             c.ClearsSelection = true;
+            int written = 0;
 
             foreach (string handle in c.Input.Handles)
             {
@@ -701,9 +707,19 @@ namespace OpenCAD2D
                 }
 
                 CadSpace space = c.Document.FindSpace(handle);
-                WriteListedEntity(c, entity, handle, space);
+                written += WriteListedEntity(c, entity, handle, space);
+            }
+
+            // A listing longer than a screen is read in the text window, as AutoCAD shows LIST's; a session with no window
+            // has nowhere to open it and writes the lines alone.
+            if (written > ListedScreen)
+            {
+                c.Session.Request("TEXTSCR", c.Document);
             }
         }
+
+        /// <summary>The lines of a listing past which LIST opens the text window: a line object lists in 8, so three of them.</summary>
+        private const int ListedScreen = 20;
 
         /// <summary>
         /// Writes the header lines AutoCAD 2021 writes for an object or sub-entity (VERTEX, ATTRIBUTE, END SEQUENCE):
