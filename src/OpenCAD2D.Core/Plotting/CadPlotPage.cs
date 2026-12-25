@@ -203,16 +203,14 @@ namespace OpenCAD2D
 
             // Upside down turns the plot half round about the middle of the printable area, which stays where the sheet has it:
             // margins that differ are not turned with the plot, as AutoCAD 2021's are not. With even margins that is the middle
-            // of the sheet. Turned a quarter as well, the side margins of the printable area here are the other way about than
-            // AutoCAD's, whose own middle across is then the sheet's less them.
-            double acrossShift = IsTurned(settings) ? 0.0 : printable.MinX - (width - printable.MaxX);
+            // of the sheet.
             Affine2 toSheet = settings.UpsideDown
                 ? new Affine2(
                     -scale,
                     0.0,
                     0.0,
                     -scale,
-                    width - e + acrossShift,
+                    width - e + (printable.MinX - (width - printable.MaxX)),
                     height - f + (printable.MinY - (height - printable.MaxY))
                 )
                 : new Affine2(scale, 0.0, 0.0, scale, e, f);
@@ -230,10 +228,10 @@ namespace OpenCAD2D
             width = turned ? paper.Height : paper.Width;
             height = turned ? paper.Width : paper.Height;
 
-            // A sheet turned a quarter trades its side margins for its top and bottom, as the layout paper is drawn.
-            double left = turned ? paper.MarginBottom : paper.MarginLeft;
+            // A sheet turned a quarter has its top margin at its left and its left one at its bottom, as in AutoCAD 2021.
+            double left = turned ? paper.MarginTop : paper.MarginLeft;
             double bottom = turned ? paper.MarginLeft : paper.MarginBottom;
-            double right = turned ? paper.MarginTop : paper.MarginRight;
+            double right = turned ? paper.MarginBottom : paper.MarginRight;
             double top = turned ? paper.MarginRight : paper.MarginTop;
             return new DisplayBox(left, bottom, width - right, height - top);
         }

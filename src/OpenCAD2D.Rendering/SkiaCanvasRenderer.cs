@@ -275,12 +275,6 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private const double BarTextPixels = 5.0;
 
-        /// <summary>A hatch whose lines or dots come closer than this many pixels is filled with a tint.</summary>
-        private const double DenseHatchPixels = 2.0;
-
-        private static readonly ConditionalWeakTable<DisplaySegments2, PatternSpacings> SpacingsOf =
-            new ConditionalWeakTable<DisplaySegments2, PatternSpacings>();
-
         private readonly struct FaceKey : IEquatable<FaceKey>
         {
             public readonly string Name;
@@ -3024,33 +3018,6 @@ namespace OpenCAD2D.Wpf
         private static SKColor Color(int rgb, byte alpha) =>
             new SKColor((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, alpha);
 
-        private static double Luminance(int rgb) =>
-            (0.2126 * ((rgb >> 16) & 0xFF) + 0.7152 * ((rgb >> 8) & 0xFF) + 0.0722 * (rgb & 0xFF)) / 255.0;
-
-        /// <summary>
-        /// White drawn on a light background would vanish, as would black on a dark one: AutoCAD's colour 7 turns black on
-        /// white paper and white on black. Only white and black are turned; yellow on white paper and blue on black stay as
-        /// they are, as AutoCAD shows them. On a dark background both are drawn in the colour Global settings gives visible
-        /// lines, white by default.
-        /// </summary>
-        private static int Visible(int rgb, int background, int onDark = 0xFFFFFF)
-        {
-            if (Luminance(background) > 0.6 && Luminance(rgb) >= 0.98)
-            {
-                return 0x000000;
-            }
-
-            if (
-                Luminance(background) < 0.4
-                && (Luminance(rgb) <= 0.02 || (Luminance(rgb) >= 0.98 && onDark != 0xFFFFFF))
-            )
-            {
-                return onDark;
-            }
-
-            return rgb;
-        }
-
         private static bool IsAxisAligned(Affine2 m)
         {
             double eps = 1e-12 * Math.Max(1.0, m.Scale);
@@ -3636,7 +3603,7 @@ namespace OpenCAD2D.Wpf
             int rgb =
                 isSelected ? options.SelectionColor
                 : underlay != null ? underlay.Apply(item.Style.Rgb, background)
-                : Visible(item.Style.Rgb, background, options.VisibleLineColor);
+                : DisplayRules.Visible(item.Style.Rgb, background, options.VisibleLineColor);
 
             double fade = EffectiveFade(options, item);
 
@@ -4417,10 +4384,7 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
-            float k = picture.Contrast / 50f;
-            float shift = 0.5f - 0.5f * k + (picture.Brightness - 50) / 100f;
-            float fade = Math.Max(0, Math.Min(100, picture.Fade)) / 100f;
-            float keep = 1f - fade;
+            DisplayRules.PictureTone(picture, out float k, out float shift, out float keep, out float fade);
             float r = ((background >> 16) & 0xFF) / 255f;
             float g = ((background >> 8) & 0xFF) / 255f;
             float b = (background & 0xFF) / 255f;
@@ -4451,8 +4415,7 @@ namespace OpenCAD2D.Wpf
             );
         }
 
-        /// <summary>The smallest dash or gap a plot keeps, in millimetres of the sheet: a dot of a plotter at 600 dots an inch.</summary>
-        private const double PlotLeastDashMillimetres = 25.4 / 600.0;
+        private const double PlotLeastDashMillimetres = DisplayRules.PlotLeastDashMillimetres;
 
         /// <summary>
         /// Whether a pen of this width cannot show the gaps of a pattern in a plot, so that the line is drawn solid: its widest gap
@@ -4544,58 +4507,13 @@ namespace OpenCAD2D.Wpf
             double zoom,
             out double total,
             double perMillimetre = 0.0
-        )
-        {
-            total = 0.0;
-
-            if (!CadRender.IsFinite(zoom) || !(zoom > 0.0))
-            {
-                return null;
-            }
-
-            bool plot = CadRender.IsFinite(perMillimetre) && perMillimetre > 0.0;
-            double leastDash = plot ? PlotLeastDashMillimetres * perMillimetre : 0.5;
-            double leastGap = plot ? PlotLeastDashMillimetres * perMillimetre : 1.0;
-            var intervals = new float[dashes.Length % 2 == 0 ? dashes.Length : dashes.Length * 2];
-            double plotted = 0.0;
-
-            for (int i = 0; i < intervals.Length; i++)
-            {
-                double length = dashes[i % dashes.Length] * zoom;
-
-                if (!CadRender.IsFinite(length))
-                {
-                    total = 0.0;
-                    return null;
-                }
-
-                float interval = (float)Math.Max(length, i % 2 == 0 ? leastDash : leastGap);
-
-                if (float.IsNaN(interval) || float.IsInfinity(interval))
-                {
-                    total = 0.0;
-                    return null;
-                }
-
-                intervals[i] = interval;
-                total += interval;
-                plotted += length;
-            }
-
-            if (!CadRender.IsFinite(total) || (plot ? plotted < 2.0 * leastDash : total < 3.0))
-            {
-                total = 0.0;
-                return null;
-            }
-
-            return intervals;
-        }
+        ) => DisplayRules.DashIntervals(dashes, zoom, out total, perMillimetre);
 
         /// <summary>The width, in pixels, of a line of a line weight in millimetres as the canvas draws it with line weights shown: 96 pixels to the inch times <paramref name="scale"/>, a pixel at the least.</summary>
         /// <param name="lineWeight">The line weight in millimetres.</param>
         /// <param name="scale">The scale of the line weights shown (<see cref="CanvasOptions.LineweightScale"/>).</param>
         internal static double LineweightPixels(double lineWeight, double scale) =>
-            Math.Max(1.0, lineWeight * 96.0 / 25.4 * scale);
+            DisplayRules.LineweightPixels(lineWeight, scale);
 
         /// <summary>The width, in pixels, of a line of a line weight as the canvas draws it under some options: its line weight with line weights shown and a pixel with them off, never under the minimum line width.</summary>
         /// <param name="options">The options the canvas draws with.</param>
@@ -5167,29 +5085,7 @@ namespace OpenCAD2D.Wpf
             bool banded
         )
         {
-            PatternSpacings pattern = !plot && segments.Rings.Count > 0 ? Spacings(segments) : null;
-            double widest = 0.0;
-            double bare = 1.0;
-
-            if (pattern != null)
-            {
-                double width = stroke.StrokeWidth;
-
-                foreach (double spacing in pattern.Values)
-                {
-                    double pixels = spacing * zoom;
-                    widest = Math.Max(widest, pixels);
-                    double share = pattern.IsDotsOnly
-                        ? Math.Min(
-                            1.0,
-                            (width <= 1.0 ? 3.0 * width : (1.0 + width) * (1.0 + width)) / (pixels * pixels)
-                        )
-                        : Math.Min(1.0, width / pixels);
-                    bare *= 1.0 - share;
-                }
-            }
-
-            if (widest > 0.0 && widest < DenseHatchPixels)
+            if (!plot && DisplayRules.IsDenseHatch(segments, zoom, stroke.StrokeWidth, out double bare))
             {
                 // A tint is a share of the colour: in id mode (no antialiasing) or blanking the area is whole.
                 fill.Color =
@@ -5357,203 +5253,6 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// The cached spacings of a hatch's pattern: per-direction line spacings, or the single mean dot spacing for a
-        /// pattern of dots alone (<see cref="IsDotsOnly"/> true).
-        /// </summary>
-        private sealed class PatternSpacings
-        {
-            public static readonly PatternSpacings Empty = new PatternSpacings(Array.Empty<double>(), false);
-
-            public PatternSpacings(double[] values, bool isDotsOnly)
-            {
-                Values = values;
-                IsDotsOnly = isDotsOnly;
-            }
-
-            public double[] Values { get; }
-
-            public bool IsDotsOnly { get; }
-        }
-
-        /// <summary>
-        /// The mean distance between the lines of a hatch's pattern in each direction they run, to the nearest degree, that
-        /// holds a twentieth of their length at least: the area of the loops over the length of the lines that way, worked out
-        /// once per hatch. A grid of lines 3 apart both ways over a square 300 by 300 gives 3 and 3; a dash of a tenth of the
-        /// length gives a direction of its own, as far apart as its dashes are thin. Where no direction qualifies and the
-        /// pattern holds zero-length dots (such as DOTS or AR-SAND), returns the mean dot spacing <c>sqrt(area / dots)</c>
-        /// marked as dots-only; patterns that mix dots and dashes keep their dash directions.
-        /// </summary>
-        private static PatternSpacings Spacings(DisplaySegments2 segments)
-        {
-            return SpacingsOf.GetValue(segments, s =>
-            {
-                IReadOnlyList<double> xy = s.Xy;
-                var lengths = new double[180];
-                double total = 0.0;
-                int dots = 0;
-
-                for (int i = 0; i + 3 < xy.Count; i += 4)
-                {
-                    double dx = xy[i + 2] - xy[i];
-                    double dy = xy[i + 3] - xy[i + 1];
-
-                    // A dot is a dash of length 0 whose two ends are the same point placed identically, so exact zero holds.
-                    if (dx == 0.0 && dy == 0.0)
-                    {
-                        dots++;
-                        continue;
-                    }
-
-                    double length = Math.Sqrt(dx * dx + dy * dy);
-                    int degree = ((int)Math.Round(Math.Atan2(dy, dx) * 180.0 / Math.PI) % 180 + 180) % 180;
-                    lengths[degree] += length;
-                    total += length;
-                }
-
-                double area = RingsArea(s.Rings);
-                var spacings = new List<double>();
-
-                for (int degree = 0; degree < 180; degree++)
-                {
-                    if (lengths[degree] > 0.0 && lengths[degree] >= total / 20.0)
-                    {
-                        spacings.Add(area / lengths[degree]);
-                    }
-                }
-
-                if (spacings.Count == 0 && dots > 0 && area > 0.0)
-                {
-                    return new PatternSpacings(new[] { Math.Sqrt(area / dots) }, true);
-                }
-
-                return spacings.Count == 0 ? PatternSpacings.Empty : new PatternSpacings(spacings.ToArray(), false);
-            });
-        }
-
-        /// <summary>
-        /// The area rings fill even-odd: a ring inside an odd number of others is a hole. A square 100 by 100 with a column
-        /// 10 by 10 inside it fills 9 900.
-        /// </summary>
-        private static double RingsArea(IReadOnlyList<double[]> rings)
-        {
-            int count = rings.Count;
-
-            if (count == 0)
-            {
-                return 0.0;
-            }
-
-            double[] bounds = null;
-
-            if (count > 1)
-            {
-                bounds = new double[4 * count];
-
-                for (int i = 0; i < count; i++)
-                {
-                    double[] ring = rings[i];
-                    int n = ring.Length / 2;
-
-                    if (n < 3)
-                    {
-                        bounds[4 * i] = double.PositiveInfinity;
-                        bounds[4 * i + 1] = double.PositiveInfinity;
-                        bounds[4 * i + 2] = double.NegativeInfinity;
-                        bounds[4 * i + 3] = double.NegativeInfinity;
-                        continue;
-                    }
-
-                    double minX = ring[0];
-                    double maxX = ring[0];
-                    double minY = ring[1];
-                    double maxY = ring[1];
-
-                    for (int k = 1; k < n; k++)
-                    {
-                        double x = ring[2 * k];
-                        double y = ring[2 * k + 1];
-
-                        if (x < minX)
-                        {
-                            minX = x;
-                        }
-                        else if (x > maxX)
-                        {
-                            maxX = x;
-                        }
-
-                        if (y < minY)
-                        {
-                            minY = y;
-                        }
-                        else if (y > maxY)
-                        {
-                            maxY = y;
-                        }
-                    }
-
-                    bounds[4 * i] = minX;
-                    bounds[4 * i + 1] = minY;
-                    bounds[4 * i + 2] = maxX;
-                    bounds[4 * i + 3] = maxY;
-                }
-            }
-
-            double area = 0.0;
-
-            for (int i = 0; i < count; i++)
-            {
-                double[] ring = rings[i];
-                int n = ring.Length / 2;
-
-                if (n < 3)
-                {
-                    continue;
-                }
-
-                double twice = 0.0;
-
-                for (int k = 0; k < n; k++)
-                {
-                    int next = (k + 1) % n;
-                    twice += ring[2 * k] * ring[2 * next + 1] - ring[2 * next] * ring[2 * k + 1];
-                }
-
-                int depth = 0;
-
-                if (count > 1)
-                {
-                    double px = ring[0];
-                    double py = ring[1];
-
-                    for (int j = 0; j < count; j++)
-                    {
-                        if (j == i)
-                        {
-                            continue;
-                        }
-
-                        int b = 4 * j;
-
-                        if (px < bounds[b] || px > bounds[b + 2] || py < bounds[b + 1] || py > bounds[b + 3])
-                        {
-                            continue;
-                        }
-
-                        if (DisplayItem2.PointInRing(rings[j], px, py))
-                        {
-                            depth++;
-                        }
-                    }
-                }
-
-                area += (depth % 2 == 0 ? 0.5 : -0.5) * Math.Abs(twice);
-            }
-
-            return Math.Max(area, 0.0);
-        }
-
-        /// <summary>
         /// The rings of a fill as one path on the screen, filled even-odd so that a ring inside another is a hole, held in the
         /// thread's kept path so drawing or clipping many rings does not allocate a native path per item (see <see cref="ChainPath"/>).
         /// </summary>
@@ -5644,14 +5343,6 @@ namespace OpenCAD2D.Wpf
                 fill.Style = SKPaintStyle.Fill;
             }
         }
-
-        private const int GradientRampSamples = 17;
-
-        private static readonly float[] GradientRampPositions = MakeRampPositions();
-        private static readonly float[] CylinderRampT = MakeCylinderRamp(false);
-        private static readonly float[] InvCylinderRampT = MakeCylinderRamp(true);
-        private static readonly float[] RadialRampT = MakeRadialRamp(false);
-        private static readonly float[] InvRadialRampT = MakeRadialRamp(true);
 
         private static readonly SKSamplingOptions GradientAtlasSampling = new SKSamplingOptions(SKFilterMode.Nearest);
 
@@ -5752,7 +5443,7 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
 
-                ComputeGradientFrame(
+                DisplayRules.GradientFrame(
                     gradient,
                     minX,
                     minY,
@@ -5774,9 +5465,7 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
 
-                double shift = Math.Max(-1.0, Math.Min(1.0, gradient.Shift));
-
-                using (SKShader shader = CreateLocalGradientShader(gradient, cos, sin, vx, vy, spanU, spanV, shift))
+                using (SKShader shader = CreateLocalGradientShader(gradient, cos, sin, vx, vy, spanU, spanV))
                 {
                     if (shader == null)
                     {
@@ -6117,108 +5806,6 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private static float[] MakeRampPositions()
-        {
-            var pos = new float[GradientRampSamples];
-
-            for (int i = 0; i < GradientRampSamples; i++)
-            {
-                pos[i] = i / (float)(GradientRampSamples - 1);
-            }
-
-            return pos;
-        }
-
-        private static float[] MakeCylinderRamp(bool inverted)
-        {
-            var t = new float[GradientRampSamples];
-
-            for (int i = 0; i < GradientRampSamples; i++)
-            {
-                double x = i / (double)(GradientRampSamples - 1);
-                float v = (float)Math.Sin(Math.PI * x);
-                t[i] = inverted ? 1f - v : v;
-            }
-
-            return t;
-        }
-
-        private static float[] MakeRadialRamp(bool inverted)
-        {
-            var t = new float[GradientRampSamples];
-
-            for (int i = 0; i < GradientRampSamples; i++)
-            {
-                double r = i / (double)(GradientRampSamples - 1);
-                float v = (float)Math.Cos(0.5 * Math.PI * r);
-                t[i] = inverted ? 1f - v : v;
-            }
-
-            return t;
-        }
-
-        private static void ComputeGradientFrame(
-            DisplayGradient2 gradient,
-            double minX,
-            double minY,
-            double maxX,
-            double maxY,
-            out double cos,
-            out double sin,
-            out double vx,
-            out double vy,
-            out double spanU,
-            out double spanV,
-            out double originX,
-            out double originY
-        )
-        {
-            cos = Math.Cos(gradient.Angle);
-            sin = Math.Sin(gradient.Angle);
-            vx = gradient.IsReflected ? sin : -sin;
-            vy = gradient.IsReflected ? -cos : cos;
-
-            double minU = double.PositiveInfinity,
-                maxU = double.NegativeInfinity,
-                minV = double.PositiveInfinity,
-                maxV = double.NegativeInfinity;
-            double[] cx4 = { minX, maxX, maxX, minX };
-            double[] cy4 = { minY, minY, maxY, maxY };
-
-            for (int i = 0; i < 4; i++)
-            {
-                double pu = cx4[i] * cos + cy4[i] * sin;
-                double pv = cx4[i] * vx + cy4[i] * vy;
-
-                if (pu < minU)
-                {
-                    minU = pu;
-                }
-
-                if (pu > maxU)
-                {
-                    maxU = pu;
-                }
-
-                if (pv < minV)
-                {
-                    minV = pv;
-                }
-
-                if (pv > maxV)
-                {
-                    maxV = pv;
-                }
-            }
-
-            spanU = maxU - minU;
-            spanV = maxV - minV;
-            double midU = 0.5 * (minU + maxU);
-            double midV = 0.5 * (minV + maxV);
-            originX = midU * cos + midV * vx;
-            originY = midU * sin + midV * vy;
-        }
-
         private static CachedGradient BuildCachedGradient(DisplayGradient2 gradient)
         {
             DisplayBox bounds = gradient.Bounds;
@@ -6228,7 +5815,7 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
-            ComputeGradientFrame(
+            DisplayRules.GradientFrame(
                 gradient,
                 bounds.MinX,
                 bounds.MinY,
@@ -6249,9 +5836,7 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
-            double shift = Math.Max(-1.0, Math.Min(1.0, gradient.Shift));
-
-            SKShader shader = CreateLocalGradientShader(gradient, cos, sin, vx, vy, spanU, spanV, shift);
+            SKShader shader = CreateLocalGradientShader(gradient, cos, sin, vx, vy, spanU, spanV);
 
             if (shader == null)
             {
@@ -6394,156 +5979,47 @@ namespace OpenCAD2D.Wpf
             double vx,
             double vy,
             double spanU,
-            double spanV,
-            double shift
+            double spanV
         )
         {
-            switch (gradient.Kind)
+            GradientRamp ramp = DisplayRules.RampOf(gradient, cos, sin, vx, vy, spanU, spanV);
+            var colors = new SKColor[ramp.Colors.Length];
+
+            for (int i = 0; i < colors.Length; i++)
             {
-                case DisplayGradientKind.Linear:
-                {
-                    double halfU = 0.5 * spanU;
-                    var p0 = new SKPoint((float)(-halfU * cos), (float)(-halfU * sin));
-                    var p1 = new SKPoint((float)(halfU * cos), (float)(halfU * sin));
-
-                    if (Math.Abs(shift) < 1E-6)
-                    {
-                        int count = gradient.StopPositions.Count;
-                        var stops = new SKColor[count];
-                        var pos = new float[count];
-
-                        for (int i = 0; i < count; i++)
-                        {
-                            stops[i] = Color(gradient.StopColors[i], 255);
-                            pos[i] = gradient.StopPositions[i];
-                        }
-
-                        return SKShader.CreateLinearGradient(p0, p1, stops, pos, SKShaderTileMode.Clamp);
-                    }
-                    else
-                    {
-                        float midPos = (float)Math.Max(0.05, Math.Min(0.95, 0.5 - 0.2 * shift));
-                        var colors = new SKColor[GradientRampSamples];
-
-                        for (int i = 0; i < GradientRampSamples; i++)
-                        {
-                            float x = GradientRampPositions[i];
-                            float t = x <= midPos ? 0.5f * x / midPos : 0.5f + 0.5f * (x - midPos) / (1f - midPos);
-                            colors[i] = Color(gradient.EvaluateRgb(t), 255);
-                        }
-
-                        return SKShader.CreateLinearGradient(
-                            p0,
-                            p1,
-                            colors,
-                            GradientRampPositions,
-                            SKShaderTileMode.Clamp
-                        );
-                    }
-                }
-                case DisplayGradientKind.Cylinder:
-                case DisplayGradientKind.InvCylinder:
-                {
-                    double halfU = 0.5 * spanU;
-                    var p0 = new SKPoint((float)(-halfU * cos), (float)(-halfU * sin));
-                    var p1 = new SKPoint((float)(halfU * cos), (float)(halfU * sin));
-                    bool inv = gradient.Kind == DisplayGradientKind.InvCylinder;
-                    var colors = new SKColor[GradientRampSamples];
-
-                    if (Math.Abs(shift) < 1E-6)
-                    {
-                        float[] ramp = inv ? InvCylinderRampT : CylinderRampT;
-
-                        for (int i = 0; i < GradientRampSamples; i++)
-                        {
-                            colors[i] = Color(gradient.EvaluateRgb(ramp[i]), 255);
-                        }
-                    }
-                    else
-                    {
-                        double peak = Math.Max(0.05, Math.Min(0.95, 0.5 - 0.2 * shift));
-
-                        for (int i = 0; i < GradientRampSamples; i++)
-                        {
-                            double x = GradientRampPositions[i];
-                            double warped = x <= peak ? 0.5 * x / peak : 0.5 + 0.5 * (x - peak) / (1.0 - peak);
-                            float v = (float)Math.Sin(Math.PI * warped);
-                            float t = inv ? 1f - v : v;
-                            colors[i] = Color(gradient.EvaluateRgb(t), 255);
-                        }
-                    }
-
-                    return SKShader.CreateLinearGradient(p0, p1, colors, GradientRampPositions, SKShaderTileMode.Clamp);
-                }
-                default:
-                {
-                    bool inv =
-                        gradient.Kind == DisplayGradientKind.InvSpherical
-                        || gradient.Kind == DisplayGradientKind.InvHemispherical
-                        || gradient.Kind == DisplayGradientKind.InvCurved;
-                    float[] ramp = inv ? InvRadialRampT : RadialRampT;
-                    var colors = new SKColor[GradientRampSamples];
-
-                    for (int i = 0; i < GradientRampSamples; i++)
-                    {
-                        colors[i] = Color(gradient.EvaluateRgb(ramp[i]), 255);
-                    }
-
-                    double rMax = Math.Max(spanU, spanV) * 0.5;
-                    double gx,
-                        gy,
-                        ru,
-                        rv;
-
-                    if (
-                        gradient.Kind == DisplayGradientKind.Spherical
-                        || gradient.Kind == DisplayGradientKind.InvSpherical
-                    )
-                    {
-                        ru = Math.Max(rMax, 1E-6);
-                        rv = ru;
-                        gx = (-0.5 * shift * rMax) * cos + (0.5 * shift * rMax) * vx;
-                        gy = (-0.5 * shift * rMax) * sin + (0.5 * shift * rMax) * vy;
-                    }
-                    else if (
-                        gradient.Kind == DisplayGradientKind.Hemispherical
-                        || gradient.Kind == DisplayGradientKind.InvHemispherical
-                    )
-                    {
-                        ru = Math.Max(2.0 * rMax, 1E-6);
-                        rv = ru;
-                        gx = (-0.5 * shift * rMax) * cos - rMax * vx;
-                        gy = (-0.5 * shift * rMax) * sin - rMax * vy;
-                    }
-                    else
-                    {
-                        ru = Math.Max(1.5 * spanU, 1E-6);
-                        rv = Math.Max(spanV, 1E-6);
-                        gx = (-0.25 * shift * spanU) * cos - (0.5 * spanV) * vx;
-                        gy = (-0.25 * shift * spanU) * sin - (0.5 * spanV) * vy;
-                    }
-
-                    var local = new SKMatrix(
-                        (float)(ru * cos),
-                        (float)(rv * vx),
-                        (float)gx,
-                        (float)(ru * sin),
-                        (float)(rv * vy),
-                        (float)gy,
-                        0f,
-                        0f,
-                        1f
-                    );
-                    return SKShader.CreateRadialGradient(
-                        new SKPoint(0f, 0f),
-                        1f,
-                        colors,
-                        GradientRampPositions,
-                        SKShaderTileMode.Clamp,
-                        local
-                    );
-                }
+                colors[i] = Color(ramp.Colors[i], 255);
             }
+
+            if (!ramp.IsRadial)
+            {
+                return SKShader.CreateLinearGradient(
+                    new SKPoint((float)ramp.X0, (float)ramp.Y0),
+                    new SKPoint((float)ramp.X1, (float)ramp.Y1),
+                    colors,
+                    ramp.Positions,
+                    SKShaderTileMode.Clamp
+                );
+            }
+
+            var local = new SKMatrix(
+                (float)ramp.M11,
+                (float)ramp.M12,
+                (float)ramp.Dx,
+                (float)ramp.M21,
+                (float)ramp.M22,
+                (float)ramp.Dy,
+                0f,
+                0f,
+                1f
+            );
+            return SKShader.CreateRadialGradient(
+                new SKPoint(0f, 0f),
+                1f,
+                colors,
+                ramp.Positions,
+                SKShaderTileMode.Clamp,
+                local
+            );
         }
 
         private void DrawGradient(
@@ -7002,114 +6478,6 @@ namespace OpenCAD2D.Wpf
             return font;
         }
 
-        private static double[] TextCorners(DisplayText2 text)
-        {
-            double cos = Math.Cos(text.Rotation);
-            double sin = Math.Sin(text.Rotation);
-
-            if (text.Parts != null)
-            {
-                double ox = text.X;
-                double oy = text.Y;
-                double minU = double.MaxValue,
-                    minV = double.MaxValue,
-                    maxU = double.MinValue,
-                    maxV = double.MinValue;
-                bool any = false;
-
-                void Project(double wx, double wy)
-                {
-                    double dx = wx - ox;
-                    double dy = wy - oy;
-                    double u = dx * cos + dy * sin;
-                    double v = -dx * sin + dy * cos;
-
-                    if (u < minU)
-                    {
-                        minU = u;
-                    }
-
-                    if (u > maxU)
-                    {
-                        maxU = u;
-                    }
-
-                    if (v < minV)
-                    {
-                        minV = v;
-                    }
-
-                    if (v > maxV)
-                    {
-                        maxV = v;
-                    }
-
-                    any = true;
-                }
-
-                void ProjectPoints(IReadOnlyList<double> pts)
-                {
-                    for (int i = 0; i + 1 < pts.Count; i += 2)
-                    {
-                        Project(pts[i], pts[i + 1]);
-                    }
-                }
-
-                foreach (DisplayItem2 part in text.Parts)
-                {
-                    if (part is DisplayText2 run)
-                    {
-                        ProjectPoints(TextCorners(run));
-                    }
-                    else if (part is DisplayPolyline2 chain)
-                    {
-                        ProjectPoints(chain.Xy);
-                    }
-                    else if (part is DisplayFill2 area)
-                    {
-                        foreach (double[] ring in area.Rings)
-                        {
-                            ProjectPoints(ring);
-                        }
-                    }
-                    else if (!part.Bounds.IsEmpty)
-                    {
-                        ProjectPoints(Frame(part.Bounds));
-                    }
-                }
-
-                if (!any)
-                {
-                    return Frame(text.Bounds);
-                }
-
-                return new[]
-                {
-                    ox + minU * cos - minV * sin,
-                    oy + minU * sin + minV * cos,
-                    ox + maxU * cos - minV * sin,
-                    oy + maxU * sin + minV * cos,
-                    ox + maxU * cos - maxV * sin,
-                    oy + maxU * sin + maxV * cos,
-                    ox + minU * cos - maxV * sin,
-                    oy + minU * sin + maxV * cos,
-                };
-            }
-
-            text.GetFrame(out double x0, out double y0, out double x1, out double y1);
-            return new[]
-            {
-                text.X + x0 * cos - y0 * sin,
-                text.Y + x0 * sin + y0 * cos,
-                text.X + x1 * cos - y0 * sin,
-                text.Y + x1 * sin + y0 * cos,
-                text.X + x1 * cos - y1 * sin,
-                text.Y + x1 * sin + y1 * cos,
-                text.X + x0 * cos - y1 * sin,
-                text.Y + x0 * sin + y1 * cos,
-            };
-        }
-
         /// <summary>
         /// The grey ground behind the words of a field (FIELDDISPLAY 1): the box of the text, a light grey that lets the drawing show
         /// through; never plotted, and omitted during <see cref="RenderFaded"/> so it neither brightens nor erases objects behind it.
@@ -7121,7 +6489,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            double[] corners = TextCorners(text);
+            double[] corners = DisplayRules.TextCorners(text);
 
             using (var builder = new SKPathBuilder())
             {
@@ -7153,7 +6521,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private static void DrawQuickText(SKCanvas canvas, DisplayText2 text, Affine2 m, SKPaint stroke)
         {
-            double[] corners = TextCorners(text);
+            double[] corners = DisplayRules.TextCorners(text);
             stroke.PathEffect = null;
 
             using (var builder = new SKPathBuilder())
@@ -7493,11 +6861,7 @@ namespace OpenCAD2D.Wpf
             double lineStep = heightPx * 1.25;
             double top = heightPx;
             double bottom = -(n - 1) * lineStep;
-            double shift =
-                text.Vertical == 0 ? 0.0
-                : text.Vertical == 1 ? -bottom
-                : text.Vertical == 2 ? -(top + bottom) / 2.0
-                : -top;
+            double shift = DisplayRules.LineShift(text.Vertical, top, bottom);
             int horizontal = text.Horizontal;
 
             canvas.Save();

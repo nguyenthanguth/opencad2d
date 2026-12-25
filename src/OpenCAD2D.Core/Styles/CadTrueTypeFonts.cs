@@ -21,6 +21,9 @@ namespace OpenCAD2D
 
         private static readonly Lazy<FontCatalog> Catalog = new Lazy<FontCatalog>(ScanCatalog);
 
+        // Enough to have several files wait on the disk at once, without taking a large machine whole.
+        private static readonly int ScanThreads = Math.Min(16, Environment.ProcessorCount);
+
         private static Func<string, bool, bool, string, double> _measureWidth;
 
         /// <summary>
@@ -42,11 +45,14 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Reads the fonts of the machine ahead (the scan of the Fonts folders that the first of <see cref="Families"/>,
-        /// <see cref="FileOf"/>, <see cref="FamilyOf"/> or <see cref="LocalNamesOf"/> makes: some 2 500 files on a machine with
-        /// many fonts, a second or more from a cold disk), on a thread of its own at below normal priority, and gives back at
-        /// once. The app calls it after its window has drawn, so that the Text Style dialog and the MTEXT editor find the
-        /// list read. A call that comes while the scan runs waits for it and does not repeat it, and the lists are the same
-        /// whether or not this was called. Calling it again gives the same task.
+        /// <see cref="FileOf"/>, <see cref="FamilyOf"/> or <see cref="LocalNamesOf"/> makes, and the first
+        /// <see cref="CadDocument.GetDisplay"/> of a drawing with a text), several files at once, at below normal priority, and
+        /// gives back at once. A machine with 2 447 font files reads them in 0.1 s once Windows has them at hand; the first
+        /// time on a machine can take far longer (13 s was reported for a first display). The app calls it after its
+        /// window has drawn, so that the Text Style dialog and the MTEXT editor find the list read; a program that only shows
+        /// drawings calls it as it starts. It may be called while another thread draws: a call that comes while the scan runs
+        /// waits for it and does not repeat it, and the lists are the same whether or not this was called. Calling it again
+        /// gives the same task.
         /// </summary>
         /// <returns>The task, complete when the fonts are read.</returns>
         public static Task WarmUp() => Warming.Value;
@@ -381,6 +387,8 @@ namespace OpenCAD2D
             var primaryFamilies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var others = new Dictionary<string, List<KeyValuePair<int, string>>>(StringComparer.OrdinalIgnoreCase);
 
+            var listedPaths = new List<string>();
+
             foreach (string folder in folders.Where(f => !string.IsNullOrEmpty(f) && Directory.Exists(f)))
             {
                 string[] found;
@@ -404,97 +412,119 @@ namespace OpenCAD2D
                     return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a, b);
                 });
 
-                foreach (string path in found)
+                listedPaths.AddRange(found.Where(IsTrueTypePath));
+            }
+
+            // The files are read several at once: the first look at a file waits on the disk and on the virus scanner, far
+            // longer than its names take to read, and a machine has some thousands. What is kept is merged in the order of
+            // the list, so that the catalog is the same as one file read after another.
+            var read = new List<FaceInfo>[listedPaths.Count];
+            ThreadPriority priority = Thread.CurrentThread.Priority;
+            Parallel.For(
+                0,
+                read.Length,
+                new ParallelOptions { MaxDegreeOfParallelism = ScanThreads },
+                () =>
                 {
-                    if (!IsTrueTypePath(path))
+                    // The pool's threads read at the caller's priority: below normal where WarmUp runs the scan.
+                    ThreadPriority own = Thread.CurrentThread.Priority;
+                    Thread.CurrentThread.Priority = priority;
+                    return own;
+                },
+                (i, _, own) =>
+                {
+                    read[i] = ReadFaces(listedPaths[i]);
+                    return own;
+                },
+                own => Thread.CurrentThread.Priority = own
+            );
+
+            for (int at = 0; at < read.Length; at++)
+            {
+                string path = listedPaths[at];
+                List<FaceInfo> faces = read[at];
+
+                if (faces.Count == 0)
+                {
+                    continue;
+                }
+
+                string file = Path.GetFileName(path);
+
+                if (!paths.ContainsKey("/" + file))
+                {
+                    paths["/" + file] = path;
+                }
+
+                foreach (FaceInfo info in faces)
+                {
+                    string family = info.Family;
+                    string face = info.Face;
+
+                    if (!others.TryGetValue(family, out List<KeyValuePair<int, string>> listed))
                     {
-                        continue;
+                        others[family] = listed = new List<KeyValuePair<int, string>>();
                     }
 
-                    List<FaceInfo> faces = ReadFaces(path);
+                    listed.AddRange(info.Named);
+                    string styleName = face ?? string.Empty;
+                    bool bold = styleName.IndexOf("Bold", StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool italic =
+                        styleName.IndexOf("Italic", StringComparison.OrdinalIgnoreCase) >= 0
+                        || styleName.IndexOf("Oblique", StringComparison.OrdinalIgnoreCase) >= 0;
 
-                    if (faces.Count == 0)
+                    if (info.Index == 0 && !filesByName.ContainsKey(file))
                     {
-                        continue;
+                        filesByName[file] = new FileFace(family, bold, italic);
                     }
 
-                    string file = Path.GetFileName(path);
+                    string styled = family + (bold ? "|1" : "|0") + (italic ? "1" : "0");
+                    bool plain =
+                        styleName.Length == 0
+                        || new[] { "Regular", "Bold", "Italic", "Bold Italic", "Oblique", "Bold Oblique" }.Contains(
+                            styleName,
+                            StringComparer.OrdinalIgnoreCase
+                        );
+                    int faceRank = (plain ? 0 : 1000) + file.Length;
 
-                    if (!paths.ContainsKey("/" + file))
+                    if (info.Index == 0)
                     {
-                        paths["/" + file] = path;
-                    }
-
-                    foreach (FaceInfo info in faces)
-                    {
-                        string family = info.Family;
-                        string face = info.Face;
-
-                        if (!others.TryGetValue(family, out List<KeyValuePair<int, string>> listed))
-                        {
-                            others[family] = listed = new List<KeyValuePair<int, string>>();
-                        }
-
-                        listed.AddRange(info.Named);
-                        string styleName = face ?? string.Empty;
-                        bool bold = styleName.IndexOf("Bold", StringComparison.OrdinalIgnoreCase) >= 0;
-                        bool italic =
-                            styleName.IndexOf("Italic", StringComparison.OrdinalIgnoreCase) >= 0
-                            || styleName.IndexOf("Oblique", StringComparison.OrdinalIgnoreCase) >= 0;
-
-                        if (info.Index == 0 && !filesByName.ContainsKey(file))
-                        {
-                            filesByName[file] = new FileFace(family, bold, italic);
-                        }
-
-                        string styled = family + (bold ? "|1" : "|0") + (italic ? "1" : "0");
-                        bool plain =
-                            styleName.Length == 0
-                            || new[] { "Regular", "Bold", "Italic", "Bold Italic", "Oblique", "Bold Oblique" }.Contains(
-                                styleName,
-                                StringComparer.OrdinalIgnoreCase
-                            );
-                        int faceRank = (plain ? 0 : 1000) + file.Length;
-
-                        if (info.Index == 0)
-                        {
-                            primaryFamilies.Add(family);
-
-                            if (
-                                !ranks.TryGetValue(styled, out int keptRank)
-                                || faceRank < keptRank
-                                || (faceRank == keptRank && string.CompareOrdinal(path, paths[styled]) < 0)
-                            )
-                            {
-                                ranks[styled] = faceRank;
-                                paths[styled] = path;
-                            }
-                        }
-                        else if (
-                            !laterRanks.TryGetValue(styled, out int laterRank)
-                            || faceRank < laterRank
-                            || (faceRank == laterRank && string.CompareOrdinal(path, later[styled].Key) < 0)
-                        )
-                        {
-                            laterRanks[styled] = faceRank;
-                            later[styled] = new KeyValuePair<string, int>(path, info.Index);
-                        }
-
-                        // AutoCAD 2021 writes "<family>.ttf" (e.g. "MS PGothic.ttf") for faces after index 0 in a .ttc.
-                        string listedFile = info.Index == 0 ? file : family + ".ttf";
-                        int rank =
-                            (info.Index == 0 ? 0 : 10000)
-                            + (string.Equals(face, "Regular", StringComparison.OrdinalIgnoreCase) ? 0 : 1000)
-                            + listedFile.Length;
+                        primaryFamilies.Add(family);
 
                         if (
-                            !best.TryGetValue(family, out KeyValuePair<int, string> kept)
-                            || rank < kept.Key
-                            || (rank == kept.Key && string.CompareOrdinal(listedFile, kept.Value) < 0)
+                            !ranks.TryGetValue(styled, out int keptRank)
+                            || faceRank < keptRank
+                            || (faceRank == keptRank && string.CompareOrdinal(path, paths[styled]) < 0)
                         )
                         {
-                            best[family] = new KeyValuePair<int, string>(rank, listedFile);
+                            ranks[styled] = faceRank;
+                            paths[styled] = path;
                         }
+                    }
+                    else if (
+                        !laterRanks.TryGetValue(styled, out int laterRank)
+                        || faceRank < laterRank
+                        || (faceRank == laterRank && string.CompareOrdinal(path, later[styled].Key) < 0)
+                    )
+                    {
+                        laterRanks[styled] = faceRank;
+                        later[styled] = new KeyValuePair<string, int>(path, info.Index);
+                    }
+
+                    // AutoCAD 2021 writes "<family>.ttf" (e.g. "MS PGothic.ttf") for faces after index 0 in a .ttc.
+                    string listedFile = info.Index == 0 ? file : family + ".ttf";
+                    int rank =
+                        (info.Index == 0 ? 0 : 10000)
+                        + (string.Equals(face, "Regular", StringComparison.OrdinalIgnoreCase) ? 0 : 1000)
+                        + listedFile.Length;
+
+                    if (
+                        !best.TryGetValue(family, out KeyValuePair<int, string> kept)
+                        || rank < kept.Key
+                        || (rank == kept.Key && string.CompareOrdinal(listedFile, kept.Value) < 0)
+                    )
+                    {
+                        best[family] = new KeyValuePair<int, string>(rank, listedFile);
                     }
                 }
             }
