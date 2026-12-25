@@ -846,6 +846,12 @@ namespace OpenCAD2D.Wpf
                 lastAutosave = now;
             }
 
+            // As AutoCAD 2021 writes it for its own timed save.
+            foreach (string copy in written)
+            {
+                Say("Automatic save to " + copy + " ...");
+            }
+
             return written;
         }
 

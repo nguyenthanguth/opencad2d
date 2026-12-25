@@ -709,6 +709,17 @@ namespace OpenCAD2D.Wpf
             }
             else if (
                 !inEditor
+                && !ReadsKeys
+                && modifiers == ModifierKeys.None
+                && (key == Key.Up || key == Key.Down)
+                && Keyboard.FocusedElement == CanvasView
+            )
+            {
+                RecallFromTheCanvas(key == Key.Up);
+                e.Handled = true;
+            }
+            else if (
+                !inEditor
                 && _model.TableCell != null
                 && _model.CommandText.Length == 0
                 && modifiers == ModifierKeys.Control
@@ -978,6 +989,28 @@ namespace OpenCAD2D.Wpf
             {
                 TypeText(e.Text);
                 e.Handled = true;
+            }
+        }
+
+        /// <summary>
+        /// Up or Down with the drawing holding the keyboard, as AutoCAD's: the line typed before, or after, goes into the
+        /// command line, which then takes the keys as when text is typed; hidden, it keeps the text and the canvas the keys.
+        /// </summary>
+        private void RecallFromTheCanvas(bool back)
+        {
+            if (back)
+            {
+                _model.RecallPrevious();
+            }
+            else
+            {
+                _model.RecallNext();
+            }
+
+            if (_model.IsCommandLineShown && _model.CommandText.Length > 0)
+            {
+                CommandBox.Focus();
+                CommandBox.CaretIndex = CommandBox.Text.Length;
             }
         }
 
@@ -3069,7 +3102,7 @@ namespace OpenCAD2D.Wpf
                 double size = Math.Max(8.0, edit.Height * unit * em);
                 int rgb = _model.DrawnRgbOf(edit.Handle);
                 rgb = ((rgb >> 16) & 0xFF) + ((rgb >> 8) & 0xFF) + (rgb & 0xFF) < 60 ? 0xFFFFFF : rgb;
-                InPlaceTextBox.FontFamily = new System.Windows.Media.FontFamily(family);
+                InPlaceTextBox.FontFamily = CadMTextEditBox.FontFamilyOf(family);
                 InPlaceTextBox.FontSize = size;
                 InPlaceTextBox.Foreground = new System.Windows.Media.SolidColorBrush(
                     System.Windows.Media.Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb)
@@ -3091,7 +3124,12 @@ namespace OpenCAD2D.Wpf
                     _inPlaceDots =
                         (edit.Value ?? string.Empty).IndexOf('\u2219') < 0
                         && CadMTextEditBox.DotsByBullet(
-                            new System.Windows.Media.Typeface(InPlaceTextBox.FontFamily.Source)
+                            new System.Windows.Media.Typeface(
+                                InPlaceTextBox.FontFamily,
+                                FontStyles.Normal,
+                                FontWeights.Normal,
+                                FontStretches.Normal
+                            )
                         );
                     InPlaceTextBox.PreviewTextInput -= OnInPlaceTyped;
                     InPlaceTextBox.PreviewTextInput += OnInPlaceTyped;

@@ -145,13 +145,12 @@ namespace OpenCAD2D.Wpf
             ConnectHelpSite();
             Snap = new ObjectSnap(Tolerance.Default)
             {
-                Modes = CadSnapModes.All & ~CadSnapModes.Nearest,
+                Modes = GlobalSettings.NewProfileSnaps,
                 GridX = 10.0,
                 GridY = 10.0,
                 PolarAngle = Math.PI / 2.0,
             };
-            // As AutoCAD 2021 starts: SNAPMODE 0 and ORTHOMODE 0, AUTOSNAP 63 (POLAR and OTRACK on), OSNAP on (OSMODE 439 here, the
-            // snaps the presenter ticks: AutoCAD's own is 4133). Ordered as AutoCAD 2021's tray Customization list (D-D11):
+            // As AutoCAD 2021 starts: SNAPMODE 0 and ORTHOMODE 0, AUTOSNAP 63 (POLAR and OTRACK on), OSNAP on (OSMODE 4133). Ordered as AutoCAD 2021's tray Customization list (D-D11):
             // GRID, SNAP, DYN, ORTHO, POLAR, ISODRAFT, OTRACK, OSNAP, LWT, and hidden-by-default SC and QP.
             DynamicInput = new StatusToggleViewModel("DYN", _settings.DynamicInput);
             DynamicInput.PropertyChanged += OnDynamicInputChanged;
@@ -2793,6 +2792,7 @@ namespace OpenCAD2D.Wpf
             AddWindowCommands(registry);
             AddWindowVariables(registry, file);
             AddWorkspaceVariables(registry);
+            AddFontVariables(registry);
             AddPythonCommands(registry);
             AttachPlugins(registry);
 
