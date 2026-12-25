@@ -169,7 +169,8 @@ namespace OpenCAD2D
                         view.Width = through.ViewHeight * through.Width / through.Height;
                     }
 
-                    WriteTurn(view, turned ? through.ViewTarget : GeoPoint3.Origin, turned ? through.TwistAngle : 0.0);
+                    view.Target = turned ? through.ViewTarget : GeoPoint3.Origin;
+                    view.ViewTwist = turned ? through.TwistAngle : 0.0;
 
                     // A view saved in a layout remembers the layout, as AutoCAD's -VIEW Save does; one of model space has none.
                     view.Layout = paper ? c.Document.CurrentSpace.Layout : null;
@@ -186,43 +187,6 @@ namespace OpenCAD2D
                     Snapshot(c, savedView.Name, true);
                 }
             }
-        }
-
-        /// <summary>
-        /// Writes a view's target and twist (groups 12, 22, 32 and 50), which the library only reads; a view that has neither
-        /// is left as it is.
-        /// </summary>
-        private static void WriteTurn(DxfViewTableRecord view, GeoPoint3 target, double twist)
-        {
-            GeoPoint3 had = view.Target;
-
-            if (
-                view.Item == null
-                || (
-                    target.X == 0.0
-                    && target.Y == 0.0
-                    && twist == 0.0
-                    && had.X == 0.0
-                    && had.Y == 0.0
-                    && view.ViewTwist == 0.0
-                )
-            )
-            {
-                return;
-            }
-
-            view.Item.File.SetValues(
-                view.Item,
-                new[]
-                {
-                    new KeyValuePair<int, string>(12, FormatReal(target.X)),
-                    new KeyValuePair<int, string>(22, FormatReal(target.Y)),
-                    new KeyValuePair<int, string>(32, FormatReal(target.Z)),
-                    new KeyValuePair<int, string>(50, FormatReal(twist * 180.0 / Math.PI)),
-                },
-                ViewRecordOrder,
-                false
-            );
         }
 
         private static string FormatReal(double value) =>

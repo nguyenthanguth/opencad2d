@@ -10,6 +10,10 @@ deeper was left out), and a clip path that crosses itself, a pentagram or a bow 
 
 **FIXED.** MATCHPROP of a pattern onto an annotative hatch that was solid or a gradient writes the lines at every
 annotation scale, each at its size, where the other scales were left with none.
+**FIXED.** With the library after GeometryHelper 15.0.0: EXPLODE of a hatch draws nothing along the edge of a hole or a slit
+and cuts a line that crosses a slit, as AutoCAD 2021 does; backwards and upside-down texts of a mirrored block are turned
+over as AutoCAD turns them; the attributes of a mirrored block on a tilted plane take AutoCAD's angle; U after a change of
+the current colour gives back its RGB (rgb(10,20,30) came back as index 168); Background Mask takes ByLayer and ByBlock.
 
 **FIXED.** A hatch point picked among 20,000 block references that each hold a dimension takes 0.1 s where it took 2.5,
 and 0.1 s for 3.2 to 4 with a wipeout in each: only the references near the point are expanded first, and the words of the

@@ -944,9 +944,9 @@ linetypes, text and dimension styles and blocks come along, those of the drawing
 objects are scaled by the temporary drawing's INSUNITS as objects copied here are.
 
 The base point has a height as well as a place. PASTECLIP and PASTEBLOCK put it at the insertion point in all three
-coordinates: a line at Z 50 copied with COPYCLIP (whose base point is at Z 0) and pasted at `1000,500,30` is at Z 80,
+coordinates: a line at Z 50 copied with COPYCLIP (whose base point is on the plane of the UCS) and pasted at `1000,500,30` is at Z 80,
 and the same line copied with COPYBASE by the base point `0,0,50` and pasted at `1000,500,80` is at Z 80. After
-COPYCLIP, PASTECLIP at a point typed with no Z and not snapped leaves the objects at their own heights.
+COPYCLIP, PASTECLIP at a point typed with no Z and not snapped leaves the objects at their own heights above the UCS.
 
 Where the clipboard holds objects copied here
 too, they are pasted, not AutoCAD's. Where AutoCAD's temporary drawing has gone or cannot be read, or the record is not one
