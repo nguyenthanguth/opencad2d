@@ -927,11 +927,13 @@ namespace OpenCAD2D
             {
                 var style = new Looks(table);
                 double tallest = 0.0;
-                double hMargin = table.HorizontalCellMargin;
+                double margin = 0.0;
 
                 for (int r = 0; r < table.NumRows; r++)
                 {
                     tallest = Math.Max(tallest, TextHeightOf(table, style, r, column, table.RowType(r)));
+                    table.CellMargins(r, column, out double hMargin, out _);
+                    margin = Math.Max(margin, hMargin);
                     DxfCellRange block = table.GetMergeRange(r, column);
 
                     if (
@@ -945,7 +947,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                least = Math.Max(least, 2.0 * hMargin + tallest);
+                least = Math.Max(least, 2.0 * margin + tallest);
             });
             return least;
         }
@@ -1044,8 +1046,6 @@ namespace OpenCAD2D
             Dictionary<int, double[]> fitted
         )
         {
-            double hMargin = table.HorizontalCellMargin;
-            double vMargin = table.VerticalCellMargin;
             var asks = new List<KeyValuePair<DxfCellRange, double>>();
 
             for (int r = 0; r < table.NumRows; r++)
@@ -1058,6 +1058,8 @@ namespace OpenCAD2D
                     {
                         continue;
                     }
+
+                    table.CellMargins(r, c, out double hMargin, out double vMargin);
 
                     if (table.CellType(r, c) == DxfTableCellType.BlockCell)
                     {
@@ -1099,7 +1101,10 @@ namespace OpenCAD2D
                 // its cell or not, asks for one line of its text height: the row stands at that least, as AutoCAD lays out a
                 // row by its first cell's (a block 2 by 2 in the first column of rows of 3 makes them 9, not 5).
                 double oneLine = TextHeightOf(table, style, r, 0, table.RowType(r)) * 4.0 / 3.0;
-                asks.Add(new KeyValuePair<DxfCellRange, double>(new DxfCellRange(r, 0, r, 0), oneLine + 2.0 * vMargin));
+                table.CellMargins(r, 0, out _, out double firstMargin);
+                asks.Add(
+                    new KeyValuePair<DxfCellRange, double>(new DxfCellRange(r, 0, r, 0), oneLine + 2.0 * firstMargin)
+                );
             }
 
             return asks;
@@ -1111,7 +1116,6 @@ namespace OpenCAD2D
             Dictionary<int, double[]> fitted
         )
         {
-            double hMargin = table.HorizontalCellMargin;
             var asks = new List<KeyValuePair<DxfCellRange, double>>();
 
             for (int r = 0; r < table.NumRows; r++)
@@ -1127,6 +1131,7 @@ namespace OpenCAD2D
                         && table.TryBlockSize(r, c, out double wide, out _)
                     )
                     {
+                        table.CellMargins(r, c, out double hMargin, out _);
                         asks.Add(
                             new KeyValuePair<DxfCellRange, double>(
                                 new DxfCellRange(block.LeftColumn, block.TopRow, block.RightColumn, block.BottomRow),
@@ -1204,8 +1209,9 @@ namespace OpenCAD2D
                         down += table.RowHeight(k);
                     }
 
-                    double outerWide = wide + 2.0 * table.HorizontalCellMargin;
-                    double outerHigh = high + 2.0 * table.VerticalCellMargin;
+                    table.CellMargins(r, c, out double hMargin, out double vMargin);
+                    double outerWide = wide + 2.0 * hMargin;
+                    double outerHigh = high + 2.0 * vMargin;
                     asks[r * table.NumColumns + c] = new[]
                     {
                         outerWide > across + slack ? outerWide : 0.0,
@@ -1337,10 +1343,11 @@ namespace OpenCAD2D
         /// <summary>
         /// Draws a table anew in its block with the rows as they are, none grown (<see cref="Redraw"/> grows them to hold their
         /// cells): the picture of a table a block copies, which must stand where the table does. The fonts of the document are at
-        /// hand as for <see cref="Redraw"/>.
+        /// hand as for <see cref="Redraw"/>. <see cref="DxfTable.RecomputeTableBlock"/> would raise the rows its own words
+        /// ask; the library is told to keep them.
         /// </summary>
         internal static void RedrawKeepingRows(DxfTable table, CadDocument document) =>
-            Measured(document, table, () => table.RecomputeTableBlock());
+            Measured(document, table, () => table.RecomputeTableBlockKeepingRows());
 
         /// <summary>
         /// Gives each table an edit added, a copy or a pasted one, a picture block of its own where it came with that of
@@ -1538,10 +1545,9 @@ namespace OpenCAD2D
         /// <summary>
         /// Takes back what <see cref="ScaleStyledWords(DxfTable, DxfTable, GeoTransform3)"/> gave a copy of a table on its way
         /// into a scaled place and back: a cell that had no height of its own in the table copied, and comes back with the
-        /// height it would have without one, is left without one. The library also gives a table it scales the heights of its
-        /// kinds of rows as its own; where the table copied held nothing of its own over its style but a title or a header
-        /// left out, and the copy holds nothing but that and those heights, they are taken away again. A transformation that
-        /// does not scale changes nothing.
+        /// height it would have without one, is left without one. The library also gives a table it scales its margins and
+        /// the heights of its kinds of rows as its own; each of those, and a flow direction, that the table copied did not
+        /// hold of its own is taken away again. A transformation that does not scale changes nothing.
         /// </summary>
         internal static void UnscaleStyledWords(DxfTable original, DxfTable back, GeoTransform3 by)
         {
@@ -1574,22 +1580,24 @@ namespace OpenCAD2D
                 }
             }
 
-            if (
-                original.TableStyleOverrides().All(LeftOut)
-                && back.TableStyleOverrides().All(o => LeftOut(o) || RowHeightOfAKind(o))
-                && back.TableStyleOverrides().Any(RowHeightOfAKind)
-            )
+            // The margins and the text heights of the kinds of rows the library gave the table as its own while it was scaled.
+            DxfTableStyleOverride[] held = original.TableStyleOverrides();
+
+            foreach (DxfTableStyleOverride given in back.TableStyleOverrides())
             {
-                back.ClearTableStyleOverrides(1);
+                if (GivenByScaling(given) && !held.Contains(given))
+                {
+                    back.RemoveTableStyleOverride(given);
+                }
             }
         }
 
-        // What ClearTableStyleOverrides leaves a table.
-        private static bool LeftOut(DxfTableStyleOverride held) =>
-            held == DxfTableStyleOverride.TitleSuppressed || held == DxfTableStyleOverride.HeaderSuppressed;
-
-        private static bool RowHeightOfAKind(DxfTableStyleOverride held) =>
-            held == DxfTableStyleOverride.TitleRowTextHeight
+        // What the library gives a table it scales or mirrors as its own.
+        private static bool GivenByScaling(DxfTableStyleOverride held) =>
+            held == DxfTableStyleOverride.FlowDirection
+            || held == DxfTableStyleOverride.HorizontalCellMargin
+            || held == DxfTableStyleOverride.VerticalCellMargin
+            || held == DxfTableStyleOverride.TitleRowTextHeight
             || held == DxfTableStyleOverride.HeaderRowTextHeight
             || held == DxfTableStyleOverride.DataRowTextHeight;
 
@@ -1700,8 +1708,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Draws a table anew in its block as AutoCAD lays it out: each row first grown to hold the tallest of its cells
-        /// (<see cref="FitRows"/>), never shrunk, then its block drawn (<see cref="DxfTable.RecomputeTableBlock"/>), in the
-        /// fonts of the document given; with none, the rows keep their heights.
+        /// (<see cref="FitRows"/>), never shrunk, then its block drawn, in the fonts of the document given; with none, the
+        /// rows keep their heights. The rows are those <see cref="FitRows"/> gives: it measures what
+        /// <see cref="DxfTable.RecomputeTableBlock"/> leaves alone too, as words of a text style of width factor 0.8, so
+        /// the block is drawn without that measuring them a second time.
         /// </summary>
         internal static void Redraw(DxfTable table, CadDocument document)
         {
@@ -1712,7 +1722,7 @@ namespace OpenCAD2D
                     FitRows(document, table);
                 }
 
-                table.RecomputeTableBlock();
+                table.RecomputeTableBlockKeepingRows();
             });
         }
 
@@ -1794,6 +1804,7 @@ namespace OpenCAD2D
                 return null;
             }
 
+            table.CellMargins(row, column, out double hMargin, out double vMargin);
             double need = CellNeeds(
                 document,
                 table,
@@ -1801,11 +1812,11 @@ namespace OpenCAD2D
                 row,
                 column,
                 table.GetMergeRange(row, column),
-                table.HorizontalCellMargin,
+                hMargin,
                 words,
                 column == 0
             );
-            return need > 0.0 ? need + 2.0 * table.VerticalCellMargin : 0.0;
+            return need > 0.0 ? need + 2.0 * vMargin : 0.0;
         }
 
         /// <summary>
